@@ -250,3 +250,49 @@ fn a_roster_read_lands_though_a_write_comes_in_every_block() {
     }
     assert!(cx.has_text("2 open · 1 closed"), "{:?}", cx.texts());
 }
+
+#[test]
+fn agent_queries_do_not_wait_for_the_setup_answer() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.run_until_parked();
+    let before = cx.host().requests::<Query<harness::Harness>>().len();
+    cx.host().never::<Query<harness::Harness>>();
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    let asked = &asked[before..];
+    assert!(
+        asked
+            .iter()
+            .any(|q| matches!(q, harness::Query::Agent { agent: 12 }))
+    );
+    assert!(
+        asked
+            .iter()
+            .any(|q| matches!(q, harness::Query::Sessions { agent: 12, .. }))
+    );
+    assert!(asked.iter().any(|q| matches!(q, harness::Query::Tools)));
+}
+
+#[test]
+fn transcript_queries_do_not_wait_for_service_metadata() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    let before = cx.host().requests::<Query<harness::Harness>>().len();
+    cx.host().never::<Query<egress::Egress>>();
+    cx.simulate_click("thread-7");
+    cx.run_until_parked();
+    let asked = cx.host().requests::<Query<harness::Harness>>();
+    let asked = &asked[before..];
+    assert!(
+        asked
+            .iter()
+            .any(|q| matches!(q, harness::Query::Armed { thread: 7, .. }))
+    );
+    assert!(
+        asked
+            .iter()
+            .any(|q| matches!(q, harness::Query::Runs { thread: 7 }))
+    );
+}

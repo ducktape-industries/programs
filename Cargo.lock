@@ -3225,6 +3225,7 @@ dependencies = [
  "ducklink",
  "egress",
  "files",
+ "futures",
  "harness",
  "identity",
  "ownership",

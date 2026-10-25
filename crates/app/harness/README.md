@@ -5,6 +5,8 @@ with User, Assistant or System sender labels. Calls, receipts, arrivals, refusal
 results stay where recorded; later call state never rewrites an earlier row. Each row
 keeps its frame, block and timestamp facts (long press on touch). Streaming output is
 separate and marked not recorded yet. Large result text expands within its own frame.
+Agent and conversation screens read independent metadata concurrently; dependent
+queries retain their ordering, and transcript history follows the visible range.
 
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's

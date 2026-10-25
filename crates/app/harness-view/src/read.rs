@@ -322,36 +322,62 @@ pub(crate) async fn detail(
     rooms: Rooms,
     shown: Shown,
 ) -> Result<Detail, Error> {
-    let setup = setup(&host, agent).await?;
-    let ownership = host
-        .query(identity::ask::Answers { account: agent })
-        .await?
-        .unwrap_or(Ownership::Anyone);
-    let config_writers = match &setup {
-        Some(setup) => Some(file_writers(&host, &setup.path).await?),
-        None => None,
+    let setup = setup(&host, agent);
+    let ownership = host.query(identity::ask::Answers { account: agent });
+    let sessions = host.query(harness::ask::Sessions {
+        agent,
+        status: Some(status_of(shown.closed)),
+        page: PageRequest {
+            after: None,
+            limit: shown.asked,
+        },
+    });
+    let bound = async {
+        Ok::<_, Error>(
+            host.query_all(|after| harness::ask::Bound {
+                agent,
+                page: page(after),
+            })
+            .await?
+            .into_iter()
+            .map(|thread| thread.id)
+            .collect(),
+        )
     };
-    let conversation_writers = match &setup {
-        Some(_) => {
-            let key = harness::tables::CONVERSATIONS.key(&agent);
-            let at = harness::conversation_key(agent);
-            Some(owned_writers(&host, harness::PROGRAM, key, at).await?)
-        }
-        None => None,
+    let failing = async {
+        Ok::<_, Error>(
+            final_errors(&host, agent)
+                .await?
+                .into_iter()
+                .map(|error| (error.thread, error))
+                .collect(),
+        )
     };
-    let sessions = host
-        .query(harness::ask::Sessions {
-            agent,
-            status: Some(status_of(shown.closed)),
-            page: PageRequest {
-                after: None,
-                limit: shown.asked,
-            },
+    let tools = host.query(harness::ask::Tools);
+    let (setup, ownership, sessions, bound, failing, tools) =
+        futures::try_join!(setup, ownership, sessions, bound, failing, tools)?;
+    let ownership = ownership.unwrap_or(Ownership::Anyone);
+    let config_writers = async {
+        Ok::<_, Error>(match &setup {
+            Some(setup) => Some(file_writers(&host, &setup.path).await?),
+            None => None,
         })
-        .await?;
-    let current = match setup.as_ref().and_then(|setup| setup.current) {
-        Some(thread) => host.query(harness::ask::Thread { thread }).await?,
-        None => None,
+    };
+    let conversation_writers = async {
+        Ok::<_, Error>(match &setup {
+            Some(_) => {
+                let key = harness::tables::CONVERSATIONS.key(&agent);
+                let at = harness::conversation_key(agent);
+                Some(owned_writers(&host, harness::PROGRAM, key, at).await?)
+            }
+            None => None,
+        })
+    };
+    let current = async {
+        Ok::<_, Error>(match setup.as_ref().and_then(|setup| setup.current) {
+            Some(thread) => host.query(harness::ask::Thread { thread }).await?,
+            None => None,
+        })
     };
     let listen = setup.as_ref().and_then(|setup| setup.configured.config());
     let listen = listen.map_or(&[][..], |(_, config)| &config.listen[..]);
@@ -360,22 +386,9 @@ pub(crate) async fn detail(
         .iter()
         .filter_map(|session| room_of(&session.row.place));
     let channels = places.chain(listen.iter().map(String::as_str));
-    name_rooms(&host, &rooms, channels.collect()).await?;
-    let bound = host
-        .query_all(|after| harness::ask::Bound {
-            agent,
-            page: page(after),
-        })
-        .await?
-        .into_iter()
-        .map(|thread| thread.id)
-        .collect();
-    let failing = final_errors(&host, agent)
-        .await?
-        .into_iter()
-        .map(|error| (error.thread, error))
-        .collect();
-    let tools = host.query(harness::ask::Tools).await?;
+    let names = name_rooms(&host, &rooms, channels.collect());
+    let (config_writers, conversation_writers, current, _) =
+        futures::try_join!(config_writers, conversation_writers, current, names)?;
     let mut detail = Detail {
         setup,
         ownership,
@@ -594,24 +607,44 @@ pub(crate) async fn transcript(
     let Some(thread) = host.query(harness::ask::Thread { thread: id }).await? else {
         return Ok(None);
     };
-    name_rooms(&host, &rooms, room_of(&thread.place).into_iter().collect()).await?;
     let from = from.unwrap_or(thread.frames + 1);
-    let frames = frames_from(&host, id, from).await?;
-    let first = match frames.first().filter(|frame| frame.seq == 1) {
-        Some(frame) => Some(frame.time),
-        None => opened_at(&host, id).await?,
+    let frames = async {
+        let frames = frames_from(&host, id, from).await?;
+        let first = match frames.first().filter(|frame| frame.seq == 1) {
+            Some(frame) => Some(frame.time),
+            None => opened_at(&host, id).await?,
+        };
+        Ok::<_, Error>((frames, first))
     };
-    let held = host.query(harness::ask::Held { thread: id }).await?;
-    let withheld = host.query(harness::ask::Withheld { thread: id }).await?;
-    let partial = host.query(harness::ask::Partial { thread: id }).await?;
-    let topic = topic(&host, id).await?;
-    let tally = tally(&host, id).await?;
-    let settling = host.query(harness::ask::Settling { thread: id }).await?;
-    let (setup, serving) = served_setup(&host, id).await?;
-    let waits = waits(&host, &thread).await?;
-    let armed = armed(&host, id).await?;
-    let failing = failing_of(&host, &thread).await?;
-    let runs = host.query(harness::ask::Runs { thread: id }).await?;
+    let (
+        (frames, first),
+        _,
+        held,
+        withheld,
+        partial,
+        topic,
+        tally,
+        settling,
+        (setup, serving),
+        waits,
+        armed,
+        failing,
+        runs,
+    ) = futures::try_join!(
+        frames,
+        name_rooms(&host, &rooms, room_of(&thread.place).into_iter().collect()),
+        host.query(harness::ask::Held { thread: id }),
+        host.query(harness::ask::Withheld { thread: id }),
+        host.query(harness::ask::Partial { thread: id }),
+        topic(&host, id),
+        tally(&host, id),
+        host.query(harness::ask::Settling { thread: id }),
+        served_setup(&host, id),
+        waits(&host, &thread),
+        armed(&host, id),
+        failing_of(&host, &thread),
+        host.query(harness::ask::Runs { thread: id }),
+    )?;
     Ok(Some(Transcript {
         thread,
         frames,
