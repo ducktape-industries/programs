@@ -199,7 +199,7 @@ network that ran it.
 
 The test above lives in the crate it guards, so the change that edits the
 enum can edit the list too. The gate a change can't edit is the tools
-repo's `interfaces` (`build.sh gates`, and `gates.sh` in CI). It reads each
+repo's standalone `interfaces.py`. It reads each
 program's `crates/sdk/founding/interfaces/<program>.schema` at the change's
 merge base with dev and at the change, and fails on any difference
 `schema-diff` marks `!` (a field added, removed or retyped, a variant

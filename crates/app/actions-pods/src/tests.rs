@@ -1,3 +1,4 @@
+use crate::rules::{bytes, millicores};
 // actions-pods on a MockChain with egress, the scheduler and awaits roles and a stand-in for
 // actions, the test playing egress's node: an offer run the block after, the pod made, the check
 // claimed, the pod waited on as a stream, `/out` copied, the check reported and the pod deleted.
@@ -15,7 +16,6 @@ use serde_json::{Value, json};
 use store::Item;
 use valset::{Genesis as Founding, Member, Valset};
 
-use crate::rules::{bytes, millicores};
 use crate::*;
 
 const ADA: [u8; 32] = [1; 32];
@@ -213,11 +213,11 @@ fn check_row(id: u64) -> CheckRow {
             id: "gates".into(),
             runs_on: vec!["pods".into()],
             image: "toolchain".into(),
-            steps: vec!["sh /tools/gates.sh /work/programs".into()],
+            steps: vec!["cargo test --locked".into()],
             env: vec![("FEATURE_SETS".into(), "forge:program".into())],
             inputs: vec![Input {
-                path: "/tools/gates.sh".into(),
-                files: "/shared/tools/gates.sh".into(),
+                path: "/work/fixture-input".into(),
+                files: "/shared/work/fixture-input".into(),
             }],
         },
         state: State::Queued,
@@ -539,7 +539,8 @@ fn ran_to_its_end(exit_code: Value) -> Node {
     assert_eq!(body["image"], "toolchain");
     let forged = json!({"path": "/work/programs", "forge": {"repo": "programs", "commit": COMMIT}});
     assert_eq!(body["inputs"][0], forged);
-    let gates = json!({"path": "/tools/gates.sh", "files": {"path": "/shared/tools/gates.sh"}});
+    let gates =
+        json!({"path": "/work/fixture-input", "files": {"path": "/shared/work/fixture-input"}});
     assert_eq!(body["inputs"][1], gates);
     let env = json!({"FEATURE_SETS": "forge:program", "NEEDS": "/needs", "OUT": "/out"});
     assert_eq!(
@@ -548,10 +549,7 @@ fn ran_to_its_end(exit_code: Value) -> Node {
     );
     assert_eq!(body["resources"], Value::Null, "the job states no CPUs");
     let script = body["command"][2].as_str().unwrap();
-    assert!(
-        script.contains("cd '/work/programs'\n")
-            && script.ends_with("sh /tools/gates.sh /work/programs\n")
-    );
+    assert!(script.contains("cd '/work/programs'\n") && script.ends_with("cargo test --locked\n"));
     node.answer(500, 201, pod("duckpond-7"));
     let wait = node.pending();
     let every = sent("GET", "/v1/pods/duckpond-7/wait?every=64");
@@ -856,9 +854,8 @@ fn a_job_that_states_what_it_asks_gets_it_for_its_pod_and_cargo_runs_as_many_job
     node.after(0);
     let made = node.pending();
     let body = node.body(&made);
-    let requests = json!({"requests": {"cpu": "16", "memory": "40Gi"}});
-    assert_eq!(body["resources"], requests);
-    let env = json!({"CARGO_BUILD_JOBS": "16", "FEATURE_SETS": "forge:program", "NEEDS": "/needs", "OUT": "/out"});
+    assert!(body.get("resources").is_none());
+    let env = json!({"FEATURE_SETS": "forge:program", "NEEDS": "/needs", "OUT": "/out"});
     assert_eq!(body["env"], env);
     let scratch = json!({"path": "/var/tmp/target", "scratch": {"medium": "Memory"}});
     assert_eq!(body["inputs"][2], scratch);
@@ -926,7 +923,7 @@ fn a_check_the_quota_has_no_room_for_keeps_its_turn_before_a_later_check() {
         .filter(|row| aimed(row) == sent("POST", "/v1/pods"))
         .min_by_key(|row| row.id)
         .unwrap();
-    assert_eq!(node.body(&made)["resources"]["requests"]["memory"], "40Gi");
+    assert!(node.body(&made).get("resources").is_none());
     node.reply(&made, 201, pod("duckpond-8"));
     node.after(500);
     node.after(0);
@@ -969,10 +966,7 @@ fn a_full_check_offered_again_that_waits_for_room_is_tried_again_when_room_frees
     node.after(1_000);
     node.after(0);
     let retried = node.pending_to("POST", "/v1/pods");
-    assert_eq!(
-        node.body(&retried)["resources"]["requests"]["memory"],
-        "40Gi"
-    );
+    assert!(node.body(&retried).get("resources").is_none());
     node.reply(&retried, 403, json!({"error": FULL}));
     node.after(500);
     node.after(0);
@@ -986,8 +980,7 @@ fn a_full_check_offered_again_that_waits_for_room_is_tried_again_when_room_frees
         .filter(|row| aimed(row) == sent("POST", "/v1/pods"))
         .min_by_key(|row| row.id)
         .unwrap();
-    let memory = &node.body(&made)["resources"]["requests"]["memory"];
-    assert_eq!(memory, "40Gi", "check 4 is tried again before check 9");
+    assert!(node.body(&made).get("resources").is_none());
 }
 
 #[test]
@@ -1338,17 +1331,15 @@ fn a_quantity_reads_as_kubernetes_writes_it() {
 }
 
 #[test]
-fn a_job_asking_what_is_no_kubernetes_quantity_errs_its_check_naming_the_field_and_makes_no_pod() {
+fn cpu_and_memory_asks_do_not_control_pod_creation() {
     let mut node = node();
     node.offer(LOTS).unwrap();
     node.after(2_000);
     node.after(0);
-    assert!(node.idle(), "no pod is asked for");
-    let why = "the job's memory is no Kubernetes quantity such as \"40Gi\" or \"512Mi\": it reads \"lots\"";
-    assert_eq!(
-        node.reports(),
-        [(LOTS, State::Errored, why.to_owned(), None)]
-    );
+    let made = node.pending_to("POST", "/v1/pods");
+    let body = node.body(&made);
+    assert!(body.get("resources").is_none());
+    assert!(body["env"].get("CARGO_BUILD_JOBS").is_none());
 }
 
 #[test]

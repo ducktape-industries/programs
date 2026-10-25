@@ -532,9 +532,6 @@ async fn create_pod_with_quota(ctx: &Ctx, check: &CheckRow) -> Made {
         Ok(asks) => asks,
         Err(refused) => return Made::Refused(refused.message),
     };
-    if let Err(why) = kubernetes_quantities(&asks) {
-        return Made::Refused(why);
-    }
     let needed = match needed(ctx, check.id) {
         Ok(needed) => needed,
         Err(why) => return Made::Refused(why),
@@ -567,25 +564,6 @@ async fn create_pod_with_quota(ctx: &Ctx, check: &CheckRow) -> Made {
         Some(pod) => Made::Pod(pod.to_owned()),
         None => Made::Refused("the pods service named no pod".to_owned()),
     }
-}
-
-fn kubernetes_quantities(asks: &Asks) -> Result<(), String> {
-    let cpu_unread = asks.cpu.as_deref().filter(|cpu| millicores(cpu).is_none());
-    if let Some(cpu) = cpu_unread {
-        return Err(format!(
-            "the job's cpu is no Kubernetes quantity such as \"16\" or \"500m\": it reads {cpu:?}"
-        ));
-    }
-    let memory_unread = asks
-        .memory
-        .as_deref()
-        .filter(|memory| bytes(memory).is_none());
-    if let Some(memory) = memory_unread {
-        return Err(format!(
-            "the job's memory is no Kubernetes quantity such as \"40Gi\" or \"512Mi\": it reads {memory:?}"
-        ));
-    }
-    Ok(())
 }
 
 pub(crate) fn millicores(quantity: &str) -> Option<u64> {
@@ -863,11 +841,6 @@ async fn read_pod_ending(ctx: &Ctx, pod: &str) -> Result<Option<Value>, String> 
     Ok(Some(json!({"line": line, "exit_code": exit_code})))
 }
 
-// The check's repository at its commit in `/work/<repo>`, its inputs, what the jobs it needs produced
-// (`needed`), and its steps run there in
-// order, stopping at the first that fails, their output in `/out/log`. What the job asks is the
-// pod's request, cargo runs as many jobs as it asks CPUs (its own env still wins), and each
-// scratch path is memory-backed, so a build's output never touches the node's disk.
 fn pod_body(check: &CheckRow, asks: &Asks, needed: Vec<Value>) -> Value {
     let work = format!("/work/{}", check.repo);
     let mut inputs = vec![json!({
@@ -885,33 +858,16 @@ fn pod_body(check: &CheckRow, asks: &Asks, needed: Vec<Value>) -> Value {
     let mut env = serde_json::Map::new();
     env.insert("OUT".to_owned(), Value::from("/out"));
     env.insert("NEEDS".to_owned(), Value::from("/needs"));
-    let jobs = asks
-        .cpu
-        .as_deref()
-        .and_then(millicores)
-        .map(|milli| milli.div_ceil(1000).max(1));
-    if let Some(jobs) = jobs {
-        env.insert("CARGO_BUILD_JOBS".to_owned(), Value::from(jobs.to_string()));
-    }
     for (name, value) in &check.job.env {
         env.insert(name.clone(), Value::from(value.as_str()));
     }
-    let mut body = json!({
+    let body = json!({
         "image": check.job.image,
         "command": ["sh", "-c", script(&work, &check.job.steps)],
         "env": env,
         "inputs": inputs,
     });
-    let mut requests = serde_json::Map::new();
-    if let Some(cpu) = &asks.cpu {
-        requests.insert("cpu".to_owned(), Value::from(cpu.as_str()));
-    }
-    if let Some(memory) = &asks.memory {
-        requests.insert("memory".to_owned(), Value::from(memory.as_str()));
-    }
-    if !requests.is_empty() {
-        body["resources"] = json!({ "requests": requests });
-    }
+
     body
 }
 

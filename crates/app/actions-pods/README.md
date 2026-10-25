@@ -56,10 +56,10 @@ refuses a word.
 
 ## What a job asks
 
-A check's `Asks` (actions `Query::Asks`) become its pod's requests: `cpu` and `memory` as
-Kubernetes quantities (`"16"`, `"500m"`, `"40Gi"`), `scratch` as memory-backed paths, and cargo
-runs as many jobs as the CPUs asked. A `cpu` or `memory` that is no Kubernetes quantity errs the
-check, naming the field and what it read, and makes no pod.
+A check's `Asks` supply scratch paths to its Pod.
+CPU and memory asks do not become Pod resource requests or limits and do not constrain Cargo concurrency.
+User-provided job environment remains unchanged.
+
 
 ## A check past its time limit
 
