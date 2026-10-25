@@ -227,9 +227,10 @@ impl Explorer {
         };
         let limit = lacking as u32;
         self.pulling = true;
-        let (host, top) = (cx.host(), self.chain.top());
+        let (host, top, ranged) = (cx.host(), self.chain.top(), self.ranged.clone());
         let read = async move {
-            let mut page = facts_read(host.clone(), FactsAsk { before, limit }).await?;
+            let mut page =
+                facts_read(host.clone(), ranged.clone(), FactsAsk { before, limit }).await?;
             let Some(top) = top.filter(|_| before.is_none()) else {
                 return Ok(page);
             };
@@ -240,6 +241,7 @@ impl Explorer {
             {
                 let below = facts_read(
                     host.clone(),
+                    ranged.clone(),
                     FactsAsk {
                         before: Some(oldest),
                         limit: u32::try_from(oldest - top - 1).unwrap_or(u32::MAX),
@@ -426,6 +428,7 @@ impl Explorer {
         }
         let ask = facts_read(
             cx.host(),
+            self.ranged.clone(),
             FactsAsk {
                 before: Some(height.saturating_add(1)),
                 limit: 1,
@@ -632,13 +635,13 @@ impl Explorer {
         self.shown.reads.push(ask.clone());
         self.shown.failed = None;
         let asked = ask.clone();
-        let host = cx.host();
+        let (host, ranged) = (cx.host(), self.ranged.clone());
         let read = async move {
             let wanted = ask.limit as usize;
             let mut range = ask;
             let mut rows = Vec::new();
             loop {
-                let page = txs_read(host.clone(), range.clone()).await?;
+                let page = txs_read(host.clone(), ranged.clone(), range.clone()).await?;
                 rows.extend(page.txs);
                 let unfilled = rows.len() < wanted;
                 match page.next {
@@ -700,42 +703,57 @@ fn unread(target: &str, size: u64) -> Description {
     }
 }
 
-async fn facts_read(host: Host, ask: FactsAsk) -> Result<FactsPage, Error> {
-    match host.ask::<ChainFacts>(ask.clone()).await {
-        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
-            let page = host
-                .ask::<ChainBlocks>(BlockPage {
-                    before: ask.before,
-                    limit: ask.limit,
-                    most: 0,
-                })
-                .await?;
-            Ok(FactsPage {
-                blocks: page.blocks.iter().map(view::ranges::facts_of).collect(),
-                listed_from: page.listed_from,
-            })
-        }
-        answered => answered,
+pub(crate) type Ranged = std::rc::Rc<std::cell::Cell<Option<bool>>>;
+
+async fn ranges_hosted(host: &Host, ranged: &Ranged) -> bool {
+    if let Some(known) = ranged.get() {
+        return known;
     }
+    let listed = host.hosted().await.is_none_or(|hosted| {
+        hosted.has(<ChainFacts as Method>::KIND) && hosted.has(<ChainTxs as Method>::KIND)
+    });
+    ranged.set(Some(listed));
+    listed
 }
 
-async fn txs_read(host: Host, range: TxRange) -> Result<TxPage, Error> {
-    match host.ask::<ChainTxs>(range.clone()).await {
-        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
-            let page = host
-                .ask::<ChainBlocks>(BlockPage {
-                    before: range.before.map(|place| match place.position {
-                        0 => place.height,
-                        _ => place.height.saturating_add(1),
-                    }),
-                    limit: range.limit.saturating_add(1),
-                    most: 0,
-                })
-                .await?;
-            let mut blocks = page.blocks;
-            blocks.reverse();
-            Ok(view::ranges::tx_page(&blocks, &range))
+async fn facts_read(host: Host, ranged: Ranged, ask: FactsAsk) -> Result<FactsPage, Error> {
+    if ranges_hosted(&host, &ranged).await {
+        match host.ask::<ChainFacts>(ask.clone()).await {
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => ranged.set(Some(false)),
+            answered => return answered,
         }
-        answered => answered,
     }
+    let page = host
+        .ask::<ChainBlocks>(BlockPage {
+            before: ask.before,
+            limit: ask.limit,
+            most: 0,
+        })
+        .await?;
+    Ok(FactsPage {
+        blocks: page.blocks.iter().map(view::ranges::facts_of).collect(),
+        listed_from: page.listed_from,
+    })
+}
+
+async fn txs_read(host: Host, ranged: Ranged, range: TxRange) -> Result<TxPage, Error> {
+    if ranges_hosted(&host, &ranged).await {
+        match host.ask::<ChainTxs>(range.clone()).await {
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => ranged.set(Some(false)),
+            answered => return answered,
+        }
+    }
+    let page = host
+        .ask::<ChainBlocks>(BlockPage {
+            before: range.before.map(|place| match place.position {
+                0 => place.height,
+                _ => place.height.saturating_add(1),
+            }),
+            limit: range.limit.saturating_add(1),
+            most: 0,
+        })
+        .await?;
+    let mut blocks = page.blocks;
+    blocks.reverse();
+    Ok(view::ranges::tx_page(&blocks, &range))
 }

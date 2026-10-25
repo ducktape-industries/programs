@@ -274,6 +274,8 @@ pub struct Explorer {
     pub(crate) manifest: Loadable<Option<Manifested>>,
     #[serde(skip)]
     pub(crate) manifest_of: Option<String>,
+    #[serde(skip)]
+    pub(crate) ranged: crate::load::Ranged,
     pub(crate) located: Loadable<Option<TxRow>>,
     /// a phone's Activity rows: the transactions behind the account page's
     /// newest frames, read by their place (`read_rows`)
