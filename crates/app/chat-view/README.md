@@ -236,7 +236,10 @@ active work in that exact place before paging.
 Each conversation has its own stable row in the same pane as its chat input or public
 post. Desktop and phone show only model calls, public answer streams and running tools, never
 Waiting, retry backoff or stopped rows. Activity uses the next message's face and content
-column, with the same pane padding. A quiet thinking… nudge becomes one current tool call on that same line, then
+column, with the same pane padding. Each entry separates the agent name from its muted
+current-work line and owns the public text below it. The list uses one message-sized
+gap between entries, with tight spacing inside each entry; updates preserve conversation
+identity and order, and each completed conversation disappears independently. A quiet thinking… nudge becomes one current tool call on that same line, then
 the next running call. Completed, failed and voided tools disappear immediately. Public answer text uses Markdown.
 Only public chat-post text is rendered. Hosts without standing questions reread on
 harness change events. Read failure is visible; a continuation offers

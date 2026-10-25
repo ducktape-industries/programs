@@ -3,11 +3,17 @@ use super::*;
 
 #[test]
 fn overlapping_conversations_keep_one_current_line_in_the_message_column() {
-    activity_in_shell(false);
-    activity_in_shell(true);
+    activity_in_shell(false, false);
+    activity_in_shell(true, false);
 }
 
-fn activity_in_shell(phone: bool) {
+#[test]
+fn different_agents_keep_separate_public_streams() {
+    activity_in_shell(false, true);
+    activity_in_shell(true, true);
+}
+
+fn activity_in_shell(phone: bool, distinct_agents: bool) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let phase = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -17,29 +23,28 @@ fn activity_in_shell(phone: bool) {
     cx.host().handle::<Ask<harness::Harness>>(move |_| {
         let items = [41, 42]
             .into_iter()
-            .filter(|_| state.get() < 7)
+            .filter(|conversation| state.get() < 7 || (state.get() == 8 && *conversation == 42))
             .map(|conversation| harness::Activity {
                 conversation,
-                agent: 8,
+                agent: if distinct_agents { conversation } else { 8 },
                 place: harness::Place::Channel {
                     channel: "general".into(),
                 },
                 state: match state.get() {
                     0 => harness::ActivityState::Answering,
-                    1 => harness::ActivityState::Preparing,
+                    1 | 8 => harness::ActivityState::Preparing,
                     2 | 3 => harness::ActivityState::Tools,
                     4 => harness::ActivityState::Waiting,
                     5 => harness::ActivityState::Retrying,
                     _ => harness::ActivityState::Stopped,
                 },
-                text: format!(
-                    "{} answer {conversation}",
-                    if state.get() == 0 {
-                        "public"
-                    } else {
-                        "updated"
-                    }
-                ),
+                text: match state.get() {
+                    8 => String::new(),
+                    state => format!(
+                        "{} answer {conversation}",
+                        if state == 0 { "public" } else { "updated" }
+                    ),
+                },
                 tools: harness::PageResponse {
                     height: 1,
                     next: None,
@@ -94,6 +99,43 @@ fn activity_in_shell(phone: bool) {
     assert!(cx.find("chat-activity-42").is_some());
     assert!(cx.has_text("public answer 41"));
     assert!(cx.has_text("public answer 42"));
+    for conversation in [41, 42] {
+        assert!(
+            cx.find(&format!("chat-activity-{conversation}-name"))
+                .is_some()
+        );
+        let content = cx.style(&format!("chat-activity-{conversation}-content"));
+        assert_eq!(content.gap.height, Some(design::space::XXS.into()));
+    }
+    let keys: Vec<_> = cx
+        .node("chat-agent-activity-Timeline")
+        .children()
+        .iter()
+        .filter_map(wire::Node::key)
+        .collect();
+    assert_eq!(keys, ["chat-activity-41", "chat-activity-42"]);
+    let list = cx.style("chat-agent-activity-Timeline");
+    assert_eq!(list.padding.top, Some(design::space::MD.into()));
+    assert_eq!(list.padding.bottom, Some(design::space::HAIR.into()));
+    assert_eq!(list.gap.height, Some(design::space::MD.into()));
+    phase.set(8);
+    standing.moved();
+    cx.run_until_parked();
+    assert!(cx.find("chat-activity-41").is_none());
+    assert!(cx.find("chat-activity-42").is_some());
+    let keys: Vec<_> = cx
+        .node("chat-agent-activity-Timeline")
+        .children()
+        .iter()
+        .filter_map(wire::Node::key)
+        .collect();
+    assert_eq!(keys, ["chat-activity-42"]);
+    assert!(!cx.has_text("public answer 41"));
+    assert!(!cx.has_text("updated answer 42"));
+    assert!(cx.find("chat-activity-42-answer").is_none());
+    phase.set(0);
+    standing.moved();
+    cx.run_until_parked();
     assert!(!cx.has_text("forge_read — completed"));
     assert!(!cx.has_text("forge_read — failed"));
     let message = if phone {

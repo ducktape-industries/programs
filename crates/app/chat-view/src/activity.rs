@@ -152,14 +152,17 @@ pub(crate) fn draw(
                 .map_or("thinking…", |tool| tool.name.as_str());
             let label = format!("{name}: {doing}");
             let key = format!("chat-activity-{}", activity.conversation);
-            let body = crate::ui::message::drawn(
-                chat,
-                &key,
-                &chat::parse_message(&activity.text),
-                Some(&author),
-                cx,
-                theme,
-            );
+            let body = match activity.text.is_empty() {
+                true => Vec::new(),
+                false => crate::ui::message::drawn(
+                    chat,
+                    &key,
+                    &chat::parse_message(&activity.text),
+                    Some(&author),
+                    cx,
+                    theme,
+                ),
+            };
             let face = face(chat, &author, cx);
             let column = div()
                 .id(format!("{key}-content"))
@@ -172,26 +175,33 @@ pub(crate) fn draw(
                 .text_color(theme.muted)
                 .child(
                     div()
-                        .id(format!("{key}-current"))
-                        .truncate()
-                        .child(label.clone()),
+                        .id(format!("{key}-name"))
+                        .text_type(ladder.body)
+                        .text_color(theme.foreground)
+                        .child(name),
                 )
                 .child(
                     div()
+                        .id(format!("{key}-current"))
+                        .truncate()
+                        .child(doing.to_owned()),
+                )
+                .children((!body.is_empty()).then(|| {
+                    div()
+                        .id(format!("{key}-answer"))
                         .text_type(ladder.body)
                         .text_color(theme.foreground)
-                        .children(body),
-                );
+                        .children(body)
+                }));
             frame(
                 div()
                     .id(key)
                     .role(Role::Status)
                     .aria_live(view::accesskit::Live::Polite)
-                    .aria_label(label.clone())
+                    .aria_label(format!("{label}, conversation {}", activity.conversation))
                     .w_full()
                     .flex()
-                    .gap(design::space::MD)
-                    .py(design::space::SM),
+                    .gap(design::space::MD),
             )
             .child(face)
             .child(column)
@@ -215,6 +225,10 @@ pub(crate) fn draw(
         .id(format!("chat-agent-activity-{pane:?}"))
         .flex()
         .flex_col()
+        .gap(design::space::MD)
+        .when(!rows.is_empty(), |list| {
+            list.pt(design::space::MD).pb(design::space::HAIR)
+        })
         .children(rows)
         .when(more, |row| {
             row.child(crate::ui::button(
