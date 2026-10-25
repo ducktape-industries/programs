@@ -1269,6 +1269,7 @@ pub enum Query {
         state::ACTIVITY_CALLS,
         state::DRAFTING
     )]
+    #[tool_query(description = "Public activity of conversations in a chat channel: preparation, outgoing public answer, tool outcomes and actual waits, without model reasoning, tool inputs or results. Page and tool_limit bound the returned slice; continuations retrieve more.", example = examples::activity)]
     Activity {
         channel: String,
         page: PageRequest,
@@ -1276,6 +1277,7 @@ pub enum Query {
     },
     #[ask(Reply::ActivityTools(PageResponse<ActivityTool>))]
     #[reads(state::CALLS, state::ACTIVITY_CALLS)]
+    #[tool_query(description = "A page of public tool identities and outcomes for one conversation's current activity, without tool inputs or results; follow its continuation for more.", example = examples::activity_tools)]
     ActivityTools {
         conversation: u64,
         page: PageRequest,

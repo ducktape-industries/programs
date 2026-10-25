@@ -309,3 +309,18 @@ pub(crate) fn sessions() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn activity() -> Query {
+    Query::Activity {
+        channel: "general".into(),
+        page: page(),
+        tool_limit: Some(1),
+    }
+}
+
+pub(crate) fn activity_tools() -> Query {
+    Query::ActivityTools {
+        conversation: 144,
+        page: page(),
+    }
+}
