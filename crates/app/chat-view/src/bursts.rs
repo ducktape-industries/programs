@@ -15,7 +15,7 @@ pub(crate) struct Burst {
     pub(crate) program: String,
     pub(crate) count: usize,
     pub(crate) expanded: bool,
-    pub(crate) results: Vec<ChatMessage>,
+    pub(crate) failures: usize,
 }
 
 pub(crate) struct Projection {
@@ -63,27 +63,14 @@ fn ranges(chat: &Chat, pane: Pane, messages: &[ChatMessage]) -> Vec<Range<usize>
     groups
 }
 
-fn results(messages: &[ChatMessage]) -> Vec<ChatMessage> {
-    let mut latest = BTreeMap::new();
-    let mut retained = Vec::new();
-    let mut latest_untyped = None;
-    for message in messages {
-        let notice = match message.blocks.as_slice() {
-            [Block::Notice(notice), ..] => Some(notice),
-            _ => None,
-        };
-        match notice {
-            Some(notice) if notice.status != chat::message::Status::Failed => {
-                latest.insert((notice.kind.clone(), notice.group.clone()), message.clone());
-            }
-            Some(_) => retained.push(message.clone()),
-            None => latest_untyped = Some(message.clone()),
-        }
-    }
-    retained.extend(latest_untyped);
-    retained.extend(latest.into_values());
-    retained.sort_by_key(|message| message.seq);
-    retained
+fn failures(messages: &[ChatMessage]) -> usize {
+    messages
+        .iter()
+        .filter(|message| {
+            matches!(message.blocks.as_slice(),
+                [Block::Notice(notice), ..] if notice.status == chat::message::Status::Failed)
+        })
+        .count()
 }
 
 impl Chat {
@@ -112,7 +99,7 @@ impl Chat {
                     program: first.author.clone(),
                     count: range.len(),
                     expanded,
-                    results: results(&messages[range.clone()]),
+                    failures: failures(&messages[range.clone()]),
                 },
             );
             original_indices.push(range.start);

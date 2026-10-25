@@ -33,23 +33,22 @@ fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
 }
 
 #[test]
-fn a_burst_expands_original_rows_and_keeps_failed_details_before_a_later_pass() {
+fn a_burst_counts_failures_and_expands_original_rows() {
     let (mut cx, view) = opened();
     let rows = program_rows();
     install(&mut cx, &view, rows.clone());
     assert!(cx.find("chat-burst-m1-toggle").is_some());
     assert!(cx.find("chat-message-m2-row").is_none());
-    assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.contains("all checks passed"))
-    );
+    assert!(cx.has_text("gates · 2 messages · 1 failed"));
+    assert!(!cx.texts().iter().any(|text| text.contains("exit code 1")));
+    assert!(!cx.has_text("all checks passed"));
     assert!(cx.find("chat-message-m3-row").is_some());
     cx.simulate_click("chat-burst-m1-toggle");
     cx.run_until_parked();
     assert!(cx.find("chat-message-m1-row").is_some());
     assert!(cx.find("chat-message-m2-row").is_some());
+    assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
+    assert!(cx.has_text("Hide messages"));
     view.read(|chat| {
         assert_eq!(chat.room.as_ref().unwrap().messages.ready().unwrap(), &rows);
         assert_eq!(
@@ -133,7 +132,8 @@ fn legacy_output_has_no_invented_status_and_expands_the_hidden_original() {
     install(&mut cx, &view, rows);
     assert!(cx.find("chat-burst-m1-toggle").is_some());
     assert!(!cx.has_text("first raw output"));
-    assert!(cx.has_text("latest raw output"));
+    assert!(!cx.has_text("latest raw output"));
+    assert!(cx.has_text("gates · 2 messages"));
     assert!(!cx.has_text("passed"));
     cx.simulate_click("chat-burst-m1-toggle");
     cx.run_until_parked();
@@ -217,7 +217,8 @@ fn a_closed_group_includes_new_output_and_preserves_its_disclosure_choice() {
     cx.simulate_click("chat-burst-m1-toggle");
     cx.run_until_parked();
     assert!(cx.find("chat-message-m4-row").is_none());
-    assert!(cx.has_text("next output"));
+    assert!(!cx.has_text("next output"));
+    assert!(cx.has_text("gates · 3 messages · 1 failed"));
 }
 
 #[test]
@@ -261,7 +262,7 @@ fn the_original_message_link_reveals_the_exact_middle_target() {
 }
 
 #[test]
-fn notices_with_body_retain_failed_details_before_a_later_result() {
+fn notices_with_body_count_failures_before_a_later_result() {
     let (mut cx, view) = opened();
     let mut rows = program_rows();
     rows[0]
@@ -272,19 +273,70 @@ fn notices_with_body_retain_failed_details_before_a_later_result() {
         .push(chat::Block::paragraph("result context"));
     install(&mut cx, &view, rows);
     assert!(cx.find("chat-burst-m1-toggle").is_some());
-    assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.contains("failure context"))
-    );
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.contains("all checks passed"))
-    );
+    assert!(cx.has_text("gates · 2 messages · 1 failed"));
+    assert!(!cx.has_text("failure context"));
+    assert!(!cx.has_text("all checks passed"));
     cx.simulate_click("chat-burst-m1-toggle");
     cx.run_until_parked();
     assert!(cx.find("chat-message-m1-row").is_some());
     assert!(cx.find("chat-message-m2-row").is_some());
+    assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
+    assert!(cx.has_text("Hide messages"));
+}
+
+#[test]
+fn long_program_messages_collapse_without_copied_bodies_on_phone() {
+    let (mut cx, view) = phone::phone();
+    cx.simulate_click("chat-rooms-channel-general");
+    cx.run_until_parked();
+    let review = "Review on programs#735: chat-view: collapse consecutive program messages into expandable originals — comment by read-only reviewer [92bf344]. Ready for independent correctness review.";
+    let merged = "Merged programs#735: chat-view: collapse consecutive program messages into expandable originals (j-626/program-bursts into dev). Original rows, links and actions remain available.";
+    let mut rows = vec![notice_row(1, 9), notice_row(2, 9)];
+    for (row, subject) in rows.iter_mut().zip([review, merged]) {
+        if let chat::Block::Notice(notice) = &mut row.blocks[0] {
+            notice.kind = "review".into();
+            notice.group = "programs735".into();
+            notice.subject = subject.into();
+            notice.status = chat::message::Status::Note;
+            notice.link = Some("duck://duckpond-725bcad1/forge/programs/change/735".into());
+            notice.detail.clear();
+        }
+    }
+    install(&mut cx, &view, rows);
+    cx.update(&view, |chat, _, cx| {
+        chat.names = Loadable::Ready(chat::view::Names::from_roster([
+            person(7, "eddy"),
+            chat::Profile {
+                number: 9,
+                name: "forge-review-chat".into(),
+                kind: chat::Kind::System("forge-review-chat".into()),
+            },
+        ]));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("forge-review-chat · 2 messages"));
+    assert!(!cx.texts().iter().any(|text| text.contains(review)));
+    assert!(!cx.texts().iter().any(|text| text.contains(merged)));
+    assert!(cx.find("chat-burst-m1-results").is_none());
+    let out = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures");
+    if let Some(out) = &out {
+        std::fs::write(
+            out.join("bursts-phone-closed.json"),
+            serde_json::to_vec(&cx.whole_frame()).unwrap(),
+        )
+        .unwrap();
+    }
+    cx.simulate_click("chat-burst-m1-toggle");
+    cx.run_until_parked();
+    assert!(cx.texts().iter().any(|text| text.contains(review)));
+    assert!(cx.texts().iter().any(|text| text.contains(merged)));
+    assert!(cx.has_text("Hide messages"));
+    if let Some(out) = &out {
+        std::fs::write(
+            out.join("bursts-phone-open.json"),
+            serde_json::to_vec(&cx.whole_frame()).unwrap(),
+        )
+        .unwrap();
+    }
 }

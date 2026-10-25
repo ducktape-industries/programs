@@ -410,10 +410,18 @@ pub(crate) fn no_tagged(tag: &str) -> String {
     format!("No #{tag} posts yet")
 }
 
-pub(crate) fn program_burst(program: &str, count: usize, expanded: bool) -> String {
-    let action = match expanded {
-        true => "Collapse",
-        false => "Expand",
+pub(crate) fn program_burst(
+    program: &str,
+    count: usize,
+    failures: usize,
+    expanded: bool,
+) -> String {
+    if expanded {
+        return "Hide messages".into();
+    }
+    let failed = match failures {
+        0 => String::new(),
+        count => format!(" · {count} failed"),
     };
-    format!("{program} · {count} messages · {action}")
+    format!("{program} · {count} messages{failed}")
 }

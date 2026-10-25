@@ -75,9 +75,10 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   the original message rows in order, including their links and actions. A
   different author, thread context, unread boundary, day, deleted or pending
   row breaks a group. Tag-filtered results are not treated as adjacent output.
-  Typed notices retain each failure and its detail alongside the latest other
-  result for each notice group; legacy output shows its latest text without an
-  inferred success badge. The disclosure is local to the open pane and resets
+  A closed group shows only its program, message count and explicit count of
+  failed typed notices, including notices accompanied by a body. It does not
+  copy message bodies or infer status from legacy text. Expanding restores all
+  original content and formatting. The disclosure is local to the open pane and resets
   when its list resets. Enter on a closed desktop group expands it; its
   disclosure also works by pointer, keyboard button activation and touch.
   Message links and Find reveal the original target inside its group. Folding
