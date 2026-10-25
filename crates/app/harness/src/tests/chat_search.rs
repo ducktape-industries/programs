@@ -62,6 +62,49 @@ fn chat_search_answers_the_sentences_holding_each_word_newest_first() {
 }
 
 #[test]
+fn an_unscoped_chat_search_reads_chat_once_whatever_its_limit() {
+    let world = world();
+    let chain = &world.chain;
+    for n in 1..=22 {
+        world.post(ADA, "general", &format!("ferry{n}"), &format!("ferry {n}"));
+    }
+    for n in 1..=300 {
+        world.post(BO, "general", &format!("other{n}"), "unrelated words");
+    }
+    let thread = world.opened("m1", "find the ferry", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([
+            tool_use(
+                "toolu_one",
+                "chat_search",
+                json!({ "text": "ferry", "limit": 1 })
+            ),
+            tool_use(
+                "toolu_twenty",
+                "chat_search",
+                json!({ "text": "ferry", "limit": 20 })
+            ),
+        ]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let chat_reads = |call| {
+        chain.host(chat::PROGRAM).borrow_mut().work = ::program::Work::default();
+        relay_back(chain, call);
+        let work = chain.host(chat::PROGRAM).borrow().work;
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{text}");
+        (found_snippets(&text).len(), work.gets + work.scanned)
+    };
+    let (one_hit, one) = chat_reads("toolu_one");
+    let (twenty_hits, twenty) = chat_reads("toolu_twenty");
+    assert_eq!((one_hit, twenty_hits), (1, 20));
+    assert_eq!(twenty, one, "twenty hits cost chat the walk one hit costs");
+}
+
+#[test]
 fn chat_search_pages_matching_messages_and_keeps_every_hit_reachable() {
     let world = world();
     let chain = &world.chain;

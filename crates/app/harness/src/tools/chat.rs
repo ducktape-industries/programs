@@ -293,26 +293,32 @@ impl Tool for Search {
             ));
         }
         let mut page = page(&args.cursor)?;
-        page.limit = Some(1);
+        page.limit = Some(limit);
         let terms = chat::search_terms(&args.text);
+        let asked = Query::TextSearch {
+            text: args.text.clone(),
+            viewer: vec![agent(seat)],
+            channel_id: args.channel.clone(),
+            page,
+        };
+        let rows = match ask(ctx, seat, asked)? {
+            Reply::TextHits(rows) => rows,
+            other => return Err(unexpected(chat::PROGRAM, "TextSearch", &other)),
+        };
         let mut hits = Vec::new();
         let mut answer = json!({ "hits": [], "next": null });
-        for _ in 0..limit {
-            let asked = Query::TextSearch {
-                text: args.text.clone(),
-                viewer: vec![agent(seat)],
-                channel_id: args.channel.clone(),
-                page: page.clone(),
-            };
-            let rows = match ask(ctx, seat, asked)? {
-                Reply::TextHits(rows) => rows,
-                other => return Err(unexpected(chat::PROGRAM, "TextSearch", &other)),
-            };
-            let Some(row) = rows.items.first() else {
-                break;
-            };
+        for (at, row) in rows.items.iter().enumerate() {
             hits.push(hit(ctx, row, &terms, args.around));
-            let candidate = json!({ "hits": hits, "next": next(&rows.next) });
+            let ends_the_page = at + 1 == rows.items.len();
+            let resume = match ends_the_page {
+                true => rows.next.clone(),
+                false => Some(chat::text_search_after(
+                    &args.text,
+                    args.channel.as_deref(),
+                    row,
+                )),
+            };
+            let candidate = json!({ "hits": hits, "next": next(&resume) });
             if candidate.to_string().len() > SEARCH_RESULT_BYTES {
                 hits.pop();
                 if hits.is_empty() {
@@ -323,10 +329,6 @@ impl Tool for Search {
                 break;
             }
             answer = candidate;
-            if rows.next.is_none() {
-                break;
-            }
-            page.after = rows.next;
         }
         Ok(Run::Done(answer))
     }

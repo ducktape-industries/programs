@@ -46,6 +46,21 @@ pub fn replies_after(channel_id: &str, root: u64, seq: u64) -> Vec<u8> {
     })
 }
 
+pub fn text_search_after(text: &str, channel_id: Option<&str>, hit: &MsgRow) -> Vec<u8> {
+    let terms = search_terms(text);
+    let channel_id = channel_id.map(str::to_owned);
+    let at: Place = (
+        newest_first(hit.time),
+        newest_first(hit.seq),
+        hit.channel_id.clone(),
+    );
+    abi::encode(&store::Cursor {
+        height: 0,
+        scope: PageRequest::scope_of(&(&terms, &channel_id)),
+        after: at.key_bytes(),
+    })
+}
+
 fn info(ctx: &QueryCtx, channel: ChannelRow) -> Result<ChannelInfo, Error> {
     let head_seq = HEADS.get(ctx, &channel.id)?.unwrap_or(0);
     let meta = CHANNEL_META.get(ctx, &channel.id)?.unwrap_or_default();

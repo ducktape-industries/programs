@@ -63,7 +63,7 @@ pub use gate::message_key;
 pub use linked::{copied, copy_id, foreign_name};
 pub use message::{Block, ListMarker, Mark, Notice, Span, list_item, parse_message};
 pub use program::Chat;
-pub use queries::{replies_after, roots_below};
+pub use queries::{replies_after, roots_below, text_search_after};
 pub use store::{Cursor, PageRequest, PageResponse};
 pub use text::{
     around_matches, notice_text, plain_text, search_terms, sentences_holding, tag_ranges, tags,

@@ -344,6 +344,37 @@ fn text_search_pages_newest_first_and_its_cursor_stays_in_its_search() {
     assert_eq!(refusal.code, code::INVALID_INPUT);
 }
 
+#[test]
+fn a_text_search_resumes_after_any_hit_it_answered() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&ADA, create("random", PostPolicy::Open));
+    chat.post(&BO, "g1", "ship it", None);
+    chat.ok(&BO, post("random", "r1", "Ship it", None));
+    chat.post(&BO, "g2", "nothing", None);
+    chat.ok(&BO, post("random", "r2", "ship that", None));
+    chat.post(&BO, "g3", "ship again", None);
+    let at = |rows: &[crate::MsgRow]| -> Vec<(String, u64)> {
+        rows.iter()
+            .map(|row| (row.channel_id.clone(), row.seq))
+            .collect()
+    };
+    for channel in [None, Some("random")] {
+        let whole = text_search("SHIP", channel, PageRequest::default());
+        let Reply::TextHits(all) = chat.ask(whole) else {
+            panic!("a text search answers a page of hits");
+        };
+        for (kept, hit) in all.items.iter().enumerate() {
+            let after = crate::text_search_after("SHIP", channel, hit);
+            let resumed = text_search("SHIP", channel, PageRequest::resume(Some(after), 10));
+            let Reply::TextHits(rest) = chat.ask(resumed) else {
+                panic!("a text search answers a page of hits");
+            };
+            let expected = at(&all.items[kept + 1..]);
+            assert_eq!(at(&rest.items), expected, "{channel:?} after hit {kept}");
+        }
+    }
+}
+
 fn places(at: &[(&str, u64)]) -> Vec<(String, u64)> {
     at.iter()
         .map(|(channel, seq)| (channel.to_string(), *seq))
