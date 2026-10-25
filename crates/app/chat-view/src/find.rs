@@ -263,6 +263,7 @@ impl Chat {
             let Some(id) = id else {
                 continue;
             };
+            self.reveal_burst(pane, seq);
             let key = self.key_of(&id);
             let cursor = self.cursor_mut(pane);
             cursor.id = Some(id);

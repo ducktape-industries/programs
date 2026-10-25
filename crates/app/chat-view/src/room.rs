@@ -497,6 +497,8 @@ impl Chat {
                 room.read_marks(cx);
                 // the thread's root is its list's first row
                 chat.seek(cx);
+                chat.reveal_burst(Pane::Timeline, land);
+                chat.reveal_burst(Pane::Thread, land);
                 if chat
                     .channels
                     .ready()
@@ -1553,6 +1555,7 @@ impl Chat {
             let target = thread.target;
             room_of(self).focused = Some((Pane::Thread, target));
             *self.thread_drawn.borrow_mut() = Drawn::default();
+            self.reveal_burst(Pane::Thread, target);
             return;
         }
         if thread.has_more {

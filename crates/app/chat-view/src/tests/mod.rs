@@ -17,6 +17,7 @@ mod answering;
 mod archived;
 mod asks;
 mod attachments;
+mod bursts;
 mod channel_meta;
 mod context_menus;
 mod cost;

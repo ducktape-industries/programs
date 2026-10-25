@@ -115,6 +115,7 @@ fn grid(
     pane: Pane,
     messages: &Rc<[ChatMessage]>,
     lead: bool,
+    groups: &std::collections::BTreeMap<String, crate::bursts::Burst>,
     state: &ListState,
     cx: &mut Context<Chat>,
 ) -> (Stateful<Div>, Option<String>, usize) {
@@ -130,6 +131,7 @@ fn grid(
     let moved_to = messages.clone();
     let pressed = messages.clone();
     let cell_row = active_id.clone();
+    let pressed_groups = groups.clone();
     let grid = design::composite(
         match pane {
             Pane::Timeline => "chat-message-list",
@@ -163,6 +165,13 @@ fn grid(
     }))
     .on_press(cx.processor(move |chat, index: usize, window, cx| {
         let message = &pressed[index];
+        if pressed_groups
+            .get(&message.id)
+            .is_some_and(|burst| !burst.expanded)
+        {
+            chat.toggle_burst(pane, &message.id, cx);
+            return;
+        }
         let (id, seq, rev) = (message.id.clone(), message.seq, message.rev);
         let cursor = chat.cursor(pane);
         let control = match cursor.cell {
@@ -196,12 +205,16 @@ fn grid(
 fn rows(
     chat: &Chat,
     pane: Pane,
-    messages: Rc<[ChatMessage]>,
+    _messages: Rc<[ChatMessage]>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
     let ladder = *ladder;
+    let projection = chat.burst_projection(pane);
+    let groups = projection.groups;
+    let original_indices = projection.original_indices;
+    let messages = projection.messages;
     let Listing {
         shape,
         intro: lead_text,
@@ -213,7 +226,7 @@ fn rows(
         held_draft,
     } = listing(chat, pane, &messages, cx);
     let lead = lead_text.is_some();
-    let (grid, active_id, cell) = grid(chat, pane, &messages, lead, &state, cx);
+    let (grid, active_id, cell) = grid(chat, pane, &messages, lead, &groups, &state, cx);
     let theme = *theme;
     let shared = message::Shared::of(chat);
     let list = gpui_list(
@@ -254,10 +267,40 @@ fn rows(
                     },
                 };
             };
+            let group = groups.get(&message.id).cloned();
             let day = new_day(&messages, at, chat.today);
             let unread = unread == Some(message.seq);
             let active = (active_id.as_ref() == Some(&message.id)).then_some(cell);
             let set = (at + 1, messages.len());
+            if let Some(burst) = group.as_ref().filter(|burst| !burst.expanded) {
+                let id = message.id.clone();
+                if active.is_some() {
+                    let cursor = chat.cursor_mut(pane);
+                    cursor.controls.clear();
+                    cursor.controls_of = Some(id.clone());
+                }
+                let row = super::bursts::row(pane, burst.clone(), None, cx, &theme, &ladder);
+                let row = div()
+                    .id(format!("chat-message-{id}-row"))
+                    .role(Role::Row)
+                    .aria_position_in_set(set.0)
+                    .aria_size_of_set(set.1)
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .children(day.map(|day| day_marker(&id, day, &theme).into_any_element()))
+                    .children(unread.then(|| unread_marker(&theme)))
+                    .child(
+                        div()
+                            .id(format!("chat-message-{id}"))
+                            .role(Role::GridCell)
+                            .when(active.is_some(), |cell| cell.aria_active_descendant())
+                            .child(row),
+                    )
+                    .into_any_element();
+                let row = chat.keyed(&id, row);
+                return crate::listing::edged(chat, pane, original_indices[at], &id, row, cx);
+            }
             let deps = message::RowDeps {
                 seen: message::Seen::of(chat, pane, &message),
                 message: message.clone(),
@@ -287,8 +330,19 @@ fn rows(
                     &ladder,
                 )
             });
-            let drawn = chat.keyed(&id, drawn.into_any_element());
-            crate::listing::edged(chat, pane, at, &id, drawn, cx)
+            let drawn = match group {
+                Some(burst) => super::bursts::row(
+                    pane,
+                    burst,
+                    Some(drawn.into_any_element()),
+                    cx,
+                    &theme,
+                    &ladder,
+                ),
+                None => drawn.into_any_element(),
+            };
+            let drawn = chat.keyed(&id, drawn);
+            crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
     )
     .with_sizing_behavior(ListSizingBehavior::Auto)

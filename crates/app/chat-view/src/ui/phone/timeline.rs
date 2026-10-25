@@ -134,7 +134,10 @@ fn rows(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let messages = chat.messages(pane);
+    let projection = chat.burst_projection(pane);
+    let messages = projection.messages;
+    let groups = projection.groups;
+    let original_indices = projection.original_indices;
     let Listing {
         shape,
         intro,
@@ -210,7 +213,15 @@ fn rows(
             let count =
                 (pane == Pane::Thread && at == 0).then(|| replies(message, &theme, &ladder));
             let set = (at + 1, messages.len());
-            let row = message::row(chat, message, pane, set, cx, &theme, &ladder);
+            let row = match groups.get(&message.id).cloned() {
+                Some(burst) => {
+                    let original = burst
+                        .expanded
+                        .then(|| message::row(chat, message, pane, set, cx, &theme, &ladder));
+                    crate::ui::bursts::row(pane, burst, original, cx, &theme, &ladder)
+                }
+                None => message::row(chat, message, pane, set, cx, &theme, &ladder),
+            };
             let row = match marks.is_empty() && count.is_none() {
                 true => row,
                 false => div()
@@ -224,7 +235,7 @@ fn rows(
                     .into_any_element(),
             };
             let row = chat.keyed(&message.id, row);
-            crate::listing::edged(chat, pane, at, &message.id, row, cx)
+            crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
         }),
     )
     .with_sizing_behavior(ListSizingBehavior::Auto)

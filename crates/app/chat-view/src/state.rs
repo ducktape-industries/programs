@@ -349,6 +349,7 @@ impl Chat {
 
 #[derive(Default)]
 pub struct Drawn {
+    pub(crate) burst_disclosures: BTreeMap<String, bool>,
     pub(crate) list: Option<(Shape, view::ListState)>,
     // the thread's every reply is in: its list follows its end
     pub(crate) whole: bool,

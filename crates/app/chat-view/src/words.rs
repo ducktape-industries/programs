@@ -409,3 +409,11 @@ pub(crate) const ROOM_FILTER: &str = "Room filter";
 pub(crate) fn no_tagged(tag: &str) -> String {
     format!("No #{tag} posts yet")
 }
+
+pub(crate) fn program_burst(program: &str, count: usize, expanded: bool) -> String {
+    let action = match expanded {
+        true => "Collapse",
+        false => "Expand",
+    };
+    format!("{program} · {count} messages · {action}")
+}

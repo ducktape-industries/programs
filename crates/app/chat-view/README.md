@@ -70,6 +70,18 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   draws none of these as a page: its link stays a link and its file its card;
   code blocks, tables and headings draw through the SDK's `markdown` crate,
   coloured by a block's language, with no parser linked.
+- Consecutive program messages (`bursts.rs`) fold into an expandable group on
+  desktop and phone. The group keeps the first message's identity and expands
+  the original message rows in order, including their links and actions. A
+  different author, thread context, unread boundary, day, deleted or pending
+  row breaks a group. Tag-filtered results are not treated as adjacent output.
+  Typed notices retain each failure and its detail alongside the latest other
+  result for each notice group; legacy output shows its latest text without an
+  inferred success badge. The disclosure is local to the open pane and resets
+  when its list resets. Enter on a closed desktop group expands it; its
+  disclosure also works by pointer, keyboard button activation and touch.
+  Message links and Find reveal the original target inside its group. Folding
+  changes neither the stored messages nor read acknowledgments.
 - Answering (`ui/answering.rs`): at the foot of the room and of an open
   thread, each draft chat holds there (`Drafts`) but the reader's own. Who
   holds the place by chat's `Busy` is said with the block they began at, and
