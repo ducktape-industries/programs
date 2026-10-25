@@ -276,18 +276,10 @@ pub(crate) fn claim(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     Ok(())
 }
 
-fn touch_claimed_conversations(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    if let Some(mut row) = CONVERSATIONS.get(ctx, &number)? {
-        row.rev += 1;
-        CONVERSATIONS.put(ctx, &number, &row);
-    }
-    Ok(())
-}
-
 pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
     if !crate::gate::sent_by_agent(ctx, number) {
-        touch_claimed_conversations(ctx, number)?;
+        crate::gate::stewarded(ctx, number, agent.manager)?;
     }
     let previous = current(ctx, number)?;
     let row = open(ctx, &agent, String::new(), &Opening::Fresh)?;
@@ -301,7 +293,7 @@ pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
 
 pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
-    touch_claimed_conversations(ctx, number)?;
+    crate::gate::stewarded(ctx, number, agent.manager)?;
     let Some(from) = current(ctx, number)? else {
         return Err(not_found(format!(
             "agent {number} has no conversation to fork: open a conversation before forking it"

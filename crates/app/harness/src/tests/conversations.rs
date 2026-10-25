@@ -228,10 +228,12 @@ fn only_the_manager_starts_a_new_conversation_and_the_old_one_stays_readable() {
 }
 
 #[test]
-fn whom_the_agent_answers_does_not_start_its_conversation_but_a_list_on_the_conversation_does() {
-    let world = world();
+fn whom_the_agent_answers_does_not_start_its_conversation_but_its_claimed_rows_policy_does() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
     let chain = &world.chain;
-    let new = Op::NewThread { agent: world.agent };
+    let agent = world.agent;
+    let new = Op::NewThread { agent };
     answering(&world, ::program::Ownership::Anyone);
     let refused = renewed(chain, BO, &new).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
@@ -240,11 +242,36 @@ fn whom_the_agent_answers_does_not_start_its_conversation_but_a_list_on_the_conv
         chain,
         ADA,
         PROGRAM,
-        crate::conversation_key(world.agent),
+        crate::conversation_key(agent),
         ::program::Ownership::Listed(vec![::program::Party::Account(world.bo)]),
     );
+    let refused = renewed(chain, BO, &new).unwrap_err();
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "an access list only narrows who starts it"
+    );
+
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::ClaimConversations { agent })
+        .unwrap();
+    let listed = ownership::Op::Create {
+        name: "bo too".into(),
+        write: ownership::Writers::Listed(vec![ownership::Party::Account(world.bo)]),
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &listed)
+        .unwrap();
+    let relink = ownership::Op::Relink {
+        program: PROGRAM.into(),
+        key: crate::state::CONVERSATIONS.key(&agent),
+        policy: abi::decode(&made).unwrap(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &relink)
+        .unwrap();
     let started = renewed(chain, BO, &new).unwrap();
-    assert_eq!(current(chain, world.agent), Some(started));
+    assert_eq!(current(chain, agent), Some(started));
 }
 
 #[test]
@@ -730,21 +757,27 @@ fn a_bound_conversation_never_becomes_the_canonical_one_after_a_swap() {
 }
 
 #[test]
-fn anyone_closes_a_bound_conversation_but_only_the_manager_the_canonical_one() {
+fn only_the_agent_or_its_manager_closes_its_conversation_bound_or_canonical() {
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
     room(&world, "j-a");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
 
-    let refused = chain
-        .submit(signed(BO), PROGRAM, &Op::Close { thread: canonical })
-        .unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert!(!thread_row(chain, canonical).closed);
+    for thread in [canonical, a] {
+        let refused = chain
+            .submit(signed(BO), PROGRAM, &Op::Close { thread })
+            .unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "a stranger's close would leave the agent's room silent"
+        );
+        assert!(!thread_row(chain, thread).closed);
+    }
 
     chain
-        .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
         .unwrap();
     assert!(thread_row(chain, a).closed);
     assert!(bound(chain, world.agent).is_empty());
@@ -756,6 +789,157 @@ fn anyone_closes_a_bound_conversation_but_only_the_manager_the_canonical_one() {
 }
 
 #[test]
+fn a_stranger_closes_renews_or_forks_no_conversation_where_no_program_fills_the_access_role() {
+    let unbound: ::program::Roles = ::program::MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let mut world = world_founded(PROGRAM, unbound);
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+
+    for op in [
+        Op::Close { thread: canonical },
+        Op::Close { thread: a },
+        Op::Renew { thread: a },
+        Op::NewThread { agent },
+        Op::ForkThread { agent },
+    ] {
+        let refused = chain.submit(signed(BO), PROGRAM, &op).unwrap_err();
+        assert_eq!(
+            refused.code,
+            code::UNAUTHORIZED,
+            "{op:?}: {}",
+            refused.message
+        );
+    }
+    assert!(!thread_row(chain, canonical).closed);
+    assert!(!thread_row(chain, a).closed);
+    assert_eq!(current(chain, agent), Some(canonical));
+
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
+        .unwrap();
+    assert!(thread_row(chain, a).closed, "its manager closes it");
+
+    let claim = Op::ClaimConversations { agent };
+    chain.submit(signed(ADA), PROGRAM, &claim).unwrap();
+    room(&world, "j-b");
+    let b = bind(&world, ADA, in_room("j-b")).unwrap();
+    let close = Op::Close { thread: canonical };
+    let refused = chain.submit(signed(BO), PROGRAM, &close).unwrap_err();
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "the claimed row is its manager's alone"
+    );
+    chain
+        .submit(::program::Origin::Root, PROGRAM, &Op::Close { thread: b })
+        .unwrap();
+    assert!(thread_row(chain, b).closed, "a system frame closes it");
+
+    let listed = ownership::Op::Create {
+        name: "bo too".into(),
+        write: ownership::Writers::Listed(vec![ownership::Party::Account(world.bo)]),
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &listed)
+        .unwrap();
+    let relink = ownership::Op::Relink {
+        program: PROGRAM.into(),
+        key: crate::state::CONVERSATIONS.key(&agent),
+        policy: abi::decode(&made).unwrap(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &relink)
+        .unwrap();
+    chain.submit(signed(BO), PROGRAM, &close).unwrap();
+    assert!(
+        thread_row(chain, canonical).closed,
+        "whom the policy lists closes it"
+    );
+}
+
+#[test]
+fn a_system_frame_renews_and_closes_an_unclaimed_agents_conversation() {
+    let unbound: ::program::Roles = ::program::MockHost::roles()
+        .iter()
+        .filter(|(role, _)| *role != abi::role::ACCESS)
+        .map(|(role, program)| (role.to_owned(), program.clone()))
+        .collect();
+    let world = world_founded(PROGRAM, unbound);
+    let chain = &world.chain;
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let renewed = chain
+        .submit(::program::Origin::Root, PROGRAM, &Op::Renew { thread: a })
+        .unwrap();
+    let heir: u64 = abi::decode(&renewed).unwrap();
+    assert!(
+        thread_row(chain, a).closed,
+        "no claimed row, and Root passes"
+    );
+    chain
+        .submit(
+            ::program::Origin::Root,
+            PROGRAM,
+            &Op::Close { thread: heir },
+        )
+        .unwrap();
+    assert!(thread_row(chain, heir).closed);
+}
+
+#[test]
+fn a_bound_access_program_still_narrows_who_closes_a_bound_conversation() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let agent = world.agent;
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::ClaimConversations { agent })
+        .unwrap();
+    let listed = ownership::Op::Create {
+        name: "bo too".into(),
+        write: ownership::Writers::Listed(vec![ownership::Party::Account(world.bo)]),
+    };
+    let made = chain
+        .submit(signed(ADA), ownership::PROGRAM, &listed)
+        .unwrap();
+    let relink = ownership::Op::Relink {
+        program: PROGRAM.into(),
+        key: crate::state::CONVERSATIONS.key(&agent),
+        policy: abi::decode(&made).unwrap(),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &relink)
+        .unwrap();
+    let close = Op::Close { thread: a };
+    let refused = chain.submit(signed(BO), PROGRAM, &close).unwrap_err();
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "the policy admits Bo, but the thread's access key is its manager's"
+    );
+    assert!(!thread_row(chain, a).closed);
+    set_list(
+        chain,
+        ADA,
+        PROGRAM,
+        crate::thread_key(a),
+        ::program::Ownership::Listed(vec![::program::Party::Account(world.bo)]),
+    );
+    chain.submit(signed(BO), PROGRAM, &close).unwrap();
+    assert!(thread_row(chain, a).closed);
+}
+
+#[test]
 fn closing_a_conversation_closed_already_is_refused_as_closed_for_anyone() {
     let world = world();
     let chain = &world.chain;
@@ -763,7 +947,7 @@ fn closing_a_conversation_closed_already_is_refused_as_closed_for_anyone() {
     room(&world, "j-a");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
     chain
-        .submit(signed(BO), PROGRAM, &Op::Close { thread: a })
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: a })
         .unwrap();
     chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread: canonical })

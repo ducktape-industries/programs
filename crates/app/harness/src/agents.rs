@@ -1,6 +1,6 @@
 //! The agents harness runs: an agent's setup (identity, its configuration file, its model), and
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
-//! channel, else its canonical one; anyone closes a bound one, its manager the canonical one.
+//! channel, else its canonical one, which the agent, its manager or its claimed row's policy closes.
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, Foreign, Party, Principal, ProgramId, QueryCtx, not_found,
     unauthorized, unexpected_reply, wrong_state,
@@ -293,6 +293,9 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if thread.closed {
         return Err(wrong_state(format!("conversation {id} is closed already")));
     }
+    if !crate::gate::sent_by_agent(ctx, thread.agent) {
+        crate::gate::stewarded(ctx, thread.agent, thread.manager)?;
+    }
     let bound = binding(ctx, &thread)?.is_some();
     if bound {
         let place = (thread.agent, thread.place.clone());
@@ -316,6 +319,9 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Err(wrong_state(format!(
             "conversation {id} is closed already: OpenThread opens its place afresh"
         )));
+    }
+    if !crate::gate::sent_by_agent(ctx, old.agent) {
+        crate::gate::stewarded(ctx, old.agent, old.manager)?;
     }
     let Some(place) = binding(ctx, &old)? else {
         return Err(wrong_state(format!(
