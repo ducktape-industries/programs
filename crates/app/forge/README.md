@@ -311,6 +311,15 @@ controls; neither a `Comment` saying PASS nor an approval of a different pair
 permits the merge. Moving either head retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
 
+An author opens with `reviewers` naming who should review; Forge sends those
+reviewers a notice directly. A passing reviewer submits `ReviewSubmit` with
+`verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
+to the reviewed target. The author then merges with those same expected heads;
+a moved head needs review of the new pair, not substitution of freshly read
+heads. A prose PASS submitted as `Comment` is discussion, not permission to
+merge. The author owns any subsequent deployment and live verification within
+their existing authority; repository opt-in changes no deployment authority.
+
 `SquashMerge` makes the result itself, with the same CAS, endpoint and change
 checks. Its base is the merge base of both heads (`log_walk` bounds the walk; no
 base is refused, `wrong_state`), unless the source's first-parent line, walked from
