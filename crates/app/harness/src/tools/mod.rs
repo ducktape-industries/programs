@@ -112,6 +112,7 @@ pub(crate) trait Tool {
     const NAME: &'static str;
     const DESCRIPTION: &'static str;
     const WRITES: bool = false;
+    const READS_FORMING_INPUT: bool = false;
     type Args: DeserializeOwned;
     fn schema() -> Value;
     fn run(ctx: &ExecCtx, seat: &Seat, args: Self::Args) -> Result<Run, Error>;
@@ -132,6 +133,7 @@ pub(crate) struct Entry {
     pub name: &'static str,
     pub description: &'static str,
     pub writes: bool,
+    pub reads_forming_input: bool,
     pub schema: fn() -> Value,
     pub check: fn(&Value) -> Result<(), String>,
     pub run: fn(&ExecCtx, &Seat, Value) -> Result<Run, Error>,
@@ -156,6 +158,7 @@ const fn entry<T: Tool>() -> Entry {
         name: T::NAME,
         description: T::DESCRIPTION,
         writes: T::WRITES,
+        reads_forming_input: T::READS_FORMING_INPUT,
         schema: T::schema,
         check: check::<T>,
         run: run::<T>,

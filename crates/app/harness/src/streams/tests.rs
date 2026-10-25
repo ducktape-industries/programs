@@ -1,7 +1,11 @@
 //! The order a streamed reply's events fold in: a repeat is dropped, a `seq` back at 0 starts
 //! the reply over, a gap breaks it.
 use super::*;
-use crate::wire::tests::{TEXT, events};
+use crate::replies::{only_forming_grew, text, text_mut};
+use crate::wire::tests::harness::adapted;
+use crate::wire::tests::{
+    CUT_OFF, ERROR, FORGE_COMMIT, SERVER_TOOLS, TEXT, THINKING, TOOL_USE, events,
+};
 use crate::{Said, Wire};
 
 fn event(seq: u64, data: &[u8]) -> Event {
@@ -59,4 +63,64 @@ fn a_gap_breaks_the_reply_until_it_starts_over() {
     );
     let over = through(gapped, &events, 0..8);
     assert_eq!(over.flow, Flow::Ended);
+}
+
+fn head_of(whole: &Partial) -> Partial {
+    let mut head = whole.clone();
+    for said in &mut head.said {
+        text_mut(said).clear();
+    }
+    head
+}
+
+fn texts(partial: &Partial) -> Vec<&str> {
+    partial.said.iter().map(text).collect()
+}
+
+#[test]
+fn an_event_that_grows_only_the_forming_block_folds_into_the_head_as_the_whole_reply_folds_it() {
+    let fixtures = [
+        TEXT,
+        THINKING,
+        TOOL_USE,
+        SERVER_TOOLS,
+        FORGE_COMMIT,
+        CUT_OFF,
+        ERROR,
+    ];
+    let mut into_the_head = 0;
+    for fixture in fixtures {
+        for (wire, streamed) in [
+            (Wire::AnthropicMessages, events(fixture)),
+            (Wire::Harness, adapted(fixture)),
+        ] {
+            let mut whole = Partial::new(wire);
+            for (seq, data) in streamed.iter().enumerate() {
+                let event = event(seq as u64, data);
+                let head = head_of(&whole);
+                let lean = fold(head.clone(), &event);
+                let after = fold(whole.clone(), &event);
+                let mut unmoved = head_of(&after);
+                unmoved.next_seq = whole.next_seq;
+                unmoved.usage = whole.usage;
+                unmoved.model.clone_from(&whole.model);
+                let grew_its_text_alone = unmoved == head && texts(&after) != texts(&whole);
+                let folds_lean = only_forming_grew(&head, &lean);
+                assert!(
+                    folds_lean || !grew_its_text_alone,
+                    "event {seq} grows only the forming block's text, yet folds the whole reply"
+                );
+                if folds_lean {
+                    into_the_head += 1;
+                    let mut rebuilt = lean;
+                    for (said, was) in rebuilt.said.iter_mut().zip(&whole.said) {
+                        text_mut(said).insert_str(0, text(was));
+                    }
+                    assert_eq!(rebuilt, after, "event {seq} folded into the head");
+                }
+                whole = after;
+            }
+        }
+    }
+    assert!(into_the_head > 0);
 }

@@ -1,11 +1,12 @@
 //! A streaming reply as rows that grow with it: the thread's [`Partial`] keeps each said block
-//! without its text, and the text each event adds is a piece of its own, written once.
+//! without its text, and the text each event adds is a piece of its own, written once. An event
+//! folds into that head alone unless it changes more than the forming block's text.
 use ::program::{Error, ExecCtx, QueryCtx};
 
 use crate::state::{PARTIALS, PIECES};
-use crate::{Partial, Said};
+use crate::{Event, Flow, Forming, Partial, Said};
 
-fn text(said: &Said) -> &str {
+pub(crate) fn text(said: &Said) -> &str {
     match said {
         Said::Text(text)
         | Said::Thinking { text, .. }
@@ -17,7 +18,7 @@ fn text(said: &Said) -> &str {
     }
 }
 
-fn text_mut(said: &mut Said) -> &mut String {
+pub(crate) fn text_mut(said: &mut Said) -> &mut String {
     match said {
         Said::Text(text)
         | Said::Thinking { text, .. }
@@ -40,6 +41,78 @@ pub(crate) fn read(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error
         }
     }
     Ok(Some(partial))
+}
+
+pub(crate) fn folded(
+    ctx: &QueryCtx,
+    thread: u64,
+    event: &Event,
+) -> Result<Option<(Partial, Partial)>, Error> {
+    let Some(head) = PARTIALS.get(ctx, &thread)? else {
+        return Ok(None);
+    };
+    let lean = crate::streams::fold(head.clone(), event);
+    let head_holds_no_text = head.said.iter().all(|said| text(said).is_empty());
+    let folds_into_the_head = head_holds_no_text && only_forming_grew(&head, &lean);
+    if folds_into_the_head {
+        return forming_text(ctx, thread, head, lean).map(Some);
+    }
+    let Some(whole) = read(ctx, thread)? else {
+        return Ok(None);
+    };
+    let after = crate::streams::fold(whole.clone(), event);
+    Ok(Some((whole, after)))
+}
+
+pub(crate) fn only_forming_grew(before: &Partial, after: &Partial) -> bool {
+    let open = after.flow == Flow::Open && after.stop == before.stop;
+    let still_forming = match before.forming {
+        Forming::Kept { .. } => after.forming == before.forming,
+        Forming::Nothing | Forming::Skipped { .. } => true,
+    };
+    let last = before.said.len().checked_sub(1);
+    let held = before.said.iter().enumerate().all(|(at, said)| {
+        after.said.get(at).is_some_and(|now| {
+            let mut shape = now.clone();
+            text_mut(&mut shape).clear();
+            &shape == said && (Some(at) == last || text(now).is_empty())
+        })
+    });
+    open && still_forming && held
+}
+
+fn forming_text(
+    ctx: &QueryCtx,
+    thread: u64,
+    mut before: Partial,
+    mut after: Partial,
+) -> Result<(Partial, Partial), Error> {
+    let Forming::Kept { .. } = after.forming else {
+        return Ok((before, after));
+    };
+    let Some(at) = after.said.len().checked_sub(1) else {
+        return Ok((before, after));
+    };
+    let block = at as u64;
+    let reads_forming_input = after.said.get(at).is_some_and(|said| {
+        matches!(said, Said::ToolUse { name, .. } if crate::tools::find(name).is_some_and(|entry| entry.reads_forming_input))
+    });
+    let was_said = at < before.said.len();
+    let reads_its_text = reads_forming_input && was_said;
+    if !reads_its_text {
+        return Ok((before, after));
+    }
+    let mut kept = String::new();
+    for (_, piece) in PIECES.scan(ctx, PIECES.prefix_of(&(thread, block)))? {
+        kept.push_str(&piece);
+    }
+    if let Some(said) = before.said.get_mut(at) {
+        text_mut(said).push_str(&kept);
+    }
+    if let Some(said) = after.said.get_mut(at) {
+        text_mut(said).insert_str(0, &kept);
+    }
+    Ok((before, after))
 }
 
 pub(crate) fn keep(

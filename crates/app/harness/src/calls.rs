@@ -433,10 +433,14 @@ fn said_at(ctx: &ExecCtx, id: u64, index: u64) -> Result<Option<(String, String,
     let Some(partial) = crate::replies::read(ctx, id)? else {
         return Ok(None);
     };
+    Ok(tool_use(&partial, index))
+}
+
+fn tool_use(partial: &crate::Partial, index: u64) -> Option<(String, String, String)> {
     let said = usize::try_from(index)
         .ok()
         .and_then(|index| partial.said.get(index).cloned());
-    Ok(match said {
+    match said {
         Some(Said::ToolUse { id, name, input }) => Some((id, name, input)),
         Some(
             Said::Text(_)
@@ -447,7 +451,7 @@ fn said_at(ctx: &ExecCtx, id: u64, index: u64) -> Result<Option<(String, String,
             | Said::Cited { .. },
         )
         | None => None,
-    })
+    }
 }
 
 enum Showable {
@@ -467,11 +471,16 @@ fn showable(ctx: &ExecCtx, thread: &ThreadRow, call: &str) -> Result<Showable, E
     })
 }
 
-pub(crate) async fn show(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, Error> {
-    let Some((call, tool, input)) = said_at(ctx, id, index)? else {
+pub(crate) async fn show(
+    ctx: &Ctx,
+    id: u64,
+    index: u64,
+    partial: &crate::Partial,
+) -> Result<Settled, Error> {
+    let Some((call, tool, input)) = tool_use(partial, index) else {
         return Ok(Settled::default());
     };
-    let Some(entry) = tools::find(&tool) else {
+    let Some(entry) = tools::find(&tool).filter(|entry| entry.reads_forming_input) else {
         return Ok(Settled::default());
     };
     let owner = thread(ctx, id)?;

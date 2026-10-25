@@ -280,6 +280,51 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
 }
 
 #[test]
+fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
+    let world = world();
+    let chain = &world.chain;
+    world.post(BO, "general", "b1", "ship it");
+    let (thread, request) = asked(&world);
+    let seq = message(chain, "b1").unwrap().seq;
+    {
+        let mut host = chain.host(PROGRAM).borrow_mut();
+        let key = crate::state::PARTIALS.key(&thread);
+        let mut head: Partial = borsh::from_slice(host.state.get(&key).unwrap()).unwrap();
+        head.wire = Wire::AnthropicMessages;
+        host.state.insert(key, borsh::to_vec(&head).unwrap());
+    }
+    let unknown = sse(
+        json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "unknown" } }),
+    );
+    let first_part = format!(r#"{{"channel":"general","seq":{seq},"emoji":"ey"#);
+    let events = [
+        began(),
+        unknown,
+        stops(0),
+        calls(1, "toolu_r", "chat_react"),
+        input(1, &first_part),
+        input(1, r#"es"}"#),
+    ];
+    let streamed = |seq: usize| {
+        let event = egress::Event {
+            id: request.id,
+            seq: seq as u64,
+            data: events[seq].clone(),
+        };
+        let op = Op::Streamed { thread, event };
+        chain
+            .submit(Origin::Program(egress::PROGRAM.into()), PROGRAM, &op)
+            .unwrap();
+    };
+    (0..5).for_each(&streamed);
+    assert!(message(chain, "b1").unwrap().reactions.is_empty());
+    streamed(5);
+    let reacted = message(chain, "b1").unwrap().reactions;
+    assert_eq!(reacted.len(), 1);
+    assert_eq!(reacted[0].emoji, "eyes");
+}
+
+#[test]
 fn a_reaction_is_added_once_its_input_is_whole_and_never_twice() {
     let world = world();
     let chain = &world.chain;

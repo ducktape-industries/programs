@@ -25,13 +25,16 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
     let asked = THREADS
         .get(ctx, &thread)?
         .is_some_and(|row| matches!(row.asking, Asking::Asked { .. }));
-    let Some(partial) = crate::replies::read(ctx, thread)?.filter(|_| asked) else {
+    let read = match asked {
+        true => crate::replies::folded(ctx, thread, &event)?,
+        false => None,
+    };
+    let Some((partial, folded)) = read else {
         return Err(wrong_state(format!(
             "thread {thread} is waiting on no model reply"
         )));
     };
     let restarted = matches!(arrival(partial.next_seq, event.seq), Arrival::Restart);
-    let folded = fold(partial.clone(), &event);
     if partial.stop.is_none()
         && folded.stop.is_some()
         && let Some(tokens) = wire::last_pass(folded.wire, &event.data)
@@ -46,7 +49,7 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
     let settled = match stepped {
         Step::Nothing => Settled::default(),
         Step::Restarted => void_reply(ctx, thread).await?,
-        Step::Showing { index } => show(ctx, thread, index).await?,
+        Step::Showing { index } => show(ctx, thread, index, &folded).await?,
         Step::Formed { index } => dispatch(ctx, thread, index).await?,
     };
     let ended = !crate::resume::streamed(&partial) && crate::resume::streamed(&folded);

@@ -1666,7 +1666,8 @@ fn query_variants_only_append() {
             "Sessions",
             "ModelChange",
             "Activity",
-            "ActivityTools"
+            "ActivityTools",
+            "CurrentWork",
         ]
     );
 }

@@ -9,7 +9,7 @@ use crate::{Body, Frame, ServerTool, Thinking};
 
 const MODEL: &str = "claude-sonnet-4-5";
 
-fn adapted(fixture: &str) -> Vec<Vec<u8>> {
+pub(crate) fn adapted(fixture: &str) -> Vec<Vec<u8>> {
     let mut fold = Fold::new(MODEL);
     let mut events: Vec<model_wire::Event> = fixture
         .lines()
