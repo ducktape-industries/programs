@@ -97,9 +97,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   details (`ui/side.rs::details`, `ui/phone/details.rs`) and a widget.
 - Rules: a channel's `rules` meta (`rules.rs`, `ui/rules.rs`), the text or the
   content of the file a files path names, read while the details are open and
-  again when a files block moves it. The details show them (the desktop's also
-  set and clear them), and a faint "This room has rules" over the composer
-  opens the details.
+  again when a files block moves it. Both details surfaces show, set and clear them through the existing
+  channel policy. "Agent instructions" over the composer opens the details.
 - Filters: a channel's `filters` meta (`filters.rs`, `ui/filters.rs`), tags
   separated by commas (a leading `#` and repeats dropped). The room draws "All"
   and a chip per tag over its timeline (the SDK's `segmented`), `#tag` under a
@@ -114,6 +113,15 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 - Who can edit (`policies.rs`, through `policy-view`'s `item`): a row in the
   channel's details, and "Who can edit" in a message's menu, each opening a
   sheet with Change policy… and Transfer… for the item's owner.
+
+## Channel description and agent instructions
+Channel details show Description separately from Agent instructions on desktop and phone,
+even when empty. Readers see both values; whoever the existing channel policy admits may
+edit, save or clear them. Both editors accept multiple lines. Description writes the
+`description` metadata key; Agent instructions uses the canonical `rules` key and preserves
+its inline text or files path. File-backed instructions display their resolved content.
+Changes reach harness agents before the next eligible input from that room, not as an
+immediate broadcast to idle or off agents. Guidance is delivered, not enforced.
 
 ## State
 One struct, `Chat` (`state.rs`), with a field per pane: `room` (its messages,

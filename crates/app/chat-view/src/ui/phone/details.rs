@@ -65,6 +65,12 @@ pub(super) fn screen(
                 .then(|| crate::policies::room_row(chat, cx, ladder, theme))
                 .flatten(),
         )
+        .children(
+            (!dm)
+                .then(|| crate::ui::channel_meta::sections(chat, cx, theme, ladder))
+                .into_iter()
+                .flatten(),
+        )
         .child(design::section_head(
             "chat-details-notices-head",
             words::NOTIFICATIONS,
@@ -81,7 +87,6 @@ pub(super) fn screen(
         ))
         .children(agents_head)
         .children(agents)
-        .children(rules(chat, theme, ladder))
         .children(crate::ui::widget::section(chat, cx, theme, ladder))
         .children(
             (!dm)
@@ -133,17 +138,6 @@ fn person(
             .child(design::chevron(ladder, theme))
             .into_any_element(),
     )
-}
-
-fn rules(chat: &Chat, theme: &Theme, ladder: &Ladder) -> Vec<AnyElement> {
-    let Some(said) = crate::ui::rules::said(chat, theme, ladder) else {
-        return Vec::new();
-    };
-    let head = design::section_head("chat-details-rules-head", words::RULES, ladder, theme);
-    vec![
-        head.into_any_element(),
-        div().p(design::space::BLOCK).child(said).into_any_element(),
-    ]
 }
 
 fn head(chat: &Chat, info: &ChannelInfo, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {

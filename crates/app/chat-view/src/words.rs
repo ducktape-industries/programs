@@ -199,12 +199,18 @@ pub(crate) const UNARCHIVE_CHANNEL: &str = "Unarchive channel";
 pub(crate) const UNARCHIVE: &str = "Unarchive";
 pub(crate) const RENAME_CHANNEL: &str = "Rename channel";
 pub(crate) const ACCOUNT_NUMBER: &str = "Account number";
-pub(crate) const RULES: &str = "Rules";
-pub(crate) const NO_RULES: &str = "No rules";
-pub(crate) const SET_RULES: &str = "Set rules";
-pub(crate) const CLEAR_RULES: &str = "Clear rules";
-pub(crate) const HAS_RULES: &str = "This room has rules";
-pub(crate) const RULES_READING: &str = "Reading the rules…";
+pub(crate) const RULES: &str = "Agent instructions";
+pub(crate) const DESCRIPTION: &str = "Description";
+pub(crate) const NO_DESCRIPTION: &str = "No description";
+pub(crate) const DESCRIPTION_HINT: &str = "What this channel is for";
+pub(crate) const INSTRUCTIONS_HINT: &str = "Guidance for agents, or a files path";
+pub(crate) const INSTRUCTIONS_DELIVERY: &str =
+    "Agents receive changes before their next eligible message from this channel.";
+pub(crate) const NO_RULES: &str = "No agent instructions";
+pub(crate) const SET_RULES: &str = "Save instructions";
+pub(crate) const CLEAR_RULES: &str = "Clear instructions";
+pub(crate) const HAS_RULES: &str = "Agent instructions";
+pub(crate) const RULES_READING: &str = "Reading agent instructions…";
 pub(crate) const RULES_FILES: &str = "files' live heads, for the room's rules";
 
 pub(crate) fn rules_from(path: &str) -> String {

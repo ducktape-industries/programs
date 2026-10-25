@@ -574,6 +574,10 @@ pub struct Details {
     pub(crate) name_draft: TextField,
     #[serde(default)]
     pub(crate) rules_draft: TextField,
+    #[serde(default)]
+    pub(crate) description_draft: TextField,
+    #[serde(skip)]
+    pub(crate) metadata_pending: bool,
     pub(crate) member_draft: TextField,
     /// the notices choice the arrows are on, until one is chosen
     #[serde(default)]

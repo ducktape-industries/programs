@@ -20,6 +20,8 @@ mod asks;
 #[cfg(not(feature = "notifier"))]
 mod attach;
 #[cfg(not(feature = "notifier"))]
+mod channel_meta;
+#[cfg(not(feature = "notifier"))]
 mod compose;
 #[cfg(not(feature = "notifier"))]
 mod composer;

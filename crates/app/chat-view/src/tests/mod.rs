@@ -17,6 +17,7 @@ mod answering;
 mod archived;
 mod asks;
 mod attachments;
+mod channel_meta;
 mod context_menus;
 mod cost;
 mod deeplink;

@@ -61,36 +61,6 @@ impl Chat {
         }
     }
 
-    pub(crate) fn set_rules(&mut self, cx: &mut Context<Self>) {
-        let Some(details) = &self.details else { return };
-        let value = details.rules_draft.text().trim().to_owned();
-        if value.is_empty() || self.room_rules() == Some(value.as_str()) {
-            return;
-        }
-        let channel_id = self.room_id();
-        let key = chat::RULES.to_owned();
-        self.submit(
-            chat::Op::SetChannelMeta {
-                channel_id,
-                key,
-                value,
-            },
-            cx,
-        );
-    }
-
-    pub(crate) fn clear_rules(&mut self, cx: &mut Context<Self>) {
-        let channel_id = self.room_id();
-        if channel_id.is_empty() {
-            return;
-        }
-        if let Some(details) = &mut self.details {
-            details.rules_draft.reset("");
-        }
-        let key = chat::RULES.to_owned();
-        self.submit(chat::Op::RemoveChannelMeta { channel_id, key }, cx);
-    }
-
     pub(crate) fn settle_rules(&mut self, cx: &mut Context<Self>) {
         let named = self.details.as_ref().and(self.room_rules());
         let Some(path) = named

@@ -1,0 +1,205 @@
+//! Descriptions and canonical agent instructions on desktop and phone channel details.
+use super::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+fn details(touch: bool, owner: u64) -> (TestAppContext, Entity<Chat>, Rc<RefCell<ChannelInfo>>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let mut info = channel("general", "General", 3);
+    info.channel.owner = Principal::Account(owner);
+    let held = Rc::new(RefCell::new(info));
+    let read = held.clone();
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => Reply::Channels(page(vec![read.borrow().clone()])),
+                query => chat_reply(query),
+            })
+        }));
+    let write = held.clone();
+    cx.host().handle::<Submit<::chat::Chat>>(move |op| {
+        match op {
+            Op::SetChannelMeta { key, value, .. } => {
+                write.borrow_mut().meta.insert(key, value);
+            }
+            Op::RemoveChannelMeta { key, .. } => {
+                write.borrow_mut().meta.remove(&key);
+            }
+            op => panic!("unexpected op {op:?}"),
+        }
+        Ok(view::testing::applied(Vec::new()))
+    });
+    let view = cx.open::<Chat>();
+    cx.simulate_touch(touch);
+    if touch {
+        cx.simulate_resize(390., 844.);
+    }
+    seat(&mut cx);
+    cx.simulate_click(if touch {
+        "chat-rooms-channel-general"
+    } else {
+        "chat-sidebar-channel-general"
+    });
+    cx.run_until_parked();
+    cx.simulate_click(if touch {
+        "Channel details"
+    } else {
+        "chat-room-details"
+    });
+    cx.run_until_parked();
+    (cx, view, held)
+}
+
+#[test]
+fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells() {
+    for touch in [false, true] {
+        let (mut cx, _view, held) = details(touch, 7);
+        assert!(cx.has_text("Description"));
+        assert!(cx.has_text("Agent instructions"));
+        assert!(cx.has_text("No description"));
+        assert!(cx.has_text("No agent instructions"));
+        cx.simulate_input("chat-details-description", " Project discussion ");
+        cx.simulate_click("chat-details-set-description");
+        cx.run_until_parked();
+        assert_eq!(
+            held.borrow().meta.get("description").map(String::as_str),
+            Some("Project discussion")
+        );
+        cx.simulate_input("chat-details-rules", "Be brief.\nReport evidence.");
+        cx.simulate_click("chat-details-set-rules");
+        cx.run_until_parked();
+        assert_eq!(
+            held.borrow().meta.get("rules").map(String::as_str),
+            Some("Be brief.\nReport evidence.")
+        );
+        assert!(cx.has_text("Project discussion"));
+        cx.simulate_click("chat-details-clear-description");
+        cx.run_until_parked();
+        assert!(!held.borrow().meta.contains_key("description"));
+        assert!(held.borrow().meta.contains_key("rules"));
+        cx.simulate_click("chat-details-clear-rules");
+        cx.run_until_parked();
+        assert!(!held.borrow().meta.contains_key("rules"));
+    }
+}
+
+#[test]
+fn readers_see_empty_fields_without_metadata_edit_controls() {
+    for touch in [false, true] {
+        let (cx, _view, _) = details(touch, 10);
+        assert!(cx.has_text("No description"));
+        assert!(cx.has_text("No agent instructions"));
+        assert!(cx.find("chat-details-description").is_none());
+        assert!(cx.find("chat-details-rules").is_none());
+    }
+}
+
+#[test]
+fn a_refused_save_keeps_the_draft_and_says_why() {
+    for touch in [false, true] {
+        let (mut cx, _view, held) = details(touch, 7);
+        cx.host().handle::<Submit<::chat::Chat>>(|_| {
+            Err(view::host::Error::new("refused", "Not permitted"))
+        });
+        cx.simulate_input("chat-details-description", "Keep this draft");
+        cx.simulate_click("chat-details-set-description");
+        cx.run_until_parked();
+        assert!(!held.borrow().meta.contains_key("description"));
+        assert!(cx.has_text("That didn’t go through: Not permitted"));
+        assert!(cx.has_text("Keep this draft"));
+    }
+}
+
+#[test]
+fn channel_metadata_frames() {
+    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/channel-meta") else {
+        return;
+    };
+    for touch in [false, true] {
+        let (cx, _view, _) = details(touch, 7);
+        let name = if touch {
+            "channel-meta-phone"
+        } else {
+            "channel-meta-desktop"
+        };
+        std::fs::write(
+            out.join(format!("{name}.json")),
+            serde_json::to_vec(&cx.whole_frame()).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn pending_metadata_saves_cannot_be_duplicated_and_a_refused_clear_keeps_the_value() {
+    for touch in [false, true] {
+        let (mut cx, view, held) = details(touch, 7);
+        cx.host().never::<Submit<::chat::Chat>>();
+        cx.simulate_input("chat-details-description", "Purpose");
+        let before = cx.host().requests::<Submit<::chat::Chat>>().len();
+        cx.simulate_click("chat-details-set-description");
+        cx.run_until_parked();
+        assert_eq!(
+            cx.host().requests::<Submit<::chat::Chat>>().len(),
+            before + 1
+        );
+        cx.simulate_input("chat-details-rules", "Instructions");
+        assert!(
+            cx.interactivity("chat-details-set-rules")
+                .on_click
+                .is_none()
+        );
+        assert_eq!(
+            cx.host().requests::<Submit<::chat::Chat>>().len(),
+            before + 1
+        );
+        let write = held.clone();
+        cx.host().handle::<Submit<::chat::Chat>>(move |op| {
+            if let Op::SetChannelMeta { key, value, .. } = op {
+                write.borrow_mut().meta.insert(key, value);
+            }
+            Ok(view::testing::applied(Vec::new()))
+        });
+        cx.host().answer_held::<Submit<::chat::Chat>>();
+        cx.run_until_parked();
+        assert!(cx.has_text("Purpose"));
+        cx.host().handle::<Submit<::chat::Chat>>(|_| {
+            Err(view::host::Error::new("refused", "Not permitted"))
+        });
+        cx.simulate_click("chat-details-clear-description");
+        cx.run_until_parked();
+        assert!(held.borrow().meta.contains_key("description"));
+        view.read(|chat| {
+            assert_eq!(
+                chat.details.as_ref().unwrap().description_draft.text(),
+                "Purpose"
+            )
+        });
+    }
+}
+
+#[test]
+fn policy_admission_allows_a_nonowner_to_edit_both_fields() {
+    let (mut cx, view, _) = details(false, 10);
+    let policy = a_policy(
+        3,
+        10,
+        "Team",
+        ownership::Writers::Listed(vec![ownership::Party::Account(7)]),
+    );
+    owned(
+        &cx,
+        chat::tables::CHANNELS.key(&"general".to_owned()),
+        10,
+        policy,
+        Vec::new(),
+    );
+    cx.simulate_click("chat-details-close");
+    cx.run_until_parked();
+    cx.simulate_click("chat-room-details");
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.may_change_room(), "policy did not admit"));
+    assert!(cx.find("chat-details-description").is_some());
+    assert!(cx.find("chat-details-rules").is_some());
+}

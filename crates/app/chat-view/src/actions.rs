@@ -575,6 +575,10 @@ impl Chat {
                 self.details = Some(crate::Details {
                     name_draft: view::TextField::new(name),
                     rules_draft: view::TextField::new(rules),
+                    description_draft: view::TextField::new(
+                        self.room_description().unwrap_or_default(),
+                    ),
+                    metadata_pending: false,
                     member_draft: Default::default(),
                     notices_at: None,
                     sheet: None,

@@ -146,19 +146,20 @@ pub fn details(
                 .child(details_header(words::CHANNEL_DETAILS, cx, theme, ladder))
                 .child(rule(theme))
                 .children(crate::policies::room_row(chat, cx, ladder, theme));
-            notices(pane, cx)
-                .children(name_section(
-                    &details.name_draft,
-                    info.channel.archived,
-                    cx,
-                    theme,
-                    ladder,
-                ))
-                .child(rule(theme))
-                .children(rules_section(chat, &details.rules_draft, cx, theme, ladder))
-                .child(rule(theme))
-                .child(section(words::MEMBERS, theme))
-                .children(member_adder(&details.member_draft, cx, theme, ladder))
+            notices(
+                pane.children(crate::ui::channel_meta::sections(chat, cx, theme, ladder)),
+                cx,
+            )
+            .children(name_section(
+                &details.name_draft,
+                info.channel.archived,
+                cx,
+                theme,
+                ladder,
+            ))
+            .child(rule(theme))
+            .child(section(words::MEMBERS, theme))
+            .children(member_adder(&details.member_draft, cx, theme, ladder))
         }
     };
     pane.children(members(chat, !dm, cx, theme))
@@ -247,49 +248,6 @@ fn name_section(
         )
         .into_any_element(),
     ]
-}
-
-fn rules_section(
-    chat: &Chat,
-    draft: &TextField,
-    cx: &mut Context<Chat>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Vec<AnyElement> {
-    let set = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-        cx.notify();
-        chat.set_rules(cx)
-    });
-    let mut controls = vec![section(words::RULES, theme).into_any_element()];
-    controls.extend(crate::ui::rules::said(chat, theme, ladder));
-    controls.push(
-        field("chat-details-rules", draft, words::RULES, theme)
-            .placeholder(words::NO_RULES)
-            .into_any_element(),
-    );
-    let set = button(
-        "chat-details-set-rules",
-        words::SET_RULES,
-        ladder,
-        theme,
-        set,
-    );
-    controls.push(set.into_any_element());
-    if chat.room_rules().is_some() {
-        let clear = cx.listener(|chat, _: &ClickEvent, _window, cx| {
-            cx.notify();
-            chat.clear_rules(cx)
-        });
-        let clear = button(
-            "chat-details-clear-rules",
-            words::CLEAR_RULES,
-            ladder,
-            theme,
-            clear,
-        );
-        controls.push(clear.into_any_element());
-    }
-    controls
 }
 
 fn member_adder(

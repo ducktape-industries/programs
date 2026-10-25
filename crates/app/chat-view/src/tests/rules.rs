@@ -72,7 +72,7 @@ fn the_composer_says_a_room_has_rules_and_a_press_opens_them_in_its_details() {
     configure(&mut cx);
     answer(&cx, general_with(Some("Write in French.")));
     let _view = desk(&mut cx);
-    assert!(cx.has_text("This room has rules"), "{:?}", cx.texts());
+    assert!(cx.has_text("Agent instructions"), "{:?}", cx.texts());
     assert!(
         !cx.has_text("Write in French."),
         "no excerpt over the composer"
@@ -199,5 +199,29 @@ fn a_files_content_read_across_a_commit_that_prunes_its_snapshot_is_read_again_a
     assert!(
         asked.ends_with(&[(Some(snapshot), 0), (Some(snapshot), 6), (None, 0)]),
         "{asked:?}"
+    );
+}
+
+#[test]
+fn phone_instructions_show_file_content_but_edit_the_canonical_path() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    answer(&cx, general_with(Some(FILE)));
+    serve_file(&cx, Rc::new(RefCell::new((1, "Be brief.".to_owned()))));
+    let view = cx.open::<Chat>();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    seat(&mut cx);
+    cx.simulate_click("chat-rooms-channel-general");
+    cx.run_until_parked();
+    cx.simulate_click("Channel details");
+    cx.run_until_parked();
+    assert!(cx.has_text("Be brief."));
+    view.read(|chat| assert_eq!(chat.details.as_ref().unwrap().rules_draft.text(), FILE));
+    cx.simulate_input("chat-details-rules", "Use evidence");
+    cx.simulate_click("chat-details-set-rules");
+    cx.run_until_parked();
+    assert!(
+        matches!(last_submitted(&cx), Some(Op::SetChannelMeta { key, value, .. }) if (key.as_str(), value.as_str()) == ("rules", "Use evidence"))
     );
 }

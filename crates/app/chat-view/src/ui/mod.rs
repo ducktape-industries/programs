@@ -3,6 +3,7 @@
 
 pub(crate) mod answering;
 pub(crate) mod attachment;
+pub(crate) mod channel_meta;
 pub mod dialogs;
 pub(crate) mod filters;
 pub(crate) mod find;
