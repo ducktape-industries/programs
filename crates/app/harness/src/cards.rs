@@ -52,7 +52,7 @@ fn agent_card(ctx: &QueryCtx, number: AccountNumber) -> Result<AgentCard, Error>
             "account {number} is no agent whose script calls harness"
         ))
     })?;
-    let rows = threads(ctx, number, &PageRequest::default())?.items;
+    let rows = threads(ctx, number, &PageRequest::every())?.items;
     let spoken = |thread: &ThreadRow| -> Result<Spoken, Error> {
         Ok(Spoken {
             thread: thread.clone(),

@@ -295,7 +295,7 @@ fn the_agent_lists_its_runs_and_cancels_one_before_it_runs() {
     assert_eq!(due(chain, 20), [one]);
     let asked = Query::Bookings {
         agent: world.agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Bookings(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("harness answers bookings")

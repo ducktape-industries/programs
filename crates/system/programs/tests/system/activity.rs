@@ -11,7 +11,7 @@ impl Net {
     async fn acted(&self, account: AccountNumber) -> Vec<activity::Frame> {
         let asked = activity::Query::Acted {
             account,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let activity::Reply::Frames(page) = self.ask(activity::PROGRAM, &asked).await else {
             panic!()
@@ -78,12 +78,12 @@ fn a_founding_hook_is_told_of_every_frame_and_keeps_it_by_account() {
         assert_eq!(acted[1].target, identity::PROGRAM);
         assert_eq!(acted[1].time, TIME + 2000);
         let every = activity::Query::Frames {
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let refusal = net.refused(activity::PROGRAM, &every).await;
         assert_eq!(refusal.reason, reason::UNSUPPORTED, "the node lists them");
         let asked = activity::Query::Used {
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let activity::Reply::Used(used) = net.ask(activity::PROGRAM, &asked).await else {
             panic!()

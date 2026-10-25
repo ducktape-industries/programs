@@ -41,7 +41,7 @@ fn own_post(world: &World) -> u64 {
     let asked = chat::Query::Roots {
         channel_id: "general".into(),
         viewer: Vec::new(),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let chat::Reply::Roots(page) = world.chain.query(chat::PROGRAM, &asked).unwrap() else {
         panic!("chat answers roots")

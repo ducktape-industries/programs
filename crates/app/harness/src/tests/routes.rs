@@ -100,7 +100,7 @@ fn a_route_lists_each_registered_service_once_and_the_anthropic_wire_only_for_an
     };
     assert_eq!((row.owner, row.services.len()), (world.ada, 1));
     let listed = Query::ProviderRoutes {
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::ProviderRoutes(page) = chain.query(PROGRAM, &listed).unwrap() else {
         panic!("routes answer as a page")

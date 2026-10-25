@@ -12,7 +12,7 @@ fn turns(chain: &MockChain, thread: u64) -> usize {
 fn calls(chain: &MockChain, thread: u64) -> Vec<CallRow> {
     let asked = Query::Calls {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Calls(page) = chain.query(&harness(), &asked).unwrap() else {
         panic!()
@@ -230,7 +230,7 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post()
     chain.at(5, 0);
     let asked = Query::Threads {
         agent: chief,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Threads(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

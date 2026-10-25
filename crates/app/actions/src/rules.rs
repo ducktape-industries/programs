@@ -210,7 +210,10 @@ fn workflow_files(ctx: &QueryCtx, repo: &str, commit: &str) -> Result<Files, Err
             repo: repo.to_owned(),
             at: commit.to_owned(),
             path: WORKFLOWS.as_bytes().to_vec(),
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         };
         let page = match ctx.query::<forge::Query, forge::Reply>(forge::PROGRAM, &asked) {
             Ok(forge::Reply::Tree { page, .. }) => page,

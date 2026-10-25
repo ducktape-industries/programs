@@ -166,7 +166,7 @@ impl Forge {
                 change.touches::<chat::Chat, _>(&chat::ask::Roots {
                     channel_id: talk.channel.clone(),
                     viewer: viewer.clone(),
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 })
             })
         };

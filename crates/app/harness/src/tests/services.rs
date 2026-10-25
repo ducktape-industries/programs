@@ -127,7 +127,7 @@ fn on(service: &str, account: &str) -> Option<(String, Option<String>)> {
 fn answerers(chain: &MockChain, thread: u64) -> Vec<Answerer> {
     let asked = Query::Answerers {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Answerers(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("answerers answer as a page")

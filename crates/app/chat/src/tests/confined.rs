@@ -10,7 +10,7 @@ use crate::{
 
 fn foreigners(chain: &MockChain) -> Vec<ForeignName> {
     let asked = Query::Foreigners {
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Foreigners(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!("Foreigners answers a page of names");

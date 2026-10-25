@@ -33,7 +33,7 @@ fn errors(world: &World) -> Vec<FinalError> {
             PROGRAM,
             &Query::FinalErrors {
                 agent: world.agent,
-                page: PageRequest::default(),
+                page: PageRequest::every(),
             },
         )
         .unwrap()

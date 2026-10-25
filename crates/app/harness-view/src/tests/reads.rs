@@ -126,10 +126,7 @@ fn a_new_frame_reads_only_the_frames_after_those_held() {
     let after = harness::Query::FramesFrom {
         thread: 7,
         from: 4,
-        page: harness::PageRequest {
-            after: None,
-            limit: None,
-        },
+        page: harness::PageRequest::every(),
     };
     assert_eq!(frames_asked(&cx).last(), Some(&after));
 }

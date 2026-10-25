@@ -121,7 +121,7 @@ fn chat_reports_mentions_direct_messages_and_thread_replies_to_attribution_as_th
         assert_eq!(held(message("d1")).await, Some(vec![(ada, direct)]));
         let asked = Query::ChangesTo {
             recipient: bo,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let Reply::Changes(page) = net.ask(attribution::PROGRAM, &asked).await else {
             panic!()

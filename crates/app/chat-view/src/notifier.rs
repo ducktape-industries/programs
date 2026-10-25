@@ -93,7 +93,7 @@ impl Notifier for ChatNotices {
                 notices.moved.heard(change);
                 notices.load_rooms(cx);
                 let foreigners = chat::ask::Foreigners {
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 };
                 let met_another_network =
                     change.is_some_and(|change| change.touches::<chat::Chat, _>(&foreigners));
@@ -692,7 +692,10 @@ impl Choice {
 }
 
 pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choice>, Error> {
-    let page = |after| PageRequest { after, limit: None };
+    let page = |after| PageRequest {
+        after,
+        ..PageRequest::every()
+    };
     let every = host
         .query_all(|after| chat::ask::Listening {
             account: me,
@@ -770,7 +773,10 @@ pub(crate) async fn read_list(host: Host, moved: Moved) -> Result<ListRead, Erro
     if moved.every {
         let every = host
             .query_all(|after| chat::ask::Channels {
-                page: PageRequest { after, limit: None },
+                page: PageRequest {
+                    after,
+                    ..PageRequest::every()
+                },
             })
             .await?;
         return Ok(ListRead::Every(every));

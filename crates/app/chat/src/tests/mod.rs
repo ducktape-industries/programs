@@ -172,7 +172,7 @@ impl Chat {
             text: text.into(),
             viewer: vec![],
             channel_id: None,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         }) else {
             panic!("a text search answers a page of hits");
         };

@@ -63,7 +63,10 @@ fn all_chat_channels(ctx: &QueryCtx) -> Result<Vec<chat::ChannelInfo>, Error> {
     let mut after = None;
     loop {
         let asked = chat::Query::Channels {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         };
         let page = match ctx.query(chat::PROGRAM, &asked)? {
             chat::Reply::Channels(page) => page,

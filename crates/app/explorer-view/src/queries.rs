@@ -9,7 +9,10 @@ use crate::state::{Accounts, Network, Used};
 pub(crate) async fn accounts(host: Host) -> Result<Accounts, Error> {
     let list = host
         .query_all(|after| identity::ask::List {
-            page: identity::PageRequest { after, limit: None },
+            page: identity::PageRequest {
+                after,
+                ..identity::PageRequest::every()
+            },
         })
         .await?;
     let (list, hidden) = list
@@ -28,7 +31,10 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
     let roles = host.query(programs::ask::Roles).await?;
     let mut changes = host
         .query_all(|after| programs::ask::Scheduled {
-            page: programs::PageRequest { after, limit: None },
+            page: programs::PageRequest {
+                after,
+                ..programs::PageRequest::every()
+            },
         })
         .await?;
     changes.retain(|change| change.height > height);
@@ -47,7 +53,10 @@ pub(crate) async fn network(host: Host) -> Result<Network, Error> {
 pub(crate) async fn used(host: Host) -> Result<Used, Error> {
     let list = host
         .query_all(|after| activity::ask::Used {
-            page: activity::PageRequest { after, limit: None },
+            page: activity::PageRequest {
+                after,
+                ..activity::PageRequest::every()
+            },
         })
         .await?;
     Ok(Used { list })

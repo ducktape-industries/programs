@@ -25,7 +25,10 @@ where
     let mut after = None;
     loop {
         let page = accounts(ask::Accounts {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
         rows.extend(page.items);
@@ -37,7 +40,10 @@ where
     let mut met = Vec::new();
     loop {
         let page = foreigners(ask::Foreigners {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
         met.extend(page.items);

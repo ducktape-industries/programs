@@ -97,7 +97,7 @@ fn paths(
 fn listed(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
     let checker = ctx.env().role(abi::role::ACCESS)?.clone();
     let mut keys = Vec::new();
-    let mut page = PageRequest::default();
+    let mut page = PageRequest::every();
     loop {
         let asked = access::Query::Lists {
             program: PROGRAM.into(),
@@ -114,7 +114,7 @@ fn listed(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
         };
         page = PageRequest {
             after: Some(after),
-            ..PageRequest::default()
+            ..PageRequest::every()
         };
     }
 }
@@ -122,7 +122,7 @@ fn listed(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
 fn attached(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
     let roots = Roots::read(ctx)?;
     let mut paths = Vec::new();
-    let mut page = PageRequest::default();
+    let mut page = PageRequest::every();
     loop {
         let (_, found) = crate::queries::find(ctx, "/chat/", None, &page)?;
         let beneath = found.items.into_iter().map(|entry| entry.path);
@@ -132,7 +132,7 @@ fn attached(ctx: &QueryCtx) -> Result<Vec<String>, Error> {
         };
         page = PageRequest {
             after: Some(after),
-            ..PageRequest::default()
+            ..PageRequest::every()
         };
     }
 }

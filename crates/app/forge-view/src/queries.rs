@@ -13,10 +13,7 @@ use crate::state::Talk;
 use forge::{CommitInfo, PageRequest, PageResponse, Query, Reply};
 use identity::Ownership;
 
-pub(crate) const PAGE: PageRequest = PageRequest {
-    after: None,
-    limit: None,
-};
+pub(crate) const PAGE: PageRequest = PageRequest::every();
 
 /// One read of forge, `next` followed: the pages after the first fold into
 /// it. A cursor refused `stale` (an op landed between two pages) starts the

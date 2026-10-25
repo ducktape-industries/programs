@@ -41,7 +41,10 @@ async fn listing(host: &Host, path: &str) -> Result<Result<Listed, Pruned>, Erro
             .query(files::ask::List {
                 path: path.to_owned(),
                 at: snapshot,
-                page: PageRequest { after, limit: None },
+                page: PageRequest {
+                    after,
+                    ..PageRequest::every()
+                },
             })
             .await;
         let read_at_a_pruned_snapshot = snapshot.is_some() && asked.as_ref().is_err_and(pruned);
@@ -212,7 +215,10 @@ pub(crate) async fn history(host: Host) -> Result<History, Error> {
         .await?;
     let pins = host
         .query_all(|after| files::ask::Pins {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
     Ok(History {
@@ -248,7 +254,10 @@ pub(crate) async fn name(host: Host, account: u64) -> Result<Option<String>, Err
 pub(crate) async fn names(host: Host) -> Result<Names, Error> {
     let accounts = host
         .query_all(|after| identity::ask::List {
-            page: identity::PageRequest { after, limit: None },
+            page: identity::PageRequest {
+                after,
+                ..identity::PageRequest::every()
+            },
         })
         .await?;
     let names = accounts

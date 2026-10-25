@@ -336,7 +336,7 @@ impl World {
     fn told(&self, account: AccountNumber) -> Vec<String> {
         let asked = attribution::Query::ChangesTo {
             recipient: account,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let attribution::Reply::Changes(page) =
             self.chain.query(attribution::PROGRAM, &asked).unwrap()
@@ -471,7 +471,7 @@ fn a_height_wake_is_told_once_at_its_block_through_attribution() {
     assert_eq!(world.told(world.ada), ["Wake 1 is over: block 5 has come."]);
     let asked = attribution::Query::ChangesTo {
         recipient: world.ada,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let attribution::Reply::Changes(page) =
         world.chain.query(attribution::PROGRAM, &asked).unwrap()
@@ -507,7 +507,7 @@ fn only_its_account_cancels_a_wake_and_a_cancelled_height_ends_nothing() {
     assert_eq!(gone.code, code::NOT_FOUND);
     let asked = Query::Wakes {
         account: world.ada,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Wakes(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
         panic!("Wakes answers Wakes");

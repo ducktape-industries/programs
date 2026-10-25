@@ -80,7 +80,7 @@ fn a_held_program_is_scheduled_by_the_validators_vote_and_seated_at_its_height()
             .ask(
                 programs::PROGRAM,
                 &programs::Query::Scheduled {
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 },
             )
             .await
@@ -260,7 +260,7 @@ fn a_schedule_from_a_key_with_no_account_or_under_the_notice_is_refused() {
             .ask(
                 programs::PROGRAM,
                 &programs::Query::Scheduled {
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 },
             )
             .await
@@ -330,7 +330,7 @@ fn an_account_upgrades_a_program_it_holds_with_no_vote() {
             .ask(
                 programs::PROGRAM,
                 &programs::Query::Scheduled {
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 },
             )
             .await
@@ -395,7 +395,7 @@ fn the_vote_overrules_an_accounts_change_at_its_own_key() {
             .ask(
                 programs::PROGRAM,
                 &programs::Query::Scheduled {
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 },
             )
             .await

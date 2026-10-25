@@ -61,7 +61,7 @@ fn roots(id: &str) -> Query {
     Query::Roots {
         channel_id: id.into(),
         viewer: vec![],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }
 }
 
@@ -80,13 +80,13 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: room(),
             seq: 1,
             viewer: vec![],
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         },
         Query::Thread {
             channel_id: room(),
             root_seq: 1,
             viewer: vec![],
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         },
         Query::ThreadAttention {
             channel_id: room(),
@@ -94,7 +94,7 @@ fn reads_of(id: &str) -> Vec<Query> {
         },
         Query::Members {
             channel_id: room(),
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         },
         Query::Reactors {
             channel_id: room(),
@@ -121,13 +121,13 @@ fn reads_of(id: &str) -> Vec<Query> {
             text: "plan".into(),
             viewer: vec![],
             channel_id: Some(room()),
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         },
         Query::TagSearch {
             tag: "plan".into(),
             viewer: vec![],
             channel_id: Some(room()),
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         },
     ]
 }
@@ -188,7 +188,7 @@ fn an_account_outside_the_room_is_refused_whatever_viewer_it_names() {
     let named = Query::Roots {
         channel_id: DM.into(),
         viewer: vec![ADA, BO],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let outsider = Origin::Signed(key_of(3));
     assert_eq!(refused(chat.read_as(outsider, named)), code::UNAUTHORIZED);
@@ -215,7 +215,7 @@ fn a_search_leaves_out_the_rooms_its_reader_cannot_read() {
         text: "plan".into(),
         viewer: vec![],
         channel_id: None,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let mut lone = texts(chat.read_as(Origin::Signed(LONE_KEY.to_vec()), search()));
     lone.sort();

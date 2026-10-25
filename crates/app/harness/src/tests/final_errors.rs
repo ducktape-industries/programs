@@ -17,7 +17,7 @@ fn rate_limited() -> Vec<u8> {
 fn final_errors(world: &World) -> Vec<FinalError> {
     let asked = Query::FinalErrors {
         agent: world.agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::FinalErrors(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
@@ -36,7 +36,7 @@ fn only(world: &World) -> FinalError {
 fn notice_at(chain: &MockChain, thread: u64, seq: u64) -> String {
     let asked = Query::Frames {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Frames(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

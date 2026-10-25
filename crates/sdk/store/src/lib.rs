@@ -10,5 +10,5 @@ mod page;
 mod table;
 
 pub use key::KeyCodec;
-pub use page::{Cursor, Listing, PageRequest, PageResponse};
+pub use page::{Cursor, LISTED, Listing, PageRequest, PageResponse};
 pub use table::{Batch, Item, Kind, Map, Owned, Row, Set};

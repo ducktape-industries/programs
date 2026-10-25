@@ -59,7 +59,7 @@ fn founding_seats_the_validators_and_every_program_answers() {
             .ask(
                 identity::PROGRAM,
                 &identity::Query::List {
-                    page: PageRequest::default(),
+                    page: PageRequest::every(),
                 },
             )
             .await

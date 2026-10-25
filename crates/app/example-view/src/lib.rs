@@ -101,7 +101,10 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
     let accounts = host
         .query_all(|after| identity::ask::Managed {
             by,
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
     let agent = |account: identity::Account| Agent {

@@ -584,7 +584,7 @@ fn a_room_and_a_thread_open_at_their_newest() {
             _ => None,
         })
         .collect();
-    assert_eq!(reads, [None], "every reply in one read");
+    assert_eq!(reads, [Some(u64::MAX)], "every reply in one read");
     let replies = state(&view, Pane::Thread);
     assert_eq!(replies.item_count(), 41, "the root and its forty replies");
     assert_eq!(

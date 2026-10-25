@@ -99,7 +99,7 @@ fn a_reply_joins_its_root_and_the_authors_attention() {
         channel_id: "general".into(),
         root_seq: 1,
         viewer: vec![],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("a thread answers a thread");
     };
@@ -133,7 +133,7 @@ fn a_reply_to_a_reply_lands_under_its_root_and_counts_there_once() {
         channel_id: "general".into(),
         root_seq: 1,
         viewer: vec![],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("a thread answers a thread");
     };
@@ -204,7 +204,7 @@ fn search_needs_every_word_and_tags_page_newest_first() {
     assert_eq!(chat.search("hello there"), [2]);
     let empty = crate::Chat::query(
         &chat.reads(),
-        text_search(" \t ", None, PageRequest::default()),
+        text_search(" \t ", None, PageRequest::every()),
     );
     assert_eq!(empty.unwrap_err().code, code::INVALID_INPUT);
     assert_eq!(tagged(&chat, "#WORLD"), [2, 1]);
@@ -339,7 +339,7 @@ fn text_search_pages_newest_first_and_its_cursor_stays_in_its_search() {
     let elsewhere = text_search("it", None, PageRequest::resume(first.next, 1));
     let refusal = crate::Chat::query(&chat.reads(), elsewhere).unwrap_err();
     assert_eq!(refusal.code, code::STALE);
-    let blank = text_search(" \t ", None, PageRequest::default());
+    let blank = text_search(" \t ", None, PageRequest::every());
     let refusal = crate::Chat::query(&chat.reads(), blank).unwrap_err();
     assert_eq!(refusal.code, code::INVALID_INPUT);
 }
@@ -440,7 +440,7 @@ pub(super) fn tagged(chat: &Chat, tag: &str) -> Vec<u64> {
             tag: tag.into(),
             viewer: vec![],
             channel_id,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         }) else {
             panic!("a tag search answers tag hits");
         };

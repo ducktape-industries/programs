@@ -108,7 +108,7 @@ fn card_model(chain: &MockChain, thread: u64) -> Option<(String, Option<u64>)> {
 fn models(chain: &MockChain, agent: AccountNumber) -> Vec<(u64, Option<String>, Window)> {
     let asked = Query::ConversationModels {
         agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::ConversationModels(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("conversation models answer as a page")

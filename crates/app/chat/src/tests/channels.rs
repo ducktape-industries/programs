@@ -203,7 +203,7 @@ fn members_are_seated_and_unseated() {
     chat.post(&BO, "m1", "hi", None);
     let Reply::Members(members) = chat.ask(Query::Members {
         channel_id: "general".into(),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("members answer members");
     };
@@ -251,7 +251,7 @@ fn a_channel_keeps_whatever_meta_it_is_given_and_reads_it_back() {
     let held = meta(&[("", "any key, any value"), ("category", "Teams")]);
     assert_eq!(meta_of(&chat, "general"), held);
     let Reply::Channels(listed) = chat.ask(Query::Channels {
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("channels answer channels");
     };
@@ -459,7 +459,7 @@ fn there(chat: &Chat, thread: Option<u64>) -> Vec<Principal> {
     let Reply::Holders(holders) = chat.ask(Query::Holders {
         channel_id: "general".into(),
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("holders answer holders");
     };

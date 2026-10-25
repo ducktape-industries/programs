@@ -33,7 +33,7 @@ fn wait_row(chain: &MockChain, wait: u64) -> Option<WaitRow> {
 fn armed(chain: &MockChain, thread: u64) -> Vec<u64> {
     let asked = Query::Armed {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Waits(page) = chain.query(&harness(), &asked).unwrap() else {
         panic!("harness answers waits")
@@ -240,7 +240,7 @@ pub(super) fn channel(world: &World, id: &str) {
 fn watches(chain: &MockChain, agent: AccountNumber, channel: &str) -> bool {
     let asked = chat::Query::Watching {
         account: agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let chat::Reply::Watching(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
         panic!("chat answers what an account watches")

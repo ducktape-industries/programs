@@ -137,7 +137,7 @@ fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_as_words_on_an_
 
     let asked = Query::Calls {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Calls(calls) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

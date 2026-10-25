@@ -117,7 +117,10 @@ pub async fn items(host: Host, id: PolicyId) -> Result<usize, Error> {
 }
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest { after, limit: None }
+    PageRequest {
+        after,
+        ..PageRequest::every()
+    }
 }
 
 fn listed_accounts_once(policies: &[Policy]) -> BTreeSet<u64> {

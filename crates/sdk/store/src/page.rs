@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use program::{invalid, stale};
 
+pub const LISTED: u64 = 20;
+
 /// What `PageRequest::after` and `PageResponse::next` carry, opaque to clients: the
 /// listing the cursor belongs to (`scope`), what it is pinned to (the height
 /// that answered it, unless the program pinned it to something of its own:
@@ -52,8 +54,12 @@ impl PageRequest {
         }
     }
 
+    pub const fn every() -> PageRequest {
+        PageRequest::first(u64::MAX)
+    }
+
     pub fn limit(&self) -> u64 {
-        self.limit.unwrap_or(u64::MAX).max(1)
+        self.limit.unwrap_or(LISTED).max(1)
     }
 
     /// The same page, its limit capped at `max` (a program's own bound).
@@ -262,6 +268,10 @@ mod tests {
         assert_eq!(scan.limit, Some(2));
         assert_eq!(
             listing(&PageRequest::default()).scan(b"p/").limit,
+            Some(LISTED)
+        );
+        assert_eq!(
+            listing(&PageRequest::every()).scan(b"p/").limit,
             Some(u64::MAX)
         );
         assert_eq!(PageRequest::first(500).bounded(10).limit(), 10);
@@ -317,6 +327,23 @@ mod tests {
             assert_eq!(all.len(), total);
         }
         assert_eq!(listing(&PageRequest::default()).reply::<u8>([]).next, None);
+    }
+
+    #[test]
+    fn a_page_with_no_limit_answers_listed_rows_and_a_cursor_to_the_rest() {
+        let rows: Vec<_> = (0..=LISTED as u8).map(|n| (vec![n], n)).collect();
+        let first = listing(&PageRequest::default()).reply(rows.clone());
+        assert_eq!(first.items.len() as u64, LISTED);
+        let rest = listing(&PageRequest {
+            after: first.next,
+            limit: None,
+        })
+        .reply(rows.clone());
+        assert_eq!(rest.items, vec![LISTED as u8]);
+        assert_eq!(rest.next, None);
+        let every = listing(&PageRequest::every()).reply(rows);
+        assert_eq!(every.items.len() as u64, LISTED + 1);
+        assert_eq!(every.next, None);
     }
 
     #[test]

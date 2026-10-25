@@ -206,7 +206,7 @@ fn cards_hold_each_agents_card_and_its_conversations() {
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));
     let asked = Query::Cards {
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Cards(cards) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

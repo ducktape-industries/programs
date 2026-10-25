@@ -38,7 +38,7 @@ fn topic_of(chain: &MockChain, thread: u64) -> Option<String> {
 fn conversations(world: &World) -> Vec<Conversation> {
     let asked = Query::Conversations {
         agent: world.agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Conversations(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
@@ -410,10 +410,10 @@ fn frames_from_reads_a_span_from_a_seq_on_and_a_call_reads_alone() {
     assert!(one.next.is_some(), "frame 3 follows");
     let rest = span(chain, thread, 2, PageRequest::resume(one.next, 1));
     assert_eq!((seqs(&rest), rest.next), (vec![3], None));
-    let all = span(chain, thread, 2, PageRequest::default());
+    let all = span(chain, thread, 2, PageRequest::every());
     let bodies: Vec<Body> = all.items.into_iter().map(|frame| frame.body).collect();
     assert_eq!(bodies, whole[1..]);
-    let past = span(chain, thread, 9, PageRequest::default());
+    let past = span(chain, thread, 9, PageRequest::every());
     assert!(past.items.is_empty());
 
     let asked = Query::Call {

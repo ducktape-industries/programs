@@ -830,7 +830,7 @@ fn an_agents_own_as_reaches_chat_inside_harnesss_and_is_refused() {
     let roots = chat::Query::Roots {
         channel_id: room,
         viewer: vec![],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let reader = json!({ "account": world.bo });
     let asked = json!({ "as": { "reader": reader, "query": chat::hex(&abi::encode(&roots)) } });

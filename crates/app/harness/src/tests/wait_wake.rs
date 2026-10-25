@@ -26,7 +26,7 @@ fn wakes(chain: &MockChain, thread: u64) -> Vec<String> {
 fn wakes_of(chain: &MockChain, account: AccountNumber) -> Vec<wake::WakeRow> {
     let asked = wake::Query::Wakes {
         account,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let wake::Reply::Wakes(page) = chain.query(wake::PROGRAM, &asked).unwrap() else {
         panic!("wake answers an account's wakes")

@@ -625,7 +625,10 @@ fn listed(
         let asked = files::Query::List {
             path: folder.to_owned(),
             at: *at,
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         };
         let (snapshot, entries) = match ctx.query(files::PROGRAM, &asked) {
             Ok(files::Reply::Listing { snapshot, entries }) => (snapshot, entries),

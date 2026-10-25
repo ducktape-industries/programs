@@ -511,7 +511,7 @@ fn checks_of_commit(ctx: &QueryCtx, check: &CheckRow) -> Result<Vec<CheckRow>, E
     let asked = actions::Query::Checks {
         repo: check.repo.clone(),
         commit: check.commit.clone(),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     match ctx.query::<actions::Query, actions::Reply>(actions::PROGRAM, &asked)? {
         actions::Reply::Checks(page) => Ok(page.items),

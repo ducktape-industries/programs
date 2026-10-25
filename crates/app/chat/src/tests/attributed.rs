@@ -79,7 +79,7 @@ fn changes(chain: &MockChain, asked: attribution::Query) -> Vec<Change> {
 fn changes_to(chain: &MockChain, recipient: u64) -> Vec<(String, Reason, Changed)> {
     let asked = attribution::Query::ChangesTo {
         recipient,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     changes(chain, asked)
         .into_iter()
@@ -183,7 +183,7 @@ fn chat_reports_each_messages_mentions_and_a_direct_messages_counterpart() {
     );
     let asked = attribution::Query::ChangesOf {
         source: chat_source("d2"),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Change { actor, cause, .. } = changes(&chain, asked).remove(0);
     assert_eq!(actor, Actor::Account(2));
@@ -255,7 +255,7 @@ fn listen(chain: &MockChain, key: &[u8], channel: &str, listening: bool) -> Resu
 fn listened(chain: &MockChain, account: u64) -> Vec<String> {
     let asked = crate::Query::Listening {
         account,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let crate::Reply::Listening(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!()
@@ -329,7 +329,7 @@ fn set_notices(chain: &MockChain, key: &[u8], channel: &str, notices: Option<Not
 fn notices_cut(chain: &MockChain, account: u64) -> Vec<(String, Notices)> {
     let asked = crate::Query::Notices {
         account,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let crate::Reply::Notices(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!()
@@ -452,7 +452,7 @@ fn watch(chain: &MockChain, key: &[u8], channel: &str, watching: bool) -> Result
 fn watched(chain: &MockChain, account: u64) -> Vec<String> {
     let asked = crate::Query::Watching {
         account,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let crate::Reply::Watching(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!()

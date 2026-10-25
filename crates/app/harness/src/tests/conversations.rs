@@ -105,7 +105,7 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
 fn bound(chain: &MockChain, agent: AccountNumber) -> Vec<u64> {
     let asked = Query::Bound {
         agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Threads(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
@@ -116,7 +116,7 @@ fn bound(chain: &MockChain, agent: AccountNumber) -> Vec<u64> {
 fn calls(chain: &MockChain, thread: u64) -> Vec<String> {
     let asked = Query::Calls {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Calls(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

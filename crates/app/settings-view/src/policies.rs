@@ -43,11 +43,11 @@ impl Settings {
             Some(change) => [
                 ownership::Query::Policies {
                     owner: owner.clone(),
-                    page: ownership::PageRequest::default(),
+                    page: ownership::PageRequest::every(),
                 },
                 ownership::Query::Defaults {
                     owner: owner.clone(),
-                    page: ownership::PageRequest::default(),
+                    page: ownership::PageRequest::every(),
                 },
                 ownership::Query::Open {
                     owner: owner.clone(),

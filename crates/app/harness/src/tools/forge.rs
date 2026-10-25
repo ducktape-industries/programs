@@ -101,7 +101,7 @@ fn every<T>(
     mut listed: impl FnMut(PageRequest) -> Result<PageResponse<T>, Error>,
 ) -> Result<Vec<T>, Error> {
     let mut items = Vec::new();
-    let mut page = PageRequest::default();
+    let mut page = PageRequest::every();
     loop {
         let answered = listed(page)?;
         items.extend(answered.items);
@@ -110,7 +110,7 @@ fn every<T>(
         };
         page = PageRequest {
             after: Some(after),
-            ..PageRequest::default()
+            ..PageRequest::every()
         };
     }
 }

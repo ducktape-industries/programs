@@ -436,7 +436,7 @@ impl World {
     fn threads(&self) -> Vec<ThreadRow> {
         let asked = Query::Threads {
             agent: self.agent,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let Reply::Threads(page) = self.chain.query(&harness(), &asked).unwrap() else {
             panic!()
@@ -595,7 +595,7 @@ fn relay_back(chain: &MockChain, call: &str) {
 fn frames(chain: &MockChain, thread: u64) -> Vec<Body> {
     let asked = Query::Frames {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Frames(page) = chain.query(&harness(), &asked).unwrap() else {
         panic!()

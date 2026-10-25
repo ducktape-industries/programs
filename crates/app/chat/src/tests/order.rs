@@ -4,7 +4,7 @@ use super::*;
 fn posted_in(chat: &Chat, account: u64) -> Vec<String> {
     let asked = Query::PostedIn {
         account,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     match chat.ask(asked) {
         Reply::PostedIn(page) => page.items,

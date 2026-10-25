@@ -41,7 +41,7 @@ fn turn(chain: &MockChain, height: u64, call: &str, tool: &str, input: Value) {
 fn state(chain: &MockChain, thread: u64, call: &str) -> CallState {
     let asked = Query::Calls {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Calls(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

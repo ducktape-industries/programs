@@ -233,7 +233,7 @@ pub(super) fn route_now(chain: &MockChain, thread: u64) -> Option<(String, Optio
 
 fn routes_now(chain: &MockChain) -> Vec<(u64, String, Option<String>)> {
     let asked = Query::Routes {
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Routes(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("routes answer as a page")
@@ -246,7 +246,7 @@ fn routes_now(chain: &MockChain) -> Vec<(u64, String, Option<String>)> {
 fn answerers_now(chain: &MockChain, thread: u64) -> Vec<By> {
     let asked = Query::Answerers {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Answerers(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("answerers answer as a page")
@@ -331,7 +331,7 @@ pub(super) fn mention_of(world: &World, agent: AccountNumber, id: &str, text: &s
     world.post(BO, "general", id, &format!("<@{agent}> {text}"));
     let asked = Query::Threads {
         agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Threads(page) = world.chain.query(PROGRAM, &asked).unwrap() else {
         panic!("threads answer as a page")

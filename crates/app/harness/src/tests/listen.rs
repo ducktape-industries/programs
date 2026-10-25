@@ -200,7 +200,7 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     model_says(chain, says("Stopped."), "end_turn");
     let asked = chat::Query::Listening {
         account: world.agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let chat::Reply::Listening(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
         panic!()
@@ -214,7 +214,7 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
 fn listened_to(chain: &MockChain, agent: AccountNumber) -> Vec<String> {
     let asked = chat::Query::Listening {
         account: agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let chat::Reply::Listening(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
         panic!()

@@ -183,7 +183,7 @@ a refused read retains its refusal. Every read of rows is a screenful, and a lin
 screenful each side of its message; an open room keeps every page read in it
 (the reader's scroll bounds it), and its list draws only the rows in view. Rooms,
 members, and the rooms listened to and written in are read whole, one request
-each (`limit: None`). A list reads the page before its first row once layout
+each (`PageRequest::every()`). A list reads the page before its first row once layout
 puts that row in view (`listing::edged`): a scroll up to it, or a list too
 short to fill its pane, until the room's first message. The reader's own posts
 never count as unread: a list that shows a newer head of a room they posted in

@@ -86,7 +86,7 @@ fn posts_by(chain: &MockChain, author: AccountNumber) -> Vec<chat::MsgRow> {
     let asked = chat::Query::Roots {
         channel_id: "general".into(),
         viewer: Vec::new(),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let chat::Reply::Roots(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
         panic!()
@@ -100,7 +100,7 @@ fn posts_by(chain: &MockChain, author: AccountNumber) -> Vec<chat::MsgRow> {
 fn call_state(chain: &MockChain, thread: u64, call: &str) -> Option<CallState> {
     let asked = Query::Calls {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Calls(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
@@ -491,7 +491,7 @@ fn a_mention_in_a_post_still_forming_is_heard_once_the_post_is_whole() {
     let echoes = |chain: &MockChain| {
         let asked = Query::Threads {
             agent: echo,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let Reply::Threads(page) = chain.query(PROGRAM, &asked).unwrap() else {
             panic!()

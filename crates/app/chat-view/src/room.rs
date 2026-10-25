@@ -679,11 +679,11 @@ impl Chat {
         if let Some(me) = self.my_account().filter(|_| self.listening_asked) {
             let listening = ask::Listening {
                 account: me,
-                page: PageRequest::default(),
+                page: PageRequest::every(),
             };
             let posted = ask::PostedIn {
                 account: me,
-                page: PageRequest::default(),
+                page: PageRequest::every(),
             };
             let moved = |read: &dyn program::Reads| {
                 change.is_none_or(|change| change.touches::<chat::Chat, _>(read))
@@ -705,7 +705,7 @@ impl Chat {
             }
         }
         let foreigners = ask::Foreigners {
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let met_another_network =
             change.is_some_and(|change| change.touches::<chat::Chat, _>(&foreigners));
@@ -768,7 +768,7 @@ impl Chat {
         let drafts_answered = heard && relied_on(&room.drafts_question);
         let foot_busy_answered = heard && room.busy.stands();
         let thread_busy_answered = heard && thread.is_some_and(|thread| thread.busy.stands());
-        let page = PageRequest::default();
+        let page = PageRequest::every();
         let reread = match landed {
             true => room
                 .messages

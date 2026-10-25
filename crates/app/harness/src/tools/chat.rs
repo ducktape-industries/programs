@@ -120,7 +120,7 @@ impl Tool for Channels {
             let Some(after) = rows.next else { break };
             asked = PageRequest {
                 after: Some(after),
-                ..PageRequest::default()
+                ..PageRequest::every()
             };
         }
         Ok(Run::Done(json!({ "channels": kept, "next": null })))

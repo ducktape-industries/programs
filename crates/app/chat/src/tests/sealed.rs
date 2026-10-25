@@ -269,7 +269,7 @@ fn roots(chat: &Chat) -> Vec<MsgRow> {
     let asked = Query::Roots {
         channel_id: ROOM.into(),
         viewer: vec![],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Roots(page) = chat.ask(asked) else {
         panic!("Roots answers Roots");
@@ -636,7 +636,7 @@ fn every_existing_read_shows_the_fixed_line_and_sealed_gives_the_bytes() {
         channel_id: ROOM.into(),
         root_seq: 1,
         viewer: vec![],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("Thread answers Thread");
     };
@@ -690,7 +690,7 @@ fn search_leaves_a_sealed_room_out_with_its_history() {
         tag: "plan".into(),
         viewer: vec![],
         channel_id: Some(ROOM.into()),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     }) else {
         panic!("TagSearch answers TagHits");
     };

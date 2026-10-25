@@ -38,10 +38,7 @@ pub(crate) enum RowsAsked {
 }
 
 fn every() -> PageRequest {
-    PageRequest {
-        after: None,
-        limit: None,
-    }
+    PageRequest::every()
 }
 
 fn stand<A>(

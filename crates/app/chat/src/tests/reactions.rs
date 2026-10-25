@@ -19,7 +19,7 @@ fn a_reaction_counts_once_per_principal_and_knows_its_reader() {
         let Reply::Roots(page) = chat.ask(Query::Roots {
             channel_id: "general".into(),
             viewer,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         }) else {
             panic!("roots answer roots");
         };

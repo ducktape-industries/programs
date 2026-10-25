@@ -173,7 +173,7 @@ pub fn moved<V: 'static>(
     if let Some(owner) = owner.filter(|_| relinking) {
         let policies = ownership::Query::Policies {
             owner,
-            page: ownership::PageRequest::default(),
+            page: ownership::PageRequest::every(),
         };
         if touched(policies) {
             read_holdings(view, lens, cx);
@@ -292,7 +292,10 @@ pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
     let wanted = typed.to_lowercase();
     let accounts = host
         .query_all(|after| identity::ask::List {
-            page: identity::PageRequest { after, limit: None },
+            page: identity::PageRequest {
+                after,
+                ..identity::PageRequest::every()
+            },
         })
         .await?;
     let mut matched = accounts

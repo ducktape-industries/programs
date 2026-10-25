@@ -394,7 +394,7 @@ fn changes_code(change: &programs::Change, program: &str) -> bool {
 
 fn next_change(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
     let role = programs_role(ctx)?;
-    let mut page = PageRequest::default();
+    let mut page = PageRequest::every();
     loop {
         let asked = programs::Query::Scheduled { page };
         let pending = match ctx.query(role.clone(), &asked)? {
@@ -413,7 +413,7 @@ fn next_change(ctx: &QueryCtx, program: &str) -> Result<Option<u64>, Error> {
         };
         page = PageRequest {
             after: Some(next),
-            limit: None,
+            ..PageRequest::every()
         };
     }
 }
@@ -658,7 +658,7 @@ fn changed_paths(ctx: &QueryCtx, row: &files::SnapshotRow) -> Result<Vec<String>
         let asked = files::Query::Find {
             prefix: String::new(),
             at: Some(row.id),
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         return match ctx.query(files::PROGRAM, &asked)? {
             files::Reply::Listing { entries, .. } => {
@@ -884,7 +884,10 @@ fn clear(ctx: &QueryCtx, channel_id: &str, thread: Option<u64>) -> Result<bool, 
         let asked = chat::Query::Holders {
             channel_id: channel_id.to_owned(),
             thread,
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         };
         let page = match ctx.query(chat::PROGRAM, &asked)? {
             chat::Reply::Holders(page) => page,

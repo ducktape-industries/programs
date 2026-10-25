@@ -17,7 +17,10 @@ fn page(after: Option<Vec<u8>>, limit: usize) -> PageRequest {
 
 // Every row of a listing in one answer: no limit is the program's own "every row".
 fn every(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest { after, limit: None }
+    PageRequest {
+        after,
+        ..PageRequest::every()
+    }
 }
 
 pub(crate) async fn channels(host: Host) -> Result<Vec<ChannelInfo>, Error> {
@@ -44,7 +47,10 @@ pub(crate) async fn roster(host: Host) -> Result<Names, Error> {
 pub(crate) async fn ownerships(host: Host) -> Result<BTreeMap<u64, Ownership>, Error> {
     let narrowed = host
         .query_all(|after| identity::ask::Narrowed {
-            page: identity::PageRequest { after, limit: None },
+            page: identity::PageRequest {
+                after,
+                ..identity::PageRequest::every()
+            },
         })
         .await?;
     Ok(narrowed.into_iter().collect())
@@ -252,7 +258,10 @@ pub(crate) async fn thread(
             channel_id,
             root_seq,
             viewer,
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
     Ok((sorted(replies.items), replies.next))

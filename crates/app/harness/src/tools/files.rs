@@ -117,7 +117,7 @@ pub(crate) fn beneath(
     at: Option<&BlobId>,
 ) -> Result<Vec<EntryInfo>, Error> {
     let mut entries = Vec::new();
-    let mut request = PageRequest::default();
+    let mut request = PageRequest::every();
     loop {
         let asked = Query::Find {
             prefix: prefix.into(),
@@ -136,7 +136,7 @@ pub(crate) fn beneath(
         };
         request = PageRequest {
             after: Some(after),
-            ..PageRequest::default()
+            ..PageRequest::every()
         };
     }
 }
@@ -592,7 +592,7 @@ fn policy_with(
     write: &ownership::Writers,
 ) -> Result<Option<ownership::PolicyId>, Error> {
     let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let mut page = PageRequest::default();
+    let mut page = PageRequest::every();
     loop {
         let asked = ownership::Query::Policies {
             owner: owner.clone(),
@@ -613,7 +613,7 @@ fn policy_with(
         };
         page = PageRequest {
             after: Some(after),
-            ..PageRequest::default()
+            ..PageRequest::every()
         };
     }
 }

@@ -310,7 +310,7 @@ pub(crate) fn object(properties: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required })
 }
 
-pub(crate) const LISTED: u64 = 20;
+pub(crate) use store::LISTED;
 
 pub(crate) const WHOLE_UP_TO: u64 = 4096;
 

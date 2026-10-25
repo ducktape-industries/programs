@@ -17,7 +17,10 @@ use program::Writers;
 use view::prelude::*;
 
 fn page(after: Option<Vec<u8>>) -> PageRequest {
-    PageRequest { after, limit: None }
+    PageRequest {
+        after,
+        ..PageRequest::every()
+    }
 }
 
 #[derive(PartialEq)]

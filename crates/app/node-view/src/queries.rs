@@ -68,7 +68,10 @@ pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
     let validators = host.query(ask::Validators).await?;
     let members = host
         .query_all(|after| ask::Memberships {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
     let mut nodes = fold(&validators, members);
@@ -88,7 +91,10 @@ pub(crate) async fn nodes(host: Host) -> Result<Vec<Node>, Error> {
 // every account with the keys that act as it, in one paged read
 async fn accounts(host: &Host) -> Result<Vec<Account>, Error> {
     host.query_all(|after| identity::ask::List {
-        page: identity::PageRequest { after, limit: None },
+        page: identity::PageRequest {
+            after,
+            ..identity::PageRequest::every()
+        },
     })
     .await
 }
@@ -154,10 +160,7 @@ pub(crate) async fn voices(host: Host, key: Vec<u8>) -> Result<Vec<Vec<u8>>, Err
 pub(crate) async fn motions(host: Host) -> Result<Motions, Error> {
     let (needed, page) = host
         .query(ask::Motions {
-            page: PageRequest {
-                after: None,
-                limit: None,
-            },
+            page: PageRequest::every(),
         })
         .await?;
     Ok(Motions {
@@ -176,7 +179,10 @@ pub(crate) async fn roster(host: Host) -> Result<Vec<Entry>, Error> {
 pub(crate) async fn scheduled(host: Host) -> Result<Schedule, Error> {
     let changes: Vec<programs::Pending> = host
         .query_all(|after| programs::ask::Scheduled {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
     let names = names(&host, changes.iter().filter_map(|change| change.by)).await?;

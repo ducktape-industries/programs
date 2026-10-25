@@ -35,7 +35,13 @@ pub(crate) fn roster(ctx: &QueryCtx) -> Result<Vec<Profile>, Error> {
     let mut profiles = Vec::new();
     let mut after = None;
     loop {
-        let page = accounts(ctx, PageRequest { after, limit: None })?;
+        let page = accounts(
+            ctx,
+            PageRequest {
+                after,
+                ..PageRequest::every()
+            },
+        )?;
         profiles.extend(page.items);
         let Some(next) = page.next else {
             return Ok(profiles);

@@ -359,7 +359,7 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
         channel_id: channel.clone(),
         root_seq: *root,
         viewer: vec![Principal::Account(agent.number)],
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let opened = match crate::reading::chat_for(ctx, agent.number, &asked)? {
         chat::Reply::Thread { root, .. } => root,

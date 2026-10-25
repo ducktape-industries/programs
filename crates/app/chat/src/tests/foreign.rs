@@ -205,7 +205,7 @@ fn by_id(chain: &MockChain, id: &str) -> MsgRow {
 
 fn foreigners(chain: &MockChain) -> Vec<ForeignName> {
     let asked = Query::Foreigners {
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Foreigners(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
         panic!("Foreigners answers a page of names");
@@ -262,7 +262,7 @@ fn a_foreign_user_posts_in_an_open_room_and_in_a_members_only_room_once_its_owne
     assert_eq!(code_of(still_out), code::UNAUTHORIZED);
     let members = Query::Members {
         channel_id: "council".into(),
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Members(page) = chain.query(crate::PROGRAM, &members).unwrap() else {
         panic!("Members answers a page of members");

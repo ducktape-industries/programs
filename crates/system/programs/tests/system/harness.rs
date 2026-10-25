@@ -139,7 +139,7 @@ impl Net {
     async fn threads(&self, agent: u64) -> Vec<ThreadRow> {
         let asked = Query::Threads {
             agent,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let Reply::Threads(page) = self.ask(harness::PROGRAM, &asked).await else {
             panic!()
@@ -150,7 +150,7 @@ impl Net {
     async fn frames(&self, thread: u64) -> Vec<Body> {
         let asked = Query::Frames {
             thread,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let Reply::Frames(page) = self.ask(harness::PROGRAM, &asked).await else {
             panic!()

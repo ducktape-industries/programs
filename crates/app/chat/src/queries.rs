@@ -409,7 +409,7 @@ pub(crate) fn repliers(
     channel_id: &str,
     roots: Vec<u64>,
 ) -> Result<Vec<(u64, Vec<MsgRow>)>, Error> {
-    let every = PageRequest::default();
+    let every = PageRequest::every();
     roots
         .into_iter()
         .map(|root| {

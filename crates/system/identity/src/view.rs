@@ -15,7 +15,10 @@ pub async fn avatars<F: Future<Output = Result<PageResponse<Account>, ::program:
     let mut after = None;
     loop {
         let page = ask(ask::List {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
         let pictured = page

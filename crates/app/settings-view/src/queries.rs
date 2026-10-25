@@ -171,14 +171,20 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     let listed = host
         .query_all(|after| identity::ask::Managed {
             by: manager,
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?;
     let narrowed: BTreeMap<u64, Ownership> = match listed.is_empty() {
         true => BTreeMap::new(),
         false => host
             .query_all(|after| identity::ask::Narrowed {
-                page: PageRequest { after, limit: None },
+                page: PageRequest {
+                    after,
+                    ..PageRequest::every()
+                },
             })
             .await?
             .into_iter()
@@ -217,7 +223,10 @@ async fn agents(host: &Host, manager: u64) -> Result<Vec<Agent>, Error> {
     }
     let names: BTreeMap<u64, String> = host
         .query_all(|after| identity::ask::List {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?
         .into_iter()
@@ -256,7 +265,10 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
     let wanted = typed.to_lowercase();
     let matched: Vec<Party> = host
         .query_all(|after| identity::ask::List {
-            page: PageRequest { after, limit: None },
+            page: PageRequest {
+                after,
+                ..PageRequest::every()
+            },
         })
         .await?
         .into_iter()
@@ -277,7 +289,10 @@ pub(crate) async fn find(host: Host, typed: String) -> Result<Found, Error> {
 async fn validators(host: &Host) -> Result<BTreeSet<Vec<u8>>, Error> {
     let members = host
         .query_all(|after| valset::ask::Memberships {
-            page: valset::PageRequest { after, limit: None },
+            page: valset::PageRequest {
+                after,
+                ..valset::PageRequest::every()
+            },
         })
         .await?;
     Ok(members

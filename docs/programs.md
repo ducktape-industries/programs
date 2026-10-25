@@ -291,7 +291,8 @@ pub(crate) fn polls(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<P
 ```
 
 `PageRequest { after, limit }` is what a client sends (`PageRequest::first(n)`,
-then `PageRequest::resume(reply.next, n)`); no limit asks every row, and a
+then `PageRequest::resume(reply.next, n)`); no limit asks the first
+`store::LISTED` (20) rows, `PageRequest::every()` asks every row by name, and a
 bound the network configures applies with `page.bounded(max)`. `PageResponse { height, items, next }` answers with the
 height that answered (the ctx's: no program passes it) and an opaque cursor
 for the page after. A cursor is

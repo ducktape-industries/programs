@@ -64,7 +64,7 @@ fn created(ctx: &QueryCtx, segments: &[String]) -> Result<Option<AccountNumber>,
 fn named(ctx: &QueryCtx, name: &str) -> Result<Option<AccountNumber>, Error> {
     use abi::role::identity::{Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let limit = PageRequest::default().limit() as u32;
+    let limit = PageRequest::every().limit() as u32;
     let mut holders = Vec::new();
     let mut after = None;
     loop {

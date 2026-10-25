@@ -28,7 +28,7 @@ fn heard_of(chain: &MockChain, thread: u64, words: &str) -> Vec<String> {
 fn watches(chain: &MockChain, agent: AccountNumber) -> bool {
     let asked = chat::Query::Watching {
         account: agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let chat::Reply::Watching(page) = chain.query(chat::PROGRAM, &asked).unwrap() else {
         panic!("chat answers what an account watches")
@@ -76,7 +76,7 @@ fn idle(world: &World, config: Config) -> u64 {
 fn threads_of(chain: &MockChain, agent: AccountNumber) -> Vec<ThreadRow> {
     let asked = Query::Threads {
         agent,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Threads(page) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()
@@ -300,7 +300,7 @@ fn a_wait_for_a_mention_stays_through_a_continuation_and_keeps_the_room_watched_
     assert!(input.starts_with(&went_on(&world, 2, 1)), "{input}");
     let asked = Query::Armed {
         thread,
-        page: PageRequest::default(),
+        page: PageRequest::every(),
     };
     let Reply::Waits(armed) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!()

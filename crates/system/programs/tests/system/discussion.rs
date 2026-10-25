@@ -139,7 +139,7 @@ fn a_push_and_a_stage_read_their_pack_only_once_a_quorum_holds_it() {
         );
         let refs = forge::Query::Refs {
             repo: REPO.into(),
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         };
         let forge::Reply::Refs { page, .. } = net.ask(forge::PROGRAM, &refs).await else {
             panic!("Refs answers Refs");

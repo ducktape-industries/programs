@@ -706,7 +706,10 @@ impl Members {
 /// Both programs answer in pages; the roster follows every `next` cursor to
 /// the end, since the screen shows the whole network.
 async fn roster(host: Host) -> Result<Vec<Row>, Error> {
-    let page = |after| PageRequest { after, limit: None };
+    let page = |after| PageRequest {
+        after,
+        ..PageRequest::every()
+    };
     let accounts = host
         .query_all(|after| identity::ask::List { page: page(after) })
         .await?;

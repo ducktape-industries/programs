@@ -97,7 +97,7 @@ impl ForgeNotices {
     fn asked_query(&self) -> Option<Query> {
         Some(Query::ReviewRequests {
             principal: self.me()?,
-            page: PageRequest::default(),
+            page: PageRequest::every(),
         })
     }
 
@@ -149,7 +149,10 @@ impl ForgeNotices {
         let asked = all_pages(move |after| {
             let ask = host.ask::<Ask>(Query::ReviewRequests {
                 principal: me.clone(),
-                page: PageRequest { after, limit: None },
+                page: PageRequest {
+                    after,
+                    ..PageRequest::every()
+                },
             });
             async move {
                 match ask.await? {
