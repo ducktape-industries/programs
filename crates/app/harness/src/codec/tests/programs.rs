@@ -491,6 +491,26 @@ fn harness_round_trips() {
         },
     });
     harness.op(&crate::Op::Retry { thread: 144 });
+    let expected = crate::ModelKept {
+        model: "source".into(),
+        provider: "anthropic".into(),
+        max_tokens: 1024,
+        thinking: None,
+        compact_at: None,
+        service: None,
+    };
+    harness.op(&crate::Op::ChangeModel {
+        thread: 144,
+        expected: expected.clone(),
+        destination: crate::ModelKept {
+            model: "destination".into(),
+            provider: "openai".into(),
+            ..expected
+        },
+        compact: true,
+    });
+    harness.query(&crate::Query::ModelChange { thread: 144 });
+    harness.reply(&crate::Reply::ModelChange(None));
     harness.query(&crate::Query::Tools);
     harness.query(&crate::Query::Threads {
         agent: 3,

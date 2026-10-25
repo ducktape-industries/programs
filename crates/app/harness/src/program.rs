@@ -47,6 +47,9 @@ impl Program for Harness {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::ModelChange { thread } => {
+                Ok(Reply::ModelChange(crate::model_change::read(ctx, thread)?))
+            }
             Query::Agent { agent } => Ok(Reply::Agent(setup(ctx, agent)?)),
             Query::Thread { thread } => Ok(Reply::Thread(queries::thread(ctx, thread)?)),
             Query::Threads { agent, page } => {
@@ -125,6 +128,12 @@ impl Program for Harness {
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
+            Op::ChangeModel {
+                thread,
+                expected,
+                destination,
+                compact,
+            } => crate::model_change::request(&ctx, thread, expected, destination, compact),
             Op::Close { thread } => close(&ctx, thread).await,
             Op::Attributed(change) => attributed(ctx, *change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,

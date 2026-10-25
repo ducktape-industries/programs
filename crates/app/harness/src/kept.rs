@@ -105,7 +105,11 @@ pub(crate) fn configured_for(
     ))
 }
 
-fn laid(ctx: &QueryCtx, configured: Configured, kept: ModelKept) -> Result<Configured, Error> {
+pub(crate) fn laid(
+    ctx: &QueryCtx,
+    configured: Configured,
+    kept: ModelKept,
+) -> Result<Configured, Error> {
     let read = configured
         .config()
         .map(|(snapshot, config)| (snapshot, config.clone()));

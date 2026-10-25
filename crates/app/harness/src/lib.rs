@@ -17,6 +17,7 @@ mod fleet_runs;
 mod gate;
 mod kept;
 mod listening;
+mod model_change;
 mod pictures;
 mod program;
 mod promises;
@@ -155,8 +156,17 @@ pub enum Op {
     Renew { thread: u64 },
     #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
     RetirePromises { after: Option<u64>, limit: u64 },
-    #[tool_op(description = "Explicitly pick up an exhausted conversation with a fresh initial attempt and three automatic retries, preserving its context. Anyone may, as with Resume; closed conversations or inactive agents cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
+    #[tool_op(description = "Explicitly pick up an exhausted conversation or failed model change with a fresh initial attempt and three automatic retries, preserving its context. Anyone may, as with Resume; closed conversations or inactive agents cannot be retried. Background Resume does not replenish exhaustion.", example = examples::retry)]
     Retry { thread: u64 },
+    #[tool_op(
+        description = "Request an in-place model change. Anyone may. The expected kept settings prevent stale replacement; the destination is applied only after its answered turn. Existing tools, history and waits remain in this conversation."
+    )]
+    ChangeModel {
+        thread: u64,
+        expected: ModelKept,
+        destination: ModelKept,
+        compact: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -668,6 +678,24 @@ pub struct ModelKept {
     pub compact_at: Option<u64>,
     pub provider: String,
     pub service: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ModelChange {
+    pub expected: ModelKept,
+    pub destination: ModelKept,
+    pub requested_by: Principal,
+    pub requested_at: u64,
+    pub compact: bool,
+    pub state: ModelChangeState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum ModelChangeState {
+    Pending,
+    Prepared,
+    Applied { frame: u64 },
+    Failed { reason: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1220,6 +1248,12 @@ pub enum Query {
         status: Option<SessionStatus>,
         page: PageRequest,
     },
+    #[ask(Reply::ModelChange(Option<ModelChange>))]
+    #[reads(model_change::CHANGES)]
+    #[tool_query(
+        description = "The latest in-place model change request and its pending, prepared, applied or failed outcome."
+    )]
+    ModelChange { thread: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1258,6 +1292,7 @@ pub enum Reply {
     ConversationModels(PageResponse<ConversationModel>) = 36,
     LastTurn(Option<u64>),
     Sessions(PageResponse<Session>),
+    ModelChange(Option<ModelChange>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1325,6 +1360,17 @@ pub fn awaited(
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
+        Op::ChangeModel {
+            thread,
+            destination,
+            ..
+        } => (
+            format!(
+                "Change conversation {thread} to {}/{}",
+                destination.provider, destination.model
+            ),
+            vec![field("thread", Value::count(*thread))],
+        ),
         Op::Close { thread } => (format!("Close thread {thread}"), Vec::new()),
         Op::Attributed(change) => (
             format!("Account {} is related to an object", change.recipient),
@@ -1450,7 +1496,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("limit", Value::count(*limit))],
         ),
         Op::Retry { thread } => (
-            format!("Retry exhausted conversation {thread} with a fresh allowance"),
+            format!("Retry conversation {thread} with a fresh allowance"),
             vec![field("thread", Value::count(*thread))],
         ),
         Op::Renew { thread } => (
@@ -1510,6 +1556,7 @@ fn op_variants_only_append() {
             "Renew",
             "RetirePromises",
             "Retry",
+            "ChangeModel",
         ]
     );
 }
@@ -1564,7 +1611,8 @@ fn query_variants_only_append() {
             "ThreadCard",
             "ConversationModels",
             "LastTurn",
-            "Sessions"
+            "Sessions",
+            "ModelChange"
         ]
     );
 }

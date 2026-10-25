@@ -1,0 +1,626 @@
+//! Model changes preserve one conversation and let its actual destination answer apply the pin.
+use super::accounts::from_node;
+use super::*;
+
+fn settings(model: &str) -> ModelKept {
+    ModelKept {
+        model: model.into(),
+        provider: model_wire::anthropic::PROVIDER.into(),
+        max_tokens: 1024,
+        thinking: None,
+        compact_at: None,
+        service: None,
+    }
+}
+
+fn change(world: &World, thread: u64, compact: bool) {
+    world
+        .chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                expected: settings(MODEL),
+                destination: settings("claude-next"),
+                compact,
+            },
+        )
+        .unwrap();
+}
+
+fn status(chain: &MockChain, thread: u64) -> ModelChange {
+    let Reply::ModelChange(Some(change)) = chain
+        .query(PROGRAM, &Query::ModelChange { thread })
+        .unwrap()
+    else {
+        panic!()
+    };
+    change
+}
+
+fn kept(chain: &MockChain, thread: u64) -> Option<ModelKept> {
+    let Reply::ConversationModels(page) = chain
+        .query(
+            PROGRAM,
+            &Query::ConversationModels {
+                agent: thread_row(chain, thread).agent,
+                page: PageRequest::default(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    page.items
+        .into_iter()
+        .find(|row| row.thread == thread)
+        .and_then(|row| row.kept)
+}
+
+fn destination_window(chain: &MockChain, window: u64) {
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::model_path("claude-next"));
+    answer(
+        chain,
+        request.id,
+        Answer::Output(response(
+            200,
+            json!({ "type": "model", "id": "claude-next", "max_input_tokens": window }),
+        )),
+    );
+}
+
+#[test]
+fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "Keep this decision", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    let before = thread_row(chain, thread);
+    change(&world, thread, false);
+    assert_eq!(status(chain, thread).state, ModelChangeState::Pending);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    assert_eq!(sent["model"], "claude-next");
+    assert!(sent.to_string().contains("Keep this decision"));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    chain.at(5, 0);
+    answer(
+        chain,
+        request.id,
+        Answer::Output(response(
+            200,
+            json!({
+                "id": "msg_destination", "type":"message", "role":"assistant", "model":"claude-next", "content":[{"type":"text", "text":"continuing"}], "stop_reason":"end_turn", "usage":{"input_tokens":10,"output_tokens":5}
+            }),
+        )),
+    );
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Applied { .. }
+    ));
+    assert_eq!(kept(chain, thread), Some(settings("claude-next")));
+    let after = thread_row(chain, thread);
+    assert_eq!(after.id, before.id);
+    assert_eq!(after.place, before.place);
+    assert_eq!(after.manager, before.manager);
+    assert!(after.frames > before.frames);
+}
+
+#[test]
+fn smaller_destination_compacts_with_source_first() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "first", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    world.mention("m2", "second");
+    chain.at(4, 0);
+    super::kept::done(chain);
+    change(&world, thread, true);
+    chain.at(5, 0);
+    destination_window(chain, 4000);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
+    chain.at(6, 0);
+    summarized(chain, "retained decisions");
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    assert_eq!(sent["model"], "claude-next");
+    assert!(sent.to_string().contains("retained decisions"));
+    assert_eq!(status(chain, thread).state, ModelChangeState::Prepared);
+}
+
+#[test]
+fn request_during_active_model_waits_for_that_actual_answer() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "pending", Some(WINDOW));
+    let (original, _) = open_request(chain);
+    change(&world, thread, false);
+    assert_eq!(open_request(chain).0.id, original.id);
+    chain.at(3, 0);
+    super::kept::done(chain);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    assert_eq!(
+        provider_body(chain, &open_request(chain).0)["model"],
+        "claude-next"
+    );
+}
+
+#[test]
+fn accepted_change_finishes_a_new_native_pause_on_the_source_model() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "pending native request", Some(WINDOW));
+    change(&world, thread, false);
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([
+            {"type":"server_tool_use","id":"native_search","name":"web_search","input":{"query":"pending"}},
+            {"type":"web_search_tool_result","tool_use_id":"native_search","content":[]}
+        ]),
+        "pause_turn",
+    );
+    let (request, _) = open_request(chain);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
+    assert_eq!(status(chain, thread).state, ModelChangeState::Pending);
+    chain.at(4, 0);
+    super::kept::done(chain);
+    chain.at(5, 0);
+    destination_window(chain, WINDOW);
+    assert_eq!(
+        provider_body(chain, &open_request(chain).0)["model"],
+        "claude-next"
+    );
+}
+
+#[test]
+fn stale_request_refuses_without_altering_model_or_history() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "pending", Some(WINDOW));
+    let before = thread_row(chain, thread);
+    let error = chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                expected: settings("wrong"),
+                destination: settings("claude-next"),
+                compact: false,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.code, ::program::wrong_state("").code);
+    assert_eq!(thread_row(chain, thread), before);
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+}
+
+#[test]
+fn wrong_answer_model_does_not_claim_application() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "pending", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    change(&world, thread, false);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    chain.at(5, 0);
+    super::kept::done(chain);
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+}
+
+fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) {
+    let (request, _) = super::accounts::turn_open(chain, thread);
+    let reply = model_wire::Reply {
+        model: model.into(),
+        lane: model_wire::Lane::of(provider, model),
+        said: vec![model_wire::Block::Text {
+            text: "portable reply".into(),
+            citations: Vec::new(),
+        }],
+        stop: model_wire::Stop::EndTurn,
+        usage: model_wire::Usage::default(),
+        prompt: None,
+        context: None,
+    };
+    from_node(
+        chain,
+        &egress::Op::Events(vec![egress::Event {
+            id: request.id,
+            seq: 0,
+            data: model_wire::sse(&model_wire::Event::Reply(reply)).into_bytes(),
+        }]),
+    );
+    from_node(
+        chain,
+        &egress::Op::EndStream {
+            id: request.id,
+            events: 1,
+            end: egress::StreamEnd::Complete {
+                status: 200,
+                headers: Vec::new(),
+            },
+        },
+    );
+}
+
+#[test]
+fn cross_provider_uses_portable_history_not_source_reasoning() {
+    use super::accounts::{harness_wired, model_read_on, turn_open};
+    let world = world();
+    let chain = &world.chain;
+    harness_wired(&world);
+    chain
+        .submit(
+            signed(ADA),
+            PROGRAM,
+            &Op::SetRoute {
+                provider: model_wire::codex::PROVIDER.into(),
+                services: vec![RouteService {
+                    service: SERVICE.into(),
+                    wire: Wire::Harness,
+                }],
+            },
+        )
+        .unwrap();
+    let thread = world.opened("m1", "preserve my decision", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type":"thinking", "thinking":"private-thought", "signature":"old-seal" }, {"type":"text", "text":"public answer"}]),
+        "end_turn",
+    );
+    let destination = ModelKept {
+        provider: model_wire::codex::PROVIDER.into(),
+        model: "gpt-test".into(),
+        ..settings(MODEL)
+    };
+    chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                expected: settings(MODEL),
+                destination: destination.clone(),
+                compact: false,
+            },
+        )
+        .unwrap();
+    chain.at(4, 0);
+    model_read_on(chain, SERVICE, "gpt-test", model_wire::codex::PROVIDER);
+    let (request, _) = turn_open(chain, thread);
+    let sent: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
+    let fitted = model_wire::fit::fit(&sent, model_wire::codex::PROVIDER);
+    let text = serde_json::to_string(&fitted).unwrap();
+    assert!(text.contains("preserve my decision"));
+    assert!(text.contains("public answer"));
+    assert!(!text.contains("private-thought"));
+    assert!(!text.contains("old-seal"));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    chain.at(5, 0);
+    portable_answer(chain, thread, "gpt-test", model_wire::codex::PROVIDER);
+    assert_eq!(kept(chain, thread), Some(destination.clone()));
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Applied { .. }
+    ));
+    chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                expected: destination,
+                destination: settings(MODEL),
+                compact: false,
+            },
+        )
+        .unwrap();
+    chain.at(6, 0);
+    let (request, _) = turn_open(chain, thread);
+    let sent: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
+    let fitted = model_wire::fit::fit(&sent, model_wire::anthropic::PROVIDER);
+    assert!(
+        serde_json::to_string(&fitted)
+            .unwrap()
+            .contains("portable reply")
+    );
+    chain.at(7, 0);
+    portable_answer(chain, thread, MODEL, model_wire::anthropic::PROVIDER);
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Applied { .. }
+    ));
+}
+
+#[test]
+fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "post once", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "toolu_once",
+            "chat_post",
+            json!({"channel":"general", "text":"one post"})
+        )]),
+        "tool_use",
+    );
+    let before = assigned(chain, RELAY);
+    assert_eq!(before.len(), 1);
+    change(&world, thread, false);
+    chain.at(4, 0);
+    super::kept::done(chain);
+    chain.at(5, 0);
+    destination_window(chain, WINDOW);
+    assert_eq!(
+        provider_body(chain, &open_request(chain).0)["model"],
+        "claude-next"
+    );
+    assert_eq!(
+        assigned(chain, RELAY)
+            .iter()
+            .map(|row| row.id)
+            .collect::<Vec<_>>(),
+        before.iter().map(|row| row.id).collect::<Vec<_>>()
+    );
+    relay_back(chain, "toolu_once");
+    let Reply::Call(Some(call)) = chain
+        .query(
+            PROGRAM,
+            &Query::Call {
+                thread,
+                call: "toolu_once".into(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(call.thread, thread);
+}
+
+#[test]
+fn destination_overflow_reuses_source_compaction_without_losing_the_input() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "first", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    world.mention("m2", "unanswered decision");
+    chain.at(4, 0);
+    super::kept::done(chain);
+    change(&world, thread, false);
+    chain.at(5, 0);
+    destination_window(chain, WINDOW);
+    chain.at(6, 0);
+    refused_as_too_long(chain);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    chain.at(7, 0);
+    summarized(chain, "source summary after actual target overflow");
+    let (request, _) = open_request(chain);
+    assert_eq!(provider_body(chain, &request)["model"], "claude-next");
+    assert!(
+        frames(chain, thread)
+            .iter()
+            .any(|body| body.text().contains("unanswered decision"))
+    );
+}
+
+#[test]
+fn destination_that_still_overflows_cannot_discard_or_recompact_the_same_prefix() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "retained decision", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    change(&world, thread, true);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    chain.at(5, 0);
+    summarized(chain, "portable decision");
+    chain.at(6, 0);
+    refused_as_too_long(chain);
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    assert!(assigned(chain, SERVICE).is_empty());
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    assert!(
+        frames(chain, thread)
+            .iter()
+            .any(|body| body.text().contains("retained decision"))
+    );
+}
+
+#[test]
+fn native_pause_is_not_silently_abandoned() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "search", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type":"server_tool_use", "id":"native_pending", "name":"web_search", "input":{"query":"pending"} }]),
+        "pause_turn",
+    );
+    let before = thread_row(chain, thread);
+    assert!(before.paused());
+    let error = chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                expected: settings(MODEL),
+                destination: settings("claude-next"),
+                compact: false,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.code, ::program::wrong_state("").code);
+    assert_eq!(thread_row(chain, thread), before);
+}
+
+#[test]
+fn unsupported_route_fails_without_a_model_request_or_history_loss() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "retain", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    chain
+        .submit(
+            signed(BO),
+            PROGRAM,
+            &Op::ChangeModel {
+                thread,
+                expected: settings(MODEL),
+                destination: ModelKept {
+                    provider: "unrouted".into(),
+                    ..settings("other")
+                },
+                compact: false,
+            },
+        )
+        .unwrap();
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    assert!(assigned(chain, SERVICE).is_empty());
+    assert!(
+        frames(chain, thread)
+            .iter()
+            .any(|body| body.text().contains("retain"))
+    );
+}
+
+#[test]
+fn summary_failure_keeps_the_old_model_and_original_input() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "do not drop", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    world.mention("m2", "recent");
+    chain.at(4, 0);
+    super::kept::done(chain);
+    change(&world, thread, true);
+    chain.at(5, 0);
+    destination_window(chain, WINDOW);
+    chain.at(6, 0);
+    let (request, _) = open_request(chain);
+    answer(
+        chain,
+        request.id,
+        Answer::Output(response(
+            400,
+            json!({"error":{"message":"summary refused"}}),
+        )),
+    );
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    assert!(
+        frames(chain, thread)
+            .iter()
+            .any(|body| body.text().contains("do not drop"))
+    );
+}
+
+#[test]
+fn retry_can_reprepare_a_failed_change_without_an_exhausted_allowance() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "pending", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    change(&world, thread, false);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    chain.at(5, 0);
+    super::kept::done(chain);
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    chain.at(6, 0);
+    chain
+        .submit(signed(BO), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    assert_eq!(status(chain, thread).state, ModelChangeState::Prepared);
+    assert_eq!(
+        provider_body(chain, &open_request(chain).0)["model"],
+        "claude-next"
+    );
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+}
+
+#[test]
+fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "retained input", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    change(&world, thread, false);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    let mut height = 5;
+    for attempt in 1..=4 {
+        chain.at(height, 0);
+        let (request, _) = open_request(chain);
+        answer(
+            chain,
+            request.id,
+            Answer::Output(response(
+                429,
+                json!({"type":"error","error":{"type":"rate_limit_error","message":"target unavailable"}}),
+            )),
+        );
+        if attempt < 4 {
+            height += (1u64 << (attempt - 1)) + 1;
+        }
+    }
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+    assert!(assigned(chain, SERVICE).is_empty());
+    chain.at(height + 1, 0);
+    chain
+        .submit(signed(BO), PROGRAM, &Op::Retry { thread })
+        .unwrap();
+    let (request, _) = open_request(chain);
+    assert_eq!(provider_body(chain, &request)["model"], "claude-next");
+    assert_eq!(status(chain, thread).state, ModelChangeState::Prepared);
+    assert_eq!(kept(chain, thread), Some(settings(MODEL)));
+}

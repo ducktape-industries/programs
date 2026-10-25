@@ -31,6 +31,36 @@ reported none for, so each is asked once more), and `ForkThread` moves a convers
 onto the current front, as the fork is a new conversation; `Query::ThreadCard { thread
 }` answers `Card` as that conversation runs it, and `Query::ConversationModels { agent,
 page }` what each of an agent's conversations keeps with its model's window.
+`Op::ChangeModel { thread, expected, destination, compact }` requests a model change on
+that same conversation. Anyone may call it. `expected` must match its kept settings;
+`destination` names the provider/model and output/thinking/compaction settings, with
+no service pin. An active model request finishes under its original identity first.
+An unfinished provider-hosted continuation must be resolved before requesting a switch.
+If an active source request pauses after acceptance, its continuation finishes on the
+source model before preparation proceeds.
+Ordinary tools keep running once, with their original IDs and results returning here;
+existing sync/async continuation semantics still apply. Room binding, authority,
+transcript, waits and scheduled work do not move or reset.
+
+`Query::ModelChange { thread }` reads the latest request, its requester and block, and
+pending/prepared/applied/failed outcome. Preparation resolves the destination window.
+When `compact` is true or the known working context exceeds that window, the source
+model compacts a settled prefix before the destination is asked. A real destination
+overflow also returns to source compaction. Source token usage is not claimed as a
+destination measurement. If no settled prefix can be compacted, preparation fails
+explicitly rather than dropping inputs. Original frames remain searchable/readable.
+Incompatible reasoning is not transferred; foreign hosted-tool/citation blocks become
+readable text through the lane-aware harness wire. A legacy Messages route is refused.
+
+The kept settings change only after the actual destination model answers. The applied
+status names that turn's frame; its model and Answerers identify the real answer, not
+just requested configuration. A failure keeps the old pin and recorded history, stops
+further model requests for that change, and exposes its reason. A new explicit request
+can retry preparation; the existing `Retry` operation can also retry a failed change
+with its requested destination, including an exhausted automatic allowance. Requesting a change releases the previous model's retry failure
+allowance without replaying tool calls. It does not change other conversations or
+agent defaults. Switching back is another model change, not rollback of external work.
+
 `Query::Sessions { agent, status, page }` answers an agent's conversations of one status
 (`live`, the default: running, stuck or idle; `running`, asking with no input held;
 `stuck`, asking with input held; `idle`, open and not asking; `closed`; `all`), newest

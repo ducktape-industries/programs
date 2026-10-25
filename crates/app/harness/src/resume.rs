@@ -372,6 +372,7 @@ fn stop(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
         row.id
     );
     append(ctx, row, Body::Notice { text: text.clone() });
+    crate::model_change::failed(ctx, row.id, text.clone())?;
     crate::failures::failed(ctx, row, text)?;
     RETRIES.remove(ctx, &row.id);
     routes::untried(ctx, row.id);
@@ -853,11 +854,14 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
         ));
     }
     let exhausted = adopt(&ctx, id)? > AUTOMATIC_RETRIES;
-    if !exhausted {
+    let failed_change = crate::model_change::blocked(&ctx, id)?;
+    let retryable = exhausted || failed_change;
+    if !retryable {
         return Err(wrong_state(
-            "Retry picks up an exhausted conversation; use Resume for an outstanding attempt",
+            "Retry picks up an exhausted conversation or failed model change; use Resume for an outstanding attempt",
         ));
     }
+    crate::model_change::retry(&ctx, id)?;
     MODEL_FAILURES.remove(&ctx, &id);
     RETRIES.remove(&ctx, &id);
     resume(ctx, id).await

@@ -1912,6 +1912,117 @@
       }
     ],
     [
+      "ModelChange",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "expected",
+                "ModelKept"
+              ],
+              [
+                "destination",
+                "ModelKept"
+              ],
+              [
+                "requested_by",
+                "Principal"
+              ],
+              [
+                "requested_at",
+                "u64"
+              ],
+              [
+                "compact",
+                "bool"
+              ],
+              [
+                "state",
+                "ModelChangeState"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ModelChangeState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "ModelChangeState__Pending"
+            ],
+            [
+              1,
+              "Prepared",
+              "ModelChangeState__Prepared"
+            ],
+            [
+              2,
+              "Applied",
+              "ModelChangeState__Applied"
+            ],
+            [
+              3,
+              "Failed",
+              "ModelChangeState__Failed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ModelChangeState__Applied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "frame",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ModelChangeState__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ModelChangeState__Pending",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ModelChangeState__Prepared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "ModelKept",
       {
         "struct": {
@@ -2105,6 +2216,11 @@
               41,
               "Retry",
               "Op__Retry"
+            ],
+            [
+              42,
+              "ChangeModel",
+              "Op__ChangeModel"
             ]
           ]
         }
@@ -2185,6 +2301,33 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ChangeModel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "expected",
+                "ModelKept"
+              ],
+              [
+                "destination",
+                "ModelKept"
+              ],
+              [
+                "compact",
+                "bool"
               ]
             ]
           }
@@ -2618,6 +2761,26 @@
               1,
               "Some",
               "Ended"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ModelChange>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ModelChange"
             ]
           ]
         }
@@ -3680,6 +3843,11 @@
               45,
               "Sessions",
               "Query__Sessions"
+            ],
+            [
+              46,
+              "ModelChange",
+              "Query__ModelChange"
             ]
           ]
         }
@@ -3998,6 +4166,21 @@
     ],
     [
       "Query__LastTurn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ModelChange",
       {
         "struct": {
           "fields": {
@@ -4615,6 +4798,11 @@
               38,
               "Sessions",
               "Reply__Sessions"
+            ],
+            [
+              39,
+              "ModelChange",
+              "Reply__ModelChange"
             ]
           ]
         }
@@ -4795,6 +4983,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ModelChange",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<ModelChange>"
             ]
           }
         }

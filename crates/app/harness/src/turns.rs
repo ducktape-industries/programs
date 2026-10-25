@@ -147,6 +147,10 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 }
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+    if crate::model_change::failed(ctx, thread.id, text.clone())? {
+        append(ctx, thread, Body::Notice { text });
+        return Ok(());
+    }
     if thread.paused() {
         unpause(ctx, thread)?;
     }
@@ -503,7 +507,7 @@ fn sealed_parts(ctx: &ExecCtx, thread: u64) -> Result<Vec<Sealed>, Error> {
     Ok(sealed.into_iter().map(|(_, sealed)| sealed).collect())
 }
 
-fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     for (key, _) in SEALED.scan(ctx, SEALED.prefix_of(&thread.id))? {
         SEALED.remove(ctx, &key);
     }
@@ -627,7 +631,7 @@ fn settled(
         if let Body::Turn { said, .. } = &frame.body {
             for said in said {
                 match said {
-                    Said::ServerToolUse { id, .. } => {
+                    Said::ToolUse { id, .. } | Said::ServerToolUse { id, .. } => {
                         open.insert(id.clone());
                     }
                     Said::ServerToolResult(block) => {
@@ -638,6 +642,12 @@ fn settled(
                     _ => {}
                 }
             }
+        }
+        match &frame.body {
+            Body::Result { call, .. } | Body::Refused { call, .. } | Body::Arrived { call, .. } => {
+                open.remove(call);
+            }
+            _ => {}
         }
         if open.is_empty() {
             settled.insert(frame.seq);
@@ -774,7 +784,15 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
         unhold(ctx, &mut thread)?;
         THREADS.put(ctx, &id, &thread);
     }
-    if !may_ask(&thread) || resume::waits(ctx, id)? || settling(ctx, id) {
+    let changing = crate::model_change::active(ctx, id)?;
+    if crate::model_change::blocked(ctx, id)? {
+        return Ok(None);
+    }
+    let idle = !thread.closed && thread.asking == Asking::Idle;
+    let ready = idle && changing || may_ask(&thread);
+    let waiting = resume::waits(ctx, id)? || (!changing && settling(ctx, id));
+    let stopped = !ready || waiting;
+    if stopped {
         return Ok(None);
     }
     let Some(agent) = running(ctx, thread.agent)? else {
@@ -786,8 +804,11 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
 }
 
 fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<Step>, Error> {
-    let (configured, _, compaction_instruction, tool_continuation) =
-        crate::kept::configured_for(ctx, thread, &agent.path)?;
+    let (configured, compaction_instruction, tool_continuation, compact_source) =
+        crate::model_change::configured(ctx, thread, agent)?;
+    if crate::model_change::blocked(ctx, thread.id)? {
+        return Ok(None);
+    }
     let awaiting_tools =
         tool_continuation == crate::config::ToolContinuation::Sync && thread.open_calls > 0;
     if awaiting_tools {
@@ -877,7 +898,10 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         header,
         compaction_instruction,
     };
-    match crowded(thread.context, window, turn.max_tokens, threshold) {
+    let changing = crate::model_change::active(ctx, thread.id)?;
+    let compact = compact_source
+        || (!changing && crowded(thread.context, window, turn.max_tokens, threshold));
+    match compact {
         true => plan_summary(ctx, thread, turn),
         false => plan_turn(ctx, thread, turn),
     }
@@ -908,6 +932,14 @@ fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Opt
         return Ok(None);
     }
     let Some((through, parts)) = summarize_parts(ctx, thread, &turn)? else {
+        if crate::model_change::active(ctx, thread.id)? {
+            crate::model_change::failed(
+                ctx,
+                thread.id,
+                "no settled prefix can be compacted for the destination".into(),
+            )?;
+            return Ok(None);
+        }
         if thread.compact_before.is_some() {
             crate::summaries::failed(
                 ctx,
@@ -1073,7 +1105,9 @@ async fn compact(
             thread.compact_before = Some(through);
         }
         Ok((Summarized::Pictures(text), _)) => {
-            if !unpictured(ctx, &mut thread, &text)? {
+            if crate::model_change::failed(ctx, id, text.clone())? {
+                append(ctx, &mut thread, Body::Notice { text });
+            } else if !unpictured(ctx, &mut thread, &text)? {
                 crate::summaries::failed(ctx, &mut thread, text)?;
             }
         }
@@ -1085,7 +1119,9 @@ async fn compact(
             }
         }
         Ok((Summarized::TooLarge(text), _)) => {
-            if !lightened(ctx, &mut thread, &text)? {
+            if crate::model_change::failed(ctx, id, text.clone())? {
+                append(ctx, &mut thread, Body::Notice { text });
+            } else if !lightened(ctx, &mut thread, &text)? {
                 crate::summaries::failed(ctx, &mut thread, text)?;
             }
         }
@@ -1124,6 +1160,7 @@ fn summarize(
     thread.context = Context::Measured(summary.tokens);
     thread.base = through + 1;
     thread.compact_before = None;
+    crate::model_change::prepared(ctx, thread.id)?;
     unseal(ctx, thread)
 }
 
@@ -1250,6 +1287,7 @@ fn turned(
         },
         Ending::Reply(reply) => record(ctx, &mut thread, upto, config, reply)?,
         Ending::Overflow => {
+            crate::model_change::overflowed(ctx, id)?;
             let calls = match dispatched(ctx, id, partial)? {
                 Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
                 None => Vec::new(),
@@ -1258,13 +1296,17 @@ fn turned(
             calls
         }
         Ending::Pictures(text) => {
-            if !unpictured(ctx, &mut thread, &text)? {
+            if crate::model_change::failed(ctx, id, text.clone())? {
+                append(ctx, &mut thread, Body::Notice { text });
+            } else if !unpictured(ctx, &mut thread, &text)? {
                 again = failed(ctx, &mut thread, Failure::last(text))?;
             }
             Vec::new()
         }
         Ending::TooLarge(text) => {
-            if !lightened(ctx, &mut thread, &text)? {
+            if crate::model_change::failed(ctx, id, text.clone())? {
+                append(ctx, &mut thread, Body::Notice { text });
+            } else if !lightened(ctx, &mut thread, &text)? {
                 again = failed(ctx, &mut thread, Failure::last(text))?;
             }
             Vec::new()
@@ -1393,6 +1435,7 @@ fn record(
             | Said::Cited { .. } => None,
         })
         .collect();
+    let actual_model = reply.model.clone();
     let turn = Body::Turn {
         model: reply.model,
         config,
@@ -1405,6 +1448,9 @@ fn record(
         LANES.put(ctx, &(thread.id, thread.frames), &lane);
     }
     routes::answered(ctx, thread.id, thread.frames)?;
+    if let Some(lane) = ASKED.get(ctx, &thread.id)? {
+        crate::model_change::answered(ctx, thread, &lane.provider, &actual_model)?;
+    }
     tallies::turned(ctx, thread.id, &usage)?;
     let mut calls = Vec::new();
     for (index, call, tool, input) in asked {
