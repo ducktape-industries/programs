@@ -301,7 +301,15 @@ a source branch is; a head that moved is `stale`, naming where it is now and
 what the op expected. It does not validate
 ancestry or possession of the client result; the writer is responsible for
 publishing it first (e.g. push a prepared result ref). `change: None` changes only
-the target ref.
+the target ref when the repository does not require review.
+
+With `RequireReview { required: true }`, both merge APIs require `change: Some(n)`
+and an open change whose endpoints match. A current named reviewer other than
+its author must have an `Approve` at `commit_oid = expected_from` and
+`base_oid = Some(expected_into)`. Each reviewer's latest non-comment decision
+controls; neither a `Comment` saying PASS nor an approval of a different pair
+permits the merge. Moving either head retains the existing `stale` refusal.
+`ReviewRequired` answers the repository's current opt-in flag.
 
 `SquashMerge` makes the result itself, with the same CAS, endpoint and change
 checks. Its base is the merge base of both heads (`log_walk` bounds the walk; no
