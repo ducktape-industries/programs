@@ -115,3 +115,23 @@ fn a_non_account_sender_does_not_acquire_a_local_profile_control() {
     }
     assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
 }
+
+#[test]
+fn the_sender_name_keeps_its_text_line_height_beside_the_avatar_target() {
+    let (cx, _) = in_general();
+    let author = cx.style("chat-message-m1-author");
+    assert!(author.size.height.is_none());
+    assert!(author.min_size.height.is_none());
+    let avatar = cx.style("chat-message-m1-avatar");
+    assert!(avatar.size.height.is_some());
+    assert!(
+        cx.interactivity("chat-message-m1-author")
+            .on_click
+            .is_some()
+    );
+    assert!(
+        cx.interactivity("chat-message-m1-avatar")
+            .on_click
+            .is_some()
+    );
+}

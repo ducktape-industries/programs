@@ -50,7 +50,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   without it.
 - Sender profiles: tapping a phone message’s avatar or author name opens that
   account’s identity profile, in the room and its thread. Message-body taps stay
-  in the room; long presses keep their message actions.
+  in the room; long presses keep their message actions. The author name keeps
+  its compact text-line height; the avatar retains the larger touch target.
 - The room: its timeline (`ui/timeline.rs`, `ui/phone/timeline.rs`) and
   composer; a message's menu (desktop `ui/menu.rs` at the pointer, phone
   `ui/phone/actions.rs` as a sheet), the reaction picker and the delete

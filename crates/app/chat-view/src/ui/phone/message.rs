@@ -238,7 +238,6 @@ fn profile(
         cx.notify();
     });
     let element = element
-        .min_h(ladder.hit)
         .role(Role::Button)
         .aria_label(format!("Open {}’s profile", message.author))
         .focusable()
@@ -273,16 +272,18 @@ fn byline(
         .items_center()
         .gap(design::space::SM)
         .child(profile(
-            div()
-                .id(format!("chat-message-{}-author", message.id))
-                .flex_shrink_1()
-                .min_w(px(0.))
-                .flex()
-                .items_center()
-                .truncate()
-                .text_type(ladder.body)
-                .font_weight(FontWeight::MEDIUM)
-                .child(message.author.clone()),
+            design::dense(
+                div()
+                    .id(format!("chat-message-{}-author", message.id))
+                    .flex_shrink_1()
+                    .min_w(px(0.))
+                    .flex()
+                    .items_center()
+                    .truncate()
+                    .text_type(ladder.body)
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(message.author.clone()),
+            ),
             message,
             cx,
             theme,
