@@ -1284,6 +1284,26 @@ pub enum Query {
         conversation: u64,
         page: PageRequest,
     },
+    #[ask(Reply::Activity(PageResponse<Activity>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::BOUND,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::PARTIALS,
+        state::PIECES,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::DRAFTING
+    )]
+    #[tool_query(description = "Current public work in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::current_work)]
+    CurrentWork {
+        channel: String,
+        thread: Option<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

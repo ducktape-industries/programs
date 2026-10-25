@@ -23,10 +23,10 @@ impl Chat {
         .detach();
         cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| match change {
             Ok(_)
-                if chat
-                    .room
-                    .as_ref()
-                    .is_some_and(|room| !room.activity.stands()) =>
+                if chat.room.as_ref().is_some_and(|room| {
+                    !room.activity.stands()
+                        || room.thread.is_some() && !room.thread_activity.stands()
+                }) =>
             {
                 chat.read_activity(cx);
             }

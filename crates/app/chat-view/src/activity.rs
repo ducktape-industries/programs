@@ -4,12 +4,20 @@ use harness::{Activity, ActivityState, CallState, PageRequest, Place};
 use view::design::Ladder;
 use view::prelude::*;
 
-fn asked(channel: String, limit: Option<u64>, tool_limit: Option<u64>) -> harness::ask::Activity {
-    harness::ask::Activity {
-        channel,
-        page: PageRequest { after: None, limit },
-        tool_limit,
+fn slot(chat: &mut Chat, pane: Pane) -> &mut view::Live<harness::PageResponse<Activity>> {
+    let room = crate::room::room_of(chat);
+    match pane {
+        Pane::Timeline => &mut room.activity,
+        Pane::Thread => &mut room.thread_activity,
     }
+}
+
+fn ready(chat: &Chat, pane: Pane) -> Option<&view::Live<harness::PageResponse<Activity>>> {
+    let room = chat.room.as_ref()?;
+    Some(match pane {
+        Pane::Timeline => &room.activity,
+        Pane::Thread => &room.thread_activity,
+    })
 }
 
 impl Chat {
@@ -22,40 +30,49 @@ impl Chat {
         (self.layout.viewport.1 / line).ceil().max(1.) as u64
     }
 
+    fn activity_ask(&self, pane: Pane) -> Option<harness::ask::CurrentWork> {
+        let room = self.room.as_ref()?;
+        let (thread, limit) = match pane {
+            Pane::Timeline => (None, room.activity_limit),
+            Pane::Thread => (Some(room.thread.as_ref()?.root), room.thread_activity_limit),
+        };
+        Some(harness::ask::CurrentWork {
+            channel: room.id.clone(),
+            thread,
+            page: PageRequest::first(limit.unwrap_or_else(|| self.activity_rows())),
+        })
+    }
+
     pub(crate) fn stand_activity(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let question = asked(
-            room.id.clone(),
-            Some(room.activity_limit.unwrap_or_else(|| self.activity_rows())),
-            Some(
-                room.activity_tool_limit
-                    .unwrap_or_else(|| self.activity_rows()),
-            ),
-        );
-        cx.live(
-            self,
-            |chat| &mut crate::room::room_of(chat).activity,
-            question,
-            Some,
-            Self::read_activity,
-        );
+        for pane in [Pane::Timeline, Pane::Thread] {
+            let Some(question) = self.activity_ask(pane) else {
+                continue;
+            };
+            cx.live(
+                self,
+                move |chat| slot(chat, pane),
+                question,
+                Some,
+                move |chat, cx| chat.read_activity_pane(pane, cx),
+            );
+        }
     }
 
     pub(crate) fn read_activity(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let question = asked(
-            room.id.clone(),
-            Some(room.activity_limit.unwrap_or_else(|| self.activity_rows())),
-            Some(
-                room.activity_tool_limit
-                    .unwrap_or_else(|| self.activity_rows()),
-            ),
-        );
+        for pane in [Pane::Timeline, Pane::Thread] {
+            self.read_activity_pane(pane, cx);
+        }
+    }
+
+    fn read_activity_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        let Some(question) = self.activity_ask(pane) else {
+            return;
+        };
         cx.reread(
             self,
-            |chat| &mut *crate::room::room_of(chat).activity,
+            move |chat| &mut *slot(chat, pane),
             move |_, cx| cx.host().query(question),
-            Self::read_activity,
+            move |chat, cx| chat.read_activity_pane(pane, cx),
         );
     }
 }
@@ -72,27 +89,31 @@ fn in_pane(chat: &Chat, pane: Pane, activity: &Activity) -> bool {
     }
 }
 
-pub(crate) fn visible(chat: &Chat, pane: Pane) -> bool {
-    let Some(room) = &chat.room else { return false };
-    let failed = room.activity.failed().is_some();
-    failed
-        || room.activity.ready().is_some_and(|page| {
-            page.items
-                .iter()
-                .any(|activity| in_pane(chat, pane, activity))
-                || page.next.is_some()
-        })
+fn running(tool: &harness::ActivityTool) -> bool {
+    matches!(
+        tool.state,
+        CallState::Showing | CallState::Relaying | CallState::Writing
+    )
 }
 
-fn status(state: &ActivityState) -> &'static str {
-    match state {
-        ActivityState::Preparing => "Preparing…",
-        ActivityState::Answering => "Answering…",
-        ActivityState::Tools => "Using tools",
-        ActivityState::Waiting => "Waiting",
-        ActivityState::Retrying => "Retrying",
-        ActivityState::Stopped => "Stopped",
-    }
+fn working(activity: &Activity) -> bool {
+    matches!(
+        activity.state,
+        ActivityState::Preparing | ActivityState::Answering
+    ) || activity.state == ActivityState::Tools && activity.tools.items.iter().any(running)
+}
+
+pub(crate) fn visible(chat: &Chat, pane: Pane) -> bool {
+    let Some(activity) = ready(chat, pane) else {
+        return false;
+    };
+    let failed = activity.failed().is_some();
+    failed
+        || activity.ready().is_some_and(|page| {
+            page.items
+                .iter()
+                .any(|activity| in_pane(chat, pane, activity) && working(activity))
+        })
 }
 
 pub(crate) fn draw(
@@ -101,11 +122,13 @@ pub(crate) fn draw(
     theme: &Theme,
     ladder: &Ladder,
     cx: &mut Context<Chat>,
+    frame: impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div>,
+    face: impl Fn(&Chat, &chat::Principal, &mut Context<Chat>) -> AnyElement,
 ) -> AnyElement {
-    let Some(room) = &chat.room else {
+    let Some(activity) = ready(chat, pane) else {
         return div().into_any_element();
     };
-    if let Some(error) = room.activity.failed() {
+    if let Some(error) = activity.failed() {
         return div()
             .id(format!("activity-unavailable-{pane:?}"))
             .role(Role::Status)
@@ -113,30 +136,21 @@ pub(crate) fn draw(
             .child(format!("Activity unavailable: {error}"))
             .into_any_element();
     }
-    let activities = room.activity.ready();
+    let activities = activity.ready();
     let rows: Vec<_> = activities
         .into_iter()
         .flat_map(|page| &page.items)
-        .filter(|activity| in_pane(chat, pane, activity))
+        .filter(|activity| in_pane(chat, pane, activity) && working(activity))
         .map(|activity| {
             let author = chat::Principal::Account(activity.agent);
             let name = crate::ui::answering::name(chat, &author);
-            let label = format!("{name}: {}", status(&activity.state));
-            let tools = activity.tools.items.iter().map(|tool| {
-                let outcome = match tool.state {
-                    CallState::Showing => "preparing",
-                    CallState::Relaying | CallState::Writing => "running",
-                    CallState::Done { failed: false, .. } => "completed",
-                    CallState::Done { failed: true, .. } => "failed",
-                    CallState::Voided { .. } => "stopped",
-                };
-                div()
-                    .id(format!(
-                        "activity-tool-{}-{}",
-                        activity.conversation, tool.id
-                    ))
-                    .child(format!("{} — {outcome}", tool.name))
-            });
+            let doing = activity
+                .tools
+                .items
+                .iter()
+                .find(|tool| running(tool))
+                .map_or("thinking…", |tool| tool.name.as_str());
+            let label = format!("{name}: {doing}");
             let key = format!("chat-activity-{}", activity.conversation);
             let body = crate::ui::message::drawn(
                 chat,
@@ -146,48 +160,53 @@ pub(crate) fn draw(
                 cx,
                 theme,
             );
-            div()
-                .id(key)
-                .role(Role::Status)
-                .aria_live(view::accesskit::Live::Polite)
-                .aria_label(label.clone())
+            let face = face(chat, &author, cx);
+            let column = div()
+                .id(format!("{key}-content"))
+                .flex_1()
+                .min_w(px(0.))
                 .flex()
                 .flex_col()
                 .gap(design::space::XXS)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(label)
-                .children(tools)
+                .child(
+                    div()
+                        .id(format!("{key}-current"))
+                        .truncate()
+                        .child(label.clone()),
+                )
                 .child(
                     div()
                         .text_type(ladder.body)
                         .text_color(theme.foreground)
                         .children(body),
-                )
+                );
+            frame(
+                div()
+                    .id(key)
+                    .role(Role::Status)
+                    .aria_live(view::accesskit::Live::Polite)
+                    .aria_label(label.clone())
+                    .w_full()
+                    .flex()
+                    .gap(design::space::MD)
+                    .py(design::space::SM),
+            )
+            .child(face)
+            .child(column)
         })
         .collect();
-    let more = activities.is_some_and(|page| page.next.is_some());
-    let tools_more = activities.is_some_and(|page| {
-        page.items
-            .iter()
-            .any(|activity| activity.tools.next.is_some())
-    });
+    let more = !rows.is_empty() && activities.is_some_and(|page| page.next.is_some());
     let rows_per_page = chat.activity_rows();
     let expand = cx.listener(move |chat, _: &ClickEvent, _, cx| {
         let Some(room) = &mut chat.room else { return };
         if more {
-            room.activity_limit = Some(
-                room.activity_limit
-                    .unwrap_or(rows_per_page)
-                    .saturating_add(rows_per_page),
-            );
-        }
-        if tools_more {
-            room.activity_tool_limit = Some(
-                room.activity_tool_limit
-                    .unwrap_or(rows_per_page)
-                    .saturating_add(rows_per_page),
-            );
+            let limit = match pane {
+                Pane::Timeline => &mut room.activity_limit,
+                Pane::Thread => &mut room.thread_activity_limit,
+            };
+            *limit = Some(limit.unwrap_or(rows_per_page).saturating_add(rows_per_page));
         }
         chat.stand_activity(cx);
         chat.read_activity(cx);
@@ -197,7 +216,7 @@ pub(crate) fn draw(
         .flex()
         .flex_col()
         .children(rows)
-        .when(more || tools_more, |row| {
+        .when(more, |row| {
             row.child(crate::ui::button(
                 format!("activity-more-{pane:?}"),
                 "Show more activity",

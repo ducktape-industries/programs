@@ -2,7 +2,7 @@
 use super::*;
 
 #[test]
-fn overlapping_conversations_show_public_answers_and_tool_outcomes() {
+fn overlapping_conversations_keep_one_current_line_in_the_message_column() {
     activity_in_shell(false);
     activity_in_shell(true);
 }
@@ -17,14 +17,21 @@ fn activity_in_shell(phone: bool) {
     cx.host().handle::<Ask<harness::Harness>>(move |_| {
         let items = [41, 42]
             .into_iter()
-            .filter(|_| state.get() < 2)
+            .filter(|_| state.get() < 7)
             .map(|conversation| harness::Activity {
                 conversation,
                 agent: 8,
                 place: harness::Place::Channel {
                     channel: "general".into(),
                 },
-                state: harness::ActivityState::Answering,
+                state: match state.get() {
+                    0 => harness::ActivityState::Answering,
+                    1 => harness::ActivityState::Preparing,
+                    2 | 3 => harness::ActivityState::Tools,
+                    4 => harness::ActivityState::Waiting,
+                    5 => harness::ActivityState::Retrying,
+                    _ => harness::ActivityState::Stopped,
+                },
                 text: format!(
                     "{} answer {conversation}",
                     if state.get() == 0 {
@@ -36,14 +43,32 @@ fn activity_in_shell(phone: bool) {
                 tools: harness::PageResponse {
                     height: 1,
                     next: None,
-                    items: vec![harness::ActivityTool {
-                        id: "read".into(),
-                        name: "forge_read".into(),
-                        state: harness::CallState::Done {
-                            height: 1,
-                            failed: conversation == 42,
+                    items: vec![
+                        harness::ActivityTool {
+                            id: "read".into(),
+                            name: "forge_read".into(),
+                            state: if state.get() == 2 {
+                                harness::CallState::Relaying
+                            } else {
+                                harness::CallState::Done {
+                                    height: 1,
+                                    failed: conversation == 42,
+                                }
+                            },
                         },
-                    }],
+                        harness::ActivityTool {
+                            id: "second".into(),
+                            name: "pod_exec".into(),
+                            state: if matches!(state.get(), 2 | 3) {
+                                harness::CallState::Writing
+                            } else {
+                                harness::CallState::Done {
+                                    height: 1,
+                                    failed: false,
+                                }
+                            },
+                        },
+                    ],
                 },
             })
             .collect();
@@ -69,8 +94,18 @@ fn activity_in_shell(phone: bool) {
     assert!(cx.find("chat-activity-42").is_some());
     assert!(cx.has_text("public answer 41"));
     assert!(cx.has_text("public answer 42"));
-    assert!(cx.has_text("forge_read — completed"));
-    assert!(cx.has_text("forge_read — failed"));
+    assert!(!cx.has_text("forge_read — completed"));
+    assert!(!cx.has_text("forge_read — failed"));
+    let message = if phone {
+        "chat-message-m1-row"
+    } else {
+        "chat-message-m1-card"
+    };
+    let framed = cx.style("chat-activity-41");
+    assert_eq!(framed.padding.left, cx.style(message).padding.left);
+    assert_eq!(framed.gap.width, cx.style(message).gap.width);
+    assert!(cx.texts().iter().any(|text| text.contains("thinking…")));
+    assert!(!cx.texts().iter().any(|text| text.contains("Preparing")));
     assert!(standing.standing() > 0, "harness activity stands");
     phase.set(1);
     standing.moved();
@@ -81,8 +116,23 @@ fn activity_in_shell(phone: bool) {
     phase.set(2);
     standing.moved();
     cx.run_until_parked();
-    assert!(cx.find("chat-activity-41").is_none());
-    assert!(cx.find("chat-activity-42").is_none());
+    assert!(cx.find("chat-activity-41").is_some());
+    assert!(cx.texts().iter().any(|text| text.contains("forge_read")));
+    assert!(!cx.texts().iter().any(|text| text.contains("pod_exec")));
+    phase.set(3);
+    standing.moved();
+    cx.run_until_parked();
+    assert!(cx.texts().iter().any(|text| text.contains("pod_exec")));
+    assert!(!cx.texts().iter().any(|text| text.contains("forge_read")));
+    for state in 4..=7 {
+        phase.set(state);
+        standing.moved();
+        cx.run_until_parked();
+        assert!(cx.find("chat-activity-41").is_none());
+        assert!(cx.find("chat-activity-42").is_none());
+        assert!(!cx.has_text("Waiting"));
+        assert!(!cx.has_text("forge_read — completed"));
+    }
 }
 
 #[test]
@@ -120,5 +170,42 @@ fn unsupported_standing_activity_rereads_on_harness_changes() {
     assert_eq!(
         cx.host().requests::<Ask<harness::Harness>>().len(),
         reads + 1
+    );
+}
+
+#[test]
+fn timeline_and_thread_ask_for_separate_current_work_places() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let _ = cx.host().stand::<harness::Harness>();
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    cx.update(&view, |chat, _, cx| {
+        chat.room.as_mut().unwrap().thread = Some(crate::Thread {
+            root: 1,
+            ..Default::default()
+        });
+        chat.stand_activity(cx);
+        chat.read_activity(cx);
+    });
+    cx.run_until_parked();
+    let asks = cx.host().requests::<Ask<harness::Harness>>();
+    assert!(
+        asks.iter()
+            .any(|ask| matches!(ask, harness::Query::CurrentWork { thread: None, .. }))
+    );
+    assert!(asks.iter().any(|ask| matches!(
+        ask,
+        harness::Query::CurrentWork {
+            thread: Some(1),
+            ..
+        }
+    )));
+    assert!(
+        !asks
+            .iter()
+            .any(|ask| matches!(ask, harness::Query::Activity { .. }))
     );
 }

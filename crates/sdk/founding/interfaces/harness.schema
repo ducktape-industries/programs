@@ -4050,6 +4050,11 @@
               48,
               "ActivityTools",
               "Query__ActivityTools"
+            ],
+            [
+              49,
+              "CurrentWork",
+              "Query__CurrentWork"
             ]
           ]
         }
@@ -4322,6 +4327,29 @@
               [
                 "agent",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__CurrentWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
               ],
               [
                 "page",

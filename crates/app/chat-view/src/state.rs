@@ -382,9 +382,11 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) activity: Live<harness::PageResponse<harness::Activity>>,
     #[serde(skip)]
+    pub(crate) thread_activity: Live<harness::PageResponse<harness::Activity>>,
+    #[serde(skip)]
     pub(crate) activity_limit: Option<u64>,
     #[serde(skip)]
-    pub(crate) activity_tool_limit: Option<u64>,
+    pub(crate) thread_activity_limit: Option<u64>,
     pub(crate) id: String,
     pub(crate) messages: Loadable<Vec<MsgRow>>,
     pub(crate) members: Loadable<Vec<MemberRow>>,

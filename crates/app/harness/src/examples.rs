@@ -324,3 +324,11 @@ pub(crate) fn activity_tools() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn current_work() -> Query {
+    Query::CurrentWork {
+        channel: "general".into(),
+        thread: None,
+        page: page(),
+    }
+}

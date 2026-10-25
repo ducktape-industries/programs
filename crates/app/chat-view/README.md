@@ -224,12 +224,18 @@ says so where its size goes: "Reading…" while a read is out, "Couldn’t read 
 file" once one failed, and "Missing from files" while files holds nothing at its
 path; its Save stays faint until then.
 
-Harness activity is a standing, sanitized query, not a timer or inferred liveness.
+Harness CurrentWork is a standing, sanitized place-scoped query, not a timer or inferred liveness.
+Timeline and thread keep independent questions and fallback reads; the producer filters
+active work in that exact place before paging.
 Each conversation has its own stable row in the same pane as its chat input or public
-post. Desktop and phone use the same status, tool outcome and Markdown answer renderer.
+post. Desktop and phone show only model calls, public answer streams and running tools, never
+Waiting, retry backoff or stopped rows. Activity uses the next message's face and content
+column, with the same pane padding. A quiet thinking… nudge becomes one current tool call on that same line, then
+the next running call. Completed, failed and voided tools disappear immediately. Public answer text uses Markdown.
 Only public chat-post text is rendered. Hosts without standing questions reread on
 harness change events. Read failure is visible; a continuation offers
-Show more activity rather than silently discarding rows or tools beyond a page.
+Show more activity only when a page of working conversations has a continuation.
+No working conversations means no nudge or continuation-only control.
 
 ## Follows
 The session, routes, visibility, the chain's heads, and the live heads of

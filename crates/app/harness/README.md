@@ -381,3 +381,12 @@ line. Nontext conflicts have only a path and `reason` (`binary`, `mode`,
 `entry-kind`, `deleted`, `too-large`), without ranges. No hunk text or merge
 objects are stored by the refused operation. A resolution supplied in `files`
 can still edit the transient marked merge; clean resolution behavior is unchanged.
+
+CurrentWork selects only running tool calls before applying its single-current-tool slice.
+Activity and ActivityTools remain paged current-turn projections, including completed outcomes.
+
+`CurrentWork { channel, thread, page }` is available to anyone and selects only active
+conversations in the exact channel timeline (`thread: None`) or thread before applying
+the page limit. It returns the existing Activity reply, with at most one current running
+tool per conversation and public answer text. Waiting, retrying, stopped and off-place
+conversations do not consume its output page. Activity and ActivityTools retain their ABI.

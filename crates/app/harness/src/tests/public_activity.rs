@@ -629,7 +629,7 @@ fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
             .tools
             .items
             .iter()
-            .any(|tool| tool.id == "read")
+            .any(|tool| tool.id == "read" && matches!(tool.state, CallState::Done { .. }))
     );
     world.chain.at(7, 0);
     assert!(matches!(
@@ -657,4 +657,256 @@ fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
         "completed outcome removed at Arrived continuation: {:?}",
         tools.items
     );
+}
+
+#[test]
+fn current_tool_slice_skips_completed_prefix_and_keeps_outcome_query() {
+    let world = bound_world();
+    let thread = world.opened("current-slice", "work", Some(WINDOW));
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    for (id, state) in [
+        (
+            "a",
+            CallState::Done {
+                height: 1,
+                failed: false,
+            },
+        ),
+        ("b", CallState::Voided { height: 1 }),
+        ("c", CallState::Relaying),
+        ("d", CallState::Writing),
+    ] {
+        crate::state::CALLS.put(
+            &ctx,
+            &(thread, id.into()),
+            &CallRow {
+                thread,
+                id: id.into(),
+                tool: id.into(),
+                input: "private".into(),
+                made: 1,
+                state,
+            },
+        );
+        crate::state::ACTIVITY_CALLS.insert(&ctx, &(thread, id.into()));
+    }
+    let Reply::Activity(page) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::CurrentWork {
+                channel: "general".into(),
+                page: PageRequest::first(1),
+                thread: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(page.items[0].tools.items[0].id, "c");
+    assert!(page.items[0].tools.next.is_some());
+    let Reply::ActivityTools(outcomes) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::ActivityTools {
+                conversation: thread,
+                page: PageRequest::first(1),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(outcomes.items[0].id, "a");
+    assert!(matches!(outcomes.items[0].state, CallState::Done { .. }));
+}
+
+#[test]
+fn activity_continuation_reaches_preparing_thread_after_waiting_channel() {
+    let world = super::schedule::schemed();
+    bind(&world);
+    let first = world.opened("overlap", "first", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[("wait", "wait_for", json!({"event": {"height": 100}}))],
+    );
+    let second: u64 = abi::decode(
+        &world
+            .chain
+            .submit(
+                signed(ADA),
+                PROGRAM,
+                &Op::OpenThread {
+                    agent: world.agent,
+                    place: Place::Thread {
+                        channel: "general".into(),
+                        root: 1,
+                    },
+                },
+            )
+            .unwrap(),
+    )
+    .unwrap();
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::PostMessage {
+                channel_id: "general".into(),
+                message_id: "second".into(),
+                thread: Some(1),
+                blocks: chat::parse_message(&format!("<@{}> second", world.agent)),
+            },
+        )
+        .unwrap();
+    let query = || Query::Activity {
+        channel: "general".into(),
+        page: PageRequest::first(10),
+        tool_limit: None,
+    };
+    let Reply::Activity(both) = world.chain.query(PROGRAM, &query()).unwrap() else {
+        panic!()
+    };
+    assert_eq!(both.items.len(), 2);
+    assert!(both.items.iter().any(|row| row.conversation == first));
+    assert!(both.items.iter().any(|row| row.conversation == second
+        && row.place
+            == Place::Thread {
+                channel: "general".into(),
+                root: 1
+            }));
+    let Reply::Activity(first_page) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "general".into(),
+                page: PageRequest::first(1),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(first_page.items.len(), 1);
+    assert_eq!(first_page.items[0].conversation, first);
+    assert_eq!(first_page.items[0].state, ActivityState::Waiting);
+    assert!(matches!(first_page.items[0].place, Place::Channel { .. }));
+    assert!(first_page.next.is_some());
+    let Reply::Activity(second_page) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "general".into(),
+                page: PageRequest::resume(first_page.next, 1),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(second_page.items[0].conversation, second);
+    assert!(matches!(
+        second_page.items[0].state,
+        ActivityState::Preparing
+    ));
+}
+
+#[test]
+fn current_work_selects_state_and_place_before_paging() {
+    let world = bound_world();
+    let first = world.opened("overlap", "first", Some(WINDOW));
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    for id in 100..104 {
+        let mut row = crate::state::THREADS.get(&ctx, &first).unwrap().unwrap();
+        row.id = id;
+        row.agent = id;
+        row.asking = if id == 100 {
+            Asking::Idle
+        } else {
+            Asking::Asked { upto: 1 }
+        };
+        row.last_input = row.seen;
+        let place = if id == 101 {
+            Place::Thread {
+                channel: "general".into(),
+                root: 9,
+            }
+        } else {
+            Place::Channel {
+                channel: "general".into(),
+            }
+        };
+        row.place = place.key();
+        crate::state::THREADS.put(&ctx, &id, &row);
+        crate::state::BOUND.put(
+            &ctx,
+            &(row.agent, row.place.clone()),
+            &crate::state::Binding {
+                thread: id,
+                place: place.clone(),
+            },
+        );
+        crate::state::ACTIVITY_PLACES.put(&ctx, &("general".into(), id), &place);
+    }
+    let mut row = crate::state::THREADS.get(&ctx, &first).unwrap().unwrap();
+    row.asking = Asking::Idle;
+    row.seen = row.last_input;
+    crate::state::THREADS.put(&ctx, &first, &row);
+    let read = |thread, page| {
+        let Reply::Activity(page) = world
+            .chain
+            .query(
+                PROGRAM,
+                &Query::CurrentWork {
+                    channel: "general".into(),
+                    thread,
+                    page,
+                },
+            )
+            .unwrap()
+        else {
+            panic!()
+        };
+        page
+    };
+    let first = read(None, PageRequest::first(1));
+    assert_eq!(
+        first
+            .items
+            .iter()
+            .map(|row| row.conversation)
+            .collect::<Vec<_>>(),
+        vec![102]
+    );
+    assert!(first.next.is_some());
+    assert!(
+        world
+            .chain
+            .query::<_, Reply>(
+                PROGRAM,
+                &Query::CurrentWork {
+                    channel: "general".into(),
+                    thread: Some(9),
+                    page: PageRequest::resume(first.next.clone(), 1),
+                }
+            )
+            .is_err()
+    );
+    let second = read(None, PageRequest::resume(first.next, 1));
+    assert_eq!(second.items[0].conversation, 103);
+    assert!(second.next.is_none());
+    let thread = read(Some(9), PageRequest::first(1));
+    assert_eq!(thread.items[0].conversation, 101);
+    assert!(thread.next.is_none());
+    assert!(read(Some(10), PageRequest::first(1)).items.is_empty());
 }

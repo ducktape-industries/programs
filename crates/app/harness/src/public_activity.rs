@@ -145,82 +145,198 @@ pub(crate) fn in_channel(
     let result = ACTIVITY_PLACES
         .range_of(ctx, &channel.to_owned(), &page(asked))?
         .try_map(|((_, conversation), place)| {
-            let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
-                corrupt(
-                    "activity",
-                    &conversation.to_be_bytes(),
-                    "conversation is gone",
-                )
-            })?;
-            let Some(place) = answering_place(ctx, &row, place)? else {
-                return Ok(None);
-            };
-            let running = row.asking != Asking::Idle || row.open_calls > 0 || row.due();
-            let pending = RETRIES.has(ctx, &row.id) || FINAL_ERRORS.has(ctx, &(row.agent, row.id));
-            let waiting = !ARMED
-                .range_of(ctx, &row.id, &PageRequest::first(1))?
-                .items
-                .is_empty();
-            let visible = !row.closed && (running || pending || waiting);
-            if !visible {
-                return Ok(None);
-            }
-            let mut state = state(ctx, &row)?;
-            let mut text = String::new();
-            let tools = tools(
-                ctx,
-                conversation,
-                &PageRequest::first(tool_limit.unwrap_or(PAGE_SIZE)),
-            )?;
-            let mut posting = crate::replies::read(ctx, conversation)?
-                .and_then(|partial| crate::drafts::posting(&partial));
-            let posted_call = match &posting {
-                Some((_, _, call)) => CALLS.get(ctx, &(conversation, call.clone()))?,
-                None => None,
-            };
-            if let Some(call) = posted_call {
-                let terminal = matches!(
-                    call.state,
-                    CallState::Done { .. } | CallState::Voided { .. }
-                );
-                if terminal {
-                    posting = None;
-                }
-            }
-            let draft_call = match crate::state::DRAFTING.get(ctx, &conversation)? {
-                Some(draft) => CALLS
-                    .get(ctx, &(conversation, draft.call.clone()))?
-                    .map(|call| (draft, call)),
-                None => None,
-            };
-            if let Some((draft, call)) = draft_call {
-                let active = matches!(
-                    call.state,
-                    CallState::Showing | CallState::Relaying | CallState::Writing
-                );
-                if active {
-                    posting = crate::tools::posting(&call.tool, &call.input)
-                        .map(|(_, _, text)| (draft.place, text, draft.call));
-                }
-            }
-            if let Some((_, answer, _)) = posting.filter(|(at, _, _)| *at == place) {
-                text = answer;
-                state = ActivityState::Answering;
-            }
-            Ok(Some(Activity {
-                conversation,
-                agent: row.agent,
-                place,
-                state,
-                text,
-                tools,
-            }))
+            projected(ctx, conversation, place, tool_limit, false)
         })?;
     Ok(PageResponse {
         height: result.height,
         items: result.items.into_iter().flatten().collect(),
         next: result.next,
     })
+}
+
+pub(crate) fn current_work(
+    ctx: &QueryCtx,
+    channel: &str,
+    thread: Option<u64>,
+    asked: &PageRequest,
+) -> Result<PageResponse<Activity>, Error> {
+    let channel = channel.to_owned();
+    let scope = PageRequest::scope_of(&("current-work", &channel, thread));
+    let cursor = asked.open(&scope)?;
+    let listing = page(asked).listing(ctx, scope)?;
+    let mut rows = Vec::new();
+    let storage_scope = ACTIVITY_PLACES.key(&channel);
+    let mut after = cursor.map(|cursor| {
+        program::abi::encode(&store::Cursor {
+            scope: storage_scope,
+            ..cursor
+        })
+    });
+    let place = match thread {
+        Some(root) => Place::Thread {
+            channel: channel.clone(),
+            root,
+        },
+        None => Place::Channel {
+            channel: channel.clone(),
+        },
+    };
+    loop {
+        let slice = ACTIVITY_PLACES.range_of(
+            ctx,
+            &channel,
+            &PageRequest::resume(after, listing.limit().saturating_add(1)),
+        )?;
+        for ((_, conversation), at) in slice.items {
+            let Some(activity) = projected(ctx, conversation, at, Some(1), true)? else {
+                continue;
+            };
+            let working = matches!(
+                activity.state,
+                ActivityState::Preparing | ActivityState::Answering
+            ) || activity.state == ActivityState::Tools
+                && !activity.tools.items.is_empty();
+            let local = activity.place == place && working;
+            if local {
+                rows.push((
+                    ACTIVITY_PLACES.key(&(channel.clone(), conversation)),
+                    activity,
+                ));
+                if rows.len() as u64 > listing.limit() {
+                    return Ok(listing.reply(rows));
+                }
+            }
+        }
+        after = slice.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(listing.reply(rows))
+}
+
+fn projected(
+    ctx: &QueryCtx,
+    conversation: u64,
+    place: Place,
+    tool_limit: Option<u64>,
+    current: bool,
+) -> Result<Option<Activity>, Error> {
+    let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
+        corrupt(
+            "activity",
+            &conversation.to_be_bytes(),
+            "conversation is gone",
+        )
+    })?;
+    let Some(place) = answering_place(ctx, &row, place)? else {
+        return Ok(None);
+    };
+    let running = row.asking != Asking::Idle || row.open_calls > 0 || row.due();
+    let pending = RETRIES.has(ctx, &row.id) || FINAL_ERRORS.has(ctx, &(row.agent, row.id));
+    let waiting = !ARMED
+        .range_of(ctx, &row.id, &PageRequest::first(1))?
+        .items
+        .is_empty();
+    let visible = !row.closed && (running || pending || waiting);
+    if !visible {
+        return Ok(None);
+    }
+    let mut state = state(ctx, &row)?;
+    let mut text = String::new();
+    let asked = PageRequest::first(tool_limit.unwrap_or(PAGE_SIZE));
+    let tools = if current {
+        running_tools(ctx, conversation, &asked)?
+    } else {
+        tools(ctx, conversation, &asked)?
+    };
+    let mut posting = crate::replies::read(ctx, conversation)?
+        .and_then(|partial| crate::drafts::posting(&partial));
+    let posted_call = match &posting {
+        Some((_, _, call)) => CALLS.get(ctx, &(conversation, call.clone()))?,
+        None => None,
+    };
+    if let Some(call) = posted_call {
+        let terminal = matches!(
+            call.state,
+            CallState::Done { .. } | CallState::Voided { .. }
+        );
+        if terminal {
+            posting = None;
+        }
+    }
+    let draft_call = match crate::state::DRAFTING.get(ctx, &conversation)? {
+        Some(draft) => CALLS
+            .get(ctx, &(conversation, draft.call.clone()))?
+            .map(|call| (draft, call)),
+        None => None,
+    };
+    if let Some((draft, call)) = draft_call {
+        let active = matches!(
+            call.state,
+            CallState::Showing | CallState::Relaying | CallState::Writing
+        );
+        if active {
+            posting = crate::tools::posting(&call.tool, &call.input)
+                .map(|(_, _, text)| (draft.place, text, draft.call));
+        }
+    }
+    if let Some((_, answer, _)) = posting.filter(|(at, _, _)| *at == place) {
+        text = answer;
+        state = ActivityState::Answering;
+    }
+    Ok(Some(Activity {
+        conversation,
+        agent: row.agent,
+        place,
+        state,
+        text,
+        tools,
+    }))
+}
+
+fn running_tools(
+    ctx: &QueryCtx,
+    conversation: u64,
+    asked: &PageRequest,
+) -> Result<PageResponse<ActivityTool>, Error> {
+    let prefix = ACTIVITY_CALLS.key(&conversation);
+    let listing = page(asked).listing(ctx, prefix)?;
+    let mut running = Vec::new();
+    let mut after = asked.after.clone();
+    loop {
+        let slice = ACTIVITY_CALLS.range_of(
+            ctx,
+            &conversation,
+            &PageRequest::resume(after, listing.limit().saturating_add(1)),
+        )?;
+        for (_, id) in slice.items {
+            let row = CALLS
+                .get(ctx, &(conversation, id.clone()))?
+                .ok_or_else(|| corrupt("activity-call", id.as_bytes(), "call is gone"))?;
+            if matches!(
+                row.state,
+                CallState::Showing | CallState::Relaying | CallState::Writing
+            ) {
+                running.push((
+                    ACTIVITY_CALLS.key(&(conversation, id.clone())),
+                    ActivityTool {
+                        id,
+                        name: row.tool,
+                        state: row.state,
+                    },
+                ));
+                if running.len() as u64 > listing.limit() {
+                    return Ok(listing.reply(running));
+                }
+            }
+        }
+        after = slice.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(listing.reply(running))
 }
 
 pub(crate) fn tools(
