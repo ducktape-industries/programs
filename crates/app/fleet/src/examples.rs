@@ -3,8 +3,8 @@
 use abi::role::egress::http;
 
 use crate::{
-    Affinity, Asks, Event, Input, Kind, MachineId, Notify, OnLoss, Op, Out, PageRequest, Query,
-    Request, Serves, Spec, State,
+    Asks, Event, Input, Kind, MachineId, Notify, OnLoss, Op, Out, PageRequest, Query, Request,
+    Serves, Spec, State,
 };
 
 fn page() -> PageRequest {
@@ -25,22 +25,16 @@ pub(crate) fn ask() -> Op {
     let spec = Spec {
         kind: Kind::Job,
         image: None,
-        command: vec![
-            "sh".into(),
-            "/var/tmp/warm/build.sh".into(),
-            "programs".into(),
-            "dev".into(),
-            "lane".into(),
-        ],
-        env: vec![("JOB".into(), "j-129".into())],
-        workdir: None,
+        command: vec!["cargo".into(), "test".into(), "-p".into(), "fleet".into()],
+        env: Vec::new(),
+        workdir: Some("/work/programs".into()),
         inputs: vec![Input::Forge {
             path: "/work/programs".into(),
             repo: "programs".into(),
             commit: "0".repeat(40),
         }],
         asks: Asks::default(),
-        on: Some(Affinity::Labels(vec!["warm".into()])),
+        on: None,
         out: None,
         on_loss: OnLoss::Retry,
         notify: Some(Notify::Chat {

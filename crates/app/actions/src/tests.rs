@@ -35,8 +35,8 @@ steps = ["make check"]
 FEATURES = "a:b"
 
 [[jobs.inputs]]
-path = "/tools/gates.sh"
-files = "/shared/tools/gates.sh"
+path = "/work/check.sh"
+files = "/shared/work/check.sh"
 
 [[jobs]]
 id = "render"
@@ -430,7 +430,7 @@ fn a_push_to_a_branch_a_workflow_names_queues_a_check_per_job_and_offers_it() {
     let gates = &checks[0];
     assert_eq!((gates.workflow.as_str(), gates.attempt), ("gates.toml", 1));
     assert_eq!(gates.job.env, [("FEATURES".to_owned(), "a:b".to_owned())]);
-    assert_eq!(gates.job.inputs[0].files, "/shared/tools/gates.sh");
+    assert_eq!(gates.job.inputs[0].files, "/shared/work/check.sh");
     let run = world.run(gates.run);
     let pushed = Event::Push {
         reference: b"refs/heads/main".to_vec(),

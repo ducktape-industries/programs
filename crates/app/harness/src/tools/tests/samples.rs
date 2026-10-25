@@ -359,7 +359,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "fleet_run",
             vec![
-                json!({ "command": ["sh", "/var/tmp/warm/build.sh", "programs", COMMIT, "lane"], "on": { "labels": ["warm"] } }),
+                json!({ "command": ["cargo", "test", "-p", "fleet"], "workdir": "/work/programs" }),
                 json!({
                     "script": "echo 'it\'s' \"done\" > \"$OUT/a\"\n",
                     "command": null,
