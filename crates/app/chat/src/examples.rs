@@ -586,3 +586,10 @@ pub(crate) fn sealed() -> Query {
         seqs: vec![1, 2],
     }
 }
+
+pub(crate) fn quotes() -> Query {
+    Query::Quotes {
+        sources: vec![(room(), 1)],
+        page: twenty(),
+    }
+}

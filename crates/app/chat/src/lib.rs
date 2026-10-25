@@ -597,6 +597,7 @@ pub enum Query {
     Sealed { channel_id: String, seqs: Vec<u64> },
     #[ask(Reply::Quoted(PageResponse<((String, u64), Option<MsgRow>)>))]
     #[reads(state::MESSAGES, state::CHANNELS, state::MEMBERS)]
+    #[tool_query(description = "Resolve (channel_id, seq) quote references as the caller's reader, sorted and deduplicated, a page at a time. Missing, deleted or unreadable sources return null without an excerpt. An omitted limit returns one row; resume with next.", example = examples::quotes)]
     Quotes {
         sources: Vec<(String, u64)>,
         page: PageRequest,
