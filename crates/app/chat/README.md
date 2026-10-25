@@ -134,11 +134,13 @@ whole word of the message, but the last word of the last term may be the start o
 (`j-371` needs its hyphen). A letter of a script written without spaces is kept a pair of
 characters at a time, so a word is found wherever it stands in the text (`北京` in `我们明天去北京`),
 and a single character as the start of a pair. Which letters those are is UAX #14's: the
-line-break classes ID, CJ, NS, SA, H2, H3, JL, JV, JT, AK, AS, AP, VI and VF (Chinese, Japanese,
-Korean, Yi, Thai, Lao, Khmer, Myanmar, Tai Tham, Javanese, Balinese and the rest), with the marks
-(CM, ZWJ) that follow or start such a run kept in it. `src/unspaced.rs` holds them as
-LineBreak-17.0.0.txt classes them; `tables/unspaced.py` makes that file from a later
-LineBreak.txt. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
+line-break classes ID, CJ, NS, SA, H2, H3, JL, JV, JT, AK, AS and AP (Chinese, Japanese, Korean,
+Yi, Thai, Lao, Khmer, Myanmar, Tai Tham, Javanese, Balinese and the rest), and those scripts' own
+marks (CM, VI, VF of a script whose letters are mostly in those classes). A shared mark (a joiner,
+U+0345) is a letter or not as it is anywhere else. No character's class depends on its neighbours,
+so a term cuts the same way as the same text inside a message. `src/unspaced.rs` holds them as
+LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them; `tables/unspaced.py` makes that file
+from later ones. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
 messages whose `#tags` hold a tag the same way.
 
 Both read chat's word index (`word/`: each word of a message's text, and each of its tags as

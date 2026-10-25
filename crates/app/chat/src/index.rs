@@ -11,7 +11,7 @@ use crate::reader::Reader;
 use crate::sealed::is_sealed;
 use crate::state::{INDEX_BUILT, MESSAGES, ROOM_WORDS, Stored, WORDS, newest_first, stored};
 use crate::text::fold;
-use crate::unspaced::{JOINING, UNSPACED};
+use crate::unspaced::{UNSPACED_LETTERS, UNSPACED_MARKS};
 use crate::{Block, MsgRow, Op, plain_text, tags};
 
 pub(crate) type Place = (u64, u64, String);
@@ -40,28 +40,20 @@ fn class(c: char) -> Class {
     if separates {
         return Class::Between;
     }
+    if listed(&UNSPACED_MARKS, c) {
+        return Class::Unspaced;
+    }
     if !c.is_alphanumeric() {
         return Class::Alone;
     }
-    match listed(&UNSPACED, c) {
+    match listed(&UNSPACED_LETTERS, c) {
         true => Class::Unspaced,
         false => Class::Spaced,
     }
 }
 
 fn classed(folded: &str) -> Vec<(usize, usize, Class)> {
-    let mut previous = Class::Between;
-    let classes = folded.char_indices().map(|(at, c)| {
-        let starts_or_continues_an_unspaced_run =
-            matches!(previous, Class::Unspaced | Class::Between);
-        let joins_an_unspaced_run = starts_or_continues_an_unspaced_run && listed(&JOINING, c);
-        let class = match joins_an_unspaced_run {
-            true => Class::Unspaced,
-            false => class(c),
-        };
-        previous = class;
-        (at, at + c.len_utf8(), class)
-    });
+    let classes = (folded.char_indices()).map(|(at, c)| (at, at + c.len_utf8(), class(c)));
     classes.collect()
 }
 

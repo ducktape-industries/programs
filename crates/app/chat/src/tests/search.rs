@@ -268,6 +268,21 @@ fn a_word_inside_text_written_without_spaces_is_found() {
 }
 
 #[test]
+fn a_word_that_starts_with_a_mark_is_found_whatever_comes_before_it() {
+    for mark in ['\u{0345}', '\u{05b0}', '\u{093e}', '\u{a9b5}'] {
+        for before in ["", "x ", "ꦏ"] {
+            let mut chat = Chat::with_channel(PostPolicy::Open);
+            let term = format!("{mark}abc");
+            chat.post(&BO, "mark", &format!("{before}{term}"), None);
+            let seen = format!("{before:?} then {mark:?}");
+            assert_eq!(chat.search(&term), [1], "{seen}");
+            let in_room = hits(chat.ask(text(&term, Some("general"))));
+            assert_eq!(in_room, places(&[("general", 1)]), "{seen} in one room");
+        }
+    }
+}
+
+#[test]
 fn a_word_inside_other_unspaced_scripts_is_found() {
     for (script, sentence, word) in [
         ("Yi", "ꀀꀁꀂꀃ", "ꀁꀂ"),
@@ -276,6 +291,12 @@ fn a_word_inside_other_unspaced_scripts_is_found() {
         ("New Tai Lue", "ᦀᦁᦂᦃ", "ᦁᦂ"),
         ("Javanese vowel signs", "ꦏꦴꦵꦠ", "ꦵꦠ"),
         ("Balinese", "ᬓᬔᬕᬖ", "ᬔᬕ"),
+        (
+            "Javanese pangkon and a joiner",
+            "ꦏ\u{a9c0}\u{200d}ꦠꦡ",
+            "\u{200d}ꦠ",
+        ),
+        ("a vowel sign after a dotted circle", "◌ꦵꦠꦡ", "ꦵꦠ"),
     ] {
         let mut chat = Chat::with_channel(PostPolicy::Open);
         chat.post(&BO, script, sentence, None);
