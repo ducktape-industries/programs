@@ -10,6 +10,7 @@ pub use attachments::{Attaching, Upload, Waiting};
 pub use binding::{Click, Event, Outcome, view};
 pub(crate) use binding::{
     Handle, Presses, chips, dropped, editor, mention_popup, opening, picks, press, presses,
+    quote_preview,
 };
 pub use draft::{Draft, MentionChoice, Place, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};
@@ -63,13 +64,17 @@ impl Target {
 /// The op a committed draft becomes, `id` naming a new message.
 pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Result<Op, Error> {
     let body = &send.body;
-    if body.is_empty() && files.is_empty() {
+    let empty = body.is_empty() && files.is_empty() && send.quote.is_none();
+    if empty {
         return Err(Error::new("invalid_body", "Message must not be empty"));
     }
     let mut blocks = match body.is_empty() {
         true => Vec::new(),
         false => parse_message(body),
     };
+    if let Some(link) = &send.quote {
+        blocks.insert(0, crate::quoting::block(link));
+    }
     blocks.extend(files.iter().cloned().map(Block::Attachment));
     Ok(match target.clone() {
         Target::Post { channel, thread } => Op::PostMessage {
@@ -104,6 +109,9 @@ pub fn waiting_row(waiting: &Waiting, author: Principal) -> Option<MsgRow> {
         true => Vec::new(),
         false => parse_message(&waiting.send.body),
     };
+    if let Some(link) = &waiting.send.quote {
+        blocks.insert(0, crate::quoting::block(link));
+    }
     blocks.push(Block::Paragraph(vec![Span {
         text: crate::words::waiting_for(&names),
         marks: vec![Mark::Italic],

@@ -595,6 +595,12 @@ pub enum Query {
     #[reads(state::SEALED_BODIES, state::MESSAGES)]
     #[tool_query(description = "The sealed bodies of the posts at seqs, in the order asked: author, message_id, epoch, nonce and ciphertext; a seq with none is left out.", example = examples::sealed)]
     Sealed { channel_id: String, seqs: Vec<u64> },
+    #[ask(Reply::Quoted(PageResponse<((String, u64), Option<MsgRow>)>))]
+    #[reads(state::MESSAGES, state::CHANNELS, state::MEMBERS)]
+    Quotes {
+        sources: Vec<(String, u64)>,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -640,6 +646,7 @@ pub enum Reply {
     Sealing(Vec<(String, u64)>),
     Wraps(Vec<WrapRow>),
     Sealed(Vec<SealedRow>),
+    Quoted(PageResponse<((String, u64), Option<MsgRow>)>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1281,3 +1288,5 @@ fn a_programs_own_code_block_is_its_post_in_any_room() {
         assert_eq!(program_post(&other, program_of(&other)), None, "{other:?}");
     }
 }
+
+pub type QuoteRow = ((String, u64), Option<MsgRow>);

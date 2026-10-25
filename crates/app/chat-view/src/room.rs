@@ -639,6 +639,7 @@ impl Chat {
     /// program declares it; `None`, a reopened node link, reads everything
     /// again.
     pub(crate) fn changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
+        self.quotes_changed(change);
         if self.names.failed().is_some() {
             self.load_names(cx);
         }

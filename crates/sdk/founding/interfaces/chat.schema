@@ -2,6 +2,17 @@
   "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
   "definitions": [
     [
+      "((String, u64), Option<MsgRow>)",
+      {
+        "tuple": {
+          "elements": [
+            "(String, u64)",
+            "Option<MsgRow>"
+          ]
+        }
+      }
+    ],
+    [
       "()",
       {
         "primitive": 0
@@ -2205,6 +2216,29 @@
       }
     ],
     [
+      "PageResponse<((String, u64), Option<MsgRow>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<((String, u64), Option<MsgRow>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<(String, Notices)>",
       {
         "struct": {
@@ -2884,6 +2918,11 @@
               36,
               "Sealed",
               "Query__Sealed"
+            ],
+            [
+              37,
+              "Quotes",
+              "Query__Quotes"
             ]
           ]
         }
@@ -3262,6 +3301,25 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Quotes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sources",
+                "Vec<(String, u64)>"
               ],
               [
                 "page",
@@ -3759,6 +3817,11 @@
               35,
               "Sealed",
               "Reply__Sealed"
+            ],
+            [
+              36,
+              "Quoted",
+              "Reply__Quoted"
             ]
           ]
         }
@@ -4018,6 +4081,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Quoted",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<((String, u64), Option<MsgRow>)>"
             ]
           }
         }
@@ -4468,6 +4543,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<((String, u64), Option<MsgRow>)>",
+      {
+        "sequence": {
+          "elements": "((String, u64), Option<MsgRow>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

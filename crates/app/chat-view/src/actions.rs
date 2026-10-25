@@ -656,7 +656,7 @@ impl Chat {
             .flatten()
             .filter(|info| chat::dm_peers(&info.channel.id).is_none())
             .map(|info| (info.channel.id.clone(), info.channel.name.clone()));
-        links::Rooms::new(&self.session.chain_id, listed)
+        links::Rooms::new(&self.session.chain_id, listed).with_quotes(self.quote_spans())
     }
 
     // A link pressed in a message: a room of this chain opens here, at the

@@ -775,7 +775,10 @@ fn an_edit_cancelled_leaves_no_draft_and_opens_from_the_message_again() {
     // one that holds a send stays: the send is not in the message
     cx.update(&view, |chat, _, cx| {
         cx.notify();
-        let failed_send = Some(crate::composer::Send { body: "x".into() });
+        let failed_send = Some(crate::composer::Send {
+            body: "x".into(),
+            quote: None,
+        });
         let parked = crate::composer::Draft {
             failed_send,
             ..Default::default()

@@ -296,6 +296,7 @@ fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
     let mut draft = caret("@A", 2);
     draft.failed_send = Some(Send {
         body: "older".into(),
+        quote: None,
     });
     let root = lowered(&draft, "c", &choices);
     for (key, label) in [

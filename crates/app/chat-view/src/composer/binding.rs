@@ -430,6 +430,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     .p(design::space::MD)
     .text_size(design::text::BODY);
     let mut rows: Vec<AnyElement> = Vec::new();
+    rows.extend(quote_preview(draft, key, &handle, cx));
 
     let menu = mention_menu(draft, key, &editor_id, editable, choices, pane, &handle, cx);
     rows.extend(menu.map(IntoElement::into_any_element));
@@ -737,3 +738,47 @@ pub(crate) fn chips<V: 'static>(
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn quote_preview<V: 'static>(
+    draft: &Draft,
+    key: &str,
+    handle: &Handle<V>,
+    cx: &mut Context<V>,
+) -> Option<AnyElement> {
+    draft.quote.as_ref()?;
+    let theme = *cx.global::<Theme>();
+    let click = press(
+        true,
+        "quote-remove".into(),
+        &super::draft::editor_id(key),
+        handle,
+        cx,
+    );
+    Some(
+        div()
+            .id(format!("{key}/message-quote"))
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .p(design::space::MD)
+            .child(
+                div().flex_1().min_w_0().child(
+                    draft
+                        .quote_preview
+                        .clone()
+                        .unwrap_or_else(|| "Quoted message · unavailable".into()),
+                ),
+            )
+            .children(click.map(|click| {
+                design::icon_button(
+                    ElementId::Name(format!("{key}/quote-remove").into()),
+                    design::icon("x", design::POINTER.icon),
+                    "Remove quote",
+                    &design::POINTER,
+                    &theme,
+                    click,
+                )
+            }))
+            .into_any_element(),
+    )
+}

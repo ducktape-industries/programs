@@ -33,6 +33,13 @@ impl Chat {
             || self.session.endpoint != prev.endpoint
             || self.session.chain_id != prev.chain_id;
         let account_changed = self.session.account != prev.account;
+        let reader_replaced = reader_changed || account_changed;
+        if reader_replaced {
+            self.quotes.clear();
+            for draft in self.drafts.values_mut() {
+                draft.quote_preview = None;
+            }
+        }
         if reader_changed || account_changed {
             let account = self.session.account;
             if let Some(room) = &mut self.room {

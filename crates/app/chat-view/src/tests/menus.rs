@@ -445,6 +445,17 @@ fn the_message_menu_walks_its_items_and_enter_runs_one() {
             )),
         "the menu takes the keys on open"
     );
+    let quote = cx.interactivity("chat-menu-quote");
+    assert_eq!(quote.role, Some(view::Role::MenuItem));
+    assert!(!quote.focusable && quote.aria.active_descendant);
+    cx.simulate_key_down("chat-room-message-action-focus", "down");
+    assert!(
+        cx.interactivity("chat-menu-copy-quote")
+            .aria
+            .active_descendant
+    );
+    assert!(!cx.interactivity("chat-menu-quote").aria.active_descendant);
+    cx.simulate_key_down("chat-room-message-action-focus", "down");
     let reply = cx.interactivity("chat-menu-reply");
     assert_eq!(reply.role, Some(view::Role::MenuItem));
     assert!(!reply.focusable && reply.aria.active_descendant);

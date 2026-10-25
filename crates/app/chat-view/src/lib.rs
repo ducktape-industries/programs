@@ -50,6 +50,8 @@ mod queries;
 #[cfg(not(feature = "notifier"))]
 mod questions;
 #[cfg(not(feature = "notifier"))]
+mod quoting;
+#[cfg(not(feature = "notifier"))]
 mod room;
 #[cfg(not(feature = "notifier"))]
 mod room_list;
@@ -153,6 +155,7 @@ impl Render for Chat {
         // the panes clamp to it before the frame that shows them
         self.take_viewport(window);
         self.seat_drafts();
+        self.settle_quotes(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_opened(cx);

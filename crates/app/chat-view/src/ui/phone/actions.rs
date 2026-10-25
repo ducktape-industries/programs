@@ -213,6 +213,29 @@ fn rows(
                 .into_any_element()
         };
     let mut rows = Vec::new();
+    if chat.may_quote(pane, seq) {
+        let quote = cx.listener(move |chat, _: &ClickEvent, window, cx| {
+            chat.quote_message(pane, seq, window, cx);
+            cx.notify();
+        });
+        rows.push(row(
+            "chat-actions-quote",
+            "corner-up-right",
+            "Quote message",
+            false,
+            Box::new(quote),
+        ));
+        let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            chat.copy_quote(seq, cx);
+        });
+        rows.push(row(
+            "chat-actions-copy-quote",
+            "copy",
+            "Copy quote",
+            false,
+            Box::new(copy),
+        ));
+    }
     if !deleted && !in_thread {
         let reply = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
             cx.notify();

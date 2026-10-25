@@ -140,6 +140,18 @@ impl Chat {
         }
         release_all(&pasted.files, cx);
         let key = target.key();
+        let blocks = chat::parse_message(pasted.text.trim());
+        let pasted_quote = matches!(target, Target::Post { .. }) && blocks.len() == 1;
+        let quoted = pasted_quote
+            .then(|| crate::links::quoted_reference(&self.session.chain_id, &blocks[0]))
+            .flatten();
+        if let Some((link, _)) = quoted {
+            let draft = self.drafts.entry(key.clone()).or_default();
+            draft.quote = Some(link);
+            draft.quote_preview = None;
+            cx.notify();
+            return;
+        }
         let edit = self
             .drafts
             .get(&key)

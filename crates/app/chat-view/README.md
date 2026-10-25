@@ -123,6 +123,24 @@ its inline text or files path. File-backed instructions display their resolved c
 Changes reach harness agents before the next eligible input from that room, not as an
 immediate broadcast to idle or off agents. Guidance is delivered, not enforced.
 
+## Message quotes
+
+Both message menus offer **Quote message**, separately from **Reply in thread**. The quote
+stays in that pane's composer, with its source author/excerpt and a Remove quote button. A
+quote alone can be sent. Sending or copying it retains only its original-message link, not
+its preview. **Copy quote** followed by Paste in another room attaches that reference to the
+new composer without exposing a private excerpt in the clipboard or destination message.
+Failure/Restore retains the reference. Sent quotes use the existing exact-message navigation,
+including a reply's original thread and the unavailable/refused outcomes.
+
+A quote's canonical wire form is one Markdown quote span labelled `Quoted message` with the
+original `duck://` message link. The view resolves visible references and composer selections
+through chat's paginated `Quotes` batch query. Author/excerpt data is reader-scoped memory,
+never draft persistence or destination storage. Missing, deleted and unreadable sources say
+unavailable; they never substitute nearby text. Source changes invalidate query results;
+account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
+or per-reference network request drives previews.
+
 ## State
 One struct, `Chat` (`state.rs`), with a field per pane: `room` (its messages,
 members, thread), `details`, `menu`, `search`, `create`, `dm_pick`, `layout`,

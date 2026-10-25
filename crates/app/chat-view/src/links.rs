@@ -72,14 +72,21 @@ pub fn room_route(chain: &str, url: &str) -> Option<(String, u64)> {
 pub struct Rooms {
     chain: String,
     names: BTreeMap<String, String>,
+    quotes: BTreeMap<String, Vec<Span>>,
 }
 
 impl Rooms {
     pub fn new(chain: &str, rooms: impl IntoIterator<Item = (String, String)>) -> Self {
         Self {
             chain: chain.to_owned(),
+            quotes: BTreeMap::new(),
             names: rooms.into_iter().collect(),
         }
+    }
+
+    pub(crate) fn with_quotes(mut self, quotes: BTreeMap<String, Vec<Span>>) -> Self {
+        self.quotes = quotes;
+        self
     }
 
     pub fn blocks(&self, blocks: Vec<Block>) -> Vec<Block> {
@@ -87,7 +94,12 @@ impl Rooms {
             .into_iter()
             .map(|block| match block {
                 Block::Paragraph(spans) => Block::Paragraph(self.spans(&spans)),
-                Block::Quote(spans) => Block::Quote(self.spans(&spans)),
+                Block::Quote(spans) => {
+                    let shown = quoted_reference(&self.chain, &Block::Quote(spans.clone()))
+                        .and_then(|(link, _)| self.quotes.get(&link))
+                        .cloned();
+                    Block::Quote(shown.unwrap_or_else(|| self.spans(&spans)))
+                }
                 block => block,
             })
             .collect()
@@ -174,6 +186,23 @@ pub(crate) fn notice_link(chain: &str, link: &str) -> Option<String> {
         true => Some(link.to_owned()),
         false => ducklink::on_chain(chain, link),
     }
+}
+
+pub(crate) fn quoted_reference(chain: &str, block: &Block) -> Option<(String, (String, u64))> {
+    let Block::Quote(spans) = block else {
+        return None;
+    };
+    let [Span { text, marks }] = spans.as_slice() else {
+        return None;
+    };
+    let [Mark::Link(link)] = marks.as_slice() else {
+        return None;
+    };
+    if text != "Quoted message" {
+        return None;
+    }
+    let source = room_route(chain, link).filter(|(_, seq)| *seq != 0)?;
+    Some((link.clone(), source))
 }
 
 #[cfg(test)]

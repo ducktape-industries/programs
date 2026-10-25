@@ -409,7 +409,8 @@ mod tests {
         assert_eq!(
             draft.submitted,
             Some(Send {
-                body: String::new()
+                body: String::new(),
+                quote: None
             })
         );
         draft.attachments[0].upload = Upload::Failed("refused".into());

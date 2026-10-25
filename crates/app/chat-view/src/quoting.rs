@@ -1,0 +1,200 @@
+//! Message references retain no source text; previews are reader-scoped query results.
+use std::collections::BTreeMap;
+
+use chat::{Block, Mark, MsgRow, Span, ask};
+use view::methods::Change;
+use view::prelude::*;
+
+use crate::{Chat, Pane, composer::Target, links};
+
+#[derive(Default)]
+pub(crate) struct Quotes {
+    wanted: Vec<(String, u64)>,
+    rows: BTreeMap<(String, u64), Option<MsgRow>>,
+    generation: u64,
+    pending: bool,
+}
+
+impl Quotes {
+    pub(crate) fn clear(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.rows.clear();
+        self.wanted.clear();
+        self.pending = false;
+    }
+}
+
+pub(crate) fn block(link: &str) -> Block {
+    Block::Quote(vec![Span {
+        text: "Quoted message".into(),
+        marks: vec![Mark::Link(link.into())],
+    }])
+}
+
+impl Chat {
+    pub(crate) fn copy_quote(&mut self, seq: u64, cx: &mut Context<Self>) {
+        if let Some(link) = self.message_link(seq) {
+            self.close_menu();
+            self.copy_text(format!("> [Quoted message]({link})"), "message quote", cx);
+        }
+    }
+
+    pub(crate) fn may_quote(&self, pane: Pane, seq: u64) -> bool {
+        self.shown(pane)
+            .any(|row| row.seq == seq && !row.deleted && row.seq != 0)
+    }
+
+    pub(crate) fn quote_message(
+        &mut self,
+        pane: Pane,
+        seq: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.may_quote(pane, seq) {
+            return;
+        }
+        let channel = self.room_id();
+        let Some(link) = links::channel_link(&self.session.chain_id, &channel, Some(seq)) else {
+            return;
+        };
+        let thread = match pane {
+            Pane::Timeline => None,
+            Pane::Thread => self
+                .room
+                .as_ref()
+                .and_then(|room| room.thread.as_ref())
+                .map(|thread| thread.root),
+        };
+        let key = Target::Post { channel, thread }.key();
+        let draft = self.drafts.entry(key.clone()).or_default();
+        draft.quote = Some(link);
+        draft.quote_preview = None;
+        self.close_menu();
+        crate::composer::focus(window, &key);
+        cx.notify();
+    }
+
+    pub(crate) fn quotes_changed(&mut self, change: Option<&Change>) {
+        let ask = ask::Quotes {
+            sources: self.quotes.wanted.clone(),
+            page: chat::PageRequest::first(1),
+        };
+        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask)) {
+            self.quotes.clear();
+            for draft in self.drafts.values_mut() {
+                draft.quote_preview = None;
+            }
+        }
+    }
+
+    pub(crate) fn quote_spans(&self) -> BTreeMap<String, Vec<Span>> {
+        self.quotes
+            .rows
+            .iter()
+            .filter_map(|(source, row)| {
+                let link = links::channel_link(&self.session.chain_id, &source.0, Some(source.1))?;
+                let text = self.quote_label(row.as_ref());
+                Some((
+                    link.clone(),
+                    vec![Span {
+                        text,
+                        marks: vec![Mark::Link(link)],
+                    }],
+                ))
+            })
+            .collect()
+    }
+
+    fn quote_label(&self, row: Option<&MsgRow>) -> String {
+        match row.zip(self.names.ready()) {
+            Some((row, names)) => format!(
+                "{} · {}",
+                names.author(&row.author),
+                crate::message::message_body(&row.blocks, names)
+            ),
+            None => "Quoted message · unavailable".into(),
+        }
+    }
+
+    pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
+        let chain = &self.session.chain_id;
+        let mut wanted: Vec<_> = [Pane::Timeline, Pane::Thread]
+            .into_iter()
+            .flat_map(|pane| self.shown(pane))
+            .flat_map(|row| &row.blocks)
+            .filter_map(|block| links::quoted_reference(chain, block).map(|(_, source)| source))
+            .chain(
+                self.drafts
+                    .values()
+                    .filter_map(|draft| draft.quote.as_deref())
+                    .filter_map(|link| links::room_route(chain, link)),
+            )
+            .collect();
+        wanted.sort();
+        wanted.dedup();
+        if wanted != self.quotes.wanted {
+            self.quotes.clear();
+            self.quotes.wanted = wanted.clone();
+        }
+        for draft in self.drafts.values_mut() {
+            draft.quote_preview = draft
+                .quote
+                .as_deref()
+                .and_then(|link| links::room_route(chain, link))
+                .and_then(|source| self.quotes.rows.get(&source))
+                .and_then(|row| row.as_ref())
+                .zip(self.names.ready())
+                .map(|(row, names)| {
+                    format!(
+                        "{} · {}",
+                        names.author(&row.author),
+                        crate::message::message_body(&row.blocks, names)
+                    )
+                });
+        }
+        let settled = wanted.is_empty()
+            || self.quotes.pending
+            || wanted
+                .iter()
+                .all(|source| self.quotes.rows.contains_key(source));
+        if settled {
+            return;
+        }
+        self.quotes.pending = true;
+        let generation = self.quotes.generation;
+        let host = cx.host();
+        let limit = self.screenful() as u64;
+        cx.land(
+            async move {
+                host.query_all(move |after| ask::Quotes {
+                    sources: wanted.clone(),
+                    page: chat::PageRequest::resume(after, limit),
+                })
+                .await
+            },
+            move |chat, read, cx| {
+                if chat.quotes.generation != generation {
+                    return;
+                }
+                chat.quotes.pending = false;
+                match read {
+                    Ok(rows) => {
+                        chat.quotes.rows = rows.into_iter().collect();
+                    }
+                    Err(_) => {
+                        chat.quotes.rows = chat
+                            .quotes
+                            .wanted
+                            .iter()
+                            .cloned()
+                            .map(|source| (source, None))
+                            .collect();
+                    }
+                }
+                cx.notify();
+            },
+        )
+        .detach();
+    }
+}

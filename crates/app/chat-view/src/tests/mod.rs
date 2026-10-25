@@ -36,6 +36,7 @@ mod order;
 mod phone;
 mod placeholders;
 mod policies;
+mod quotes;
 mod reader;
 mod revoked;
 mod rich;

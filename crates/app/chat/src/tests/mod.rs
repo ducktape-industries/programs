@@ -24,6 +24,7 @@ mod order;
 mod origin;
 mod owned;
 mod properties;
+mod quotes;
 mod reactions;
 mod readers;
 mod rooms;

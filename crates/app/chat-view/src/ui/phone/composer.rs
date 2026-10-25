@@ -95,6 +95,7 @@ pub(super) fn band(
             chat, draft, &choices, &key, presses, theme, ladder,
         ))
         .children(original.map(|original| edit_bar(&key, original, cx, theme, ladder)))
+        .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .children(chips)
         .child(field_row(draft, field, attach, send, edits, theme, ladder))
         .children((!draft.note.is_empty()).then(|| {

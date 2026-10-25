@@ -14,8 +14,8 @@ use crate::ops::{
     set_archived, set_membership, set_meta, undraft,
 };
 use crate::queries::{
-    around, attention, by_id, channel, channels, drafts, names, reactors, roots, seen_by, tagged,
-    text_search, thread,
+    around, attention, by_id, channel, channels, drafts, names, quotes, reactors, roots, seen_by,
+    tagged, text_search, thread,
 };
 use crate::reader::Reader;
 use crate::state::MEMBERS;
@@ -397,6 +397,9 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &channel_id)?;
             let sealed = crate::sealed::sealed(ctx, &channel_id, &seqs)?;
             (Reply::Sealed(sealed), vec![])
+        }
+        Query::Quotes { sources, page } => {
+            (Reply::Quoted(quotes(ctx, reader, sources, &page)?), vec![])
         }
         Query::As { .. } => {
             return Err(invalid(

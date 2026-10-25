@@ -36,6 +36,18 @@ seat in, in the order asked, so a reader that lists its rooms learns its seats i
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
 what `Seated` says.
 
+## Message quotes
+
+A linked quote is a Markdown quote containing only `[Quoted message](duck://<chain>/chat/<channel>/<seq>)`.
+The destination stores the reference, not the source author or excerpt. A client resolves the
+preview for its current reader; copying the reference never copies private source text.
+`Quotes { sources, page }` resolves a page of distinct `(channel_id, seq)` references in one
+query. It answers `Quoted` pairs, each with the reference and its message or `None` for a
+missing, deleted or unreadable source. No limit asks for one source; explicit limits and
+opaque cursors traverse the batch. The source set is part of the cursor scope. The caller may
+be anyone; each source read follows the same Reader rules as other message reads, including
+trusted `As` proxies. References never grant access, and quote composition never creates a thread.
+
 ## Who reads
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:

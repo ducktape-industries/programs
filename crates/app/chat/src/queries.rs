@@ -385,7 +385,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::DeviceKeys(_)
         | Reply::Sealing(_)
         | Reply::Wraps(_)
-        | Reply::Sealed(_) => vec![],
+        | Reply::Sealed(_)
+        | Reply::Quoted(_) => vec![],
     }
 }
 
@@ -428,4 +429,43 @@ pub(crate) fn repliers(
             Ok((root, answered))
         })
         .collect()
+}
+
+pub(crate) fn quotes(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    mut sources: Vec<(String, u64)>,
+    page: &PageRequest,
+) -> Result<PageResponse<crate::QuoteRow>, Error> {
+    sources.sort();
+    sources.dedup();
+    let page = PageRequest {
+        after: page.after.clone(),
+        limit: Some(page.limit.unwrap_or(1)),
+    };
+    let scope = abi::encode(&("quotes", &sources));
+    let listing = page.listing(ctx, scope.clone())?;
+    let after = page.open(&scope)?.map(|cursor| cursor.after);
+    let want = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
+    let keys = sources.into_iter().filter_map(|source| {
+        let key = abi::encode(&source);
+        after
+            .as_ref()
+            .is_none_or(|after| key > *after)
+            .then_some((key, source))
+    });
+    let mut keys: Vec<_> = keys.collect();
+    keys.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut rows = Vec::new();
+    for (key, source) in keys.into_iter().take(want.saturating_add(1)) {
+        let row = if reader.may_read(ctx, &source.0)? {
+            stored(ctx, &source)?
+                .map(|row| row.row())
+                .filter(|row| !row.deleted)
+        } else {
+            None
+        };
+        rows.push((key, (source, row)));
+    }
+    Ok(listing.reply(rows))
 }

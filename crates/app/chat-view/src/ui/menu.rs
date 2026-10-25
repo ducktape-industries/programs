@@ -160,6 +160,8 @@ fn message_menu(
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action {
+    Quote,
+    CopyQuote,
     Reply,
     React,
     CopyText,
@@ -179,6 +181,8 @@ fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
         .and_then(|room| room.thread.as_ref())
         .is_some_and(|thread| thread.root == seq);
     [
+        (Action::Quote, chat.may_quote(pane, seq)),
+        (Action::CopyQuote, chat.may_quote(pane, seq)),
         (Action::Reply, pane == Pane::Timeline && !open),
         (Action::React, offers.react),
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
@@ -228,6 +232,8 @@ fn action_item(
         })) as Press,
     );
     match action {
+        Action::CopyQuote => Item::new("chat-menu-copy-quote", "↪", "Copy quote", press, *theme),
+        Action::Quote => Item::new("chat-menu-quote", "↪", "Quote message", press, *theme),
         Action::Reply => Item::new(
             "chat-menu-reply",
             "↩",
@@ -284,6 +290,8 @@ fn act(
     cx: &mut Context<Chat>,
 ) {
     match action {
+        Action::CopyQuote => chat.copy_quote(seq, cx),
+        Action::Quote => chat.quote_message(pane, seq, window, cx),
         Action::Reply => chat.reply_in_thread(seq, cx),
         Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, window, cx),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),

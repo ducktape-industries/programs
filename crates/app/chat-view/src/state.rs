@@ -46,6 +46,8 @@ impl Faces {
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Chat {
+    #[serde(skip)]
+    pub(crate) quotes: crate::quoting::Quotes,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"

@@ -76,6 +76,8 @@ fn token_len(text: &str) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Send {
     pub body: String,
+    #[serde(default)]
+    pub quote: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -115,6 +117,10 @@ impl std::fmt::Debug for MenuScroll {
 /// A mention is an atomic span of the field whose token is what it means.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Draft {
+    #[serde(default)]
+    pub quote: Option<String>,
+    #[serde(skip)]
+    pub quote_preview: Option<String>,
     pub field: TextField,
     pub failed_send: Option<Send>,
     pub submitted: Option<Send>,
@@ -295,7 +301,7 @@ impl Draft {
     pub fn can_send(&self) -> bool {
         let failed = self.attachments.iter().any(|file| file.failed().is_some());
         let files = !self.kept.is_empty() || self.attachments.iter().any(|file| !file.sent);
-        !failed && (files || !self.body().trim().is_empty())
+        !failed && (files || self.quote.is_some() || !self.body().trim().is_empty())
     }
 
     // the pasted `text` over the selection: one edit, which the host undoes
@@ -477,6 +483,7 @@ impl Draft {
                 }
                 self.submitted = Some(Send {
                     body: self.body().trim().to_owned(),
+                    quote: self.quote.take(),
                 });
                 // files alone: no text to clear
                 if len == 0 {
@@ -489,6 +496,11 @@ impl Draft {
                 let clear = field.replace_all(target, "");
                 return (vec![clear], Outcome::Action("send".into()));
             }
+            "quote-remove" => {
+                self.quote = None;
+                self.quote_preview = None;
+                Vec::new()
+            }
             "note-dismiss" => {
                 self.hush();
                 Vec::new()
@@ -498,11 +510,13 @@ impl Draft {
                 Vec::new()
             }
             "restore" => {
-                if len > 0 {
+                let written = len > 0 || self.quote.is_some();
+                if written {
                     return (Vec::new(), Outcome::Updated);
                 }
                 if let Some(send) = self.failed_send.take() {
                     self.seed(&send.body, choices);
+                    self.quote = send.quote;
                 }
                 Vec::new()
             }
@@ -585,6 +599,15 @@ impl Draft {
                     previous.body.push('\n');
                 }
                 previous.body.push_str(&send.body);
+                if let Some(link) = send.quote {
+                    if previous.quote.is_none() {
+                        previous.quote = Some(link);
+                    } else {
+                        previous
+                            .body
+                            .push_str(&format!("\n> [Quoted message]({link})"));
+                    }
+                }
             }
             None => self.failed_send = Some(send),
         }
@@ -1034,6 +1057,7 @@ mod tests {
         host::at_revision(&draft.field, 4);
         draft.failed_send = Some(Send {
             body: "hello".into(),
+            quote: None,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.field.text(), "hello");
@@ -1075,10 +1099,28 @@ mod tests {
     }
 
     #[test]
+    fn restore_keeps_a_newly_selected_quote() {
+        let mut draft = Draft {
+            quote: Some("new".into()),
+            ..Default::default()
+        };
+        draft.failed(Send {
+            body: "older".into(),
+            quote: Some("old".into()),
+        });
+        draft.act("restore", "c/editor", &[]);
+        assert_eq!(draft.quote.as_deref(), Some("new"));
+        assert_eq!(draft.failed_send.unwrap().quote.as_deref(), Some("old"));
+    }
+
+    #[test]
     fn restore_seeds_an_empty_field_only() {
         let mut draft = Draft::from_body("new typing", &[]);
         for body in ["first", "second"] {
-            draft.failed(Send { body: body.into() });
+            draft.failed(Send {
+                body: body.into(),
+                quote: None,
+            });
         }
         assert_eq!(draft.failed_send.as_ref().unwrap().body, "first\nsecond");
         draft.act("restore", "c/editor", &[]);
@@ -1103,6 +1145,7 @@ mod tests {
         let mut draft = Draft::from_body("new typing to <@7>", &roster());
         draft.in_flight.push(Send {
             body: "in flight".into(),
+            quote: None,
         });
         let mut restored: Draft =
             serde_json::from_slice(&serde_json::to_vec(&draft).unwrap()).unwrap();

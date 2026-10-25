@@ -172,7 +172,10 @@ impl Chat {
         if !draft.in_flight.is_empty() {
             return;
         }
-        let send = Send { body: label };
+        let send = Send {
+            body: label,
+            quote: None,
+        };
         draft.in_flight.push(send.clone());
         self.send(key, send, Vec::new(), None, target, cx);
     }
@@ -358,8 +361,10 @@ impl Chat {
 /// send, and shows what a new one would. For an edit that is whatever it
 /// holds: opening the edit seeds it with the message again.
 fn spent(key: &str, draft: &Draft) -> bool {
-    let unwritten =
-        draft.field.text().is_empty() && draft.note.is_empty() && draft.attachments.is_empty();
+    let unwritten = draft.field.text().is_empty()
+        && draft.quote.is_none()
+        && draft.note.is_empty()
+        && draft.attachments.is_empty();
     (unwritten || Target::edits(key))
         && draft.failed_send.is_none()
         && draft.submitted.is_none()
