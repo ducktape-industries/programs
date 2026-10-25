@@ -122,13 +122,18 @@ pub(crate) fn writable(ctx: &QueryCtx, op: &Op) -> Result<(), Error> {
 pub(crate) fn changes_settings(op: &Op) -> bool {
     matches!(
         op,
-        Op::Configure { .. } | Op::Protect { .. } | Op::SetTrain { .. } | Op::Archive { .. }
+        Op::RequireReview { .. }
+            | Op::Configure { .. }
+            | Op::Protect { .. }
+            | Op::SetTrain { .. }
+            | Op::Archive { .. }
     )
 }
 
 pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
     match op {
-        Op::Configure { repo, .. }
+        Op::RequireReview { repo, .. }
+        | Op::Configure { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
         | Op::Push { repo, .. }
@@ -159,7 +164,8 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
 
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     let needs = match op {
-        Op::Configure { repo, .. }
+        Op::RequireReview { repo, .. }
+        | Op::Configure { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
         | Op::Archive { repo, .. } => {

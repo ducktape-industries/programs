@@ -13,8 +13,11 @@ only.
   lands a result the client computed and published: it checks both endpoint OIDs
   and atomically changes the target ref and optional change record, without
   inspecting objects. `SquashMerge` builds the result itself in consensus: one
-  squash commit on the target's head, under the same CAS. Neither enforces
-  review verdicts. `Rebase` builds the same kind of commit for an open change on
+  squash commit on the target's head, under the same CAS. A repository can opt into `RequireReview`: both merge
+  operations then require an open change and an `Approve` by a named reviewer
+  other than the author, with `commit_oid` equal to the source and `base_oid`
+  equal to the target. Each reviewer's latest non-comment decision controls;
+  a later comment does not revoke it. Repositories default to no review gate. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
   number through a rebase. Callers review and test the exact source and target
   heads they pass to a merge; statuses report evidence without moving a branch.
@@ -27,7 +30,7 @@ only.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `Protect` and `Archive` write that row, so the
+  `Configure`, `Protect`, `RequireReview` and `Archive` write that row, so the
   settings' own policy decides them. A repository created before the settings row has none,
   and those three write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
@@ -241,7 +244,7 @@ A repository's writers are whoever its list in the access program allows, at
 (`access::Op::Set`). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
-`Protect` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
+`Protect`, `RequireReview` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
 repository's list unless the owner sets one of its own. While the ownership role is bound
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
@@ -256,6 +259,7 @@ Closing is terminal; there is no reopen operation.
 | Operation example | Effect/output |
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
+| `RequireReview { repo: r, required: true }` | repository settings writers opt into exact-pair independent approval for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |

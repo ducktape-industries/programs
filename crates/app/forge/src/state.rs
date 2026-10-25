@@ -18,6 +18,7 @@ use crate::objects::hash_of;
 
 /// The bounds forge was founded with.
 pub const BOUNDS: Item<Bounds> = Item::new("bounds");
+pub const REVIEW_REQUIRED: Set<String> = Set::new("review-required/");
 pub const WRITES: Item<u64> = Item::new("writes");
 /// One record per repository, by name.
 pub const REPOS: Map<String, Repo> = Map::new("p/");

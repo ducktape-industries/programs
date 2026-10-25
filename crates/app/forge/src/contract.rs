@@ -82,7 +82,7 @@ pub enum Op {
         pack: Option<BlobId>,
     } = 4,
     /// The client publishes immutable objects first. Consensus only checks both heads.
-    #[tool_op(description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; review verdicts are not enforced. Returns Merged.", returns = OpReply, example = crate::examples::merge)]
+    #[tool_op(description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an exact-pair Approve from a named reviewer other than its author. Returns Merged.", returns = OpReply, example = crate::examples::merge)]
     Merge {
         repo: String,
         into: Vec<u8>,
@@ -120,7 +120,7 @@ pub enum Op {
     #[tool_op(description = "Store a pack's objects without moving a ref, for a Merge result. Whoever the repository's policy admits.", example = crate::examples::stage)]
     Stage { repo: String, pack: BlobId },
     // forge builds the merge itself: one squash commit on `into`'s head, under `Merge`'s CAS.
-    #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A text conflict is refused naming each path. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
+    #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change with exact-pair approval by a named independent reviewer. A text conflict is refused naming each path. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
     SquashMerge {
         repo: String,
         into: Vec<u8>,
@@ -199,12 +199,15 @@ pub enum Op {
         branch: Vec<u8>,
         train: Option<Train>,
     },
+    #[tool_op(description = "Require exact source/target approval by a named independent reviewer for merges in this repository, or disable the requirement. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
+    RequireReview { repo: String, required: bool },
 }
 
 impl Op {
     pub fn repo(&self) -> Option<&str> {
         match self {
             Op::Create { repo, .. }
+            | Op::RequireReview { repo, .. }
             | Op::Configure { repo, .. }
             | Op::Push { repo, .. }
             | Op::Merge { repo, .. }
@@ -438,6 +441,9 @@ pub enum Query {
     #[ask(Reply::Bounds { height: u64, bounds: Bounds })]
     #[tool_query(description = "The founded bounds (page size, walk and byte limits), with no repository named.", example = crate::examples::bounds)]
     Bounds = 29,
+    #[ask(Reply::ReviewRequired { height: u64, required: bool })]
+    #[reads(REPOS, crate::state::REVIEW_REQUIRED)]
+    ReviewRequired { repo: String },
 }
 
 impl Query {
@@ -477,7 +483,8 @@ impl Query {
             | Query::History { .. }
             | Query::Shallow { .. }
             | Query::Compares { .. }
-            | Query::Bounds => None,
+            | Query::Bounds
+            | Query::ReviewRequired { .. } => None,
         }
     }
 
@@ -507,7 +514,8 @@ impl Query {
             | Query::History { .. }
             | Query::Shallow { .. }
             | Query::Compares { .. }
-            | Query::Bounds => None,
+            | Query::Bounds
+            | Query::ReviewRequired { .. } => None,
         }
     }
 }
@@ -655,6 +663,10 @@ pub enum Reply {
         height: u64,
         bounds: Bounds,
     } = 26,
+    ReviewRequired {
+        height: u64,
+        required: bool,
+    },
 }
 
 #[derive(

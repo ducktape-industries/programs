@@ -1454,6 +1454,11 @@
               28,
               "SetTrain",
               "Op__SetTrain"
+            ],
+            [
+              29,
+              "RequireReview",
+              "Op__RequireReview"
             ]
           ]
         }
@@ -1972,6 +1977,25 @@
               [
                 "expected_head",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RequireReview",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "required",
+                "bool"
               ]
             ]
           }
@@ -2865,6 +2889,11 @@
               29,
               "Bounds",
               "Query__Bounds"
+            ],
+            [
+              30,
+              "ReviewRequired",
+              "Query__ReviewRequired"
             ]
           ]
         }
@@ -3276,6 +3305,21 @@
       }
     ],
     [
+      "Query__ReviewRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Shallow",
       {
         "struct": {
@@ -3534,6 +3578,11 @@
               26,
               "Bounds",
               "Reply__Bounds"
+            ],
+            [
+              27,
+              "ReviewRequired",
+              "Reply__ReviewRequired"
             ]
           ]
         }
@@ -3927,6 +3976,25 @@
               [
                 "page",
                 "PageResponse<ChangeSummary>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ReviewRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "required",
+                "bool"
               ]
             ]
           }

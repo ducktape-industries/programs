@@ -26,6 +26,11 @@ pub fn describe(op: &Op) -> Description {
                 }),
             )],
         ),
+        Op::RequireReview { repo, required } => (
+            "Require review",
+            repo,
+            vec![field("required", Value::Text(required.to_string()))],
+        ),
         Op::Configure { repo, settings } => (
             "Configure",
             repo,

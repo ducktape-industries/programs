@@ -60,6 +60,15 @@ impl Program for Forge {
         let changes_settings = crate::ops::changes_settings(&op);
         crate::ops::writable(ctx, &op)?;
         let reply = match op {
+            Op::RequireReview { repo, required } => {
+                load_repo(ctx, &repo)?;
+                if required {
+                    crate::state::REVIEW_REQUIRED.insert(ctx, &repo);
+                } else {
+                    crate::state::REVIEW_REQUIRED.remove(ctx, &repo);
+                }
+                Ok(None)
+            }
             Op::Watch { deliver } => return watch(ctx, deliver),
             Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
             Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
@@ -362,6 +371,13 @@ impl Program for Forge {
                 height,
                 page: crate::queries::archived_repos(ctx, &listing(page)?)?,
             },
+            Query::ReviewRequired { repo } => {
+                load_repo(ctx, repo)?;
+                Reply::ReviewRequired {
+                    height,
+                    required: crate::state::REVIEW_REQUIRED.has(ctx, repo),
+                }
+            }
             Query::Bounds => Reply::Bounds { height, bounds },
         })
     }

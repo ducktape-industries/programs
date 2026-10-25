@@ -96,6 +96,7 @@ fn op_variants_only_append() {
             "-",
             "Migrate",
             "SetTrain",
+            "RequireReview",
         ]
     );
 }

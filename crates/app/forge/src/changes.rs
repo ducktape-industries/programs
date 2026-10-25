@@ -258,8 +258,12 @@ pub(crate) fn merge_heads(
     if result == expected_into || expected_from == expected_into {
         return Err(wrong_state("merge does not advance the target"));
     }
-    if let Some(n) = merge.change {
-        let change = open_change_on_endpoints(ctx, repo, hash, n, ends)?;
+    let change = merge
+        .change
+        .map(|n| open_change_on_endpoints(ctx, repo, hash, n, ends))
+        .transpose()?;
+    require_review(ctx, repo, change.as_ref(), expected_from, expected_into)?;
+    if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
             target: expected_into.to_hex(),
@@ -272,6 +276,48 @@ pub(crate) fn merge_heads(
         oid: result.to_hex(),
         change: merge.change,
     })
+}
+
+fn require_review(
+    ctx: &QueryCtx,
+    repo: &str,
+    change: Option<&Change>,
+    source: Oid,
+    target: Oid,
+) -> Result<(), Error> {
+    use crate::state::{AUTHORED, REVIEW_REQUIRED, load_review};
+    if !REVIEW_REQUIRED.has(ctx, &repo.to_owned()) {
+        return Ok(());
+    }
+    let change = change.ok_or_else(|| wrong_state("this repository requires a reviewed change"))?;
+    let source = source.to_hex();
+    let target = target.to_hex();
+    for reviewer in &change.reviewers {
+        if reviewer == &change.author {
+            continue;
+        }
+        let mut scan = AUTHORED
+            .prefix_of(&(repo.to_owned(), change.n, reviewer.clone()))
+            .reverse()
+            .limit(1);
+        while let Some(key) = AUTHORED.scan(ctx, scan.clone())?.pop() {
+            scan.end = Some(AUTHORED.key(&key));
+            let review = load_review(ctx, repo, change.n, key.3)?;
+            if review.draft.verdict == Verdict::Comment {
+                continue;
+            }
+            let approved_pair = review.draft.verdict == Verdict::Approve
+                && review.draft.commit_oid == source
+                && review.draft.base_oid.as_ref() == Some(&target);
+            if approved_pair {
+                return Ok(());
+            }
+            break;
+        }
+    }
+    Err(wrong_state(
+        "merge requires an Approve from a named reviewer other than the author at the exact source and target heads",
+    ))
 }
 
 fn heads_still_at_merge_inputs(
@@ -382,6 +428,7 @@ pub(crate) fn squash(
         Some(n) => Some(open_change_on_endpoints(ctx, repo, hash, n, ends)?),
         None => None,
     };
+    require_review(ctx, repo, change.as_ref(), expected_from, expected_into)?;
     let message = squash_message(squash.message, change.as_ref())?;
     let bounds = load_bounds(ctx)?;
     let objects = ObjectWriter::new(ctx, hash);
