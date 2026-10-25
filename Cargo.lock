@@ -2517,6 +2517,7 @@ dependencies = [
  "ownership",
  "program",
  "scheduler",
+ "serde_json",
  "sha2 0.10.9",
  "store",
 ]

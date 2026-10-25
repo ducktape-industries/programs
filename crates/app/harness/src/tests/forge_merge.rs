@@ -68,6 +68,16 @@ fn a_merge_takes_the_other_branch_whole_and_the_given_files_resolve_its_conflict
         text.starts_with(code::WRONG_STATE) && text.contains("README.md"),
         "{text}"
     );
+    let diagnostic: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(
+        diagnostic,
+        json!({ "conflicts": [{
+        "path": "README.md", "kind": "both-changed",
+        "base": { "start": 2, "count": 1 },
+        "target": { "start": 2, "count": 1 },
+        "change": { "start": 2, "count": 1 }
+    }] })
+    );
     assert_eq!(head(chain, "notes", "feature"), feature);
 
     let resolved = json!({
@@ -173,8 +183,17 @@ fn a_merge_marks_each_line_clash_and_keeps_the_clean_rest_of_every_file() {
     });
     turn(chain, 13, &[("c1", "forge_commit", unresolved)]);
     let text = refusal(chain, thread, "c1");
-    let named = ["Cargo.toml (", "gone.md (", "notes.md ("].map(|path| text.contains(path));
-    assert_eq!(named, [true, true, false], "{text}");
+    let diagnostic: Value = serde_json::from_str(text.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(
+        diagnostic,
+        json!({ "conflicts": [
+        { "path": "Cargo.toml", "kind": "add-add",
+          "base": { "start": 6, "count": 0 },
+          "target": { "start": 7, "count": 1 },
+          "change": { "start": 8, "count": 1 } },
+        { "path": "gone.md", "reason": "deleted" }
+    ] })
+    );
     assert!(text.starts_with(code::WRONG_STATE), "{text}");
     assert_eq!(head(chain, "notes", "feature"), feature);
 

@@ -8,7 +8,6 @@ use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, capacity, invalid, not_found, stale, unexpected_reply,
     wrong_state,
 };
-use gitcore::merge::{Clash, Conflict};
 use gitcore::{Commit, Hash, Kind, Object, Objects, Oid, Signature, WriteObjects};
 
 use crate::contract::*;
@@ -446,7 +445,10 @@ fn write_squash(
     let merge =
         gitcore::merge::trees(&objects, Some(&base), &ours, &theirs, cost).map_err(refusal_of)?;
     if !merge.conflicts.is_empty() {
-        return Err(wrong_state(conflict_paths_and_reasons(&merge.conflicts)));
+        return Err(wrong_state(crate::merge_conflict_message(
+            "the squash conflicts, so nothing was written",
+            &merge.conflicts,
+        )));
     }
     let commit = Commit {
         tree: merge.tree,
@@ -660,27 +662,6 @@ fn squash_signature_at_block_time(
         time: (env.time / 1000) as i64,
         offset_minutes: 0,
     })
-}
-
-fn conflict_paths_and_reasons(conflicts: &[Conflict]) -> String {
-    let named: Vec<String> = conflicts
-        .iter()
-        .map(|conflict| {
-            let why = match conflict.clash {
-                Clash::Lines => "both sides changed the same or adjacent lines",
-                Clash::Searched => "edits too interleaved to merge within Bounds.merge_cost: resolve the interleaved edits with git and push the result",
-                Clash::Binary => "a binary file both sides changed: choose the desired binary version and push the resolved merge",
-                Clash::Mode => "both sides changed its mode",
-                Clash::Deleted => "deleted on one side, changed on the other: choose whether to keep the file and push the resolved merge",
-                Clash::Kind => "changed on both sides, and not as two files",
-            };
-            format!("{} ({why})", String::from_utf8_lossy(&conflict.path))
-        })
-        .collect();
-    format!(
-        "the squash conflicts, so nothing was written: {}",
-        named.join("; ")
-    )
 }
 
 fn touched(change: &mut Change, env: &Env) {

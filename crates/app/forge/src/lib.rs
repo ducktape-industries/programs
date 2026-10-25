@@ -29,6 +29,7 @@ mod review_contract;
 mod change_queries;
 mod changes;
 mod checks;
+mod conflicts;
 mod description;
 mod diffs;
 mod discussion;
@@ -43,6 +44,7 @@ mod watchers;
 
 mod program;
 
+pub use conflicts::merge_conflict_message;
 pub use contract::*;
 pub use description::describe;
 pub use discussion::{NOTICE, change_of_room, notice_link, room_of};

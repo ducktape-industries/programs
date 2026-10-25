@@ -312,3 +312,16 @@ base and metadata, followed by the optional write list. The continuation release
 only its preparation ticket's reply hold after decoding or abandoning the reply,
 before any subsequent write awaits. A list refusal leaves the successful file write in place. This requires the node's reads worker to be activated;
 a source build alone does not activate it on a network.
+
+### Unresolved forge merges
+
+`forge_commit` preserves atomic no-push refusal. Its message starts with a
+sentence, followed immediately by one JSON object with a `conflicts` list,
+then one escaped plain line per hunk/nontext conflict. String paths and kinds
+identify text hunks (`both-changed`, `add-add`); `base`, `target`, `change`
+are original-file git unified-diff `{start,count}` ranges, not marker-output
+ranges. Empty sides use the preceding line, including `0,0` before the first
+line. Nontext conflicts have only a path and `reason` (`binary`, `mode`,
+`entry-kind`, `deleted`, `too-large`), without ranges. No hunk text or merge
+objects are stored by the refused operation. A resolution supplied in `files`
+can still edit the transient marked merge; clean resolution behavior is unchanged.

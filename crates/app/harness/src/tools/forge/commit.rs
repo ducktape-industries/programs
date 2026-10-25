@@ -669,27 +669,6 @@ fn merging(
     })
 }
 
-fn clash_words(clash: Clash) -> &'static str {
-    match clash {
-        Clash::Lines => {
-            "both sides changed the same or adjacent lines: it holds both sides merged, each clash between a <<<<<<< ours line, the branch's lines, a ======= line, merge's lines and a >>>>>>> theirs line, so edits replacing each marked span resolve it"
-        }
-        Clash::Searched => {
-            "edits too interleaved to merge within forge's merge_cost: it holds the branch's version whole, so the resolution carries every change merge made to it"
-        }
-        Clash::Binary => "a binary file both sides changed: it holds the branch's version whole",
-        Clash::Mode => {
-            "both sides changed its mode: it holds the branch's version whole, so the resolution carries every change merge made to it"
-        }
-        Clash::Deleted => {
-            "deleted on one side, changed on the other: it holds the branch's side, absent where the branch deleted it; remove leaves it deleted, writing it keeps it"
-        }
-        Clash::Kind => {
-            "changed on both sides, and not as two files: it holds the branch's side whole"
-        }
-    }
-}
-
 fn settled(merged: &Merged, puts: &[Put], removed: &[String]) -> Result<(), Error> {
     let given: Vec<&str> = puts
         .iter()
@@ -705,20 +684,17 @@ fn settled(merged: &Merged, puts: &[Put], removed: &[String]) -> Result<(), Erro
             path == *done || under
         })
     };
-    let left: Vec<String> = merged
+    let left: Vec<&Conflict> = merged
         .conflicts
         .iter()
-        .map(|conflict| (String::from_utf8_lossy(&conflict.path), conflict.clash))
-        .filter(|(path, _)| !covered(path))
-        .map(|(path, clash)| format!("{path} ({})", clash_words(clash)))
+        .filter(|conflict| !covered(&String::from_utf8_lossy(&conflict.path)))
         .collect();
     if left.is_empty() {
         return Ok(());
     }
-    Err(wrong_state(format!(
-        "merging {} leaves conflicts the files don't resolve, so nothing was pushed: {}; write or edit each of these paths in files, or remove it, as the resolution",
-        merged.rev,
-        left.join("; ")
+    Err(wrong_state(forge::merge_conflict_message(
+        "the merge leaves unresolved conflicts, so nothing was pushed; resolve these source ranges in files or remove their paths",
+        left,
     )))
 }
 
@@ -852,7 +828,7 @@ pub(crate) struct Commit;
 
 impl Tool for Commit {
     const NAME: &'static str = "forge_commit";
-    const DESCRIPTION: &'static str = "Commit files to a forge repository as one git commit on a branch, as your account, and push it. Each item of files is written whole, from inline content or from a files source, or edited by span: a source file lands at its path, and a source directory lands under its path with every file beneath it, each in its files mode; an item with edits changes part of a text file the branch holds (each span must occur exactly once in it, as in files_edit), keeps its mode, and is refused naming where a span occurs when it is not there once. An item may instead land what forge already holds, with none of its bytes passing through you: copy names a path at a rev of this repository or of another of the same hash, a file landing with its mode and a directory as its whole tree (replacing any directory at path), and blob names a git blob id forge holds; a move is a copy plus a remove. Every source is read at one files snapshot, the newest if omitted, so a workspace kept in files commits without re-sending it. A source directory adds and replaces files and never deletes; remove deletes paths (a directory with everything in it). Paths are inside the repository, like src/main.rs. A repository that does not exist yet is created, owned by you, and stays even if forge refuses the commit. An existing one takes the push only if its write list in the access program allows your account or harness: its owner alone unless the owner lists others, and a refusal says unauthorized. The commit goes on top of the branch's newest commit, and a new branch starts from from (a branch, ref or commit id), or from the default branch; with base, only while the branch is still at base, and a branch that moved since the edits read it is refused, never overwritten. With merge (a branch, ref or commit id), the commit is a merge commit: the branch's head is its first parent and merge's commit, which forge must hold and the branch must not hold yet, its second; its tree is the two merged three ways from their merge base, as forge's SquashMerge merges and within its bounds, and files, edits and remove apply to that merged tree as the resolution. A path both sides changed that does not merge cleanly must be written, edited or removed, or the commit is refused naming each such path and what it holds: a text file whose lines clash holds both sides merged, each clash between a <<<<<<< ours line, the branch's lines, a ======= line, merge's lines and a >>>>>>> theirs line, so edits replacing each marked span resolve it, and a commit still holding a <<<<<<< ours or >>>>>>> theirs line in such a file is refused naming it; any other clash holds the branch's side whole. With merge, files may be empty. Forge takes a bounded number of objects (each file and each changed directory is one) and of bytes per file in one push; a larger commit is refused, so split it. The answer names the commit, which is the branch's head after the push, its parent, and with merge the merged commit.";
+    const DESCRIPTION: &'static str = "Commit files to a forge repository as one git commit on a branch, as your account, and push it. Each item of files is written whole, from inline content or from a files source, or edited by span: a source file lands at its path, and a source directory lands under its path with every file beneath it, each in its files mode; an item with edits changes part of a text file the branch holds (each span must occur exactly once in it, as in files_edit), keeps its mode, and is refused naming where a span occurs when it is not there once. An item may instead land what forge already holds, with none of its bytes passing through you: copy names a path at a rev of this repository or of another of the same hash, a file landing with its mode and a directory as its whole tree (replacing any directory at path), and blob names a git blob id forge holds; a move is a copy plus a remove. Every source is read at one files snapshot, the newest if omitted, so a workspace kept in files commits without re-sending it. A source directory adds and replaces files and never deletes; remove deletes paths (a directory with everything in it). Paths are inside the repository, like src/main.rs. A repository that does not exist yet is created, owned by you, and stays even if forge refuses the commit. An existing one takes the push only if its write list in the access program allows your account or harness: its owner alone unless the owner lists others, and a refusal says unauthorized. The commit goes on top of the branch's newest commit, and a new branch starts from from (a branch, ref or commit id), or from the default branch; with base, only while the branch is still at base, and a branch that moved since the edits read it is refused, never overwritten. With merge (a branch, ref or commit id), the commit is a merge commit: the branch's head is its first parent and merge's commit, which forge must hold and the branch must not hold yet, its second; its tree is the two merged three ways from their merge base, as forge's SquashMerge merges and within its bounds, and files, edits and remove apply to that merged tree as the resolution. A path both sides changed that does not merge cleanly must be written, edited or removed, or the atomic refusal gives a sentence, then a JSON object on the next line with a conflicts list, then one plain line per conflict. Text hunks name their path, kind (both-changed or add-add) and base/target/change ranges (start and count, using git unified-diff empty-side positions); nontext conflicts name their path and reason (binary, mode, entry-kind, deleted or too-large), with no ranges. No hunk text is included and no merge objects are stored on refusal: read source text at those ranges. When files resolves the paths, edits apply to the transient merged tree, where text clashes are between <<<<<<< ours, ======= and >>>>>>> theirs lines; any other clash holds the branch's side whole. A commit still holding a <<<<<<< ours or >>>>>>> theirs line in a resolved text path is refused naming it. With merge, files may be empty. Forge takes a bounded number of objects (each file and each changed directory is one) and of bytes per file in one push; a larger commit is refused, so split it. The answer names the commit, which is the branch's head after the push, its parent, and with merge the merged commit.";
     const WRITES: bool = true;
     type Args = CommitArgs;
 

@@ -168,7 +168,17 @@ fn a_conflict_is_refused_and_writes_nothing() {
     let blobs = sandbox.blob_count();
     let error = refused(&sandbox, OWNER, &squash((main, feature), None, Some(n)));
     assert_eq!(error.code, code::WRONG_STATE);
-    assert!(error.message.contains("a (both sides"), "{}", error.message);
+    let diagnostic: serde_json::Value =
+        serde_json::from_str(error.message.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(
+        diagnostic,
+        serde_json::json!({ "conflicts": [{
+        "path": "a", "kind": "both-changed",
+        "base": { "start": 1, "count": 1 },
+        "target": { "start": 1, "count": 1 },
+        "change": { "start": 1, "count": 1 }
+    }] })
+    );
     assert_eq!(sandbox.blob_count(), blobs);
     assert_eq!(refs_of(&sandbox, "project")[MAIN], main.to_hex());
     assert_eq!(change_of(&sandbox, n).state, forge::ChangeState::Open);
@@ -370,5 +380,15 @@ fn a_stacked_change_still_conflicts_with_a_divergent_edit_on_the_target() {
     let sandbox = seeded(&store, main, upper);
     let error = refused(&sandbox, OWNER, &squash((main, upper), Some("x"), None));
     assert_eq!(error.code, code::WRONG_STATE);
-    assert!(error.message.contains("a (both sides"), "{}", error.message);
+    let diagnostic: serde_json::Value =
+        serde_json::from_str(error.message.lines().nth(1).unwrap()).unwrap();
+    assert_eq!(
+        diagnostic,
+        serde_json::json!({ "conflicts": [{
+        "path": "a", "kind": "both-changed",
+        "base": { "start": 2, "count": 1 },
+        "target": { "start": 2, "count": 1 },
+        "change": { "start": 2, "count": 1 }
+    }] })
+    );
 }

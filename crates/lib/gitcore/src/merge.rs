@@ -29,6 +29,36 @@ pub enum Clash {
 pub struct Conflict {
     pub path: Vec<u8>,
     pub clash: Clash,
+    pub hunks: Vec<Hunk>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineRange {
+    pub start: usize,
+    pub count: usize,
+}
+
+impl From<Range<usize>> for LineRange {
+    fn from(range: Range<usize>) -> Self {
+        Self {
+            start: range.start + usize::from(!range.is_empty()),
+            count: range.len(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HunkKind {
+    BothChanged,
+    AddAdd,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Hunk {
+    pub kind: HunkKind,
+    pub base: LineRange,
+    pub target: LineRange,
+    pub change: LineRange,
 }
 
 // The merged root tree and the objects it adds; it stands only when `conflicts` is empty.
@@ -89,6 +119,7 @@ impl<S: Objects + ?Sized> Merging<'_, S> {
         self.conflicts.push(Conflict {
             path: path.to_vec(),
             clash,
+            hunks: Vec::new(),
         });
     }
 
@@ -224,8 +255,12 @@ impl<S: Objects + ?Sized> Merging<'_, S> {
         }
         match diff3_marked(&base, &ours, &theirs, self.max_cost) {
             Ok(merged) => {
-                if merged.conflicted {
-                    self.clash(path, Clash::Lines);
+                if !merged.hunks.is_empty() {
+                    self.conflicts.push(Conflict {
+                        path: path.to_vec(),
+                        clash: Clash::Lines,
+                        hunks: merged.hunks,
+                    });
                 }
                 self.keep(Kind::Blob, merged.text).map(Some)
             }
@@ -282,18 +317,24 @@ fn edits(ops: &[Op]) -> Vec<Edit> {
     edits
 }
 
+fn side_span(edits: &[Edit], base: &Range<usize>) -> Range<usize> {
+    let first = &edits[0];
+    let last = &edits[edits.len() - 1];
+    let start = first.side.start - (first.base.start - base.start);
+    let end = last.side.end + (base.end - last.base.end);
+    start..end
+}
+
 fn side_lines_for_base_span(
     edits: &[Edit],
     lines: &[&[u8]],
     base: &[&[u8]],
     span: &Range<usize>,
 ) -> Vec<u8> {
-    let (Some(first), Some(last)) = (edits.first(), edits.last()) else {
+    if edits.is_empty() {
         return base[span.clone()].concat();
-    };
-    let start = first.side.start - (first.base.start - span.start);
-    let end = last.side.end + (span.end - last.base.end);
-    lines[start..end].concat()
+    }
+    lines[side_span(edits, span)].concat()
 }
 
 // A 3-way line merge, lines split at `\n` as `diff::split_lines` splits them. Each side's edits
@@ -302,13 +343,13 @@ fn side_lines_for_base_span(
 // merges only when both sides wrote the same lines. `None` on a conflict.
 pub fn diff3(base: &[u8], ours: &[u8], theirs: &[u8], max_cost: usize) -> Result<Option<Vec<u8>>> {
     let merged = diff3_marked(base, ours, theirs, max_cost)?;
-    Ok((!merged.conflicted).then_some(merged.text))
+    Ok((merged.hunks.is_empty()).then_some(merged.text))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Marked {
     pub text: Vec<u8>,
-    pub conflicted: bool,
+    pub hunks: Vec<Hunk>,
 }
 
 pub fn diff3_marked(base: &[u8], ours: &[u8], theirs: &[u8], max_cost: usize) -> Result<Marked> {
@@ -318,7 +359,7 @@ pub fn diff3_marked(base: &[u8], ours: &[u8], theirs: &[u8], max_cost: usize) ->
     let our_edits = edits(&myers(&base, &our_lines, max_cost)?);
     let their_edits = edits(&myers(&base, &their_lines, max_cost)?);
     let mut merged = Vec::new();
-    let mut conflicted = false;
+    let mut hunks = Vec::new();
     let (mut copied, mut i, mut j) = (0, 0, 0);
     loop {
         let start = match (our_edits.get(i), their_edits.get(j)) {
@@ -347,7 +388,17 @@ pub fn diff3_marked(base: &[u8], ours: &[u8], theirs: &[u8], max_cost: usize) ->
             (false, true) => theirs,
             _ if ours == theirs => ours,
             _ => {
-                conflicted = true;
+                let kind = if span.is_empty() {
+                    HunkKind::AddAdd
+                } else {
+                    HunkKind::BothChanged
+                };
+                hunks.push(Hunk {
+                    kind,
+                    base: span.clone().into(),
+                    target: side_span(&our_edits[i..oi], &span).into(),
+                    change: side_span(&their_edits[j..tj], &span).into(),
+                });
                 between_markers(ours, theirs)
             }
         };
@@ -358,7 +409,7 @@ pub fn diff3_marked(base: &[u8], ours: &[u8], theirs: &[u8], max_cost: usize) ->
     merged.extend(base[copied..].concat());
     Ok(Marked {
         text: merged,
-        conflicted,
+        hunks,
     })
 }
 
@@ -381,6 +432,7 @@ fn push_closed_lines(text: &mut Vec<u8>, lines: Vec<u8>) {
 
 #[cfg(test)]
 mod tests {
+    mod hunks;
     use super::*;
     use crate::store::MemoryObjects;
 
@@ -433,7 +485,7 @@ mod tests {
         let marked = diff3_marked(base, b"one\n2\n3\n4\nA", b"1\n2\n3\n4\nB\n", 100).unwrap();
         let expected = "one\n2\n3\n4\n<<<<<<< ours\nA\n=======\nB\n>>>>>>> theirs\n";
         assert_eq!(String::from_utf8(marked.text).unwrap(), expected);
-        assert!(marked.conflicted);
+        assert!(!marked.hunks.is_empty());
     }
 
     #[test]
@@ -505,9 +557,16 @@ mod tests {
         let ours = [("a", "2\n"), ("c", "2\n"), ("d/z", "\0b")];
         let theirs = [("a", "3\n"), ("b", "2\n"), ("c/x", "1\n"), ("d/z", "\0c")];
         let merge = three(&mut store, &base, &ours, &theirs);
-        let clash = |path: &str, clash| Conflict {
-            path: path.as_bytes().to_vec(),
-            clash,
+        let clash = |path: &str, clash| {
+            let hunks = match clash {
+                Clash::Lines => diff3_marked(b"1\n", b"2\n", b"3\n", 100).unwrap().hunks,
+                _ => Vec::new(),
+            };
+            Conflict {
+                path: path.as_bytes().to_vec(),
+                clash,
+                hunks,
+            }
         };
         assert_eq!(
             merge.conflicts,

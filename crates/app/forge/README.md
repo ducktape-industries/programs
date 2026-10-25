@@ -312,7 +312,20 @@ each path changed on one side from that side and merges a file changed on both l
 `merge_cost` per file. Edits of the two sides that overlap or touch (adjacent
 lines, two insertions at one point), a binary file or a mode both changed, a
 change against a delete and a file against another kind are conflicts: the op
-is refused `wrong_state`, naming every path, and writes nothing. The commit has
+is refused `wrong_state` and writes nothing. The refusal message has one sentence,
+then a JSON object on the immediately following line, then one escaped plain line
+per conflict hunk or nontext conflict. The JSON object's `conflicts` list has
+string `path` values. Text entries have `kind` (`both-changed` or `add-add`) and
+`base`, `target`, `change` ranges, each `{ "start": N, "count": N }`. Ranges
+refer to the original files, never the transient marked merge. A nonempty range
+starts at a 1-based line; an empty range uses git's preceding-line position
+(`0,0` before the first line). An `add-add` hunk has an empty base range.
+Nontext entries instead have `reason`: `binary`, `mode`, `entry-kind`, `deleted`
+or `too-large`, and no ranges. `too-large` means the existing `merge_cost`
+search was exhausted; no guessed coordinates or hunk text are returned. These
+JSON and human lines share one message string; the refusal ABI is unchanged.
+The same format applies to `Rebase` and unresolved `forge_commit` merges.
+The commit has
 one parent, the target's head. Its message is `message`, or the change's
 `<title> (change N)`, a blank line and its body; without a change, `message` is
 required. The change's author is the commit's author and the caller its

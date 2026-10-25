@@ -111,9 +111,8 @@ fn one_person_with_two_keys_is_one_owner_author_and_reviewer() {
     as_key(&mut rig, b"reviewer", &approve);
     let (_, reviews) = record(&rig, n);
     assert!(reviews.iter().all(|r| r.author == Principal::Account(2)));
-    assert_eq!(
-        owed(&rig, Principal::Account(2)),
-        [],
+    assert!(
+        owed(&rig, Principal::Account(2)).is_empty(),
         "reviewed at the head"
     );
     assert_eq!(involving(&rig, Principal::Account(2)), [n]);
