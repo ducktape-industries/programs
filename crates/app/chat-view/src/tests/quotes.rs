@@ -33,6 +33,38 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             assert!(!stored.contains("hello"));
         });
         assert!(cx.find("draft-general/message-quote").is_some());
+        cx.host().never::<Ask<::chat::Chat>>();
+        cx.host().stream::<Changes<::chat::Chat>>().send(None);
+        cx.run_until_parked();
+        view.read(|chat| {
+            assert!(
+                chat.drafts["draft-general"]
+                    .quote_preview
+                    .as_ref()
+                    .unwrap()
+                    .contains("hello")
+            );
+            assert!(
+                chat.quote_spans()
+                    .values()
+                    .flatten()
+                    .any(|span| span.text.contains("hello"))
+            );
+        });
+        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
+            Ok(match query {
+                Query::Quotes { sources, .. } => Reply::Quoted(page(
+                    sources
+                        .into_iter()
+                        .map(|source| (source, Some(row(1, 7, "hello"))))
+                        .collect(),
+                )),
+                query => chat_reply(query),
+            })
+        }));
+        cx.host().answer_held::<Ask<::chat::Chat>>();
+        cx.run_until_parked();
+
         cx.simulate_click("draft-general/quote-remove");
         assert!(view.read(|chat| chat.drafts["draft-general"].quote.is_none()));
         cx.update(&view, |chat, window, cx| {

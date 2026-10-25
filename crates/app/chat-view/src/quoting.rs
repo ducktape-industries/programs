@@ -13,14 +13,20 @@ pub(crate) struct Quotes {
     rows: BTreeMap<(String, u64), Option<MsgRow>>,
     generation: u64,
     pending: bool,
+    refresh: bool,
 }
 
 impl Quotes {
     pub(crate) fn clear(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
+        self.invalidate();
         self.rows.clear();
         self.wanted.clear();
+    }
+
+    fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
         self.pending = false;
+        self.refresh = true;
     }
 }
 
@@ -81,10 +87,7 @@ impl Chat {
             page: chat::PageRequest::first(1),
         };
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask)) {
-            self.quotes.clear();
-            for draft in self.drafts.values_mut() {
-                draft.quote_preview = None;
-            }
+            self.quotes.invalidate();
         }
     }
 
@@ -155,12 +158,14 @@ impl Chat {
         }
         let settled = wanted.is_empty()
             || self.quotes.pending
-            || wanted
-                .iter()
-                .all(|source| self.quotes.rows.contains_key(source));
+            || (!self.quotes.refresh
+                && wanted
+                    .iter()
+                    .all(|source| self.quotes.rows.contains_key(source)));
         if settled {
             return;
         }
+        self.quotes.refresh = false;
         self.quotes.pending = true;
         let generation = self.quotes.generation;
         let host = cx.host();

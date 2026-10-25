@@ -156,7 +156,7 @@ A quote's canonical wire form is one Markdown quote span labelled `Quoted messag
 original `duck://` message link. The view resolves visible references and composer selections
 through chat's paginated `Quotes` batch query. Author/excerpt data is reader-scoped memory,
 never draft persistence or destination storage. Missing, deleted and unreadable sources say
-unavailable; they never substitute nearby text. Source changes invalidate query results;
+unavailable; they never substitute nearby text. Source changes reread previews without hiding the previous result while the query is pending;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 
