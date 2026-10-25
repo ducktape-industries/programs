@@ -26,6 +26,7 @@
 //! kept across a snapshot, an account's kind and its valset seat as their
 //! borsh bytes (`view::borsh_bytes`).
 mod activity;
+mod status;
 mod ui;
 mod words;
 
@@ -43,6 +44,8 @@ pub use activity::Recent;
 #[derive(Serialize, Deserialize)]
 pub struct Members {
     rows: Loadable<Vec<Row>>,
+    #[serde(skip)]
+    status: status::State,
     /// what the reader typed into the filter; the rows are never refetched
     /// for it, since the program has no search
     filter: TextField,
@@ -103,6 +106,7 @@ impl Default for Members {
     fn default() -> Self {
         Self {
             rows: Loadable::default(),
+            status: status::State::default(),
             filter: TextField::default(),
             only: None,
             pages: Pages::root(Page::Roster),
@@ -368,6 +372,7 @@ impl View for Members {
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
+        Capability::Op,
         Capability::Host,
         Capability::Link,
         // each card's picture (`blob.get`)
@@ -404,7 +409,10 @@ impl View for Members {
         .detach();
         // the roster joins two programs: a block of either re-reads it
         cx.follow::<Changes<Identity>>((), |view, bump, cx| match bump {
-            Ok(_) => view.read(cx),
+            Ok(_) => {
+                view.read(cx);
+                view.read_status(cx);
+            }
             Err(refusal) => cx.log_refused("identity's live heads", &refusal),
         })
         .detach();
@@ -415,6 +423,7 @@ impl View for Members {
         .detach();
         self.read(cx);
         self.read_activity(cx);
+        self.read_status(cx);
     }
 }
 
@@ -527,6 +536,7 @@ impl Members {
 
     /// The page moved: read what the member shown signed lately.
     fn moved(&mut self, cx: &mut Context<Self>) {
+        self.read_status(cx);
         self.activity = Loadable::Idle;
         self.read_activity(cx);
         cx.notify();

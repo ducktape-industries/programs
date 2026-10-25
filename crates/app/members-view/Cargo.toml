@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+program = { path = "../../sdk/program" }
 view = { path = "../../sdk/view" }
 identity = { path = "../../system/identity" }
 activity = { path = "../activity" }

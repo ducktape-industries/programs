@@ -532,6 +532,11 @@
               14,
               "SetManager",
               "Op__SetManager"
+            ],
+            [
+              15,
+              "SetStatus",
+              "Op__SetStatus"
             ]
           ]
         }
@@ -800,6 +805,25 @@
       }
     ],
     [
+      "Op__SetStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "text",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Suspend",
       {
         "struct": {
@@ -909,6 +933,26 @@
               1,
               "Some",
               "Script"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Status>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Status"
             ]
           ]
         }
@@ -1246,6 +1290,11 @@
               12,
               "Narrowed",
               "Query__Narrowed"
+            ],
+            [
+              13,
+              "Status",
+              "Query__Status"
             ]
           ]
         }
@@ -1463,6 +1512,21 @@
       }
     ],
     [
+      "Query__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reference",
       {
         "enum": {
@@ -1561,6 +1625,11 @@
               9,
               "Narrowed",
               "Reply__Narrowed"
+            ],
+            [
+              10,
+              "Status",
+              "Reply__Status"
             ]
           ]
         }
@@ -1688,6 +1757,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<Option<u64>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Status",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Status>"
             ]
           }
         }
@@ -1839,6 +1920,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "set_by",
+                "Vec<Party>"
+              ]
+            ]
+          }
         }
       }
     ],

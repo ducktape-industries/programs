@@ -57,8 +57,12 @@ pub struct Card {
     pub updated_at: u64,
 }
 
-/// Who acts as an account, and with which keys. A system account has no
-/// keys to hold; a revoked program account has none left ([`Life`]).
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Status {
+    pub text: String,
+    pub set_by: Vec<Party>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Control {
     /// A user: their own keys, which they add and remove.
@@ -234,6 +238,11 @@ pub enum Op {
         account: AccountNumber,
         manager: AccountNumber,
     },
+    #[tool_op(description = "Set or clear an account's custom status, under the same authority as profile editing. The execution actor is recorded as its setter. Blank or null clears it.", example = examples::set_status)]
+    SetStatus {
+        account: AccountNumber,
+        text: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -310,6 +319,9 @@ pub enum Query {
     #[ask(Reply::Narrowed(PageResponse<(AccountNumber, Ownership)>))]
     #[tool_query(description = "Every program account that narrowed whom it answers, with what Answers says for it, in number order a page at a time; an account not listed answers Anyone.", example = examples::narrowed)]
     Narrowed { page: PageRequest },
+    #[ask(Reply::Status(Option<Status>))]
+    #[tool_query(description = "An account's custom status and who set it, or null when unset. Anyone may read it.", example = examples::status)]
+    Status { account: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -329,6 +341,7 @@ pub enum Reply {
     Answers(Option<Ownership>),
     Hears(bool),
     Narrowed(PageResponse<(AccountNumber, Ownership)>),
+    Status(Option<Status>),
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
@@ -364,6 +377,13 @@ pub fn describe(op: &Op) -> describe::Description {
         )
     };
     let (title, fields) = match op {
+        Op::SetStatus {
+            account: number,
+            text,
+        } => (
+            "Set custom status".into(),
+            vec![account(number), field("status", optional(text))],
+        ),
         Op::RegisterProgram { program } => (
             format!("Register program · {program}"),
             vec![field("program", Value::Program(program.clone()))],
@@ -503,6 +523,7 @@ fn op_variants_only_append() {
             "RenameProgram",
             "Migrate",
             "SetManager",
+            "SetStatus",
         ]
     );
 }
@@ -525,6 +546,7 @@ fn query_and_reply_variants_only_append() {
             "Answers",
             "Hears",
             "Narrowed",
+            "Status",
         ]
     );
     assert_eq!(
@@ -540,6 +562,7 @@ fn query_and_reply_variants_only_append() {
             "Answers",
             "Hears",
             "Narrowed",
+            "Status",
         ]
     );
 }

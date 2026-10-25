@@ -195,3 +195,14 @@ pub(crate) fn set_manager() -> Op {
         manager: 15,
     }
 }
+
+pub(crate) fn set_status() -> Op {
+    Op::SetStatus {
+        account: 21,
+        text: Some("Investigating profile status".into()),
+    }
+}
+
+pub(crate) fn status() -> Query {
+    Query::Status { account: 21 }
+}

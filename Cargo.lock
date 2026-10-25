@@ -4021,6 +4021,7 @@ dependencies = [
  "chat",
  "ducklink",
  "identity",
+ "program",
  "programs",
  "serde",
  "valset",

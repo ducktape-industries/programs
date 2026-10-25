@@ -5,10 +5,10 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{
-    ACCOUNTS, ANSWERS, MANAGED, OF_PROGRAM, account, add_key, answers, create, create_agent,
-    generation, hears, migrate, needs, of_key, profiles, register_program, remove_key,
-    rename_program, resolve, resource, resume, revoke, runs, set_manager, set_name, set_ownership,
-    set_profile, set_script, suspend,
+    ACCOUNTS, ANSWERS, MANAGED, OF_PROGRAM, STATUSES, account, add_key, answers, create,
+    create_agent, generation, hears, migrate, needs, of_key, profiles, register_program,
+    remove_key, rename_program, resolve, resource, resume, revoke, runs, set_manager, set_name,
+    set_ownership, set_profile, set_script, set_status, suspend,
 };
 use crate::{Op, Query, Reply};
 
@@ -54,6 +54,7 @@ impl Program for Identity {
                 last,
             } => migrate(ctx, height, first, last),
             Op::SetManager { account, manager } => set_manager(ctx, account, manager),
+            Op::SetStatus { account, text } => set_status(ctx, account, text),
         }
     }
 
@@ -93,6 +94,7 @@ impl Program for Identity {
             Query::Answers { account } => Reply::Answers(answers(ctx, account)?),
             Query::Hears { account, from } => Reply::Hears(hears(ctx, account, from)?),
             Query::Narrowed { page } => Reply::Narrowed(ANSWERS.range(ctx, &page)?),
+            Query::Status { account } => Reply::Status(STATUSES.get(ctx, &account)?),
         })
     }
 }

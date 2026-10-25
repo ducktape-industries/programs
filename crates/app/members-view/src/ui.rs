@@ -393,6 +393,7 @@ fn detail(
         .flex()
         .flex_col()
         .child(head(view, row, rows, over, cx, theme, ladder))
+        .child(crate::status::section(view, cx, ladder, theme))
         .child(devices(row, theme));
     let managed = view.managed(row.number);
     if !managed.is_empty() {

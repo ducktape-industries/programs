@@ -8,7 +8,7 @@ use store::{Item, Map, Set};
 
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control, Key,
-    Life, Op, Reference, Reply, Script,
+    Life, Op, Reference, Reply, Script, Status,
 };
 
 pub(crate) const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
@@ -16,6 +16,7 @@ pub(crate) const OF_KEY: Map<Vec<u8>, AccountNumber> = Map::new("k/");
 pub(crate) const OF_PROGRAM: Map<ProgramId, AccountNumber> = Map::new("m/");
 const GENERATION: Map<Vec<u8>, u64> = Map::new("g/");
 pub(crate) const MANAGED: Set<(AccountNumber, AccountNumber)> = Set::new("d/");
+pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
 const NEXT: Item<AccountNumber> = Item::new("next");
 // whom a program account answers, where it narrowed it: no row answers anyone
 pub(crate) const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
@@ -501,6 +502,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
         Op::SetName { account, .. }
         | Op::SetProfile { account, .. }
+        | Op::SetStatus { account, .. }
         | Op::Suspend { account }
         | Op::Resume { account }
         | Op::Revoke { account }
@@ -783,6 +785,29 @@ pub(crate) fn set_manager(
             list: None,
         };
         ctx.emit(checker, &cleared, ::program::Reply::None);
+    }
+    Ok(())
+}
+
+pub(crate) fn set_status(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    text: Option<String>,
+) -> Result<(), Error> {
+    editable(ctx, number)?;
+    let text = text
+        .map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty());
+    match text {
+        Some(text) => STATUSES.put(
+            ctx,
+            &number,
+            &Status {
+                text,
+                set_by: ctx.env().actor(),
+            },
+        ),
+        None => STATUSES.remove(ctx, &number),
     }
     Ok(())
 }

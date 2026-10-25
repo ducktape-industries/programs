@@ -3,6 +3,7 @@
 mod listed;
 mod managers;
 mod renames;
+mod status;
 
 use ::program::{Env, Origin, Principal, Scheme, code};
 use ::program::{MockHost, Program};

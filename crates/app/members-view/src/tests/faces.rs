@@ -21,6 +21,9 @@ fn faces(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
     respond(&mut cx);
     cx.host().handle::<Query<Identity>>(|query| {
+        if matches!(query, identity::Query::Status { .. }) {
+            return Ok(identity::Reply::Status(None));
+        }
         assert!(matches!(query, identity::Query::List { .. }));
         Ok(identity::Reply::Accounts(page(vec![
             pictured(person(7, "eddy", vec![key(EDDY, "laptop")])),

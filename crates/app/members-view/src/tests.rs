@@ -13,6 +13,7 @@ use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod faces;
 mod phone;
+mod status;
 
 #[test]
 fn the_root_tracks_the_shared_theme() {
@@ -168,6 +169,9 @@ fn chain(cx: &mut TestAppContext, blocks: Vec<Block>) {
 
 fn respond(cx: &mut TestAppContext) {
     cx.host().handle::<Query<Identity>>(|query| {
+        if matches!(query, identity::Query::Status { .. }) {
+            return Ok(identity::Reply::Status(None));
+        }
         assert!(matches!(query, identity::Query::List { .. }));
         Ok(identity::Reply::Accounts(page(vec![
             program(8, "chat"),
@@ -430,7 +434,14 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
     cx.simulate_click("members-retry");
     cx.run_until_parked();
     assert!(cx.has_text("eddy"));
-    assert_eq!(cx.host().requests::<Query<Identity>>().len(), 2);
+    assert_eq!(
+        cx.host()
+            .requests::<Query<Identity>>()
+            .iter()
+            .filter(|query| matches!(query, identity::Query::List { .. }))
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -444,8 +455,18 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
     feed.send(None);
     cx.run_until_parked();
     assert!(cx.has_text("scout's bio"));
-    assert_eq!(cx.host().requests::<Query<Identity>>().len(), 2);
-    cx.host().handle::<Query<Identity>>(|_| {
+    assert_eq!(
+        cx.host()
+            .requests::<Query<Identity>>()
+            .iter()
+            .filter(|query| matches!(query, identity::Query::List { .. }))
+            .count(),
+        2
+    );
+    cx.host().handle::<Query<Identity>>(|query| {
+        if matches!(query, identity::Query::Status { .. }) {
+            return Ok(identity::Reply::Status(None));
+        }
         Ok(identity::Reply::Accounts(page(vec![
             person(7, "eddy", vec![key(EDDY, "laptop")]),
             agent(
@@ -475,7 +496,7 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_choice() {
         assert_eq!(view.only, Some(Group::Agents));
         assert_eq!(view.selected(), Some(9));
     });
-    assert_eq!(restored.host().requests::<Query<Identity>>().len(), 1);
+    assert_eq!(restored.host().requests::<Query<Identity>>().len(), 2);
     assert_eq!(restored.host().requests::<ChainBlocks>().len(), 1);
 }
 
@@ -491,7 +512,7 @@ fn a_live_bump_that_lands_the_same_roster_draws_nothing() {
         keys: Vec::new(),
     }));
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<Query<Identity>>().len(), asked + 1);
+    assert_eq!(cx.host().requests::<Query<Identity>>().len(), asked + 2);
     assert_eq!(cx.renders(), renders, "the same roster drew nothing");
     assert!(cx.has_text("scout's bio"));
 }
@@ -733,7 +754,10 @@ fn a_managed_agent_is_named_by_the_agent_not_the_avatar() {
 #[test]
 fn a_kind_with_no_one_in_it_says_so_without_quoting_an_empty_filter() {
     let mut cx = TestAppContext::new();
-    cx.host().handle::<Query<Identity>>(|_| {
+    cx.host().handle::<Query<Identity>>(|query| {
+        if matches!(query, identity::Query::Status { .. }) {
+            return Ok(identity::Reply::Status(None));
+        }
         Ok(identity::Reply::Accounts(page(vec![person(
             7,
             "eddy",

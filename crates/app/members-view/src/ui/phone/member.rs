@@ -41,6 +41,7 @@ pub(super) fn page(
         .pb(space::BLOCK)
         .child(head(view, row, rows, cx, ladder, theme))
         .children(bio(row, ladder))
+        .child(crate::status::section(view, cx, ladder, theme))
         .child(actions(view, row, explorer, ladder, theme))
         .children(devices(view, row, ladder, theme));
     let managed = view.managed(number);
