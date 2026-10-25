@@ -239,6 +239,7 @@ pub fn code_box(key: &str, lang: &str, text: &str, ladder: &Ladder, theme: &Them
         .id(id(format!("{key}-code")))
         .flex()
         .flex_col()
+        .items_start()
         .p(design::space::LG)
         .bg(theme.surface_raised)
         .overflow_x_scroll()

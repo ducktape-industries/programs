@@ -161,6 +161,7 @@ pub fn code(key: &str, lang: &str, text: &str, theme: &Theme) -> AnyElement {
         .id(id(format!("{key}-code")))
         .flex()
         .flex_col()
+        .items_start()
         .p_2()
         .border_1()
         .border_color(theme.border)
