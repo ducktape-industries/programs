@@ -779,6 +779,9 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
         stall(ctx, id, &error);
     }
     crate::drafts::settled(ctx, id).await;
+    if let Ok(row) = thread(ctx, id) {
+        resume::book_report(ctx, row.manager).await;
+    }
 }
 
 pub(crate) type Calls = Vec<(u64, String)>;

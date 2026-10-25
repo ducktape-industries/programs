@@ -111,7 +111,11 @@ route waits for the reported reset, or uses the retry policy when no reset was r
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across service moves and ordinary Resume calls. The fourth failure stops model
 requests, keeps the last error in paged `FinalErrors` with its notice/frame provenance, and
-retains the conversation's context and pending input. Scheduler/board wakes, notifications and
+retains the conversation's context and pending input. Each recorded `FinalErrors` entry also
+sends its manager a report identifying the conversation, the error and the explicit
+`Retry { thread }` operation. A running agent manager hears it in its canonical conversation;
+other managers receive a chat notice in their direct room with harness. The report never
+invokes Retry or replenishes the failure allowance. Scheduler/board wakes, notifications and
 unrelated service successes cannot replenish exhaustion. A valid answered turn resets the
 allowance. `Retry { thread }` explicitly picks up an exhausted open conversation of an active
 agent with a fresh allowance; anyone may as with `Resume`, which cannot release exhaustion.

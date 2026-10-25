@@ -66,6 +66,11 @@ fn put(
         count: run.map_or(count, |run| run.count.saturating_add(1)),
     };
     FINAL_ERRORS.put(ctx, &key, &error);
+    let line = format!(
+        "thread {} ({}, agent {}): {}; inspect FinalErrors; Retry {{ thread: {} }} explicitly picks up exhausted work; for an outstanding attempt send Resume",
+        thread.id, thread.title, thread.agent, error.text, thread.id
+    );
+    crate::resume::queue_report(ctx, thread.manager, thread.id, line);
     Ok(())
 }
 

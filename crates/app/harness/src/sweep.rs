@@ -25,6 +25,14 @@ pub(crate) async fn sweep(ctx: &Ctx) -> Result<(), Error> {
             RETRIES.put(ctx, &id, &booked);
         }
     }
+    let managers: std::collections::BTreeSet<_> = crate::state::REPORTS
+        .all(ctx)?
+        .into_iter()
+        .map(|((manager, _), _)| manager)
+        .collect();
+    for manager in managers {
+        crate::resume::book_report(ctx, manager).await;
+    }
     let armed = SWEEP_AT.get(ctx)?.is_some_and(|at| at > height);
     if !armed {
         let at = height.saturating_add(DEFAULT_WAIT);

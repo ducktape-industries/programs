@@ -788,6 +788,28 @@ fn configured_now(ctx: &QueryCtx, row: &ThreadRow) -> Result<BlobId, Error> {
     })
 }
 
+pub(crate) fn queue_report(ctx: &ExecCtx, manager: AccountNumber, thread: u64, line: String) {
+    REPORTS.put(ctx, &(manager, thread), &line);
+}
+
+pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
+    let Ok(reports) = REPORTS.scan(ctx, REPORTS.prefix_of(&manager)) else {
+        return;
+    };
+    let booked_or_empty = REPORTING.has(ctx, &manager) || reports.is_empty();
+    if booked_or_empty {
+        return;
+    }
+    let next = ctx.env().height.saturating_add(1);
+    if ctx
+        .schedule(next, &ctx.env().program, &Op::Report { manager })
+        .await
+        .is_ok()
+    {
+        REPORTING.insert(ctx, &manager);
+    }
+}
+
 async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(), Error> {
     let line = format!(
         "thread {} ({}, agent {}): {line}",
@@ -929,26 +951,77 @@ async fn rewatch(ctx: &Ctx, id: u64) {
 pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error> {
     REPORTING.remove(&ctx, &manager);
     let mut lines = Vec::new();
-    for (key, line) in REPORTS.scan(&ctx, REPORTS.prefix_of(&manager))? {
-        REPORTS.remove(&ctx, &key);
+    let reports = REPORTS.scan(&ctx, REPORTS.prefix_of(&manager))?;
+    for (_, line) in &reports {
         lines.push(format!("- {line}"));
     }
-    let Some(agent) = running(&ctx, manager)?.filter(|_| !lines.is_empty()) else {
+    if lines.is_empty() {
         return Ok(());
-    };
-    let mut row = conversation(&ctx, &agent, "")?;
+    }
     let turns = match lines.len() {
         1 => "a turn".to_owned(),
         count => format!("{count} turns"),
     };
-    let text = format!(
-        "harness picked up {turns} a node restart or a harness update cut off:\n{}",
-        lines.join("\n")
-    );
-    let author = own_account(&ctx)?;
-    say(&ctx, &mut row, Body::Post { author, text });
-    THREADS.put(&ctx, &row.id, &row);
-    converse(&ctx, row.id).await;
+    let text = format!("harness reports {turns}:\n{}", lines.join("\n"));
+    if let Some(agent) = running(&ctx, manager)? {
+        let mut row = conversation(&ctx, &agent, "")?;
+        let author = own_account(&ctx)?;
+        say(&ctx, &mut row, Body::Post { author, text });
+        THREADS.put(&ctx, &row.id, &row);
+        for (key, _) in reports {
+            REPORTS.remove(&ctx, &key);
+        }
+        converse(&ctx, row.id).await;
+        return Ok(());
+    }
+    if report_in_chat(&ctx, manager, text).await.is_err() {
+        return Ok(());
+    }
+    for (key, line) in reports {
+        if REPORTS.get(&ctx, &key)?.as_ref() == Some(&line) {
+            REPORTS.remove(&ctx, &key);
+        }
+    }
+    Ok(())
+}
+
+async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Result<(), Error> {
+    let Principal::Account(account) = own_account(ctx)? else {
+        return Err(wrong_state(
+            "harness needs an account to notify a manager in chat",
+        ));
+    };
+    let open = chat::Op::CreateDmChannel {
+        counterpart: manager,
+        name: "Harness notices".into(),
+    };
+    ctx.call_raw(chat::PROGRAM, abi::encode(&open)).await?;
+    let channel_id = chat::dm_channel_id(account, manager);
+    let asked = chat::Query::Channel {
+        channel_id: channel_id.clone(),
+    };
+    let chat::Reply::Channel(Some(channel)) = ctx.query(chat::PROGRAM, &asked)? else {
+        return Err(wrong_state("the manager's direct room did not open"));
+    };
+    let notice = chat::Op::Notify {
+        channel_id,
+        message_id: format!(
+            "harness-report-{manager}-{}-{}",
+            ctx.env().height,
+            channel.head_seq
+        ),
+        thread: None,
+        notice: chat::Notice {
+            kind: "turn".into(),
+            group: format!("manager {manager}"),
+            subject: "Conversation report".into(),
+            link: ducklink::path(&ctx.env().program, &[manager.to_string().as_str()]),
+            status: chat::message::Status::Note,
+            detail: text,
+            concerns: vec![manager],
+        },
+    };
+    ctx.call_raw(chat::PROGRAM, abi::encode(&notice)).await?;
     Ok(())
 }
 

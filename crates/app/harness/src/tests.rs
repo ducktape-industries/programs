@@ -31,6 +31,7 @@ mod forge_tools;
 mod held;
 mod kept;
 mod listen;
+mod manager_reports;
 mod model_change;
 mod network;
 mod node_activity;

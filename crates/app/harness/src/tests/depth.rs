@@ -134,6 +134,8 @@ fn resumed_at_the_cap(world: &World, thread: u64) {
         text.starts_with("the model was not reached: capacity") && text.contains("harness's sweep")
     });
     assert!(kept, "{told:?}");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(!crate::state::REPORTS.all(&ctx).unwrap().is_empty());
     assert!(turns_open(chain, thread).is_empty(), "nothing asked yet");
 }
 
@@ -181,6 +183,8 @@ fn a_retry_the_scheduler_refused_for_its_depth_is_asked_by_the_sweep_on_an_idle_
     chain.at(next + 2, 0);
     let open = turns_open(chain, thread);
     assert_eq!(open.len(), 1, "the sweep's booking asked");
+    let ctx = chain.host(PROGRAM).query(chain.env(PROGRAM));
+    assert!(crate::state::REPORTS.all(&ctx).unwrap().is_empty());
 }
 
 #[test]

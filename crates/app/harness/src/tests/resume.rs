@@ -244,7 +244,7 @@ fn the_manager_hears_one_line_for_a_blocks_cut_turns_and_a_bound_room_one_post()
         })
         .collect();
     let [post]: [String; 1] = posts.try_into().unwrap();
-    assert!(post.starts_with("harness picked up 2 turns"), "{post}");
+    assert!(post.starts_with("harness reports 2 turns"), "{post}");
     for id in [canonical, bound] {
         assert!(post.contains(&format!("- thread {id} (")), "{post}");
     }
