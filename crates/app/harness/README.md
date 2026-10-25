@@ -190,16 +190,20 @@ finds it already there edits it to the exact text, or, if the call's place chang
 deletes it and posts `harness-<thread>-<call>-moved`), so a call posts one message and
 its notices carry the whole text. `chat_react` adds its reaction once its input is
 whole, and its run does not add it again. A mention in a post is heard once the post
-lands, with its final text. While a turn answers in a chat place (the place its
-conversation is bound to, else that of the chat input that woke it), harness keeps the
-agent's draft there (chat's `Drafting`, written as the agent): it opens at each model
-call, takes the reply's visible text as it streams, and the text of each `chat_post`
-into that room as its input arrives (never its thinking or another call's input), says
-`thinking` until the reply's first words, names the tools its calls run (`running
-forge_read`; a `chat_post` into the room aside, whose text it shows), `summarizing its
-conversation` or `waiting to retry`, and is taken down once the turn is over; the
-agent's post in the room takes it down, and the next model call opens it again. A
-refused draft leaves the turn as it is. A reply that starts over (`seq` back at 0) takes
+lands, with its final text. Chat reads harness's sanitized `Activity` projection for the chat input's place and
+any forming public `chat_post` destination. Rows are identified by conversation, not
+agent, and report preparing, answering, tools, waiting, retrying or stopped from the
+existing loop, call, retry and wait state. Only a public `chat_post` contributes answer
+text; model text, thinking, tool arguments and results are not included. `Activity`
+and `ActivityTools` are available to anyone, like other harness queries.
+A heard chat notice supplies its display destination independently of post read-through
+tracking; held inputs change that destination only when the conversation consumes them. Both accept
+page limits and cursors and default to one row; `tool_limit` controls the nested
+first tool page, whose continuation is available through `ActivityTools`. These are
+page sizes, not total limits. Chat's own `Drafting` ABI remains for other writers;
+harness does not share its channel-and-author draft key across conversations.
+A settled turn clears its activity row, while actual waiting, scheduled retry and
+terminal failure remain visible until the owning lifecycle changes. A reply that starts over (`seq` back at 0) takes
 back what its calls showed or posted (the message is deleted, the reaction removed), and
 says so in a notice; a call that had not run yet never runs, and a call of another tool
 that already ran is named in a notice, since what it did stays. A reply that breaks or

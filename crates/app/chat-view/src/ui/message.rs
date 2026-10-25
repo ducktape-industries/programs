@@ -660,7 +660,7 @@ fn blocks(
     )
 }
 
-pub(super) fn drawn(
+pub(crate) fn drawn(
     chat: &Chat,
     key: &str,
     blocks: &[Block],

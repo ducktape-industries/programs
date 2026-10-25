@@ -22,6 +22,7 @@ mod pictures;
 mod program;
 mod promises;
 mod providers;
+mod public_activity;
 mod queries;
 mod reading;
 mod relined;
@@ -60,6 +61,7 @@ pub use store::{PageRequest, PageResponse};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, thread_key};
+pub use public_activity::{Activity, ActivityState, ActivityTool};
 pub use state::{Written, written};
 
 // The owned tables: the keys ownership records a provider's route and an agent's conversations under.
@@ -1254,6 +1256,30 @@ pub enum Query {
         description = "The latest in-place model change request and its pending, prepared, applied or failed outcome."
     )]
     ModelChange { thread: u64 },
+    #[ask(Reply::Activity(PageResponse<Activity>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::PARTIALS,
+        state::PIECES,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::DRAFTING
+    )]
+    Activity {
+        channel: String,
+        page: PageRequest,
+        tool_limit: Option<u64>,
+    },
+    #[ask(Reply::ActivityTools(PageResponse<ActivityTool>))]
+    #[reads(state::CALLS, state::ACTIVITY_CALLS)]
+    ActivityTools {
+        conversation: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1293,6 +1319,8 @@ pub enum Reply {
     LastTurn(Option<u64>),
     Sessions(PageResponse<Session>),
     ModelChange(Option<ModelChange>),
+    Activity(PageResponse<Activity>),
+    ActivityTools(PageResponse<ActivityTool>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1612,7 +1640,9 @@ fn query_variants_only_append() {
             "ConversationModels",
             "LastTurn",
             "Sessions",
-            "ModelChange"
+            "ModelChange",
+            "Activity",
+            "ActivityTools"
         ]
     );
 }

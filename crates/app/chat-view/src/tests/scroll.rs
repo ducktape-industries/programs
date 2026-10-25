@@ -331,14 +331,17 @@ fn a_landed_room_opens_on_its_message_and_pages_both_ways() {
     assert_eq!(seqs(&view), (436, 564, 129), "64 either side of 500");
     let (id, _, _) = window(&cx);
     assert_eq!(id, "chat-landed-rows");
-    assert!(
-        commands(&cx).contains(&wire::ListCommand::ScrollTo(wire::ListOffset {
-            item_ix: 500 - 436,
-            offset_in_item: 0.,
-        })),
-        "{:?}",
-        commands(&cx)
-    );
+    let offset = view.read(|chat| {
+        chat.timeline_drawn
+            .borrow()
+            .list
+            .as_ref()
+            .unwrap()
+            .1
+            .logical_scroll_top()
+    });
+    assert_eq!(offset.item_ix, 500 - 436);
+    assert_eq!(offset.offset_in_item, view::px(0.));
     assert!(
         !cx.has_text("Load older messages"),
         "the list reads older rows itself"
@@ -551,20 +554,23 @@ fn a_link_near_the_end_lands_on_its_message_with_the_rows_above_it() {
         item_count,
         range_start,
         children,
-        commands,
         ..
     } = timeline(&cx)
     else {
         unreachable!()
     };
     assert_eq!(item_count, target + 2);
-    assert!(
-        commands.contains(&wire::ListCommand::ScrollTo(wire::ListOffset {
-            item_ix: target,
-            offset_in_item: 0.,
-        })),
-        "{commands:?}"
-    );
+    let offset = view.read(|chat| {
+        chat.timeline_drawn
+            .borrow()
+            .list
+            .as_ref()
+            .unwrap()
+            .1
+            .logical_scroll_top()
+    });
+    assert_eq!(offset.item_ix, target);
+    assert_eq!(offset.offset_in_item, view::px(0.));
     assert!(
         range_start < target && range_start + children.len() == item_count,
         "the frame carries rows {range_start}..{} of {item_count}",

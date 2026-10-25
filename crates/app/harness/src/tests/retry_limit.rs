@@ -40,6 +40,20 @@ fn initial_attempt_and_three_retries_stop_with_a_durable_failure_and_context() {
     let world = world();
     let chain = &world.chain;
     let (thread, height) = exhaust(&world);
+    let Reply::Activity(activity) = chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "general".into(),
+                page: PageRequest::first(1),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(activity.items[0].state, ActivityState::Stopped);
     assert!(assigned(chain, SERVICE).is_empty());
     let listed = errors(&world);
     let [failure] = listed.as_slice() else {

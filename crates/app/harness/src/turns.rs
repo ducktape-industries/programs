@@ -95,11 +95,29 @@ pub(crate) fn say_from(
     pictures: Vec<Picture>,
     place: Option<String>,
 ) {
+    say_from_activity(ctx, thread, body, pictures, place.clone(), place);
+}
+
+pub(crate) fn say_from_activity(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+    pictures: Vec<Picture>,
+    place: Option<String>,
+    activity: Option<String>,
+) {
+    let activity = match &body {
+        Body::Light { .. } => None,
+        _ => activity,
+    };
     if let Some(place) = &place {
         let arrival = thread.frames + thread.held + 1;
         crate::state::HEARD_AT.put(ctx, &(thread.id, place.clone()), &arrival);
     }
     let looping = thread.asking != Asking::Idle || thread.paused();
+    if let Some(place) = activity.as_ref().filter(|_| !looping) {
+        crate::public_activity::input(ctx, thread, place);
+    }
     if !looping {
         append(ctx, thread, body);
         pictures::keep(ctx, thread.id, thread.frames, pictures);
@@ -109,6 +127,9 @@ pub(crate) fn say_from(
     HELD.put(ctx, &(thread.id, thread.held), &body);
     if let Some(place) = place {
         HELD_AT.put(ctx, &(thread.id, thread.held), &place);
+    }
+    if let Some(place) = activity {
+        crate::state::HELD_ACTIVITY.put(ctx, &(thread.id, thread.held), &place);
     }
     thread.held += 1;
 }
@@ -136,11 +157,15 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     for index in 0..thread.held {
         let key = (thread.id, index);
         if let Some(body) = HELD.get(ctx, &key)? {
+            if let Some(place) = crate::state::HELD_ACTIVITY.get(ctx, &key)? {
+                crate::public_activity::input(ctx, thread, &place);
+            }
             append(ctx, thread, body);
             pictures::unhold(ctx, thread.id, index, thread.frames)?;
         }
         HELD.remove(ctx, &key);
         HELD_AT.remove(ctx, &key);
+        crate::state::HELD_ACTIVITY.remove(ctx, &key);
     }
     thread.held = 0;
     Ok(())
@@ -694,6 +719,13 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
         stall(ctx, id, &error);
     }
     if let Err(error) = retire(ctx, id) {
+        stall(ctx, id, &error);
+    }
+    let display = THREADS.get(ctx, &id).and_then(|row| match row {
+        Some(row) => crate::public_activity::settled(ctx, &row),
+        None => Ok(()),
+    });
+    if let Err(error) = display {
         stall(ctx, id, &error);
     }
     crate::drafts::settled(ctx, id).await;

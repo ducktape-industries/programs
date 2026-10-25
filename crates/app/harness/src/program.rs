@@ -50,6 +50,16 @@ impl Program for Harness {
             Query::ModelChange { thread } => {
                 Ok(Reply::ModelChange(crate::model_change::read(ctx, thread)?))
             }
+            Query::Activity {
+                channel,
+                page,
+                tool_limit,
+            } => Ok(Reply::Activity(crate::public_activity::in_channel(
+                ctx, &channel, &page, tool_limit,
+            )?)),
+            Query::ActivityTools { conversation, page } => Ok(Reply::ActivityTools(
+                crate::public_activity::tools(ctx, conversation, &page)?,
+            )),
             Query::Agent { agent } => Ok(Reply::Agent(setup(ctx, agent)?)),
             Query::Thread { thread } => Ok(Reply::Thread(queries::thread(ctx, thread)?)),
             Query::Threads { agent, page } => {

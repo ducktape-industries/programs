@@ -73,6 +73,7 @@ where
 
 impl Chat {
     pub(crate) fn settle_questions(&mut self, cx: &mut Context<Self>) {
+        self.stand_activity(cx);
         self.stand_rows(cx);
         self.stand_thread(cx);
         self.stand_reactors(cx);

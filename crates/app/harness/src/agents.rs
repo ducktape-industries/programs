@@ -914,7 +914,14 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         true => Body::Light { author, text },
         false => Body::Post { author, text },
     };
-    say_from(ctx, &mut thread, body, pictures, from);
+    crate::turns::say_from_activity(
+        ctx,
+        &mut thread,
+        body,
+        pictures,
+        from,
+        places.first().cloned(),
+    );
     THREADS.put(ctx, &thread.id, &thread);
     if !why.light() {
         resume::heard(ctx, thread.id)?;

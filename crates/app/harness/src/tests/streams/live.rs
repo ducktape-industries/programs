@@ -670,15 +670,23 @@ fn drafting(chain: &MockChain, thread: u64) -> Option<crate::state::Drafted> {
 }
 
 fn drafts(chain: &MockChain) -> Vec<(String, String)> {
-    let asked = chat::Query::Drafts {
-        channel_id: "general".into(),
-    };
-    let chat::Reply::Drafts(drafts) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let Reply::Activity(page) = chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "general".into(),
+                page: PageRequest::default(),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
         panic!()
     };
-    drafts
+    page.items
         .into_iter()
-        .map(|draft| (draft.doing, draft.text))
+        .filter(|activity| activity.state == ActivityState::Answering)
+        .map(|activity| (crate::drafts::WRITING.into(), activity.text))
         .collect()
 }
 
@@ -692,15 +700,31 @@ fn writing(text: &str) -> (String, String) {
 
 // each draft in #general: the thread root it answers under, and its text
 fn placed(chain: &MockChain) -> Vec<(Option<u64>, String)> {
-    let asked = chat::Query::Drafts {
-        channel_id: "general".into(),
-    };
-    let chat::Reply::Drafts(drafts) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+    let Reply::Activity(page) = chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "general".into(),
+                page: PageRequest::default(),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
         panic!()
     };
-    drafts
+    page.items
         .into_iter()
-        .map(|draft| (draft.thread, draft.text))
+        .filter(|activity| activity.state == ActivityState::Answering)
+        .map(|activity| {
+            (
+                match activity.place {
+                    Place::Thread { root, .. } => Some(root),
+                    _ => None,
+                },
+                activity.text,
+            )
+        })
         .collect()
 }
 

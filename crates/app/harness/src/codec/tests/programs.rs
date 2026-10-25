@@ -511,6 +511,15 @@ fn harness_round_trips() {
     });
     harness.query(&crate::Query::ModelChange { thread: 144 });
     harness.reply(&crate::Reply::ModelChange(None));
+    harness.query(&crate::Query::Activity {
+        tool_limit: None,
+        channel: "general".into(),
+        page: first(),
+    });
+    harness.query(&crate::Query::ActivityTools {
+        conversation: 1,
+        page: first(),
+    });
     harness.query(&crate::Query::Tools);
     harness.query(&crate::Query::Threads {
         agent: 3,

@@ -12,6 +12,7 @@ use view::methods::Change;
 use view::methods::Query as Ask;
 use view::methods::{Changes, HostId, HostSession, HostVisible, Session, Submit};
 
+mod activity;
 mod agents;
 mod answering;
 mod archived;
@@ -197,6 +198,19 @@ fn reactors(seqs: Vec<u64>) -> Reply {
 }
 
 fn quiet_methods(cx: &mut TestAppContext) {
+    let _ = cx.host().stand::<harness::Harness>();
+    cx.host()
+        .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
+            harness::Query::Activity { .. } => {
+                Ok(harness::Reply::Activity(harness::PageResponse {
+                    height: 0,
+                    items: vec![],
+                    next: None,
+                }))
+            }
+            _ => panic!("unexpected harness question"),
+        });
+
     cx.host().handle::<Ask<Identity>>(|query| match query {
         identity::Query::List { .. } => Ok(no_cards()),
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),

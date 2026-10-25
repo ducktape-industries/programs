@@ -54,6 +54,7 @@ pub(crate) struct Listing {
     pub unread: Option<u64>,
     // who is answering in the pane, after its rows (`Chat::answering`)
     pub answering: Vec<chat::Draft>,
+    pub activity: bool,
     pub busy: Option<chat::Holder>,
     pub held_draft: Option<chat::Holder>,
 }
@@ -75,6 +76,7 @@ pub(crate) fn listing(
             .and_then(|room| room.thread.as_ref())
             .is_some_and(|thread| thread.replies.ready().is_some_and(Vec::is_empty));
     let answering = chat.answering(pane);
+    let activity = crate::activity::visible(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {
         Some(holder) if drawn_in(&answering, &holder) => (Some(holder), None),
         busy => (None, busy),
@@ -85,6 +87,7 @@ pub(crate) fn listing(
         .chain(messages.iter().map(|message| chat.key_of(&message.id)))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
+        .chain(activity.then_some("agent-activity".to_owned()))
         .chain(busy.as_ref().map(|_| "busy".to_owned()))
         .collect::<Vec<_>>();
     let landing = || match shape {
@@ -110,6 +113,7 @@ pub(crate) fn listing(
         state,
         unread,
         answering,
+        activity,
         busy,
         held_draft,
     }

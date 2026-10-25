@@ -228,6 +228,20 @@ fn a_whole_reply_to_a_streamed_request_is_read_as_today() {
             "the model answered 429, rate_limit_error: Slow down; harness asks the model again at block 4 (attempt 1)"
         ]
     );
+    let Reply::Activity(activity) = chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "general".into(),
+                page: PageRequest::first(1),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(activity.items[0].state, ActivityState::Retrying);
 }
 
 #[test]

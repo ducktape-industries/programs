@@ -39,6 +39,7 @@ mod oversize;
 mod owned;
 mod pictures;
 mod promises;
+mod public_activity;
 mod reactions;
 mod reads;
 mod receipts;

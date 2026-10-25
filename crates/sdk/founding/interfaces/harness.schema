@@ -59,6 +59,152 @@
       }
     ],
     [
+      "Activity",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ],
+              [
+                "state",
+                "ActivityState"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "tools",
+                "PageResponse<ActivityTool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ActivityState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Preparing",
+              "ActivityState__Preparing"
+            ],
+            [
+              1,
+              "Answering",
+              "ActivityState__Answering"
+            ],
+            [
+              2,
+              "Tools",
+              "ActivityState__Tools"
+            ],
+            [
+              3,
+              "Waiting",
+              "ActivityState__Waiting"
+            ],
+            [
+              4,
+              "Retrying",
+              "ActivityState__Retrying"
+            ],
+            [
+              5,
+              "Stopped",
+              "ActivityState__Stopped"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ActivityState__Answering",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Preparing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Retrying",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Stopped",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Tools",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityState__Waiting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ActivityTool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "state",
+                "CallState"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Actor",
       {
         "enum": {
@@ -3173,6 +3319,52 @@
       }
     ],
     [
+      "PageResponse<Activity>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Activity>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<ActivityTool>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ActivityTool>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<AgentCard>",
       {
         "struct": {
@@ -3848,8 +4040,60 @@
               46,
               "ModelChange",
               "Query__ModelChange"
+            ],
+            [
+              47,
+              "Activity",
+              "Query__Activity"
+            ],
+            [
+              48,
+              "ActivityTools",
+              "Query__ActivityTools"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Activity",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ],
+              [
+                "tool_limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ActivityTools",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4803,8 +5047,42 @@
               39,
               "ModelChange",
               "Reply__ModelChange"
+            ],
+            [
+              40,
+              "Activity",
+              "Reply__Activity"
+            ],
+            [
+              41,
+              "ActivityTools",
+              "Reply__ActivityTools"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Activity",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Activity>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ActivityTools",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ActivityTool>"
+            ]
+          }
         }
       }
     ],
@@ -6482,6 +6760,32 @@
       {
         "sequence": {
           "elements": "AccountBudget",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Activity>",
+      {
+        "sequence": {
+          "elements": "Activity",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ActivityTool>",
+      {
+        "sequence": {
+          "elements": "ActivityTool",
           "length_range": {
             "end": 4294967295,
             "start": 0

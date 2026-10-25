@@ -1,5 +1,5 @@
 //! What chat follows while it is open: the session, routes opened into
-//! it, whether it is on screen, and the live heads of chat, identity and ownership.
+//! it, whether it is on screen, and the live heads of chat, harness, identity and ownership.
 //! Every follower says what a refusal means to it; none ends on one.
 use view::prelude::*;
 
@@ -19,6 +19,19 @@ impl Chat {
         cx.follow::<Changes<::chat::Chat>>((), |chat, change, cx| match change {
             Ok(change) => chat.changed(change.as_ref(), cx),
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| match change {
+            Ok(_)
+                if chat
+                    .room
+                    .as_ref()
+                    .is_some_and(|room| !room.activity.stands()) =>
+            {
+                chat.read_activity(cx);
+            }
+            Ok(_) => {}
+            Err(refusal) => cx.log_refused("harness's live heads", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {

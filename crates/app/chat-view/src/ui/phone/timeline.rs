@@ -145,6 +145,7 @@ fn rows(
         state,
         unread,
         answering,
+        activity,
         busy,
         held_draft,
     } = listing(chat, pane, &messages, cx);
@@ -165,6 +166,7 @@ fn rows(
                     return quiet("chat-thread-no-replies", words::NO_REPLIES, &theme, &ladder)
                         .into_any_element();
                 }
+                let activity_at = activity.then_some(answering.len());
                 return match answering.get(after - usize::from(bare)) {
                     Some(draft) => {
                         let seen: &Chat = chat;
@@ -188,6 +190,9 @@ fn rows(
                         };
                         let look = (&theme, &ladder);
                         crate::ui::answering::row(seen, draft, look, frame, face, draw, held)
+                    }
+                    None if activity_at == Some(after - usize::from(bare)) => {
+                        crate::activity::draw(chat, pane, &theme, &ladder, cx)
                     }
                     None => match &busy {
                         Some(holder) => {

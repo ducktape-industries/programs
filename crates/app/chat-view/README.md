@@ -223,6 +223,13 @@ says so where its size goes: "Reading…" while a read is out, "Couldn’t read 
 file" once one failed, and "Missing from files" while files holds nothing at its
 path; its Save stays faint until then.
 
+Harness activity is a standing, sanitized query, not a timer or inferred liveness.
+Each conversation has its own stable row in the same pane as its chat input or public
+post. Desktop and phone use the same status, tool outcome and Markdown answer renderer.
+Only public chat-post text is rendered. Hosts without standing questions reread on
+harness change events. Read failure is visible; a continuation offers
+Show more activity rather than silently discarding rows or tools beyond a page.
+
 ## Follows
 The session, routes, visibility, the chain's heads, and the live heads of
 chat, identity and ownership (`watch.rs`); a chat block re-reads only

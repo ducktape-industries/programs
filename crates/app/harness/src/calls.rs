@@ -88,15 +88,33 @@ pub(crate) fn place(
     input: &str,
 ) -> Result<Placed, Error> {
     let key = (thread.id, call.to_owned());
-    let showing = CALLS
-        .get(ctx, &key)?
-        .filter(|row| row.state == CallState::Showing);
+    let existing = CALLS.get(ctx, &key)?;
+    let new_call = existing.is_none();
+    let showing = existing.filter(|row| row.state == CallState::Showing);
     if let Err(problem) = planned(ctx, thread, call, tool, input) {
         let refused = Body::Refused {
             call: call.to_owned(),
             tool: tool.to_owned(),
             problem,
         };
+        if new_call {
+            CALLS.put(
+                ctx,
+                &key,
+                &CallRow {
+                    thread: thread.id,
+                    id: call.to_owned(),
+                    tool: tool.to_owned(),
+                    input: String::new(),
+                    made: ctx.env().height,
+                    state: CallState::Done {
+                        height: ctx.env().height,
+                        failed: true,
+                    },
+                },
+            );
+        }
+        crate::public_activity::called(ctx, thread.id, call);
         return Ok(Placed::Refused(refused));
     }
     let row = match showing {
@@ -125,6 +143,7 @@ pub(crate) fn place(
         crate::state::POST_READ_THROUGH.put(ctx, &key, &read_through);
     }
     CALLS.put(ctx, &key, &row);
+    crate::public_activity::called(ctx, thread.id, call);
     Ok(Placed::Relaying)
 }
 
@@ -504,6 +523,7 @@ fn opened_showing(
         state: CallState::Showing,
     };
     CALLS.put(ctx, &(id, call.to_owned()), &row);
+    crate::public_activity::called(ctx, id, call);
     let live = Live {
         call: call.to_owned(),
         outcome: None,

@@ -13,6 +13,10 @@ use crate::{
     SettleWindow, Tally, ThreadRow, WaitRow, Window,
 };
 
+pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
+pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
+pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
+
 pub const CONVERSATIONS: Map<AccountNumber, Owned<Conversations>> = Map::new("conversations/");
 // Each provider's route is its owner's, of the kind `harness.route`: only its owner's ops write it.
 pub const PROVIDER_ROUTES: Map<String, Owned<ProviderRouteRow>> = Map::new("provider-route/");
@@ -32,6 +36,7 @@ pub const OPENERS: Map<(AccountNumber, String), u64> = Map::new("opener/");
 pub const FRAMES: Map<(u64, u64), Frame> = Map::new("frame/");
 pub const HELD: Map<(u64, u64), Body> = Map::new("held/");
 pub const HELD_AT: Map<(u64, u64), String> = Map::new("held-at/");
+pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
 pub const HEARD_AT: Map<(u64, String), u64> = Map::new("heard-at/");
 pub const POST_READ_THROUGH: Map<(u64, String), u64> = Map::new("post-read-through/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");

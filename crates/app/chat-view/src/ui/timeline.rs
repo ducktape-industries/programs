@@ -39,7 +39,9 @@ pub fn list(
     if messages.is_empty()
         && let Some(nothing) = nothing_yet(chat, pane, theme)
     {
-        return content.child(nothing);
+        return content
+            .child(nothing)
+            .child(crate::activity::draw(chat, pane, theme, ladder, cx));
     }
     let timeline = pane == Pane::Timeline;
     content
@@ -222,6 +224,7 @@ fn rows(
         state,
         unread,
         answering,
+        activity,
         busy,
         held_draft,
     } = listing(chat, pane, &messages, cx);
@@ -242,6 +245,7 @@ fn rows(
                 if bare && after == 0 {
                     return no_replies(&theme).into_any_element();
                 }
+                let activity_at = activity.then_some(answering.len());
                 return match answering.get(after - usize::from(bare)) {
                     Some(draft) => {
                         let seen: &Chat = chat;
@@ -257,6 +261,9 @@ fn rows(
                         };
                         let look = (&theme, &ladder);
                         super::answering::row(seen, draft, look, frame, face, draw, held)
+                    }
+                    None if activity_at == Some(after - usize::from(bare)) => {
+                        crate::activity::draw(chat, pane, &theme, &ladder, cx)
                     }
                     None => match &busy {
                         Some(holder) => {
