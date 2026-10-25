@@ -109,6 +109,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   reader's own still in flight counts too: the buttons then give way to
   "Answered: <option>", or "Answered in the thread" for words of their own.
   Anyone else reads the ask as its text.
+- Concurrent thread catch-up and reply paging merge by message sequence: overlapping
+  query pages retain one row per reply in sequence order.
 - Beside the room (desktop) or as a page (phone): the thread, the channel's
   details (`ui/side.rs::details`, `ui/phone/details.rs`) and a widget.
 - Rules: a channel's `rules` meta (`rules.rs`, `ui/rules.rs`), the text or the

@@ -2,7 +2,7 @@
 //! what the reader has read.
 use chat::view::Written;
 use chat::{ChannelInfo, MsgRow, PageRequest, Principal, ask};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
 use crate::composer::Target;
@@ -926,9 +926,8 @@ impl Chat {
                     let marks = marked(&fresh);
                     let replies: Vec<MsgRow> = match newest {
                         Some(newest) => {
-                            let held = thread.replies.ready().into_iter().flatten().cloned();
                             let since = fresh.into_iter().filter(|reply| reply.seq > newest);
-                            held.chain(since).collect()
+                            thread.merged_replies(since)
                         }
                         None => {
                             thread.earlier = false;
@@ -1524,9 +1523,7 @@ impl Chat {
                     let marks = marked(&more);
                     thread.has_more = next.is_some();
                     thread.next = next;
-                    if let Some(rows) = thread.replies.ready_mut() {
-                        rows.extend(more);
-                    }
+                    thread.replies = Loadable::Ready(thread.merged_replies(more));
                     room_of(chat).settle();
                     room_of(chat).read_marks_of(marks, cx);
                     if seeking {
@@ -1790,6 +1787,19 @@ fn reply_root(rows: &[MsgRow], seq: u64) -> Option<(u64, bool)> {
 }
 
 impl Thread {
+    fn merged_replies(&self, fresh: impl IntoIterator<Item = MsgRow>) -> Vec<MsgRow> {
+        let rows: BTreeMap<u64, MsgRow> = self
+            .replies
+            .ready()
+            .into_iter()
+            .flatten()
+            .cloned()
+            .chain(fresh)
+            .map(|row| (row.seq, row))
+            .collect();
+        rows.into_values().collect()
+    }
+
     // the reply a link opened the thread on is read, or none was named
     fn reached(&self) -> bool {
         let target = self.target;

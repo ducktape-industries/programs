@@ -1622,3 +1622,56 @@ fn a_refusal_on_a_phone_reads_whole_on_a_tap_and_its_cross_lets_it_go() {
     assert!(cx.find("draft-general/note").is_none(), "{:?}", cx.texts());
     view.read(|chat| assert!(chat.drafts["draft-general"].note.is_empty()));
 }
+
+#[test]
+fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
+    for paging_first in [false, true] {
+        let (mut cx, view) = in_general();
+        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
+            Ok(match query {
+                Query::Thread { .. } => Reply::Thread {
+                    root: None,
+                    replies: page(
+                        (4..=5)
+                            .map(|seq| MsgRow {
+                                thread: Some(1),
+                                ..row(seq, 8, "reply")
+                            })
+                            .collect(),
+                    ),
+                },
+                query => chat_reply(query),
+            })
+        }));
+        cx.update(&view, |chat, _, cx| {
+            chat.room.as_mut().unwrap().thread = Some(crate::Thread {
+                root: 1,
+                replies: Loadable::Ready(vec![MsgRow {
+                    thread: Some(1),
+                    ..row(3, 8, "reply")
+                }]),
+                has_more: true,
+                next: Some(chat::replies_after("general", 1, 3)),
+                ..Default::default()
+            });
+            cx.notify();
+            if paging_first {
+                chat.load_more_replies(cx);
+                chat.reread_thread(true, cx);
+            } else {
+                chat.reread_thread(true, cx);
+                chat.load_more_replies(cx);
+            }
+        });
+        cx.run_until_parked();
+        view.read(|chat| {
+            assert_eq!(
+                chat.messages(Pane::Thread)
+                    .iter()
+                    .map(|row| row.seq)
+                    .collect::<Vec<_>>(),
+                vec![1, 3, 4, 5]
+            )
+        });
+    }
+}
