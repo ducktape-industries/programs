@@ -97,6 +97,7 @@ pub mod host;
 pub mod live;
 pub mod picture;
 pub mod pictures;
+pub mod ranges;
 #[cfg(feature = "rig")]
 pub mod rig;
 pub mod scroll;

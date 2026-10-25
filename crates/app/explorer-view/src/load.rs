@@ -229,7 +229,7 @@ impl Explorer {
         self.pulling = true;
         let (host, top) = (cx.host(), self.chain.top());
         let read = async move {
-            let mut page = host.ask::<ChainFacts>(FactsAsk { before, limit }).await?;
+            let mut page = facts_read(host.clone(), FactsAsk { before, limit }).await?;
             let Some(top) = top.filter(|_| before.is_none()) else {
                 return Ok(page);
             };
@@ -238,12 +238,14 @@ impl Explorer {
                 && oldest > top + 1
                 && newest.saturating_sub(top) <= WINDOW as u64
             {
-                let below = host
-                    .ask::<ChainFacts>(FactsAsk {
+                let below = facts_read(
+                    host.clone(),
+                    FactsAsk {
                         before: Some(oldest),
                         limit: u32::try_from(oldest - top - 1).unwrap_or(u32::MAX),
-                    })
-                    .await?;
+                    },
+                )
+                .await?;
                 match below.blocks.last() {
                     None => break,
                     Some(block) if block.height >= oldest => {
@@ -422,10 +424,13 @@ impl Explorer {
         if held || opened {
             return;
         }
-        let ask = cx.host().ask::<ChainFacts>(FactsAsk {
-            before: Some(height.saturating_add(1)),
-            limit: 1,
-        });
+        let ask = facts_read(
+            cx.host(),
+            FactsAsk {
+                before: Some(height.saturating_add(1)),
+                limit: 1,
+            },
+        );
         self.opened = Loadable::Idle;
         cx.load(
             self,
@@ -633,7 +638,7 @@ impl Explorer {
             let mut range = ask;
             let mut rows = Vec::new();
             loop {
-                let page = host.ask::<ChainTxs>(range.clone()).await?;
+                let page = txs_read(host.clone(), range.clone()).await?;
                 rows.extend(page.txs);
                 let unfilled = rows.len() < wanted;
                 match page.next {
@@ -692,5 +697,45 @@ fn unread(target: &str, size: u64) -> Description {
     Description {
         title: decode::sized(target, size),
         fields: Vec::new(),
+    }
+}
+
+async fn facts_read(host: Host, ask: FactsAsk) -> Result<FactsPage, Error> {
+    match host.ask::<ChainFacts>(ask.clone()).await {
+        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
+            let page = host
+                .ask::<ChainBlocks>(BlockPage {
+                    before: ask.before,
+                    limit: ask.limit,
+                    most: 0,
+                })
+                .await?;
+            Ok(FactsPage {
+                blocks: page.blocks.iter().map(view::ranges::facts_of).collect(),
+                listed_from: page.listed_from,
+            })
+        }
+        answered => answered,
+    }
+}
+
+async fn txs_read(host: Host, range: TxRange) -> Result<TxPage, Error> {
+    match host.ask::<ChainTxs>(range.clone()).await {
+        Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {
+            let page = host
+                .ask::<ChainBlocks>(BlockPage {
+                    before: range.before.map(|place| match place.position {
+                        0 => place.height,
+                        _ => place.height.saturating_add(1),
+                    }),
+                    limit: range.limit.saturating_add(1),
+                    most: 0,
+                })
+                .await?;
+            let mut blocks = page.blocks;
+            blocks.reverse();
+            Ok(view::ranges::tx_page(&blocks, &range))
+        }
+        answered => answered,
     }
 }
