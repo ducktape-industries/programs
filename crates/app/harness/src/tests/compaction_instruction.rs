@@ -163,13 +163,13 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
 }
 
 #[test]
-fn unsupported_summary_routes_refuse_the_override_without_asking_a_summary_model() {
+fn claude_summaries_apply_the_exact_instruction_on_both_wires() {
     for wire in [Wire::Harness, Wire::AnthropicMessages] {
         let world = world();
         let chain = &world.chain;
         let route = set_route(&[(SERVICE, wire)]);
         chain.submit(signed(ADA), PROGRAM, &route).unwrap();
-        configure(chain, Some("Keep decisions"), PROVIDER);
+        configure(chain, Some(" \nKeep \"decisions\" — 雪\n "), PROVIDER);
         let thread = world.mention("m1", "remember");
         chain.at(2, 0);
         let (request, _) = open_request(chain);
@@ -190,12 +190,38 @@ fn unsupported_summary_routes_refuse_the_override_without_asking_a_summary_model
         answer(chain, request.id, Answer::Output(said));
         chain.at(4, 0);
         world.mention("m2", "continue");
-        assert!(assigned(chain, SERVICE).is_empty());
-        assert!(
-            notices(chain, thread)
-                .iter()
-                .any(|text| text.contains("compaction_instruction"))
+        let (request, head) = open_request(chain);
+        let expected = match wire {
+            Wire::Harness => model_wire::SUMMARY,
+            Wire::AnthropicMessages => "/v1/messages",
+        };
+        assert_eq!(path(&head), expected);
+        let sent = body(chain, &request);
+        let instruction = match wire {
+            Wire::Harness => &sent["compaction_instruction"],
+            Wire::AnthropicMessages => &sent["compaction"]["instructions"],
+        };
+        assert_eq!(instruction, " \nKeep \"decisions\" — 雪\n ");
+        assert!(matches!(
+            thread_row(chain, thread).asking,
+            Asking::Compacting { .. }
+        ));
+        chain.at(5, 0);
+        let summary = json!({
+            "type":"message", "role":"assistant",
+            "content":[{"type":"compaction","content":"Claude retained the decision","signature":"sig","citations":null}],
+            "stop_reason":"compaction", "usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":1500,"output_tokens":276}]}
+        });
+        answer(chain, request.id, Answer::Output(response(200, summary)));
+        let (request, head) = open_request(chain);
+        assert_eq!(
+            path(&head),
+            match wire {
+                Wire::Harness => model_wire::TURN,
+                Wire::AnthropicMessages => "/v1/messages",
+            }
         );
+        assert!(!body(chain, &request).to_string().contains("decisions"));
     }
 }
 

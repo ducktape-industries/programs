@@ -138,7 +138,13 @@ pub fn body(request: &Request, ask: Ask) -> Value {
     body.insert("messages".into(), Value::Array(messages));
     match ask {
         Ask::Turn => body.insert("stream".into(), json!(true)),
-        Ask::Summary => body.insert("compaction".into(), json!({ "type": "summarize" })),
+        Ask::Summary => {
+            let mut compaction = json!({"type":"summarize"});
+            if let Some(instruction) = &request.compaction_instruction {
+                compaction["instructions"] = json!(instruction);
+            }
+            body.insert("compaction".into(), compaction)
+        }
     };
     Value::Object(body)
 }

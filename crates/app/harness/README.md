@@ -10,9 +10,10 @@ default, and the Anthropic wire sends `off` as thinking disabled and a level as 
 thinking at that effort), and an optional `compact_at` (tokens: once a thread's measured
 context reaches it, harness summarizes the thread before its next turn; at least 1, and
 absent: a thread summarizes only when the next answer would not fit), an optional
-`compaction_instruction` (a nonblank string replacing the Codex summary instruction exactly;
+`compaction_instruction` (a nonblank string used as the exact summary instruction;
 missing keeps the adapter's default; it is summary-only and refreshes for existing conversations,
-without changing their kept model; unsupported provider/wire paths refuse an override explicitly),
+without changing their kept model; Codex appends it to the summary request and Claude
+sets it as native compaction.instructions on both supported wires),
 an optional `tool_continuation` (`async`, the default, or `sync`: before starting another
 model request, wait until all outstanding tool calls have terminal results; tools still run
 concurrently, and this setting refreshes for existing conversations),

@@ -18,6 +18,13 @@ pub(crate) const WEB_SEARCH: &str = "web_search_20250305";
 pub(crate) const WEB_FETCH: &str = "web_fetch_20250910";
 pub(crate) const CLOSE: &str = r#"],"stream":true}"#;
 pub(crate) const SUMMARIZE: &str = r#"],"compaction":{"type":"summarize"}}"#;
+
+pub(crate) fn summarize(instruction: &str) -> String {
+    format!(
+        "],\"compaction\":{}}}",
+        json!({"type":"summarize","instructions":instruction})
+    )
+}
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
 const IMAGE_SIDE: u32 = 8000;
 

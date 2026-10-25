@@ -606,7 +606,7 @@ fn summarize_parts(
     let target = turn.asked.target();
     let tail = match turn.compaction_instruction.as_deref() {
         Some(instruction) => {
-            let summarize = wire::harness::summarize(&target, instruction);
+            let summarize = wire::summarize_with_instruction(wire, &target, instruction);
             put_on(ctx, thread.id, b"summary-tail", summarize)?
         }
         None => {
@@ -923,14 +923,6 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
 }
 
 fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
-    let supported =
-        turn.asked.wire == Wire::Harness && turn.asked.provider == model_wire::codex::PROVIDER;
-    let unsupported = turn.compaction_instruction.is_some() && !supported;
-    if unsupported {
-        give_up(ctx, thread,
-            "compaction_instruction is supported only by the Codex provider on the harness wire; the summary model was not asked".into())?;
-        return Ok(None);
-    }
     let Some((through, parts)) = summarize_parts(ctx, thread, &turn)? else {
         if crate::model_change::active(ctx, thread.id)? {
             crate::model_change::failed(

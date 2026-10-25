@@ -117,6 +117,17 @@ pub(crate) fn summarize(wire: Wire, target: &model_wire::Target) -> String {
     }
 }
 
+pub(crate) fn summarize_with_instruction(
+    wire: Wire,
+    target: &model_wire::Target,
+    instruction: &str,
+) -> String {
+    match wire {
+        Wire::AnthropicMessages => anthropic::summarize(instruction),
+        Wire::Harness => harness::summarize(target, instruction),
+    }
+}
+
 pub(crate) fn summary(wire: Wire, written: Wire, block: &str, text: &str) -> String {
     match (wire, written) {
         (Wire::AnthropicMessages, Wire::AnthropicMessages) => anthropic::summary_message(block),
