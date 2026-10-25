@@ -1,6 +1,5 @@
-//! One phone message row (Expo `MessageRow.tsx`): face, byline, blocks,
-//! reactions and the way into its thread. A tap does nothing; a long press
-//! opens the actions sheet, and on a reaction names who chose it.
+//! Phone message rows: sender profile controls, blocks, reactions and threads.
+//! A body tap stays in the room; a long press opens message actions.
 use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle, UnderlineStyle};
@@ -80,14 +79,20 @@ pub(super) fn row(
                 .w(ladder.avatar.side)
                 .flex_none()
                 .children(message.show_author.then(|| {
-                    face(
-                        &message.author,
-                        message.agent,
-                        picture,
-                        ladder.avatar,
-                        theme,
-                    )
-                    .id(format!("chat-message-{}-avatar", message.id))
+                    let avatar = div()
+                        .id(format!("chat-message-{}-avatar", message.id))
+                        .h(ladder.hit)
+                        .w(ladder.avatar.side)
+                        .flex()
+                        .items_center()
+                        .child(face(
+                            &message.author,
+                            message.agent,
+                            picture,
+                            ladder.avatar,
+                            theme,
+                        ));
+                    profile(avatar, message, cx, theme, ladder)
                 })),
         )
         .child(content(chat, message, pane, cx, theme, ladder));
@@ -154,7 +159,11 @@ fn content(
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .children(message.show_author.then(|| byline(message, theme, ladder)))
+        .children(
+            message
+                .show_author
+                .then(|| byline(message, cx, theme, ladder)),
+        )
         .child(body(chat, message, cx, theme, ladder))
         .children(ask_controls(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
@@ -214,7 +223,36 @@ fn ask_controls(
     Some(row.into_any_element())
 }
 
-fn byline(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn profile(
+    element: Stateful<Div>,
+    message: &ChatMessage,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let Some(account) = message.from.account() else {
+        return element;
+    };
+    let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+        chat.open_link(account.to_string(), cx);
+        cx.notify();
+    });
+    let element = element
+        .min_h(ladder.hit)
+        .role(Role::Button)
+        .aria_label(format!("Open {}’s profile", message.author))
+        .focusable()
+        .on_click(open)
+        .consumes_click();
+    design::focus_shown(design::pressed(element, ladder), theme, |style| style)
+}
+
+fn byline(
+    message: &ChatMessage,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let badge = message
         .badge
         .as_ref()
@@ -234,15 +272,22 @@ fn byline(message: &ChatMessage, theme: &Theme, ladder: &Ladder) -> Stateful<Div
         .flex_wrap()
         .items_center()
         .gap(design::space::SM)
-        .child(
+        .child(profile(
             div()
+                .id(format!("chat-message-{}-author", message.id))
                 .flex_shrink_1()
                 .min_w(px(0.))
+                .flex()
+                .items_center()
                 .truncate()
                 .text_type(ladder.body)
                 .font_weight(FontWeight::MEDIUM)
                 .child(message.author.clone()),
-        )
+            message,
+            cx,
+            theme,
+            ladder,
+        ))
         .children(badge)
         .children((message.time > 0).then(|| {
             div()

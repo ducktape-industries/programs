@@ -4,6 +4,8 @@
 use super::*;
 use view::testing;
 
+mod header;
+
 /// Boots on a phone and seats a reader: the rooms page, no room open.
 pub(super) fn phone() -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();

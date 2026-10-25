@@ -48,6 +48,9 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   `text_search` for this room a screenful at a time, following its cursor,
   and lands on the hit as a link does (`open_at`). Another room opens
   without it.
+- Sender profiles: tapping a phone message’s avatar or author name opens that
+  account’s identity profile, in the room and its thread. Message-body taps stay
+  in the room; long presses keep their message actions.
 - The room: its timeline (`ui/timeline.rs`, `ui/phone/timeline.rs`) and
   composer; a message's menu (desktop `ui/menu.rs` at the pointer, phone
   `ui/phone/actions.rs` as a sheet), the reaction picker and the delete
