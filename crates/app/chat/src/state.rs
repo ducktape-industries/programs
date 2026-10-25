@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use ::program::Range;
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSerialize};
-use store::{Kind, Map, Owned, Set};
+use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
     AccountNumber, Block, ChannelRow, MemberRow, MsgRow, NetworkId, Notices, Peer, Principal,
@@ -71,6 +71,9 @@ pub const LEASES: Map<(ChannelId, Option<Seq>), Lease> = Map::new("lease/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const PEERS: Map<ChannelId, Peer> = Map::new("peer/");
 pub const FOREIGNERS: Set<(NetworkId, AccountNumber)> = Set::new("foreigner/");
+pub const WORDS: Set<(String, u64, Seq, ChannelId)> = Set::new("word/");
+pub const ROOM_WORDS: Set<(ChannelId, String, u64, Seq)> = Set::new("room-word/");
+pub const INDEX_BUILT: Item<()> = Item::new("index-built");
 pub const DEVICES: Map<[u8; 32], Device> = Map::new("device/");
 pub const ACCOUNT_DEVICES: Set<(AccountNumber, [u8; 32])> = Set::new("account-device/");
 pub const DEVICE_COUNTS: Map<AccountNumber, u64> = Map::new("device-count/");
@@ -174,6 +177,8 @@ pub(crate) fn messages(
 
 pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let key = (row.channel_id.clone(), row.seq);
+    let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
+    crate::index::rewrite(ctx, before, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     Ok(())
 }

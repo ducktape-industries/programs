@@ -1136,6 +1136,11 @@
               42,
               "Unopenable",
               "Op__Unopenable"
+            ],
+            [
+              43,
+              "IndexText",
+              "Op__IndexText"
             ]
           ]
         }
@@ -1392,6 +1397,25 @@
               [
                 "write",
                 "PeerWrite"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__IndexText",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -4257,6 +4281,10 @@
             "named_fields": [
               [
                 "AdoptOwners",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "IndexText",
                 "Option<Vec<u8>>"
               ]
             ]

@@ -29,6 +29,7 @@ mod reactions;
 mod readers;
 mod rooms;
 mod sealed;
+mod search;
 mod tags;
 
 const ADA: Principal = Principal::Account(1);

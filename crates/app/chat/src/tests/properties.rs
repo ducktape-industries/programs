@@ -4,8 +4,11 @@
 use super::channels::edit;
 use super::messages::tagged;
 use super::*;
+use std::collections::BTreeSet;
+
 use crate::MsgRow;
-use crate::state::{HEADS, MESSAGES, PARTICIPANTS, REACTIONS};
+use crate::index::{entries, place};
+use crate::state::{HEADS, INDEX_BUILT, MESSAGES, PARTICIPANTS, REACTIONS, WORDS};
 
 struct Rng(u64);
 
@@ -122,6 +125,58 @@ fn in_step(chat: &Chat, seed: u64) {
     }
     let shipped = newest_first(&|row| row.tags.iter().any(|tag| tag == "ship"));
     assert_eq!(tagged(chat, "ship"), shipped, "seed {seed}: #ship");
+    indexed_as_walked(chat, &rows, seed);
+}
+
+const ASKED: [&str; 10] = [
+    "alpha",
+    "al",
+    "a",
+    "b",
+    "g",
+    "beta al",
+    "alpha beta",
+    "gamma it",
+    "#ship",
+    "a b",
+];
+
+fn indexed_as_walked(chat: &Chat, rows: &[MsgRow], seed: u64) {
+    let answers = |chat: &Chat| -> (Vec<Vec<u64>>, Vec<Vec<u64>>) {
+        let texts = ASKED.iter().map(|text| chat.search(text)).collect();
+        let labels = ["ship", "it"].iter().map(|tag| tagged(chat, tag)).collect();
+        (texts, labels)
+    };
+    let indexed = answers(chat);
+    let mark = INDEX_BUILT.key();
+    let built = chat.store.borrow_mut().state.remove(&mark);
+    assert!(
+        built.is_some(),
+        "seed {seed}: a chat that started empty keeps its index built"
+    );
+    let walked = answers(chat);
+    chat.store
+        .borrow_mut()
+        .state
+        .extend(built.map(|value| (mark, value)));
+    assert_eq!(
+        indexed, walked,
+        "seed {seed}: the index answers as the walk"
+    );
+    let kept: BTreeSet<_> = WORDS.all(&chat.reads()).unwrap().into_iter().collect();
+    let rooms = super::search::in_rooms(&chat.reads());
+    assert_eq!(
+        rooms, kept,
+        "seed {seed}: each room keeps chat's words there"
+    );
+    let wanted: BTreeSet<_> = rows
+        .iter()
+        .flat_map(|row| entries(&place(row.time, row.seq, &row.channel_id), &row.blocks))
+        .collect();
+    assert_eq!(
+        kept, wanted,
+        "seed {seed}: each message's words as it stands"
+    );
 }
 
 #[test]

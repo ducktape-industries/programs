@@ -126,10 +126,40 @@ left out.
 ## Search
 
 `Query::TextSearch { text, viewer, channel_id, page }` answers one page of the messages holding
-every whitespace-separated term of `text` as a substring (NFC, case folded), newest first, in one
-channel or all; `next` resumes it. `Query::TagSearch` pages the messages whose `#tags` hold a tag
-the same way. Both walk the messages: chat keeps no search index. Harness's `chat_search` tool
-reads `TextSearch` and shows each hit through `search_terms`, `sentences_holding` (the sentences of
+every whitespace-separated term of `text`, newest first, in one channel or all; `next` resumes it.
+Text is NFC and case folded, and a word is a run of letters and digits, or one character that is
+no letter, digit, whitespace or ASCII punctuation (an emoji, a symbol). Each word of a term is a
+whole word of the message, but the last word of the last term may be the start of one (`fer` finds
+`ferry`, as a search box reads what is typed so far), and the message holds each term as typed
+(`j-371` needs its hyphen). A letter of a script written without spaces is kept a pair of
+characters at a time, so a word is found wherever it stands in the text (`北京` in `我们明天去北京`),
+and a single character as the start of a pair. Which letters those are is UAX #14's: the
+line-break classes ID, CJ, NS, SA, H2, H3, JL, JV, JT, AK, AS, AP, VI and VF (Chinese, Japanese,
+Korean, Yi, Thai, Lao, Khmer, Myanmar, Tai Tham, Javanese, Balinese and the rest), with the marks
+(CM, ZWJ) that follow or start such a run kept in it. `src/unspaced.rs` holds them as
+LineBreak-17.0.0.txt classes them; `tables/unspaced.py` makes that file from a later
+LineBreak.txt. A term with no word in it (`->`) is refused. `Query::TagSearch` pages the
+messages whose `#tags` hold a tag the same way.
+
+Both read chat's word index (`word/`: each word of a message's text, and each of its tags as
+`#<label>`, keyed newest first; `room-word/`: the same, room by room), kept as a message is posted,
+edited or deleted, so a search reads the places its words are at and the messages there, never
+chat's other messages, and a search in one room never reads another room's. A search reads no
+sealed room and no room its viewer may not read, as the walk does. Several words are
+joined by moving each word to the furthest place any of them is at, so a common word costs what the
+rarest one holds. A search with only the start of a word reads each word that starts so: `f` costs
+more than `fer`.
+
+A chat that kept messages before it kept the index walks every message for a search, as before,
+until `Op::IndexText { after, limit }` has indexed them: a run indexes the next `limit` messages
+after `after` (null: the first), returns where the next run starts and books it for the next
+block, until the last, which marks the index built (`index-built`). Anyone may send it; once the index
+is built it does nothing. It writes
+each message's words as the message stands, so posts, edits and deletes meanwhile, and two walks at
+once, leave the index as it would be had chat always kept it. A chat that starts empty keeps its
+index from its first message.
+
+Harness's `chat_search` tool reads `TextSearch` and shows each hit through `search_terms`, `sentences_holding` (the sentences of
 its text that hold a term, a sentence ending at `.`, `?` or `!` before whitespace) and
 `around_matches` (the bytes on each side of each match, overlapping windows joined), so a search
 answers what it found rather than whole messages.

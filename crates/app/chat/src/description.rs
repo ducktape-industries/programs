@@ -187,6 +187,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("kind", Value::text(kind))],
             };
         }
+        Op::IndexText { .. } => {
+            return Description {
+                title: "Index messages for search".to_owned(),
+                fields: vec![],
+            };
+        }
         Op::Watch {
             channel_id,
             watching,

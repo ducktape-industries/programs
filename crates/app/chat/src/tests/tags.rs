@@ -3,7 +3,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 30] = [
+const LIVE_OPS: [(&str, i64); 31] = [
     ("CreateChannel", 0),
     ("CreateDmChannel", 1),
     ("RenameChannel", 2),
@@ -34,6 +34,7 @@ const LIVE_OPS: [(&str, i64); 30] = [
     ("Link", 33),
     ("FromPeer", 34),
     ("NotifyWith", 35),
+    ("IndexText", 43),
 ];
 
 const LIVE_QUERIES: [(&str, i64); 29] = [

@@ -30,6 +30,7 @@ mod description;
 mod emoji;
 mod examples;
 mod gate;
+mod index;
 mod leases;
 mod linked;
 mod listen;
@@ -48,6 +49,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod text;
+mod unspaced;
 pub mod view;
 
 use std::collections::BTreeMap;
@@ -74,9 +76,10 @@ pub use text::{
 pub mod tables {
     pub use crate::state::{
         ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, DRAFT_PIECES,
-        DRAFTS, FOREIGNERS, HEADS, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED, MESSAGE_IDS,
-        MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS,
-        REPLIES, ROOM_EPOCHS, ROOTS, SEALED_BODIES, WRAPS, WRAPS_BY_EPOCH,
+        DRAFTS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
+        MESSAGE_IDS, MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN,
+        REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS,
+        WRAPS_BY_EPOCH,
     };
 }
 
@@ -324,6 +327,8 @@ pub enum Op {
         epoch: u64,
         device: [u8; 32],
     },
+    #[tool_op(description = "Index the messages chat kept before it kept its word index, so a search reads only the messages holding its words: indexes the next limit messages after after (null: the first) and walks on by itself, a run a block, until the last, after which search reads the index. Anyone may; a message indexed twice is indexed as it stands. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::index_text)]
+    IndexText { after: Option<Vec<u8>>, limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -407,9 +412,15 @@ pub enum Query {
         page: PageRequest,
     },
     // One page of the messages whose `#tags` hold `tag`, newest first.
-    // Answered by walking the messages: chat keeps no tag index.
     #[ask(Reply::TagHits(PageResponse<MsgRow>))]
-    #[reads(state::HEADS, state::MESSAGES, state::REACTIONS)]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::REACTIONS,
+        state::WORDS,
+        state::ROOM_WORDS,
+        state::INDEX_BUILT
+    )]
     #[tool_query(description = "Messages whose #tags hold tag, newest first.", example = examples::tagged)]
     TagSearch {
         tag: String,
@@ -527,8 +538,15 @@ pub enum Query {
         rooms: Vec<(String, u64)>,
     },
     #[ask(Reply::TextHits(PageResponse<MsgRow>))]
-    #[reads(state::HEADS, state::MESSAGES, state::REACTIONS)]
-    #[tool_query(description = "Messages holding every word of text (case folded), newest first, in one channel or all, a page at a time.", example = examples::text_search)]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::REACTIONS,
+        state::WORDS,
+        state::ROOM_WORDS,
+        state::INDEX_BUILT
+    )]
+    #[tool_query(description = "Messages holding every word of text (case folded), newest first, in one channel or all, a page at a time. Words are whole, but the last may be only begun; a word inside Chinese, Japanese, Korean or Thai text is found where it stands.", example = examples::text_search)]
     TextSearch {
         text: String,
         viewer: Vec<Principal>,
@@ -1249,6 +1267,7 @@ fn op_variants_only_append() {
             "Rekey",
             "Wrap",
             "Unopenable",
+            "IndexText",
         ]
     );
 }

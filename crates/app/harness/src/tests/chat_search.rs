@@ -62,7 +62,7 @@ fn chat_search_answers_the_sentences_holding_each_word_newest_first() {
 }
 
 #[test]
-fn an_unscoped_chat_search_reads_chat_once_whatever_its_limit() {
+fn a_chat_search_asks_chat_one_text_search_whatever_its_limit() {
     let world = world();
     let chain = &world.chain;
     for n in 1..=22 {
@@ -71,6 +71,22 @@ fn an_unscoped_chat_search_reads_chat_once_whatever_its_limit() {
     for n in 1..=300 {
         world.post(BO, "general", &format!("other{n}"), "unrelated words");
     }
+    let host = chain.host(PROGRAM);
+    let chat_id = ::program::ProgramId::from(chat::PROGRAM);
+    let current = host.borrow_mut().siblings.remove(&chat_id).unwrap();
+    let searches = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = searches.clone();
+    let counting: ::program::Sibling = Box::new(move |env, request| {
+        let inner = match abi::decode::<chat::Query>(request) {
+            Ok(chat::Query::As { query, .. }) => abi::decode::<chat::Query>(&query),
+            asked => asked,
+        };
+        if let Ok(chat::Query::TextSearch { .. }) = inner {
+            counted.set(counted.get() + 1);
+        }
+        current(env, request)
+    });
+    host.borrow_mut().siblings.insert(chat_id, counting);
     let thread = world.opened("m1", "find the ferry", Some(WINDOW));
     chain.at(3, 0);
     model_says(
@@ -90,18 +106,19 @@ fn an_unscoped_chat_search_reads_chat_once_whatever_its_limit() {
         "tool_use",
     );
     chain.at(4, 0);
-    let chat_reads = |call| {
-        chain.host(chat::PROGRAM).borrow_mut().work = ::program::Work::default();
+    let searched = |call| {
+        searches.set(0);
         relay_back(chain, call);
-        let work = chain.host(chat::PROGRAM).borrow().work;
         let (text, failed) = result_of(chain, thread, call);
         assert!(!failed, "{text}");
-        (found_snippets(&text).len(), work.gets + work.scanned)
+        (found_snippets(&text).len(), searches.get())
     };
-    let (one_hit, one) = chat_reads("toolu_one");
-    let (twenty_hits, twenty) = chat_reads("toolu_twenty");
-    assert_eq!((one_hit, twenty_hits), (1, 20));
-    assert_eq!(twenty, one, "twenty hits cost chat the walk one hit costs");
+    assert_eq!(searched("toolu_one"), (1, 1));
+    assert_eq!(
+        searched("toolu_twenty"),
+        (20, 1),
+        "one search for twenty hits"
+    );
 }
 
 #[test]

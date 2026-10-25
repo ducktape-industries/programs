@@ -5,6 +5,7 @@ use ::program::{Error, QueryCtx, invalid};
 use std::collections::BTreeSet;
 use store::{KeyCodec, PageRequest, PageResponse};
 
+use crate::index::{Lists, Place, Wanted};
 use crate::reader::Reader;
 use crate::state::{
     ANSWERED, CHANNEL_META, CHANNELS, DRAFT_PIECES, DRAFTS, HEADS, MESSAGE_IDS, REACTIONS, REPLIES,
@@ -164,9 +165,11 @@ pub(crate) fn text_search(
     page: &PageRequest,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let terms = terms(text)?;
+    let wanted = crate::index::wanted(&terms)?;
     let scope = PageRequest::scope_of(&(&terms, &channel_id));
-    paged(ctx, reader, scope, channel_id, page, |row| {
-        holds_every(&terms, row)
+    let lists = wanted.lists();
+    paged(ctx, reader, scope, channel_id, page, lists, |row| {
+        holds_every(&terms, &wanted, row)
     })
 }
 
@@ -179,7 +182,8 @@ pub(crate) fn tagged(
 ) -> Result<PageResponse<MsgRow>, Error> {
     let label = tag_label(tag);
     let scope = PageRequest::scope_of(&(&label, &channel_id));
-    paged(ctx, reader, scope, channel_id, page, |row| {
+    let lists = Lists::Words(vec![format!("#{label}")]);
+    paged(ctx, reader, scope, channel_id, page, lists, |row| {
         tags(&row.blocks).contains(&label)
     })
 }
@@ -193,9 +197,10 @@ fn terms(text: &str) -> Result<Vec<String>, Error> {
     }
 }
 
-fn holds_every(terms: &[String], row: &Stored) -> bool {
+fn holds_every(terms: &[String], wanted: &Wanted, row: &Stored) -> bool {
     let flat = fold(&plain_text(&row.blocks));
-    terms.iter().all(|term| flat.contains(term.as_str()))
+    let as_typed = terms.iter().all(|term| flat.contains(term.as_str()));
+    as_typed && wanted.held_by(&flat)
 }
 
 // One page of the messages `keep` admits, newest first, resumed from the cursor `page` carries
@@ -206,6 +211,7 @@ fn paged(
     scope: Vec<u8>,
     channel_id: Option<String>,
     page: &PageRequest,
+    lists: Lists,
     keep: impl Fn(&Stored) -> bool,
 ) -> Result<PageResponse<MsgRow>, Error> {
     let listing = page.listing(ctx, scope.clone())?;
@@ -216,23 +222,21 @@ fn paged(
                 || invalid("a search page cursor does not decode: search again without a cursor"),
             )?),
         };
-    let want = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
-    let rows = newest(
-        ctx,
-        reader,
-        channel_id,
-        after.as_ref(),
-        want.saturating_add(1),
-        keep,
-    )?;
+    let want = usize::try_from(listing.limit())
+        .unwrap_or(usize::MAX)
+        .saturating_add(1);
+    let rows = match crate::index::built(ctx)? {
+        true => {
+            let channel = channel_id.as_deref();
+            crate::index::joined(ctx, reader, lists, channel, after.as_ref(), want, keep)?
+        }
+        false => newest(ctx, reader, channel_id, after.as_ref(), want, keep)?,
+    };
     Ok(listing.reply((rows.into_iter()).map(|row| (place(&row).key_bytes(), row.row()))))
 }
 
-type Place = (u64, u64, String);
-
 fn place(row: &Stored) -> Place {
-    let channel_id = row.channel_id.clone();
-    (newest_first(row.time), newest_first(row.seq), channel_id)
+    crate::index::place(row.time, row.seq, &row.channel_id)
 }
 
 fn newest(

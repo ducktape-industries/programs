@@ -211,7 +211,7 @@ fn search_needs_every_word_and_tags_page_newest_first() {
 }
 
 #[test]
-fn search_finds_a_term_inside_a_word_and_needs_every_term() {
+fn search_needs_whole_words_but_the_start_of_the_last_one_and_every_term() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     chat.post(&BO, "m1", "검색인덱스는 지웠다", None);
     chat.post(&BO, "m2", "책 한 권", None);
@@ -221,6 +221,11 @@ fn search_finds_a_term_inside_a_word_and_needs_every_term() {
     assert_eq!(chat.search("책"), [4, 2]);
     assert_eq!(chat.search("검색 책"), [4]);
     assert_eq!(chat.search("인덱스 책"), Vec::<u64>::new());
+    assert_eq!(
+        chat.search("인덱스"),
+        [1],
+        "Hangul is kept a pair of syllables at a time"
+    );
     assert_eq!(chat.search("café OPENS"), [3], "NFC and case folded");
     assert_eq!(chat.search("the cafe"), Vec::<u64>::new());
 }

@@ -71,6 +71,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::CreateDmChannel { .. }
         | Op::AdoptOwners { .. }
         | Op::WatchPlaces { .. }
+        | Op::IndexText { .. }
         | Op::PublishDeviceKey { .. }
         | Op::RetireDeviceKey { .. } => return None,
     };

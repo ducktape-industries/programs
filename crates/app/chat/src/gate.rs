@@ -50,7 +50,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::PostSealed { .. }
         | Op::Rekey { .. }
         | Op::Wrap { .. }
-        | Op::Unopenable { .. } => Vec::new(),
+        | Op::Unopenable { .. }
+        | Op::IndexText { .. } => Vec::new(),
     })
 }
 
