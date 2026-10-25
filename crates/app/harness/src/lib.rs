@@ -18,6 +18,7 @@ mod gate;
 mod kept;
 mod listening;
 mod model_change;
+mod pairing;
 mod pictures;
 mod program;
 mod promises;

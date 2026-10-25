@@ -38,6 +38,7 @@ mod notices;
 mod opens_with;
 mod oversize;
 mod owned;
+mod pairing;
 mod pictures;
 mod promises;
 mod public_activity;

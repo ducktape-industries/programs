@@ -18,8 +18,8 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, HELD_AT, LANES, LIVE, Lane, Live, PARTIALS,
-    PASSES, RETRIES, SEALED, SEALED_FOR, SHOWN, THREADS, WITHHELD,
+    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, HELD_AT, LANES, LIVE, Lane, Live, PAIRED,
+    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::waiting::settling;
@@ -500,12 +500,18 @@ fn seal(
     asked: &Asked,
 ) -> Result<Option<(Role, Vec<Frame>)>, Error> {
     let wire = asked.wire;
-    let mut groups = grouped(tail(ctx, thread)?);
+    sealed_paired(ctx, thread)?;
+    let owed = owed_before_tail(ctx, thread)?;
+    let mut groups = grouped(crate::pairing::paired(owed, tail(ctx, thread)?));
     let Some(last) = groups.pop() else {
         return Ok(None);
     };
     for (role, frames) in groups {
-        let end = frames[frames.len() - 1].seq;
+        let end = frames
+            .iter()
+            .map(|frame| frame.seq)
+            .max()
+            .unwrap_or_default();
         let looks = pictures::looks(ctx, thread.id, wire, &frames)?;
         let foreign = foreign(ctx, thread.id, &frames, asked)?;
         let lanes = lanes(ctx, thread.id, wire, &frames)?;
@@ -522,8 +528,46 @@ fn seal(
         SEALED.put(ctx, &(thread.id, thread.sealed), &sealed);
         thread.sealed += 1;
     }
-    thread.tail_from = last.1[0].seq;
+    thread.tail_from = last
+        .1
+        .iter()
+        .map(|frame| frame.seq)
+        .min()
+        .unwrap_or(thread.tail_from);
     Ok(Some(last))
+}
+
+fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    let checked = PAIRED.has(ctx, &thread.id);
+    if checked {
+        return Ok(());
+    }
+    PAIRED.insert(ctx, &thread.id);
+    let from = FRAMES.key(&(thread.id, thread.base));
+    let range = Range::new(from, Some(FRAMES.key(&(thread.id, thread.tail_from))));
+    let sealed: Vec<Frame> = FRAMES
+        .scan(ctx, range)?
+        .into_iter()
+        .map(|(_, frame)| shown(ctx, thread.id, frame))
+        .collect();
+    let repaired = crate::pairing::paired(crate::pairing::Owed::default(), sealed.clone());
+    if repaired != sealed {
+        unseal(ctx, thread)?;
+    }
+    Ok(())
+}
+
+fn owed_before_tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<crate::pairing::Owed, Error> {
+    for seq in (thread.base..thread.tail_from).rev() {
+        let Some(frame) = FRAMES.get(ctx, &(thread.id, seq))? else {
+            continue;
+        };
+        let spoken = frame.body.role().is_some();
+        if spoken {
+            return Ok(crate::pairing::owed_by(&frame));
+        }
+    }
+    Ok(crate::pairing::Owed::default())
 }
 
 fn opening(ctx: &ExecCtx, thread: &ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
@@ -549,6 +593,7 @@ pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
+    PAIRED.remove(ctx, &thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
