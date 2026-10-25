@@ -32,6 +32,7 @@ pub struct Config {
 pub struct Pin {
     pub service: Option<String>,
     pub provider: Option<String>,
+    pub opens_with: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +176,8 @@ struct FrontMatter {
     compaction_instruction: Option<String>,
     #[serde(default)]
     tool_continuation: ToolContinuation,
+    #[serde(default)]
+    opens_with: Vec<String>,
 }
 
 fn fence(line: &str) -> bool {
@@ -249,6 +252,7 @@ impl PromptConfig {
         let pin = Pin {
             service: named(matter.service),
             provider: named(matter.provider),
+            opens_with: matter.opens_with,
         };
         let config = Config {
             model: matter.model,
@@ -342,6 +346,11 @@ impl Config {
             let provider = toml::Value::String(provider.clone());
             front.push_str(&format!("provider = {provider}\n"));
         }
+        if !pin.opens_with.is_empty() {
+            let paths = pin.opens_with.iter().cloned().map(toml::Value::String);
+            let paths = toml::Value::Array(paths.collect());
+            front.push_str(&format!("opens_with = {paths}\n"));
+        }
         front
     }
 }
@@ -370,6 +379,7 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
     let pin = Pin {
         service: parsed.pin.service.filter(|_| kept),
         provider: Some(provider.to_owned()),
+        opens_with: parsed.pin.opens_with,
     };
     let text = std::str::from_utf8(file).map_err(|_| Malformed::NotText)?;
     let [open, _, close, body] = front_matter_parts(text)?;

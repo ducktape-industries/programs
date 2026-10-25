@@ -6,6 +6,7 @@ fn pinned() -> Pin {
     Pin {
         service: Some("ccs".into()),
         provider: Some("anthropic".into()),
+        ..Pin::default()
     }
 }
 
@@ -37,6 +38,7 @@ fn another_provider_drops_the_service_its_route_may_not_list() {
     let openai = Pin {
         service: None,
         provider: Some("openai".into()),
+        ..Pin::default()
     };
     assert_eq!(pin, openai);
     let unprovided = PINNED.replace("provider = \"anthropic\"\n", "");
@@ -45,6 +47,7 @@ fn another_provider_drops_the_service_its_route_may_not_list() {
     let anthropic = Pin {
         service: None,
         provider: Some("anthropic".into()),
+        ..Pin::default()
     };
     assert_eq!(
         pin, anthropic,

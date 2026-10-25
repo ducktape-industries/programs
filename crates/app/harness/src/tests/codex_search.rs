@@ -31,6 +31,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
     let pin = Pin {
         provider: Some(codex::PROVIDER.into()),
         service: None,
+        ..Pin::default()
     };
     commit(chain, ADA, CONFIG, &config.write(&pin));
     let thread = world.mention("search-1", "Search for ducktape");

@@ -9,7 +9,7 @@ use abi::role::egress::{self, http};
 use std::future::{Future, poll_fn};
 use std::task::Poll;
 
-use crate::agents::{Agent, manual, running, thread};
+use crate::agents::{Agent, manual, opening_files, running, thread};
 use crate::calls::{Placed, place, refusal, run_call, take_back_showing};
 use crate::conversations::{binding, retire};
 use crate::listening::seed;
@@ -836,7 +836,7 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
 }
 
 fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<Step>, Error> {
-    let (configured, compaction_instruction, tool_continuation, compact_source) =
+    let (configured, pin, compaction_instruction, tool_continuation, compact_source) =
         crate::model_change::configured(ctx, thread, agent)?;
     if crate::model_change::blocked(ctx, thread.id)? {
         return Ok(None);
@@ -902,7 +902,8 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     };
     let window = model.window.tokens();
     reseal(ctx, thread, &asked)?;
-    let mut system = config.paragraphs();
+    let mut system = opening_files(ctx, snapshot, &pin.opens_with);
+    system.extend(config.paragraphs());
     let bound = binding(ctx, thread)?;
     system.push(manual(agent, &thread.title, bound.as_ref()));
     let files = crate::tools::file::load(ctx, &agent.name);

@@ -124,7 +124,7 @@ fn a_refused_wait_does_not_end_the_turn() {
 }
 
 #[test]
-fn a_message_wakes_a_waiting_conversation_and_names_the_wait_which_stays() {
+fn a_message_wakes_a_waiting_conversation_without_relisting_the_wait_which_stays() {
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "wake me at block 20", Some(WINDOW));
@@ -137,8 +137,15 @@ fn a_message_wakes_a_waiting_conversation_and_names_the_wait_which_stays() {
     assert_eq!(asking(chain), 1, "a message wakes it at once");
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request).to_string();
-    let named = format!("(This conversation still waits: wait {wait} for block 20.)");
-    assert!(sent.contains(&named), "{sent}");
+    let at = sent
+        .find("still there?")
+        .expect("the message reaches the model");
+    let input = sent[at..].split("\"type\"").next().unwrap_or_default();
+    let listed = format!("wait {wait} for block 20");
+    assert!(
+        !input.contains(&listed),
+        "the input re-lists the open wait: {input}"
+    );
     chain.at(7, 0);
     model_says(
         chain,

@@ -288,9 +288,8 @@ fn ended(
     let Some(mut told) = told(ctx, &row)? else {
         return Ok(None);
     };
-    let still = still_armed(ctx, told.id)?;
     let stop = if what.contains('\n') { "" } else { "." };
-    let text = format!("Wait {wait} is over: {what}{stop}{still}");
+    let text = format!("Wait {wait} is over: {what}{stop}");
     if let Some(room) = room {
         crate::room_rules::tell(ctx, &mut told, room)?;
     }
@@ -393,19 +392,6 @@ pub(crate) fn carried(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
         }
     }
     Ok(())
-}
-
-pub(crate) fn still_armed(ctx: &QueryCtx, thread: u64) -> Result<String, Error> {
-    let mut armed = Vec::new();
-    for (_, id) in ARMED.scan(ctx, ARMED.prefix_of(&thread))? {
-        if let Some(row) = open(ctx, id)? {
-            armed.push(format!("wait {id} for {}", what(&row.event)));
-        }
-    }
-    Ok(match armed.is_empty() {
-        true => String::new(),
-        false => format!("\n(This conversation still waits: {}.)", armed.join("; ")),
-    })
 }
 
 pub(crate) fn waits(

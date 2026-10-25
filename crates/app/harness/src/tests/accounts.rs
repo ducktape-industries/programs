@@ -302,6 +302,7 @@ pub(super) fn configured_as(
     let pin = Pin {
         service: Some(service.into()),
         provider: Some(provider.into()),
+        ..Pin::default()
     };
     let config = Config {
         model: model.into(),

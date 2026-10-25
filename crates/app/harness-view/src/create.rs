@@ -560,6 +560,7 @@ impl Agents {
                     let pin = Pin {
                         service: None,
                         provider: Some(provider),
+                        ..Pin::default()
                     };
                     config.write(&pin).into_bytes()
                 }

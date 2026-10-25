@@ -75,6 +75,9 @@ fn destination_window(chain: &MockChain, window: u64) {
 fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     let world = world();
     let chain = &world.chain;
+    commit(chain, ADA, "/home/Ada/opening.md", "Keep this opening.");
+    let text = md(&scout()).replacen("+++\n", "+++\nopens_with = [\"/home/Ada/opening.md\"]\n", 1);
+    commit(chain, ADA, CONFIG, &text);
     let thread = world.opened("m1", "Keep this decision", Some(WINDOW));
     chain.at(3, 0);
     super::kept::done(chain);
@@ -87,6 +90,7 @@ fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     let sent = provider_body(chain, &request);
     assert_eq!(sent["model"], "claude-next");
     assert!(sent.to_string().contains("Keep this decision"));
+    assert_eq!(sent["system"][0]["text"], "Keep this opening.");
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     chain.at(5, 0);
     answer(

@@ -6,6 +6,7 @@ fn prompt(instruction: Option<&str>) -> PromptConfig {
         pin: Pin {
             provider: Some("openai".into()),
             service: None,
+            ..Pin::default()
         },
         compaction_instruction: instruction.map(str::to_owned),
         tool_continuation: crate::config::ToolContinuation::default(),

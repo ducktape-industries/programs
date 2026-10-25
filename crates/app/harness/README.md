@@ -18,8 +18,14 @@ an optional `tool_continuation` (`async`, the default, or `sync`: before startin
 model request, wait until all outstanding tool calls have terminal results; tools still run
 concurrently, and this setting refreshes for existing conversations),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
-beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). A
-model call sends each paragraph of the system prompt as its own system block, in order,
+beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). An
+optional `opens_with = [paths]` front-matter list (also in `Pin`) names files whose trimmed text
+opens each model call's system prompt, one block per file in list order, read at the same files
+snapshot as the agent's configuration. Missing or empty files add nothing; another read error
+adds one `- <path> left out: <why>` block without stopping the call. With no list, no opening
+file is read. Front-matter and body edits preserve the list, and it stays live when a
+conversation keeps its model. A model call then sends each paragraph of the system prompt as its
+own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the conversation, and how writes, tool calls and chat replies work. Harness
 reads the file at the head at each model call, and each turn it records names the files

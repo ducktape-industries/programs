@@ -96,6 +96,7 @@ pub(crate) fn configured_for(
     let pin = Pin {
         service: None,
         provider: Some(kept.provider.clone()),
+        ..pin
     };
     Ok((
         laid(ctx, configured, kept)?,

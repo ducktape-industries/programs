@@ -2,7 +2,7 @@
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
 //! channel, else its canonical one, which the agent, its manager or its claimed row's policy closes.
 use ::program::{
-    BlobId, Ctx, Error, ExecCtx, Foreign, Party, Principal, ProgramId, QueryCtx, not_found,
+    BlobId, Ctx, Error, ExecCtx, Foreign, Party, Principal, ProgramId, QueryCtx, code, not_found,
     unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::identity::{AccountNumber, Category, Kind, Profile, Standing};
@@ -102,6 +102,23 @@ pub(crate) fn read(
 
 pub(crate) fn configured(ctx: &QueryCtx, path: &str) -> Result<Configured, Error> {
     Ok(configured_pinned(ctx, path)?.0)
+}
+
+pub(crate) fn opening_files(ctx: &QueryCtx, at: BlobId, paths: &[String]) -> Vec<String> {
+    paths
+        .iter()
+        .filter_map(|path| match read(ctx, path, Some(at)) {
+            Ok((_, bytes)) => {
+                let text = String::from_utf8_lossy(&bytes).trim().to_owned();
+                (!text.is_empty()).then_some(text)
+            }
+            Err(error) if error.code == code::NOT_FOUND => None,
+            Err(error) => Some(format!(
+                "- {path} left out: {}",
+                crate::calls::refusal(&error)
+            )),
+        })
+        .collect()
 }
 
 // `configured`, and the service or account its front matter pins the agent's model calls to
@@ -798,7 +815,6 @@ fn own_post(
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
     }
-    let text = text + &crate::waits::still_armed(ctx, thread.id)?;
     let author = Principal::Account(agent);
     say_from(
         ctx,
@@ -908,7 +924,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
     }
-    let text = text + &crate::waits::still_armed(ctx, thread.id)?;
     let author = actor;
     let body = match why.light() {
         true => Body::Light { author, text },

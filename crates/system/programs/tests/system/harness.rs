@@ -202,6 +202,7 @@ fn provided() -> harness::Pin {
     harness::Pin {
         service: None,
         provider: Some("anthropic".into()),
+        ..harness::Pin::default()
     }
 }
 
@@ -790,14 +791,16 @@ fn a_mentioned_agent_commits_files_to_forge_as_itself() {
     });
 }
 
-async fn drafts(net: &Net, channel_id: &str) -> Vec<chat::Draft> {
-    let asked = chat::Query::Drafts {
-        channel_id: channel_id.into(),
+async fn activity(net: &Net, channel: &str) -> Vec<harness::Activity> {
+    let asked = Query::Activity {
+        channel: channel.into(),
+        page: PageRequest::default(),
+        tool_limit: None,
     };
-    let chat::Reply::Drafts(drafts) = net.ask(chat::PROGRAM, &asked).await else {
+    let Reply::Activity(page) = net.ask(harness::PROGRAM, &asked).await else {
         panic!()
     };
-    drafts
+    page.items
 }
 
 async fn message(net: &Net, message_id: &str) -> Option<chat::MsgRow> {
@@ -869,10 +872,12 @@ fn a_streamed_post_forms_in_the_draft_lands_whole_and_a_mention_in_it_is_heard_o
         let id = format!("harness-{}-toolu_p", thread.id);
         net.stream(asked.id, &events, 0..3).await;
         assert_eq!(message(&net, &id).await, None, "nothing posts while it forms");
-        let [draft] = &drafts(&net, "general").await[..] else {
-            panic!("the agent's draft in the room");
+        let [draft] = &activity(&net, "general").await[..] else {
+            panic!("the conversation's public answer in the room");
         };
-        assert_eq!(draft.author, program::Principal::Account(agent));
+        assert_eq!(draft.conversation, thread.id);
+        assert_eq!(draft.agent, agent);
+        assert_eq!(draft.state, harness::ActivityState::Answering);
         assert!(draft.text.contains(&format!("<@{echo}> pl")), "{draft:?}");
         assert!(net.threads(echo).await.is_empty(), "a post still forming wakes no one");
 

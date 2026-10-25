@@ -1,6 +1,7 @@
 mod compact_at;
 mod compaction_instruction;
 mod listen;
+mod opens_with;
 mod server_tools;
 mod splice;
 mod thinking;

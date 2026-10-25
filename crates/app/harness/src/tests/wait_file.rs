@@ -125,11 +125,8 @@ fn a_wait_for_a_directory_wakes_on_a_change_below_it_and_one_for_a_path_when_it_
         world.ada,
         "configure",
     );
-    let still = format!(
-        "(This conversation still waits: wait {made} for /shared/new.md to change in files.)"
-    );
     let expected = [
-        format!("{first}\n{still}"),
+        first,
         words(
             made,
             "/shared/new.md",

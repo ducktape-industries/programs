@@ -35,6 +35,7 @@ mod model_change;
 mod network;
 mod node_activity;
 mod notices;
+mod opens_with;
 mod oversize;
 mod owned;
 mod pictures;
@@ -119,6 +120,7 @@ fn pin_of(provider: &str) -> Pin {
     Pin {
         service: None,
         provider: Some(provider.into()),
+        ..Pin::default()
     }
 }
 
