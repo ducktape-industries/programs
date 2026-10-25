@@ -4,6 +4,7 @@ mod compact_at;
 mod conversations;
 mod faces;
 mod failing;
+mod frame_capture;
 mod live_calls;
 mod model_labels;
 mod phone;
@@ -1125,11 +1126,11 @@ fn a_thread_shows_its_transcript_calls_and_usage() {
         // the post whole, harness's framing line kept
         "Ada mentioned you in chat channel general:\nWhy is payments slow?",
         "Reading the deploy log first.",
-        "Looked at forge",
-        "1 call · 1 s",
-        "noted",
+        "Tool call · forge_log · toolu_01",
+        "Assistant · asked for tool calls",
+        "System · notice",
         "the model answered 529, overloaded_error: Overloaded",
-        "Summary",
+        "System · summary",
         "Open in chat",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
@@ -1145,24 +1146,14 @@ fn a_thread_shows_its_transcript_calls_and_usage() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    // the burst is folded once the conversation moved past it; open, a call opens to its
-    // whole input, its result and the blocks it ran at
-    assert!(!cx.has_text("forge_log"));
-    cx.simulate_click("work-2");
-    cx.run_until_parked();
-    assert!(cx.has_text("forge_log"), "{:?}", cx.texts());
-    assert!(cx.has_text("Done"), "{:?}", cx.texts());
-    assert!(!cx.has_text("made at block 8,962 · done at block 8,964"));
-    cx.simulate_click("call-toolu_01");
-    cx.run_until_parked();
     for text in [
-        "made at block 8,962 · done at block 8,964",
         "c41a90e2 payments: timeout 3s -> 0.8s",
         "Read in parts · 48,200 bytes",
-        "toolu_01",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    assert!(cx.find("work-2").is_none());
+    assert!(cx.find("call-toolu_01").is_none());
     cx.simulate_click("Open in chat");
     assert_eq!(
         cx.host().requests::<LinkOpen>(),
@@ -1214,7 +1205,7 @@ fn the_reply_the_model_is_streaming_grows_under_the_transcript() {
         "The slowdown began with",
         "forge_log",
         r#"{"repo":"pay"#,
-        "Forming",
+        "Assistant · streaming · not recorded yet",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

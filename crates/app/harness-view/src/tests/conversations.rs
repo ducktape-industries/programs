@@ -154,8 +154,8 @@ fn where_an_entry_is_copies_on_a_press() {
     assert_eq!(
         cx.host().requests::<ClipboardWrite>(),
         [
-            "#1 · block 9,001",
-            "#2–#3 · blocks 9,002–9,003 · snapshot abababababab"
+            "#1 · block 9,001 · timestamp 1760000001000",
+            "#2 · block 9,002 · timestamp 1760000002000 · snapshot abababababab"
         ]
     );
 }

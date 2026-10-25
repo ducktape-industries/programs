@@ -3,15 +3,14 @@
 //! the screens decide where they go.
 use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, WindowOutlook};
 use harness::{
-    AgentSetup, Asking, Body, CallRow, CallState, Configured, Flow, Frame, Partial, ServerTool,
-    Spoken, Stop, Thinking, ThreadRow, Usage, Window,
+    AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
+    ThreadRow, Usage, Window,
 };
 use identity::{Ownership, Party};
 use program::Writers;
 use view::prelude::*;
 
 use crate::read::{self, Card, Detail, Roster, Transcript, Wait};
-use crate::timeline::{self, Work};
 use crate::ui::budget::{ended, shown_used};
 use crate::{Agents, State, agent_state, links, thread_state};
 
@@ -681,34 +680,16 @@ pub(crate) fn first_line(text: &str) -> String {
 }
 
 pub(crate) fn frame_meta(frame: &Frame) -> String {
-    let mut meta = format!("#{} · block {}", frame.seq, design::grouped(frame.height));
+    let mut meta = format!(
+        "#{} · block {} · timestamp {}",
+        frame.seq,
+        design::grouped(frame.height),
+        frame.time
+    );
     if let Body::Turn { config, .. } = &frame.body {
         meta.push_str(&format!(" · {}", snapshot_words(config)));
     }
     meta
-}
-
-pub(crate) fn work_meta(work: &Work) -> String {
-    let (first, last) = (work.first(), work.last());
-    let mut meta = format!(
-        "#{}–#{} · blocks {}–{}",
-        first.seq,
-        last.seq,
-        design::grouped(first.height),
-        design::grouped(last.height)
-    );
-    if let Body::Turn { config, .. } = &first.body {
-        meta.push_str(&format!(" · {}", snapshot_words(config)));
-    }
-    meta
-}
-
-pub(crate) fn work_size(work: &Work) -> String {
-    format!(
-        "{} · {}",
-        design::plural(work.calls().count() as u64, "call", "calls"),
-        timeline::took_words(work.took())
-    )
 }
 
 pub(crate) fn flow_words(partial: &Partial) -> (String, Option<String>) {
@@ -729,47 +710,11 @@ pub(crate) fn flow_failed(partial: &Partial) -> bool {
     )
 }
 
-pub(crate) fn call_state(state: Option<&CallState>, theme: &Theme) -> (&'static str, Hsla, Hsla) {
-    match state {
-        None => ("Not placed", theme.muted, theme.surface_raised),
-        Some(CallState::Showing) => ("Showing", theme.warning, theme.warning_soft),
-        Some(CallState::Relaying) => ("Relaying", theme.muted, theme.surface_raised),
-        Some(CallState::Writing) => ("Writing", theme.warning, theme.warning_soft),
-        Some(CallState::Done { failed: false, .. }) => ("Done", theme.success, theme.success_soft),
-        Some(CallState::Done { failed: true, .. }) => ("Failed", theme.danger, theme.danger_soft),
-        Some(CallState::Voided { .. }) => ("Taken back", theme.muted, theme.surface_raised),
-    }
-}
-
-pub(crate) fn ran(call: &CallRow) -> String {
-    let made = design::grouped(call.made);
-    match call.state {
-        CallState::Done { height, .. } => format!(
-            "made at block {made} · done at block {}",
-            design::grouped(height)
-        ),
-        CallState::Voided { height } => format!(
-            "made at block {made} · taken back at block {}",
-            design::grouped(height)
-        ),
-        CallState::Showing | CallState::Relaying | CallState::Writing => {
-            format!("made at block {made}")
-        }
-    }
-}
-
 pub(crate) fn size_words(text: &str) -> String {
     format!(
         "{} · {}",
         design::plural(text.len() as u64, "byte", "bytes"),
         design::plural(text.lines().count() as u64, "line", "lines")
-    )
-}
-
-pub(crate) fn summary_words(frame: &Frame) -> String {
-    format!(
-        "the model sees frames 1–{} only as this summary",
-        frame.seq.saturating_sub(1)
     )
 }
 
@@ -919,20 +864,6 @@ pub(crate) fn runs_words(shown: &Transcript) -> Option<String> {
         })
         .collect();
     Some(format!("Hears the rest of a mention: {}", each.join(" · ")))
-}
-
-pub(crate) fn call_wait(call: &CallRow, waits: &[Wait]) -> Option<String> {
-    if call.state != CallState::Relaying {
-        return None;
-    }
-    let relay = waits.iter().find(|wait| match &wait.on {
-        Awaited::Relay { call: id } => *id == call.id,
-        _ => false,
-    });
-    Some(match relay {
-        Some(wait) => format!("relaying on {}", request_words(wait)),
-        None => "no egress relay is open for it".to_owned(),
-    })
 }
 
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {

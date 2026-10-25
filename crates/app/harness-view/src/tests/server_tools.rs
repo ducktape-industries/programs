@@ -79,76 +79,13 @@ fn a_search_and_a_fetch_read_as_what_they_did_and_found() {
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     for words in [
-        "Searched the web: payments timeout",
-        "2 results",
-        "Fetched https://blog.example.com/timeouts",
-        "“Timeouts”",
+        "Server tool call · web_search · srvtoolu_01",
+        "Server tool call · web_fetch · srvtoolu_02",
+        "Server tool result",
         "A timeout under a second fails fast.",
         "Sources: Timeouts",
     ] {
         assert!(cx.has_text(words), "{words}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("Not placed"), "{:?}", cx.texts());
-    assert!(
-        !cx.has_text("Result of srvtoolu_01 · 2 results"),
-        "{:?}",
-        cx.texts()
-    );
-    cx.simulate_click("server-srvtoolu_01");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("Status · https://status.example.com"),
-        "{:?}",
-        cx.texts()
-    );
-}
-
-#[test]
-fn a_burst_says_it_searched_the_web_and_fetched_pages() {
-    let said = vec![
-        Said::ToolUse {
-            id: "toolu_09".into(),
-            name: "chat_post".into(),
-            input: "{}".into(),
-        },
-        Said::ServerToolUse {
-            id: "srvtoolu_01".into(),
-            name: "web_search".into(),
-            input: r#"{"query":"q"}"#.into(),
-        },
-        Said::ServerToolUse {
-            id: "srvtoolu_02".into(),
-            name: "web_fetch".into(),
-            input: r#"{"url":"https://a.example"}"#.into(),
-        },
-        Said::ServerToolUse {
-            id: "srvtoolu_03".into(),
-            name: "web_fetch".into(),
-            input: r#"{"url":"https://b.example"}"#.into(),
-        },
-    ];
-    let turn = frame(
-        1,
-        Body::Turn {
-            model: "m".into(),
-            config: SNAPSHOT,
-            said,
-            stop: Stop::ToolUse,
-            usage: Usage::default(),
-        },
-    );
-    let frames = [turn];
-    let entries = timeline::entries(&frames);
-    let [timeline::Entry::Worked(work)] = &entries[..] else {
-        panic!("one burst");
-    };
-    assert_eq!(
-        work.calls().count(),
-        1,
-        "the vendor's calls are no harness calls"
-    );
-    assert_eq!(
-        work.summary(),
-        "Posted in chat, searched the web, fetched 2 pages"
-    );
+    assert!(cx.find("server-srvtoolu_01").is_none());
 }

@@ -27,7 +27,7 @@ fn call(state: CallState) -> CallRow {
 }
 
 #[test]
-fn a_call_in_the_streaming_reply_reads_as_its_call_runs() {
+fn a_streaming_call_does_not_borrow_later_call_state() {
     let mut net = Net {
         partials: vec![(7, posting())],
         ..Net::default()
@@ -39,7 +39,7 @@ fn a_call_in_the_streaming_reply_reads_as_its_call_runs() {
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    assert!(cx.has_text("Showing"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Showing"), "{:?}", cx.texts());
     assert!(!cx.has_text("Forming"), "{:?}", cx.texts());
     let steps = [
         (CallState::Relaying, "Relaying", 10),
@@ -77,7 +77,7 @@ fn a_call_in_the_streaming_reply_reads_as_its_call_runs() {
             keys: written.iter().map(Written::key).collect(),
         }));
         cx.run_until_parked();
-        assert!(cx.has_text(words), "{words}: {:?}", cx.texts());
+        assert!(!cx.has_text(words), "{words}: {:?}", cx.texts());
         assert!(!cx.has_text("Formed"), "{words}: {:?}", cx.texts());
     }
 }
@@ -105,12 +105,11 @@ fn a_call_taken_back_says_when() {
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    assert!(cx.has_text("Taken back"), "{:?}", cx.texts());
-    cx.simulate_click("call-toolu_03");
-    cx.run_until_parked();
+    assert!(!cx.has_text("Taken back"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("made at block 8,970 · taken back at block 8,973"),
+        cx.has_text("Tool call · chat_post · toolu_03"),
         "{:?}",
         cx.texts()
     );
+    assert!(cx.find("call-toolu_03").is_none());
 }

@@ -81,28 +81,14 @@ fn learning_the_window_says_its_request() {
 }
 
 #[test]
-fn a_relaying_call_says_its_relay_and_one_without_says_none_is_open() {
+fn a_later_relay_state_does_not_rewrite_a_recorded_frame() {
     let mut net = Net::default();
     net.calls[0].state = CallState::Relaying;
     net.requests.push(relay(42, "toolu_01", 9002));
-    let (mut cx, shared) = opened(net);
-    let changes = cx.host().stream::<Changes<harness::Harness>>();
-    cx.simulate_click("call-toolu_01");
-    cx.run_until_parked();
-    let relaying = "relaying on egress request 42 since block 9,002 at node abababab";
-    assert!(cx.has_text(relaying), "{:?}", cx.texts());
-    shared.borrow_mut().requests.retain(|row| row.id != 42);
-    let call = Written::Call {
-        thread: 7,
-        call: "toolu_01".into(),
-    };
-    changes.send(Some(Change {
-        height: 12,
-        keys: vec![call.key()],
-    }));
-    cx.run_until_parked();
-    let none = "no egress relay is open for it";
-    assert!(cx.has_text(none), "{:?}", cx.texts());
+    let (cx, _) = opened(net);
+    assert!(cx.has_text("Tool call · forge_log · toolu_01"));
+    assert!(cx.find("call-toolu_01").is_none());
+    assert!(!cx.has_text("relaying on egress request 42 since block 9,002 at node abababab"));
 }
 
 #[test]
@@ -158,8 +144,6 @@ fn a_result_shows_its_first_line_until_a_press_shows_it_whole() {
         failed: false,
     };
     let (mut cx, _) = opened(net);
-    cx.simulate_click("call-toolu_01");
-    cx.run_until_parked();
     let first = "c41a90e2 payments: timeout 3s -> 0.8s";
     assert!(cx.has_text(first), "{:?}", cx.texts());
     assert!(!cx.has_text("Show less"), "{:?}", cx.texts());

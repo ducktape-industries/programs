@@ -1,5 +1,11 @@
 # harness
 
+The agent conversation view shows recorded frames in append order, one row per frame,
+with User, Assistant or System sender labels. Calls, receipts, arrivals, refusals and
+results stay where recorded; later call state never rewrites an earlier row. Each row
+keeps its frame, block and timestamp facts (long press on touch). Streaming output is
+separate and marked not recorded yet. Large result text expands within its own frame.
+
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front

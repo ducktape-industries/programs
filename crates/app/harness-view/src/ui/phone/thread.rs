@@ -11,12 +11,11 @@ use view::prelude::*;
 use super::agent::confirm_card;
 use super::parts::{actions, fact, notice, scroller};
 use crate::read::Transcript;
-use crate::timeline::{self, Entry};
 use crate::ui::{closed_badge, meter, state_badge, thread_gone, timeline as drawn, waiting};
 use crate::words::{
     all_tokens, armed_words, asking_lower, closes, context_words, conversation_label, first_line,
     frame_meta, full, held_author, mentions, no_node_words, open_label, quoted, runs_words,
-    snapshot_words, status, usage_words, waiting_words, work_meta,
+    snapshot_words, status, usage_words, waiting_words,
 };
 use crate::{Agents, Arm, Screen, Sheet, State, links, thread_state};
 
@@ -470,11 +469,8 @@ fn facts_sheet(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let entries = timeline::entries(&shown.frames);
-    let entry = entries
-        .iter()
-        .find(|entry| drawn::first_seq(entry) == seq)?;
-    let (title, facts) = facts(entry);
+    let frame = shown.frames.iter().find(|frame| frame.seq == seq)?;
+    let (title, facts) = facts(frame);
     let dismiss = cx.listener(|view: &mut Agents, _: &(), _, cx| view.show_sheet(None, cx));
     let rows = facts
         .into_iter()
@@ -508,55 +504,25 @@ fn facts_sheet(
     )
 }
 
-fn facts(entry: &Entry) -> (String, Vec<(String, String)>) {
-    match entry {
-        Entry::Worked(work) => {
-            let (first, last) = (work.first(), work.last());
-            let mut facts = vec![
-                ("Frames".to_owned(), format!("#{}–#{}", first.seq, last.seq)),
-                (
-                    "Blocks".to_owned(),
-                    format!(
-                        "{}–{}",
-                        design::grouped(first.height),
-                        design::grouped(last.height)
-                    ),
-                ),
-            ];
-            if let Body::Turn { config, .. } = &first.body {
-                facts.push(("Configuration".to_owned(), snapshot_words(config)));
-            }
-            facts.extend(
-                work.calls()
-                    .map(|call| (call.tool.to_owned(), call.id.to_owned())),
-            );
-            (work_meta(work), facts)
-        }
-        Entry::Wrote(frame)
-        | Entry::Answered(frame)
-        | Entry::Summary(frame)
-        | Entry::Noted(frame)
-        | Entry::Stray(frame) => {
-            let mut facts = vec![
-                ("Frame".to_owned(), format!("#{}", frame.seq)),
-                ("Block".to_owned(), design::grouped(frame.height)),
-                (
-                    "Time".to_owned(),
-                    format!("{}, {}", design::clock(frame.time), design::day(frame.time)),
-                ),
-            ];
-            if let Body::Turn { config, usage, .. } = &frame.body {
-                facts.push(("Configuration".to_owned(), snapshot_words(config)));
-                facts.push(("Tokens".to_owned(), usage_words(usage)));
-            }
-            if let Body::Result { call, .. }
-            | Body::Refused { call, .. }
-            | Body::Receipt { call, .. }
-            | Body::Arrived { call, .. } = &frame.body
-            {
-                facts.push(("Call".to_owned(), call.clone()));
-            }
-            (frame_meta(frame), facts)
-        }
+fn facts(frame: &harness::Frame) -> (String, Vec<(String, String)>) {
+    let mut facts = vec![
+        ("Frame".to_owned(), format!("#{}", frame.seq)),
+        ("Block".to_owned(), design::grouped(frame.height)),
+        (
+            "Time".to_owned(),
+            format!("{}, {}", design::clock(frame.time), design::day(frame.time)),
+        ),
+    ];
+    if let Body::Turn { config, usage, .. } = &frame.body {
+        facts.push(("Configuration".to_owned(), snapshot_words(config)));
+        facts.push(("Tokens".to_owned(), usage_words(usage)));
     }
+    if let Body::Result { call, .. }
+    | Body::Refused { call, .. }
+    | Body::Receipt { call, .. }
+    | Body::Arrived { call, .. } = &frame.body
+    {
+        facts.push(("Call".to_owned(), call.clone()));
+    }
+    (frame_meta(frame), facts)
 }

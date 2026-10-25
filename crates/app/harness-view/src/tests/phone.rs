@@ -244,7 +244,7 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
         "Waiting for the model",
         "36%",
         "Ada mentioned you in chat channel general:\nWhy is payments slow?",
-        "Looked at forge",
+        "Tool call · forge_log · toolu_01",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -256,7 +256,13 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
     touch(&mut cx, "entry-1", false);
     assert!(cx.find("frame-sheet").is_none());
     long_press(&mut cx, "entry-1");
-    for text in ["#1 · block 9,001", "Frame", "#1", "Block", "9,001"] {
+    for text in [
+        "#1 · block 9,001 · timestamp 1760000001000",
+        "Frame",
+        "#1",
+        "Block",
+        "9,001",
+    ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     tap(&mut cx, &["fact-0"]);
@@ -264,7 +270,7 @@ fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
     cx.simulate_back();
     cx.run_until_parked();
     long_press(&mut cx, "entry-2");
-    for text in ["#2–#3", "9,002–9,003", "forge_log", "toolu_01"] {
+    for text in ["#2", "9,002", "Tool call · forge_log · toolu_01"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
 }
@@ -447,7 +453,7 @@ fn sweep() {
         cx.simulate_back();
         tap(cx, &["agent-part-usage"]);
         cx.simulate_back();
-        tap(cx, &["thread-7", "call-toolu_01", "thread-actions"]);
+        tap(cx, &["thread-7", "thread-actions"]);
         cx.simulate_back();
         long_press(cx, "entry-1");
         cx.simulate_back();

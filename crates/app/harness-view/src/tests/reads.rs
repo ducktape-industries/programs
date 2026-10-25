@@ -86,7 +86,7 @@ fn the_agent_screen_adds_up_its_usage_from_tallies_and_reads_no_frames() {
 }
 
 #[test]
-fn a_conversation_reads_the_frames_its_list_shows_and_the_calls_it_draws() {
+fn a_conversation_reads_frames_without_associating_call_state() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     open_thread(&mut cx);
     assert!(
@@ -106,7 +106,7 @@ fn a_conversation_reads_the_frames_its_list_shows_and_the_calls_it_draws() {
         thread: 7,
         call: "toolu_01".into(),
     };
-    assert!(asked.contains(&call), "{asked:?}");
+    assert!(!asked.contains(&call), "{asked:?}");
 }
 
 #[test]

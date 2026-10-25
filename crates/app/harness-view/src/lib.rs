@@ -80,8 +80,6 @@ pub struct Agents {
     #[serde(skip)]
     earlier: Option<Task<()>>,
     #[serde(skip)]
-    calling: Option<Task<()>>,
-    #[serde(skip)]
     shown: Shown,
     #[serde(skip)]
     more: Option<Task<()>>,
@@ -104,7 +102,6 @@ pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
 #[derive(Default)]
 pub(crate) struct Wanted {
     from: Option<u64>,
-    calls: BTreeSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -604,8 +601,7 @@ impl Agents {
             return;
         };
         let (thread, next) = (shown.thread.id, shown.next());
-        let mut touched = std::mem::take(&mut self.touched);
-        touched.calls.retain(|call| shown.asked.contains(call));
+        let touched = std::mem::take(&mut self.touched);
         if !touched.any() {
             return;
         }
@@ -630,13 +626,8 @@ impl Agents {
         wanted.from = Some(wanted.from.map_or(seq, |from| from.min(seq)));
     }
 
-    pub(crate) fn want_call(&self, call: &str) {
-        self.wanted.borrow_mut().calls.insert(call.to_owned());
-    }
-
     pub(crate) fn read_wanted(&mut self, cx: &mut Context<Self>) {
         self.read_earlier(cx);
-        self.read_calls(cx);
     }
 
     fn read_earlier(&mut self, cx: &mut Context<Self>) {
@@ -664,38 +655,6 @@ impl Agents {
                 Err(refusal) => cx.log_refused("the conversation's earlier frames", &refusal),
             }
             view.read_earlier(cx);
-        }));
-    }
-
-    fn read_calls(&mut self, cx: &mut Context<Self>) {
-        if self.calling.is_some() {
-            return;
-        }
-        let Some(Some(shown)) = self.transcript.ready() else {
-            return;
-        };
-        let thread = shown.thread.id;
-        let wanted = std::mem::take(&mut self.wanted.borrow_mut().calls);
-        let calls: Vec<String> = wanted
-            .into_iter()
-            .filter(|call| !shown.asked.contains(call))
-            .collect();
-        if calls.is_empty() {
-            return;
-        }
-        let read = read::calls(cx.host(), thread, calls);
-        self.calling = Some(cx.land(read, |view, calls, cx| {
-            view.calling = None;
-            match calls {
-                Ok(calls) => {
-                    if let Some(shown) = shown_mut(&mut view.transcript) {
-                        shown.called(calls);
-                    }
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("the conversation's calls", &refusal),
-            }
-            view.read_calls(cx);
         }));
     }
 
@@ -729,7 +688,6 @@ impl Agents {
             self.touched = Touched::default();
             self.following = None;
             self.earlier = None;
-            self.calling = None;
             *self.wanted.borrow_mut() = Wanted::default();
             *self.rows.borrow_mut() = None;
         }

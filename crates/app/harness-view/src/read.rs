@@ -7,9 +7,9 @@ use std::rc::Rc;
 
 use egress::{RELAY, ServiceRow};
 use harness::{
-    AgentSetup, Asking, Awaited, BlobId, Body, CallRow, ConversationModel, FinalError, Frame,
-    PageResponse, Partial, ProviderRouteRow, RunRow, Session, SessionStatus, SettleWindow, Spoken,
-    Tally, ThreadRow, ToolInfo, Usage, WaitRow, WithheldFrame,
+    AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
+    Partial, ProviderRouteRow, RunRow, Session, SessionStatus, SettleWindow, Spoken, Tally,
+    ThreadRow, ToolInfo, Usage, WaitRow, WithheldFrame,
 };
 use identity::{Ownership, PageRequest};
 use policy_view::link;
@@ -439,9 +439,6 @@ pub(crate) struct Transcript {
     pub from: u64,
     // when the conversation's first frame was written: when it opened
     pub first: Option<u64>,
-    // the calls the list drew, as each was read, and every call asked for, read or not placed
-    pub calls: Vec<CallRow>,
-    pub asked: BTreeSet<String>,
     /// the input waiting behind the loop
     pub held: Vec<Body>,
     /// the frames left out of the model's view, which it reads in parts
@@ -478,14 +475,6 @@ impl Transcript {
         self.from + self.frames.len() as u64
     }
 
-    pub fn called(&mut self, calls: Vec<(String, Option<CallRow>)>) {
-        for (id, row) in calls {
-            self.calls.retain(|call| call.id != id);
-            self.calls.extend(row);
-            self.asked.insert(id);
-        }
-    }
-
     // the frames just above those read, read as the list reached them
     pub fn reached(&mut self, mut earlier: Vec<Frame>) {
         earlier.retain(|frame| frame.seq < self.from);
@@ -506,7 +495,6 @@ impl Transcript {
         let newer = delta.frames.into_iter().filter(|frame| frame.seq >= next);
         self.frames.extend(newer);
         self.opened();
-        self.called(delta.calls);
         if let Some(held) = delta.held {
             self.held = held;
         }
@@ -626,8 +614,6 @@ pub(crate) async fn transcript(
         frames,
         from,
         first,
-        calls: Vec::new(),
-        asked: BTreeSet::new(),
         held,
         withheld,
         setup,
@@ -708,7 +694,6 @@ impl Touched {
 pub(crate) struct Delta {
     pub thread: Option<ThreadRow>,
     pub frames: Vec<Frame>,
-    pub calls: Vec<(String, Option<CallRow>)>,
     pub held: Option<Vec<Body>>,
     pub withheld: Option<Vec<WithheldFrame>>,
     pub partial: Option<Option<Partial>>,
@@ -740,7 +725,6 @@ pub(crate) async fn delta(
         true => frames_from(&host, id, next).await?,
         false => Vec::new(),
     };
-    let calls = calls(host.clone(), id, touched.calls.into_iter().collect()).await?;
     let held = match touched.held {
         true => Some(host.query(harness::ask::Held { thread: id }).await?),
         false => None,
@@ -784,7 +768,6 @@ pub(crate) async fn delta(
     Ok(Delta {
         thread,
         frames,
-        calls,
         held,
         withheld,
         partial,
@@ -816,24 +799,6 @@ pub(crate) async fn earlier(
         page: span,
     };
     Ok(host.query(asked).await?.items)
-}
-
-// each call the list drew, as harness keeps it, or none while it is not placed
-pub(crate) async fn calls(
-    host: Host,
-    thread: u64,
-    calls: Vec<String>,
-) -> Result<Vec<(String, Option<CallRow>)>, Error> {
-    let mut read = Vec::new();
-    for call in calls {
-        let asked = harness::ask::Call {
-            thread,
-            call: call.clone(),
-        };
-        let row = host.query(asked).await?;
-        read.push((call, row));
-    }
-    Ok(read)
 }
 
 #[derive(PartialEq)]
