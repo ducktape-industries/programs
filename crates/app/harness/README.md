@@ -208,12 +208,18 @@ agent, and report preparing, answering, tools, waiting, retrying or stopped from
 existing loop, call, retry and wait state. Only a public `chat_post` contributes answer
 text; model text, thinking, tool arguments and results are not included. `Activity`
 and `ActivityTools` are available to anyone, like other harness queries.
-A heard chat notice supplies its display destination independently of post read-through
-tracking; held inputs change that destination only when the conversation consumes them. Both accept
+Within that binding, a heard notice supplies its display destination independently of post read-through
+tracking; held inputs change that destination only when consumed. Both accept
 page limits and cursors and default to one row; `tool_limit` controls the nested
 first tool page, whose continuation is available through `ActivityTools`. These are
 page sizes, not total limits. Chat's own `Drafting` ABI remains for other writers;
 harness does not share its channel-and-author draft key across conversations.
+Activity is published only within the conversation’s canonical chat binding; incidental
+input, reactions and tool destinations do not create activity in other rooms. A settled
+turn discards its projected tool history, including when an armed wait remains.
+An unread tool-result continuation is still the same turn, including while gathering
+its next model request; its destination and tool outcomes remain visible.
+
 A settled turn clears its activity row, while actual waiting, scheduled retry and
 terminal failure remain visible until the owning lifecycle changes. A reply that starts over (`seq` back at 0) takes
 back what its calls showed or posted (the message is deleted, the reaction removed), and

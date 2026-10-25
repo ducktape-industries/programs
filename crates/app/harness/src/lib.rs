@@ -1259,6 +1259,7 @@ pub enum Query {
     #[ask(Reply::Activity(PageResponse<Activity>))]
     #[reads(
         state::ACTIVITY_PLACES,
+        state::BOUND,
         state::THREADS,
         state::RETRIES,
         state::FINAL_ERRORS,
@@ -1276,7 +1277,7 @@ pub enum Query {
         tool_limit: Option<u64>,
     },
     #[ask(Reply::ActivityTools(PageResponse<ActivityTool>))]
-    #[reads(state::CALLS, state::ACTIVITY_CALLS)]
+    #[reads(state::CALLS, state::ACTIVITY_CALLS, state::THREADS)]
     #[tool_query(description = "A page of public tool identities and outcomes for one conversation's current activity, without tool inputs or results; follow its continuation for more.", example = examples::activity_tools)]
     ActivityTools {
         conversation: u64,

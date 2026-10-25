@@ -231,6 +231,7 @@ fn a_call_still_running_when_the_turn_ends_is_acknowledged_and_its_result_waits_
 #[test]
 fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_its_text() {
     let world = world();
+    super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let events = post_events(
@@ -336,6 +337,7 @@ fn a_post_the_target_refuses_becomes_the_calls_failed_result() {
 #[test]
 fn a_post_whose_call_fails_takes_its_draft_down() {
     let world = world();
+    super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let events = post_events("toolu_p", &[r#"{"channel":"general","text":"Hi"}"#]);
@@ -368,6 +370,7 @@ fn a_post_whose_call_fails_takes_its_draft_down() {
 #[test]
 fn a_reply_that_starts_over_before_its_post_is_whole_posts_only_the_new_one() {
     let world = world();
+    super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let first = post_events("toolu_a", &[r#"{"channel":"general","text":"Draft one"#]);
@@ -766,6 +769,7 @@ fn a_turn_that_posts_nothing_drafts_nothing() {
 #[test]
 fn a_post_at_the_rooms_foot_drafts_there_once_its_text_begins_and_the_post_takes_its_place() {
     let world = world();
+    super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (_, request) = asked(&world);
     let posting = post_events(
@@ -801,6 +805,7 @@ fn a_post_at_the_rooms_foot_drafts_there_once_its_text_begins_and_the_post_takes
 #[test]
 fn a_reply_in_a_thread_drafts_under_its_root_as_reply_to_arrives_before_any_text() {
     let world = world();
+    super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (_, request) = asked(&world);
     let posting = post_events(

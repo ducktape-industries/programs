@@ -145,6 +145,11 @@ pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     if !thread.paused() {
         unhold(ctx, thread)?;
     }
+    let finished = thread.last_stop != Some(Stop::ToolUse);
+    let clear_activity_tools = thread.open_calls == 0 && (armed_a_wait || finished);
+    if clear_activity_tools {
+        crate::public_activity::clear_tools(ctx, thread.id)?;
+    }
     thread.asking = Asking::Idle;
     FLIGHTS.remove(ctx, &thread.id);
     if thread.closed {
@@ -830,6 +835,13 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
     let Some(agent) = running(ctx, thread.agent)? else {
         return Ok(None);
     };
+    let new_input = FRAMES
+        .get(ctx, &(id, thread.last_input))?
+        .is_some_and(|frame| matches!(frame.body, Body::Post { .. } | Body::Notice { .. }));
+    let new_turn = idle && thread.open_calls == 0 && new_input;
+    if new_turn {
+        crate::public_activity::clear_tools(ctx, id)?;
+    }
     let step = plan(ctx, &mut thread, &agent)?;
     THREADS.put(ctx, &id, &thread);
     Ok(step)

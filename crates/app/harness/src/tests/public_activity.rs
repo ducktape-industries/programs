@@ -1,5 +1,27 @@
 use super::*;
 
+pub(super) fn bind(world: &World) {
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            PROGRAM,
+            &Op::OpenThread {
+                agent: world.agent,
+                place: Place::Channel {
+                    channel: "general".into(),
+                },
+            },
+        )
+        .unwrap();
+}
+
+fn bound_world() -> World {
+    let world = world();
+    bind(&world);
+    world
+}
+
 fn shown(chain: &MockChain) -> Vec<Activity> {
     let Reply::Activity(page) = chain
         .query(
@@ -19,7 +41,7 @@ fn shown(chain: &MockChain) -> Vec<Activity> {
 
 #[test]
 fn preparation_is_public_but_model_transcript_and_tool_arguments_are_not() {
-    let world = world();
+    let world = bound_world();
     let thread = world.opened("m1", "hello", Some(WINDOW));
     assert_eq!(shown(&world.chain)[0].conversation, thread);
     assert_eq!(shown(&world.chain)[0].state, ActivityState::Preparing);
@@ -36,7 +58,7 @@ fn preparation_is_public_but_model_transcript_and_tool_arguments_are_not() {
 
 #[test]
 fn tool_projection_has_names_and_outcomes_without_inputs() {
-    let world = world();
+    let world = bound_world();
     let thread = world.opened("m1", "hello", Some(WINDOW));
     world.chain.at(3, 0);
     model_says(
@@ -65,6 +87,7 @@ fn tool_projection_has_names_and_outcomes_without_inputs() {
 #[test]
 fn waiting_is_real_and_close_clears_the_display() {
     let world = super::schedule::schemed();
+    bind(&world);
     let thread = world.opened("waiting", "wait", Some(WINDOW));
     super::schedule::turn(
         &world,
@@ -72,6 +95,22 @@ fn waiting_is_real_and_close_clears_the_display() {
         &[("wait", "wait_for", json!({"event": {"height": 100}}))],
     );
     assert_eq!(shown(&world.chain)[0].state, ActivityState::Waiting);
+    assert!(shown(&world.chain)[0].tools.items.is_empty());
+    let Reply::ActivityTools(tools) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::ActivityTools {
+                conversation: thread,
+                page: PageRequest::first(20),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(tools.items.is_empty());
+    assert!(tools.next.is_none());
     world
         .chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread })
@@ -81,7 +120,7 @@ fn waiting_is_real_and_close_clears_the_display() {
 
 #[test]
 fn activity_and_tools_have_continuations_not_total_caps() {
-    let world = world();
+    let world = bound_world();
     let thread = world.opened("pages", "read", Some(WINDOW));
     world.chain.at(3, 0);
     model_says(
@@ -127,7 +166,7 @@ fn activity_and_tools_have_continuations_not_total_caps() {
 
 #[test]
 fn closing_one_of_the_same_agents_conversations_does_not_clear_the_other() {
-    let world = world();
+    let world = bound_world();
     let first = world.opened("overlap", "first", Some(WINDOW));
     let second: u64 = abi::decode(
         &world
@@ -188,7 +227,7 @@ fn closing_one_of_the_same_agents_conversations_does_not_clear_the_other() {
 
 #[test]
 fn a_duplicate_call_does_not_replace_the_running_call() {
-    let world = world();
+    let world = bound_world();
     let thread = world.opened("m1", "hello", Some(WINDOW));
     world.chain.at(3, 0);
     let call = json!({ "type": "tool_use", "id": "read", "name": "chat_channels", "input": {} });
@@ -203,7 +242,7 @@ fn a_duplicate_call_does_not_replace_the_running_call() {
 
 #[test]
 fn a_notice_starts_public_preparation() {
-    let world = world();
+    let world = bound_world();
     let notify = chat::Op::Notify {
         channel_id: "general".into(),
         message_id: "activity-notice".into(),
@@ -229,7 +268,7 @@ fn a_notice_starts_public_preparation() {
 
 #[test]
 fn a_held_notice_changes_the_display_place_only_when_consumed() {
-    let world = world();
+    let world = bound_world();
     world.opened("m1", "hello", Some(WINDOW));
     let chat::Reply::Message(Some(post)) = world
         .chain
@@ -282,4 +321,340 @@ fn a_held_notice_changes_the_display_place_only_when_consumed() {
         }
     );
     assert_eq!(activity[0].state, ActivityState::Preparing);
+}
+
+#[test]
+fn unbound_input_does_not_publish_activity_in_the_touched_room() {
+    let world = world();
+    world.opened("unbound", "hello", Some(WINDOW));
+    assert!(shown(&world.chain).is_empty());
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([
+            {"type":"tool_use","id":"side-post","name":"chat_post","input":{"channel":"general","text":"reply"}}
+        ]),
+        "tool_use",
+    );
+    assert!(shown(&world.chain).is_empty());
+}
+
+#[test]
+fn bound_conversation_does_not_publish_in_an_incidentally_touched_room() {
+    let world = bound_world();
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::CreateChannel {
+                channel_id: "elsewhere".into(),
+                name: "elsewhere".into(),
+                post_policy: chat::PostPolicy::Open,
+            },
+        )
+        .unwrap();
+    world.opened("bound", "hello", Some(WINDOW));
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([
+            {"type":"tool_use","id":"elsewhere-post","name":"chat_post","input":{"channel":"elsewhere","text":"coordination"}}
+        ]),
+        "tool_use",
+    );
+    let Reply::Activity(page) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "elsewhere".into(),
+                page: PageRequest::first(20),
+                tool_limit: Some(20),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(page.items.is_empty());
+    assert_eq!(shown(&world.chain).len(), 1);
+}
+
+#[test]
+fn settled_wait_tools_do_not_reappear_when_the_wait_wakes() {
+    let world = super::schedule::schemed();
+    bind(&world);
+    let thread = world.opened("wait-wake", "wait", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[("wait", "wait_for", json!({"event":{"height":100}}))],
+    );
+    world.chain.at(100, 0);
+    world
+        .chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let Reply::ActivityTools(tools) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::ActivityTools {
+                conversation: thread,
+                page: PageRequest::first(20),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(tools.items.is_empty());
+}
+
+#[test]
+fn reviewer750_thread_bound_sidepost_preserves_own_activity() {
+    let world = world();
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::PostMessage {
+                channel_id: "general".into(),
+                message_id: "root".into(),
+                thread: None,
+                blocks: chat::parse_message("root"),
+            },
+        )
+        .unwrap();
+    let chat::Reply::Message(Some(root)) = world
+        .chain
+        .query(
+            chat::PROGRAM,
+            &chat::Query::MessageById {
+                message_id: "root".into(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let root = root.seq;
+    let thread = number(
+        world
+            .chain
+            .submit(
+                signed(ADA),
+                PROGRAM,
+                &Op::OpenThread {
+                    agent: world.agent,
+                    place: Place::Thread {
+                        channel: "general".into(),
+                        root,
+                    },
+                },
+            )
+            .unwrap(),
+    );
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::PostMessage {
+                channel_id: "general".into(),
+                message_id: "bound-input".into(),
+                thread: Some(root),
+                blocks: chat::parse_message(&format!("<@{}> work", world.agent)),
+            },
+        )
+        .unwrap();
+    assert_eq!(shown(&world.chain)[0].conversation, thread);
+    world.chain.at(2, 0);
+    learn(&world.chain, Some(WINDOW));
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([{"type":"tool_use","id":"side-post","name":"chat_post","input":{"channel":"general","text":"coordination"}}]),
+        "tool_use",
+    );
+    let visible = shown(&world.chain);
+    assert_eq!(
+        visible.len(),
+        1,
+        "side-post erased the bound conversation activity"
+    );
+    assert_eq!(
+        visible[0].place,
+        Place::Thread {
+            channel: "general".into(),
+            root
+        }
+    );
+}
+
+#[test]
+fn reviewer750_activity_tools_invalidation_includes_lifecycle() {
+    use ::program::Reads;
+    let query = Query::ActivityTools {
+        conversation: 1,
+        page: PageRequest::first(1),
+    };
+    assert!(
+        query.touched_by(PROGRAM, &[crate::state::THREADS.key(&1u64)]),
+        "thread lifecycle now changes tools visibility"
+    );
+}
+#[test]
+fn reviewer750_activity_invalidation_includes_binding() {
+    use ::program::Reads;
+    let query = Query::Activity {
+        channel: "general".into(),
+        page: PageRequest::first(1),
+        tool_limit: None,
+    };
+    assert!(
+        query.touched_by(
+            PROGRAM,
+            &[crate::state::BOUND.key(&(1u64, "chat/general".to_owned()))]
+        ),
+        "binding now changes activity visibility"
+    );
+}
+
+#[test]
+fn reviewer750_wait_batch_retains_still_running_tools() {
+    let world = super::woken::waking();
+    bind(&world);
+    let thread = world.opened("wait-batch", "work", Some(WINDOW));
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([
+            {"type":"tool_use","id":"read","name":"chat_channels","input":{}},
+            {"type":"tool_use","id":"wait","name":"wait_for","input":{"event":{"height":100}}}
+        ]),
+        "tool_use",
+    );
+    assert_eq!(thread_row(&world.chain, thread).open_calls, 2);
+    let Reply::ActivityTools(tools) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::ActivityTools {
+                conversation: thread,
+                page: PageRequest::first(20),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(
+        tools.items.iter().any(|row| row.id == "read"),
+        "still-running read vanished: {:?}",
+        tools.items
+    );
+}
+
+#[test]
+fn reviewer750_legacy_wait_tools_do_not_revive_on_wake() {
+    let world = super::woken::waking();
+    bind(&world);
+    let thread = world.opened("legacy-wait", "wait", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[("wait", "wait_for", json!({"event":{"height":100}}))],
+    );
+    world.chain.at(99, 0);
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    crate::state::ACTIVITY_CALLS.insert(&ctx, &(thread, "wait".to_owned()));
+    let tools = || match world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::ActivityTools {
+                conversation: thread,
+                page: PageRequest::first(20),
+            },
+        )
+        .unwrap()
+    {
+        Reply::ActivityTools(tools) => tools,
+        _ => panic!(),
+    };
+    assert!(
+        tools().items.is_empty(),
+        "legacy tools must be hidden while waiting"
+    );
+    world.chain.at(101, 0);
+    assert_ne!(
+        thread_row(&world.chain, thread).asking,
+        Asking::Idle,
+        "challenge requires real wake"
+    );
+    assert!(
+        tools().items.is_empty(),
+        "legacy completed tools revived on wake: {:?}",
+        tools().items
+    );
+}
+
+#[test]
+fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
+    let world = bound_world();
+    let prompt = crate::config::PromptConfig {
+        config: scout(),
+        pin: pin_of(PROVIDER),
+        compaction_instruction: None,
+        tool_continuation: crate::config::ToolContinuation::Sync,
+    };
+    commit(&world.chain, ADA, CONFIG, &prompt.write());
+    let thread = world.opened("sync-retain", "work", Some(WINDOW));
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([{"type":"tool_use","id":"read","name":"chat_channels","input":{}}]),
+        "tool_use",
+    );
+    assert_eq!(thread_row(&world.chain, thread).asking, Asking::Idle);
+    world.chain.at(4, 0);
+    relay_back(&world.chain, "read");
+    assert_eq!(shown(&world.chain).len(), 1);
+    assert!(
+        shown(&world.chain)[0]
+            .tools
+            .items
+            .iter()
+            .any(|tool| tool.id == "read")
+    );
+    world.chain.at(7, 0);
+    assert!(matches!(
+        thread_row(&world.chain, thread).asking,
+        Asking::Asked { .. }
+    ));
+    let Reply::ActivityTools(tools) = world
+        .chain
+        .query(
+            PROGRAM,
+            &Query::ActivityTools {
+                conversation: thread,
+                page: PageRequest::first(20),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(
+        tools
+            .items
+            .iter()
+            .any(|tool| tool.id == "read" && matches!(tool.state, CallState::Done { .. })),
+        "completed outcome removed at Arrived continuation: {:?}",
+        tools.items
+    );
 }

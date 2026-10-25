@@ -62,6 +62,25 @@ pub(crate) fn input(ctx: &ExecCtx, row: &ThreadRow, place: &str) {
     ACTIVITY_PLACES.put(ctx, &(place.channel().into(), row.id), &place);
 }
 
+fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<Place>, Error> {
+    Ok(crate::conversations::binding(ctx, row)?.and_then(|bound| {
+        if bound.channel() != at.channel() {
+            return None;
+        }
+        Some(match bound {
+            Place::Channel { .. } => at,
+            Place::Thread { .. } => bound,
+        })
+    }))
+}
+
+pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
+    for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
+        ACTIVITY_CALLS.remove(ctx, &(conversation, call));
+    }
+    Ok(())
+}
+
 pub(crate) fn called(ctx: &ExecCtx, conversation: u64, call: &str) {
     ACTIVITY_CALLS.insert(ctx, &(conversation, call.into()));
 }
@@ -72,7 +91,10 @@ pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
 }
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
-    let idle = row.asking == Asking::Idle && row.open_calls == 0;
+    let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
+    if idle {
+        clear_tools(ctx, row.id)?;
+    }
     let waiting = !ARMED
         .range_of(ctx, &row.id, &PageRequest::first(1))?
         .items
@@ -120,7 +142,7 @@ pub(crate) fn in_channel(
     asked: &PageRequest,
     tool_limit: Option<u64>,
 ) -> Result<PageResponse<Activity>, Error> {
-    ACTIVITY_PLACES
+    let result = ACTIVITY_PLACES
         .range_of(ctx, &channel.to_owned(), &page(asked))?
         .try_map(|((_, conversation), place)| {
             let row = THREADS.get(ctx, &conversation)?.ok_or_else(|| {
@@ -130,6 +152,19 @@ pub(crate) fn in_channel(
                     "conversation is gone",
                 )
             })?;
+            let Some(place) = answering_place(ctx, &row, place)? else {
+                return Ok(None);
+            };
+            let running = row.asking != Asking::Idle || row.open_calls > 0 || row.due();
+            let pending = RETRIES.has(ctx, &row.id) || FINAL_ERRORS.has(ctx, &(row.agent, row.id));
+            let waiting = !ARMED
+                .range_of(ctx, &row.id, &PageRequest::first(1))?
+                .items
+                .is_empty();
+            let visible = !row.closed && (running || pending || waiting);
+            if !visible {
+                return Ok(None);
+            }
             let mut state = state(ctx, &row)?;
             let mut text = String::new();
             let tools = tools(
@@ -172,15 +207,20 @@ pub(crate) fn in_channel(
                 text = answer;
                 state = ActivityState::Answering;
             }
-            Ok(Activity {
+            Ok(Some(Activity {
                 conversation,
                 agent: row.agent,
                 place,
                 state,
                 text,
                 tools,
-            })
-        })
+            }))
+        })?;
+    Ok(PageResponse {
+        height: result.height,
+        items: result.items.into_iter().flatten().collect(),
+        next: result.next,
+    })
 }
 
 pub(crate) fn tools(
@@ -188,6 +228,17 @@ pub(crate) fn tools(
     conversation: u64,
     asked: &PageRequest,
 ) -> Result<PageResponse<ActivityTool>, Error> {
+    let row = THREADS.get(ctx, &conversation)?;
+    let active = row.is_some_and(|row| {
+        !row.closed && (row.asking != Asking::Idle || row.open_calls > 0 || row.due())
+    });
+    if !active {
+        return Ok(PageResponse {
+            height: ctx.env().height,
+            items: Vec::new(),
+            next: None,
+        });
+    }
     ACTIVITY_CALLS
         .range_of(ctx, &conversation, &page(asked))?
         .try_map(|(_, id)| {

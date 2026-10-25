@@ -217,6 +217,7 @@ fn an_error_event_is_noticed_once_and_the_next_input_asks_again() {
 #[test]
 fn a_whole_reply_to_a_streamed_request_is_read_as_today() {
     let world = world();
+    super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let limited =

@@ -38,6 +38,7 @@ fn exhaust(world: &World) -> (u64, u64) {
 #[test]
 fn initial_attempt_and_three_retries_stop_with_a_durable_failure_and_context() {
     let world = world();
+    super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, height) = exhaust(&world);
     let Reply::Activity(activity) = chain
