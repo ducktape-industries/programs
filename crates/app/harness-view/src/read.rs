@@ -272,6 +272,21 @@ pub(crate) struct Shown {
 }
 
 impl Detail {
+    pub(crate) fn model(&self, thread: &ThreadRow) -> Option<&str> {
+        let kept = self
+            .models
+            .get(&thread.id)
+            .and_then(|row| row.kept.as_ref());
+        if let Some(kept) = kept {
+            return Some(&kept.model);
+        }
+        if thread.closed {
+            return None;
+        }
+        let (_, config) = self.setup.as_ref()?.configured.config()?;
+        Some(&config.model)
+    }
+
     pub(crate) fn took(&mut self, page: PageResponse<Session>) {
         for session in page.items {
             let id = session.row.id;

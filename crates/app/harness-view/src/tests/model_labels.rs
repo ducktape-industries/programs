@@ -1,4 +1,5 @@
-//! Each session row names its own kept model on desktop and phone.
+//! Each session row names the model it runs on, desktop and phone: the one it keeps, else while
+//! open its agent's front matter.
 use super::*;
 
 fn kept(thread: u64, model: &str) -> harness::ConversationModel {
@@ -38,6 +39,9 @@ fn session_models(touch: bool) {
     };
     net.threads.push(thread(11, SCOUT, EDDY, "chat/deploys"));
     net.threads[1].closed = false;
+    let mut gone = thread(13, SCOUT, EDDY, "chat/ops");
+    gone.closed = true;
+    net.threads.push(gone);
     let (mut cx, shared) = seated(net, EDDY);
     cx.simulate_touch(touch);
     let (width, height) = match touch {
@@ -51,7 +55,7 @@ fn session_models(touch: bool) {
     cx.run_until_parked();
     label(&cx, 7, "gpt-6.1-sol");
     label(&cx, 3, "opus-5-5");
-    assert!(cx.find("thread-11-model").is_none());
+    label(&cx, 11, SONNET);
     shared.borrow_mut().kept[0] = kept(7, "session-model-updated");
     changes.send(Some(Change {
         height: 10,
@@ -60,18 +64,35 @@ fn session_models(touch: bool) {
     cx.run_until_parked();
     label(&cx, 7, "session-model-updated");
     label(&cx, 3, "opus-5-5");
-    assert!(cx.find("thread-11-model").is_none());
+    label(&cx, 11, SONNET);
+    if let Configured::Routed { config, .. } = &mut shared.borrow_mut().setups[0].configured {
+        config.model = "front-model-updated".into();
+    }
+    changes.send(Some(Change {
+        height: 11,
+        keys: vec![Written::Agent(SCOUT).key()],
+    }));
+    cx.run_until_parked();
+    label(&cx, 11, "front-model-updated");
+    label(&cx, 7, "session-model-updated");
+    label(&cx, 3, "opus-5-5");
+    cx.simulate_click("agent-sessions-closed");
+    cx.run_until_parked();
+    assert!(cx.find("thread-13").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("thread-13-model").is_none());
+    cx.simulate_click("agent-sessions-open");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.has_text("#general · 7"));
 }
 
 #[test]
-fn desktop_session_rows_name_their_kept_models() {
+fn desktop_session_rows_name_the_model_they_run_on() {
     session_models(false);
 }
 
 #[test]
-fn phone_session_rows_name_their_kept_models() {
+fn phone_session_rows_name_the_model_they_run_on() {
     session_models(true);
 }

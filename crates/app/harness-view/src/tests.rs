@@ -737,6 +737,7 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
             ),
             harness::Query::Wait { .. } => harness::Reply::Wait(None),
             harness::Query::LastTurn { .. } => harness::Reply::LastTurn(None),
+            harness::Query::ModelChange { .. } => harness::Reply::ModelChange(None),
             harness::Query::Wakes { .. } => harness::Reply::Wakes(Vec::new()),
             harness::Query::Route { .. } => harness::Reply::Route(None),
             harness::Query::Routes { .. } => harness::Reply::Routes(page(Vec::new())),

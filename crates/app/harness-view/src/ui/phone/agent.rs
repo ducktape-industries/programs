@@ -234,13 +234,10 @@ fn threads(
                 ));
             let frames = design::plural(thread.frames, "frame", "frames");
             let topic = detail.topics.get(&id).map(|topic| quoted(topic));
-            let model = detail.models.get(&id).and_then(|row| {
-                let kept = row.kept.as_ref()?;
-                Some(
-                    design::row_caption(kept.model.clone(), ladder, theme)
-                        .id(SharedString::from(format!("thread-{id}-model")))
-                        .min_w_0(),
-                )
+            let model = detail.model(thread).map(|model| {
+                design::row_caption(model.to_owned(), ladder, theme)
+                    .id(SharedString::from(format!("thread-{id}-model")))
+                    .min_w_0()
             });
             let (badge, words) = match thread.closed {
                 true => (
