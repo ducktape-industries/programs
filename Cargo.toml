@@ -151,6 +151,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.files-view]
 opt-level = 3
+[profile.release.package.compute-view]
+opt-level = 3
 [profile.release.package.view]
 opt-level = 3
 [profile.release.package.view-wire]

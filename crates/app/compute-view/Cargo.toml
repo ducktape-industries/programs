@@ -1,0 +1,22 @@
+[package]
+name = "compute-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+# The program with `program` off: its types and the program this view
+# names it by, no host import.
+resources = { path = "../resources" }
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "resources"

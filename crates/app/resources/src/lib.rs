@@ -491,8 +491,17 @@ pub enum Op {
 }
 
 #[derive(
-    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
 )]
+#[ask(Resources)]
 pub enum Query {
     #[ask(Reply::Kind(Option<KindRow>))]
     #[tool_query(description = "A kind: its owner, meters, slot, lapse and notary kind.", example = crate::examples::kind)]
