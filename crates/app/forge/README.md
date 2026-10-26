@@ -7,8 +7,10 @@ only.
 
 ## Decisions in one screen
 
-- `gitcore` reads loose commit/tree/blob objects through the sandbox; queries never
-  parse packs. No gix, host Git mirror, or forge-specific host storage is needed.
+- `gitcore` reads commit/tree/blob objects through the sandbox: an object Forge
+  placed in a pack it holds is inflated from its entry (a delta resolved against its
+  base), any other one is read loose. No gix, host Git mirror, or forge-specific host
+  storage is needed.
 - Reads run off consensus. Every change/review mutation is an operation. `Merge`
   lands a result the client computed and published: it checks both endpoint OIDs
   and atomically changes the target ref and optional change record, without
@@ -37,8 +39,10 @@ only.
 - Every table is declared once in `src/state.rs` as a typed `store::Map`/`Set`/`Item`:
   records (repos, refs, changes, reviews), the indexes over them (activity,
   involvement, authored reviews) and the counters. A remove path takes its index
-  rows with it. Git objects are the one exception: an object is the blob whose
-  id is its oid, with no table between them (`src/objects.rs`).
+  rows with it. Git objects are the one exception: an object is either the entry
+  `PLACES` names in a pack blob (the pack, the entry's byte range, its kind and
+  size, and a delta's base oid) or, with no row there, the blob whose id is its oid
+  (`src/objects.rs`).
 - Forge emits chat creation for `forge:<repo>:<n>`, named `pr/<repo>#<n> <title>` and
   listed for who takes part (see "Who a change's room is listed for"), and a
   notice (chat `NotifyWith` naming the account that acted, and a review's words under it) for opening, closing, merging and
@@ -128,6 +132,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Upload { repo: r, request: git_v2_ls_refs_bytes }` | raw Git protocol v2 `ls-refs` response |
 | `Closure { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `listed`: the ids and kinds of the objects `wants` reach less what `haves` reach, and `next`, the walk to send back for the next page |
 | `History { repo: r, walk: Walk::of(gitcore::walk::Walk::of(&wants, &haves)) }` | `Reply::Closure` less the trees: the commits `wants` reach less what `haves` reach, newest first, and the tags, trees and blobs a want names itself; `next` as for `Closure` |
+| `Entries { repo: r, oids, first_entry_from: 0 }` | `entries`: each of `oids` in order as Forge stores it, `Loose` (the node serves the blob whose id is the oid) or `Packed` (its kind, size, a delta's base oid, and its pack entry's bytes from `from`, of `entry_len`), until `Bounds.tree_walk` objects or `Bounds.diff_bytes` entry bytes; an entry cut short goes on with `oids` from it and `first_entry_from` the bytes already read |
 | `Shallow { repo: r, walk: DeepWalk::of(gitcore::walk::Deep::of(&wants, &haves, Some(depth), &client_shallows)) }` | `History` cut `depth` commits below each want (`git fetch --depth`): `listed` and `next` as for `History`, and once the depths are walked the boundary, `shallow` (the new boundary commits) and `unshallow` (the client's boundaries the walk went past) |
 | `Protected { repo: r, cursor: None, limit: 20 }` | `page<Vec<u8>>`: the protected branch names in byte order; the head is protected besides |
 | `Statuses { repo: r, commit: c, page }` | `page<CommitStatus>`: every status of `c`, by reporter then context, each with its state, url and height |
@@ -138,7 +143,8 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 `Advertise` and `Upload` speak Git's own smart-HTTP framing, so they carry no
 Borsh height envelope. They are not UI list APIs. `Upload` answers `ls-refs`
 and refuses `fetch`: a git client fetches by listing the objects with
-`Closure` and reading their bytes from its node's blobs.
+`Closure`, asking `Entries` how each is stored, reading the loose ones from its
+node's blobs and resolving the packed ones from their entries.
 
 `Closure` lists ids, never bytes. Each page reads at most `Bounds.tree_walk`
 objects and `Bounds.diff_bytes` bytes. Commits are walked newest first, as
@@ -147,16 +153,16 @@ are its ancestors, so the walk stops wherever the client's history begins,
 not only at the commits it named. Each listed commit's tree is compared with
 its parents' trees, so an unchanged subtree is not listed again. The client
 keeps the walk: it sends `next` back, less the objects it has already been
-listed, until `next` is done (`gitcore::walk::Listing`). A git object is stored as the blob git
-would hash it as (`<kind> <len>\0<body>`), under the repository's hash, so an
-object's blob id is its oid: `forge::blob_id_of(&oid)` names the blob a node
-serves at `/v1/blobs`.
+listed, until `next` is done (`gitcore::walk::Listing`). A loose git object is stored as the blob git
+would hash it as (`<kind> <len>\0<body>`), under the repository's hash, so its
+blob id is its oid: `forge::blob_id_of(&oid)` names the blob a node serves at
+`/v1/blobs`. A packed one has no blob of its own: `Entries` answers its entry.
 
 `History` walks as `Closure` does and leaves the trees to the client. It lists the
 commits, and the tags, trees and blobs a want names itself, reading each commit
 and its parents once, so a page holds about `Bounds.tree_walk` commits where a
 `Closure` page holds that many objects of every kind. The client reads the listed
-commits from its node's blobs, queues each one's tree against its parents' trees
+commits as `Entries` says they are stored, queues each one's tree against its parents' trees
 (and each listed tree against none) in `gitcore::walk::Trees`, and expands them a
 level at a time from the tree bodies `Trees::wanted` names, which a fetch's pack
 holds anyway. What it ends with is what `Closure` lists. A fetch spends one query
@@ -579,8 +585,8 @@ response bytes and the regeneration command.
 
 the git server as a program, the same shape as `chat`: a push is one op carrying git's
 ref commands and naming its pack, a held blob, a merge is an op that lands the commit
-the client built, fetch and the ref advertisement are queries; a git object's blob id is
-its oid. It links `gitcore` for git operations. `Merge` lands a client-built commit;
+the client built, fetch and the ref advertisement are queries; a git object is an entry
+of a pack forge holds or the blob whose id is its oid. It links `gitcore` for git operations. `Merge` lands a client-built commit;
 `SquashMerge` and `Rebase` build their merges in forge. The program runs
 natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which is where
 `fixtures/` comes from; `forge-view` links `forge` with `program` off. A program that

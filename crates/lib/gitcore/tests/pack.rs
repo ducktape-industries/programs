@@ -6,7 +6,7 @@ mod common;
 use common::{fixture, git_binary, no_base, oid_list, oid_text, temp_dir};
 use gitcore::pack::{self, PackWriter};
 use gitcore::{Commit, Error, Hash, Kind, Limits, MemoryObjects, Object, Objects, Oid};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn ids(objects: &[(Oid, Object)]) -> BTreeSet<Oid> {
     objects.iter().map(|(id, _)| *id).collect()
@@ -282,4 +282,80 @@ fn git_accepts_a_pack_we_wrote() {
         .unwrap();
     assert_eq!(body.stdout, expected.1.body);
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn each_indexed_entry_reads_back_to_its_object_from_its_own_bytes_and_its_base() {
+    let store = load_base();
+    for bytes in [
+        fixture!("ofs.pack"),
+        fixture!("ref.pack"),
+        fixture!("thin.pack"),
+    ] {
+        let indexed =
+            pack::index(bytes, Hash::Sha1, &Limits::generous(), |id| store.get(id)).unwrap();
+        let by_id: BTreeMap<Oid, &pack::Indexed> =
+            indexed.iter().map(|entry| (entry.id, entry)).collect();
+        let mut deltas = 0;
+        for entry in &indexed {
+            let own_bytes = &bytes[entry.offset..entry.end];
+            let object = match pack::stored(own_bytes, Hash::Sha1, usize::MAX).unwrap() {
+                pack::Stored::Whole(kind, body) => {
+                    assert_eq!((entry.base, entry.depth), (None, 0));
+                    Object::new(kind, body)
+                }
+                pack::Stored::Delta(delta) => {
+                    deltas += 1;
+                    let base = entry.base.expect("a delta names its base");
+                    let base_object = match by_id.get(&base) {
+                        Some(in_pack) => {
+                            assert_eq!(entry.depth, in_pack.depth + 1);
+                            in_pack.object.clone()
+                        }
+                        None => store
+                            .get(&base)
+                            .unwrap()
+                            .expect("the store holds a thin base"),
+                    };
+                    let body = pack::apply_delta(&base_object.body, &delta, usize::MAX).unwrap();
+                    Object::new(entry.object.kind, body)
+                }
+            };
+            assert_eq!(object, entry.object);
+            assert_eq!(object.id(Hash::Sha1).unwrap(), entry.id);
+        }
+        assert!(deltas > 0);
+    }
+}
+
+#[test]
+fn an_entry_read_with_bytes_past_its_end_is_refused() {
+    let bytes = fixture!("ofs.pack");
+    let indexed = pack::index(bytes, Hash::Sha1, &Limits::generous(), no_base).unwrap();
+    let first = &indexed[0];
+    let past_its_end = &bytes[first.offset..first.end + 1];
+    let read = pack::stored(past_its_end, Hash::Sha1, usize::MAX);
+    assert_eq!(read.err(), Some(Error::BadPackHeader));
+}
+
+#[test]
+fn entries_made_standalone_form_a_pack_that_reads_without_their_offsets() {
+    let bytes = fixture!("ofs.pack");
+    let indexed = pack::index(bytes, Hash::Sha1, &Limits::generous(), no_base).unwrap();
+    assert!(indexed.iter().any(|entry| entry.base.is_some()));
+    let mut out = Vec::new();
+    let mut sink = |chunk: &[u8]| out.extend_from_slice(chunk);
+    let mut writer = PackWriter::new(&mut sink, Hash::Sha1, indexed.len() as u32);
+    for entry in indexed.iter().rev() {
+        let own = &bytes[entry.offset..entry.end];
+        let alone = pack::standalone(own, Hash::Sha1, entry.base.as_ref()).unwrap();
+        writer.add_entry(&alone);
+    }
+    writer.finish().unwrap();
+    let reread = pack::read(&out, Hash::Sha1, &Limits::generous(), no_base).unwrap();
+    let expected: BTreeMap<Oid, Object> = indexed
+        .into_iter()
+        .map(|entry| (entry.id, entry.object))
+        .collect();
+    assert_eq!(reread.into_iter().collect::<BTreeMap<_, _>>(), expected);
 }

@@ -17,8 +17,8 @@ use crate::ops::{
     configure, create, delete_branch, init, needs, protect, push, resource, stage, touch,
 };
 use crate::queries::{
-    advertise, closure, history, listing, protected_branches, ref_names, refs, repos, shallow,
-    upload,
+    advertise, closure, entries, history, listing, protected_branches, ref_names, refs, repos,
+    shallow, upload,
 };
 use crate::reads::{blob, comparison, comparisons, diff, log, tree};
 use crate::state::{load_bounds, load_repo};
@@ -334,6 +334,11 @@ impl Program for Forge {
                 page: review_requests(ctx, principal, &listing(page)?)?,
             },
             Query::Closure { repo, walk } => closure(ctx, height, &bounds, repo, walk)?,
+            Query::Entries {
+                repo,
+                oids,
+                first_entry_from,
+            } => entries(ctx, height, &bounds, repo, oids, *first_entry_from)?,
             Query::History { repo, walk } => history(ctx, height, &bounds, repo, walk)?,
             Query::Shallow { repo, walk } => shallow(ctx, height, &bounds, repo, walk)?,
             Query::Compares { repo, into, from } => {

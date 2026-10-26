@@ -88,7 +88,8 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Shallow { .. }
         | Reply::Compares { .. }
         | Reply::Bounds { .. }
-        | Reply::ReviewRequired { .. } => None,
+        | Reply::ReviewRequired { .. }
+        | Reply::Entries { .. } => None,
     }
 }
 

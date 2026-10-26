@@ -11,11 +11,11 @@ use store::{KeyCodec, Listing};
 use gitcore::walk::{Closed, closure as close, history as walk_history, shallow_history};
 
 use crate::contract::*;
-use crate::objects::ObjectStore;
+use crate::objects::{ObjectStore, blob_id_of, object_not_held, oid_of};
 use crate::ops::{cap, refusal_of};
 use crate::state::{
-    ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, repo_hash, storage,
-    writes,
+    ACTIVITY, ARCHIVED, PROTECTED, REFS, load_bounds, load_refs, load_repo, parse_oid, place_of,
+    repo_hash, storage, writes,
 };
 
 const AGENT: &[u8] = b"ducktape-forge";
@@ -258,5 +258,65 @@ pub(crate) fn shallow(
             .iter()
             .map(gitcore::Oid::to_hex)
             .collect(),
+    })
+}
+
+pub(crate) fn entries(
+    ctx: &QueryCtx,
+    height: u64,
+    bounds: &Bounds,
+    name: &str,
+    oids: &[String],
+    first_entry_from: u64,
+) -> Result<Reply, Error> {
+    let repo = load_repo(ctx, name)?;
+    let hash = repo_hash(&repo);
+    let mut room = bounds.diff_bytes;
+    let mut from = first_entry_from;
+    let mut entries = Vec::new();
+    for hex in oids.iter().take(cap(bounds.tree_walk)) {
+        let id = parse_oid(hash, hex)?;
+        let stored = stored_entry(ctx, &id, from, room)?;
+        from = 0;
+        if let StoredEntry::Packed { bytes, .. } = &stored {
+            room -= bytes.len() as u64;
+        }
+        entries.push(ObjectEntry {
+            oid: id.to_hex(),
+            stored,
+        });
+        if room == 0 {
+            break;
+        }
+    }
+    Ok(Reply::Entries { height, entries })
+}
+
+fn stored_entry(
+    ctx: &QueryCtx,
+    id: &gitcore::Oid,
+    from: u64,
+    room: u64,
+) -> Result<StoredEntry, Error> {
+    let Some(place) = place_of(ctx, id)? else {
+        let held = ctx.blob_stat(blob_id_of(id)).is_some();
+        return match held {
+            true => Ok(StoredEntry::Loose),
+            false => Err(object_not_held(id)),
+        };
+    };
+    let entry_len = place.end.saturating_sub(place.offset);
+    let from = from.min(entry_len);
+    let wanted = (entry_len - from).min(room);
+    let bytes = ctx
+        .blob_read(place.pack, place.offset + from, wanted)
+        .ok_or_else(|| object_not_held(id))?;
+    Ok(StoredEntry::Packed {
+        kind: place.kind,
+        len: place.len,
+        base: place.base.map(|base| oid_of(&base).to_hex()),
+        entry_len,
+        from,
+        bytes,
     })
 }

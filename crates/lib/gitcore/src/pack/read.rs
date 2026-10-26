@@ -22,6 +22,7 @@ enum Payload {
 
 struct Entry {
     offset: usize,
+    end: usize,
     payload: Payload,
 }
 
@@ -29,6 +30,25 @@ struct Resolved {
     id: Oid,
     object: Object,
     depth: usize,
+    base: Option<Oid>,
+}
+
+/// One object of a pack, with the bytes `offset..end` of its entry and the object its delta names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Indexed {
+    pub id: Oid,
+    pub object: Object,
+    pub offset: usize,
+    pub end: usize,
+    pub base: Option<Oid>,
+    pub depth: usize,
+}
+
+/// One entry's stored payload: a whole object, or a delta against the base its index names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stored {
+    Whole(Kind, Vec<u8>),
+    Delta(Vec<u8>),
 }
 
 pub fn read<F>(
@@ -37,6 +57,17 @@ pub fn read<F>(
     limits: &Limits,
     resolve_base: F,
 ) -> Result<Vec<(Oid, Object)>>
+where
+    F: FnMut(&Oid) -> Result<Option<Object>>,
+{
+    let indexed = index(bytes, hash, limits, resolve_base)?;
+    Ok(indexed
+        .into_iter()
+        .map(|entry| (entry.id, entry.object))
+        .collect())
+}
+
+pub fn index<F>(bytes: &[u8], hash: Hash, limits: &Limits, resolve_base: F) -> Result<Vec<Indexed>>
 where
     F: FnMut(&Oid) -> Result<Option<Object>>,
 {
@@ -148,13 +179,73 @@ fn parse_entries(body: &[u8], count: usize, hash: Hash, limits: &Limits) -> Resu
                 Payload::Full(kind, data)
             }
         };
-        entries.push(Entry { offset, payload });
+        entries.push(Entry {
+            offset,
+            end: cursor.pos,
+            payload,
+        });
     }
     let trailing_garbage = cursor.pos != body.len();
     if trailing_garbage {
         return Err(Error::BadPackHeader);
     }
     Ok(entries)
+}
+
+pub fn stored(entry: &[u8], hash: Hash, max_object_size: usize) -> Result<Stored> {
+    let mut cursor = Cursor {
+        bytes: entry,
+        pos: 0,
+    };
+    let (type_code, size) = read_entry_header(&mut cursor)?;
+    let too_large = size > max_object_size;
+    if too_large {
+        return Err(Error::ObjectTooLarge);
+    }
+    let stored = match type_code {
+        OFS_DELTA => {
+            read_offset(&mut cursor)?;
+            Stored::Delta(inflate_at(&mut cursor, size)?)
+        }
+        REF_DELTA => {
+            cursor.take(hash.size())?;
+            Stored::Delta(inflate_at(&mut cursor, size)?)
+        }
+        other => {
+            let Some(kind) = kind_from_code(other) else {
+                return Err(Error::UnknownObjectKind);
+            };
+            Stored::Whole(kind, inflate_at(&mut cursor, size)?)
+        }
+    };
+    let trailing_garbage = cursor.pos != entry.len();
+    if trailing_garbage {
+        return Err(Error::BadPackHeader);
+    }
+    Ok(stored)
+}
+
+pub fn standalone(entry: &[u8], hash: Hash, base: Option<&Oid>) -> Result<Vec<u8>> {
+    let mut cursor = Cursor {
+        bytes: entry,
+        pos: 0,
+    };
+    let (type_code, _) = read_entry_header(&mut cursor)?;
+    let names_an_offset = type_code == OFS_DELTA;
+    if !names_an_offset {
+        return Ok(entry.to_vec());
+    }
+    let header_end = cursor.pos;
+    read_offset(&mut cursor)?;
+    let Some(base) = base else {
+        return Err(Error::BadDelta);
+    };
+    let mut out = Vec::with_capacity(entry.len() + hash.size());
+    out.push((entry[0] & 0x8f) | (REF_DELTA << 4));
+    out.extend_from_slice(&entry[1..header_end]);
+    out.extend_from_slice(base.as_bytes());
+    out.extend_from_slice(cursor.rest());
+    Ok(out)
 }
 
 fn read_entry_header(cursor: &mut Cursor<'_>) -> Result<(u8, usize)> {
@@ -224,7 +315,7 @@ fn resolve_all<F>(
     hash: Hash,
     limits: &Limits,
     mut resolve_base: F,
-) -> Result<Vec<(Oid, Object)>>
+) -> Result<Vec<Indexed>>
 where
     F: FnMut(&Oid) -> Result<Option<Object>>,
 {
@@ -248,6 +339,7 @@ where
             id,
             object,
             depth: 0,
+            base: None,
         });
     }
 
@@ -265,19 +357,21 @@ where
                         let Some(base_index) = by_offset.get(base_offset) else {
                             return Err(Error::BadDelta);
                         };
-                        let base = resolved[*base_index].as_ref().map(|r| (&r.object, r.depth));
+                        let base = resolved[*base_index]
+                            .as_ref()
+                            .map(|r| (&r.object, r.depth, r.id));
                         (delta, base)
                     }
-                    Payload::RefDelta { base, delta } => {
+                    Payload::RefDelta { base: named, delta } => {
                         let in_pack = by_oid
-                            .get(base)
+                            .get(named)
                             .and_then(|i| resolved[*i].as_ref())
-                            .map(|r| (&r.object, r.depth));
-                        let base = in_pack.or_else(|| external.get(base).map(|o| (o, 0)));
+                            .map(|r| (&r.object, r.depth, *named));
+                        let base = in_pack.or_else(|| external.get(named).map(|o| (o, 0, *named)));
                         (delta, base)
                     }
                 };
-                let Some((base_object, base_depth)) = base else {
+                let Some((base_object, base_depth, base_id)) = base else {
                     continue;
                 };
                 let depth = base_depth + 1;
@@ -288,7 +382,12 @@ where
                 let body = delta::apply(&base_object.body, delta, limits.max_object_size)?;
                 let object = Object::new(base_object.kind, body);
                 let id = object.id(hash)?;
-                Resolved { id, object, depth }
+                Resolved {
+                    id,
+                    object,
+                    depth,
+                    base: Some(base_id),
+                }
             };
             by_oid.insert(produced.id, index);
             resolved[index] = Some(produced);
@@ -328,10 +427,19 @@ where
         });
     }
 
-    Ok(resolved
-        .into_iter()
-        .flatten()
-        .map(|r| (r.id, r.object))
+    Ok(entries
+        .iter()
+        .zip(resolved)
+        .filter_map(|(entry, resolved)| {
+            resolved.map(|r| Indexed {
+                id: r.id,
+                object: r.object,
+                offset: entry.offset,
+                end: entry.end,
+                base: r.base,
+                depth: r.depth,
+            })
+        })
         .collect())
 }
 

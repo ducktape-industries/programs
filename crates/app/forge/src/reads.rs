@@ -115,6 +115,7 @@ impl Reading<'_> {
         let bytes = self
             .store
             .read(id, blob.range.offset, len)
+            .map_err(crate::ops::refusal_of)?
             .ok_or_else(|| object_not_held(id))?;
         blob.range.len = bytes.len() as u64;
         if bytes.contains(&0) || !utf8_within(&bytes) {

@@ -1,12 +1,15 @@
-//! `gitcore::Objects` over the store's blobs: a git object's blob id is
-//! its oid, so no map sits between them.
+//! `gitcore::Objects` over the store: an object is read from its entry in a pack Forge holds
+//! (`state::PLACES`), or else from the blob whose id is its oid.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use ::program::{BlobHeader, BlobId, Error, HashKind};
 use ::program::{ExecCtx, QueryCtx, code, not_found};
+use gitcore::pack::{self, Stored};
 use gitcore::{Error as GitError, Hash, Kind, Object, Objects, Oid, WriteObjects};
+
+use crate::state::{Place, place_of};
 
 pub(crate) fn object_not_held(oid: impl std::fmt::Display) -> Error {
     not_found(format!("object {oid} is not held by this node"))
@@ -36,22 +39,32 @@ impl<'a> ObjectStore<'a> {
     }
 
     pub fn header(&self, id: &Oid) -> gitcore::Result<BlobHeader> {
-        self.sandbox
-            .blob_stat(blob_id_of(id))
-            .ok_or(GitError::MissingObject(*id))
+        header(self.sandbox, id)?.ok_or(GitError::MissingObject(*id))
     }
 
-    pub fn read(&self, id: &Oid, offset: u64, len: u64) -> Option<Vec<u8>> {
-        self.sandbox.blob_read(blob_id_of(id), offset, len)
+    pub fn read(&self, id: &Oid, offset: u64, len: u64) -> gitcore::Result<Option<Vec<u8>>> {
+        let packed = placed(self.sandbox, id)?.is_some();
+        if !packed {
+            return Ok(self.sandbox.blob_read(blob_id_of(id), offset, len));
+        }
+        let Some(object) = self.get(id)? else {
+            return Ok(None);
+        };
+        let body = object.body;
+        let start = usize::try_from(offset)
+            .unwrap_or(usize::MAX)
+            .min(body.len());
+        let wanted = usize::try_from(len).unwrap_or(usize::MAX);
+        let end = start.saturating_add(wanted).min(body.len());
+        Ok(Some(body[start..end].to_vec()))
     }
 }
 
 impl Objects for ObjectStore<'_> {
     fn get(&self, id: &Oid) -> gitcore::Result<Option<Object>> {
         if let Some(budget) = &self.budget {
-            let header = match self.sandbox.blob_stat(blob_id_of(id)) {
-                Some(header) => header,
-                None => return Ok(None),
+            let Some(header) = header(self.sandbox, id)? else {
+                return Ok(None);
             };
             let (reads, bytes) = budget.get();
             if reads == 0 || header.len > bytes || header.len > self.max_object_size {
@@ -59,20 +72,81 @@ impl Objects for ObjectStore<'_> {
             }
             budget.set((reads - 1, bytes - header.len));
         }
-        get(self.sandbox, id)
+        match placed(self.sandbox, id)? {
+            Some(place) => unpacked(self.sandbox, id, &place, |base| self.get(base)).map(Some),
+            None => loose(self.sandbox, id),
+        }
     }
 
     fn has(&self, id: &Oid) -> gitcore::Result<bool> {
-        Ok(self.sandbox.blob_stat(blob_id_of(id)).is_some())
+        held(self.sandbox, id)
     }
 }
 
+fn placed(sandbox: &QueryCtx, id: &Oid) -> gitcore::Result<Option<Place>> {
+    place_of(sandbox, id).map_err(|_| GitError::Storage)
+}
+
+fn header(sandbox: &QueryCtx, id: &Oid) -> gitcore::Result<Option<BlobHeader>> {
+    let Some(place) = placed(sandbox, id)? else {
+        return Ok(sandbox.blob_stat(blob_id_of(id)));
+    };
+    Ok(Some(BlobHeader {
+        kind: Kind::from(place.kind).as_str().to_owned(),
+        len: place.len,
+    }))
+}
+
+fn held(sandbox: &QueryCtx, id: &Oid) -> gitcore::Result<bool> {
+    let packed = placed(sandbox, id)?.is_some();
+    Ok(packed || sandbox.blob_stat(blob_id_of(id)).is_some())
+}
+
 fn get(sandbox: &QueryCtx, id: &Oid) -> gitcore::Result<Option<Object>> {
+    match placed(sandbox, id)? {
+        Some(place) => unpacked(sandbox, id, &place, |base| get(sandbox, base)).map(Some),
+        None => loose(sandbox, id),
+    }
+}
+
+fn loose(sandbox: &QueryCtx, id: &Oid) -> gitcore::Result<Option<Object>> {
     let Some(blob) = sandbox.blob_get(blob_id_of(id)) else {
         return Ok(None);
     };
     let kind = Kind::parse(blob.kind.as_bytes())?;
     Ok(Some(Object::new(kind, blob.body)))
+}
+
+fn unpacked(
+    sandbox: &QueryCtx,
+    id: &Oid,
+    place: &Place,
+    mut base_of: impl FnMut(&Oid) -> gitcore::Result<Option<Object>>,
+) -> gitcore::Result<Object> {
+    let entry_len = place
+        .end
+        .checked_sub(place.offset)
+        .ok_or(GitError::BadPackHeader)?;
+    let entry = sandbox
+        .blob_read(place.pack, place.offset, entry_len)
+        .ok_or(GitError::MissingObject(*id))?;
+    let len = usize::try_from(place.len).map_err(|_| GitError::ObjectTooLarge)?;
+    let body = match pack::stored(&entry, id.hash(), usize::MAX)? {
+        Stored::Whole(_, body) => body,
+        Stored::Delta(delta) => {
+            let base = place
+                .base
+                .map(|base| oid_of(&base))
+                .ok_or(GitError::BadDelta)?;
+            let base_object = base_of(&base)?.ok_or(GitError::MissingBase(base))?;
+            pack::apply_delta(&base_object.body, &delta, len)?
+        }
+    };
+    let whole = body.len() == len;
+    if !whole {
+        return Err(GitError::BadDelta);
+    }
+    Ok(Object::new(Kind::from(place.kind), body))
 }
 
 /// The object store a push or a stage writes into. Objects wait here until
@@ -121,7 +195,8 @@ impl Objects for ObjectWriter<'_> {
     }
 
     fn has(&self, id: &Oid) -> gitcore::Result<bool> {
-        Ok(self.pending.contains_key(id) || self.sandbox.blob_stat(blob_id_of(id)).is_some())
+        let pending = self.pending.contains_key(id);
+        Ok(pending || held(self.sandbox, id)?)
     }
 }
 
@@ -157,6 +232,13 @@ pub fn blob_id_of(oid: &Oid) -> BlobId {
     match oid {
         Oid::Sha1(digest) => BlobId::Sha1(*digest),
         Oid::Sha256(digest) => BlobId::Sha256(*digest),
+    }
+}
+
+pub fn oid_of(id: &BlobId) -> Oid {
+    match id {
+        BlobId::Sha1(digest) => Oid::Sha1(*digest),
+        BlobId::Sha256(digest) => Oid::Sha256(*digest),
     }
 }
 

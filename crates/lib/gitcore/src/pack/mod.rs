@@ -4,7 +4,8 @@ mod delta;
 mod read;
 mod write;
 
-pub use read::read;
+pub use delta::apply as apply_delta;
+pub use read::{Indexed, Stored, index, read, standalone, stored};
 pub use write::{PackWriter, entry, write};
 
 use crate::object::Kind;

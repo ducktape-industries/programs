@@ -448,6 +448,12 @@ pub enum Query {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,
     },
+    #[ask(Reply::Entries { height: u64, entries: Vec<ObjectEntry> })]
+    Entries {
+        repo: String,
+        oids: Vec<String>,
+        first_entry_from: u64,
+    },
 }
 
 impl Query {
@@ -489,7 +495,8 @@ impl Query {
             | Query::Shallow { .. }
             | Query::Compares { .. }
             | Query::Bounds
-            | Query::ReviewRequired { .. } => None,
+            | Query::ReviewRequired { .. }
+            | Query::Entries { .. } => None,
         }
     }
 
@@ -521,7 +528,8 @@ impl Query {
             | Query::Shallow { .. }
             | Query::Compares { .. }
             | Query::Bounds
-            | Query::ReviewRequired { .. } => None,
+            | Query::ReviewRequired { .. }
+            | Query::Entries { .. } => None,
         }
     }
 }
@@ -674,6 +682,33 @@ pub enum Reply {
         required: bool,
     },
     LinkPreviews(store::PageResponse<(Vec<String>, Option<String>)>),
+    Entries {
+        height: u64,
+        entries: Vec<ObjectEntry>,
+    },
+}
+
+/// One object a fetch asked for, as Forge stores it.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ObjectEntry {
+    pub oid: String,
+    pub stored: StoredEntry,
+}
+
+/// How Forge stores one object.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum StoredEntry {
+    /// The blob whose id is its oid, which the node serves.
+    Loose,
+    /// Bytes `from..from + bytes.len()` of its pack entry of `entry_len` bytes; a delta resolves against `base`.
+    Packed {
+        kind: ObjectKind,
+        len: u64,
+        base: Option<String>,
+        entry_len: u64,
+        from: u64,
+        bytes: Vec<u8>,
+    },
 }
 
 #[derive(
@@ -818,27 +853,38 @@ impl DeepWalk {
     }
 }
 
-impl Listed {
-    pub fn of(listed: gitcore::walk::Listed) -> Listed {
-        let kind = match listed.kind {
+impl From<gitcore::Kind> for ObjectKind {
+    fn from(kind: gitcore::Kind) -> ObjectKind {
+        match kind {
             gitcore::Kind::Commit => ObjectKind::Commit,
             gitcore::Kind::Tree => ObjectKind::Tree,
             gitcore::Kind::Blob => ObjectKind::Blob,
             gitcore::Kind::Tag => ObjectKind::Tag,
-        };
-        Listed {
-            oid: listed.id.to_hex(),
-            kind,
         }
     }
+}
 
-    pub fn parse(&self, hash: HashKind) -> Option<gitcore::walk::Listed> {
-        let kind = match self.kind {
+impl From<ObjectKind> for gitcore::Kind {
+    fn from(kind: ObjectKind) -> gitcore::Kind {
+        match kind {
             ObjectKind::Commit => gitcore::Kind::Commit,
             ObjectKind::Tree => gitcore::Kind::Tree,
             ObjectKind::Blob => gitcore::Kind::Blob,
             ObjectKind::Tag => gitcore::Kind::Tag,
-        };
+        }
+    }
+}
+
+impl Listed {
+    pub fn of(listed: gitcore::walk::Listed) -> Listed {
+        Listed {
+            oid: listed.id.to_hex(),
+            kind: ObjectKind::from(listed.kind),
+        }
+    }
+
+    pub fn parse(&self, hash: HashKind) -> Option<gitcore::walk::Listed> {
+        let kind = gitcore::Kind::from(self.kind);
         let id = gitcore::Oid::from_hex(crate::objects::hash_of(hash), &self.oid).ok()?;
         Some(gitcore::walk::Listed { id, kind })
     }

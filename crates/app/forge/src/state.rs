@@ -4,15 +4,15 @@
 
 use std::collections::BTreeMap;
 
-use ::program::{Error, ProgramId, code};
+use ::program::{BlobId, Error, ProgramId, code};
 use ::program::{ExecCtx, QueryCtx, invalid, not_found};
 use borsh::{BorshDeserialize, BorshSerialize};
 use gitcore::{Hash, Oid};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::contract::{
-    Bounds, Change, ChangeState, CommitStatus, Principal, Repo, Review, Revision, Watched,
-    valid_repo_name,
+    Bounds, Change, ChangeState, CommitStatus, ObjectKind, Principal, Repo, Review, Revision,
+    Watched, valid_repo_name,
 };
 use crate::objects::hash_of;
 
@@ -69,6 +69,23 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 // The archived repositories, by name. `ACTIVITY` holds none of them, so `Repos` lists none.
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
+pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
+
+/// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Place {
+    pub pack: BlobId,
+    pub offset: u64,
+    pub end: u64,
+    pub kind: ObjectKind,
+    pub len: u64,
+    pub base: Option<BlobId>,
+    pub depth: u64,
+}
+
+pub fn place_of(ctx: &QueryCtx, id: &Oid) -> Result<Option<Place>, Error> {
+    PLACES.get(ctx, &id.as_bytes().to_vec())
+}
 
 pub(crate) fn storage(sentence: impl Into<String>) -> Error {
     Error::new(code::CORRUPT, sentence)
