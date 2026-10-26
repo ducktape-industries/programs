@@ -1428,3 +1428,35 @@ fn a_merged_change_reads_its_recorded_source_checks() {
         .count();
     assert_eq!(statuses, 1);
 }
+
+#[test]
+fn a_closed_change_compares_and_lists_commits_by_its_retained_oids() {
+    for tab in [ChangeTab::Commits, ChangeTab::Files] {
+        let (cx, view) = change_screen("closed", tab);
+        let (source, target) = view.read(|forge| {
+            let (_, source, target, _) = forge.change().unwrap();
+            (source.clone().unwrap(), target.clone().unwrap())
+        });
+        let asked = cx.host().requests::<Ask>();
+        let retained = asked.iter().any(|query| match (tab, query) {
+            (
+                ChangeTab::Files,
+                Query::Compare {
+                    from: forge::Revision::Oid(from),
+                    into: forge::Revision::Oid(into),
+                    ..
+                },
+            )
+            | (
+                ChangeTab::Commits,
+                Query::Log {
+                    from: forge::Revision::Oid(from),
+                    exclude: Some(forge::Revision::Oid(into)),
+                    ..
+                },
+            ) => from == &source && into == &target,
+            _ => false,
+        });
+        assert!(retained, "{asked:?}");
+    }
+}

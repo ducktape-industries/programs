@@ -3,8 +3,8 @@ use ::program::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{
-    ACTIVITY, ARCHIVED, AUTHORED, BOUNDS, CHANGES, INVOLVED, PROTECTED, REFS, REPOS, REVIEWS,
-    STATUSES,
+    ACTIVITY, ARCHIVED, AUTHORED, BOUNDS, CHANGES, CLOSED_HEADS, INITIAL_REF_TARGETS, INVOLVED,
+    PROTECTED, REFS, REPOS, REVIEWS, STATUSES,
 };
 
 pub use crate::read_contract::*;
@@ -355,9 +355,9 @@ pub enum Query {
         page: PageRequest,
     } = 11,
     /// The change, its two heads and a page of its reviews.
-    #[reads(CHANGES, REVIEWS, REFS)]
+    #[reads(CHANGES, REVIEWS, REFS, REPOS, CLOSED_HEADS, INITIAL_REF_TARGETS)]
     #[ask(Reply::Change { height: u64, change: Change, source_head: Option<String>, target_head: Option<String>, reviews: PageResponse<Review> })]
-    #[tool_query(description = "One change: its record and body, its current source and target heads, and a page of its reviews.", example = crate::examples::change)]
+    #[tool_query(description = "One change: its record and body, its source and target heads (fixed after closing or merging), and a page of its reviews.", example = crate::examples::change)]
     Change {
         repo: String,
         n: u64,
@@ -430,7 +430,16 @@ pub enum Query {
         into: Revision,
         from: Vec<Revision>,
     },
-    #[reads(INVOLVED, CHANGES, AUTHORED, REVIEWS, REFS)]
+    #[reads(
+        INVOLVED,
+        CHANGES,
+        AUTHORED,
+        REVIEWS,
+        REFS,
+        REPOS,
+        CLOSED_HEADS,
+        INITIAL_REF_TARGETS
+    )]
     #[ask(Reply::ReviewRequests { height: u64, page: PageResponse<ChangeSummary> })]
     #[tool_query(description = "The open changes, across every repository, that ask principal's review at their current head, paged over the changes principal is involved in. A page can be empty with a next cursor: go on until next is null.", example = crate::examples::review_requests)]
     ReviewRequests {

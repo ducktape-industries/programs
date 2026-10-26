@@ -29,6 +29,10 @@ pub const REFS: Map<(String, Vec<u8>), Vec<u8>> = Map::new("r/");
 /// The last change number each repository gave out.
 pub const NUMBERS: Map<String, u64> = Map::new("n/");
 pub const CHANGES: Map<(String, u64), Change> = Map::new("c/");
+pub type ChangeHeads = (Option<String>, Option<String>);
+pub const CLOSED_HEADS: Map<(String, u64), ChangeHeads> = Map::new("closed-heads/");
+pub const INITIAL_REF_TARGETS: Map<(String, Vec<u8>), Option<Vec<u8>>> =
+    Map::new("initial-ref-targets/");
 /// Reviews by repository, change number and review id.
 // Each review is its author's, of the kind `forge.review`: no op rewrites or deletes one.
 pub const REVIEWS: Map<(String, u64, u64), Owned<Review>> = Map::new("v/");
@@ -180,6 +184,7 @@ pub fn load_ref(
 pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Result<(), Error> {
     let key = ref_key(name, reference);
     let old = REFS.get(ctx, &key)?;
+    remember_initial_ref(ctx, &key, &old);
     let head_moved = old.as_deref() != Some(target.as_bytes());
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
@@ -192,8 +197,15 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
 pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Error> {
     let key = ref_key(name, reference);
     let old = REFS.get(ctx, &key)?;
+    remember_initial_ref(ctx, &key, &old);
     REFS.remove(ctx, &key);
     moved(ctx, name, reference, old, None)
+}
+
+fn remember_initial_ref(ctx: &ExecCtx, key: &(String, Vec<u8>), old: &Option<Vec<u8>>) {
+    if !INITIAL_REF_TARGETS.has(ctx, key) {
+        INITIAL_REF_TARGETS.put(ctx, key, old);
+    }
 }
 
 fn moved(

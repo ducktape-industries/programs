@@ -27,6 +27,7 @@ mod previews;
 mod read_contract;
 mod review_contract;
 
+mod change_heads;
 mod change_queries;
 mod changes;
 mod checks;
@@ -57,9 +58,10 @@ pub use program::Forge;
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACTIVITY, ARCHIVED, ARCHIVING, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CUSTODY, INVOLVED,
-        LOGGING, MESSAGES, NUMBERS, PLACES, PROTECTED, Place, REFS, REPOS,
-        REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STATUSES, WATCHERS, WRITES,
+        ACTIVITY, ARCHIVED, ARCHIVING, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS,
+        CUSTODY, INITIAL_REF_TARGETS, INVOLVED, LOGGING, MESSAGES, NUMBERS, PLACES, PROTECTED,
+        Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STATUSES,
+        WATCHERS, WRITES,
     };
 }
 

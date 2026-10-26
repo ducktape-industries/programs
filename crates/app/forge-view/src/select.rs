@@ -527,17 +527,15 @@ impl Forge {
         }
     }
 
-    /// What the open change compares: its source and target, or, once
-    /// merged, the two heads the merge joined (the refs move on after).
     pub(crate) fn endpoints(&self) -> Option<(Revision, Revision)> {
-        let (change, _, _, _) = self.change()?;
-        Some(match &change.merged_heads {
-            Some(heads) => (
-                Revision::Oid(heads.source.clone()),
-                Revision::Oid(heads.target.clone()),
-            ),
-            None => (change.from.clone(), Revision::Ref(change.into.clone())),
-        })
+        let (change, source, target, _) = self.change()?;
+        if change.state != ChangeState::Open {
+            return Some((
+                Revision::Oid(source.clone()?),
+                Revision::Oid(target.clone()?),
+            ));
+        }
+        Some((change.from.clone(), Revision::Ref(change.into.clone())))
     }
 
     pub(crate) fn compare_query(&self) -> Option<Query> {

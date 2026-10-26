@@ -150,6 +150,8 @@ pub(crate) fn close(
     let env = ctx.env();
     let mut change = load_change(ctx, repo, n)?;
     require_open(&change)?;
+    let heads = crate::change_heads::load(ctx, repo, &change)?;
+    crate::state::CLOSED_HEADS.put(ctx, &(repo.to_owned(), n), &heads);
     change.state = ChangeState::Closed;
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);

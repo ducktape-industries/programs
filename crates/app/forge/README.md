@@ -126,7 +126,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref, each counted on a read budget of its own. A view's list of branches reads every standing in this one query |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
-| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body/channel, optional current source/target heads, `reviews: PageResponse<Review>` |
+| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body/channel, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
 | `ReviewRequests { principal: reviewer, page }` | `page<ChangeSummary>`: the open changes, across every repository, asking this account's review at their current source head; each page reads one page of the changes the account is involved in, so it can be empty with a next cursor |
 | `Advertise { repo: r, service: Service::UploadPack }` | raw Git protocol v2 advertisement |
 | `Upload { repo: r, request: git_v2_ls_refs_bytes }` | raw Git protocol v2 `ls-refs` response |
@@ -260,7 +260,14 @@ since; its owner also links the row to a policy that lets those writers in (`Cre
 `Relink`, or a `SetDefault` before the repository is made), as forge-view's Grant does.
 `Status` needs no key: anyone reports a status under their own account.
 Reviews remain appendable on closed/merged changes.
-Closing is terminal; there is no reopen operation.
+Closing is terminal; there is no reopen operation. Closing records the exact source
+and target OIDs; merging retains the reviewed source and target OIDs. Removing or
+moving their refs does not change those endpoints, reviews, or change text.
+Closed records without saved endpoints retain the ref values still visible when
+endpoint retention begins: each ref's value before its first subsequent mutation
+is recorded once, including absence. Already-lost historical heads cannot be
+reconstructed by this record. These initial ref values are endpoint lookup data,
+not independent object-retention roots; a surviving change is what needs its OIDs.
 
 | Operation example | Effect/output |
 | --- | --- |
@@ -271,7 +278,7 @@ Closing is terminal; there is no reopen operation.
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, queues channel/opened notice; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
-| `ChangeClose { repo: r, n: 1 }` | open to closed, queues a notice; `OpReply::Change` |
+| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and queues a notice; `OpReply::Change` |
 | `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, one chat root; `OpReply::Review { height, n, id }` |
 | `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together; `OpReply::Merged { height, oid, change }` |
 | `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together; `OpReply::Merged { height, oid, change }` |

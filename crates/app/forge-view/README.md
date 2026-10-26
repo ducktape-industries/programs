@@ -24,7 +24,8 @@ wire and the rules), and `ownership` and `policy-view` for who can edit.
 ## State
 - `state.rs`: `Forge`, what the screen shows and what the reader typed; a
   snapshot keeps navigation and drafts, never wire records. `select.rs` reads
-  the screens' facts out of it.
+  the screens' facts out of it. Closed and merged changes compare and list commits by the retained
+  endpoint OIDs returned by forge, never by refs that can be deleted or reused.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.
