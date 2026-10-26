@@ -63,10 +63,8 @@ pub fn list(
                     .flex_1()
                     .min_h(px(0.))
                     .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
-                    .when(timeline, |el| {
-                        el.when_some(jump_to_latest(chat, cx, theme, ladder), |el, jump| {
-                            el.child(jump)
-                        })
+                    .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
+                        el.child(jump)
                     }),
             )
         })
@@ -409,20 +407,21 @@ fn row_of(
 
 fn jump_to_latest(
     chat: &Chat,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let room = chat.room.as_ref()?;
-    if room.filter.is_some() {
+    if !chat.latest_offered(pane) {
         return None;
     }
-    if !room.landed && room.at_tail {
-        return None;
-    }
-    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_to_newest(cx));
+    let (id, button) = match pane {
+        Pane::Timeline => ("chat-jump-latest", "chat-jump-latest-button"),
+        Pane::Thread => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
+    };
+    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_latest(pane, cx));
     let jump = div()
-        .id("chat-jump-latest")
+        .id(id)
         .absolute()
         .left_0()
         .right_0()
@@ -430,7 +429,7 @@ fn jump_to_latest(
         .flex()
         .justify_center()
         .child(div().bg(theme.background).shadow_lg().child(super::button(
-            "chat-jump-latest-button",
+            button,
             "Jump to latest",
             ladder,
             theme,

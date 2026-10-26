@@ -161,6 +161,9 @@ theme, with the destructive action in the danger tone. Reaction emoji remain
 message content, not menu action icons. Labels, order and action routes are unchanged.
 The desktop thread can be widened beyond a fixed maximum; its displayed width
 still fits the available viewport without overwriting the saved width preference.
+Desktop and phone threads offer Latest when scrolled away from the last reply.
+It returns only that thread to its newest reply, following remaining reply pages;
+the room's position and navigation stay unchanged.
 
 ## Message quotes
 

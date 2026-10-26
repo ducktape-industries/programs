@@ -509,9 +509,19 @@ pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, Vec<Principal>>>;
 /// Who answered each ask the room shows, by its seq: the first reply each account wrote under it.
 pub(crate) type Answers = BTreeMap<u64, Vec<MsgRow>>;
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ThreadScroll {
+    #[default]
+    Reading,
+    AtEnd,
+    SeekingLatest,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 pub struct Thread {
     pub(crate) root: u64,
+    #[serde(skip)]
+    pub(crate) scroll: ThreadScroll,
     // the reply a link opened the thread on (0: none): its pages are read
     // until it is in, and the list opens on it
     #[serde(skip)]

@@ -32,6 +32,7 @@ mod folders;
 mod gallery;
 mod held;
 mod history;
+mod latest;
 mod measure;
 mod menus;
 mod message;

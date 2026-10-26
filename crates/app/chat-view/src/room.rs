@@ -8,6 +8,7 @@ use view::prelude::*;
 use crate::composer::Target;
 use crate::queries::{self, Side};
 use crate::questions::relied_on;
+use crate::state::ThreadScroll;
 use crate::words;
 use crate::{Anchor, Chat, Drawn, KeptThread, Pane, Room, Thread, Visited};
 
@@ -170,6 +171,43 @@ impl Chat {
 
     pub(crate) fn open(&mut self, id: String, cx: &mut Context<Self>) {
         self.open_at(id, 0, cx);
+    }
+
+    pub(crate) fn latest_offered(&self, pane: Pane) -> bool {
+        let Some(room) = &self.room else { return false };
+        match pane {
+            Pane::Timeline => room.filter.is_none() && (room.landed || !room.at_tail),
+            Pane::Thread => room.thread.as_ref().is_some_and(|thread| {
+                thread.replies.ready().is_some()
+                    && (thread.scroll == ThreadScroll::Reading || thread.has_more)
+            }),
+        }
+    }
+
+    pub(crate) fn jump_latest(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        if pane == Pane::Timeline {
+            self.jump_to_newest(cx);
+            return;
+        }
+        let Some(room) = &mut self.room else { return };
+        let Some(thread) = &mut room.thread else {
+            return;
+        };
+        thread.target = 0;
+        thread.scroll = match thread.has_more {
+            true => ThreadScroll::SeekingLatest,
+            false => ThreadScroll::AtEnd,
+        };
+        if room.focused.is_some_and(|(pane, _)| pane == Pane::Thread) {
+            room.focused = None;
+        }
+        let mut drawn = self.thread_drawn.borrow_mut();
+        drawn.follow = true;
+        drawn.restore = None;
+        drawn.reveal = None;
+        drop(drawn);
+        cx.notify();
+        self.load_more_replies(cx);
     }
 
     pub(crate) fn jump_to_newest(&mut self, cx: &mut Context<Self>) {
@@ -1172,6 +1210,19 @@ impl Chat {
                 }
             }
             Pane::Thread => {
+                let Some(thread) = self.room.as_mut().and_then(|room| room.thread.as_mut()) else {
+                    return;
+                };
+                let at_tail = event.is_following_tail || at_foot;
+                let scroll = match (thread.scroll, at_tail) {
+                    (ThreadScroll::SeekingLatest, true) => ThreadScroll::SeekingLatest,
+                    (_, true) => ThreadScroll::AtEnd,
+                    (_, false) => ThreadScroll::Reading,
+                };
+                if thread.scroll != scroll {
+                    thread.scroll = scroll;
+                    cx.notify();
+                }
                 if at_foot {
                     self.load_more_replies(cx);
                 }
@@ -1363,11 +1414,19 @@ impl Chat {
         if !readable {
             return;
         }
+        let root = thread.root;
+        let channel = id.clone();
         let after = thread.next.clone();
         let more = queries::thread(cx.host(), id, thread.root, viewer, after);
         thread.paging = Some(cx.land(more, move |chat, result, cx| {
             cx.notify();
-            let Some(thread) = chat.room.as_mut().and_then(|r| r.thread.as_mut()) else {
+            let Some(thread) = chat
+                .room
+                .as_mut()
+                .filter(|room| room.id == channel)
+                .and_then(|room| room.thread.as_mut())
+                .filter(|thread| thread.root == root)
+            else {
                 return;
             };
             thread.paging = None;
@@ -1378,6 +1437,15 @@ impl Chat {
                     thread.has_more = next.is_some();
                     thread.next = next;
                     thread.replies = Loadable::Ready(thread.merged_replies(more));
+                    match thread.scroll {
+                        ThreadScroll::SeekingLatest => {
+                            if !thread.has_more {
+                                thread.scroll = ThreadScroll::AtEnd;
+                            }
+                            chat.thread_drawn.borrow_mut().follow = true;
+                        }
+                        ThreadScroll::Reading | ThreadScroll::AtEnd => {}
+                    }
                     room_of(chat).settle();
                     room_of(chat).read_marks_of(marks, cx);
                     if seeking {
