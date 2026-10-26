@@ -81,11 +81,10 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, DRAFT_PIECES,
-        DRAFTS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
-        MESSAGE_IDS, MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN,
-        REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS,
-        WRAPS_BY_EPOCH,
+        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, FOREIGNERS,
+        HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED, MESSAGE_IDS,
+        MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS,
+        REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -148,7 +147,7 @@ pub enum Op {
     },
     #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String },
-    #[tool_op(description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold and draft in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
+    #[tool_op(description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool },
     /// `thread` names the root this message replies to.
     #[tool_op(description = "Post in a channel, or reply in a thread when thread is its root's seq or a reply's in it, which lands under the root. message_id is yours to choose, unique across chat, no '/'; a second post with it is refused. blocks are markdown as Paragraph spans with marks (Bold, Italic, Code, Link, Mention), Quote, Code, Divider. Posting needs the room open to you and not archived.", example = examples::post)]
@@ -180,7 +179,7 @@ pub enum Op {
         seq: u64,
         emoji: String,
     },
-    #[tool_op(description = "Seat or unseat a principal in a channel's members. Unseating someone who may then no longer post there ends their holds and draft in it. Its owner, or whom the owner lists; never a direct room.", example = examples::seat)]
+    #[tool_op(description = "Seat or unseat a principal in a channel's members. Unseating someone who may then no longer post there ends their holds in it. Its owner, or whom the owner lists; never a direct room.", example = examples::seat)]
     SetMembership {
         channel_id: String,
         principal: Principal,
@@ -221,19 +220,6 @@ pub enum Op {
     // what it chose for the room as it is
     #[tool_op(description = "Hear every new message of a channel for a wait, leaving what you chose for the room as it is.", example = examples::watch)]
     Watch { channel_id: String, watching: bool } = 20,
-    // the sender answering in a room before it posts: `text` joins its draft there (`anew`: in
-    // place of the text so far), `doing` (when given) replaces what it says it is doing, and
-    // `thread` is the root it answers under
-    #[tool_op(description = "Show that you are answering in a channel before you post: text joins your draft there (anew: in place of the text so far), doing (when given) replaces the line on what you are doing, and thread is the thread you answer under (its root's seq, or a reply's, which stands for its root). Your post in the channel takes the draft's place. Allowed where you may post; nobody is told.", example = examples::drafting)]
-    Drafting {
-        channel_id: String,
-        thread: Option<u64>,
-        text: String,
-        anew: bool,
-        doing: Option<String>,
-    },
-    #[tool_op(description = "Take down your draft in a channel.", example = examples::undraft)]
-    Undraft { channel_id: String },
     // `PostMessage` with its blocks parsed here from `text` (`parse_message`), for a writer that
     // has text in hand
     #[tool_op(description = "Post text in a channel, or reply in a thread when thread is its root's seq or a reply's in it, which lands under the root. text is markdown as chat's composer writes it: **bold**, *italic*, `code`, fenced code, > quotes, --- dividers, links, and <@N> to mention account N; each line is its own paragraph. message_id is yours to choose, unique across chat, no '/'; a second post with it is refused. Posting needs the room open to you and not archived.", example = examples::post_text)]
@@ -257,7 +243,7 @@ pub enum Op {
         thread: Option<u64>,
         notice: Notice,
     },
-    #[tool_op(description = "Hold a place: a channel's foot, or a thread when thread is its root's seq (a reply's stands for its root). Granted while no one else holds that exact place or has a draft open there; taking one you already hold is ok, and one anyone else holds is refused busy, naming who. Allowed where you may post. Your post there, Release, Break, an archive of the room or an unseat that takes your posting there ends it, and it never stops anyone posting.", example = examples::take)]
+    #[tool_op(description = "Hold a place: a channel's foot, or a thread when thread is its root's seq (a reply's stands for its root). Granted while no one else holds that exact place; taking one you already hold is ok, and one anyone else holds is refused busy, naming who. Allowed where you may post. Your post there, Release, Break, an archive of the room or an unseat that takes your posting there ends it, and it never stops anyone posting.", example = examples::take)]
     Take {
         channel_id: String,
         thread: Option<u64>,
@@ -267,14 +253,14 @@ pub enum Op {
         channel_id: String,
         thread: Option<u64>,
     },
-    #[tool_op(description = "From a program only: be told each time a hold or a draft ends in any place (a Release, a Break, an archive or an unseat that ends them, an Undraft, a post that ends its author's hold or draft there, a draft moving to another thread), each as a message of deliver followed by PlaceEvent::Cleared { channel_id, thread } in borsh. An empty deliver stops it.", example = examples::watch_places)]
+    #[tool_op(description = "From a program only: be told each time a hold ends in any place (a Release, a Break, an archive or an unseat that ends it, or a post that ends its author's hold there), each as a message of deliver followed by PlaceEvent::Cleared { channel_id, thread } in borsh. An empty deliver stops it.", example = examples::watch_places)]
     WatchPlaces { deliver: Vec<u8> },
-    #[tool_op(description = "End whatever holds a place, a channel's foot or a thread when thread is its root's seq (a reply's stands for its root): its hold, whoever took it, and every draft open there. Whoever may rename the channel.", example = examples::break_place)]
+    #[tool_op(description = "End whatever holds a place, a channel's foot or a thread when thread is its root's seq (a reply's stands for its root): its hold, whoever took it. Whoever may rename the channel.", example = examples::break_place)]
     Break {
         channel_id: String,
         thread: Option<u64>,
     },
-    #[tool_op(description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members. Going members-only ends the holds and drafts of everyone it shuts out. Whoever may rename the channel; never a direct room.", example = examples::set_post_policy)]
+    #[tool_op(description = "Set who may post in a channel: Open lets anyone, MembersOnly its owner and its seated members. Going members-only ends the holds of everyone it shuts out. Whoever may rename the channel; never a direct room.", example = examples::set_post_policy)]
     SetPostPolicy {
         channel_id: String,
         post_policy: PostPolicy,
@@ -499,17 +485,12 @@ pub enum Query {
         account: AccountNumber,
         channel_id: String,
     },
-    // who is answering in a room before they post (`Op::Drafting`), each with its text so far
-    #[ask(Reply::Drafts(Vec<Draft>))]
-    #[reads(state::DRAFTS, state::DRAFT_PIECES)]
-    #[tool_query(description = "Who is answering in a channel right now, before they post: each draft's author, the thread root it answers under, the block and time it opened, what it says it is doing and its text so far.", example = examples::drafts)]
-    Drafts { channel_id: String },
     // the names of the rooms `ids` names, each as (id, name), with nothing else of a room's: a
     // reader names the rooms it holds ids of in one read; an id no room has is left out
     #[ask(Reply::Names(Vec<(String, String)>))]
     #[reads(state::CHANNELS)]
     #[tool_query(description = "The names of the channels ids names, each as (id, name) and nothing else of the channel; an id no channel has is left out.", example = examples::names)]
-    Names { ids: Vec<String> },
+    Names { ids: Vec<String> } = 19,
     // the channels `account` wrote in the timeline of
     #[ask(Reply::PostedIn(PageResponse<String>))]
     #[reads(state::POSTED_IN)]
@@ -562,16 +543,16 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Busy(Option<Holder>))]
-    #[reads(state::LEASES, state::DRAFTS)]
-    #[tool_query(description = "Who else is in a place, a channel's foot or a thread when thread is its root's seq: its holder (Lease, from Take), else an open draft there (Draft), by anyone but for_account, with the block each began; null when the place is free for for_account.", example = examples::busy)]
+    #[reads(state::LEASES)]
+    #[tool_query(description = "Who else is in a place, a channel's foot or a thread when thread is its root's seq: its holder (Lease, from Take), by anyone but for_account, with the block each began; null when the place is free for for_account.", example = examples::busy)]
     Busy {
         channel_id: String,
         thread: Option<u64>,
         for_account: AccountNumber,
     },
     #[ask(Reply::Holders(PageResponse<Holder>))]
-    #[reads(state::LEASES, state::DRAFTS)]
-    #[tool_query(description = "Everyone in a place, a channel's foot or a thread when thread is its root's seq: its holder (Lease, from Take) first, then every open draft there (Draft), each with the block it began; empty when no one is there. Pages resume with next.", example = examples::holders)]
+    #[reads(state::LEASES)]
+    #[tool_query(description = "Everyone in a place, a channel's foot or a thread when thread is its root's seq: its explicit holder (Lease, from Take), with the block it began; empty when no one is there. Pages resume with next.", example = examples::holders)]
     Holders {
         channel_id: String,
         thread: Option<u64>,
@@ -660,8 +641,7 @@ pub enum Reply {
         listening: bool,
         notices: Option<Notices>,
     },
-    Drafts(Vec<Draft>),
-    Names(Vec<(String, String)>),
+    Names(Vec<(String, String)>) = 19,
     PostedIn(PageResponse<String>) = 21,
     ChosenBy(Vec<AccountChoice>),
     Unread(Vec<UnreadCount>),
@@ -956,28 +936,6 @@ pub struct ReactedBy {
     pub by: Vec<Principal>,
 }
 
-// Someone answering in a room before they post (`Op::Drafting`): the thread root it answers
-// under, the block and time it opened, what it says it is doing and its text so far.
-#[derive(
-    BorshSerialize,
-    BorshDeserialize,
-    BorshSchema,
-    Serialize,
-    Deserialize,
-    Debug,
-    Clone,
-    PartialEq,
-    Eq,
-)]
-pub struct Draft {
-    pub author: Principal,
-    pub thread: Option<u64>,
-    pub height: u64,
-    pub time: u64,
-    pub doing: String,
-    pub text: String,
-}
-
 #[derive(
     BorshSerialize,
     BorshDeserialize,
@@ -1007,9 +965,10 @@ pub struct Holder {
     PartialEq,
     Eq,
 )]
+#[borsh(use_discriminant = true)]
 pub enum Holding {
-    Lease,
-    Draft,
+    Lease = 0,
+    Draft = 1,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -1258,8 +1217,8 @@ fn op_variants_only_append() {
             "-",
             "-",
             "Watch",
-            "Drafting",
-            "Undraft",
+            "-",
+            "-",
             "-",
             "Post",
             "ChooseForMany",

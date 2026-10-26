@@ -94,13 +94,12 @@ fn a_visitor_reads_the_setup_and_may_open_its_editor() {
 }
 
 #[test]
-fn an_edit_and_a_thinking_pick_keep_the_channels_it_listens_to_and_its_settle() {
+fn an_edit_and_a_thinking_pick_keep_the_channels_it_listens_to() {
     let mut net = Net::default();
     let Configured::Routed { config, .. } = &mut net.setups[0].configured else {
         unreachable!()
     };
     config.listen = vec!["general".into()];
-    config.settle = Some(10_000);
     let hears = config.clone();
     let (mut cx, _) = seated(net, EDDY);
     files_take(&cx);
@@ -129,30 +128,4 @@ fn an_edit_and_a_thinking_pick_keep_the_channels_it_listens_to_and_its_settle() 
         commits(&cx).last(),
         Some(&edit_of(path, &hears, Some(SNAPSHOT), message.into())),
     );
-}
-
-#[test]
-fn a_conversation_in_its_settle_window_says_since_which_block_it_collects() {
-    let mut net = Net::default();
-    net.threads[0].asking = Asking::Idle;
-    net.settling = vec![(
-        7,
-        harness::SettleWindow {
-            opened: 9_004,
-            opened_time: LAST_TIME,
-            until: LAST_TIME + 10_000,
-            entry: 3,
-        },
-    )];
-    let (mut cx, _) = seated(net, EDDY);
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    cx.simulate_click("thread-7");
-    cx.run_until_parked();
-    let collecting = "Collecting messages since block 9,004";
-    assert!(cx.has_text(collecting), "{:?}", cx.texts());
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    assert!(cx.has_text(collecting), "{:?}", cx.texts());
 }

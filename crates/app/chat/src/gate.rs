@@ -36,8 +36,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetNotices { .. }
         | Op::AdoptOwners { .. }
         | Op::Watch { .. }
-        | Op::Drafting { .. }
-        | Op::Undraft { .. }
         | Op::ChooseForMany { .. }
         | Op::Notify { .. }
         | Op::NotifyWith { .. }

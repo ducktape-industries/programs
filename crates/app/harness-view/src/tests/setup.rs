@@ -42,13 +42,12 @@ fn a_save_rewrites_the_front_matter_alone_and_keeps_the_pins_and_the_body() {
     cx.simulate_input("setup-rooms", "dep");
     cx.run_until_parked();
     cx.simulate_click("setup-room-deploys");
-    cx.simulate_input("setup-settle", "10000");
     cx.simulate_input("setup-compact-at", "650000");
     cx.run_until_parked();
     assert!(cx.has_text("#deploys"), "{:?}", cx.texts());
     cx.simulate_click("setup-save");
     cx.run_until_parked();
-    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nthinking = \"high\"\nserver_tools = [\"web_search\"]\nlisten = [\"deploys\"]\nsettle = \"10s\"\ncompact_at = 650000\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
+    let written = "+++\nmodel = \"claude-sonnet-5-5\"\nmax_tokens = 4096\nthinking = \"high\"\nserver_tools = [\"web_search\"]\nlisten = [\"deploys\"]\ncompact_at = 650000\nservice = \"ccs\"\nprovider = \"anthropic\"\n+++\n\nYou are Scout.\n\n  Kept as it is.\n";
     assert_eq!(commits(&cx), [commit_of(&path_of(EDDY, "Scout"), written)]);
     let reads: Vec<files::Query> = cx
         .host()

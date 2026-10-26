@@ -8,6 +8,7 @@ pub(crate) mod file;
 pub(crate) mod files;
 mod fleet;
 mod forge;
+pub(crate) mod gather;
 mod image;
 pub(crate) mod interface;
 mod lines;
@@ -23,10 +24,6 @@ mod wait;
 pub(crate) fn posting(tool: &str, input: &str) -> Option<(String, Option<u64>, String)> {
     let posts = tool == <chat::Post as Tool>::NAME;
     posts.then(|| chat::posting_at(input)).flatten()
-}
-
-pub(crate) fn posts(tool: &str) -> bool {
-    tool == <chat::Post as Tool>::NAME
 }
 
 use ::program::{
@@ -65,6 +62,7 @@ pub(crate) type Reading = Box<dyn FnOnce(&[u8]) -> Result<Value, Error>>;
 pub(crate) type Following = Box<dyn FnOnce(&ExecCtx, &[u8]) -> Result<Run, Error>>;
 
 pub(crate) enum Run {
+    Gather(Vec<gather::Call>),
     Done(Value),
     Prepare {
         preparation: abi::role::reads::Preparation,
@@ -240,6 +238,7 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<chat::Thread>(),
     read_entry::<chat::Search>(),
     entry::<chat::Post>(),
+    entry::<gather::Gather>(),
     entry::<chat::React>(),
     entry::<forge::Repos>(),
     entry::<forge::Log>(),
@@ -420,3 +419,31 @@ pub(crate) fn unexpected(program: &str, asked: &str, reply: &impl std::fmt::Debu
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn ends_turn(tool: &str, input: &Value) -> bool {
+    if tool == <wait::For as Tool>::NAME {
+        return true;
+    }
+    if tool == <gather::Gather as Tool>::NAME {
+        return serde_json::from_value::<gather::Args>(input.clone())
+            .ok()
+            .is_some_and(|args| {
+                args.calls
+                    .iter()
+                    .any(|call| ends_turn(&call.tool, &call.input))
+            });
+    }
+    false
+}
+
+pub(crate) fn ended_turn(tool: &str, text: &str, failed: bool) -> bool {
+    if tool == <wait::For as Tool>::NAME {
+        return !failed;
+    }
+    if tool == <gather::Gather as Tool>::NAME {
+        return serde_json::from_str::<Value>(text)
+            .ok()
+            .is_some_and(|value| value["ends_turn"] == true);
+    }
+    false
+}

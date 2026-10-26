@@ -11,11 +11,11 @@ mod citations;
 mod codec;
 pub mod config;
 mod conversations;
-mod drafts;
 mod examples;
 mod failures;
 mod fleet_runs;
 mod gate;
+mod gather;
 mod kept;
 mod listening;
 mod model_change;
@@ -35,7 +35,6 @@ mod replies;
 mod resume;
 mod room_rules;
 mod routes;
-mod runs;
 mod schema;
 mod sessions;
 mod state;
@@ -48,7 +47,6 @@ mod tests;
 mod tools;
 mod turns;
 mod unanswered;
-mod waiting;
 mod waits;
 mod wakes;
 mod watches;
@@ -120,12 +118,10 @@ pub enum Op {
         description = "Harness's own: posts the lines it kept for a manager about its agents' conversations."
     )]
     Report { manager: AccountNumber },
-    #[tool_op(description = "Harness's own scheduled entry: ends a conversation's settle window.")]
-    Settle { thread: u64 },
     #[tool_op(
         description = "Harness's own scheduled run: opens the egress stream a streamed tool call waits on."
     )]
-    Watch { watch: u64 },
+    Watch { watch: u64 } = 14,
     #[tool_op(
         description = "From the program bound to the egress role only: one event of a watched tool call's stream."
     )]
@@ -470,10 +466,8 @@ impl Body {
         match self {
             Body::Light { .. } => false,
             Body::Arrived {
-                tool,
-                failed: false,
-                ..
-            } if tool == "wait_for" => false,
+                tool, text, failed, ..
+            } if tools::ended_turn(tool, text, *failed) => false,
             _ => self.role() == Some(Role::User),
         }
     }
@@ -798,16 +792,6 @@ pub struct WithheldFrame {
     pub size: u64,
 }
 
-// a thread's settle window: opened at a block and its time, it ends once a block's time reaches
-// `until`; `entry` is the scheduled wake-up that comes to see
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct SettleWindow {
-    pub opened: u64,
-    pub opened_time: u64,
-    pub until: u64,
-    pub entry: u64,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum CallState {
     Relaying,
@@ -1009,10 +993,6 @@ pub enum WaitFor {
         n: u64,
         until: Until,
     },
-    Clear {
-        channel: String,
-        thread: Option<u64>,
-    },
 }
 
 // how a change must end for a `Settled` wait to be over: merged, closed, or either
@@ -1034,32 +1014,21 @@ pub struct WaitRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct RunRow {
-    pub channel: String,
-    pub author: AccountNumber,
-    pub mentioned: u64,
-    pub last: u64,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Ended {
     pub height: u64,
     pub text: String,
 }
 
-// what will wake a conversation again, each as harness holds it: an input no turn has seen yet
-// (or a paused turn), a turn in progress, tool calls still open, a model call in flight, a retry
-// asked again from block `at`, a settle window until time `until` (ms), an armed wait, a streamed
-// tool call's watch, or a run booked from it that has not run; none means nothing will
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Wake {
     Unseen,
     Turn,
     Calls { open: u32 },
     Flight,
     Retry { at: u64 },
-    Settle { until: u64 },
-    Wait { wait: u64 },
+    Wait { wait: u64 } = 6,
     Stream { watch: u64 },
     Booking { entry: u64 },
     RetryAfter { at: u64, until: u64 },
@@ -1161,10 +1130,6 @@ pub enum Query {
     #[reads(state::BOOKINGS)]
     #[tool_query(description = "One booked run by entry, and what it did once it ran, or null.", example = examples::booking)]
     Booking { entry: u64 },
-    #[ask(Reply::Settling(Option<SettleWindow>))]
-    #[reads(state::SETTLING)]
-    #[tool_query(description = "A conversation's settle window, or null.", example = examples::settling)]
-    Settling { thread: u64 } = 20,
     #[ask(Reply::Waits(PageResponse<WaitRow>))]
     #[reads(state::WAITING, state::WAITS)]
     #[tool_query(description = "An agent's waits, open and ended.", example = examples::waits)]
@@ -1175,7 +1140,7 @@ pub enum Query {
     #[ask(Reply::Wait(Option<WaitRow>))]
     #[reads(state::WAITS)]
     #[tool_query(description = "One wait by id and how it ended, or null.", example = examples::wait)]
-    Wait { wait: u64 },
+    Wait { wait: u64 } = 23,
     #[ask(Reply::Waits(PageResponse<WaitRow>))]
     #[reads(state::ARMED, state::WAITS)]
     #[tool_query(description = "The waits armed on one conversation.", example = examples::armed)]
@@ -1203,7 +1168,6 @@ pub enum Query {
         state::THREADS,
         state::FLIGHTS,
         state::RETRIES,
-        state::SETTLING,
         state::ARMED,
         state::STREAMING,
         state::BOOKED,
@@ -1233,17 +1197,13 @@ pub enum Query {
         agent: AccountNumber,
         page: PageRequest,
     },
-    #[ask(Reply::Runs(Vec<RunRow>))]
-    #[reads(state::THREADS, state::RUNS)]
-    #[tool_query(description = "The posts a conversation's agent goes on hearing after a mention, one run per chat room: whose posts, the message that mentioned the agent, and the last post heard since. A post by anyone else ends a run.", example = examples::runs)]
-    Runs { thread: u64 },
     #[ask(Reply::Conversations(PageResponse<Conversation>))]
     #[reads(state::BY_AGENT, state::THREADS, state::TOPICS, state::TALLIES)]
     #[tool_query(description = "An agent's conversations, newest first, each with its topic and its token and cost tally as harness keeps it, in one read; a conversation not tallied yet answers null, and AdoptTallies tallies those.", example = examples::conversations)]
     Conversations {
         agent: AccountNumber,
         page: PageRequest,
-    },
+    } = 37,
     #[ask(Reply::BudgetFacts(BudgetFactsReport))]
     #[reads(state::BUDGETS, state::PACES, state::FLIGHTS, state::BUDGET_FACTS)]
     #[tool_query(description = "Every model service account's usage windows, calls per minute and when it runs out, with what harness learned of each: the provider its calls were for, the login its gate names behind it, and the login before that with when it changed.", example = examples::budget_facts)]
@@ -1297,7 +1257,8 @@ pub enum Query {
         state::PIECES,
         state::CALLS,
         state::ACTIVITY_CALLS,
-        state::DRAFTING
+        state::CALL_POSITIONS,
+        state::FRAMES
     )]
     #[tool_query(description = "Public activity of conversations in a chat channel: preparation, outgoing public answer, tool outcomes and actual waits, without model reasoning, tool inputs or results. Page and tool_limit bound the returned slice; continuations retrieve more.", example = examples::activity)]
     Activity {
@@ -1325,7 +1286,8 @@ pub enum Query {
         state::PIECES,
         state::CALLS,
         state::ACTIVITY_CALLS,
-        state::DRAFTING
+        state::CALL_POSITIONS,
+        state::FRAMES
     )]
     #[tool_query(description = "Current public work in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::current_work)]
     CurrentWork {
@@ -1346,7 +1308,8 @@ pub enum Query {
         state::PIECES,
         state::CALLS,
         state::ACTIVITY_CALLS,
-        state::DRAFTING,
+        state::CALL_POSITIONS,
+        state::FRAMES,
         state::ACTIVITY_POSTS
     )]
     #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
@@ -1384,7 +1347,6 @@ pub enum Reply {
     Call(Option<CallRow>),
     Bookings(PageResponse<Booking>),
     Booking(Option<Booking>),
-    Settling(Option<SettleWindow>) = 17,
     Waits(PageResponse<WaitRow>) = 19,
     Wait(Option<WaitRow>),
     Route(Option<Route>) = 22,
@@ -1396,8 +1358,7 @@ pub enum Reply {
     ProviderRoute(Option<ProviderRouteRow>),
     ProviderRoutes(PageResponse<ProviderRouteRow>),
     FinalErrors(PageResponse<FinalError>),
-    Runs(Vec<RunRow>),
-    Conversations(PageResponse<Conversation>),
+    Conversations(PageResponse<Conversation>) = 32,
     BudgetFacts(BudgetFactsReport),
     ConversationModels(PageResponse<ConversationModel>) = 36,
     LastTurn(Option<u64>),
@@ -1534,10 +1495,6 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Tell account {manager} which turns harness picked up"),
             vec![field("manager", Value::count(*manager))],
         ),
-        Op::Settle { thread } => (
-            format!("End thread {thread}'s settle window once it is due"),
-            vec![field("thread", Value::count(*thread))],
-        ),
         Op::Watch { watch } => (
             format!("Open the stream of watched call {watch}"),
             vec![field("watch", Value::count(*watch))],
@@ -1645,7 +1602,7 @@ fn op_variants_only_append() {
             "RunBooked",
             "Resume",
             "Report",
-            "Settle",
+            "-",
             "Watch",
             "Heard",
             "-",
@@ -1705,7 +1662,7 @@ fn query_variants_only_append() {
             "Bookings",
             "Booking",
             "-",
-            "Settling",
+            "-",
             "-",
             "Waits",
             "Wait",
@@ -1721,7 +1678,7 @@ fn query_variants_only_append() {
             "ProviderRoute",
             "ProviderRoutes",
             "FinalErrors",
-            "Runs",
+            "-",
             "Conversations",
             "BudgetFacts",
             "-",
@@ -1755,7 +1712,7 @@ fn wait_for_variants_only_append() {
     assert_eq!(
         describe::variants::<WaitFor>(),
         [
-            "Height", "Pod", "Message", "Change", "Ref", "File", "Settled", "Clear"
+            "Height", "Pod", "Message", "Change", "Ref", "File", "Settled"
         ]
     );
 }
@@ -1826,4 +1783,39 @@ fn the_run_end_prefix_decodes_as_run_ended() {
         abi::decode::<Op>(&told).unwrap(),
         Op::RunEnded { thread: 9, ended }
     );
+}
+
+#[test]
+fn call_replies_keep_legacy_row_bytes() {
+    type LegacyCallRow = (u64, String, String, String, u64, CallState);
+    let row = CallRow {
+        thread: 1,
+        id: "call".into(),
+        tool: "tool".into(),
+        input: "{}".into(),
+        made: 1,
+        state: CallState::Showing,
+    };
+    let legacy = (
+        1_u64,
+        "call".to_owned(),
+        "tool".to_owned(),
+        "{}".to_owned(),
+        1_u64,
+        CallState::Showing,
+    );
+    assert_eq!(abi::encode(&row), abi::encode(&legacy));
+    let reply = Reply::Call(Some(row.clone()));
+    let decoded: (u8, Option<LegacyCallRow>) = abi::decode(&abi::encode(&reply)).unwrap();
+    assert_eq!(decoded, (13, Some(legacy.clone())));
+    let reply = Reply::Calls(PageResponse {
+        height: 2,
+        items: vec![row.clone(), row],
+        next: None,
+    });
+    let decoded: (u8, PageResponse<LegacyCallRow>) = abi::decode(&abi::encode(&reply)).unwrap();
+    assert_eq!(decoded.0, 5);
+    assert_eq!(decoded.1.items, vec![legacy.clone(), legacy]);
+    assert_eq!(decoded.1.height, 2);
+    assert_eq!(decoded.1.next, None);
 }

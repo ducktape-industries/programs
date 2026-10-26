@@ -6,10 +6,9 @@ use abi::role::identity::AccountNumber;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{
-    BOUND, BY_AGENT, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, SETTLING, TALLIES, THREADS, TOPICS,
-    WITHHELD,
+    BOUND, BY_AGENT, CALLS, FRAMES, HELD, LAST_TURNS, PLACES, TALLIES, THREADS, TOPICS, WITHHELD,
 };
-use crate::{Body, CallRow, Conversation, Frame, Partial, SettleWindow, ThreadRow, WithheldFrame};
+use crate::{Body, CallRow, Conversation, Frame, Partial, ThreadRow, WithheldFrame};
 
 pub(crate) fn partial(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error> {
     crate::replies::read(ctx, thread)
@@ -21,10 +20,6 @@ pub(crate) fn topic(ctx: &QueryCtx, thread: u64) -> Result<Option<String>, Error
 
 pub(crate) fn last_turn(ctx: &QueryCtx, thread: u64) -> Result<Option<u64>, Error> {
     LAST_TURNS.get(ctx, &thread)
-}
-
-pub(crate) fn settling(ctx: &QueryCtx, thread: u64) -> Result<Option<SettleWindow>, Error> {
-    SETTLING.get(ctx, &thread)
 }
 
 pub(crate) fn thread(ctx: &QueryCtx, id: u64) -> Result<Option<ThreadRow>, Error> {

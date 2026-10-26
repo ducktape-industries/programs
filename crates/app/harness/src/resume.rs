@@ -245,7 +245,7 @@ async fn lost_writes(ctx: &Ctx, id: u64) -> Result<(), Error> {
         let text = format!(
             "{why}, so its answer was lost. It may have run: check, and run it again if it is still needed"
         );
-        if lost(ctx, id, &call, text)? {
+        if lost(ctx, id, &call, text).await? {
             failed += 1;
         }
     }

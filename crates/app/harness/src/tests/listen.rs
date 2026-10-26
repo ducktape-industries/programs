@@ -1,6 +1,4 @@
-//! An agent that listens to a channel: a message there (a linked network's user's too) waits out
-//! its settle window, a mention ends it at once, its own posts and other channels reach nothing,
-//! and `listen` seeds the room once, so chat's choice stands after it.
+//! Listening remains explicit, and a listened message starts a turn immediately.
 use ::program::{ExecCtx, Foreign, MockHost, Program, QueryCtx};
 use abi::role::crosspond as role;
 
@@ -23,14 +21,6 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
         .collect()
 }
 
-fn settling(chain: &MockChain, thread: u64) -> Option<SettleWindow> {
-    let asked = Query::Settling { thread };
-    let Reply::Settling(window) = chain.query(&harness(), &asked).unwrap() else {
-        panic!()
-    };
-    window
-}
-
 fn last_said(chain: &MockChain) -> String {
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
@@ -48,11 +38,10 @@ fn block(chain: &MockChain, height: u64) {
     chain.at(height, SETTLE + (height - 4) * 2_000);
 }
 
-fn listening(world: &World, settle: Option<u64>) -> u64 {
+fn listening(world: &World) -> u64 {
     let chain = &world.chain;
     let hears = Config {
         listen: vec!["general".into()],
-        settle,
         ..scout()
     };
     commit(chain, ADA, CONFIG, &md(&hears));
@@ -64,91 +53,12 @@ fn listening(world: &World, settle: Option<u64>) -> u64 {
 }
 
 #[test]
-fn a_listened_burst_waits_out_the_settle_window_and_makes_one_turn() {
-    listened_burst_makes_one_turn(world());
-}
-
-#[test]
-fn a_listened_burst_settles_into_one_turn_under_any_id_harness_is_seated_at() {
-    listened_burst_makes_one_turn(world_as(ELSEWHERE));
-}
-
-fn listened_burst_makes_one_turn(world: World) {
-    let chain = &world.chain;
-    let thread = listening(&world, Some(SETTLE));
-    block(chain, 4);
-    world.post(ADA, "general", "g1", "first part");
-    let heard = posts(chain, thread);
-    let listened = format!(
-        "Ada (account {}) wrote in chat channel general, which you listen to, message 2 \
-         (reply_to 2 to answer in its thread):\nfirst part",
-        world.ada
-    );
-    assert_eq!(heard.last(), Some(&listened));
-    assert!(assigned(chain, SERVICE).is_empty(), "a general input waits");
-    let window = settling(chain, thread).expect("the window opened");
-    assert_eq!(
-        (window.opened, window.opened_time, window.until),
-        (4, SETTLE, 2 * SETTLE)
-    );
-    let early = chain.submit(signed(BO), harness(), &Op::Settle { thread });
-    assert_eq!(early.unwrap_err().code, code::NOT_YET);
-
-    block(chain, 5);
-    world.post(ADA, "general", "g2", "second part");
-    for height in 6..=9 {
-        block(chain, height);
-        assert!(assigned(chain, SERVICE).is_empty(), "block {height}");
-        assert!(settling(chain, thread).is_some());
-    }
-    block(chain, 10);
-    assert_eq!(settling(chain, thread), None);
-    let turns = assigned(chain, SERVICE).len();
-    assert_eq!(turns, 1, "one turn hears the burst");
-    let said = last_said(chain);
-    assert!(
-        said.contains("first part") && said.contains("second part"),
-        "{said}"
-    );
-}
-
-#[test]
-fn a_mention_during_the_window_starts_the_turn_at_once_with_everything_held() {
+fn a_listened_message_starts_a_turn_at_once() {
     let world = world();
     let chain = &world.chain;
-    let thread = listening(&world, Some(SETTLE));
-    block(chain, 4);
-    world.post(ADA, "general", "g1", "some context");
-    assert!(settling(chain, thread).is_some());
-    block(chain, 5);
-    world.mention("m2", "what do you think?");
-    assert_eq!(settling(chain, thread), None, "a mention ends the window");
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
-    let said = last_said(chain);
-    assert!(
-        said.contains("some context") && said.contains("what do you think?"),
-        "{said}"
-    );
-    let mentioned = posts(chain, thread)
-        .into_iter()
-        .filter(|text| text.ends_with("what do you think?"))
-        .count();
-    assert_eq!(mentioned, 1, "heard once");
-    for height in 6..=12 {
-        block(chain, height);
-    }
-    let turns = assigned(chain, SERVICE).len();
-    assert_eq!(turns, 1, "the cancelled wake-up asks nothing");
-}
-
-#[test]
-fn with_settle_off_a_listened_message_starts_a_turn_at_once() {
-    let world = world();
-    let chain = &world.chain;
-    let thread = listening(&world, None);
+    listening(&world);
     block(chain, 4);
     world.post(ADA, "general", "g1", "right away");
-    assert_eq!(settling(chain, thread), None);
     assert_eq!(assigned(chain, SERVICE).len(), 1);
     assert!(last_said(chain).ends_with("right away"));
 }
@@ -157,7 +67,7 @@ fn with_settle_off_a_listened_message_starts_a_turn_at_once() {
 fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_room_once() {
     let world = world();
     let chain = &world.chain;
-    let thread = listening(&world, Some(SETTLE));
+    let thread = listening(&world);
     block(chain, 4);
     world.mention("m2", "say hello to everyone");
     block(chain, 5);
@@ -176,7 +86,6 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     model_says(chain, says("It is posted."), "end_turn");
     let heard = posts(chain, thread).len();
     assert_eq!(heard, 2, "its own post never comes back");
-    assert_eq!(settling(chain, thread), None);
 
     let random = chat::Op::CreateChannel {
         channel_id: "random".into(),
@@ -186,7 +95,6 @@ fn the_agents_own_posts_and_other_channels_reach_nothing_and_listen_seeds_the_ro
     chain.submit(signed(ADA), chat::PROGRAM, &random).unwrap();
     world.post(ADA, "random", "r1", "nobody listens here");
     assert_eq!(posts(chain, thread).len(), 2, "an unlisted channel");
-    assert_eq!(settling(chain, thread), None);
 
     let back = chat::Op::ChooseForMany {
         accounts: vec![world.agent],
@@ -302,7 +210,7 @@ fn a_post_from_another_network_wakes_an_agent_that_listens_there_and_names_its_a
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
     let chain = &world.chain;
-    let thread = listening(&world, None);
+    let thread = listening(&world);
     block(chain, 4);
     let link = chat::Op::Link {
         channel_id: "general".into(),
@@ -342,7 +250,7 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
     let chain = &world.chain;
-    let thread = listening(&world, None);
+    let thread = listening(&world);
     block(chain, 4);
     let link = chat::Op::Link {
         channel_id: "general".into(),

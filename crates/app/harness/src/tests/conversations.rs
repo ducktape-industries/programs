@@ -998,6 +998,25 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     assert!(heard.contains(&own), "{heard}");
     assert!(heard.ends_with("note for b"), "{heard}");
     asked_for(chain, b);
+    let Reply::Activity(activity) = chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "j-b".into(),
+                page: PageRequest::first(2),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let receiving = activity
+        .items
+        .iter()
+        .find(|row| row.conversation == b)
+        .unwrap();
+    assert_eq!(receiving.state, ActivityState::Preparing);
 
     chain.at(6, 0);
     let mine = tool_use(

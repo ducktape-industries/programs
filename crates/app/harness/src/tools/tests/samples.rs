@@ -12,6 +12,13 @@ const COMMIT: &str = "c1e03779c882b9fdeeb3eff411653c54c23fdd37";
 pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
     vec![
         (
+            "gather",
+            vec![
+                json!({"calls":[]}),
+                json!({"calls":[{"tool":"files_list","input":{"path":"/shared"}}]}),
+            ],
+        ),
+        (
             "files_list",
             vec![
                 json!({ "path": "/shared/it's a dir/" }),
@@ -342,8 +349,6 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({ "event": { "change": { "repo": "programs", "n": 88, "until": "merged" } } }),
                 json!({ "event": { "ref": { "repo": "programs", "ref": "refs/heads/dev" } } }),
                 json!({ "event": { "file": { "path": "/shared/tools/warm-pod" } } }),
-                json!({ "event": { "clear": { "channel": "j-148" } } }),
-                json!({ "event": { "clear": { "channel": "j-148", "thread": 191 } } }),
             ],
         ),
         (

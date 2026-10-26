@@ -1,13 +1,13 @@
 //! A place's hold: `Take` grants an account a channel's foot or one thread while no one else holds
-//! it or drafts there; its post there, `Release`, `Break`, or losing the right to post there ends
+//! it; its post there, `Release`, `Break`, or losing the right to post there ends
 //! it, `Busy` names who else is there and `Holders` everyone, and each end is told to watchers.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, wrong_state};
 
-use crate::ops::{drop_pieces, touch_channel_for_policy};
+use crate::ops::touch_channel_for_policy;
 use crate::rules;
-use crate::state::{DRAFTS, LEASES, Lease, PLACE_WATCHERS, channel, rooted};
+use crate::state::{LEASES, Lease, PLACE_WATCHERS, channel, rooted};
 use crate::{Holder, Holding, PageRequest, PageResponse, PlaceEvent, Principal};
 
 fn place(channel_id: &str, thread: Option<u64>) -> (String, Option<u64>) {
@@ -39,16 +39,12 @@ pub(crate) fn take(
 }
 
 fn refusal(ctx: &QueryCtx, holder: &Holder, channel_id: &str, thread: Option<u64>) -> String {
-    let doing = match holder.kind {
-        Holding::Lease => "holds",
-        Holding::Draft => "is drafting in",
-    };
     let at = match thread {
         Some(root) => format!("thread {root} of #{channel_id}"),
         None => format!("#{channel_id}"),
     };
     let who = rules::handle(ctx, &holder.principal);
-    format!("busy: {who} {doing} {at}")
+    format!("busy: {who} holds {at}")
 }
 
 pub(crate) fn release(
@@ -80,16 +76,7 @@ pub(crate) fn break_place(
     if held {
         LEASES.remove(ctx, &key);
     }
-    let drafts = DRAFTS.scan(ctx, DRAFTS.prefix_of(&room.id))?;
-    let there: Vec<_> = (drafts.into_iter())
-        .filter(|(_, draft)| draft.thread == thread)
-        .collect();
-    for (author_key, draft) in &there {
-        drop_pieces(ctx, author_key, draft.pieces);
-        DRAFTS.remove(ctx, author_key);
-    }
-    let ended = held || !there.is_empty();
-    match ended {
+    match held {
         true => cleared(ctx, channel_id, thread),
         false => Ok(()),
     }
@@ -109,13 +96,6 @@ pub(crate) fn vacate(
             places.insert(key.1);
         }
     }
-    for (key, draft) in DRAFTS.scan(ctx, DRAFTS.prefix_of(&room))? {
-        if theirs(&key.1) {
-            drop_pieces(ctx, &key, draft.pieces);
-            DRAFTS.remove(ctx, &key);
-            places.insert(draft.thread);
-        }
-    }
     for thread in places {
         cleared(ctx, channel_id, thread)?;
     }
@@ -127,9 +107,7 @@ pub(crate) fn vacate_shut_out(ctx: &ExecCtx, channel: &crate::ChannelRow) -> Res
     let mut there: Vec<Principal> = Vec::new();
     let leases = LEASES.scan(ctx, LEASES.prefix_of(&room))?;
     let holders = leases.into_iter().map(|(_, lease)| lease.holder);
-    let drafts = DRAFTS.scan(ctx, DRAFTS.prefix_of(&room))?;
-    let authors = drafts.into_iter().map(|((_, author), _)| author);
-    for who in holders.chain(authors) {
+    for who in holders {
         if !there.contains(&who) {
             there.push(who);
         }
@@ -178,19 +156,7 @@ fn everyone(
         };
         (Vec::new(), holder)
     });
-    let drafts = DRAFTS.scan(ctx, DRAFTS.prefix_of(&channel_id.to_owned()))?;
-    let drafting = (drafts.into_iter())
-        .filter(|(_, draft)| draft.thread == thread)
-        .map(|(key, draft)| {
-            let raw = DRAFTS.key(&key);
-            let holder = Holder {
-                principal: key.1,
-                kind: Holding::Draft,
-                height: draft.height,
-            };
-            (raw, holder)
-        });
-    Ok(held.chain(drafting).collect())
+    Ok(held.collect())
 }
 
 pub(crate) fn watch_places(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {

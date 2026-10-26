@@ -995,22 +995,24 @@ impl World {
         self.chain.submit(signed(key), chat::PROGRAM, &op).unwrap();
     }
 
-    fn drafting(&self, key: &[u8]) {
-        let draft = chat::Op::Drafting {
-            channel_id: "general".into(),
-            thread: None,
-            text: "x".into(),
-            anew: false,
-            doing: None,
-        };
-        self.chat(key, draft);
+    fn take_foot(&self, key: &[u8]) {
+        self.chat(
+            key,
+            chat::Op::Take {
+                channel_id: "general".into(),
+                thread: None,
+            },
+        );
     }
 
-    fn undraft(&self, key: &[u8]) {
-        let undraft = chat::Op::Undraft {
-            channel_id: "general".into(),
-        };
-        self.chat(key, undraft);
+    fn release_foot(&self, key: &[u8]) {
+        self.chat(
+            key,
+            chat::Op::Release {
+                channel_id: "general".into(),
+                thread: None,
+            },
+        );
     }
 
     fn cy(&self) -> AccountNumber {
@@ -1027,54 +1029,41 @@ impl World {
 }
 
 #[test]
-fn a_clear_wake_on_a_free_place_ends_at_once_and_one_on_a_draft_ends_when_it_does() {
+fn a_clear_wake_on_a_free_place_ends_at_once_and_one_on_a_hold_ends_when_it_does() {
     let mut world = world();
     let free = world.wake_on(ADA, clear_in(None)).unwrap();
     assert_eq!(
         world.told(world.ada),
         [format!("Wake {free} is over: #general is clear.")]
     );
-    world.drafting(BO);
+    world.take_foot(BO);
     let held = world.wake_on(ADA, clear_in(None)).unwrap();
     let elsewhere = world.wake_on(BO, clear_in(Some(9))).unwrap();
-    assert_eq!(
-        world.told(world.ada).len(),
-        1,
-        "a draft keeps the foot busy"
-    );
+    assert_eq!(world.told(world.ada).len(), 1, "a hold keeps the foot busy");
     assert!(
         world.row(elsewhere).unwrap().ended.is_some(),
         "a thread is not its foot"
     );
     world.after(1_000);
-    world.undraft(BO);
+    world.release_foot(BO);
     let told = world.told(world.ada);
     assert_eq!(told.len(), 2, "{told:?}");
     assert_eq!(told[1], format!("Wake {held} is over: #general is clear."));
 }
 
 #[test]
-fn two_waiting_on_each_other_go_free_together_unless_a_third_is_drafting() {
+fn waiting_peers_discount_their_own_holds_but_not_a_thirds_hold() {
     let mut world = world();
     let cy = world.cy();
-    let take = chat::Op::Take {
-        channel_id: "general".into(),
-        thread: None,
-    };
-    world.chat(ADA, take);
-    world.drafting(BO);
-    world.drafting(CY);
+    world.take_foot(CY);
     let ada = world.wake_on(ADA, clear_in(None)).unwrap();
     let bo = world.wake_on(BO, clear_in(None)).unwrap();
     world.after(1_000);
     world.after(0);
-    assert!(
-        world.told(world.ada).is_empty(),
-        "cy's draft keeps it open for ada"
-    );
-    assert!(world.told(world.bo).is_empty(), "and for bo");
+    assert!(world.told(world.ada).is_empty());
+    assert!(world.told(world.bo).is_empty());
     assert!(world.told(cy).is_empty());
-    world.undraft(CY);
+    world.release_foot(CY);
     world.after(1_000);
     world.after(0);
     assert_eq!(

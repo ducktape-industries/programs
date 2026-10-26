@@ -35,7 +35,6 @@ fn every_thinking_level_writes_and_parses_back() {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Think.".into(),
     };

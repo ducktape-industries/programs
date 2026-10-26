@@ -400,13 +400,6 @@ pub(crate) fn listen_words(listen: &[String], roster: &Roster) -> String {
     }
 }
 
-pub(crate) fn settle_words(settle: Option<u64>) -> String {
-    settle.map_or_else(
-        || "none".to_owned(),
-        |millis| format!("{} ms", design::grouped(millis)),
-    )
-}
-
 pub(crate) fn tools_words(detail: &Detail, name: &str) -> String {
     let writes = detail.tools.iter().filter(|tool| tool.writes).count();
     format!("{} · {writes} write as {name}", detail.tools.len())
@@ -626,12 +619,6 @@ pub(crate) fn status(shown: &Transcript, relaying: usize) -> Status {
 }
 
 fn idle_words(shown: &Transcript) -> String {
-    if let Some(window) = &shown.settling {
-        return format!(
-            "Collecting messages since block {}",
-            design::grouped(window.opened)
-        );
-    }
     shown.thread.last_stop.map_or_else(
         || "Nothing asked yet".to_owned(),
         |stop| upper_first(stop_words(stop)),
@@ -838,32 +825,11 @@ pub(crate) fn armed_words(shown: &Transcript) -> Option<String> {
                 harness::WaitFor::Ref { repo, reference } => format!("{reference} in {repo}"),
                 harness::WaitFor::File { path } => format!("{path} in files"),
                 harness::WaitFor::Settled { repo, n, .. } => format!("change {n} in {repo}"),
-                harness::WaitFor::Clear { channel, .. } => {
-                    format!("chat channel {channel} to clear")
-                }
             };
             format!("{what} (since block {})", design::grouped(row.made))
         })
         .collect();
     Some(format!("Waits for {}", each.join(" · ")))
-}
-
-pub(crate) fn runs_words(shown: &Transcript) -> Option<String> {
-    let none = shown.thread.closed || shown.runs.is_empty();
-    if none {
-        return None;
-    }
-    let each: Vec<String> = shown
-        .runs
-        .iter()
-        .map(|run| {
-            format!(
-                "account {} in chat channel {} since message {} (last {})",
-                run.author, run.channel, run.mentioned, run.last
-            )
-        })
-        .collect();
-    Some(format!("Hears the rest of a mention: {}", each.join(" · ")))
 }
 
 pub(crate) fn compacts_words(threshold: Option<u64>) -> String {

@@ -445,16 +445,6 @@ fn posting(post_policy: PostPolicy) -> Op {
     }
 }
 
-fn drafting_here(thread: Option<u64>) -> Op {
-    Op::Drafting {
-        channel_id: "general".into(),
-        thread,
-        text: "x".into(),
-        anew: false,
-        doing: None,
-    }
-}
-
 fn there(chat: &Chat, thread: Option<u64>) -> Vec<Principal> {
     let Reply::Holders(holders) = chat.ask(Query::Holders {
         channel_id: "general".into(),
@@ -471,7 +461,7 @@ fn there(chat: &Chat, thread: Option<u64>) -> Vec<Principal> {
 }
 
 #[test]
-fn a_room_gone_members_only_shuts_out_who_is_not_seated_and_ends_their_holds_and_drafts() {
+fn a_room_gone_members_only_shuts_out_who_is_not_seated_and_ends_their_holds() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     chat.post(&ADA, "m1", "root", None);
     chat.post(&ADA, "m1b", "another root", None);
@@ -483,8 +473,13 @@ fn a_room_gone_members_only_shuts_out_who_is_not_seated_and_ends_their_holds_and
         },
     );
     chat.ok(&ADA, membership(BO, true));
-    chat.ok(&BO, drafting_here(None));
-    chat.ok(&CY, drafting_here(Some(1)));
+    chat.ok(
+        &BO,
+        Op::Take {
+            channel_id: "general".into(),
+            thread: None,
+        },
+    );
     chat.ok(
         &CY,
         Op::Take {
@@ -494,7 +489,7 @@ fn a_room_gone_members_only_shuts_out_who_is_not_seated_and_ends_their_holds_and
     );
     chat.ok(&ADA, posting(PostPolicy::MembersOnly));
     assert!(chat.channel().members_only());
-    assert_eq!(there(&chat, None), [BO], "the seated member's draft stays");
+    assert_eq!(there(&chat, None), [BO], "the seated member's hold stays");
     assert_eq!(there(&chat, Some(1)), Vec::<Principal>::new());
     assert_eq!(
         there(&chat, Some(2)),

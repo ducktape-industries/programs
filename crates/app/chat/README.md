@@ -24,7 +24,7 @@ This uses the existing posting/editing permissions, without a source lookup or h
 ## Threads
 
 A reply's `thread` is its thread's root. Every op that names a thread (`PostMessage`, `Post`,
-`Notify`, `NotifyWith`, `Drafting`, `Take`, `Release`, `Break`) may name the root or any reply under it: a
+`Notify`, `NotifyWith`, `Take`, `Release`, `Break`) may name the root or any reply under it: a
 reply's seq stands for its root, so a reply to a reply lands under the root, and the root counts
 it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq.
 
@@ -41,7 +41,7 @@ showing, and for choosing what to show, never for deciding who may act.
 A room's post policy says who posts there: `Open` lets anyone, `MembersOnly` its owner and the
 principals seated with `SetMembership`. `SetPostPolicy { channel_id, post_policy }` changes it after
 `CreateChannel`, for whoever may rename the room, never a direct room. Going members-only ends the
-holds and drafts of everyone it shuts out, in the same op, as an unseat does.
+holds of everyone it shuts out, in the same op, as an unseat does.
 `Query::Seated { principal, channel_ids }` answers which of `channel_ids` the principal holds a
 seat in, in the order asked, so a reader that lists its rooms learns its seats in one read. A
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
@@ -63,7 +63,7 @@ trusted `As` proxies. References never grant access, and quote composition never
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
 `MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `Thread`, `Members`, `Reactors`,
-`Clients`, `Drafts`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
+`Clients`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller
@@ -177,61 +177,22 @@ its text that hold a term, a sentence ending at `.`, `?` or `!` before whitespac
 `around_matches` (the bytes on each side of each match, overlapping windows joined), so a search
 answers what it found rather than whole messages.
 
-## Drafts
+## Public answers and explicit holds
 
-Someone answering in a room before they post keeps a draft there (`Op::Drafting`): its text, a
-piece at a time, what they say they are doing (`doing`, such as `writing an answer`), and the
-thread root it answers under, if any. `anew` starts the text over and keeps the block the draft
-opened at. Drafting is allowed where the author may post, and a draft under a reply answers under
-that reply's root. The author's post in the room takes their draft there down, and so does
-`Op::Undraft`. A draft tells nobody: it never reaches attribution. `Query::Drafts { channel_id }`
-answers who is answering in the room, each draft with its text folded from its pieces (a growing
-draft adds a row per piece and never rewrites one). An author has one draft per room: drafting
-under another thread moves it and starts its text over.
+Human typing is an offchain live track owned by the current view. Agent answers
+come from harness public Activity. Neither creates chat draft rows or draft ops.
+See Offchain typing permissions below for transport authorization.
 
-harness keeps one for each turn of an agent's conversation that answers in a chat place, and
-chat-view draws each at the foot of the list it answers in ("tech is answering…").
+`Take` explicitly holds a channel foot or thread root where its sender may post.
+Only another explicit hold makes that place busy; typing never takes a hold or
+blocks posting. Taking your own hold is idempotent. A hold ends on its holder's
+post in that place, `Release`, authorized `Break`, or loss of posting permission
+through archiving, membership or post-policy changes. No hold expires on time.
 
-## Holding a place
-
-An account about to answer in a place, a channel's foot or one thread (`thread` its root's seq, or
-a reply's, which stands for its root),
-takes it first with `Op::Take { channel_id, thread }`. chat grants it while no one else holds that
-place or has a draft open there (a place is exact: a thread is not its channel's foot, and a draft
-counts only under the thread it answers in). Taking one you already hold is ok, whoever drafts there
-meanwhile; one anyone else holds is refused `wrong_state`, `busy: <who> holds <place>` or `busy:
-<who> is drafting in <place>`. Take is allowed where the sender may post, the rule `Drafting`
-follows. A hold is advisory: it never refuses a post, so people and clients that never take one
-post as before. chat keeps a row per held place (`lease/`, keyed by channel and `Option` root), and
-nothing draws it.
-
-A hold ends on an event, never on a timer, and every end is told to watchers:
-- its holder's post in that place, or its holder's `Op::Release` (letting go of one you do not hold
-  does nothing);
-- `Op::Break { channel_id, thread }`, which ends the place's hold, whoever took it, and takes down
-  every draft open there; whoever may rename the channel may send it (the channel's write policy);
-- an op that takes away the holder's right to post there, in the same op: `SetChannelArchived`
-  archiving the room ends every hold and draft in it, and `SetMembership` unseating someone from a
-  members-only room ends their holds and their draft there, and `SetPostPolicy` making a room
-  members-only ends those of everyone it shuts out. Bringing the room back or seating them again
-  brings nothing back.
-
-`Query::Busy { channel_id, thread, for_account }` answers who else is in the place: its holder
-(`Holding::Lease`), else an open draft there (`Holding::Draft`), by anyone but `for_account`, as a
-`Holder { principal, kind, height }` with the block it began; null when the place is free for
-`for_account`. The height lets a reader see a place held long, and `Break` it.
-`Query::Holders { channel_id, thread, page }` pages everyone there, as `Holder`s: the hold first,
-then every open draft in that exact place; empty when no one is. `Busy` is the first of them
-that isn't `for_account`. A reader that must discount
-some of them (a wake whose waiters wait on each other) reads it rather than `Busy`.
-
-A program that sends `Op::WatchPlaces { deliver }` hears each time a hold or a draft ends, as
-`deliver ++ borsh(PlaceEvent::Cleared { channel_id, thread })`, once per place: a `Release`, a
-`Break`, an archive or an unseat that ends them, an `Undraft`, a post that ends its author's hold or
-takes down its draft there, and a draft moving to another thread (told for the place it left).
-`PlaceEvent` only grows at its end. An empty `deliver` stops it, and its refusal never fails the op
-that cleared. With no program watching, chat sends nothing. A place told cleared may still be held
-or drafted in by someone else: the watcher reads `Busy` again.
+`Busy` returns another principal's explicit hold; `Holders` pages the holds in
+that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
+`WatchPlaces` sends `deliver ++ borsh(PlaceEvent::Cleared)` when a hold ends.
+An empty deliver removes the watcher. A watcher rereads Busy after notification.
 
 ## Each reader's own lists
 
@@ -387,7 +348,7 @@ A direct room between two people can be sealed, so what they write is ciphertext
 
 **Sealing.** `Seal { channel_id, wraps }` seals a direct room at epoch 0. Either member sends it, once, and it's never undone. Both members must be people (identity kind `User`): a room with an agent runs on the network and is never sealed. Each must have a live device, and the wraps must cover exactly the members' live devices, each once. A wrap is the room's epoch key sealed to one device (`DeviceWrap { device, wrapped }`, `seal::wrap`'s 80 bytes).
 
-**What a sealed room takes.** Its own ops (`PostSealed`, `Rekey`, `Wrap`, `Unopenable`) and the ops that carry no text: reactions, `DeleteMessage`, membership and archiving, `Take`/`Release`/`Break`, `Undraft`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `AddReaction` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op that carries text (`PostMessage`, `Post`, `EditMessage`, `Notify`, `NotifyWith`, `Drafting`, the meta ops, `RenameChannel`, `SetPostPolicy`, `Link`, `FromPeer`) is refused `wrong_state`. `sealed::admitted` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
+**What a sealed room takes.** Its own ops (`PostSealed`, `Rekey`, `Wrap`, `Unopenable`) and the ops that carry no text: reactions, `DeleteMessage`, membership and archiving, `Take`/`Release`/`Break`, `Listen`, `SetNotices`, `Watch` and `ChooseForMany`. `AddReaction` there takes only a fully-qualified emoji from Unicode's `emoji-test.txt` (`src/emoji.rs`). Every op that carries text (`PostMessage`, `Post`, `EditMessage`, `Notify`, `NotifyWith`, the meta ops, `RenameChannel`, `SetPostPolicy`, `Link`, `FromPeer`) is refused `wrong_state`. `sealed::admitted` classes every op in one exhaustive match, so an op added later has to be classed on purpose.
 
 **Posting.** `PostSealed { channel_id, message_id, thread, epoch, nonce, ct }` posts a message whose `ct` is the borsh of its `Vec<Block>`, sealed under the epoch key with XChaCha20-Poly1305. Its AAD binds the room, the message id, the epoch and the author's account. `epoch` must be the room's current one exactly. While any device wrapped at the current epoch is no longer live, the post is refused `wrong_state` "rekey first". `Rekey { channel_id, epoch, wraps }` installs `current + 1`, with wraps covering exactly the live devices that hold the current epoch. A device new to the room never enters through a rekey.
 
@@ -420,18 +381,9 @@ list, columns, a table, a stat or a checklist ([widgets.md](../../../docs/widget
 A channel's `rules` meta says how to talk in the room: the text, or a files path whose
 file holds it, which people and agents read alike through `Query::Channel` and nothing
 enforces; chat-view shows them in the room's details, where they are set and cleared,
-and says "This room has rules" over the composer ([chat's README](README.md)). Someone
-answering in a room before they post keeps a draft there (`Drafting`, `Undraft`,
-`Query::Drafts`), which tells nobody, which their post in the room takes down, and which
-chat-view draws at the foot of the list it answers in ("tech is answering…" and what
-they are doing, muted, over their text so far, drawn as their post will be) ([chat's
-README](README.md), "Drafts"). An account about to answer in a place (a channel's foot
-or one thread) takes it with `Take`, granted while no one else holds it or drafts there;
-its post there, `Release`, `Break` by whoever may rename the channel, or an archive or
-unseat that takes its posting there ends it, each end told, a hold never refuses a post,
-`Query::Busy` names whoever else is there, and a program that sends `WatchPlaces {
-deliver }` hears each hold or draft that ends as `deliver ++ borsh(PlaceEvent::Cleared)`
-([chat's README](README.md), "Holding a place"). A module's status line is a notice
+and says "This room has rules" over the composer ([chat's README](README.md)). Public answers use harness Activity and human live typing, not chat draft rows.
+Explicit `Take`, `Release`, `Break`, `Busy`, `Holders` and `WatchPlaces` remain
+separate from typing (see "Public answers and explicit holds"). A module's status line is a notice
 (`Notify`, open to whoever may post in the room): a message of one `Block::Notice`
 (kind, group, subject, link, status, detail, concerns), never edited and refused as a
 block of any other message; chat tells attribution of it only the accounts it concerns
@@ -449,14 +401,6 @@ crosspond runs a delivered packet) and runs as that author under the room's rule
 arrives from another network is never sent on. `Peer` and `Foreigners` answer anyone
 ([chat's README](README.md), "Users of other networks", "Linked channels")
 
-## Link previews
-
-`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
-Each path is the decoded tail of a link addressed to this program. Paths are sorted and
-deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
-A missing or unsupported target returns no label. Labels are plain text for the current
-reader, not content to copy into a post. Queries are available to anyone.
-Chat accepts `[channel, seq]` message paths and applies the same reader checks as other message reads. Deleted or unreadable messages have no label.
 ## Offchain typing permissions
 
 `PrepareLive { channel_id }` may be submitted by anyone. It refreshes the room’s
@@ -470,6 +414,15 @@ revoked so the current wildcard policy applies. The shared `typing_room` functio
 maps any channel ID to `typing/<SHA-256 hex>`, within the existing live namespace
 bound without imposing a channel-ID limit. Publishers use `typing/{account}/*`;
 readers watch `typing/*`. Only generic live permission rows persist, never draft
-content or presence. The view uses these live tracks instead of Drafting.
-Drafting, Undraft and Drafts remain available during the live-client transition;
-their retirement follows installed-client verification.
+content or presence. The view uses these tracks for human typing; no onchain Drafting caller remains.
+
+Drafting and Undraft op tags 21 and 22, Drafts query/reply tag 18 are retired and remain reserved. Holding::Draft retains tag 1 for old bytes, but no operation stores or emits it.
+
+## Link previews
+
+`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
+Each path is the decoded tail of a link addressed to this program. Paths are sorted and
+deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
+A missing or unsupported target returns no label. Labels are plain text for the current
+reader, not content to copy into a post. Queries are available to anyone.
+Chat accepts `[channel, seq]` message paths and applies the same reader checks as other message reads. Deleted or unreadable messages have no label.

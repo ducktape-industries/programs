@@ -547,3 +547,142 @@ fn exhaustion_allows_resume_to_recover_a_cut_off_tool_without_asking_the_model()
         CallState::Done { failed: true, .. }
     ));
 }
+
+#[test]
+fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "gather two requests", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "g",
+            "gather",
+            json!({"calls":[
+                {"tool":"network_call","input":pods_get("/a")},
+                {"tool":"network_call","input":pods_get("/b")}
+            ]})
+        )]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    relay_back(chain, "g");
+    chain.at(5, 0);
+    relay_back(chain, "g-gather-0");
+    relay_back(chain, "g-gather-1");
+    chain.at(6, 0);
+    model_says(
+        chain,
+        json!([{"type":"text","text":"Waiting."}]),
+        "end_turn",
+    );
+    let requests = assigned(chain, PODS);
+    assert_eq!(requests.len(), 2);
+    updated(chain, 7);
+    chain.cancel_parked(PROGRAM);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let (text, failed) = result_of(chain, thread, "g");
+    assert!(failed, "{text}");
+    let output: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(output["results"].as_array().unwrap().len(), 2);
+    for result in output["results"].as_array().unwrap() {
+        assert_eq!(result["failed"], true);
+        assert!(result["text"].as_str().unwrap().contains(AGAIN));
+    }
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    assert_eq!(results(chain, thread, "g"), 1);
+    let remaining: Vec<_> = assigned(chain, PODS)
+        .into_iter()
+        .map(|request| request.id)
+        .collect();
+    assert_eq!(
+        remaining,
+        requests
+            .iter()
+            .map(|request| request.id)
+            .collect::<Vec<_>>()
+    );
+    chain.at(8, 0);
+    for request in requests {
+        answer(
+            chain,
+            request.id,
+            Answer::Output(response(200, json!({"late":true}))),
+        );
+    }
+    assert_eq!(results(chain, thread, "g"), 1);
+    assert!(
+        !frames(chain, thread)
+            .into_iter()
+            .chain(held(chain, thread))
+            .any(
+                |body| matches!(body, Body::Arrived { call, .. } if call.starts_with("g-gather-"))
+            )
+    );
+    assert!(assigned(chain, PODS).is_empty());
+}
+
+#[test]
+fn a_lost_gather_projection_preserves_completed_outcomes_and_ignores_its_late_read() {
+    let world = listed_world();
+    let chain = &world.chain;
+    super::read_tools::stacked(chain, 3);
+    let thread = world.opened("m1", "gather a read", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "g",
+            "gather",
+            json!({"calls":[
+                {"tool":"files_grep","input":{"prefix":"/shared/stack/","pattern":"needle"}},
+                {"tool":"missing_tool","input":{}}
+            ]})
+        )]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    relay_back(chain, "g");
+    chain.at(5, 0);
+    model_says(
+        chain,
+        json!([{"type":"text","text":"Waiting."}]),
+        "end_turn",
+    );
+    let (read, _) = chain
+        .reads()
+        .into_iter()
+        .find(|(_, row)| reads_call(row, "g-gather-0"))
+        .unwrap();
+    chain.at(6, 0);
+    chain.answer_read(read).unwrap();
+    chain.ready_read(read).unwrap();
+    let (projection, _) = chain
+        .reads()
+        .into_iter()
+        .find(|(_, row)| reads_call(row, "g"))
+        .unwrap();
+    chain.at(7, 0);
+    chain.answer_read(projection).unwrap();
+    updated(chain, 8);
+    chain.cancel_parked(PROGRAM);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
+        .unwrap();
+    let (text, failed) = result_of(chain, thread, "g");
+    assert!(failed);
+    let output: Value = serde_json::from_str(&text).unwrap();
+    assert!(output["error"].as_str().unwrap().contains(AGAIN));
+    assert_eq!(output["results"][0]["failed"], false);
+    assert!(output["results"][0]["blob"]["sha256"].is_string());
+    assert_eq!(output["results"][1]["failed"], true);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    assert_eq!(results(chain, thread, "g"), 1);
+    chain.at(9, 0);
+    chain.ready_read(projection).unwrap();
+    assert_eq!(results(chain, thread, "g"), 1);
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+}

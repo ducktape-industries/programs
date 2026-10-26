@@ -3,7 +3,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 31] = [
+const LIVE_OPS: [(&str, i64); 30] = [
     ("CreateChannel", 0),
     ("CreateDmChannel", 1),
     ("RenameChannel", 2),
@@ -21,8 +21,6 @@ const LIVE_OPS: [(&str, i64); 31] = [
     ("SetNotices", 16),
     ("AdoptOwners", 17),
     ("Watch", 20),
-    ("Drafting", 21),
-    ("Undraft", 22),
     ("Post", 24),
     ("ChooseForMany", 25),
     ("Notify", 26),
@@ -35,9 +33,10 @@ const LIVE_OPS: [(&str, i64); 31] = [
     ("FromPeer", 34),
     ("NotifyWith", 35),
     ("IndexText", 43),
+    ("PrepareLive", 44),
 ];
 
-const LIVE_QUERIES: [(&str, i64); 29] = [
+const LIVE_QUERIES: [(&str, i64); 28] = [
     ("Channels", 0),
     ("Channel", 1),
     ("MessageById", 2),
@@ -54,7 +53,6 @@ const LIVE_QUERIES: [(&str, i64); 29] = [
     ("Notices", 15),
     ("Watching", 16),
     ("Chosen", 17),
-    ("Drafts", 18),
     ("Names", 19),
     ("PostedIn", 21),
     ("ChosenBy", 22),
@@ -69,7 +67,7 @@ const LIVE_QUERIES: [(&str, i64); 29] = [
     ("Foreigners", 31),
 ];
 
-const LIVE_REPLIES: [(&str, i64); 29] = [
+const LIVE_REPLIES: [(&str, i64); 28] = [
     ("Channels", 0),
     ("Channel", 1),
     ("Message", 2),
@@ -86,7 +84,6 @@ const LIVE_REPLIES: [(&str, i64); 29] = [
     ("Followed", 15),
     ("Watching", 16),
     ("Chosen", 17),
-    ("Drafts", 18),
     ("Names", 19),
     ("PostedIn", 21),
     ("ChosenBy", 22),
@@ -344,4 +341,26 @@ fn link_and_from_peer_are_written_under_the_tags_a_linked_network_reads() {
     assert_eq!(abi::decode::<Op>(&bytes).unwrap(), from_peer);
     bytes[0] = 32;
     assert!(abi::decode::<Op>(&bytes).is_err());
+}
+
+#[test]
+fn retired_draft_tags_never_decode_or_write_state() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let before = chat.store.borrow().state.clone();
+    for tag in [21, 22] {
+        let bytes = [tag];
+        let ctx = chat.next(&BO);
+        let refused = chat
+            .store
+            .attempt(|| ::program::execute::<crate::Chat>(&ctx, &bytes))
+            .unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT);
+        assert_eq!(chat.store.borrow().state, before);
+    }
+    assert!(::program::query::<crate::Chat>(&chat.reads(), &[18]).is_err());
+    assert!(borsh::from_slice::<Reply>(&[18]).is_err());
+    assert_eq!(
+        borsh::from_slice::<crate::Holding>(&[1]).unwrap(),
+        crate::Holding::Draft
+    );
 }

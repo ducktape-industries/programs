@@ -5,7 +5,9 @@
 #![cfg(not(feature = "notifier"))]
 use chat::{Block, Op, PostPolicy, Query, Reply};
 use chat_view::Chat;
-use view::methods::{HostId, HostSession, HostVisible, StoreGet};
+use view::methods::{
+    HostId, HostRandom, HostSession, HostVisible, LivePublishTrack, LiveTracks, StoreGet,
+};
 use view::rig::Network;
 use view::testing::TestAppContext;
 
@@ -62,6 +64,9 @@ fn a_seeded_room_is_read_off_the_chain_and_a_post_comes_back_through_it() {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());
     cx.host().handle::<StoreGet>(|_| Ok(None));
+    cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    let _ = cx.host().stream::<LiveTracks>();
+    let _ = cx.host().stream::<LivePublishTrack>();
     let mut minted = 0;
     cx.host().handle::<HostId>(move |prefix| {
         minted += 1;

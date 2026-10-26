@@ -469,13 +469,6 @@ fn a_sealed_room_takes_only_sealed_ops_and_ops_that_carry_no_text() {
             by: None,
             text: Some("plain words".into()),
         },
-        Op::Drafting {
-            channel_id: room(),
-            thread: None,
-            text: "plain".into(),
-            anew: false,
-            doing: Some("writing the plan".into()),
-        },
         Op::SetChannelMeta {
             channel_id: room(),
             key: "rules".into(),
@@ -540,7 +533,6 @@ fn a_sealed_room_takes_only_sealed_ops_and_ops_that_carry_no_text() {
             channel_id: room(),
             thread: None,
         },
-        Op::Undraft { channel_id: room() },
         Op::AddReaction {
             channel_id: room(),
             seq: 1,

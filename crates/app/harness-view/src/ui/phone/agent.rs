@@ -22,7 +22,7 @@ use crate::words::{
     read_at, removes, renames, revokes, starts, thinking_words, thread_words, tools_words,
     upper_first, usage_total, usage_words, wait_words, window_words,
 };
-use crate::words::{configured_words, listen_words, server_tools_words, settle_words};
+use crate::words::{configured_words, listen_words, server_tools_words};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle, thread_state};
 
 pub(super) fn page(
@@ -474,13 +474,6 @@ fn model_part(
                 "part-listen",
                 "Listens to",
                 listen_words(&config.listen, roster),
-                theme,
-                ladder,
-            ))
-            .child(fact(
-                "part-settle",
-                "Settle",
-                settle_words(config.settle),
                 theme,
                 ladder,
             ));

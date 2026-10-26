@@ -164,10 +164,6 @@ pub(crate) fn booking() -> Query {
     Query::Booking { entry: 7 }
 }
 
-pub(crate) fn settling() -> Query {
-    Query::Settling { thread: 144 }
-}
-
 pub(crate) fn waits() -> Query {
     Query::Waits {
         agent: 21,
@@ -248,10 +244,6 @@ pub(crate) fn final_errors() -> Query {
         agent: 21,
         page: page(),
     }
-}
-
-pub(crate) fn runs() -> Query {
-    Query::Runs { thread: 144 }
 }
 
 pub(crate) fn conversations() -> Query {

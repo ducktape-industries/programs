@@ -24,7 +24,7 @@ use crate::words::{
     quoted, reach, read_at, removes, renames, revokes, starts, thinking_words, thread_words,
     threshold_source, tools_words, upper_first, usage_total, usage_words, wait_words, window_words,
 };
-use crate::words::{configured_words, listen_words, server_tools_words, settle_words};
+use crate::words::{configured_words, listen_words, server_tools_words};
 use crate::{
     AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle, thread_state,
 };
@@ -241,8 +241,7 @@ fn setup_fold(
                 )
                 .w(FACT),
             )
-            .child(fact("Listens to", listen_words(&config.listen, roster), &theme).w(px(240.)))
-            .child(fact("Settle", settle_words(config.settle), &theme).w(FACT));
+            .child(fact("Listens to", listen_words(&config.listen, roster), &theme).w(px(240.)));
     }
     facts =
         facts.child(fact("Configured", configured_words(&setup.configured), &theme).w(px(300.)));

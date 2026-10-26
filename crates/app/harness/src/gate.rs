@@ -71,7 +71,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::ChangeModel { .. }
         | Op::Retry { .. }
         | Op::Report { .. }
-        | Op::Settle { .. }
         | Op::Watch { .. }
         | Op::Heard { .. }
         | Op::Wait { .. }

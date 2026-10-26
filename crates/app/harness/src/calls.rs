@@ -7,7 +7,7 @@ use abi::role::reads;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
-use crate::state::{AWAITED, CALLS, LIVE, Live, SHOWN, THREADS};
+use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, request, say_with, serves};
 use crate::watches;
@@ -17,18 +17,17 @@ pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
 }
 
+const TURN_ENDS: store::Set<(u64, String)> = store::Set::new("call-turn-end/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
 #[derive(Default)]
 pub(crate) struct Settled {
     pub carry_on: bool,
-    pub gather: bool,
 }
 
 impl Settled {
     pub fn and(mut self, other: Settled) -> Settled {
         self.carry_on |= other.carry_on;
-        self.gather |= other.gather;
         self
     }
 }
@@ -91,10 +90,14 @@ pub(crate) fn place(
     call: &str,
     tool: &str,
     input: &str,
+    position: (u64, u64),
 ) -> Result<Placed, Error> {
     let key = (thread.id, call.to_owned());
     let existing = CALLS.get(ctx, &key)?;
     let new_call = existing.is_none();
+    if new_call {
+        CALL_POSITIONS.put(ctx, &key, &position);
+    }
     let showing = existing.filter(|row| row.state == CallState::Showing);
     if let Err(problem) = planned(ctx, thread, call, tool, input) {
         let refused = Body::Refused {
@@ -140,13 +143,6 @@ pub(crate) fn place(
             }
         }
     };
-    if tool == "chat_post" {
-        let read_through = match thread.asking {
-            Asking::Asked { upto } => upto,
-            _ => thread.seen,
-        };
-        crate::state::POST_READ_THROUGH.put(ctx, &key, &read_through);
-    }
     CALLS.put(ctx, &key, &row);
     crate::public_activity::called(ctx, thread.id, call);
     Ok(Placed::Relaying)
@@ -156,7 +152,7 @@ fn mark(ctx: &ExecCtx, id: u64, call: &str, state: CallState) -> Result<(), Erro
     let key = (id, call.to_owned());
     if let Some(mut row) = CALLS.get(ctx, &key)? {
         if matches!(state, CallState::Done { .. } | CallState::Voided { .. }) {
-            ran(ctx, &key, &mut row);
+            ran(&mut row);
         }
         row.state = state;
         CALLS.put(ctx, &key, &row);
@@ -165,9 +161,8 @@ fn mark(ctx: &ExecCtx, id: u64, call: &str, state: CallState) -> Result<(), Erro
 }
 
 // a call that ran, or never will, needs its input no more: it stays in its turn's frame alone
-fn ran(ctx: &ExecCtx, key: &(u64, String), row: &mut CallRow) {
+fn ran(row: &mut CallRow) {
     row.input.clear();
-    crate::state::POST_READ_THROUGH.remove(ctx, key);
 }
 
 fn shown(ctx: &ExecCtx, id: u64, call: &str) -> Result<Option<Value>, Error> {
@@ -259,6 +254,20 @@ enum TakenBack {
 }
 
 async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<TakenBack, Error> {
+    if let Some(children) = crate::gather::children(ctx, thread.id, &row.id)? {
+        crate::gather::undoing(ctx, thread.id, &row.id, true)?;
+        let result = async {
+            for child in children {
+                if let TakenBack::Refused(error) = Box::pin(take_back(ctx, thread, &child)).await? {
+                    return Ok(TakenBack::Refused(error));
+                }
+            }
+            Ok(TakenBack::Stays)
+        }
+        .await;
+        crate::gather::undoing(ctx, thread.id, &row.id, false)?;
+        return result;
+    }
     let Some(entry) = tools::find(&row.tool) else {
         return Ok(TakenBack::NothingShown);
     };
@@ -312,10 +321,11 @@ async fn taken_back(ctx: &Ctx, id: u64, call: &str, why: &str) -> Result<(), Err
 fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
     crate::pictures::dropped(ctx, id, call);
     let height = ctx.env().height;
-    mark(ctx, id, call, CallState::Voided { height })
+    mark(ctx, id, call, CallState::Voided { height })?;
+    crate::gather::discarded(ctx, id, call)
 }
 
-fn release(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
+pub(crate) fn release(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
     let mut owner = thread(ctx, id)?;
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
@@ -363,14 +373,13 @@ fn arrived(
     mut owner: ThreadRow,
     result: Body,
 ) -> Result<Settled, Error> {
+    crate::gather::forget(ctx, key.0, &key.1)?;
     SHOWN.remove(ctx, key);
-    let quiet_since_an_earlier_block = owner.last_height < ctx.env().height;
     let pictures = crate::pictures::taken(ctx, key.0, &key.1)?;
     say_with(ctx, &mut owner, result, pictures)?;
     let carry_on = owner.asking == Asking::Idle && owner.due();
     THREADS.put(ctx, &key.0, &owner);
-    let gather = carry_on && quiet_since_an_earlier_block;
-    Ok(Settled { carry_on, gather })
+    Ok(Settled { carry_on })
 }
 
 pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
@@ -388,6 +397,9 @@ pub(crate) async fn void_reply(ctx: &Ctx, id: u64) -> Result<Settled, Error> {
                 settled = settled.and(release(ctx, id)?);
             }
             CallState::Relaying | CallState::Writing => {
+                if crate::gather::children(ctx, id, &row.id)?.is_some() {
+                    voided(ctx, id, &row.id)?;
+                }
                 taken_back(ctx, id, &row.id, why).await?;
                 voided(ctx, id, &row.id)?;
             }
@@ -516,7 +528,7 @@ pub(crate) async fn show(
     SHOWN.put(ctx, &(id, call.clone()), &shown.to_string());
     match written(ctx, owner.agent, writes).await {
         Ok(_) => Ok(Settled::default()),
-        Err(error) => finish(ctx, id, index, &call, refusal(&error), true),
+        Err(error) => finish(ctx, id, index, &call, refusal(&error), true).await,
     }
 }
 
@@ -540,6 +552,7 @@ fn opened_showing(
         state: CallState::Showing,
     };
     CALLS.put(ctx, &(id, call.to_owned()), &row);
+    CALL_POSITIONS.put(ctx, &(id, call.to_owned()), &(owner.frames + 1, index));
     crate::public_activity::called(ctx, id, call);
     let live = Live {
         call: call.to_owned(),
@@ -560,7 +573,8 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
         return Ok(Settled::default());
     }
     let mut owner = thread(ctx, id)?;
-    let placed = place(ctx, &mut owner, &call, &tool, &input)?;
+    let position = (owner.frames + 1, index);
+    let placed = place(ctx, &mut owner, &call, &tool, &input, position)?;
     THREADS.put(ctx, &id, &owner);
     match placed {
         Placed::Refused(body) => {
@@ -624,12 +638,31 @@ pub(crate) async fn run_call(
     index: u64,
     call: String,
 ) -> Result<Settled, Error> {
-    let settled = match is_read(ctx, id, &call)? {
-        true => run_read(ctx, id, index, call.clone()).await,
+    if crate::gather::cancelled(ctx, id, &call)? {
+        return cancelled_child(ctx, id, index, &call).await;
+    }
+    match is_read(ctx, id, &call)? {
+        true => run_read(ctx, id, index, call).await,
         false => relay_call(ctx, id, index, &call).await,
-    };
-    crate::drafts::ran(ctx, id, &call).await;
-    settled
+    }
+}
+
+async fn cancelled_child(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
+    let active = CALLS
+        .get(ctx, &(id, call.to_owned()))?
+        .is_some_and(|row| matches!(row.state, CallState::Relaying | CallState::Writing));
+    if !active {
+        return Ok(Settled::default());
+    }
+    finish(
+        ctx,
+        id,
+        index,
+        call,
+        "the gather was cancelled before this call's result was delivered".into(),
+        true,
+    )
+    .await
 }
 
 async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
@@ -649,8 +682,14 @@ async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settle
     if is_voided(ctx, id, call)? {
         return release(ctx, id);
     }
+    if crate::gather::cancelled(ctx, id, call)? {
+        return cancelled_child(ctx, id, index, call).await;
+    }
     let (text, failed) = match relayed {
-        Ok(_) => perform(ctx, id, call).await?,
+        Ok(_) => match perform(ctx, id, call).await? {
+            Performed::Result(result) => result,
+            Performed::Gather(settled) => return Ok(settled),
+        },
         Err(error) => (format!("the relay failed: {}", refusal(&error)), true),
     };
     if reported_lost(ctx, id, call)? {
@@ -660,7 +699,7 @@ async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settle
         notice(ctx, id, text)?;
         return Ok(Settled::default());
     }
-    finish(ctx, id, index, call, text, failed)
+    finish(ctx, id, index, call, text, failed).await
 }
 
 fn is_read(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
@@ -669,7 +708,12 @@ fn is_read(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
     Ok(entry.is_some_and(|entry| matches!(entry.act, tools::Act::Read(_))))
 }
 
-async fn run_read(ctx: &Ctx, id: u64, index: u64, call: String) -> Result<Settled, Error> {
+pub(crate) async fn run_read(
+    ctx: &Ctx,
+    id: u64,
+    index: u64,
+    call: String,
+) -> Result<Settled, Error> {
     let tool = crate::Query::Tool {
         thread: id,
         call: call.clone(),
@@ -678,20 +722,35 @@ async fn run_read(ctx: &Ctx, id: u64, index: u64, call: String) -> Result<Settle
         target: ctx.env().program.clone(),
         query: abi::encode(&tool),
     };
+    let writing = CALLS
+        .get(ctx, &(id, call.clone()))?
+        .is_some_and(|row| row.state == CallState::Writing);
+    if writing {
+        crate::resume::awaiting(
+            ctx,
+            id,
+            &call,
+            &[Write {
+                target: reads::PROGRAM.into(),
+                payload: abi::encode(&asked),
+            }],
+        )
+        .await;
+    }
     let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(&asked));
     let (ticket, answered) = match reading.ticket() {
         Ok(ticket) => (Some(ticket), reading.await),
         Err(refused) => (None, Err(refused)),
     };
-    let settled = recorded(ctx, id, index, &call, answered);
+    let settled = recorded(ctx, id, index, &call, answered).await;
     if let Some(ticket) = ticket {
         ctx.blob_release_lines(::program::kernel::read_line(ticket));
     }
     settled
 }
 
-fn recorded(
-    ctx: &ExecCtx,
+async fn recorded(
+    ctx: &Ctx,
     id: u64,
     index: u64,
     call: &str,
@@ -699,6 +758,9 @@ fn recorded(
 ) -> Result<Settled, Error> {
     if is_voided(ctx, id, call)? {
         return release(ctx, id);
+    }
+    if crate::gather::cancelled(ctx, id, call)? {
+        return cancelled_child(ctx, id, index, call).await;
     }
     let decoded = answered.and_then(|bytes| {
         abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
@@ -718,7 +780,7 @@ fn recorded(
         Ok(read) => held_read(ctx, id, call, &read),
         Err(text) => Done::Said { text, failed: true },
     };
-    finished(ctx, id, index, call, done)
+    finished(ctx, id, index, call, done).await
 }
 
 fn held_read(ctx: &ExecCtx, id: u64, call: &str, read: &reads::Read) -> Done {
@@ -773,7 +835,7 @@ fn reported_lost(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
 
 // a call whose write's answer is lost: a writing call fails with why, in its reply's place while
 // the reply is still coming, and a voided one lets its turn go on
-pub(crate) fn lost(ctx: &ExecCtx, id: u64, call: &str, why: String) -> Result<bool, Error> {
+pub(crate) async fn lost(ctx: &Ctx, id: u64, call: &str, why: String) -> Result<bool, Error> {
     let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
         return Ok(false);
     };
@@ -784,7 +846,7 @@ pub(crate) fn lost(ctx: &ExecCtx, id: u64, call: &str, why: String) -> Result<bo
                 .into_iter()
                 .find(|(_, live)| live.call == call)
                 .map_or(0, |((_, index), _)| index);
-            finish(ctx, id, index, call, why, true)?;
+            finish(ctx, id, index, call, why, true).await?;
             Ok(true)
         }
         CallState::Voided { .. } => {
@@ -823,10 +885,18 @@ fn ready(
     }
 }
 
-async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error> {
+enum Performed {
+    Result((String, bool)),
+    Gather(Settled),
+}
+
+async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
     let owner = thread(ctx, id)?;
     let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
-        return Ok((format!("call {call} is not open"), true));
+        return Ok(Performed::Result((
+            format!("call {call} is not open"),
+            true,
+        )));
     };
     let runs = running(ctx, owner.agent)?.is_some();
     let resolve = || tools::resolve(ctx, owner.agent, &row.tool);
@@ -837,16 +907,24 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error
                 TakenBack::Undone => ", and what it showed was taken back",
                 TakenBack::Refused(_) => ", and taking back what it showed failed",
             };
-            return Ok((
+            return Ok(Performed::Result((
                 format!("the thread closed before the call ran{words}"),
                 true,
-            ));
+            )));
         }
         Ready::Stopped => {
-            return Ok((STOPPED.to_owned(), true));
+            return Ok(Performed::Result((
+                "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active".to_owned(),
+                true,
+            )));
         }
-        Ready::Unknown => return Ok((format!("there is no tool named {}", row.tool), true)),
-        Ready::Broken(problem) => return Ok((problem, true)),
+        Ready::Unknown => {
+            return Ok(Performed::Result((
+                format!("there is no tool named {}", row.tool),
+                true,
+            )));
+        }
+        Ready::Broken(problem) => return Ok(Performed::Result((problem, true))),
         Ready::Runs(tool) => tool,
     };
     let input: Value = serde_json::from_str(&row.input).unwrap_or(Value::Null);
@@ -873,7 +951,13 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error
     };
     loop {
         let (writes, after, step) = match next {
-            Ok(Run::Done(value)) => return Ok((value.to_string(), false)),
+            Ok(Run::Gather(calls)) => {
+                mark(ctx, id, call, CallState::Writing)?;
+                return Ok(Performed::Gather(
+                    crate::gather::run(ctx, id, call, calls).await?,
+                ));
+            }
+            Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
             Ok(Run::Prepare { preparation, then }) => {
                 mark(ctx, id, call, CallState::Writing)?;
                 crate::resume::awaiting(ctx, id, call, &[]).await;
@@ -915,16 +999,16 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error
             }) => {
                 let opened =
                     watches::open_paced(ctx, &owner, call, &row.tool, request, body, about).await;
-                return Ok(match opened {
+                return Ok(Performed::Result(match opened {
                     Ok(value) => (value.to_string(), false),
                     Err(error) => (refusal(&error), true),
-                });
+                }));
             }
             Ok(Run::Write(writes)) => (writes, After::Read(Box::new(render)), None),
             Ok(Run::Read { writes, read }) => (writes, After::Read(read), None),
             Ok(Run::Then { writes, then }) => (writes, After::Then(then), None),
             Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), Some(step)),
-            Err(error) => return Ok((refusal(&error), true)),
+            Err(error) => return Ok(Performed::Result((refusal(&error), true))),
         };
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call, &writes).await;
@@ -935,27 +1019,33 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error
             call,
         };
         crate::woken::sending(ctx, &arm, &arming);
+        let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(&writes);
         let wrote = written(ctx, owner.agent, writes).await;
         if wrote.is_ok() {
-            crate::agents::own_posts(ctx, owner.agent, id, call, &posts);
+            crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
         }
         ctx.blob_release_lines(tools::held_for(id, call));
         let output = wrote.as_ref().ok().map(Vec::as_slice);
         crate::woken::sent(ctx, &arm, arming, output)?;
         let output = match (wrote, step) {
             (Ok(output), _) => output,
-            (Err(error), None) => return Ok((refusal(&error), true)),
-            (Err(error), Some(step)) => return Ok((format!("{step}: {}", refusal(&error)), true)),
+            (Err(error), None) => return Ok(Performed::Result((refusal(&error), true))),
+            (Err(error), Some(step)) => {
+                return Ok(Performed::Result((
+                    format!("{step}: {}", refusal(&error)),
+                    true,
+                )));
+            }
         };
         // what it did is kept until its turn is recorded, for a reply that starts over
         SHOWN.put(ctx, &(id, call.to_owned()), &row.input);
         match after {
             After::Read(read) => {
-                return Ok(match read(&output) {
+                return Ok(Performed::Result(match read(&output) {
                     Ok(value) => (value.to_string(), false),
                     Err(refused) => (refusal(&refused), true),
-                });
+                }));
             }
             After::Then(then) => next = then(ctx, &output),
         }
@@ -969,15 +1059,15 @@ enum After {
     Then(tools::Following),
 }
 
-fn finish(
-    ctx: &ExecCtx,
+pub(crate) async fn finish(
+    ctx: &Ctx,
     id: u64,
     index: u64,
     call: &str,
     text: String,
     failed: bool,
 ) -> Result<Settled, Error> {
-    finished(ctx, id, index, call, Done::Said { text, failed })
+    finished(ctx, id, index, call, Done::Said { text, failed }).await
 }
 
 enum Done {
@@ -985,11 +1075,30 @@ enum Done {
     Read { blob: BlobId, len: u64, at: u64 },
 }
 
-fn finished(ctx: &ExecCtx, id: u64, index: u64, call: &str, done: Done) -> Result<Settled, Error> {
+async fn finished(
+    ctx: &Ctx,
+    id: u64,
+    index: u64,
+    call: &str,
+    done: Done,
+) -> Result<Settled, Error> {
     let key = (id, call.to_owned());
     let Some(mut row) = CALLS.get(ctx, &key)? else {
         return Ok(Settled::default());
     };
+    let done = match done {
+        Done::Said { text, failed: true } => {
+            let text = crate::gather::failed_projection(ctx, id, call, &text)?.unwrap_or(text);
+            Done::Said { text, failed: true }
+        }
+        done => done,
+    };
+    let (read_failed, read_ends) = crate::gather::effects(ctx, id, call)?;
+    let ends_turn = read_ends
+        || matches!(&done, Done::Said { text, failed } if tools::ended_turn(&row.tool, text, *failed));
+    if ends_turn {
+        TURN_ENDS.insert(ctx, &key);
+    }
     let (made, tool) = (row.id.clone(), row.tool.clone());
     let (result, failed) = match done {
         Done::Said { text, failed } => (
@@ -1009,22 +1118,25 @@ fn finished(ctx: &ExecCtx, id: u64, index: u64, call: &str, done: Done) -> Resul
                 len,
                 at,
             },
-            false,
+            read_failed,
         ),
     };
     row.state = CallState::Done {
         height: ctx.env().height,
         failed,
     };
-    ran(ctx, &key, &mut row);
+    ran(&mut row);
     CALLS.put(ctx, &key, &row);
     let mut owner = thread(ctx, id)?;
-    let answered = tools::posts(&row.tool) && !failed;
-    if answered {
-        crate::runs::answered(ctx, owner.agent, id)?;
-    }
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
+    if let Some(settled) = Box::pin(crate::gather::finished(
+        ctx, id, call, &result, failed, ends_turn,
+    ))
+    .await?
+    {
+        return Ok(settled);
+    }
     let live = LIVE.get(ctx, &(id, index))?;
     let unrecorded = live.is_some_and(|live| live.call == call);
     if unrecorded {
@@ -1039,4 +1151,78 @@ fn finished(ctx: &ExecCtx, id: u64, index: u64, call: &str, done: Done) -> Resul
         return Ok(Settled::default());
     }
     arrived(ctx, &key, owner, result)
+}
+
+pub(crate) fn input(ctx: &QueryCtx, thread: u64, body: &Body) -> bool {
+    if !body.input() {
+        return false;
+    }
+    match body {
+        Body::Read { call, .. } => !TURN_ENDS.has(ctx, &(thread, call.clone())),
+        _ => true,
+    }
+}
+
+fn source_turn(ctx: &ExecCtx, id: u64, body: &Body) -> Result<Option<u64>, Error> {
+    let call = match body {
+        Body::Read { call, .. }
+        | Body::Arrived { call, .. }
+        | Body::Result { call, .. }
+        | Body::Receipt { call, .. }
+        | Body::Refused { call, .. } => call,
+        _ => return Ok(None),
+    };
+    Ok(CALL_POSITIONS
+        .get(ctx, &(id, call.clone()))?
+        .map(|position| position.0))
+}
+
+pub(crate) fn awaiting_turn_end(ctx: &ExecCtx, owner: &ThreadRow) -> Result<bool, Error> {
+    let Some(latest) = FRAMES.get(ctx, &(owner.id, owner.last_input))? else {
+        return Ok(false);
+    };
+    let Some(turn) = source_turn(ctx, owner.id, &latest.body)? else {
+        return Ok(false);
+    };
+    let Some(crate::Frame {
+        body: Body::Turn { said, .. },
+        ..
+    }) = FRAMES.get(ctx, &(owner.id, turn))?
+    else {
+        return Ok(false);
+    };
+    let mut ending = false;
+    for said in said {
+        let Said::ToolUse { id, name, input } = said else {
+            continue;
+        };
+        let intends = serde_json::from_str(&input)
+            .ok()
+            .is_some_and(|input| tools::ends_turn(&name, &input));
+        if !intends {
+            continue;
+        }
+        let Some(row) = CALLS.get(ctx, &(owner.id, id.clone()))? else {
+            continue;
+        };
+        ending |= match row.state {
+            CallState::Showing | CallState::Relaying | CallState::Writing => true,
+            CallState::Done { .. } => TURN_ENDS.has(ctx, &(owner.id, id)),
+            CallState::Voided { .. } => false,
+        };
+    }
+    if !ending {
+        return Ok(false);
+    }
+    for seq in owner.seen.saturating_add(1)..=owner.last_input {
+        let Some(frame) = FRAMES.get(ctx, &(owner.id, seq))? else {
+            continue;
+        };
+        let unrelated = input(ctx, owner.id, &frame.body)
+            && source_turn(ctx, owner.id, &frame.body)? != Some(turn);
+        if unrelated {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }

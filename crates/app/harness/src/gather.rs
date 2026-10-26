@@ -1,0 +1,375 @@
+//! A gather owns child results until every accepted call has an outcome.
+use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx};
+use borsh::{BorshDeserialize, BorshSerialize};
+use store::Map;
+
+use crate::calls::{self, Placed, Settled};
+use crate::state::{CALL_POSITIONS, CALLS, LIVE, THREADS};
+use crate::{Body, CallState};
+
+const GROUPS: Map<(u64, String), Group> = Map::new("gather/");
+const PARENTS: Map<(u64, String), (String, u64)> = Map::new("gather-parent/");
+
+#[derive(BorshDeserialize, BorshSerialize)]
+struct Outcome {
+    text: String,
+    read: Option<(BlobId, u64)>,
+    failed: bool,
+    ends_turn: bool,
+}
+
+#[derive(BorshDeserialize, BorshSerialize)]
+struct Child {
+    call: String,
+    tool: String,
+    outcome: Option<Outcome>,
+}
+
+#[derive(BorshDeserialize, BorshSerialize)]
+struct Group {
+    index: u64,
+    children: Vec<Child>,
+    delivered: bool,
+    undoing: bool,
+}
+
+pub(crate) fn origin(ctx: &ExecCtx, id: u64, call: &str) -> Result<String, Error> {
+    let mut origin = call.to_owned();
+    while let Some((parent, _)) = PARENTS.get(ctx, &(id, origin.clone()))? {
+        origin = parent;
+    }
+    Ok(origin)
+}
+
+pub(crate) fn cancelled(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
+    let mut child = call.to_owned();
+    while let Some((parent, _)) = PARENTS.get(ctx, &(id, child))? {
+        let voided = CALLS
+            .get(ctx, &(id, parent.clone()))?
+            .is_some_and(|row| matches!(row.state, CallState::Voided { .. }));
+        if voided {
+            return Ok(true);
+        }
+        child = parent;
+    }
+    Ok(false)
+}
+
+pub(crate) async fn run(
+    ctx: &Ctx,
+    id: u64,
+    parent: &str,
+    calls: Vec<crate::tools::gather::Call>,
+) -> Result<Settled, Error> {
+    if GROUPS.has(ctx, &(id, parent.to_owned())) {
+        return deliver(ctx, id, parent).await;
+    }
+    let mut owner = crate::agents::thread(ctx, id)?;
+    let position = CALL_POSITIONS
+        .get(ctx, &(id, parent.to_owned()))?
+        .unwrap_or_default();
+    let index = LIVE
+        .scan(ctx, LIVE.prefix_of(&id))?
+        .into_iter()
+        .find(|(_, live)| live.call == parent)
+        .map_or(0, |((_, index), _)| index);
+    let mut group = Group {
+        index,
+        children: Vec::new(),
+        delivered: false,
+        undoing: false,
+    };
+    let mut accepted = Vec::new();
+    for (index, input) in calls.into_iter().enumerate() {
+        let child = child_id(ctx, id, parent, index)?;
+        PARENTS.put(
+            ctx,
+            &(id, child.clone()),
+            &(parent.to_owned(), index as u64),
+        );
+        let outcome = match calls::place(
+            ctx,
+            &mut owner,
+            &child,
+            &input.tool,
+            &input.input.to_string(),
+            position,
+        )? {
+            Placed::Relaying => {
+                accepted.push(child.clone());
+                None
+            }
+            Placed::Refused(Body::Refused { problem, .. }) => Some(Outcome {
+                text: problem,
+                read: None,
+                failed: true,
+                ends_turn: false,
+            }),
+            Placed::Refused(_) => unreachable!(),
+        };
+        group.children.push(Child {
+            call: child,
+            tool: input.tool,
+            outcome,
+        });
+    }
+    THREADS.put(ctx, &id, &owner);
+    GROUPS.put(ctx, &(id, parent.to_owned()), &group);
+    let mut settled = deliver(ctx, id, parent).await?;
+    let mut pending: Vec<_> = accepted
+        .into_iter()
+        .map(|call| Box::pin(calls::run_call(ctx, id, 0, call)))
+        .collect();
+    while !pending.is_empty() {
+        let completed = std::future::poll_fn(|context| {
+            let mut completed = Vec::new();
+            for (index, future) in pending.iter_mut().enumerate() {
+                if let std::task::Poll::Ready(result) = future.as_mut().poll(context) {
+                    completed.push((index, result));
+                }
+            }
+            if completed.is_empty() {
+                std::task::Poll::Pending
+            } else {
+                std::task::Poll::Ready(completed)
+            }
+        })
+        .await;
+        for (index, result) in completed.into_iter().rev() {
+            drop(pending.swap_remove(index));
+            settled = settled.and(result?);
+        }
+    }
+    Ok(settled)
+}
+
+pub(crate) async fn finished(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    body: &Body,
+    failed: bool,
+    ends_turn: bool,
+) -> Result<Option<Settled>, Error> {
+    let Some((parent, index)) = PARENTS.get(ctx, &(id, call.to_owned()))? else {
+        return Ok(None);
+    };
+    let key = (id, parent.clone());
+    let mut group = GROUPS
+        .get(ctx, &key)?
+        .ok_or_else(|| ::program::wrong_state("gather owner is missing"))?;
+    let child = &mut group.children[index as usize];
+    if child.outcome.is_some() {
+        return Ok(Some(Settled::default()));
+    }
+    let (text, read) = match body {
+        Body::Arrived { text, .. } => (text.clone(), None),
+        Body::Read { blob, at, .. } => (String::new(), Some((*blob, *at))),
+        _ => return Err(::program::wrong_state("a gather child has no result")),
+    };
+    child.outcome = Some(Outcome {
+        text,
+        read,
+        failed,
+        ends_turn,
+    });
+    GROUPS.put(ctx, &key, &group);
+    for picture in crate::pictures::taken(ctx, id, call)? {
+        crate::pictures::added(ctx, id, &parent, picture)?;
+    }
+    Ok(Some(deliver(ctx, id, &parent).await?))
+}
+
+async fn deliver(ctx: &Ctx, id: u64, parent: &str) -> Result<Settled, Error> {
+    let key = (id, parent.to_owned());
+    let mut group = GROUPS
+        .get(ctx, &key)?
+        .ok_or_else(|| ::program::wrong_state("gather owner is missing"))?;
+    let incomplete = group.children.iter().any(|child| child.outcome.is_none());
+    let deliverable = !group.delivered && !incomplete;
+    if !deliverable {
+        return Ok(Settled::default());
+    }
+    group.delivered = true;
+    GROUPS.put(ctx, &key, &group);
+    let voided = CALLS
+        .get(ctx, &key)?
+        .is_some_and(|row| matches!(row.state, CallState::Voided { .. }));
+    if voided {
+        crate::pictures::dropped(ctx, id, parent);
+        let settled = calls::release(ctx, id)?;
+        discarded(ctx, id, parent)?;
+        return Ok(settled);
+    }
+    let has_reads = group.children.iter().any(|child| {
+        child
+            .outcome
+            .as_ref()
+            .is_some_and(|outcome| outcome.read.is_some())
+    });
+    if has_reads {
+        return calls::run_read(ctx, id, group.index, parent.to_owned()).await;
+    }
+    let text = answer(ctx, id, parent)?.to_string();
+    let (failed, _) = effects(ctx, id, parent)?;
+    calls::finish(ctx, id, group.index, parent, text, failed).await
+}
+
+pub(crate) fn effects(ctx: &QueryCtx, id: u64, call: &str) -> Result<(bool, bool), Error> {
+    let Some(group) = GROUPS.get(ctx, &(id, call.to_owned()))? else {
+        return Ok((false, false));
+    };
+    let failed = group
+        .children
+        .iter()
+        .any(|child| child.outcome.as_ref().is_some_and(|outcome| outcome.failed));
+    let ends_turn = group.children.iter().any(|child| {
+        child
+            .outcome
+            .as_ref()
+            .is_some_and(|outcome| outcome.ends_turn)
+    });
+    Ok((failed, ends_turn))
+}
+
+pub(crate) fn failed_projection(
+    ctx: &QueryCtx,
+    id: u64,
+    call: &str,
+    error: &str,
+) -> Result<Option<String>, Error> {
+    let Some(group) = GROUPS.get(ctx, &(id, call.to_owned()))? else {
+        return Ok(None);
+    };
+    let complete = group.children.iter().all(|child| child.outcome.is_some());
+    if !complete {
+        return Ok(None);
+    }
+    let has_reads = group.children.iter().any(|child| {
+        child
+            .outcome
+            .as_ref()
+            .is_some_and(|outcome| outcome.read.is_some())
+    });
+    if !has_reads {
+        return Ok(None);
+    }
+    let mut results = Vec::new();
+    for child in group.children {
+        let outcome = child.outcome.expect("completed gather");
+        let result = match outcome.read {
+            Some((blob, at)) => {
+                let digest = ::program::abi::hex(blob.digest());
+                let named = match blob {
+                    BlobId::Sha256(_) => serde_json::json!({"sha256":digest}),
+                    BlobId::Sha1(_) => serde_json::json!({"sha1":digest}),
+                };
+                serde_json::json!({
+                    "tool":child.tool, "failed":outcome.failed,
+                    "text":format!("read at h{at}: result retained in blob {digest}"),
+                    "blob":named, "read_at":at
+                })
+            }
+            None => {
+                serde_json::json!({"tool":child.tool,"text":outcome.text,"failed":outcome.failed})
+            }
+        };
+        results.push(result);
+    }
+    let (_, ends_turn) = effects(ctx, id, call)?;
+    Ok(Some(
+        serde_json::json!({"results":results,"ends_turn":ends_turn,"error":error}).to_string(),
+    ))
+}
+
+pub(crate) fn answer(ctx: &QueryCtx, id: u64, call: &str) -> Result<serde_json::Value, Error> {
+    let group = GROUPS
+        .get(ctx, &(id, call.to_owned()))?
+        .ok_or_else(|| ::program::not_found("the gather's results are not kept"))?;
+    let mut results = Vec::new();
+    for child in group.children {
+        let outcome = child
+            .outcome
+            .ok_or_else(|| ::program::wrong_state("the gather is not complete"))?;
+        let text = match outcome.read {
+            Some((blob, at)) => {
+                let text = ctx
+                    .blob_get(blob)
+                    .and_then(|held| crate::reading::unescaped(&held.body))
+                    .ok_or_else(|| ::program::wrong_state("a gather read's result is not held"))?;
+                format!("read at h{at}: {text}")
+            }
+            None => outcome.text,
+        };
+        results.push(serde_json::json!({"tool":child.tool,"text":text,"failed":outcome.failed}));
+    }
+    let (_, ends_turn) = effects(ctx, id, call)?;
+    Ok(serde_json::json!({"results":results,"ends_turn":ends_turn}))
+}
+
+pub(crate) fn children(
+    ctx: &ExecCtx,
+    id: u64,
+    parent: &str,
+) -> Result<Option<Vec<crate::CallRow>>, Error> {
+    let Some(group) = GROUPS.get(ctx, &(id, parent.to_owned()))? else {
+        return Ok(None);
+    };
+    let mut children = Vec::new();
+    for child in group.children {
+        if let Some(row) = CALLS.get(ctx, &(id, child.call))? {
+            children.push(row);
+        }
+    }
+    Ok(Some(children))
+}
+
+pub(crate) fn undoing(ctx: &ExecCtx, id: u64, parent: &str, undoing: bool) -> Result<(), Error> {
+    let key = (id, parent.to_owned());
+    if let Some(mut group) = GROUPS.get(ctx, &key)? {
+        group.undoing = undoing;
+        GROUPS.put(ctx, &key, &group);
+    }
+    discarded(ctx, id, parent)
+}
+
+pub(crate) fn discarded(ctx: &ExecCtx, id: u64, parent: &str) -> Result<(), Error> {
+    let voided = CALLS
+        .get(ctx, &(id, parent.to_owned()))?
+        .is_some_and(|row| matches!(row.state, CallState::Voided { .. }));
+    if voided {
+        forget(ctx, id, parent)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn forget(ctx: &ExecCtx, id: u64, parent: &str) -> Result<(), Error> {
+    let key = (id, parent.to_owned());
+    let Some(group) = GROUPS.get(ctx, &key)? else {
+        return Ok(());
+    };
+    let can_forget = group.delivered && !group.undoing;
+    if !can_forget {
+        return Ok(());
+    }
+    GROUPS.remove(ctx, &key);
+    for child in group.children {
+        forget(ctx, id, &child.call)?;
+        PARENTS.remove(ctx, &(id, child.call.clone()));
+        crate::state::SHOWN.remove(ctx, &(id, child.call));
+    }
+    Ok(())
+}
+
+fn child_id(ctx: &ExecCtx, id: u64, parent: &str, index: usize) -> Result<String, Error> {
+    let base = format!("{parent}-gather-{index}");
+    let mut candidate = base.clone();
+    let mut collision = 0u64;
+    while CALLS.get(ctx, &(id, candidate.clone()))?.is_some() {
+        collision = collision
+            .checked_add(1)
+            .ok_or_else(|| ::program::wrong_state("call identity sequence exhausted"))?;
+        candidate = format!("{base}-{collision}");
+    }
+    Ok(candidate)
+}

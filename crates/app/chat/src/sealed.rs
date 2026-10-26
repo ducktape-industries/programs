@@ -47,7 +47,6 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::Release { channel_id, .. }
         | Op::Break { channel_id, .. }
         | Op::PrepareLive { channel_id }
-        | Op::Undraft { channel_id }
         | Op::Listen { channel_id, .. }
         | Op::SetNotices { channel_id, .. }
         | Op::Watch { channel_id, .. }
@@ -60,7 +59,6 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::EditMessage { channel_id, .. }
         | Op::Notify { channel_id, .. }
         | Op::NotifyWith { channel_id, .. }
-        | Op::Drafting { channel_id, .. }
         | Op::SetChannelMeta { channel_id, .. }
         | Op::RemoveChannelMeta { channel_id, .. }
         | Op::RenameChannel { channel_id, .. }

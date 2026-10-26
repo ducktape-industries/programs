@@ -14,7 +14,6 @@ mod read_results;
 mod reads;
 mod revoked;
 mod routes;
-mod runs;
 mod server_tools;
 mod setup;
 mod thinking;
@@ -136,7 +135,6 @@ fn config_of(name: &str) -> Config {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: format!("You are {name}."),
     }
@@ -309,12 +307,10 @@ struct Net {
     // egress's open requests, each at its node
     requests: Vec<egress::RequestRow>,
     // each thread's open settle window
-    settling: Vec<(u64, harness::SettleWindow)>,
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
-    runs: Vec<(u64, harness::RunRow)>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
     files: Vec<(String, String)>,
     failing: Vec<harness::FinalError>,
@@ -462,11 +458,9 @@ impl Default for Net {
             topics: Vec::new(),
             bound: Vec::new(),
             requests: vec![turn_request(41, 7, 9001)],
-            settling: Vec::new(),
             budget: harness::BudgetReport::default(),
             facts: Vec::new(),
             armed: Vec::new(),
-            runs: Vec::new(),
             files: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
@@ -732,13 +726,6 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .cloned()
                     .collect(),
             )),
-            harness::Query::Runs { thread } => harness::Reply::Runs(
-                net.runs
-                    .iter()
-                    .filter(|(id, _)| *id == thread)
-                    .map(|(_, row)| row.clone())
-                    .collect(),
-            ),
             harness::Query::Wait { .. } => harness::Reply::Wait(None),
             harness::Query::LastTurn { .. } => harness::Reply::LastTurn(None),
             harness::Query::ModelChange { .. } => harness::Reply::ModelChange(None),
@@ -803,12 +790,6 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     writes: true,
                 },
             ]),
-            harness::Query::Settling { thread } => harness::Reply::Settling(
-                net.settling
-                    .iter()
-                    .find(|(id, _)| *id == thread)
-                    .map(|(_, window)| *window),
-            ),
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
@@ -1422,7 +1403,6 @@ fn rover() -> Config {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Answer about deploys.".into(),
     }

@@ -15,8 +15,7 @@ use crate::listening::chosen;
 use crate::pictures::{self, Picture};
 use crate::resume;
 use crate::state::{BOUND, LAST, PLACES, THREADS, VACATED};
-use crate::turns::{converse, say, say_from};
-use crate::waiting;
+use crate::turns::{converse, say};
 use crate::{AgentSetup, Body, Config, Configured, Op, Place, ThreadRow};
 
 pub(crate) struct Agent {
@@ -416,9 +415,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>) -> Strin
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every message), SetNotices with no notices (mentions and replies in \
          your threads, the default), Mentions (mentions only) or Off (nothing). Direct messages \
-         always reach you, and a message wait still ends with its message. After a post that \
-         mentions you, its author's very next posts in that room reach you too, until anyone \
-         else posts there, you included. A reaction on one of your messages reaches you as \
+         always reach you, and a message wait still ends with its message. A reaction on one of your messages reaches you as \
          a light input: it never starts a turn by itself and rides your next one, unless it \
          ends a message wait (from its reactor, or mentions_me).\n\
          - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \
@@ -440,7 +437,6 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>) -> Strin
 struct Designation {
     place: String,
     places: Vec<String>,
-    from: Option<String>,
     text: String,
     pictures: Vec<Picture>,
     // the chat room a message came from
@@ -505,31 +501,18 @@ enum Heard {
     // a message a wait listened for, quoted as the wake
     Waited,
     Notice,
-    Continued { mentioned: u64 },
     Own,
     Reaction,
 }
 
 impl Heard {
-    // a mention or a direct message starts a turn at once; the rest waits out the settle window
-    fn direct(self) -> bool {
-        match self {
-            Heard::Mention | Heard::Direct | Heard::Waited | Heard::Notice | Heard::Own => true,
-            Heard::Thread
-            | Heard::Listen
-            | Heard::Watch
-            | Heard::Continued { .. }
-            | Heard::Reaction => false,
-        }
-    }
-
     fn light(self) -> bool {
         matches!(self, Heard::Reaction)
     }
 
     fn addressed(self) -> bool {
         match self {
-            Heard::Mention | Heard::Direct | Heard::Thread | Heard::Continued { .. } => true,
+            Heard::Mention | Heard::Direct | Heard::Thread => true,
             Heard::Listen
             | Heard::Watch
             | Heard::Waited
@@ -609,7 +592,6 @@ fn designation(
         return Ok(Designation {
             place,
             places: Vec::new(),
-            from: None,
             text,
             pictures: Vec::new(),
             room: None,
@@ -649,7 +631,6 @@ fn reacted(ctx: &QueryCtx, row: chat::MsgRow, actor: &Principal, emoji: &str) ->
     let places = chat_places(&row.channel_id, row.thread);
     Designation {
         place: format!("{}/{}", chat::PROGRAM, row.channel_id),
-        from: places.first().cloned(),
         places,
         text,
         pictures: Vec::new(),
@@ -682,7 +663,6 @@ fn said_in(
         Heard::Direct => "wrote to you directly",
         Heard::Thread => "continued a thread with you",
         Heard::Notice => "sent you a notice",
-        Heard::Continued { .. } => "went on",
         Heard::Listen | Heard::Watch | Heard::Waited => "wrote",
         Heard::Own => "wrote from another of your conversations",
         Heard::Reaction => "reacted to your message",
@@ -695,41 +675,23 @@ fn said_in(
         | Heard::Watch
         | Heard::Waited
         | Heard::Notice
-        | Heard::Continued { .. }
         | Heard::Own
         | Heard::Reaction => "",
-    };
-    let after = match heard {
-        Heard::Continued { mentioned } => format!(", after mentioning you in message {mentioned}"),
-        Heard::Mention
-        | Heard::Direct
-        | Heard::Thread
-        | Heard::Listen
-        | Heard::Watch
-        | Heard::Waited
-        | Heard::Notice
-        | Heard::Own
-        | Heard::Reaction => String::new(),
     };
     let in_thread = match row.thread {
         Some(root) => format!(", in the thread of message {root} (reply_to {root})"),
         None => format!(" (reply_to {} to answer in its thread)", row.seq),
     };
     let text = format!(
-        "{who}{from} {verb} in chat channel {channel}{listened}, message {seq}{after}{in_thread}:\n{body}",
+        "{who}{from} {verb} in chat channel {channel}{listened}, message {seq}{in_thread}:\n{body}",
         channel = row.channel_id,
         seq = row.seq,
         body = row.text,
     );
     let places = chat_places(&row.channel_id, row.thread);
-    let from = match row.notice() {
-        Some(_) => None,
-        None => places.first().cloned(),
-    };
     Ok(Designation {
         place: format!("{}/{}", chat::PROGRAM, row.channel_id),
         places,
-        from,
         text,
         pictures: pictures::of_message(&row.blocks),
         room: Some(row.channel_id),
@@ -740,7 +702,6 @@ pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
     let Hearing { told, woke } = heard(&ctx, change)?;
     // a wait the message ends wakes its conversation at once, as a direct input does
     if let Some(thread) = woke {
-        waiting::end(&ctx, thread).await?;
         converse(&ctx, thread).await;
     }
     let Some((thread, heard)) = told else {
@@ -748,14 +709,6 @@ pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
     };
     if heard.light() {
         return Ok(());
-    }
-    match heard.direct() {
-        true => waiting::end(&ctx, thread).await?,
-        false => {
-            if waiting::wait(&ctx, thread).await? {
-                return Ok(());
-            }
-        }
     }
     converse(&ctx, thread).await;
     Ok(())
@@ -819,8 +772,8 @@ fn own_post(
     let Designation {
         text,
         pictures,
-        from,
         room,
+        places,
         ..
     } = said_in(ctx, row, agent, &Principal::Account(agent), Heard::Own)?;
     PLACES.put(ctx, &(agent, reached), &thread.id);
@@ -828,12 +781,12 @@ fn own_post(
         crate::room_rules::tell(ctx, &mut thread, room)?;
     }
     let author = Principal::Account(agent);
-    say_from(
+    crate::turns::say_from_activity(
         ctx,
         &mut thread,
         Body::Post { author, text },
         pictures,
-        from,
+        places.first().cloned(),
     )?;
     THREADS.put(ctx, &thread.id, &thread);
     resume::heard(ctx, thread.id)?;
@@ -872,10 +825,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     };
     let posted = posted(ctx, &change)?;
-    let why = match &posted {
-        Some(row) => continued(ctx, &agent, row, &actor, why)?,
-        None => why,
-    };
     let woke = waited(ctx, &agent, &change, &actor, why)?;
     let seen = (change.source.clone(), change.revision);
     // what the agent chose not to hear is never delivered: nothing of it is written, so another
@@ -897,7 +846,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let Designation {
         place,
         places,
-        from,
         text,
         pictures,
         room,
@@ -911,27 +859,6 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         None => route(ctx, &agent, &places, place)?,
     };
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
-    if let Some(row) = &posted {
-        match why {
-            Heard::Mention => match &actor {
-                Principal::Account(author) => {
-                    crate::runs::open(ctx, agent.number, row, *author, thread.id)?
-                }
-                Principal::Root | Principal::Foreign(_) => {}
-            },
-            Heard::Continued { .. } => {
-                crate::runs::reached(ctx, agent.number, &row.channel_id, thread.id)?
-            }
-            Heard::Direct
-            | Heard::Thread
-            | Heard::Listen
-            | Heard::Watch
-            | Heard::Waited
-            | Heard::Notice
-            | Heard::Own
-            | Heard::Reaction => {}
-        }
-    }
     let queued = posted.as_ref().filter(|_| why.addressed());
     if let Some(row) = queued {
         crate::unanswered::kept(ctx, agent.number, change.seq, row, &text, thread.id);
@@ -948,14 +875,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         true => Body::Light { author, text },
         false => Body::Post { author, text },
     };
-    crate::turns::say_from_activity(
-        ctx,
-        &mut thread,
-        body,
-        pictures,
-        from,
-        places.first().cloned(),
-    )?;
+    crate::turns::say_from_activity(ctx, &mut thread, body, pictures, places.first().cloned())?;
     THREADS.put(ctx, &thread.id, &thread);
     if !why.light() {
         resume::heard(ctx, thread.id)?;
@@ -996,24 +916,6 @@ fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Er
     Ok(posted(ctx, change)?.map(|row| row.channel_id))
 }
 
-fn continued(
-    ctx: &ExecCtx,
-    agent: &Agent,
-    row: &chat::MsgRow,
-    actor: &Principal,
-    why: Heard,
-) -> Result<Heard, Error> {
-    if why.light() {
-        return Ok(why);
-    }
-    let listened = matches!(why, Heard::Listen);
-    let run = crate::runs::step(ctx, agent.number, row, actor, listened)?;
-    Ok(match (run, why) {
-        (Some(mentioned), Heard::Watch | Heard::Thread) => Heard::Continued { mentioned },
-        _ => why,
-    })
-}
-
 // whether a chat message reaches the agent, by what it chose for the message's room in chat:
 // every message where it listens; else a mention or a reply in its thread by default, a mention
 // alone when cut to mentions, nothing when off. A direct message always reaches it, and what chat
@@ -1032,20 +934,11 @@ fn chooses(ctx: &QueryCtx, agent: &Agent, change: &Change, why: Heard) -> Result
         (true, _) => true,
         (false, None) => matches!(
             why,
-            Heard::Mention
-                | Heard::Direct
-                | Heard::Thread
-                | Heard::Notice
-                | Heard::Continued { .. }
-                | Heard::Reaction
+            Heard::Mention | Heard::Direct | Heard::Thread | Heard::Notice | Heard::Reaction
         ),
         (false, Some(chat::Notices::Mentions)) => matches!(
             why,
-            Heard::Mention
-                | Heard::Direct
-                | Heard::Notice
-                | Heard::Continued { .. }
-                | Heard::Reaction
+            Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction
         ),
         (false, Some(chat::Notices::Off)) => false,
     })
@@ -1093,7 +986,6 @@ fn waited(
         let Designation {
             text,
             pictures,
-            from,
             places,
             ..
         } = designation(ctx, change, actor, quoted)?;
@@ -1103,7 +995,6 @@ fn waited(
             text,
             pictures,
             &channel,
-            from,
             places.first().cloned(),
         );
     }
@@ -1123,7 +1014,6 @@ fn dropped(
         Heard::Direct => "a direct message",
         Heard::Thread => "a thread reply",
         Heard::Notice => "a notice",
-        Heard::Continued { .. } => "a mention's continuation",
         // a channel it listens to is talk around the agent, not to it: what it does not answer
         // there is left without a notice, or each such message would add one
         Heard::Listen | Heard::Watch | Heard::Waited | Heard::Own | Heard::Reaction => {

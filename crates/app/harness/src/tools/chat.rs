@@ -1,7 +1,7 @@
 //! Tools over `chat`: channels, messages, threads and search read as the agent reads them, and
 //! posts and reactions the agent makes as itself. A post lands whole once its call runs (its draft
 //! shows the text as it arrives), a reaction once its input is whole.
-use ::program::{Error, ExecCtx, Principal, QueryCtx, stale};
+use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use chat::{ChannelInfo, MsgRow, Query, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,8 +12,6 @@ use super::{
     LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
     principal, unexpected,
 };
-use crate::Place;
-use crate::state::{HEARD_AT, HELD_AT, POST_READ_THROUGH};
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
     crate::reading::chat_for(ctx, seat.agent, &query)
@@ -356,36 +354,6 @@ impl Posted {
     fn blocks(&self) -> Vec<chat::Block> {
         chat::citations::normalize(&chat::parse_message(&self.text), &self.citations)
     }
-
-    fn place(&self) -> Place {
-        let channel = self.channel.clone();
-        match self.reply_to {
-            Some(root) => Place::Thread { channel, root },
-            None => Place::Channel { channel },
-        }
-    }
-}
-
-fn read_since(ctx: &ExecCtx, seat: &Seat, posted: &Posted) -> Result<(), Error> {
-    let place = posted.place();
-    let key = place.key();
-    let read_through = POST_READ_THROUGH.get(ctx, &(seat.thread, seat.call.to_owned()))?;
-    let arrived_after_read = match read_through {
-        Some(read_through) => HEARD_AT
-            .get(ctx, &(seat.thread, key.clone()))?
-            .is_some_and(|arrived| arrived > read_through),
-        None => HELD_AT
-            .scan(ctx, HELD_AT.prefix_of(&seat.thread))?
-            .iter()
-            .any(|(_, at)| *at == key),
-    };
-    if !arrived_after_read {
-        return Ok(());
-    }
-    Err(stale(format!(
-        "not posted: a message in {} reached you after your reply read it; you read it before your next model call, so post again if it still needs saying",
-        place.words()
-    )))
 }
 
 pub(crate) fn message_id(thread: u64, call: &str) -> String {
@@ -463,7 +431,7 @@ pub(crate) struct Post;
 
 impl Tool for Post {
     const NAME: &'static str = "chat_post";
-    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Message citations must carry duck://<network-label>-<salt>/chat/<channel-id>/<seq> links (plain or Markdown targets); construct them from the known network, channel id and seq without a lookup. Bare message references are refused. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. If a message in that same place (the channel itself, or that one thread), other than a notice, reaches you after your reply read it, the post is refused unsent: you read the message before your next model call, and post again if it still needs saying.";
+    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Message citations must carry duck://<network-label>-<salt>/chat/<channel-id>/<seq> links (plain or Markdown targets); construct them from the known network, channel id and seq without a lookup. Bare message references are refused. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
@@ -507,7 +475,6 @@ impl Tool for Post {
         };
         let own = message_id(seat.thread, seat.call);
         let Some(row) = standing(ctx, seat, own.clone())? else {
-            read_since(ctx, seat, &posted)?;
             return Ok(Run::Write(vec![post(own, &posted)]));
         };
         let same_place = row.channel_id == posted.channel && row.thread == posted.reply_to;
@@ -515,13 +482,10 @@ impl Tool for Post {
         match (same_place, same_text) {
             (true, true) => Ok(Run::Done(json!({ "ok": true }))),
             (true, false) => Ok(Run::Write(vec![edit(&row, &posted)])),
-            (false, _) => {
-                read_since(ctx, seat, &posted)?;
-                Ok(Run::Write(vec![
-                    delete(&row),
-                    post(moved_id(&own), &posted),
-                ]))
-            }
+            (false, _) => Ok(Run::Write(vec![
+                delete(&row),
+                post(moved_id(&own), &posted),
+            ])),
         }
     }
 

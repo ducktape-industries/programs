@@ -1307,10 +1307,6 @@
                 "Vec<String>"
               ],
               [
-                "settle",
-                "Option<u64>"
-              ],
-              [
                 "compact_at",
                 "Option<u64>"
               ],
@@ -1989,11 +1985,6 @@
               "Malformed__NoWait"
             ],
             [
-              6,
-              "NoSettle",
-              "Malformed__NoSettle"
-            ],
-            [
               7,
               "NoCompactAt",
               "Malformed__NoCompactAt"
@@ -2035,18 +2026,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Malformed__NoSettle",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "String"
-            ]
-          }
         }
       }
     ],
@@ -2318,11 +2297,6 @@
               12,
               "Report",
               "Op__Report"
-            ],
-            [
-              13,
-              "Settle",
-              "Op__Settle"
             ],
             [
               14,
@@ -2768,21 +2742,6 @@
       }
     ],
     [
-      "Op__Settle",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__StoreTranscripts",
       {
         "struct": {
@@ -3127,26 +3086,6 @@
               1,
               "Some",
               "SessionStatus"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<SettleWindow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "SettleWindow"
             ]
           ]
         }
@@ -4127,11 +4066,6 @@
               "Query__Booking"
             ],
             [
-              20,
-              "Settling",
-              "Query__Settling"
-            ],
-            [
               22,
               "Waits",
               "Query__Waits"
@@ -4195,11 +4129,6 @@
               35,
               "FinalErrors",
               "Query__FinalErrors"
-            ],
-            [
-              36,
-              "Runs",
-              "Query__Runs"
             ],
             [
               37,
@@ -4794,21 +4723,6 @@
       }
     ],
     [
-      "Query__Runs",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Query__Sessions",
       {
         "struct": {
@@ -4825,21 +4739,6 @@
               [
                 "page",
                 "PageRequest"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Settling",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
               ]
             ]
           }
@@ -5253,11 +5152,6 @@
               "Reply__Booking"
             ],
             [
-              17,
-              "Settling",
-              "Reply__Settling"
-            ],
-            [
               19,
               "Waits",
               "Reply__Waits"
@@ -5311,11 +5205,6 @@
               30,
               "FinalErrors",
               "Reply__FinalErrors"
-            ],
-            [
-              31,
-              "Runs",
-              "Reply__Runs"
             ],
             [
               32,
@@ -5672,36 +5561,12 @@
       }
     ],
     [
-      "Reply__Runs",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<RunRow>"
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Reply__Sessions",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageResponse<Session>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Settling",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<SettleWindow>"
             ]
           }
         }
@@ -5944,33 +5809,6 @@
               [
                 "state",
                 "State"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "RunRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "author",
-                "u64"
-              ],
-              [
-                "mentioned",
-                "u64"
-              ],
-              [
-                "last",
-                "u64"
               ]
             ]
           }
@@ -6317,33 +6155,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "SettleWindow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "opened",
-                "u64"
-              ],
-              [
-                "opened_time",
-                "u64"
-              ],
-              [
-                "until",
-                "u64"
-              ],
-              [
-                "entry",
-                "u64"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -7340,19 +7151,6 @@
       }
     ],
     [
-      "Vec<RunRow>",
-      {
-        "sequence": {
-          "elements": "RunRow",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
       "Vec<Said>",
       {
         "sequence": {
@@ -7574,11 +7372,6 @@
               6,
               "Settled",
               "WaitFor__Settled"
-            ],
-            [
-              7,
-              "Clear",
-              "WaitFor__Clear"
             ]
           ]
         }
@@ -7597,25 +7390,6 @@
               [
                 "n",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "WaitFor__Clear",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
               ]
             ]
           }
@@ -7799,11 +7573,6 @@
               "Wake__Retry"
             ],
             [
-              5,
-              "Settle",
-              "Wake__Settle"
-            ],
-            [
               6,
               "Wait",
               "Wake__Wait"
@@ -7912,21 +7681,6 @@
             "named_fields": [
               [
                 "run",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Wake__Settle",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "until",
                 "u64"
               ]
             ]

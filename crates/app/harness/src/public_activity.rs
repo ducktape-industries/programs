@@ -1,9 +1,11 @@
 //! Public chat activity is a projection of the conversation's existing lifecycle.
 use crate::state::{
-    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ARMED, CALLS, FINAL_ERRORS, RETRIES,
-    THREADS,
+    ACTIVITY_CALLS, ACTIVITY_CHANNELS, ACTIVITY_PLACES, ARMED, CALL_POSITIONS, CALLS, FINAL_ERRORS,
+    FRAMES, RETRIES, THREADS,
 };
-use crate::{Asking, CallState, PageRequest, PageResponse, Place, ThreadRow};
+use crate::{
+    Asking, Body, CallState, Forming, PageRequest, PageResponse, Partial, Place, Said, ThreadRow,
+};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, ExecCtx, QueryCtx, corrupt};
 
@@ -159,6 +161,12 @@ pub(crate) fn called(ctx: &ExecCtx, conversation: u64, call: &str) {
     ACTIVITY_CALLS.insert(ctx, &(conversation, call.into()));
 }
 
+pub(crate) fn wrote(ctx: &ExecCtx, conversation: u64, partial: &Partial) {
+    if let Some((place, _, _)) = forming_post(partial) {
+        posting(ctx, conversation, &place);
+    }
+}
+
 pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
     ACTIVITY_CHANNELS.insert(ctx, &(conversation, place.channel().into()));
     ACTIVITY_PLACES.put(ctx, &(place.channel().into(), conversation), place);
@@ -294,6 +302,27 @@ pub(crate) fn current_work(
     Ok(listing.reply(rows))
 }
 
+fn forming_post(partial: &Partial) -> Option<(Place, String, String)> {
+    let Forming::Kept { .. } = partial.forming else {
+        return None;
+    };
+    partial_post(partial)
+}
+
+fn partial_post(partial: &Partial) -> Option<(Place, String, String)> {
+    partial.said.iter().rev().find_map(|said| {
+        let Said::ToolUse { id, name, input } = said else {
+            return None;
+        };
+        let (channel, reply_to, text) = crate::tools::posting(name, input)?;
+        let place = match reply_to {
+            Some(root) => Place::Thread { channel, root },
+            None => Place::Channel { channel },
+        };
+        Some((place, text, id.clone()))
+    })
+}
+
 pub(crate) fn posted_work(
     ctx: &QueryCtx,
     channel: &str,
@@ -342,8 +371,9 @@ fn projected(
     } else {
         tools(ctx, conversation, &asked)?
     };
-    let mut posting = crate::replies::read(ctx, conversation)?
-        .and_then(|partial| crate::drafts::posting(&partial));
+    let mut posting =
+        crate::replies::read(ctx, conversation)?.and_then(|partial| partial_post(&partial));
+    let has_partial_post = posting.is_some();
     let posted_call = match &posting {
         Some((_, _, call)) => CALLS.get(ctx, &(conversation, call.clone()))?,
         None => None,
@@ -357,20 +387,76 @@ fn projected(
             posting = None;
         }
     }
-    let draft_call = match crate::state::DRAFTING.get(ctx, &conversation)? {
-        Some(draft) => CALLS
-            .get(ctx, &(conversation, draft.call.clone()))?
-            .map(|call| (draft, call)),
-        None => None,
-    };
-    if let Some((draft, call)) = draft_call {
-        let active = matches!(
-            call.state,
-            CallState::Showing | CallState::Relaying | CallState::Writing
-        );
-        if active {
-            posting = crate::tools::posting(&call.tool, &call.input)
-                .map(|(_, _, text)| (draft.place, text, draft.call));
+    if !has_partial_post {
+        let mut candidates = std::collections::BTreeMap::new();
+        for (_, id) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
+            let Some(call) = CALLS.get(ctx, &(conversation, id.clone()))? else {
+                continue;
+            };
+            if call.tool == "chat_post" {
+                candidates.insert(id, call.state);
+            }
+        }
+        let mut newest = None;
+        for id in candidates.keys() {
+            let position = CALL_POSITIONS.get(ctx, &(conversation, id.clone()))?;
+            let newer = position
+                .filter(|position| newest.as_ref().is_none_or(|(before, _)| position > before));
+            if let Some(position) = newer {
+                newest = Some((position, id.clone()));
+            }
+        }
+        if let Some((_, id)) = newest {
+            let call = CALLS.get(ctx, &(conversation, id.clone()))?;
+            let active = call.filter(|call| {
+                matches!(
+                    call.state,
+                    CallState::Showing | CallState::Relaying | CallState::Writing
+                )
+            });
+            let answer = active.and_then(|call| crate::tools::posting(&call.tool, &call.input));
+            if let Some((channel, reply_to, text)) = answer {
+                let at = match reply_to {
+                    Some(root) => Place::Thread { channel, root },
+                    None => Place::Channel { channel },
+                };
+                posting = Some((at, text, id));
+            }
+            candidates.clear();
+        }
+        let mut range = FRAMES.prefix_of(&conversation).reverse().limit(1);
+        while !candidates.is_empty() {
+            let Some(((_, seq), frame)) = FRAMES.scan(ctx, range.clone())?.pop() else {
+                break;
+            };
+            range.end = Some(FRAMES.key(&(conversation, seq)));
+            let Body::Turn { said, .. } = frame.body else {
+                continue;
+            };
+            for said in said.into_iter().rev() {
+                let Said::ToolUse { id, name, input } = said else {
+                    continue;
+                };
+                let Some(state) = candidates.remove(&id) else {
+                    continue;
+                };
+                let active = matches!(
+                    state,
+                    CallState::Showing | CallState::Relaying | CallState::Writing
+                );
+                let answer = active
+                    .then(|| crate::tools::posting(&name, &input))
+                    .flatten();
+                if let Some((channel, reply_to, text)) = answer {
+                    let at = match reply_to {
+                        Some(root) => Place::Thread { channel, root },
+                        None => Place::Channel { channel },
+                    };
+                    posting = Some((at, text, id));
+                }
+                candidates.clear();
+                break;
+            }
         }
     }
     if let Some((_, answer, _)) = posting.filter(|(at, _, _)| *at == place) {

@@ -43,7 +43,7 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
     }
     crate::replies::keep(ctx, thread, event.seq, &partial, &folded)?;
     crate::resume::moved(ctx, thread)?;
-    crate::drafts::wrote(ctx, thread, &partial, &folded, restarted).await;
+    crate::public_activity::wrote(ctx, thread, &folded);
     let stepped = step(&partial, &folded, restarted);
     let called = matches!(stepped, Step::Formed { .. });
     let settled = match stepped {
@@ -53,9 +53,6 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
         Step::Formed { index } => dispatch(ctx, thread, index).await?,
     };
     let ended = !crate::resume::streamed(&partial) && crate::resume::streamed(&folded);
-    if settled.gather {
-        crate::waiting::gather(ctx, thread).await;
-    }
     if settled.carry_on || ended {
         converse(ctx, thread).await;
     } else if called {

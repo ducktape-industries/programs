@@ -187,18 +187,8 @@ fn todays_ops_write_no_hold_and_tell_only_attribution() {
         chat.post(&ADA, "root", "root", None);
         for step in 0..80 {
             let thread = *rng.pick(&[None, Some(1)]);
-            let op = match rng.below(4) {
+            let op = match rng.below(2) {
                 0 => post("general", &format!("m{step}"), "hi <@2>", thread),
-                1 => Op::Drafting {
-                    channel_id: "general".into(),
-                    thread,
-                    text: "x".into(),
-                    anew: rng.below(2) == 0,
-                    doing: None,
-                },
-                2 => Op::Undraft {
-                    channel_id: "general".into(),
-                },
                 _ => react(1, "👍", rng.below(2) == 0),
             };
             let who = rng.pick(&[ADA, BO, CY]).clone();

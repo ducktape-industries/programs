@@ -114,37 +114,6 @@ fn a_wake_the_agent_cancels_itself_drops_the_wait_it_backed() {
 }
 
 #[test]
-fn a_wait_for_a_place_already_clear_ends_inside_its_arming_in_the_conversation_that_armed_it() {
-    let world = waking();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "tell me when general is clear", Some(WINDOW));
-    let clear = json!({ "event": { "clear": { "channel": "general" } } });
-    turn(&world, 3, &[("w1", "wait_for", clear)]);
-    let wait = waited(chain, thread, "w1");
-    let told = wakes(chain, thread);
-    let [over] = &told[..] else {
-        panic!("{told:?}")
-    };
-    let words = format!("Wait {wait} is over: #general is clear.");
-    assert!(over.starts_with(&words), "{over}");
-    assert!(wait_row(chain, wait).and_then(|row| row.ended).is_some());
-    let host = chain.host(&harness());
-    let ctx = host.exec(chain.env(harness()));
-    assert!(
-        crate::state::ARMING
-            .scan(&ctx, crate::state::ARMING.prefix_of(&world.agent))
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        crate::state::UNCLAIMED
-            .scan(&ctx, crate::state::UNCLAIMED.prefix_of(&world.agent))
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[test]
 fn a_booked_run_that_cancels_a_waits_wake_drops_the_wait() {
     let world = waking();
     let chain = &world.chain;

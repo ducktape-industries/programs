@@ -8,8 +8,8 @@ use std::rc::Rc;
 use egress::{RELAY, ServiceRow};
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
-    Partial, ProviderRouteRow, RunRow, Session, SessionStatus, SettleWindow, Spoken, Tally,
-    ThreadRow, ToolInfo, Usage, WaitRow, WithheldFrame,
+    Partial, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow, ToolInfo, Usage,
+    WaitRow, WithheldFrame,
 };
 use identity::{Ownership, PageRequest};
 use policy_view::link;
@@ -468,11 +468,9 @@ pub(crate) struct Transcript {
     // harness's egress requests still open that the conversation waits on
     pub waits: Vec<Wait>,
     // the window its general input waits out before a turn, while one is open
-    pub settling: Option<SettleWindow>,
     // what its agent waits for (`wait_for`), each until it is over
     pub armed: Vec<WaitRow>,
     pub failing: Option<FinalError>,
-    pub runs: Vec<RunRow>,
 }
 
 impl Transcript {
@@ -529,14 +527,8 @@ impl Transcript {
         if let Some(waits) = delta.waits {
             self.waits = waits;
         }
-        if let Some(settling) = delta.settling {
-            self.settling = settling;
-        }
         if let Some(armed) = delta.armed {
             self.armed = armed;
-        }
-        if let Some(runs) = delta.runs {
-            self.runs = runs;
         }
         if let Some(failing) = delta.failing {
             self.failing = failing;
@@ -624,12 +616,10 @@ pub(crate) async fn transcript(
         partial,
         topic,
         tally,
-        settling,
         (setup, serving),
         waits,
         armed,
         failing,
-        runs,
     ) = futures::try_join!(
         frames,
         name_rooms(&host, &rooms, room_of(&thread.place).into_iter().collect()),
@@ -638,12 +628,10 @@ pub(crate) async fn transcript(
         host.query(harness::ask::Partial { thread: id }),
         topic(&host, id),
         tally(&host, id),
-        host.query(harness::ask::Settling { thread: id }),
         served_setup(&host, id),
         waits(&host, &thread),
         armed(&host, id),
         failing_of(&host, &thread),
-        host.query(harness::ask::Runs { thread: id }),
     )?;
     Ok(Some(Transcript {
         thread,
@@ -658,10 +646,8 @@ pub(crate) async fn transcript(
         topic,
         tally,
         waits,
-        settling,
         armed,
         failing,
-        runs,
     }))
 }
 
@@ -685,11 +671,9 @@ pub(crate) struct Touched {
     pub partial: bool,
     pub topic: bool,
     pub tally: bool,
-    pub settling: bool,
     pub setup: bool,
     pub armed: bool,
     pub failing: bool,
-    pub runs: bool,
 }
 
 impl Touched {
@@ -702,11 +686,9 @@ impl Touched {
             || self.partial
             || self.topic
             || self.tally
-            || self.settling
             || self.setup
             || self.armed
             || self.failing
-            || self.runs
     }
 
     pub fn add(&mut self, more: Touched) {
@@ -718,11 +700,9 @@ impl Touched {
         self.partial |= more.partial;
         self.topic |= more.topic;
         self.tally |= more.tally;
-        self.settling |= more.settling;
         self.setup |= more.setup;
         self.armed |= more.armed;
         self.failing |= more.failing;
-        self.runs |= more.runs;
     }
 }
 
@@ -735,12 +715,10 @@ pub(crate) struct Delta {
     pub partial: Option<Option<Partial>>,
     pub topic: Option<Option<String>>,
     pub tally: Option<Tally>,
-    pub settling: Option<Option<SettleWindow>>,
     pub setup: Option<(Option<AgentSetup>, Option<usize>)>,
     pub waits: Option<Vec<Wait>>,
     pub armed: Option<Vec<WaitRow>>,
     pub failing: Option<Option<FinalError>>,
-    pub runs: Option<Vec<RunRow>>,
 }
 
 pub(crate) async fn delta(
@@ -781,10 +759,6 @@ pub(crate) async fn delta(
         true => Some(tally(&host, id).await?),
         false => None,
     };
-    let settling = match touched.settling {
-        true => Some(host.query(harness::ask::Settling { thread: id }).await?),
-        false => None,
-    };
     let setup = match touched.setup {
         true => Some(served_setup(&host, id).await?),
         false => None,
@@ -797,10 +771,6 @@ pub(crate) async fn delta(
         (Some(row), true) => Some(failing_of(&host, row).await?),
         _ => None,
     };
-    let runs = match touched.runs {
-        true => Some(host.query(harness::ask::Runs { thread: id }).await?),
-        false => None,
-    };
     Ok(Delta {
         thread,
         frames,
@@ -809,12 +779,10 @@ pub(crate) async fn delta(
         partial,
         topic,
         tally,
-        settling,
         setup,
         waits,
         armed,
         failing,
-        runs,
     })
 }
 

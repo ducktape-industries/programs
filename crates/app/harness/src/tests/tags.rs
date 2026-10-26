@@ -3,7 +3,7 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 22] = [
+const LIVE_OPS: [(&str, i64); 21] = [
     ("Close", 0),
     ("Attributed", 1),
     ("Streamed", 4),
@@ -15,7 +15,6 @@ const LIVE_OPS: [(&str, i64); 22] = [
     ("RunBooked", 10),
     ("Resume", 11),
     ("Report", 12),
-    ("Settle", 13),
     ("Watch", 14),
     ("Heard", 15),
     ("Wait", 18),
@@ -28,7 +27,7 @@ const LIVE_OPS: [(&str, i64); 22] = [
     ("HoldSealed", 33),
 ];
 
-const LIVE_QUERIES: [(&str, i64); 34] = [
+const LIVE_QUERIES: [(&str, i64); 32] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -46,7 +45,6 @@ const LIVE_QUERIES: [(&str, i64); 34] = [
     ("Call", 16),
     ("Bookings", 17),
     ("Booking", 18),
-    ("Settling", 20),
     ("Waits", 22),
     ("Wait", 23),
     ("Armed", 24),
@@ -60,12 +58,11 @@ const LIVE_QUERIES: [(&str, i64); 34] = [
     ("ProviderRoute", 33),
     ("ProviderRoutes", 34),
     ("FinalErrors", 35),
-    ("Runs", 36),
     ("Conversations", 37),
     ("BudgetFacts", 38),
 ];
 
-const LIVE_REPLIES: [(&str, i64); 29] = [
+const LIVE_REPLIES: [(&str, i64); 27] = [
     ("Agent", 0),
     ("Thread", 1),
     ("Threads", 2),
@@ -80,7 +77,6 @@ const LIVE_REPLIES: [(&str, i64); 29] = [
     ("Call", 13),
     ("Bookings", 14),
     ("Booking", 15),
-    ("Settling", 17),
     ("Waits", 19),
     ("Wait", 20),
     ("Route", 22),
@@ -92,7 +88,6 @@ const LIVE_REPLIES: [(&str, i64); 29] = [
     ("ProviderRoute", 28),
     ("ProviderRoutes", 29),
     ("FinalErrors", 30),
-    ("Runs", 31),
     ("Conversations", 32),
     ("BudgetFacts", 33),
 ];
@@ -152,7 +147,7 @@ fn model_id() -> Vec<u8> {
     encoded(&"claude-opus-5-5".to_owned())
 }
 
-fn retired_ops() -> [Vec<u8>; 6] {
+fn retired_ops() -> [Vec<u8>; 7] {
     let service = || encoded(&"anthropic".to_owned());
     let wire = encoded(&Wire::AnthropicMessages);
     let services = encoded(&vec!["anthropic".to_owned()]);
@@ -166,6 +161,7 @@ fn retired_ops() -> [Vec<u8>; 6] {
         tagged(READ_BUDGET_TAG, &[service()]),
         tagged(SET_SERVICES_TAG, &[model_id(), services]),
         tagged(READ_BUDGETS_TAG, &[]),
+        tagged(13, &[encoded(&144_u64)]),
     ]
 }
 
@@ -195,6 +191,8 @@ fn a_retired_model_or_status_op_tag_is_refused_as_no_op() {
 fn a_retired_model_or_services_query_tag_is_no_query() {
     let world = world();
     let queries = [
+        tagged(36, &[encoded(&144_u64)]),
+        tagged(20, &[encoded(&144_u64)]),
         tagged(MODEL_TAG, &[model_id()]),
         tagged(MODELS_TAG, &[encoded(&PageRequest::default())]),
         tagged(SERVICES_TAG, &[model_id()]),
@@ -284,4 +282,26 @@ fn a_retired_wait_watcher_op_tag_is_refused_as_no_op() {
         let undecoded = refused.message.starts_with("harness: Op did not decode: ");
         assert!(undecoded, "tag {}: {refused}", bytes[0]);
     }
+}
+
+#[test]
+fn result_window_tags_stay_retired_without_shifting_wakes() {
+    holds_each(
+        "Wake",
+        &[
+            ("Unseen", 0),
+            ("Turn", 1),
+            ("Calls", 2),
+            ("Flight", 3),
+            ("Retry", 4),
+            ("Wait", 6),
+            ("Stream", 7),
+            ("Booking", 8),
+            ("RetryAfter", 9),
+            ("Run", 10),
+        ],
+    );
+    assert!(abi::decode::<Reply>(&tagged(17, &[encoded(&0_u8)])).is_err());
+    assert!(abi::decode::<Wake>(&tagged(5, &[encoded(&100_u64)])).is_err());
+    assert_eq!(encoded(&Wake::Wait { wait: 7 })[0], 6);
 }

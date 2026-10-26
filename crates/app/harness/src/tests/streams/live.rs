@@ -234,13 +234,20 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     super::super::public_activity::bind(&world);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
+    let citation = chat::Citation {
+        reference: "recorded".into(),
+        source: Some(chat::CitationSource {
+            title: "Recorded source".into(),
+            url: "https://docs.example/source".into(),
+        }),
+    };
     let events = post_events(
         "toolu_p",
         &[
             r#"{"channel":"gen"#,
             r#"eral","text":"Hel"#,
             r#"lo **wor"#,
-            r#"ld**"}"#,
+            r#"ld** [^recorded]","citations":[{"reference":"recorded","source":{"title":"Recorded source","url":"https://docs.example/source"}}]}"#,
         ],
     );
     let id = format!("harness-{thread}-toolu_p");
@@ -254,14 +261,15 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     );
     assert_eq!(
         drafts(chain),
-        [writing("Hello **world**")],
+        [writing("Hello **world** [^recorded]")],
         "the draft stays while its post is on its way"
     );
     ran(chain, "toolu_p");
     let [posted] = posts_by(chain, world.agent).try_into().unwrap();
     assert_eq!(posted.message_id, id);
     assert_eq!(posted.author, Principal::Account(world.agent));
-    assert_eq!(posted.blocks, chat::parse_message("Hello **world**"));
+    assert_eq!(chat::citations::sources(&posted.blocks), vec![citation]);
+    assert!(posted.text.contains("https://docs.example/source"));
     assert_eq!(
         (posted.rev, posted.edited),
         (0, false),
@@ -269,10 +277,6 @@ fn a_streamed_post_lands_once_whole_and_is_never_edited_while_the_draft_shows_it
     );
     assert!(message(chain, &format!("{id}-moved")).is_none());
     assert!(drafts(chain).is_empty(), "the post took the draft's place");
-    assert!(
-        drafting(chain, thread).is_none(),
-        "harness lets go of the draft once its post has landed"
-    );
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
     let (_, head) = open_request(chain);
@@ -711,12 +715,6 @@ fn a_stream_the_node_starts_again_mid_commit_places_its_call_once() {
     );
 }
 
-fn drafting(chain: &MockChain, thread: u64) -> Option<crate::state::Drafted> {
-    let host = chain.host(PROGRAM);
-    let exec = host.exec(::program::MockHost::env(PROGRAM));
-    crate::state::DRAFTING.get(&exec, &thread).unwrap()
-}
-
 fn drafts(chain: &MockChain) -> Vec<(String, String)> {
     let Reply::Activity(page) = chain
         .query(
@@ -734,7 +732,7 @@ fn drafts(chain: &MockChain) -> Vec<(String, String)> {
     page.items
         .into_iter()
         .filter(|activity| activity.state == ActivityState::Answering)
-        .map(|activity| (crate::drafts::WRITING.into(), activity.text))
+        .map(|activity| ("writing an answer".into(), activity.text))
         .collect()
 }
 
@@ -937,6 +935,140 @@ fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
         "end_turn",
     );
     assert_eq!(heard(chain), 1, "{:?}", frames(chain, thread));
+}
+
+#[test]
+fn a_draft_shown_and_then_posted_lands_once_though_a_message_reached_its_place_after_the_read() {
+    let world = world();
+    let bound = super::super::wait::opened_at(&world, "general");
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    assert_eq!(thread, bound);
+    let posting = post_events(
+        "toolu_p",
+        &[r#"{"channel":"general","#, r#""text":"Do"#, r#"ne"}"#],
+    );
+    through(chain, &request, &posting, 5);
+    stream(chain, &request, &posting, &[5]);
+    assert_eq!(drafts(chain), [writing("Do")], "the draft shows");
+    world.mention("m2", "one more thing");
+    assert!(
+        !held(chain, thread).is_empty(),
+        "the mention reached the conversation after its read"
+    );
+    from(chain, &request, &posting, 6);
+    end(chain, &request, posting.len() as u64);
+    assert_eq!(drafts(chain), [writing("Done")], "the draft stays");
+    ran(chain, "toolu_p");
+    let (text, failed) = result_of(chain, thread, "toolu_p");
+    assert!(!failed, "{text}");
+    let posted: Vec<String> = posts_by(chain, world.agent).iter().map(text_of).collect();
+    assert_eq!(posted, ["Done"], "one post, as written");
+    assert!(drafts(chain).is_empty(), "the post took the draft's place");
+}
+
+#[test]
+fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
+    let world = world();
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let (_, request) = asked(&world);
+    let first = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    from(chain, &request, &first, 0);
+    end(chain, &request, first.len() as u64);
+    assert_eq!(drafts(chain), [writing("First")]);
+    let (next, _) = open_request(chain);
+    chain.at(4, 0);
+    let second = post_events("a_second", &[r#"{"channel":"general","text":"Second"}"#]);
+    through(chain, &next, &second, 5);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    from(chain, &next, &second, 5);
+    end(chain, &next, second.len() as u64);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    chain.at(5, 0);
+    relay_back(chain, "a_second");
+    assert!(drafts(chain).is_empty());
+    relay_back(chain, "z_first");
+    assert!(drafts(chain).is_empty());
+}
+
+#[test]
+fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
+    let world = world();
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let (_, request) = asked(&world);
+    let first = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    from(chain, &request, &first, 0);
+    end(chain, &request, first.len() as u64);
+    assert_eq!(drafts(chain), [writing("First")]);
+    let (next, _) = open_request(chain);
+    chain.at(4, 0);
+    let second = post_events("a_second", &[r#"{"channel":"general","text":"Second"}"#]);
+    through(chain, &next, &second, 5);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    stream(chain, &next, &second, &[5]);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    chain.at(5, 0);
+    relay_back(chain, "a_second");
+    assert!(drafts(chain).is_empty());
+    from(chain, &next, &second, 6);
+    end(chain, &next, second.len() as u64);
+    assert!(drafts(chain).is_empty());
+    relay_back(chain, "z_first");
+    assert!(drafts(chain).is_empty());
+}
+
+#[test]
+fn restarted_newer_post_does_not_revive_an_older_pending_post() {
+    let world = world();
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let (_, request) = asked(&world);
+    let first = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    from(chain, &request, &first, 0);
+    end(chain, &request, first.len() as u64);
+    assert_eq!(drafts(chain), [writing("First")]);
+    let (next, _) = open_request(chain);
+    chain.at(4, 0);
+    let second = post_events("a_second", &[r#"{"channel":"general","text":"Second"}"#]);
+    through(chain, &next, &second, 5);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    stream(chain, &next, &second, &[5]);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    stream(chain, &next, &[began()], &[0]);
+    assert!(drafts(chain).is_empty());
+}
+
+#[test]
+fn restarted_post_order_uses_tool_position_within_one_turn() {
+    let world = world();
+    super::super::public_activity::bind(&world);
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let mut events = post_events("z_first", &[r#"{"channel":"general","text":"First"}"#]);
+    events.truncate(6);
+    events.extend([
+        calls(2, "a_second", "chat_post"),
+        input(2, r#"{"channel":"general","text":"Second"}"#),
+        stops(2),
+    ]);
+    from(chain, &request, &events, 0);
+    assert_eq!(drafts(chain), [writing("Second")]);
+    let host = chain.host(PROGRAM);
+    let ctx = host.query(chain.env(PROGRAM));
+    let first = crate::state::CALL_POSITIONS
+        .get(&ctx, &(thread, "z_first".into()))
+        .unwrap()
+        .unwrap();
+    let second = crate::state::CALL_POSITIONS
+        .get(&ctx, &(thread, "a_second".into()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(first.0, second.0);
+    assert!(first.1 < second.1);
+    stream(chain, &request, &[began()], &[0]);
+    assert!(drafts(chain).is_empty());
 }
 
 #[test]

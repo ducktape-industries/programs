@@ -266,25 +266,49 @@ finds it already there edits it to the exact text, or, if the call's place chang
 deletes it and posts `harness-<thread>-<call>-moved`), so a call posts one message and
 its notices carry the whole text. `chat_react` adds its reaction once its input is
 whole, and its run does not add it again. A mention in a post is heard once the post
-lands, with its final text. Chat reads harness's sanitized `Activity` projection for
-the conversation's public input place. Rows are identified by conversation, not
+lands, with its final text.
+
+The model can call `gather` with `calls: [{tool, input}, ...]` when independent
+calls should all land in one model input. Harness executes ordinary child calls
+concurrently, retaining their individual authorization, write identities and lost-answer
+handling. It returns `results: [{tool, text, failed}, ...]` in input order only after
+every child has an outcome, including refusals and failures. Successful writes are not
+rolled back when another child fails: this is result batching, not an atomic transaction.
+Streaming tools contribute their registration result; their subsequent events remain
+separate. A restarted parent suppresses the batch result and prevents children that
+have not started from running; already-issued writes keep their ordinary lost-answer
+semantics. Ordinary calls no longer open a timed or one-block result window. The old
+`Settle`/`Settling` wire tags are retired; no timing window, booking or compatibility route remains.
+A successful nested `wait_for` still ends the turn (`ends_turn: true` in the aggregate);
+a refused wait resumes normally, and unrelated incoming messages can still wake the conversation.
+
+Read children retain their result blobs and snapshot heights. A completed batch containing
+reads is projected through the same `$reads` worker into one blob-backed aggregate;
+the recording frame does not decode the child payloads. A successful nested wait stops
+a same-turn continuation without dropping the aggregate from the next fresh input.
+If projection itself fails, the failed aggregate still contains every completed outcome;
+read outcomes identify their held `blob` and `read_at`, alongside the projection `error`,
+rather than rerunning child tools or silently discarding successful siblings.
+
+ Chat reads harness's sanitized `Activity` projection for the chat input's place and
+any forming public `chat_post` destination. Rows are identified by conversation, not
 agent, and report preparing, answering, tools, waiting, retrying or stopped from the
 existing loop, call, retry and wait state. Only a public `chat_post` contributes answer
 text; model text, thinking, tool arguments and results are not included. `Activity`
 and `ActivityTools` are available to anyone, like other harness queries.
-Within a permanent binding, a heard notice supplies its display destination independently
-of post read-through tracking; held inputs change that destination only when consumed. The queries accept
+Within a permanent binding, a heard notice supplies its display destination;
+held inputs change that destination only when consumed. The queries accept
 page limits and cursors and default to one row; `tool_limit` controls the nested
 first tool page, whose continuation is available through `ActivityTools`. These are
-page sizes, not total limits. Chat's own `Drafting` ABI remains for other writers;
-harness does not share its channel-and-author draft key across conversations.
-A conversation without a permanent chat binding publishes activity at the exact public
-input place that starts its turn. Private input cannot establish this origin, and consuming
-input from a different place clears the active public origin rather than moving its work.
-Incidental reactions and tool destinations never grant visibility in another room.
-Lifecycle continuations retain only the origin active when consumed; a held wake cannot
-revive an origin that private input has cleared. Message waits carry their exact input
-pane separately from post read-through, including notices. A settled
+page sizes, not total limits. Harness derives forming answers from partial reply pieces and the existing live-call lifecycle; it stores no separate draft row. Calls keep a private execution position under their existing identity so a completed or restarted newer call cannot revive an older answer; public CallRow bytes remain unchanged.
+A conversation with a permanent chat binding publishes activity within that binding.
+Without a permanent binding, activity uses the exact public input place that starts its
+turn. Private input cannot establish this origin, and consuming input from a different
+place clears the active public origin rather than moving its work. Incidental reactions
+and tool destinations never grant visibility in another room. Lifecycle continuations
+retain only the origin active when consumed; a held wake cannot revive an origin that
+private input has cleared. Message waits carry their exact input pane, including notices.
+A settled
 turn discards its projected tool history, including when an armed wait remains.
 An unread tool-result continuation is still the same turn, including while gathering
 its next model request; its destination and tool outcomes remain visible.
@@ -368,7 +392,7 @@ line, its frame, line number and offsets) and `thread_read` (a frame, whole or a
 range), so neither a left-out input nor what a summary covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
 `Query::Wakes { thread }` lists what will wake a conversation again (an unseen input, a
-turn, open tool calls, a model call in flight, a retry, a settle window, an armed wait,
+turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
 a streamed tool call, a booked run); none means nothing will. A streamed tool call whose
 listening run a harness update cut off is still heard through its events; once egress no
 longer holds its stream (checked on new code's first run and at the stream's deadline,
@@ -382,8 +406,7 @@ but a chat message harness arms it as a wake for the agent (wake's `WakeOn`, sen
 agent, and `Unwait` sends `Cancel`): a height, a pod's end, a forge change (its source
 moving, a review filed on it, its close, its merge or its leaving a merge queue; `until`
 waits only for its close, merge or leaving a merge queue, never a push or a review) or
-ref, a files path, or a chat place clearing of everyone else's hold and draft
-(`WaitFor::Clear`). The wake's end, heard through attribution, ends the wait as `Wait N
+ref, or a files path. The wake's end, heard through attribution, ends the wait as `Wait N
 is over: …` in the conversation that armed it, even when it ends inside its own
 `WakeOn`; a wake the agent cancels itself drops the wait it backed. A chat message wait
 stays harness's, a filter on what harness already hears from chat. harness watches

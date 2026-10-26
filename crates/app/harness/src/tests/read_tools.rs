@@ -4,7 +4,7 @@ use ::program::Work;
 const HAY: &str = "hay\n";
 const NEEDLE: &str = "a needle\n";
 
-fn stacked(chain: &MockChain, files: usize) {
+pub(super) fn stacked(chain: &MockChain, files: usize) {
     stacked_with(chain, files, NEEDLE);
 }
 
@@ -415,11 +415,11 @@ fn a_receipted_read_arrives_as_blob_backed_new_input_not_a_second_tool_result() 
     assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
     chain.at(6, 0);
     chain.ready_read(ticket).unwrap();
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a read to an idle conversation waits out the next block"
+    assert_eq!(
+        assigned(chain, SERVICE).len(),
+        1,
+        "a read arriving while idle starts the next ask without a settle window"
     );
-    chain.at(9, 0);
     let (blob, len, at) = frames(chain, thread)
         .into_iter()
         .find_map(|body| match body {

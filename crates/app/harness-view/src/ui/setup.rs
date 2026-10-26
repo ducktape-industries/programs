@@ -1,6 +1,6 @@
 //! The front-matter editor both trees draw where an agent's setup shows: the model, its provider
 //! from harness's routes, thinking, max output and wait, the server tools, the rooms it hears every message of
-//! (a finder adds more), settle and compact_at, then Cancel and Save.
+//! (a finder adds more), and compact_at, then Cancel and Save.
 use harness::{ServerTool, Thinking};
 use view::Div;
 use view::design::{Ladder, space};
@@ -147,13 +147,6 @@ pub(crate) fn editor(
             ladder,
         ))
         .child(labelled("Listens to", rooms, theme, ladder))
-        .child(number(
-            "setup-settle",
-            &draft.settle,
-            "Settle (ms)",
-            "How long its general input waits for more before a turn; empty: no wait.",
-            "10000",
-        ))
         .child(number(
             "setup-compact-at",
             &draft.compact_at,

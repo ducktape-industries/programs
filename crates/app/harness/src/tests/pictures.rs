@@ -395,3 +395,39 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
         Body::arrived("v2", "image_view", &refused, true)
     );
 }
+
+#[test]
+fn gathered_images_stay_with_the_parent_result_held_behind_the_reply() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = png(32, 16, 200);
+    put(chain, SHOT, &bytes);
+    let thread = world.opened("m1", "gather images", Some(WINDOW));
+    let image = json!({"tool":"image_view","input":{"path":SHOT}});
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use("g", "gather", json!({"calls":[image,image]}))]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    relay_back(chain, "g");
+    chain.at(5, 0);
+    relay_back(chain, "g-gather-0");
+    relay_back(chain, "g-gather-1");
+    assert_eq!(thread_row(chain, thread).open_calls, 0);
+    chain.at(6, 0);
+    model_says(
+        chain,
+        json!([{"type":"text","text":"Looking."}]),
+        "end_turn",
+    );
+    let content = last_content(chain);
+    let shown = images(&content);
+    assert_eq!(shown.len(), 2, "{content:?}");
+    for image in shown {
+        assert_eq!(decoded(image), bytes);
+    }
+    let (text, failed) = result_of(chain, thread, "g");
+    assert!(!failed, "{text}");
+}

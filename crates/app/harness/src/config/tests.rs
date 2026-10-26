@@ -23,7 +23,6 @@ fn a_file_parses_into_its_front_matter_and_its_system_prompt() {
             thinking: None,
             server_tools: Vec::new(),
             listen: Vec::new(),
-            settle: None,
             compact_at: None,
             system: "You keep notes in /shared.".into(),
         })
@@ -43,7 +42,6 @@ fn a_file_parses_into_its_front_matter_and_its_system_prompt() {
             thinking: None,
             server_tools: Vec::new(),
             listen: Vec::new(),
-            settle: None,
             compact_at: None,
             system: String::new(),
         })
@@ -59,7 +57,6 @@ fn each_paragraph_of_the_system_prompt_is_one_block_in_order() {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Who you are.\n\n\nWhat you do,\nline two.\n  \n- a list\r\n- of two".into(),
     };
@@ -87,7 +84,6 @@ fn what_it_writes_parses_back_to_itself() {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Line one.\n\n+++ is not a fence inside a line.".into(),
     };
@@ -140,4 +136,10 @@ fn a_malformed_file_says_what_is_wrong() {
             "{matter:?}: {parsed:?}"
         );
     }
+}
+
+#[test]
+fn removed_settle_error_keeps_other_malformed_tags() {
+    assert!(abi::decode::<Malformed>(&[6]).is_err());
+    assert_eq!(abi::encode(&Malformed::NoCompactAt), [7]);
 }

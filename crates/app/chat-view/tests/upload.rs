@@ -6,7 +6,10 @@ use chat::{Block, Op, PostPolicy, Query, Reply};
 use chat_view::Chat;
 use std::cell::RefCell;
 use std::rc::Rc;
-use view::methods::{HostId, HostSession, HostVisible, StoreGet, Submit, Submitted};
+use view::methods::{
+    HostId, HostRandom, HostSession, HostVisible, LivePublishTrack, LiveTracks, StoreGet, Submit,
+    Submitted,
+};
 use view::rig::Network;
 use view::testing::TestAppContext;
 
@@ -19,6 +22,9 @@ fn app(net: &Network) -> TestAppContext {
     let mut cx = TestAppContext::new();
     net.back(&cx.host());
     cx.host().handle::<StoreGet>(|_| Ok(None));
+    cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    let _ = cx.host().stream::<LiveTracks>();
+    let _ = cx.host().stream::<LivePublishTrack>();
     let mut minted = 0;
     cx.host().handle::<HostId>(move |prefix| {
         minted += 1;

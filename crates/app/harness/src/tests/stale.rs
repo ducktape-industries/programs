@@ -1,6 +1,4 @@
-//! A stale post: chat_post into a place is refused, unsent, when an input heard from that exact
-//! place reached the conversation after its reply read, and lands as it does today otherwise; both
-//! are properties over generated arrivals, run from a fixed seed so every gate replays them.
+//! Posts land despite input received after their model request.
 use proptest::collection::{SizeRange, vec};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRng, TestRunner};
@@ -172,20 +170,7 @@ fn posted(case: &Case) -> (Rig, (String, bool)) {
     rig.world.chain.at(4, 0);
     relay_back(&rig.world.chain, "toolu_p");
     let result = result_of(&rig.world.chain, rig.thread, "toolu_p");
-    assert_eq!(
-        read_mark(&rig, "toolu_p"),
-        None,
-        "a post's read mark goes with its call"
-    );
     (rig, result)
-}
-
-fn read_mark(rig: &Rig, call: &str) -> Option<u64> {
-    let host = rig.world.chain.host(PROGRAM);
-    let exec = host.exec(::program::MockHost::env(PROGRAM));
-    crate::state::POST_READ_THROUGH
-        .get(&exec, &(rig.thread, call.to_owned()))
-        .unwrap()
 }
 
 #[test]
@@ -241,32 +226,11 @@ fn a_post_with_nothing_heard_from_its_place_after_its_read_lands_as_it_does_toda
 }
 
 #[test]
-fn a_post_is_refused_exactly_when_something_heard_from_its_place_came_after_its_read_and_lands_once_read()
- {
+fn heard_messages_never_refuse_a_post() {
     let checked = runner().run(&cases(), |case| {
         let (rig, (text, failed)) = posted(&case);
-        prop_assert_eq!(failed, rig.stale, "{}", text);
-        if !failed {
-            return Ok(());
-        }
-        prop_assert!(text.contains("not posted"), "{}", text);
-        prop_assert!(rig.landed("toolu_p").is_none());
-        let chain = &rig.world.chain;
-        chain.at(5, 0);
-        let noted = json!([{ "type": "text", "text": "Noted." }]);
-        model_says(chain, noted, "end_turn");
-        prop_assert!(
-            held(chain, rig.thread).is_empty(),
-            "the ask after the refusal reads what reached it"
-        );
-        chain.at(6, 0);
-        let again = tool_use("toolu_q", "chat_post", rig.post(case.post, "again"));
-        model_says(chain, json!([again]), "tool_use");
-        chain.at(7, 0);
-        relay_back(chain, "toolu_q");
-        let (text, refused) = result_of(chain, rig.thread, "toolu_q");
-        prop_assert!(!refused, "{}", text);
-        prop_assert!(rig.landed("toolu_q").is_some());
+        prop_assert!(!failed, "{}", text);
+        prop_assert!(rig.landed("toolu_p").is_some());
         Ok(())
     });
     if let Err(error) = checked {
@@ -275,7 +239,7 @@ fn a_post_is_refused_exactly_when_something_heard_from_its_place_came_after_its_
 }
 
 #[test]
-fn a_message_a_wait_heard_after_the_read_makes_a_post_into_its_place_stale() {
+fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "wake me when Bo writes here", Some(WINDOW));
@@ -298,7 +262,7 @@ fn a_message_a_wait_heard_after_the_read_makes_a_post_into_its_place_stale() {
     chain.at(8, 0);
     relay_back(chain, "toolu_p");
     let (text, failed) = result_of(chain, thread, "toolu_p");
-    assert!(failed && text.contains("not posted"), "{text}");
+    assert!(!failed, "{text}");
 }
 
 fn notified(world: &World, id: &str) {

@@ -115,8 +115,8 @@ fn a_refused_wait_does_not_end_the_turn() {
     refused(chain, thread, "w1");
     assert_eq!(
         asking(chain),
-        0,
-        "the refusal waits out its one-block window"
+        1,
+        "the refusal immediately resumes the model"
     );
     chain.at(6, 0);
     assert_eq!(asking(chain), 1, "the model hears the refusal");
@@ -297,6 +297,23 @@ fn a_wait_for_a_message_wakes_once_on_the_first_that_matches_whoever_writes_it()
         "a channel only a wait listens to asks nothing"
     );
     world.post(BO, "random", "r2", "Bo is here");
+    let Reply::Activity(activity) = chain
+        .query(
+            PROGRAM,
+            &Query::Activity {
+                channel: "random".into(),
+                page: PageRequest::first(1),
+                tool_limit: None,
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(activity.items.len(), 1);
+    assert_eq!(activity.items[0].conversation, thread);
+    assert_eq!(activity.items[0].state, ActivityState::Preparing);
+    assert!(activity.items[0].text.is_empty());
     let [wake] = wakes(chain, thread).try_into().expect("one wake");
     let opens = format!(
         "Wait {wait} is over: Bo (account {}) wrote in chat channel random, message",

@@ -18,11 +18,10 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, HELD_AT, LANES, LIVE, Lane, Live, PAIRED,
-    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
+    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED, PARTIALS,
+    PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
-use crate::waiting::settling;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
 use crate::{
     Asking, Body, Configured, Context, Forming, Frame, PART, Partial, Role, Said, Sealed, Stop,
@@ -63,7 +62,7 @@ struct Turn {
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
     thread.frames += 1;
     let seq = thread.frames;
-    if body.input() {
+    if crate::calls::input(ctx, thread.id, &body) {
         thread.last_input = seq;
     }
     let frame = Frame {
@@ -92,19 +91,7 @@ pub(crate) fn say_with(
     body: Body,
     pictures: Vec<Picture>,
 ) -> Result<(), Error> {
-    say_from(ctx, thread, body, pictures, None)?;
-    Ok(())
-}
-
-pub(crate) fn say_from(
-    ctx: &ExecCtx,
-    thread: &mut ThreadRow,
-    body: Body,
-    pictures: Vec<Picture>,
-    place: Option<String>,
-) -> Result<(), Error> {
-    say_from_activity(ctx, thread, body, pictures, place.clone(), place)?;
-    Ok(())
+    say_from_activity(ctx, thread, body, pictures, None)
 }
 
 pub(crate) fn say_from_activity(
@@ -112,10 +99,9 @@ pub(crate) fn say_from_activity(
     thread: &mut ThreadRow,
     body: Body,
     pictures: Vec<Picture>,
-    place: Option<String>,
     activity: Option<String>,
 ) -> Result<(), Error> {
-    say_from_input(ctx, thread, body, pictures, place, activity, false)
+    say_from_input(ctx, thread, body, pictures, activity, false)
 }
 
 pub(crate) fn continue_turn(
@@ -124,7 +110,7 @@ pub(crate) fn continue_turn(
     body: Body,
     pictures: Vec<Picture>,
 ) -> Result<(), Error> {
-    say_from_input(ctx, thread, body, pictures, None, None, true)
+    say_from_input(ctx, thread, body, pictures, None, true)
 }
 
 fn say_from_input(
@@ -132,7 +118,6 @@ fn say_from_input(
     thread: &mut ThreadRow,
     body: Body,
     pictures: Vec<Picture>,
-    place: Option<String>,
     activity: Option<String>,
     continuation: bool,
 ) -> Result<(), Error> {
@@ -140,10 +125,6 @@ fn say_from_input(
         Body::Light { .. } => None,
         _ => activity,
     };
-    if let Some(place) = &place {
-        let arrival = thread.frames + thread.held + 1;
-        crate::state::HEARD_AT.put(ctx, &(thread.id, place.clone()), &arrival);
-    }
     let looping = thread.asking != Asking::Idle || thread.paused();
     let scoped_input = activity.is_some() || matches!(&body, Body::Post { .. });
     let consumed_input = scoped_input && !looping;
@@ -157,9 +138,6 @@ fn say_from_input(
     }
     pictures::hold(ctx, thread.id, thread.held, pictures);
     HELD.put(ctx, &(thread.id, thread.held), &body)?;
-    if let Some(place) = place {
-        HELD_AT.put(ctx, &(thread.id, thread.held), &place);
-    }
     if let Some(place) = activity {
         crate::state::HELD_ACTIVITY.put(ctx, &(thread.id, thread.held), &place);
     }
@@ -211,7 +189,6 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
             pictures::unhold(ctx, thread.id, index, thread.frames)?;
         }
         HELD.remove(ctx, &key);
-        HELD_AT.remove(ctx, &key);
         crate::state::HELD_ACTIVITY.remove(ctx, &key);
         crate::state::HELD_CONTINUATIONS.remove(ctx, &key);
     }
@@ -901,7 +878,6 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
     if let Err(error) = display {
         stall(ctx, id, &error);
     }
-    crate::drafts::settled(ctx, id).await;
     if let Ok(row) = thread(ctx, id) {
         resume::book_report(ctx, row.manager).await;
     }
@@ -918,10 +894,7 @@ async fn work(ctx: &Ctx, id: u64, work: Work) -> Result<Calls, Error> {
     match work {
         Work::Step(step) => take_step(ctx, id, step).await,
         Work::Call(index, call) => {
-            let settled = run_call(ctx, id, index, call).await?;
-            if settled.gather {
-                crate::waiting::gather(ctx, id).await;
-            }
+            run_call(ctx, id, index, call).await?;
             Ok(Vec::new())
         }
     }
@@ -930,7 +903,6 @@ async fn work(ctx: &Ctx, id: u64, work: Work) -> Result<Calls, Error> {
 async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
     if let Some(asked) = step.asked() {
         resume::watch(ctx, id, asked.wait, Some(asked.config)).await;
-        crate::drafts::asking(ctx, id).await;
     }
     match step {
         Step::Learn { asked, model } => learn(ctx, id, asked, model).await?,
@@ -998,7 +970,7 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
     }
     let idle = !thread.closed && thread.asking == Asking::Idle;
     let ready = idle && changing || may_ask(&thread);
-    let waiting = resume::waits(ctx, id)? || (!changing && settling(ctx, id));
+    let waiting = resume::waits(ctx, id)? || crate::calls::awaiting_turn_end(ctx, &thread)?;
     let stopped = !ready || waiting;
     if stopped {
         return Ok(None);
@@ -1540,6 +1512,7 @@ fn turned(
     };
     for (key, live) in LIVE.scan(ctx, LIVE.prefix_of(&id))? {
         if live.outcome.is_some() {
+            crate::gather::forget(ctx, id, &live.call)?;
             SHOWN.remove(ctx, &(id, live.call));
         }
         LIVE.remove(ctx, &key);
@@ -1606,7 +1579,13 @@ fn shrinks(body: &Body) -> bool {
     !matches!(body, Body::Receipt { .. })
 }
 
-fn acknowledge(ctx: &ExecCtx, thread: &mut ThreadRow, call: &str, tool: &str) -> Result<(), Error> {
+fn acknowledge(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    call: &str,
+    tool: &str,
+    input: &str,
+) -> Result<(), Error> {
     append(
         ctx,
         thread,
@@ -1615,7 +1594,10 @@ fn acknowledge(ctx: &ExecCtx, thread: &mut ThreadRow, call: &str, tool: &str) ->
             tool: tool.to_owned(),
         },
     )?;
-    if tool == "wait_for" {
+    let ends_turn = serde_json::from_str(input)
+        .ok()
+        .is_some_and(|input| crate::tools::ends_turn(tool, &input));
+    if ends_turn {
         ENDING.insert(ctx, &thread.id);
     }
     Ok(())
@@ -1683,6 +1665,7 @@ fn record(
     }
     tallies::turned(ctx, thread.id, &usage)?;
     let mut calls = Vec::new();
+    let turn_frame = thread.frames;
     for (index, call, tool, input) in asked {
         match LIVE.get(ctx, &(thread.id, index))? {
             Some(Live {
@@ -1705,16 +1688,16 @@ fn record(
                 )?;
             }
             Some(Live { outcome, .. }) => {
-                acknowledge(ctx, thread, &call, &tool)?;
+                acknowledge(ctx, thread, &call, &tool, &input)?;
                 if let Some(body) = outcome {
                     let pictures = pictures::taken(ctx, thread.id, &call)?;
                     say_with(ctx, thread, body, pictures)?;
                 }
             }
-            None => match place(ctx, thread, &call, &tool, &input)? {
+            None => match place(ctx, thread, &call, &tool, &input, (turn_frame, index))? {
                 Placed::Refused(body) => append(ctx, thread, body)?,
                 Placed::Relaying => {
-                    acknowledge(ctx, thread, &call, &tool)?;
+                    acknowledge(ctx, thread, &call, &tool, &input)?;
                     calls.push((index, call));
                 }
             },

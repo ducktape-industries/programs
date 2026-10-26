@@ -353,7 +353,6 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Keep notes in /shared.".into(),
     };
@@ -462,7 +461,6 @@ fn an_agents_configuration_is_its_managers_to_change_whoever_takes_the_managers_
             thinking: None,
             server_tools: Vec::new(),
             listen: Vec::new(),
-            settle: None,
             compact_at: None,
             system: "Mine.".into(),
         };

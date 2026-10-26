@@ -104,7 +104,6 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: room(),
             seqs: vec![1],
         },
-        Query::Drafts { channel_id: room() },
         Query::Repliers {
             channel_id: room(),
             roots: vec![1],

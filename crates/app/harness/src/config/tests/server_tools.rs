@@ -38,7 +38,6 @@ fn server_tools_write_and_parse_back() {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Search.".into(),
     };

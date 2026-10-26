@@ -15,6 +15,10 @@ pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>,
     let owner = THREADS
         .get(ctx, &thread)?
         .ok_or_else(|| not_found(format!("there is no conversation {thread}")))?;
+    if row.tool == <tools::gather::Gather as tools::Tool>::NAME {
+        let value = crate::gather::answer(ctx, thread, call)?;
+        return Ok(escaped(&value.to_string()).into_bytes());
+    }
     let read = tools::find(&row.tool)
         .and_then(|entry| match entry.act {
             tools::Act::Read(read) => Some(read),

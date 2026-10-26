@@ -197,6 +197,11 @@
               5,
               "Notice",
               "Block__Notice"
+            ],
+            [
+              6,
+              "Citations",
+              "Block__Citations"
             ]
           ]
         }
@@ -209,6 +214,18 @@
           "fields": {
             "unnamed_fields": [
               "Attachment"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Citations",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Citation>"
             ]
           }
         }
@@ -359,6 +376,44 @@
       }
     ],
     [
+      "Citation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reference",
+                "String"
+              ],
+              [
+                "source",
+                "Option<CitationSource>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CitationSource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "url",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "DeviceKey",
       {
         "struct": {
@@ -410,41 +465,6 @@
               [
                 "wrapped",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Draft",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "height",
-                "u64"
-              ],
-              [
-                "time",
-                "u64"
-              ],
-              [
-                "doing",
-                "String"
-              ],
-              [
-                "text",
-                "String"
               ]
             ]
           }
@@ -723,6 +743,11 @@
               4,
               "Code",
               "Mark__Code"
+            ],
+            [
+              5,
+              "Citation",
+              "Mark__Citation"
             ]
           ]
         }
@@ -733,6 +758,18 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mark__Citation",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -1049,16 +1086,6 @@
               "Op__Watch"
             ],
             [
-              21,
-              "Drafting",
-              "Op__Drafting"
-            ],
-            [
-              22,
-              "Undraft",
-              "Op__Undraft"
-            ],
-            [
               24,
               "Post",
               "Op__Post"
@@ -1336,37 +1363,6 @@
               [
                 "seq",
                 "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Drafting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ],
-              [
-                "thread",
-                "Option<u64>"
-              ],
-              [
-                "text",
-                "String"
-              ],
-              [
-                "anew",
-                "bool"
-              ],
-              [
-                "doing",
-                "Option<String>"
               ]
             ]
           }
@@ -1921,21 +1917,6 @@
       }
     ],
     [
-      "Op__Undraft",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Unopenable",
       {
         "struct": {
@@ -2026,6 +2007,26 @@
               1,
               "Some",
               "ChannelInfo"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<CitationSource>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "CitationSource"
             ]
           ]
         }
@@ -2908,11 +2909,6 @@
               "Query__Chosen"
             ],
             [
-              18,
-              "Drafts",
-              "Query__Drafts"
-            ],
-            [
               19,
               "Names",
               "Query__Names"
@@ -3164,21 +3160,6 @@
               [
                 "accounts",
                 "Vec<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Drafts",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel_id",
-                "String"
               ]
             ]
           }
@@ -3836,11 +3817,6 @@
               "Reply__Chosen"
             ],
             [
-              18,
-              "Drafts",
-              "Reply__Drafts"
-            ],
-            [
               19,
               "Names",
               "Reply__Names"
@@ -4044,18 +4020,6 @@
           "fields": {
             "unnamed_fields": [
               "Vec<DeviceKey>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Drafts",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Vec<Draft>"
             ]
           }
         }
@@ -4813,6 +4777,19 @@
       }
     ],
     [
+      "Vec<Citation>",
+      {
+        "sequence": {
+          "elements": "Citation",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<DeviceKey>",
       {
         "sequence": {
@@ -4830,19 +4807,6 @@
       {
         "sequence": {
           "elements": "DeviceWrap",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<Draft>",
-      {
-        "sequence": {
-          "elements": "Draft",
           "length_range": {
             "end": 4294967295,
             "start": 0

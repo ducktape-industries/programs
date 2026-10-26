@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use proptest::test_runner::{Config, TestCaseError, TestRng, TestRunner};
 
 use super::*;
-use crate::state::{DRAFT_PIECES, DRAFTS, LEASES, PLACE_WATCHERS};
+use crate::state::{LEASES, PLACE_WATCHERS};
 use crate::{Holder, Holding, PlaceEvent, dm_channel_id};
 
 const DELIVER: u8 = 7;
@@ -38,22 +38,6 @@ fn clear(channel: &str, thread: Option<u64>) -> Op {
     Op::Break {
         channel_id: channel.into(),
         thread,
-    }
-}
-
-fn drafting(channel: &str, thread: Option<u64>) -> Op {
-    Op::Drafting {
-        channel_id: channel.into(),
-        thread,
-        text: "x".into(),
-        anew: false,
-        doing: None,
-    }
-}
-
-fn undraft(channel: &str) -> Op {
-    Op::Undraft {
-        channel_id: channel.into(),
     }
 }
 
@@ -169,7 +153,7 @@ fn a_hold_is_taken_where_its_taker_may_post_under_a_threads_root() {
 }
 
 #[test]
-fn holders_pages_the_hold_then_every_draft_in_that_exact_place() {
+fn holders_page_only_the_explicit_hold_in_that_exact_place() {
     let mut chat = Chat::rooted();
     let holders = |chat: &Chat, thread| {
         let mut named = Vec::new();
@@ -194,15 +178,11 @@ fn holders_pages_the_hold_then_every_draft_in_that_exact_place() {
     };
     assert!(holders(&chat, None).is_empty(), "no one is there");
     chat.ok(&BO, take("general", None));
-    chat.ok(&ADA, drafting("general", None));
-    chat.ok(&CY, drafting("general", Some(1)));
-    let foot = holders(&chat, None);
-    assert_eq!(foot[0], (BO, Holding::Lease), "the hold comes first");
-    assert_eq!(foot.len(), 2, "{foot:?}");
-    assert!(foot.contains(&(ADA, Holding::Draft)), "{foot:?}");
-    assert_eq!(holders(&chat, Some(1)), [(CY, Holding::Draft)]);
+    chat.ok(&CY, take("general", Some(1)));
+    assert_eq!(holders(&chat, None), [(BO, Holding::Lease)]);
+    assert_eq!(holders(&chat, Some(1)), [(CY, Holding::Lease)]);
     chat.ok(&BO, release("general", None));
-    assert_eq!(holders(&chat, None), [(ADA, Holding::Draft)]);
+    assert!(holders(&chat, None).is_empty());
 }
 
 #[test]
@@ -211,9 +191,9 @@ fn a_busy_refusal_names_who_is_there_and_how() {
     chat.ok(&BO, take("general", None));
     let refusal = format!("{:?}", chat.run(&CY, take("general", None)).unwrap_err());
     assert!(refusal.contains("busy: acct:2 holds #general"), "{refusal}");
-    chat.ok(&ADA, drafting("general", Some(1)));
+    chat.ok(&ADA, take("general", Some(1)));
     let refusal = format!("{:?}", chat.run(&CY, take("general", Some(1))).unwrap_err());
-    let expected = "busy: acct:1 is drafting in thread 1 of #general";
+    let expected = "busy: acct:1 holds thread 1 of #general";
     assert!(refusal.contains(expected), "{refusal}");
     chat.ok(&ADA, take("general", Some(1)));
     assert_eq!(
@@ -223,13 +203,12 @@ fn a_busy_refusal_names_who_is_there_and_how() {
 }
 
 #[test]
-fn a_holder_takes_its_own_hold_again_while_another_drafts_there() {
+fn a_holder_takes_its_own_hold_again() {
     let mut chat = Chat::rooted();
     chat.ok(&BO, take("general", None));
-    chat.ok(&ADA, drafting("general", None));
     chat.ok(&BO, take("general", None));
     assert_eq!(chat.busy("general", None, &CY), Some((BO, Holding::Lease)));
-    assert_eq!(chat.busy("general", None, &BO), Some((ADA, Holding::Draft)));
+    assert_eq!(chat.busy("general", None, &BO), None);
 }
 
 #[test]
@@ -260,11 +239,11 @@ fn release_lets_go_of_the_senders_own_hold_alone() {
 }
 
 #[test]
-fn an_unseat_ends_the_holds_and_draft_of_whom_it_takes_posting_from_and_tells_watchers() {
+fn an_unseat_ends_the_holds_of_whom_it_takes_posting_from_and_tells_watchers() {
     let mut chat = Chat::rooted();
     chat.ok(&FORGE, watch(vec![DELIVER]));
     chat.ok(&BO, take(TEAM, None));
-    chat.ok(&BO, drafting(TEAM, Some(1)));
+    chat.ok(&BO, take(TEAM, Some(1)));
     chat.ok(&ADA, take(TEAM, Some(2)));
     chat.told();
     chat.ok(&ADA, seat(&BO, false));
@@ -288,11 +267,11 @@ fn an_unseat_ends_the_holds_and_draft_of_whom_it_takes_posting_from_and_tells_wa
 }
 
 #[test]
-fn an_archive_ends_every_hold_and_draft_in_the_room_and_tells_watchers() {
+fn an_archive_ends_every_hold_in_the_room_and_tells_watchers() {
     let mut chat = Chat::rooted();
     chat.ok(&FORGE, watch(vec![DELIVER]));
     chat.ok(&BO, take("general", None));
-    chat.ok(&CY, drafting("general", Some(1)));
+    chat.ok(&CY, take("general", Some(1)));
     chat.ok(&BO, take(TEAM, None));
     chat.told();
     chat.ok(&ADA, archive(true));
@@ -316,12 +295,11 @@ fn an_archive_ends_every_hold_and_draft_in_the_room_and_tells_watchers() {
 }
 
 #[test]
-fn break_ends_a_places_hold_and_drafts_and_tells_watchers_once() {
+fn break_ends_a_places_hold_and_tells_watchers_once() {
     let mut chat = Chat::rooted();
     chat.ok(&FORGE, watch(vec![DELIVER]));
     chat.ok(&BO, take("general", Some(1)));
-    chat.ok(&CY, drafting("general", Some(1)));
-    chat.ok(&ADA, drafting("general", None));
+    chat.ok(&ADA, take("general", None));
     chat.told();
     chat.ok(&ADA, clear("general", Some(1)));
     assert_eq!(chat.told(), [at("general", Some(1))]);
@@ -331,8 +309,8 @@ fn break_ends_a_places_hold_and_drafts_and_tells_watchers_once() {
     let foot = chat.busy("general", None, &BO);
     assert_eq!(
         foot,
-        Some((ADA, Holding::Draft)),
-        "another place keeps its draft"
+        Some((ADA, Holding::Lease)),
+        "another place keeps its hold"
     );
     chat.ok(&ADA, clear("general", Some(1)));
     assert!(chat.told().is_empty(), "an empty place ends nothing");
@@ -357,8 +335,6 @@ fn only_a_program_watches_places_until_an_empty_deliver_stops_it() {
 enum Act {
     Take,
     Release,
-    Draft,
-    Undraft,
     Post,
     Break,
     Archive(bool),
@@ -377,8 +353,6 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
     let act = prop_oneof![
         Just(Act::Take),
         Just(Act::Release),
-        Just(Act::Draft),
-        Just(Act::Undraft),
         Just(Act::Post),
         Just(Act::Break),
         any::<bool>().prop_map(Act::Archive),
@@ -407,7 +381,6 @@ type Told = Vec<(usize, Option<u64>)>;
 
 struct Model {
     leases: BTreeMap<(usize, Option<u64>), Principal>,
-    drafts: BTreeMap<(usize, u64), Option<u64>>,
     archived: bool,
     seated: BTreeSet<u64>,
 }
@@ -416,7 +389,6 @@ impl Model {
     fn new() -> Model {
         Model {
             leases: BTreeMap::new(),
-            drafts: BTreeMap::new(),
             archived: false,
             seated: BTreeSet::from([number(&BO)]),
         }
@@ -446,12 +418,7 @@ impl Model {
         if let Some(holder) = lease.filter(|holder| *holder != me) {
             return Some((holder.clone(), Holding::Lease));
         }
-        let mut drafted = self.drafts.iter();
-        let other = drafted.find(|((at, author), under)| {
-            let here = *at == room && **under == thread;
-            here && *author != number(me)
-        });
-        other.map(|((_, author), _)| (Principal::Account(*author), Holding::Draft))
+        None
     }
 
     fn release(&mut self, room: usize, thread: Option<u64>, who: &Principal) -> Told {
@@ -467,13 +434,6 @@ impl Model {
         let mut places = BTreeSet::new();
         self.leases.retain(|(at, thread), holder| {
             let ends = *at == room && theirs(number(holder));
-            if ends {
-                places.insert(*thread);
-            }
-            !ends
-        });
-        self.drafts.retain(|(at, author), thread| {
-            let ends = *at == room && theirs(*author);
             if ends {
                 places.insert(*thread);
             }
@@ -498,30 +458,13 @@ impl Model {
                 Ok(Vec::new())
             }
             Act::Release => Ok(self.release(room, thread, who)),
-            Act::Draft => {
-                self.may_post(room, who)?;
-                let left = self.drafts.insert((room, me), thread);
-                let moved = left.filter(|left| *left != thread);
-                Ok(moved.map(|left| (room, left)).into_iter().collect())
-            }
-            Act::Undraft => {
-                let left = self.drafts.remove(&(room, me));
-                Ok(left.map(|left| (room, left)).into_iter().collect())
-            }
             Act::Post => {
                 self.may_post(room, who)?;
-                let left = self.drafts.remove(&(room, me));
-                let mut told: Told = left.map(|left| (room, left)).into_iter().collect();
-                told.extend(self.release(room, thread, who));
-                Ok(told)
+                Ok(self.release(room, thread, who))
             }
             Act::Break => {
                 let held = self.leases.remove(&(room, thread)).is_some();
-                let before = self.drafts.len();
-                self.drafts
-                    .retain(|(at, _), under| !(*at == room && *under == thread));
-                let ended = held || self.drafts.len() < before;
-                Ok(ended.then_some((room, thread)).into_iter().collect())
+                Ok(held.then_some((room, thread)).into_iter().collect())
             }
             Act::Archive(archived) => {
                 self.archived = archived;
@@ -557,8 +500,6 @@ fn op(step: &Step, n: usize) -> Op {
     match step.act {
         Act::Take => take(room, thread),
         Act::Release => release(room, thread),
-        Act::Draft => drafting(room, thread),
-        Act::Undraft => undraft(room),
         Act::Post => post(room, &format!("m{n}"), "hi", thread),
         Act::Break => clear(room, thread),
         Act::Archive(archived) => archive(archived),
@@ -594,12 +535,6 @@ fn leased(steps: &[Step]) -> Result<Chat, TestCaseError> {
                     .collect();
                 prop_assert_eq!(chat.told(), expected, "step {} {:?} told", n, step);
             }
-        }
-        let reads = chat.reads();
-        for ((channel, author, piece), _) in DRAFT_PIECES.all(&reads).unwrap() {
-            let draft = DRAFTS.get(&reads, &(channel, author)).unwrap();
-            let kept = draft.is_some_and(|draft| piece < draft.pieces);
-            prop_assert!(kept, "step {} {:?}: a piece outlived its draft", n, step);
         }
         for (room, name) in names.iter().enumerate() {
             for thread in THREADS {

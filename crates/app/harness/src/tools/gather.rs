@@ -1,0 +1,34 @@
+//! Explicitly gather independent calls into one ordered result.
+use ::program::{Error, ExecCtx};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{Run, Seat, Tool};
+
+#[derive(Deserialize)]
+pub(crate) struct Call {
+    pub tool: String,
+    pub input: Value,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Args {
+    pub calls: Vec<Call>,
+}
+
+pub(crate) struct Gather;
+
+impl Tool for Gather {
+    const NAME: &'static str = "gather";
+    const DESCRIPTION: &'static str = "Run independent tool calls concurrently and receive all their success or failure outcomes together, in input order. Choose gather when every call's result should land in one model input rather than trigger intermediate replies. Each call uses the normal tool authorization and execution; writes are not atomic and successful effects remain if another call fails. Streaming tools return their registration result here; later events remain separate.";
+    const WRITES: bool = true;
+    type Args = Args;
+
+    fn schema() -> Value {
+        json!({"type":"object","properties":{"calls":{"type":"array","items":{"type":"object","properties":{"tool":{"type":"string"},"input":{"type":"object"}},"required":["tool","input"],"additionalProperties":false}}},"required":["calls"],"additionalProperties":false})
+    }
+
+    fn run(_: &ExecCtx, _: &Seat, args: Args) -> Result<Run, Error> {
+        Ok(Run::Gather(args.calls))
+    }
+}

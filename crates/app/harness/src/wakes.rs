@@ -4,7 +4,7 @@ use ::program::{Error, QueryCtx};
 
 use crate::agents::thread;
 use crate::bookings::{Reach, reach};
-use crate::state::{ARMED, BOOKED, BOOKINGS, FLEET_RUNS, FLIGHTS, RETRIES, SETTLING, STREAMING};
+use crate::state::{ARMED, BOOKED, BOOKINGS, FLEET_RUNS, FLIGHTS, RETRIES, STREAMING};
 use crate::{Asking, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
@@ -30,11 +30,6 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
                 until,
             },
             None => Wake::Retry { at: retry.at },
-        });
-    }
-    if let Some(window) = SETTLING.get(ctx, &id)? {
-        wakes.push(Wake::Settle {
-            until: window.until,
         });
     }
     for (_, wait) in ARMED.scan(ctx, ARMED.prefix_of(&id))? {

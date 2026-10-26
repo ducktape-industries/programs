@@ -12,7 +12,6 @@ mod attachments;
 mod attributed;
 mod channels;
 mod confined;
-mod drafts;
 mod foreign;
 mod gate;
 mod involved;

@@ -9,7 +9,6 @@ use crate::agents::{attributed, card, close, setup};
 use crate::bookings::{book, run_booked, unbook};
 use crate::conversations::{fork_thread, new_thread, open_thread};
 use crate::streams::streamed;
-use crate::waiting::due;
 use crate::waits::{unwait, wait};
 use crate::{
     Op, PROGRAM, Query, Reply, attributed_as, bookings, budget, queries, resume, tallies, tools,
@@ -111,7 +110,6 @@ impl Program for Harness {
                 Ok(Reply::Bookings(bookings::bookings(ctx, agent, &page)?))
             }
             Query::Booking { entry } => Ok(Reply::Booking(bookings::booking(ctx, entry)?)),
-            Query::Settling { thread } => Ok(Reply::Settling(queries::settling(ctx, thread)?)),
             Query::Waits { agent, page } => Ok(Reply::Waits(waits::waits(ctx, agent, &page)?)),
             Query::Wait { wait } => Ok(Reply::Wait(waits::wait_row(ctx, wait)?)),
             Query::Armed { thread, page } => Ok(Reply::Waits(waits::armed(ctx, thread, &page)?)),
@@ -133,7 +131,6 @@ impl Program for Harness {
             Query::FinalErrors { agent, page } => Ok(Reply::FinalErrors(
                 crate::failures::of_agent(ctx, agent, &page)?,
             )),
-            Query::Runs { thread } => Ok(Reply::Runs(crate::runs::runs(ctx, thread)?)),
             Query::Conversations { agent, page } => Ok(Reply::Conversations(
                 queries::conversations(ctx, agent, &page)?,
             )),
@@ -192,7 +189,6 @@ impl Awaiting for Harness {
             Op::Resume { thread } => resume::resume(ctx, thread).await,
             Op::Retry { thread } => resume::retry(ctx, thread).await,
             Op::Report { manager } => resume::report(ctx, manager).await,
-            Op::Settle { thread } => due(ctx, thread).await,
             Op::Watch { watch } => crate::watches::watch(ctx, watch).await,
             Op::Heard { watch, event } => crate::watches::heard(&ctx, watch, event).await,
             Op::Wait { thread, event } => wait(&ctx, thread, event).await,

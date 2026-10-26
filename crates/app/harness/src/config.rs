@@ -8,11 +8,6 @@ use serde::{Deserialize, Serialize};
 
 pub const FENCE: &str = "+++";
 
-// `listen` names the chat channels harness starts the agent hearing every message of, once each
-// (chat's per-room choice stands after that), an entry ending in `*` every open room whose id
-// starts with what comes before it, and `settle` how long, in
-// milliseconds, its general input waits for more before a turn, and `compact_at` the tokens of
-// context at which its conversations start compacting
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub model: String,
@@ -21,7 +16,6 @@ pub struct Config {
     pub thinking: Option<Thinking>,
     pub server_tools: Vec<ServerTool>,
     pub listen: Vec<String>,
-    pub settle: Option<u64>,
     pub compact_at: Option<u64>,
     pub system: String,
 }
@@ -122,6 +116,8 @@ impl ServerTool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Malformed {
     NotText,
     NoOpeningFence,
@@ -129,8 +125,7 @@ pub enum Malformed {
     FrontMatter(String),
     NoTokens,
     NoWait,
-    NoSettle(String),
-    NoCompactAt,
+    NoCompactAt = 7,
 }
 
 impl fmt::Display for Malformed {
@@ -149,10 +144,6 @@ impl fmt::Display for Malformed {
             Malformed::FrontMatter(reason) => write!(f, "its front matter is not valid: {reason}"),
             Malformed::NoTokens => f.write_str("max_tokens is at least 1"),
             Malformed::NoWait => f.write_str("wait, when given, is at least 1 block"),
-            Malformed::NoSettle(given) => write!(
-                f,
-                "settle, when given, is a whole number of ms, s or m above zero, like \"10s\", not {given:?}"
-            ),
             Malformed::NoCompactAt => f.write_str("compact_at, when given, is at least 1 token"),
         }
     }
@@ -169,7 +160,6 @@ struct FrontMatter {
     server_tools: Vec<ServerTool>,
     #[serde(default)]
     listen: Vec<String>,
-    settle: Option<String>,
     compact_at: Option<u64>,
     service: Option<String>,
     provider: Option<String>,
@@ -182,26 +172,6 @@ struct FrontMatter {
 
 fn fence(line: &str) -> bool {
     line.trim_end() == FENCE
-}
-
-const UNITS: [(&str, u64); 3] = [("ms", 1), ("s", 1_000), ("m", 60_000)];
-
-fn millis(text: &str) -> Option<u64> {
-    let (number, unit) = UNITS
-        .iter()
-        .find_map(|(suffix, unit)| Some((text.trim().strip_suffix(suffix)?, *unit)))?;
-    let millis = number.trim().parse::<u64>().ok()?.checked_mul(unit)?;
-    (millis > 0).then_some(millis)
-}
-
-fn duration(millis: u64) -> String {
-    let (suffix, unit) = UNITS
-        .iter()
-        .rev()
-        .find(|(_, unit)| millis.is_multiple_of(*unit))
-        .copied()
-        .unwrap_or(UNITS[0]);
-    format!("{}{suffix}", millis / unit)
 }
 
 impl Config {
@@ -235,10 +205,6 @@ impl PromptConfig {
                 server_tools.push(tool);
             }
         }
-        let settle = match matter.settle {
-            None => None,
-            Some(given) => Some(millis(&given).ok_or(Malformed::NoSettle(given))?),
-        };
         let blank_instruction = matter
             .compaction_instruction
             .as_ref()
@@ -261,7 +227,6 @@ impl PromptConfig {
             thinking: matter.thinking,
             server_tools,
             listen: matter.listen,
-            settle,
             compact_at: matter.compact_at,
             system: body.trim().to_owned(),
         };
@@ -331,9 +296,6 @@ impl Config {
             let channels = self.listen.iter().cloned().map(toml::Value::String);
             let listen = toml::Value::Array(channels.collect());
             front.push_str(&format!("listen = {listen}\n"));
-        }
-        if let Some(settle) = self.settle {
-            front.push_str(&format!("settle = \"{}\"\n", duration(settle)));
         }
         if let Some(compact_at) = self.compact_at {
             front.push_str(&format!("compact_at = {compact_at}\n"));

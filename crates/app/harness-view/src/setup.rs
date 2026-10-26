@@ -26,7 +26,6 @@ pub(crate) struct SetupDraft {
     // the channel ids it hears every message of
     pub listen: Vec<String>,
     pub rooms: TextField,
-    pub settle: TextField,
     pub compact_at: TextField,
     pub problem: Option<String>,
     #[serde(skip)]
@@ -104,7 +103,6 @@ impl SetupDraft {
             thinking: config.thinking,
             server_tools: config.server_tools.clone(),
             listen: config.listen.clone(),
-            settle: field(config.settle),
             compact_at: field(config.compact_at),
             ..SetupDraft::default()
         }
@@ -124,10 +122,6 @@ impl SetupDraft {
             &self.wait,
             "Wait is a whole number of blocks, at least 1, or empty.",
         )?;
-        let settle = optional_positive_integer(
-            &self.settle,
-            "Settle is a whole number of milliseconds, at least 1, or empty.",
-        )?;
         let compact_at = optional_positive_integer(
             &self.compact_at,
             "Compacts at is a whole number of tokens, at least 1, or empty.",
@@ -139,7 +133,6 @@ impl SetupDraft {
             thinking: self.thinking,
             server_tools: self.server_tools.clone(),
             listen: self.listen.clone(),
-            settle,
             compact_at,
             system: String::new(),
         })

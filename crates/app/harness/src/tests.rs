@@ -29,6 +29,8 @@ mod forge_merge;
 mod forge_review;
 mod forge_symbols;
 mod forge_tools;
+mod gather;
+mod gather_measure;
 mod held;
 mod kept;
 mod line_slices;
@@ -158,7 +160,6 @@ fn scout() -> Config {
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
-        settle: None,
         compact_at: None,
         system: "Keep notes in /shared.".into(),
     }

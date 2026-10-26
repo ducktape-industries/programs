@@ -181,9 +181,10 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
         request.id,
         Answer::Output(response(200, json!({"pods":["duckpond-7"]}))),
     );
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a result to an idle conversation waits out the next block"
+    assert_eq!(
+        assigned(chain, SERVICE).len(),
+        1,
+        "an idle result resumes immediately"
     );
     chain.at(9, 0);
     assert!(
@@ -233,65 +234,59 @@ fn a_wait_ends_on_its_acknowledgement_without_waiting_for_its_own_result() {
 }
 
 #[test]
-fn results_landing_in_one_block_on_an_idle_conversation_ride_one_ask() {
+fn ordinary_results_resume_immediately_and_hold_only_behind_a_model_reply() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     served(chain);
-    let thread = world.opened("m1", "list the pods three times", Some(WINDOW));
+    let thread = world.opened("m1", "list pods twice", Some(WINDOW));
     chain.at(3, 0);
-    let calls = json!([
-        tool_use("p1", "network_call", pods_get("/v1/pods")),
-        tool_use("p2", "network_call", pods_get("/v1/pods")),
-        tool_use("p3", "network_call", pods_get("/v1/pods")),
-    ]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    for call in ["p1", "p2", "p3"] {
-        relay_back(chain, call);
-    }
     model_says(
         chain,
-        json!([{ "type": "text", "text": "Waiting on the pods." }]),
+        json!([
+            tool_use("p1", "network_call", pods_get("/a")),
+            tool_use("p2", "network_call", pods_get("/b"))
+        ]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    relay_back(chain, "p1");
+    relay_back(chain, "p2");
+    model_says(
+        chain,
+        json!([{"type":"text","text":"Waiting."}]),
+        "end_turn",
+    );
+    let requests = assigned(chain, PODS);
+    chain.at(5, 0);
+    answer(
+        chain,
+        requests[0].id,
+        Answer::Output(response(200, json!({"first":true}))),
+    );
+    assert!(last_message(chain).to_string().contains("first"));
+    answer(
+        chain,
+        requests[1].id,
+        Answer::Output(response(200, json!({"second":true}))),
+    );
+    assert_eq!(
+        assigned(chain, SERVICE).len(),
+        1,
+        "the second result waits only for the active reply"
+    );
+    chain.at(6, 0);
+    model_says(
+        chain,
+        json!([{"type":"text","text":"First arrived."}]),
+        "end_turn",
+    );
+    assert!(last_message(chain).to_string().contains("second"));
+    chain.at(7, 0);
+    model_says(
+        chain,
+        json!([{"type":"text","text":"Both arrived."}]),
         "end_turn",
     );
     assert!(assigned(chain, SERVICE).is_empty());
-    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
-    let requests = assigned(chain, PODS);
-    assert_eq!(requests.len(), 3);
-
-    chain.at(5, 0);
-    for (n, request) in requests.iter().enumerate() {
-        let out = json!({ "pods": [format!("duckpond-{n}")] });
-        answer(chain, request.id, Answer::Output(response(200, out)));
-    }
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "the block's results wait for the block to end"
-    );
-    let Reply::Settling(window) = chain.query(PROGRAM, &Query::Settling { thread }).unwrap() else {
-        panic!("harness answers settling")
-    };
-    assert!(
-        window.is_some(),
-        "the first result opens a one-block window"
-    );
-    chain.at(7, 0);
-    let [asked]: [RequestRow; 1] = assigned(chain, SERVICE)
-        .try_into()
-        .expect("the window's end asks once");
-    let sent = provider_body(chain, &asked).to_string();
-    for n in 0..3 {
-        let pods = format!("duckpond-{n}");
-        assert!(sent.contains(&pods), "one ask hears {pods}");
-    }
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "All three are in." }]),
-        "end_turn",
-    );
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "nothing is left for a second ask"
-    );
-    assert_eq!(thread_row(chain, thread).asking, Asking::Idle);
+    assert_eq!(open_calls(chain, thread), 0);
 }

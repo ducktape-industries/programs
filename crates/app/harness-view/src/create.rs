@@ -224,7 +224,6 @@ impl Draft {
             thinking: self.thinking,
             server_tools: Vec::new(),
             listen: Vec::new(),
-            settle: None,
             compact_at: None,
             system,
         })

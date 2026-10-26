@@ -472,7 +472,9 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow) -> Result<(), Er
         }
     }
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;
-    let inputs = frames.iter().filter(|frame| frame.body.input());
+    let inputs = frames
+        .iter()
+        .filter(|frame| crate::calls::input(ctx, from.id, &frame.body));
     let mut stops = frames.iter().filter_map(|frame| match &frame.body {
         Body::Turn { stop, .. } => Some(*stop),
         Body::Post { .. }

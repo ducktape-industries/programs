@@ -10,12 +10,12 @@ use crate::listen::{
     watch, watched,
 };
 use crate::ops::{
-    create_channel, delete, drafting, edit, open_dm, post, react, remove_meta, rename,
-    set_archived, set_membership, set_meta, undraft,
+    create_channel, delete, edit, open_dm, post, react, remove_meta, rename, set_archived,
+    set_membership, set_meta,
 };
 use crate::queries::{
-    around, attention, by_id, channel, channels, drafts, names, quotes, reactors, roots, seen_by,
-    tagged, text_search, thread,
+    around, attention, by_id, channel, channels, names, quotes, reactors, roots, seen_by, tagged,
+    text_search, thread,
 };
 use crate::reader::Reader;
 use crate::state::MEMBERS;
@@ -106,14 +106,6 @@ impl Program for Chat {
                 channel_id,
                 watching,
             } => watch(ctx, &channel_id, watching),
-            Op::Drafting {
-                channel_id,
-                thread,
-                text,
-                anew,
-                doing,
-            } => drafting(ctx, &sender, &channel_id, thread, text, anew, doing),
-            Op::Undraft { channel_id } => undraft(ctx, &sender, &channel_id),
             Op::Post {
                 channel_id,
                 message_id,
@@ -317,10 +309,6 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             account,
             channel_id,
         } => (chosen(ctx, account, &channel_id)?, vec![]),
-        Query::Drafts { channel_id } => {
-            reader.room(ctx, &channel_id)?;
-            (Reply::Drafts(drafts(ctx, &channel_id)?), vec![])
-        }
         Query::Names { ids } => (Reply::Names(names(ctx, &ids)?), vec![]),
         Query::PostedIn { account, page } => (
             Reply::PostedIn(crate::order::posted_in(ctx, account, &page)?),

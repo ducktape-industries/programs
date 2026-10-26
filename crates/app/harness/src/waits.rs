@@ -16,7 +16,7 @@ use crate::state::{
 };
 use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
-use crate::{Body, Ended, Place, ThreadRow, Until, WaitFor, WaitRow, listening};
+use crate::{Body, Ended, ThreadRow, Until, WaitFor, WaitRow, listening};
 
 pub(crate) fn what(event: &WaitFor) -> String {
     match event {
@@ -47,18 +47,6 @@ pub(crate) fn what(event: &WaitFor) -> String {
                 Until::Either => "be merged or closed",
             };
             format!("change {n} in {repo} to {how}")
-        }
-        WaitFor::Clear { channel, thread } => {
-            let place = match thread {
-                Some(root) => Place::Thread {
-                    channel: channel.clone(),
-                    root: *root,
-                },
-                None => Place::Channel {
-                    channel: channel.clone(),
-                },
-            };
-            format!("{} to clear", place.words())
         }
     }
 }
@@ -110,10 +98,6 @@ fn waking(event: &WaitFor) -> Option<wake::WaitFor> {
             repo: repo.clone(),
             n: *n,
             until: until(how),
-        },
-        WaitFor::Clear { channel, thread } => wake::WaitFor::Clear {
-            channel_id: channel.clone(),
-            thread: *thread,
         },
     })
 }
@@ -249,7 +233,7 @@ fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
 }
 
 pub(crate) fn end(ctx: &ExecCtx, wait: u64, what: String) -> Result<Option<u64>, Error> {
-    ended(ctx, wait, what, Vec::new(), None, None, None)
+    ended(ctx, wait, what, Vec::new(), None, None)
 }
 
 pub(crate) fn end_seen(
@@ -258,10 +242,9 @@ pub(crate) fn end_seen(
     what: String,
     pictures: Vec<Picture>,
     room: &str,
-    place: Option<String>,
     activity: Option<String>,
 ) -> Result<Option<u64>, Error> {
-    ended(ctx, wait, what, pictures, Some(room), place, activity)
+    ended(ctx, wait, what, pictures, Some(room), activity)
 }
 
 fn ended(
@@ -270,7 +253,6 @@ fn ended(
     what: String,
     pictures: Vec<Picture>,
     room: Option<&str>,
-    place: Option<String>,
     activity: Option<String>,
 ) -> Result<Option<u64>, Error> {
     let Some(mut row) = open(ctx, wait)? else {
@@ -298,7 +280,7 @@ fn ended(
     let author = Principal::Root;
     let body = Body::Post { author, text };
     if room.is_some() {
-        crate::turns::say_from_activity(ctx, &mut told, body, pictures, place, activity)?;
+        crate::turns::say_from_activity(ctx, &mut told, body, pictures, activity)?;
     } else {
         crate::turns::continue_turn(ctx, &mut told, body, pictures)?;
     }
@@ -364,8 +346,7 @@ pub(crate) fn message_waits(
 fn unwatch(ctx: &ExecCtx, agent: AccountNumber, channel: &str, watched: bool) -> Result<(), Error> {
     let needed = message_waits(ctx, agent)?
         .iter()
-        .any(|(waited, _)| waited == channel)
-        || crate::runs::open_in(ctx, agent, channel)?;
+        .any(|(waited, _)| waited == channel);
     if needed {
         return Ok(());
     }

@@ -63,10 +63,7 @@ pub const NOTICES: Map<(AccountNumber, ChannelId), Notices> = Map::new("notices/
 pub const WATCHERS: Map<(ChannelId, AccountNumber), u64> = Map::new("watcher/");
 // the channels each account watches: `(account, channel)`
 pub const WATCHING: Set<(AccountNumber, ChannelId)> = Set::new("watching/");
-// each author's draft in each room (`Op::Drafting`): `(channel, author)`
-pub const DRAFTS: Map<(ChannelId, Principal), Drafted> = Map::new("draft/");
 // a draft's text, a row per piece, folded on read: a growing draft adds a row, never rewrites one
-pub const DRAFT_PIECES: Map<(ChannelId, Principal, u64), String> = Map::new("draft-piece/");
 pub const LEASES: Map<(ChannelId, Option<Seq>), Lease> = Map::new("lease/");
 pub const PLACE_WATCHERS: Map<ProgramId, Vec<u8>> = Map::new("place-watcher/");
 pub const PEERS: Map<ChannelId, Peer> = Map::new("peer/");
@@ -264,14 +261,6 @@ impl Kind for ChannelRow {
 
 // A draft as chat keeps it beside its pieces: the thread root it answers under, the block and time
 // it opened, what its author says it is doing, and how many pieces its text has.
-#[derive(BorshSerialize, BorshDeserialize)]
-pub struct Drafted {
-    pub(crate) thread: Option<Seq>,
-    pub(crate) height: u64,
-    pub(crate) time: u64,
-    pub(crate) doing: String,
-    pub(crate) pieces: u64,
-}
 
 #[derive(BorshSerialize, BorshDeserialize)]
 pub struct Lease {

@@ -9,8 +9,8 @@ use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture};
 use crate::{
-    Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderRouteRow, Sealed,
-    SettleWindow, Tally, ThreadRow, WaitRow, Window,
+    Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderRouteRow, Sealed, Tally,
+    ThreadRow, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -44,16 +44,14 @@ pub const FRAMES: crate::payloads::Payloads<Frame> =
     crate::payloads::Payloads::new("frame-blob/", "frame/");
 pub const HELD: crate::payloads::Payloads<Body> =
     crate::payloads::Payloads::new("held-blob/", "held/");
-pub const HELD_AT: Map<(u64, u64), String> = Map::new("held-at/");
 pub(crate) const HELD_CONTINUATIONS: Set<(u64, u64)> = Set::new("held-continuation/");
 pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
-pub const HEARD_AT: Map<(u64, String), u64> = Map::new("heard-at/");
-pub const POST_READ_THROUGH: Map<(u64, String), u64> = Map::new("post-read-through/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
 pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const RELINED: Item<u64> = Item::new("relined/next");
 pub const LANES: Map<(u64, u64), Lane> = Map::new("lane/");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");
+pub(crate) const CALL_POSITIONS: Map<(u64, String), (u64, u64)> = Map::new("call-position/");
 pub const CALLS: Map<(u64, String), CallRow> = Map::new("call/");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
 pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
@@ -88,7 +86,6 @@ pub const SWEEP_AT: Item<u64> = Item::new("sweep-at");
 pub const REPORTS: Map<(AccountNumber, u64), String> = Map::new("report/");
 pub const REPORTING: Set<AccountNumber> = Set::new("reporting/");
 // a thread whose general input waits out its agent's `settle`, and the wake-up that ends it
-pub const SETTLING: Map<u64, SettleWindow> = Map::new("settling/");
 pub const BUDGETS: Map<(String, String), Budget> = Map::new("budget/");
 pub const BUDGET_FACTS: Map<(String, String), BudgetFacts> = Map::new("budget-facts/");
 pub const PACES: Map<String, Pace> = Map::new("pace/");
@@ -126,9 +123,7 @@ pub const WATCHED: Set<u64> = Set::new("wait-watched/");
 // what each conversation was last told of each chat room's rules (`room_rules.rs`)
 pub const RULES_TOLD: Map<(u64, String), crate::room_rules::Told> = Map::new("rules-told/");
 pub const SEALED_FOR: Map<u64, (String, Option<String>)> = Map::new("sealed-for/");
-pub const DRAFTING: Map<u64, Drafted> = Map::new("drafting/");
 pub const FINAL_ERRORS: Map<(AccountNumber, u64), FinalError> = Map::new("final-error/");
-pub const RUNS: Map<(AccountNumber, String), Run> = Map::new("mention-run/");
 pub const FLEET_RUNS: Set<(u64, u64)> = Set::new("fleet-run/");
 pub const UNANSWERED: Map<(AccountNumber, u64), Unanswered> = Map::new("unanswered/");
 pub const UNANSWERED_HELD: Set<(u64, AccountNumber, u64)> = Set::new("unanswered-held/");
@@ -159,13 +154,6 @@ pub struct SectionRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Drafted {
-    pub place: Place,
-    pub doing: String,
-    pub call: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Lane {
     pub provider: String,
     pub model: String,
@@ -175,14 +163,6 @@ pub struct Lane {
 pub struct Live {
     pub call: String,
     pub outcome: Option<Body>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub struct Run {
-    pub author: AccountNumber,
-    pub mentioned: u64,
-    pub last: u64,
-    pub thread: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -340,13 +320,11 @@ pub enum Written {
     Partial(u64),
     Topic(u64),
     Tally(u64),
-    Settling(u64),
     Agent(AccountNumber),
     Route,
     Budget,
     Armed(u64),
     FinalError { agent: AccountNumber, thread: u64 },
-    Runs(AccountNumber),
 }
 
 impl Written {
@@ -358,12 +336,11 @@ impl Written {
             | Written::Partial(thread)
             | Written::Topic(thread)
             | Written::Tally(thread)
-            | Written::Settling(thread)
             | Written::Armed(thread)
             | Written::Frame { thread, .. }
             | Written::Call { thread, .. }
             | Written::FinalError { thread, .. } => Some(*thread),
-            Written::Agent(_) | Written::Route | Written::Budget | Written::Runs(_) => None,
+            Written::Agent(_) | Written::Route | Written::Budget => None,
         }
     }
 
@@ -378,13 +355,11 @@ impl Written {
             Written::Partial(thread) => PARTIALS.key(thread),
             Written::Topic(thread) => TOPICS.key(thread),
             Written::Tally(thread) => TALLIES.key(thread),
-            Written::Settling(thread) => SETTLING.key(thread),
             Written::Agent(agent) => CURRENT.key(agent),
             Written::Route => PROVIDER_ROUTES.key(&()),
             Written::Budget => BUDGETS.key(&()),
             Written::Armed(thread) => ARMED.key(thread),
             Written::FinalError { agent, thread } => FINAL_ERRORS.key(&(*agent, *thread)),
-            Written::Runs(agent) => RUNS.key(&(*agent, String::new())),
         }
     }
 }
@@ -413,7 +388,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
     if let Some((agent, thread)) = under::<(AccountNumber, u64)>(&FINAL_ERRORS.key(&()), key) {
         return Some(Written::FinalError { agent, thread });
     }
-    let threads: [(Vec<u8>, OfThread); 10] = [
+    let threads: [(Vec<u8>, OfThread); 9] = [
         (THREADS.key(&()), Written::Thread),
         (HELD.key(&()), Written::Held),
         (WITHHELD.key(&()), Written::Withheld),
@@ -422,16 +397,12 @@ pub fn written(key: &[u8]) -> Option<Written> {
         (TOPICS.key(&()), Written::Topic),
         (LAST_TURNS.key(&()), Written::Thread),
         (TALLIES.key(&()), Written::Tally),
-        (SETTLING.key(&()), Written::Settling),
         (ARMED.key(&()), Written::Armed),
     ];
     for (prefix, wrote) in threads {
         if let Some(thread) = under::<u64>(&prefix, key) {
             return Some(wrote(thread));
         }
-    }
-    if let Some(agent) = under::<AccountNumber>(&RUNS.key(&()), key) {
-        return Some(Written::Runs(agent));
     }
     let agents = [
         CURRENT.key(&()),
