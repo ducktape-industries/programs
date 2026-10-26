@@ -895,7 +895,14 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         pictures,
         room,
     } = designation(ctx, &change, &actor, why)?;
-    let (mut thread, reached) = route(ctx, &agent, &places, place)?;
+    let review = match &posted {
+        Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
+        None => None,
+    };
+    let (mut thread, reached) = match review {
+        Some(found) => found,
+        None => route(ctx, &agent, &places, place)?,
+    };
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
     if let Some(row) = &posted {
         match why {

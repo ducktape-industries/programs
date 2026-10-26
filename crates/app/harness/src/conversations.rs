@@ -75,6 +75,48 @@ pub(crate) fn route(
     Ok((row, place))
 }
 
+pub(crate) fn review_requested(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    row: &chat::MsgRow,
+) -> Result<Option<(ThreadRow, String)>, Error> {
+    let Some((repo, n)) = forge::change_of_room(&row.channel_id) else {
+        return Ok(None);
+    };
+    let Some(notice) = row.notice() else {
+        return Ok(None);
+    };
+    let requested = chat::namespace::program(&row.message_id) == Some(forge::PROGRAM)
+        && notice.kind == forge::NOTICE
+        && notice.concerns.contains(&agent.number)
+        && (notice.group == format!("opened {repo} {n}")
+            || notice.group == format!("requested {repo} {n}"));
+    if !requested {
+        return Ok(None);
+    }
+    let asked = forge::Query::Change {
+        repo: repo.to_owned(),
+        n,
+        page: PageRequest::default(),
+    };
+    let change = match ctx.query(forge::PROGRAM, &asked)? {
+        forge::Reply::Change { change, .. } => change,
+        other => return Err(unexpected_reply(forge::PROGRAM, "Change", &other)),
+    };
+    if !change.reviewers.contains(&Principal::Account(agent.number)) {
+        return Ok(None);
+    }
+    let place = Place::Channel {
+        channel: row.channel_id.clone(),
+    };
+    let key = place.key();
+    if let Some(found) = bound_at(ctx, agent.number, std::slice::from_ref(&key))? {
+        return Ok(Some(found));
+    }
+    let row = open(ctx, agent, key.clone(), &Opening::Bound(place))?;
+    Ok(Some((row, key)))
+}
+
 pub(crate) fn opened_change(ctx: &ExecCtx, agent: AccountNumber, thread: u64, repo: &str, n: u64) {
     let room = Place::Channel {
         channel: forge::room_of(repo, n),

@@ -173,7 +173,12 @@ for `Close`, since the heir starts a model turn): the heir takes over its waits 
 unanswered messages and starts its turn with a post naming the one it renews. A
 conversation bound to no place, or closed already, is refused and stays as it is, so a
 renew never leaves its place without a conversation. An
-input in a forge change's own room (`forge:<repo>:<n>`, `forge::change_of_room`) where
+accepted Forge review request (`opened` or `requested`, from Forge's message namespace,
+concerning an account the change names as reviewer) opens or reuses that reviewer's
+conversation bound to the change's own room. Each change has its own conversation and
+starts its model turn directly, without visiting the canonical conversation or a mirrored
+room. Identity hearing and answer rules still apply before a conversation opens.
+Other input in a forge change's own room (`forge:<repo>:<n>`, `forge::change_of_room`) where
 no conversation of the agent is bound goes to the conversation that opened the change
 with `forge_change_open`, or to that one's heir once it has closed; with neither open,
 to the agent's open conversation bound to the room forge-review-chat mirrors that change into (`forge_review_chat::Query::Room`),

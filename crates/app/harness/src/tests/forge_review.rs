@@ -1,6 +1,5 @@
-//! A review forge asks of an agent reaches it through harness once the agent answers forge. A
-//! change's notices reach the conversation that opened it or that one's heir, else the agent's
-//! conversation bound to the room the change is mirrored into, else its current one.
+//! Accepted review requests open or reuse each change room's reviewer conversation.
+//! Other notices retain the binding, opener, mirror and canonical routing order.
 use ::program::{HashKind, Ownership, Party};
 use gitcore::wire::pktline;
 use gitcore::{
@@ -302,7 +301,7 @@ fn a_reviewer_hears_forges_request_and_each_new_head_once_it_answers_forge() {
 }
 
 #[test]
-fn a_change_mirrored_into_a_room_is_heard_in_the_agents_conversation_bound_there() {
+fn review_requests_and_later_notices_use_each_changes_room_instead_of_its_mirror() {
     let mut world = forged(10_000);
     let main = founded(&world);
     mirroring(&mut world, &["j-375", "j-376"]);
@@ -358,7 +357,12 @@ fn a_change_mirrored_into_a_room_is_heard_in_the_agents_conversation_bound_there
             .submit(signed(ADA), forge::PROGRAM, &op)
             .unwrap();
     }
-    let here = notices_in(&world, bound);
+    let own = world
+        .threads()
+        .into_iter()
+        .find(|row| row.place == format!("chat/forge:{REPO}:{fixed}"))
+        .unwrap();
+    let here = notices_in(&world, own.id);
     let opening = "opened, review requested";
     let head = format!("new head {tip}");
     assert_eq!(
@@ -367,26 +371,27 @@ fn a_change_mirrored_into_a_room_is_heard_in_the_agents_conversation_bound_there
             told(&here, fixed, &head),
             told(&here, fixed, "commented"),
             told(&here, fixed, "merged into main"),
-            told(&here, dropped, opening),
-            told(&here, dropped, "closed"),
+            notices_in(&world, bound).len(),
             here.len(),
         ],
-        [1, 1, 1, 1, 1, 1, 6],
+        [1, 1, 1, 1, 0, 4],
         "{here:#?}"
     );
     let elsewhere: Vec<String> = world
         .threads()
         .into_iter()
-        .filter(|row| row.id != bound)
+        .filter(|row| row.id != own.id)
         .flat_map(|row| notices_in(&world, row.id))
         .collect();
     assert_eq!(
         [
             told(&elsewhere, unbound, opening),
             told(&elsewhere, unruled, opening),
+            told(&elsewhere, dropped, opening),
+            told(&elsewhere, dropped, "closed"),
             elsewhere.len(),
         ],
-        [1, 1, 2],
+        [1, 1, 1, 1, 4],
         "{elsewhere:#?}"
     );
 }
@@ -413,7 +418,18 @@ fn a_conversation_bound_to_the_changes_own_room_hears_it_before_the_room_it_is_m
     let (head, pack) = step(Some(main), branch);
     push(&world, pack, Hash::Sha1.zero(), head, branch);
     let n = opened(&world, branch);
-    let own = bind(chat::namespace::id(forge::PROGRAM, &format!("{REPO}:{n}")));
+    let own = world
+        .threads()
+        .into_iter()
+        .find(|row| {
+            row.place
+                == Place::Channel {
+                    channel: forge::room_of(REPO, n),
+                }
+                .key()
+        })
+        .unwrap()
+        .id;
     let (tip, pack) = step(Some(head), "a second look");
     push(&world, pack, head, tip, branch);
     let new_head = format!("new head {tip}");
@@ -424,7 +440,7 @@ fn a_conversation_bound_to_the_changes_own_room_hears_it_before_the_room_it_is_m
             told(&in_job, n, &new_head),
             told(&in_job, n, "opened, review requested"),
         ],
-        [1, 0, 1],
+        [1, 0, 0],
         "{in_own:#?}\n{in_job:#?}"
     );
 }
@@ -502,4 +518,181 @@ fn a_change_whose_opener_ended_is_heard_by_its_heir_then_where_it_was_before() {
         [0, 1, 1, 1, 1, 1, 1],
         "{in_job:#?}\n{in_heir:#?}\n{in_mirror:#?}\n{elsewhere:#?}"
     );
+}
+
+#[test]
+fn review_requests_open_independent_bound_conversations_without_a_canonical_dispatcher() {
+    let world = forged(10_000);
+    let main = founded(&world);
+    answering(
+        &world,
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+    );
+    let canonical = world.mention("before-reviews", "keep this separate");
+    world
+        .chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: canonical })
+        .unwrap();
+    let mut requests = Vec::new();
+    for branch in ["first-review", "second-review"] {
+        let (head, pack) = step(Some(main), branch);
+        push(&world, pack, Hash::Sha1.zero(), head, branch);
+        let n = opened(&world, branch);
+        let row = world
+            .threads()
+            .into_iter()
+            .find(|row| {
+                row.place
+                    == Place::Channel {
+                        channel: forge::room_of(REPO, n),
+                    }
+                    .key()
+            })
+            .unwrap();
+        assert!(!row.closed);
+        assert_ne!(row.asking, Asking::Idle);
+        assert_eq!(
+            told(&notices_in(&world, row.id), n, "opened, review requested"),
+            1
+        );
+        requests.push((n, row.id));
+    }
+    assert_ne!(requests[0].1, requests[1].1);
+    assert!(notices_in(&world, canonical).is_empty());
+    assert_eq!(world.threads().len(), requests.len() + 1);
+}
+
+#[test]
+fn adding_a_reviewer_opens_the_room_and_a_later_request_reopens_a_closed_binding() {
+    let world = forged(10_000);
+    let main = founded(&world);
+    answering(
+        &world,
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+    );
+    let (head, pack) = step(Some(main), "needs-review");
+    push(&world, pack, Hash::Sha1.zero(), head, "needs-review");
+    let open = forge::Op::ChangeOpen {
+        repo: REPO.into(),
+        from: forge::Revision::Ref(b"refs/heads/needs-review".to_vec()),
+        into: b"refs/heads/main".to_vec(),
+        title: "Ask later".into(),
+        body: String::new(),
+        reviewers: Vec::new(),
+    };
+    world
+        .chain
+        .submit(signed(ADA), forge::PROGRAM, &open)
+        .unwrap();
+    let edit = |reviewers| {
+        world
+            .chain
+            .submit(
+                signed(ADA),
+                forge::PROGRAM,
+                &forge::Op::ChangeEdit {
+                    repo: REPO.into(),
+                    n: 1,
+                    title: None,
+                    body: None,
+                    reviewers: Some(reviewers),
+                },
+            )
+            .unwrap();
+    };
+    edit(vec![Principal::Account(world.agent)]);
+    let room = Place::Channel {
+        channel: forge::room_of(REPO, 1),
+    }
+    .key();
+    let first = world
+        .threads()
+        .into_iter()
+        .find(|row| row.place == room)
+        .unwrap();
+    assert_eq!(
+        told(&notices_in(&world, first.id), 1, "review requested"),
+        1
+    );
+    edit(Vec::new());
+    world
+        .chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: first.id })
+        .unwrap();
+    edit(vec![Principal::Account(world.agent)]);
+    let second = world
+        .threads()
+        .into_iter()
+        .find(|row| row.place == room && !row.closed)
+        .unwrap();
+    assert_ne!(first.id, second.id);
+    assert_eq!(
+        told(&notices_in(&world, second.id), 1, "review requested"),
+        1
+    );
+    edit(Vec::new());
+    edit(vec![Principal::Account(world.agent)]);
+    assert_eq!(
+        told(&notices_in(&world, second.id), 1, "review requested"),
+        2
+    );
+    assert_eq!(
+        world
+            .threads()
+            .iter()
+            .filter(|row| row.place == room && !row.closed)
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
+    let world = forged(10_000);
+    let main = founded(&world);
+    let canonical = world.mention("ordinary-notice", "keep the default routing");
+    manager_only(&world);
+    let (head, pack) = step(Some(main), "unrequested");
+    push(&world, pack, Hash::Sha1.zero(), head, "unrequested");
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            forge::PROGRAM,
+            &forge::Op::ChangeOpen {
+                repo: REPO.into(),
+                from: forge::Revision::Ref(b"refs/heads/unrequested".to_vec()),
+                into: b"refs/heads/main".to_vec(),
+                title: "No review requested".into(),
+                body: String::new(),
+                reviewers: vec![Principal::Account(world.agent)],
+            },
+        )
+        .unwrap();
+    answering(&world, Ownership::Anyone);
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::NotifyWith {
+                channel_id: forge::room_of(REPO, 1),
+                message_id: "not-a-forge-request".into(),
+                thread: None,
+                by: None,
+                text: None,
+                notice: chat::Notice {
+                    kind: forge::NOTICE.into(),
+                    group: format!("requested {REPO} 1"),
+                    subject: "An ordinary notice".into(),
+                    link: None,
+                    status: chat::message::Status::Running,
+                    detail: "review requested".into(),
+                    concerns: vec![world.agent],
+                },
+            },
+        )
+        .unwrap();
+    assert_eq!(world.threads().len(), 1);
+    assert_eq!(notices_in(&world, canonical).len(), 1);
 }
