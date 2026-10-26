@@ -5,16 +5,13 @@ use view::design::{fonts, space};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::{agent_face, copy_chip, fold, opened, toggler};
+use super::{copy_chip, fold, opened};
 use crate::read::{Roster, Transcript};
 use crate::timeline;
 use crate::words::{
-    author, first_line, flow_failed, flow_words, frame_meta, mentions, size_words, stop_words,
-    usage_words,
+    author, flow_failed, flow_words, frame_meta, mentions, size_words, stop_words, usage_words,
 };
-use crate::{Agents, Picture, Sheet};
-
-const AVATAR: f32 = 24.;
+use crate::{Agents, Sheet};
 
 pub(crate) fn transcript(
     view: &Agents,
@@ -55,8 +52,7 @@ fn row(
         let Some(partial) = &shown.partial else {
             return div().into_any_element();
         };
-        let picture = view.picture(shown.thread.agent, cx);
-        return partial_row(partial, &agent, picture, theme, ladder).into_any_element();
+        return partial_row(partial, &agent, theme, ladder).into_any_element();
     }
     if seq < shown.from {
         view.want_from(seq);
@@ -90,7 +86,6 @@ fn small(words: impl Into<SharedString>, theme: &Theme, ladder: &Ladder) -> Div 
 #[allow(clippy::too_many_arguments)]
 fn entry(
     seq: u64,
-    face: Div,
     head: Vec<AnyElement>,
     meta: Option<AnyElement>,
     held: impl IntoElement,
@@ -109,6 +104,8 @@ fn entry(
     });
     div()
         .id(SharedString::from(format!("entry-{seq}")))
+        .w_full()
+        .min_w_0()
         .flex()
         .gap(space::LG)
         .px(match ladder.touch {
@@ -125,7 +122,6 @@ fn entry(
                 .focusable()
                 .on_click(facts)
         })
-        .child(face)
         .child(
             div()
                 .flex_1()
@@ -135,6 +131,8 @@ fn entry(
                 .gap(space::XS)
                 .child(
                     div()
+                        .w_full()
+                        .min_w_0()
                         .flex()
                         .flex_wrap()
                         .items_baseline()
@@ -156,10 +154,17 @@ fn said_by(
 ) -> Vec<AnyElement> {
     vec![
         div()
+            .min_w_0()
+            .max_w_full()
+            .whitespace_normal()
             .font_weight(FontWeight::MEDIUM)
             .child(name)
             .into_any_element(),
-        small(what, theme, ladder).into_any_element(),
+        small(what, theme, ladder)
+            .min_w_0()
+            .max_w_full()
+            .whitespace_normal()
+            .into_any_element(),
         small(design::clock(time), theme, ladder).into_any_element(),
     ]
 }
@@ -196,16 +201,18 @@ fn entry_row(
                 return div().into_any_element();
             };
             let name = author(who, roster);
-            let picture = view.author_picture(&frame.body, cx);
-            let face = design::avatar_with(&name, picture, px(AVATAR), theme);
             let meta = meta(frame.seq, frame_meta(frame), cx);
             let role = match who {
                 program::Principal::Root => "System",
                 _ => "User",
             };
             let head = said_by(name, role.into(), frame.time, theme, ladder);
-            let text = div().child(mentions(text, roster));
-            entry(frame.seq, face, head, meta, text, cx, theme, ladder).into_any_element()
+            let text = div()
+                .min_w_0()
+                .w_full()
+                .whitespace_normal()
+                .child(mentions(text, roster));
+            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
         Body::Turn { .. } => {
             let Body::Turn {
@@ -234,27 +241,14 @@ fn entry_row(
                     .child(usage_words(usage))
             });
             let held = div()
+                .min_w_0()
+                .w_full()
                 .flex()
                 .flex_col()
                 .gap(space::XS)
                 .children(saids)
                 .children(usage);
-            entry(
-                frame.seq,
-                agent_face(
-                    agent,
-                    view.picture(shown.thread.agent, cx),
-                    px(AVATAR),
-                    theme,
-                ),
-                head,
-                meta,
-                held,
-                cx,
-                theme,
-                ladder,
-            )
-            .into_any_element()
+            entry(frame.seq, head, meta, held, cx, theme, ladder).into_any_element()
         }
         Body::Compaction { .. } => {
             let meta = meta(frame.seq, frame_meta(frame), cx);
@@ -265,9 +259,8 @@ fn entry_row(
                 theme,
                 ladder,
             );
-            let face = design::avatar("harness", px(AVATAR), theme);
             let text = wrapped_mono(&frame.body.text(), theme, ladder);
-            entry(frame.seq, face, head, meta, text, cx, theme, ladder).into_any_element()
+            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
         Body::Notice { .. } => {
             let meta = meta(frame.seq, frame_meta(frame), cx);
@@ -278,9 +271,8 @@ fn entry_row(
                 theme,
                 ladder,
             );
-            let face = design::avatar("harness", px(AVATAR), theme);
             let text = div().child(frame.body.text());
-            entry(frame.seq, face, head, meta, text, cx, theme, ladder)
+            entry(frame.seq, head, meta, text, cx, theme, ladder)
                 .bg(theme.danger_soft)
                 .into_any_element()
         }
@@ -303,9 +295,8 @@ fn entry_row(
                 theme,
                 ladder,
             );
-            let face = design::avatar(&tool, px(AVATAR), theme);
             let text = result_part(view, frame, shown, cx, theme, ladder);
-            entry(frame.seq, face, head, meta, text, cx, theme, ladder).into_any_element()
+            entry(frame.seq, head, meta, text, cx, theme, ladder).into_any_element()
         }
     }
 }
@@ -321,7 +312,12 @@ fn said_block(
     ladder: &Ladder,
 ) -> AnyElement {
     match said {
-        Said::Text(text) => div().child(text.clone()).into_any_element(),
+        Said::Text(text) => div()
+            .min_w_0()
+            .w_full()
+            .whitespace_normal()
+            .child(text.clone())
+            .into_any_element(),
         Said::Thinking { text, .. } => {
             let key = format!("thinking-{seq}-{index}");
             let open = opened(view, &key, false);
@@ -344,10 +340,15 @@ fn said_block(
                 .into_any_element()
         }
         Said::RedactedThinking(_) => small("Thinking, redacted", theme, ladder).into_any_element(),
-        Said::ToolUse { id, name, input } => div()
-            .child(small(format!("Tool call · {name} · {id}"), theme, ladder))
-            .child(wrapped_mono(input, theme, ladder))
-            .into_any_element(),
+        Said::ToolUse { id, name, input } => super::payload::row(
+            format!("call-{seq}-{index}"),
+            format!("Tool call · {name} · {id}"),
+            input,
+            false,
+            cx,
+            theme,
+            ladder,
+        ),
         Said::Cited { text, citations } => {
             let sources = timeline::cited_sources(citations);
             let named = (!sources.is_empty())
@@ -359,23 +360,29 @@ fn said_block(
                 .children(named)
                 .into_any_element()
         }
-        Said::ServerToolUse { id, name, input } => div()
-            .child(small(
-                format!("Server tool call · {name} · {id}"),
-                theme,
-                ladder,
-            ))
-            .child(wrapped_mono(input, theme, ladder))
-            .into_any_element(),
-        Said::ServerToolResult(block) => div()
-            .child(small("Server tool result", theme, ladder))
-            .child(wrapped_mono(block, theme, ladder))
-            .into_any_element(),
+        Said::ServerToolUse { id, name, input } => super::payload::row(
+            format!("server-call-{seq}-{index}"),
+            format!("Server tool call · {name} · {id}"),
+            input,
+            false,
+            cx,
+            theme,
+            ladder,
+        ),
+        Said::ServerToolResult(block) => super::payload::row(
+            format!("server-result-{seq}-{index}"),
+            "Server tool result".into(),
+            block,
+            false,
+            cx,
+            theme,
+            ladder,
+        ),
     }
 }
 
 fn result_part(
-    view: &Agents,
+    _view: &Agents,
     frame: &Frame,
     shown: &Transcript,
     cx: &mut Context<Agents>,
@@ -405,61 +412,33 @@ fn result_part(
                 theme.agent_soft,
             )
         });
-    let key = format!("all-{}", frame.seq);
-    let whole = view.open.contains(&key);
     let label = match refused {
         true => "Refused".to_owned(),
+        false if failed => format!("Failed result · {}", size_words(&text)),
         false => format!("Result · {}", size_words(&text)),
     };
-    let mono = |words: &str| {
-        wrapped_mono(words, theme, ladder).when(failed, |words| words.text_color(theme.danger))
-    };
-    let body = match whole {
-        true => mono(&text).into_any_element(),
-        false => mono(&first_line(&text))
-            .id(SharedString::from(key.clone()))
-            .truncate()
-            .when(ladder.touch, |line| line.min_h(ladder.hit))
-            .cursor_pointer()
-            .role(Role::Button)
-            .aria_expanded(false)
-            .focusable()
-            .on_click(toggler(key.clone(), cx))
-            .map(|line| design::pressed(line, ladder))
-            .into_any_element(),
-    };
-    let less = whole.then(|| {
-        div().flex().child(
-            design::button(
-                SharedString::from(format!("{key}-less")),
-                "Show less",
-                ladder,
-                theme,
-                toggler(key.clone(), cx),
-            )
-            .kind(design::Kind::Quiet),
-        )
-    });
     div()
+        .min_w_0()
+        .w_full()
         .flex()
         .flex_col()
         .gap(space::XS)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(space::SM)
-                .child(small(label, theme, ladder))
-                .children(withheld),
-        )
-        .child(body)
-        .children(less)
+        .when(failed, |body| body.text_color(theme.danger))
+        .children(withheld)
+        .child(super::payload::row(
+            format!("result-{}", frame.seq),
+            label,
+            &text,
+            failed,
+            cx,
+            theme,
+            ladder,
+        ))
 }
 
 fn partial_row(
     partial: &Partial,
     agent: &str,
-    picture: Picture,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
@@ -493,6 +472,8 @@ fn partial_row(
         ));
     div()
         .id("thread-partial")
+        .w_full()
+        .min_w_0()
         .flex()
         .gap(space::LG)
         .px(match ladder.touch {
@@ -502,7 +483,6 @@ fn partial_row(
         .py(space::LG)
         .border_b_1()
         .border_color(theme.border)
-        .child(agent_face(agent, picture, px(AVATAR), theme))
         .child(
             div()
                 .flex_1()
@@ -549,6 +529,9 @@ fn partial_block(
 
 fn wrapped_mono(text: &str, theme: &Theme, ladder: &Ladder) -> Div {
     div()
+        .min_w_0()
+        .w_full()
+        .whitespace_normal()
         .p(space::SM)
         .bg(theme.surface)
         .font_family(fonts::FAMILY_MONO)

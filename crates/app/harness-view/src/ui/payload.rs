@@ -1,0 +1,244 @@
+//! Read-only detail for one recorded payload, independent of other frames.
+use crate::Agents;
+use view::design::{Ladder, fonts, space};
+use view::prelude::*;
+
+pub(crate) struct Opened {
+    key: String,
+    title: String,
+    raw: String,
+    failed: bool,
+    raw_open: bool,
+}
+
+pub(super) fn row(
+    key: String,
+    title: String,
+    raw: &str,
+    failed: bool,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let id = format!("payload-{key}");
+    let held = raw.to_owned();
+    let label = title.clone();
+    let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
+        window.focus("payload-close");
+        view.sheet = None;
+        view.payload = Some(Opened {
+            key: key.clone(),
+            title: title.clone(),
+            raw: held.clone(),
+            failed,
+            raw_open: false,
+        });
+        cx.notify();
+    });
+    div()
+        .min_w_0()
+        .w_full()
+        .flex()
+        .flex_col()
+        .when(failed, |row| row.text_color(theme.danger))
+        .child(
+            div()
+                .id(id)
+                .role(Role::Button)
+                .focusable()
+                .cursor_pointer()
+                .min_h(ladder.hit)
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .w_full()
+                .min_w_0()
+                .whitespace_normal()
+                .on_click(open)
+                .map(|row| design::pressed(row, ladder))
+                .child(div().flex_1().min_w_0().child(label))
+                .child(div().flex_none().text_color(theme.muted).child("›")),
+        )
+        .child(
+            div()
+                .min_w_0()
+                .w_full()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .truncate()
+                .child(crate::words::first_line(raw)),
+        )
+        .into_any_element()
+}
+
+fn close(view: &mut Agents, window: &mut Window) {
+    if let Some(opened) = view.payload.take() {
+        window.focus(format!("payload-{}", opened.key));
+    }
+}
+
+fn content(value: &serde_json::Value, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    match value {
+        serde_json::Value::Object(fields) => div()
+            .min_w_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .when(fields.is_empty(), |body| body.child(words("{}", ladder)))
+            .children(fields.iter().map(|(name, value)| {
+                div()
+                    .min_w_0()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_type(ladder.caption)
+                            .text_color(theme.muted)
+                            .child(name.clone()),
+                    )
+                    .child(content(value, theme, ladder))
+            }))
+            .into_any_element(),
+        serde_json::Value::Array(items) => div()
+            .min_w_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .when(items.is_empty(), |body| body.child(words("[]", ladder)))
+            .children(items.iter().map(|value| content(value, theme, ladder)))
+            .into_any_element(),
+        serde_json::Value::String(text) => words(text, ladder).into_any_element(),
+        value => words(&value.to_string(), ladder).into_any_element(),
+    }
+}
+
+fn words(text: &str, ladder: &Ladder) -> view::Div {
+    div()
+        .min_w_0()
+        .w_full()
+        .whitespace_normal()
+        .text_type(ladder.body)
+        .child(text.to_owned())
+}
+
+pub(super) fn body(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let opened = view.payload.as_ref()?;
+    let raw_key = format!("payload-raw-{}", opened.key);
+    let raw_open = opened.raw_open;
+    let parsed = serde_json::from_str::<serde_json::Value>(&opened.raw);
+    let readable = match parsed {
+        Ok(value) => content(&value, theme, ladder),
+        Err(_) => words(&opened.raw, ladder).into_any_element(),
+    };
+    let dismiss_button = cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
+        close(view, window);
+        cx.notify();
+    });
+    let copy_raw = opened.raw.clone();
+    let copy = cx
+        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.copy(copy_raw.clone(), cx));
+    Some(
+        div()
+            .id("payload-detail")
+            .role(Role::Group)
+            .aria_label("Recorded payload")
+            .on_key_down(
+                cx.listener(|view: &mut Agents, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        close(view, window);
+                        cx.notify();
+                    }
+                }),
+            )
+            .min_w_0()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::LG)
+            .child(
+                div()
+                    .min_w_0()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(space::SM)
+                    .child(
+                        design::heading("payload-title", opened.title.clone(), 2, theme)
+                            .flex_1()
+                            .min_w_0(),
+                    )
+                    .child(
+                        design::button("payload-close", "Close", ladder, theme, dismiss_button)
+                            .kind(design::Kind::Quiet),
+                    ),
+            )
+            .when(opened.failed, |body| body.text_color(theme.danger))
+            .child(readable)
+            .child(
+                div()
+                    .id(raw_key)
+                    .role(Role::Button)
+                    .aria_expanded(raw_open)
+                    .focusable()
+                    .cursor_pointer()
+                    .min_h(ladder.hit)
+                    .on_click(cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| {
+                        if let Some(opened) = &mut view.payload {
+                            opened.raw_open = !opened.raw_open;
+                            cx.notify();
+                        }
+                    }))
+                    .map(|row| design::pressed(row, ladder))
+                    .child(if raw_open {
+                        "▾ Raw payload"
+                    } else {
+                        "▸ Raw payload"
+                    }),
+            )
+            .when(raw_open, |body| {
+                body.child(
+                    div()
+                        .min_w_0()
+                        .w_full()
+                        .p(space::SM)
+                        .bg(theme.surface)
+                        .whitespace_normal()
+                        .font_family(fonts::FAMILY_MONO)
+                        .text_type(ladder.code)
+                        .child(opened.raw.clone()),
+                )
+            })
+            .child(
+                design::button("payload-copy", "Copy raw payload", ladder, theme, copy)
+                    .kind(design::Kind::Quiet),
+            )
+            .into_any_element(),
+    )
+}
+
+pub(super) fn sheet(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let body = body(view, cx, theme, ladder)?;
+    let dismiss = cx.listener(|view: &mut Agents, _: &(), window, cx| {
+        close(view, window);
+        cx.notify();
+    });
+    Some(
+        design::sheet("payload-sheet", "Recorded payload", ladder, theme)
+            .on_dismiss(dismiss)
+            .child(div().min_w_0().p(design::SHEET_INSET).child(body))
+            .into_any_element(),
+    )
+}

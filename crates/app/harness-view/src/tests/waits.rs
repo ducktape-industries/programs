@@ -97,7 +97,7 @@ fn a_phone_says_what_the_turn_waits_on_and_when_nothing_is_open() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    for key in ["agent-12", "thread-7"] {
+    for key in ["agent-12", "thread-7", "thread-details"] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
@@ -130,7 +130,7 @@ fn an_idle_conversation_reads_no_waits_and_says_none() {
 }
 
 #[test]
-fn a_result_shows_its_first_line_until_a_press_shows_it_whole() {
+fn a_result_opens_separately_and_closes_without_changing_its_preview() {
     let mut net = Net::default();
     let (_, result) = net
         .frames
@@ -147,12 +147,12 @@ fn a_result_shows_its_first_line_until_a_press_shows_it_whole() {
     let first = "c41a90e2 payments: timeout 3s -> 0.8s";
     assert!(cx.has_text(first), "{:?}", cx.texts());
     assert!(!cx.has_text("Show less"), "{:?}", cx.texts());
-    cx.simulate_focus("all-3");
-    cx.simulate_click("all-3");
+    cx.simulate_focus("payload-result-3");
+    cx.simulate_click("payload-result-3");
     cx.run_until_parked();
     let whole = "c41a90e2 payments: timeout 3s -> 0.8s\n9b20d1aa payments: retry once";
     assert!(cx.has_text(whole), "{:?}", cx.texts());
-    cx.simulate_click("all-3-less");
+    cx.simulate_click("payload-close");
     cx.run_until_parked();
     assert!(cx.has_text(first), "{:?}", cx.texts());
     assert!(!cx.has_text(whole), "{:?}", cx.texts());

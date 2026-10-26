@@ -43,6 +43,8 @@ pub struct Agents {
     open: BTreeSet<String>,
     sheet: Option<Sheet>,
     #[serde(skip)]
+    payload: Option<ui::payload::Opened>,
+    #[serde(skip)]
     me: Option<u64>,
     #[serde(skip)]
     chain: String,
@@ -691,6 +693,7 @@ impl Agents {
             *self.wanted.borrow_mut() = Wanted::default();
             *self.rows.borrow_mut() = None;
         }
+        self.payload = None;
         self.screen = screen;
         self.arming = None;
         self.menu = None;
@@ -724,6 +727,9 @@ impl Agents {
         if self.policy_sheet_open() {
             return self.close_policy_sheet(cx);
         }
+        if self.payload.take().is_some() {
+            return cx.notify();
+        }
         if self.sheet.take().is_some() {
             self.arming = None;
             return cx.notify();
@@ -732,6 +738,7 @@ impl Agents {
     }
 
     pub(crate) fn show_sheet(&mut self, sheet: Option<Sheet>, cx: &mut Context<Self>) {
+        self.payload = None;
         self.sheet = sheet;
         self.arming = None;
         cx.notify();

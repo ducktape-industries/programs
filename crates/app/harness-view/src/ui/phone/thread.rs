@@ -1,8 +1,4 @@
-//! One conversation, read only: its strip (its state, what it is doing, how full its context
-//! is), what nothing recovers when it is stuck, the input held behind its loop, then its
-//! timeline (`ui::timeline`, its entries' facts behind a long press). Its writes and its usage
-//! open from the title row: a sheet with Open in chat, Copy link, the usage page and Close,
-//! whose second press is a card in the sheet.
+//! Phone conversation frames, expandable diagnostics and per-frame details.
 use harness::Body;
 use view::FontWeight;
 use view::design::{Ladder, space};
@@ -78,6 +74,7 @@ fn thread(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let details = crate::ui::opened(view, "thread-details", false);
     let roster = view.roster.ready();
     let row = &shown.thread;
     let relaying = roster.map_or(1, |roster| roster.relaying);
@@ -136,16 +133,30 @@ fn thread(
         .flex_col()
         .children(topic)
         .child(strip(shown, relaying, theme, ladder))
+        .child(crate::ui::fold(
+            "thread-details".into(),
+            details,
+            div().child("Status details"),
+            None,
+            cx,
+            theme,
+            ladder,
+        ))
         .children(
             waiting_words(shown)
+                .filter(|(_, lost)| details || *lost)
                 .map(|(words, lost)| notice("thread-wait", words, lost, theme, ladder)),
         )
-        .children(
-            armed_words(shown).map(|words| notice("thread-armed", words, false, theme, ladder)),
-        )
-        .children(runs_words(shown).map(|words| notice("thread-runs", words, false, theme, ladder)))
-        .when(stuck, |page| {
-            page.child(notice("thread-stuck", STUCK, false, theme, ladder))
+        .when(details, |page| {
+            page.children(
+                armed_words(shown).map(|words| notice("thread-armed", words, false, theme, ladder)),
+            )
+            .children(
+                runs_words(shown).map(|words| notice("thread-runs", words, false, theme, ladder)),
+            )
+            .when(stuck, |page| {
+                page.child(notice("thread-stuck", STUCK, false, theme, ladder))
+            })
         })
         .children(stopped.map(|words| notice("thread-no-node", words, true, theme, ladder)))
         .children(problem.map(|problem| notice("thread-problem", problem, true, theme, ladder)))

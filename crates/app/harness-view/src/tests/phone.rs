@@ -339,12 +339,14 @@ fn a_stuck_conversation_says_nothing_recovers_it_and_what_waits() {
         "Stuck",
         "Still waiting for the model",
         "2 waiting",
-        "Nothing recovers a stuck conversation today. Its manager can close it.",
         "Waiting · follow when the turn ends",
         "Is the rollback done?",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    assert!(!cx.has_text("Nothing recovers a stuck conversation today. Its manager can close it."));
+    tap(&mut cx, &["thread-details"]);
+    assert!(cx.has_text("Nothing recovers a stuck conversation today. Its manager can close it."));
 }
 
 #[test]

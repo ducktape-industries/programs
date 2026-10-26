@@ -54,7 +54,7 @@ fn a_phone_says_whose_posts_its_agent_goes_on_hearing() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    for key in ["agent-12", "thread-7"] {
+    for key in ["agent-12", "thread-7", "thread-details"] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }

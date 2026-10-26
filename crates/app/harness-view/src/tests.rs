@@ -7,6 +7,7 @@ mod failing;
 mod frame_capture;
 mod live_calls;
 mod model_labels;
+mod payload;
 mod phone;
 mod policies;
 mod reads;

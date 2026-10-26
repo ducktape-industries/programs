@@ -102,6 +102,23 @@ fn desktop_and_touch_keep_interleaved_calls_and_human_input_in_order() {
         assert!(cx.has_text("User"));
         assert!(cx.has_text("Assistant · asked for tool calls"));
         assert!(cx.has_text("System · arrived · first"));
+        cx.simulate_click("payload-call-1-0");
+        cx.run_until_parked();
+        let detail = serde_json::to_string(cx.find("payload-detail").unwrap()).unwrap();
+        assert!(detail.contains("input-first"));
+        assert!(!detail.contains("input-second"));
+        assert!(!detail.contains("arrival-first"));
+        cx.simulate_click("payload-close");
+        cx.run_until_parked();
+        cx.simulate_click("payload-result-6");
+        cx.run_until_parked();
+        let detail = serde_json::to_string(cx.find("payload-detail").unwrap()).unwrap();
+        assert!(detail.contains("failed-second"));
+        assert!(!detail.contains("input-second"));
+        assert!(!detail.contains("arrival-first"));
+        assert!(cx.has_text("question-during-call?"));
+        cx.simulate_click("payload-close");
+        cx.run_until_parked();
         for seq in 1..=8 {
             assert!(cx.find(&format!("entry-{seq}")).is_some());
         }

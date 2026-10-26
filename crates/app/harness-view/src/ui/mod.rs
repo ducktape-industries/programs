@@ -5,6 +5,7 @@ mod agent;
 pub(crate) mod budget;
 mod create;
 mod list;
+pub(crate) mod payload;
 pub(crate) mod phone;
 mod routes;
 mod setup;

@@ -38,7 +38,32 @@ pub(super) fn render(
     ) {
         (Some(waiting), _) => waiting,
         (None, None) => thread_gone(id, theme, ladder).into_any_element(),
-        (None, Some(shown)) => thread(view, shown, cx, theme, ladder),
+        (None, Some(shown)) => {
+            let transcript = thread(view, shown, cx, theme, ladder);
+            match super::payload::body(view, cx, theme, ladder) {
+                Some(detail) => div()
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
+                    .flex()
+                    .gap(space::BLOCK)
+                    .child(div().flex_1().min_w_0().flex().flex_col().child(transcript))
+                    .child(
+                        div()
+                            .id("payload-panel")
+                            .w(rems(24.))
+                            .max_w_full()
+                            .min_w_0()
+                            .overflow_y_scroll()
+                            .border_l_1()
+                            .border_color(theme.border)
+                            .p(space::LG)
+                            .child(detail),
+                    )
+                    .into_any_element(),
+                None => transcript,
+            }
+        }
     };
     div()
         .flex_1()

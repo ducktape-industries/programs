@@ -44,9 +44,9 @@ fn an_accounts_picture_is_its_face_in_the_list_the_agent_and_the_conversation() 
     assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    assert!(pictured_at(&cx, "entry-1"), "Ada's post");
-    assert!(pictured_at(&cx, "entry-2"), "Scout's work");
-    read_once(&cx, &[ADA, SCOUT]);
+    assert!(!pictured_at(&cx, "entry-1"), "Recorded rows are plain logs");
+    assert!(!pictured_at(&cx, "entry-2"), "Recorded rows are plain logs");
+    read_once(&cx, &[SCOUT]);
 }
 
 #[test]
@@ -73,6 +73,6 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(pictured_at(&cx, "held-0"), "{:?}", cx.texts());
-    assert!(pictured_at(&cx, "entry-2"), "Scout's work");
+    assert!(!pictured_at(&cx, "entry-2"), "Recorded rows are plain logs");
     read_once(&cx, &[EDDY, ADA, SCOUT]);
 }

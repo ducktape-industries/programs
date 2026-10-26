@@ -10,10 +10,12 @@ continuation with its returned snapshot, or a forge continuation with its id.
 Byte ranges and explicit whole reads remain available without slice clipping.
 
 The agent conversation view shows recorded frames in append order, one row per frame,
-with User, Assistant or System sender labels. Calls, receipts, arrivals, refusals and
+as plain log entries with User, Assistant or System sender labels, without chat avatars. Calls, receipts, arrivals, refusals and
 results stay where recorded; later call state never rewrites an earlier row. Each row
 keeps its frame, block and timestamp facts (long press on touch). Streaming output is
-separate and marked not recorded yet. Large result text expands within its own frame.
+separate and marked not recorded yet. Tool calls and results remain separate rows. Selecting one opens only its payload in a
+phone sheet or desktop side pane, with readable JSON fields and exact raw text/copy.
+Phone status details expand on request; state and failure badges stay visible.
 Agent and conversation screens read independent metadata concurrently; dependent
 queries retain their ordering, and transcript history follows the visible range.
 
