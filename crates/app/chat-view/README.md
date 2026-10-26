@@ -340,7 +340,11 @@ asks for decoded paths in batches and retains the original URL as the target. Ex
 Markdown labels, linked quotes and code remain unchanged. Unsupported programs, missing
 objects and refused reads retain the original link. Labels are local to the current
 reader and are cleared on a reader change. Destination writes refresh their labels;
-program deployments reload destination schemas. Phone and desktop use the same labels.
+starting a refresh preserves resolved labels until its answer replaces them. Changing the
+visible references retains their common labels and drops removed references. Refused or
+missing results fall back to the original link. Writes during a read queue one follow-up
+read rather than invalidating its answer. Program deployments reload destination schemas.
+Phone and desktop use the same labels; redraws do not request them.
 `program_schema.rs` supplies code-keyed schema reads for previews and widgets.
 
 The current-work line uses harness's PostedWork standing question independently

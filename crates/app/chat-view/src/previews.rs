@@ -85,11 +85,13 @@ impl Chat {
             let paths: Paths = paths.into_iter().collect();
             let source = self.previews.sources.entry(program).or_default();
             if source.paths != paths {
-                *source = Source {
-                    paths,
-                    refresh: true,
-                    ..Default::default()
-                };
+                source
+                    .labels
+                    .retain(|path, _| paths.binary_search(path).is_ok());
+                source.paths = paths;
+                source.reading = None;
+                source.refresh = true;
+                source.revision = source.revision.wrapping_add(1);
             }
         }
         for program in follows {
@@ -103,8 +105,6 @@ impl Chat {
                         let affected = each == programs::PROGRAM || *program == each;
                         if affected {
                             source.refresh = true;
-                            source.revision = source.revision.wrapping_add(1);
-                            source.labels.clear();
                         }
                     }
                     cx.notify();

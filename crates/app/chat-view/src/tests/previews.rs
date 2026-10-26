@@ -63,7 +63,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             usize,
         >::new()));
         let calls = counts.clone();
-        cx.host().handle::<NamedQuery>(move |call| {
+        let answer = move |call: view::methods::Call| {
             let Query::LinkPreviews { paths, .. } = abi::decode(&call.body).unwrap() else {
                 panic!("destination preview")
             };
@@ -94,7 +94,8 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
             );
             response.next = next;
             Ok(abi::encode(&Reply::LinkPreviews(response)))
-        });
+        };
+        cx.host().handle::<NamedQuery>(answer.clone());
         let changes = cx.host().stream::<NamedChanges>();
         let links: Vec<_> = ["chat", "forge", "files", "board", "unknown"]
             .into_iter()
@@ -135,7 +136,54 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
                 .iter()
                 .any(|text| text.contains("duck://testnet-0a1b2c3e/forge/remote"))
         );
+        cx.host().never::<NamedQuery>();
+        changes.send(block(2, vec![b"unrelated".to_vec()]));
+        cx.run_until_parked();
+        assert!(
+            cx.texts()
+                .iter()
+                .any(|text| text.contains("forge supplied this label 0")),
+            "refresh must retain the resolved label"
+        );
+        let added = "duck://testnet-0a1b2c3d/forge/added";
+        cx.update(&view, |chat, _, cx| {
+            let mut rows = chat
+                .room
+                .as_ref()
+                .unwrap()
+                .messages
+                .ready()
+                .unwrap()
+                .clone();
+            let mut message = row(2, 7, added);
+            message.blocks = chat::parse_message(added);
+            rows.push(message);
+            chat.room.as_mut().unwrap().messages = Loadable::Ready(rows);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.texts()
+                .iter()
+                .any(|text| text.contains("forge supplied this label 0")),
+            "adding a reference must retain common labels"
+        );
+        assert!(cx.texts().iter().any(|text| text.contains(added)));
         generation.set(1);
+        changes.send(block(3, vec![b"unrelated-again".to_vec()]));
+        cx.run_until_parked();
+        cx.host().handle::<NamedQuery>(answer.clone());
+        cx.host().answer_held::<NamedQuery>();
+        cx.host().never::<NamedQuery>();
+        cx.run_until_parked();
+        assert!(
+            cx.texts()
+                .iter()
+                .any(|text| text.contains("forge supplied this label 1")),
+            "a write during a read must not starve its answer"
+        );
+        cx.host().handle::<NamedQuery>(answer.clone());
+        cx.host().answer_held::<NamedQuery>();
         changes.send(None);
         cx.run_until_parked();
         assert!(
@@ -143,6 +191,29 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
                 .iter()
                 .any(|text| text.contains("forge supplied this label 1"))
         );
+        let requests = cx.host().requests::<NamedQuery>().len();
+        cx.update(&view, |_, _, cx| cx.notify());
+        cx.run_until_parked();
+        assert_eq!(
+            cx.host().requests::<NamedQuery>().len(),
+            requests,
+            "redraws must not request labels"
+        );
+        cx.host().never::<NamedQuery>();
+        cx.update(&view, |chat, _, cx| {
+            let room = chat.room.as_mut().unwrap();
+            room.messages = Loadable::Ready(vec![room.messages.ready().unwrap()[0].clone()]);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        view.read(|chat| {
+            let labels = chat.preview_labels();
+            assert!(!labels.contains_key(added));
+            assert!(labels.contains_key(&links[1]));
+        });
+        cx.host().handle::<NamedQuery>(answer.clone());
+        cx.host().answer_held::<NamedQuery>();
+        cx.run_until_parked();
         view.read(|chat| {
             let original = &chat.room.as_ref().unwrap().messages.ready().unwrap()[0];
             assert_eq!(original.text, body);
@@ -175,6 +246,13 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         cx.run_until_parked();
         assert!(cx.texts().iter().any(|text| text.contains(&links[1])));
         view.read(|chat| assert!(!chat.preview_labels().contains_key(&links[1])));
+        cx.host().handle::<NamedQuery>(answer.clone());
+        changes.send(None);
+        cx.run_until_parked();
+        view.read(|chat| assert!(chat.preview_labels().contains_key(&links[1])));
+        cx.host().never::<NamedQuery>();
+        changes.send(None);
+        cx.run_until_parked();
         cx.update(&view, |chat, _, cx| {
             let mut next = chat.session.clone();
             next.connected = false;
