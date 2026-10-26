@@ -90,6 +90,7 @@ pub(crate) async fn open(
     ctx: Ctx,
     session: String,
     room: String,
+    with: AccountNumber,
     offer: String,
     answers: Option<String>,
 ) -> Result<(), Error> {
@@ -108,6 +109,7 @@ pub(crate) async fn open(
     let connecting = Session {
         by,
         room,
+        with,
         answers,
         opened: now(&ctx),
         standing: Standing::Connecting,
@@ -219,10 +221,11 @@ pub(crate) fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
     let mut row = SESSIONS
         .get(ctx, &session)?
         .ok_or_else(|| not_found(format!("no session {session}")))?;
-    if row.by != by {
+    let in_the_session = [row.by, row.with].contains(&by);
+    if !in_the_session {
         return Err(unauthorized(format!(
-            "session {session} was opened by account {}: only they close it",
-            row.by
+            "session {session} is between accounts {} and {}: only they close it",
+            row.by, row.with
         )));
     }
     row.standing = Standing::Closed { at: now(ctx) };

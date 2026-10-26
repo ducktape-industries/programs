@@ -48,9 +48,10 @@ impl Awaiting for Voice {
             Op::Open {
                 session,
                 room,
+                with,
                 offer,
                 answers,
-            } => open(ctx, session, room, offer, answers).await,
+            } => open(ctx, session, room, with, offer, answers).await,
             Op::Close { session } => close(&ctx, session),
             Op::Ring {
                 ring: id,

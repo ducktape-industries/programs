@@ -6,11 +6,13 @@ const SESSION: &str = "talk-1";
 const RING: &str = "callback-1";
 const ROOM: &str = "dm-17-18";
 const PERSON: u64 = 18;
+const AGENT: u64 = 17;
 
 pub(crate) fn open() -> Op {
     Op::Open {
         session: SESSION.into(),
         room: ROOM.into(),
+        with: AGENT,
         offer: "v=0\r\n".into(),
         answers: None,
     }

@@ -13,6 +13,7 @@ use crate::*;
 const NODE: [u8; 32] = [1; 32];
 const EDDY: &[u8] = b"eddy-key";
 const CHIEF: &[u8] = b"chief-key";
+const STRANGER: &[u8] = b"stranger-key";
 const SERVICE: &str = "openai";
 const SETUP: &str = r#"{"model":"gpt-live-1","delegation":{"type":"client"},"client":{"data_channel":{"allowed_client_events":"all"}}}"#;
 
@@ -62,6 +63,7 @@ fn world() -> World {
     chain.init("valset", &genesis).unwrap();
     let eddy = account(&chain, EDDY, "Eddy");
     let chief = account(&chain, CHIEF, "Chief");
+    account(&chain, STRANGER, "Stranger");
     let as_eddy = Origin::Signed(EDDY.to_vec());
     let register = Egress::Register {
         service: SERVICE.into(),
@@ -111,6 +113,7 @@ impl World {
         let open = Op::Open {
             session: session.into(),
             room: "dm-17-18".into(),
+            with: self.chief,
             offer: "v=0 offer".into(),
             answers: answers.map(str::to_owned),
         };
@@ -295,7 +298,7 @@ fn a_session_id_is_opened_once_and_closed_only_by_its_opener() {
     let close = Op::Close {
         session: "talk".into(),
     };
-    let stranger = world.send(CHIEF, &close).unwrap_err();
+    let stranger = world.send(STRANGER, &close).unwrap_err();
     assert_eq!(stranger.code, code::UNAUTHORIZED);
     world.after(3);
     world.send(EDDY, &close).unwrap();
@@ -419,4 +422,24 @@ fn the_setup_is_a_json_object_its_owner_replaces() {
         panic!("Setup answers Setup");
     };
     assert_eq!(kept, replaced);
+}
+
+#[test]
+fn the_agent_a_session_talks_with_closes_it_as_the_person_asked() {
+    let mut world = world();
+    world.open(EDDY, "talk", None).unwrap();
+    let (row, _) = world.sent();
+    world.after(1);
+    world.reply(&row, 201, opened());
+    assert_eq!(world.session("talk").unwrap().with, world.chief);
+    world.after(1);
+    let close = Op::Close {
+        session: "talk".into(),
+    };
+    world.send(CHIEF, &close).unwrap();
+    let at = seconds(world.time);
+    assert_eq!(
+        world.session("talk").unwrap().standing,
+        Standing::Closed { at }
+    );
 }

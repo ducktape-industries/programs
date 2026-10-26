@@ -206,6 +206,10 @@
                 "String"
               ],
               [
+                "with",
+                "u64"
+              ],
+              [
                 "offer",
                 "String"
               ],
@@ -563,6 +567,10 @@
               [
                 "room",
                 "String"
+              ],
+              [
+                "with",
+                "u64"
               ],
               [
                 "answers",

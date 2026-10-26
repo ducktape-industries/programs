@@ -60,14 +60,15 @@ pub struct Config {
     "Voice sessions with a full-duplex voice model whose backend is an agent: open relays the app's WebRTC offer to the model's egress service and keeps the answer; ring calls a person back."
 )]
 pub enum Op {
-    #[tool_op(description = "Open a voice session under an id you choose: the program sends your WebRTC offer, with its own setup and the data-channel events it allows, to the service, and keeps the answer or the refusal in the session's row. room is the chat place the session talks in. answers names the ring this session answers, which must ring you. The owner of the sessions key, or whom its access list names.", example = crate::examples::open)]
+    #[tool_op(description = "Open a voice session under an id you choose: the program sends your WebRTC offer, with its own setup and the data-channel events it allows, to the service, and keeps the answer or the refusal in the session's row. room is the chat place the session talks in, with the account it talks to there, who may close it too. answers names the ring this session answers, which must ring you. The owner of the sessions key, or whom its access list names.", example = crate::examples::open)]
     Open {
         session: String,
         room: String,
+        with: AccountNumber,
         offer: String,
         answers: Option<String>,
     },
-    #[tool_op(description = "Mark your own session closed, as the app does when its call ends. The person who opened it.", example = crate::examples::close)]
+    #[tool_op(description = "Mark a session closed: the app ends its call when it reads it. The person who opened it, or the account it talks with (an agent ending the call the person asked it to end).", example = crate::examples::close)]
     Close { session: String },
     #[tool_op(description = "Ring a person under an id you choose: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for RING_BLOCKS blocks, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. Anyone.", example = crate::examples::ring)]
     Ring {
@@ -97,6 +98,7 @@ pub enum Standing {
 pub struct Session {
     pub by: AccountNumber,
     pub room: String,
+    pub with: AccountNumber,
     pub answers: Option<String>,
     pub opened: u64,
     pub standing: Standing,

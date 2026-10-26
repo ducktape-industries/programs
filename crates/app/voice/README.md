@@ -11,8 +11,8 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 | Op | Who may call it |
 |---|---|
-| `Open { session, room, offer, answers }` | the owner of the `sessions` key, or whom its access list names; with `answers`, only the account that ring rings, while it rings |
-| `Close { session }` | the account that opened the session |
+| `Open { session, room, with, offer, answers }` | the owner of the `sessions` key, or whom its access list names; with `answers`, only the account that ring rings, while it rings |
+| `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | any account |
 
 A session closed while the service is still answering its `Open` stays
