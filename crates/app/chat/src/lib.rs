@@ -34,6 +34,7 @@ mod index;
 mod leases;
 mod linked;
 mod listen;
+mod live;
 mod mentions;
 pub mod message;
 pub mod notice;
@@ -64,6 +65,7 @@ pub use abi::role::identity::{Category, Kind, Profile, Standing};
 pub use description::describe;
 pub use gate::message_key;
 pub use linked::{copied, copy_id, foreign_name};
+pub use live::typing_room;
 pub use message::{Block, ListMarker, Mark, Notice, Span, list_item, parse_message};
 pub use program::Chat;
 pub use queries::{replies_after, roots_below, text_search_after};
@@ -330,6 +332,8 @@ pub enum Op {
     },
     #[tool_op(description = "Index the messages chat kept before it kept its word index, so a search reads only the messages holding its words: indexes the next limit messages after after (null: the first) and walks on by itself, a run a block, until the last, after which search reads the index. Anyone may; a message indexed twice is indexed as it stands. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::index_text)]
     IndexText { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Refresh the room’s offchain typing permissions from its current read and post policy. Anyone may; this changes no membership or hearing.", example = examples::prepare_live)]
+    PrepareLive { channel_id: String },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1274,6 +1278,7 @@ fn op_variants_only_append() {
             "Wrap",
             "Unopenable",
             "IndexText",
+            "PrepareLive",
         ]
     );
 }

@@ -16,20 +16,6 @@ enum Reread {
     Span,
 }
 
-fn posted_places(written: &Written) -> Vec<Option<u64>> {
-    let replies = written.replies.iter().map(|(root, _)| Some(*root));
-    replies.chain(written.roots.then_some(None)).collect()
-}
-
-fn place_rows(room: &Room, thread: Option<u64>) -> Option<&Vec<MsgRow>> {
-    match thread {
-        None => room.messages.ready(),
-        Some(root) => (room.thread.as_ref())
-            .filter(|open| open.root == root)
-            .and_then(|open| open.replies.ready()),
-    }
-}
-
 impl Chat {
     pub(crate) fn message_focused(&self, pane: Pane, seq: u64) -> bool {
         self.room.as_ref().and_then(|room| room.focused) == Some((pane, seq))
@@ -39,9 +25,7 @@ impl Chat {
         format!("Message {}", self.room_name(&room.id))
     }
 
-    // who is answering in `pane`, drawn at the foot of its list: the room's drafts while it shows
-    // its newest rows, a thread's once every reply is in
-    pub(crate) fn answering(&self, pane: Pane) -> Vec<chat::Draft> {
+    pub(crate) fn answering(&self, pane: Pane) -> Vec<crate::typing::Typist> {
         let Some(room) = &self.room else {
             return Vec::new();
         };
@@ -50,138 +34,20 @@ impl Chat {
             (Pane::Thread, Some(thread)) if !thread.has_more => Some(thread.root),
             (Pane::Timeline | Pane::Thread, _) => return Vec::new(),
         };
-        self.drafts_drawn()
+        self.typists()
             .into_iter()
-            .filter(|draft| draft.thread == under)
-            .filter(|draft| !self.wrote_it(draft))
-            .cloned()
+            .filter(|typist| typist.thread == under)
+            .filter(|typist| self.me().as_ref() != Some(&typist.author))
             .collect()
-    }
-
-    fn drafts_drawn(&self) -> Vec<&chat::Draft> {
-        let Some(room) = &self.room else {
-            return Vec::new();
-        };
-        let became: BTreeSet<&String> = room.became.values().collect();
-        let frozen = room.frozen.iter().map(|(draft, _)| draft);
-        let drafts = room.answering.ready().into_iter().flatten().chain(frozen);
-        drafts
-            .filter(|draft| !became.contains(&crate::listing::answering_key(draft)))
-            .collect()
-    }
-
-    pub(crate) fn key_of(&self, id: &str) -> String {
-        let became = self.room.as_ref().and_then(|room| room.became.get(id));
-        became.cloned().unwrap_or_else(|| id.to_owned())
-    }
-
-    pub(crate) fn keyed(&self, id: &str, row: AnyElement) -> AnyElement {
-        let became = self.room.as_ref().and_then(|room| room.became.get(id));
-        match became {
-            Some(key) => div()
-                .id(format!("chat-{key}"))
-                .w_full()
-                .child(row)
-                .into_any_element(),
-            None => row,
-        }
-    }
-
-    pub(crate) fn settle_became(&mut self) {
-        let Some(room) = &mut self.room else {
-            return;
-        };
-        let frozen = room.frozen.iter().map(|(draft, _)| draft);
-        let drafts: Vec<chat::Draft> = (room.answering.ready().into_iter().flatten())
-            .chain(frozen)
-            .chain(&room.drafts_left)
-            .cloned()
-            .collect();
-        room.drafts_left.clear();
-        for draft in drafts {
-            let key = crate::listing::answering_key(&draft);
-            if room.became.values().any(|held| *held == key) {
-                continue;
-            }
-            let rows = place_rows(room, draft.thread).into_iter().flatten();
-            let row = rows
-                .filter(|row| row.author == draft.author && row.height >= draft.height)
-                .find(|row| !row.deleted && !room.became.contains_key(&row.message_id))
-                .map(|row| row.message_id.clone());
-            if let Some(row) = row {
-                room.became.insert(row, key.clone());
-            }
-        }
-        let became: BTreeSet<String> = room.became.values().cloned().collect();
-        let newest =
-            |room: &Room, thread: Option<u64>| place_rows(room, thread)?.last().map(|row| row.seq);
-        let kept: Vec<(chat::Draft, Option<u64>)> = std::mem::take(&mut room.frozen)
-            .into_iter()
-            .filter(|(draft, at)| {
-                !became.contains(&crate::listing::answering_key(draft))
-                    && newest(room, draft.thread) == *at
-            })
-            .collect();
-        room.frozen = kept;
-    }
-
-    pub(crate) fn answering_landed(
-        &mut self,
-        answering: Result<Vec<chat::Draft>, view::host::Error>,
-        pushed: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(room) = &mut self.room else {
-            return;
-        };
-        let answering = match answering {
-            Ok(answering) => answering,
-            Err(refusal) => return cx.log_refused(words::ANSWERING_READ, &refusal),
-        };
-        let wrote = std::mem::take(&mut room.posted_since_read);
-        let keys: BTreeSet<String> = answering
-            .iter()
-            .map(crate::listing::answering_key)
-            .collect();
-        if pushed {
-            room.answering_read = None;
-        }
-        let held = room.answering.ready().cloned().unwrap_or_default();
-        let gone = (held.into_iter())
-            .filter(|draft| !keys.contains(&crate::listing::answering_key(draft)));
-        for draft in gone {
-            let posted_where_it_was = wrote.contains(&draft.thread);
-            if !posted_where_it_was {
-                if pushed {
-                    room.drafts_left.push(draft);
-                }
-                continue;
-            }
-            let Some(rows) = place_rows(room, draft.thread) else {
-                continue;
-            };
-            let at = rows.last().map(|row| row.seq);
-            room.frozen.push((draft, at));
-        }
-        room.frozen
-            .retain(|(draft, _)| !keys.contains(&crate::listing::answering_key(draft)));
-        if room.answering.ready() != Some(&answering) {
-            room.answering = Loadable::Ready(answering);
-        }
-        cx.notify();
     }
 
     pub(crate) fn answering_under(&self, seq: u64) -> Vec<String> {
-        self.drafts_drawn()
+        self.typists()
             .into_iter()
-            .filter(|draft| draft.thread == Some(seq))
-            .filter(|draft| !self.wrote_it(draft))
-            .map(|draft| crate::ui::answering::name(self, &draft.author))
+            .filter(|typist| typist.thread == Some(seq))
+            .filter(|typist| self.me().as_ref() != Some(&typist.author))
+            .map(|typist| crate::ui::answering::name(self, &typist.author))
             .collect()
-    }
-
-    fn wrote_it(&self, draft: &chat::Draft) -> bool {
-        self.me().as_ref() == Some(&draft.author)
     }
 
     pub(crate) fn busy(&self, pane: Pane) -> Option<chat::Holder> {
@@ -537,7 +403,6 @@ impl Chat {
                 self.restore_thread(thread, newer, cx);
             }
             if held {
-                self.stand_drafts(cx);
                 self.stand_members(false, cx);
                 return;
             }
@@ -566,17 +431,7 @@ impl Chat {
                 room_of(chat).read_marks(cx);
             }));
         }
-        self.stand_drafts(cx);
         self.stand_members(true, cx);
-    }
-
-    pub(crate) fn read_answering(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let answering = queries::answering(cx.host(), room.id.clone());
-        let read = cx.land(answering, |chat, answering, cx| {
-            chat.answering_landed(answering, false, cx)
-        });
-        room_of(self).answering_read = Some(read);
     }
 
     pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {
@@ -641,7 +496,7 @@ impl Chat {
     /// program declares it; `None`, a reopened node link, reads everything
     /// again.
     pub(crate) fn changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
-        self.quotes_changed(change);
+        self.quotes_changed(change, cx);
         if self.names.failed().is_some() {
             self.load_names(cx);
         }
@@ -765,7 +620,6 @@ impl Chat {
         let rows_answered = heard && room.rows_relied_on();
         let thread_answered = heard && thread.is_some_and(|thread| relied_on(&thread.question));
         let members_answered = heard && relied_on(&room.members_question);
-        let drafts_answered = heard && relied_on(&room.drafts_question);
         let foot_busy_answered = heard && room.busy.stands();
         let thread_busy_answered = heard && thread.is_some_and(|thread| thread.busy.stands());
         let page = PageRequest::every();
@@ -811,15 +665,6 @@ impl Chat {
         let members_again = touched(&members) && !members_answered;
         if members_again {
             self.read_members(cx);
-        }
-        let drafts = ask::Drafts {
-            channel_id: id.clone(),
-        };
-        let drafts_again = touched(&drafts) && !drafts_answered;
-        if drafts_again {
-            let wrote = written.as_ref().map(posted_places).unwrap_or_default();
-            room_of(self).posted_since_read.extend(wrote);
-            self.read_answering(cx);
         }
         let busy_moved = self.my_account().is_some_and(|me| {
             touched(&ask::Busy {

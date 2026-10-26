@@ -450,34 +450,18 @@ pub struct Room {
     // the whole window read again, until it lands
     #[serde(skip)]
     pub(crate) rereading_all: bool,
-    // who is answering in the room right now (chat's `Drafts`), each drawn at the foot of the
-    // list it answers in
-    #[serde(skip)]
-    pub(crate) answering: Loadable<Vec<chat::Draft>>,
     #[serde(skip)]
     pub(crate) busy: Live<Option<chat::Holder>>,
-    #[serde(skip)]
-    pub(crate) answering_read: Option<view::Task<()>>,
-    #[serde(skip)]
-    pub(crate) posted_since_read: Vec<Option<u64>>,
-    #[serde(skip)]
-    pub(crate) frozen: Vec<(chat::Draft, Option<u64>)>,
-    #[serde(skip)]
-    pub(crate) became: BTreeMap<String, String>,
     #[serde(skip)]
     pub(crate) filter: Option<crate::filters::Filter>,
     #[serde(skip)]
     pub(crate) rows_question: Option<(crate::questions::Question, crate::questions::RowsAsked)>,
-    #[serde(skip)]
-    pub(crate) drafts_question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) members_question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) reactors_question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) answers_question: Option<crate::questions::Question>,
-    #[serde(skip)]
-    pub(crate) drafts_left: Vec<chat::Draft>,
 }
 
 #[derive(Default)]

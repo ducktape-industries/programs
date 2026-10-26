@@ -46,6 +46,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::Take { channel_id, .. }
         | Op::Release { channel_id, .. }
         | Op::Break { channel_id, .. }
+        | Op::PrepareLive { channel_id }
         | Op::Undraft { channel_id }
         | Op::Listen { channel_id, .. }
         | Op::SetNotices { channel_id, .. }
@@ -366,7 +367,7 @@ pub(crate) fn seal(
         );
     }
     ROOM_EPOCHS.put(ctx, &room.id, &0);
-    Ok(())
+    crate::live::refresh(ctx, &room.id)
 }
 
 fn stale(ctx: &QueryCtx, channel_id: &str, epoch: u64) -> Result<Vec<DeviceId>, Error> {

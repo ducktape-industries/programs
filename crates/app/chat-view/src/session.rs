@@ -57,10 +57,12 @@ impl Chat {
                 self.refresh(cx);
             }
         }
+        if reader_replaced {
+            self.typing = Default::default();
+        }
         if reader_changed {
             self.order.clear();
             self.order_kept = None;
-            self.typing = Default::default();
             self.load_names(cx);
             self.load_avatars(cx);
             self.choices = Loadable::Idle;

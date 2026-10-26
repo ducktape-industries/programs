@@ -268,7 +268,6 @@ impl Chat {
                         {
                             chat.menu = None;
                         }
-                        chat.typing_sent(&target, cx);
                         chat.refresh(cx);
                     }
                     // a refusal, and a doubt alike, hold the draft for the

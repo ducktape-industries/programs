@@ -201,6 +201,9 @@ fn reactors(seqs: Vec<u64>) -> Reply {
 }
 
 fn quiet_methods(cx: &mut TestAppContext) {
+    cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    let _ = cx.host().stream::<LiveTracks>();
+    let _ = cx.host().stream::<LivePublishTrack>();
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
@@ -360,7 +363,6 @@ fn rooms_alone(
             Ok(Reply::Channel(room))
         }
         // nobody is answering in a room unless a test says so
-        Query::Drafts { .. } => Ok(Reply::Drafts(Vec::new())),
         Query::Busy { .. } => Ok(Reply::Busy(None)),
         Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
         query => answer(query),

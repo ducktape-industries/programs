@@ -189,6 +189,7 @@ impl Program for Chat {
                 epoch,
                 device,
             } => crate::sealed::unopenable(ctx, &channel_id, epoch, device),
+            Op::PrepareLive { channel_id } => crate::live::prepare(ctx, &channel_id),
             Op::IndexText { after, limit } => crate::index::index_text(ctx, after, limit),
         }
     }

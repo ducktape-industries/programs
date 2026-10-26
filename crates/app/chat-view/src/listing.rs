@@ -53,7 +53,7 @@ pub(crate) struct Listing {
     pub state: ListState,
     pub unread: Option<u64>,
     // who is answering in the pane, after its rows (`Chat::answering`)
-    pub answering: Vec<chat::Draft>,
+    pub answering: Vec<crate::typing::Typist>,
     pub activity: bool,
     pub busy: Option<chat::Holder>,
     pub held_draft: Option<chat::Holder>,
@@ -84,7 +84,7 @@ pub(crate) fn listing(
     let keys = lead
         .then_some("intro".to_owned())
         .into_iter()
-        .chain(messages.iter().map(|message| chat.key_of(&message.id)))
+        .chain(messages.iter().map(|message| message.id.clone()))
         .chain(bare.then_some("no-replies".to_owned()))
         .chain(answering.iter().map(answering_key))
         .chain(activity.then_some("agent-activity".to_owned()))
@@ -119,25 +119,14 @@ pub(crate) fn listing(
     }
 }
 
-fn drawn_in(answering: &[chat::Draft], holder: &chat::Holder) -> bool {
-    let a_draft = holder.kind == chat::Holding::Draft;
-    a_draft
-        && answering
-            .iter()
-            .any(|draft| draft.author == holder.principal)
+fn drawn_in(answering: &[crate::typing::Typist], holder: &chat::Holder) -> bool {
+    answering
+        .iter()
+        .any(|draft| draft.author == holder.principal)
 }
 
-pub(crate) fn answering_key(draft: &chat::Draft) -> String {
-    let height = draft.height;
-    match &draft.author {
-        chat::Principal::Account(number) => format!("answering-{number}-{height}"),
-        chat::Principal::Root => format!("answering-system-{height}"),
-        chat::Principal::Foreign(foreign) => format!(
-            "answering-{}-{}-{height}",
-            abi::hex(&foreign.network),
-            foreign.account
-        ),
-    }
+pub(crate) fn answering_key(draft: &crate::typing::Typist) -> String {
+    format!("typing-{:?}-{:?}", draft.author, draft.thread)
 }
 
 pub(crate) fn landing(chat: &Chat, messages: &[ChatMessage]) -> Option<usize> {

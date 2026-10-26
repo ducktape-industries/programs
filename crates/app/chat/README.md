@@ -446,3 +446,19 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Chat accepts `[channel, seq]` message paths and applies the same reader checks as other message reads. Deleted or unreadable messages have no label.
+## Offchain typing permissions
+
+`PrepareLive { channel_id }` may be submitted by anyone. It refreshes the room’s
+wildcard grant, its owner’s grant and the caller’s grant if they are a member;
+it does not join, listen, mark seen or store typing content. A waiting live view
+submits it to establish permissions for an existing room or after reconnect.
+Room creation, post-policy/archive changes, membership changes and sealing keep
+these grants in sync. Live readers follow chat’s read policy; publishing also
+requires post permission and an unsealed room. A removed member’s override is
+revoked so the current wildcard policy applies. The shared `typing_room` function
+maps any channel ID to `typing/<SHA-256 hex>`, within the existing live namespace
+bound without imposing a channel-ID limit. Publishers use `typing/{account}/*`;
+readers watch `typing/*`. Only generic live permission rows persist, never draft
+content or presence. The view uses these live tracks instead of Drafting.
+Drafting, Undraft and Drafts remain available during the live-client transition;
+their retirement follows installed-client verification.

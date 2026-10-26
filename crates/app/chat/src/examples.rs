@@ -600,3 +600,9 @@ pub(crate) fn quotes() -> Query {
         page: twenty(),
     }
 }
+
+pub(crate) fn prepare_live() -> Op {
+    Op::PrepareLive {
+        channel_id: "general".into(),
+    }
+}

@@ -338,11 +338,6 @@ pub(crate) async fn tagged(
     Ok((found.items, found.next))
 }
 
-// Who is answering in a room right now: each draft, with its text so far.
-pub(crate) async fn answering(host: Host, channel_id: String) -> Result<Vec<chat::Draft>, Error> {
-    host.query(ask::Drafts { channel_id }).await
-}
-
 pub(crate) async fn busy(
     host: Host,
     channel_id: String,

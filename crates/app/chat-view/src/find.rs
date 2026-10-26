@@ -264,7 +264,7 @@ impl Chat {
                 continue;
             };
             self.reveal_burst(pane, seq);
-            let key = self.key_of(&id);
+            let key = id.clone();
             let cursor = self.cursor_mut(pane);
             cursor.id = Some(id);
             cursor.cell = 0;

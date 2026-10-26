@@ -1152,6 +1152,11 @@
               43,
               "IndexText",
               "Op__IndexText"
+            ],
+            [
+              44,
+              "PrepareLive",
+              "Op__PrepareLive"
             ]
           ]
         }
@@ -1616,6 +1621,21 @@
               [
                 "ct",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PrepareLive",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
               ]
             ]
           }

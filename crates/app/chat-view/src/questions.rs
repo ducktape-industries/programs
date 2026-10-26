@@ -10,7 +10,7 @@ use chat::{MsgRow, PageRequest, PageResponse, ask};
 use view::prelude::*;
 
 use crate::room::{marked, room_of};
-use crate::{Chat, Room, queries, words};
+use crate::{Chat, Room, queries};
 
 pub(crate) struct Question {
     standing: Standing,
@@ -76,28 +76,6 @@ impl Chat {
         self.stand_reactors(cx);
         self.stand_answers(cx);
         self.stand_lists(cx);
-    }
-
-    pub(crate) fn stand_drafts(&mut self, cx: &mut Context<Self>) {
-        let Some(room) = &self.room else { return };
-        let id = room.id.clone();
-        let drafts = || ask::Drafts {
-            channel_id: id.clone(),
-        };
-        let held = room.drafts_question.as_ref();
-        let standing = held.is_some_and(|held| held.relied_on() && held.asks(drafts()));
-        if standing {
-            return;
-        }
-        let question = stand(
-            cx,
-            drafts(),
-            true,
-            words::ANSWERING_READ,
-            |chat, drafts, cx| chat.answering_landed(Ok(drafts), true, cx),
-            Self::read_answering,
-        );
-        room_of(self).drafts_question = Some(question);
     }
 
     pub(crate) fn stand_members(&mut self, relied: bool, cx: &mut Context<Self>) {

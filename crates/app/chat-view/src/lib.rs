@@ -107,6 +107,7 @@ impl View for Chat {
         Capability::Chain,
         Capability::Program,
         Capability::Op,
+        Capability::Live,
         Capability::Host,
         Capability::Link,
         Capability::Clipboard,
@@ -175,7 +176,6 @@ impl Render for Chat {
         self.settle_dm_heads(cx);
         self.settle_files(cx);
         self.settle_opening();
-        self.settle_became();
         self.settle_widgets(cx);
         self.settle_rules(cx);
         self.settle_policies(cx);

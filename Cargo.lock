@@ -733,6 +733,7 @@ dependencies = [
  "proptest",
  "scheduler",
  "serde",
+ "sha2 0.10.9",
  "store",
  "unicode-normalization",
 ]

@@ -81,13 +81,16 @@ impl Chat {
         cx.notify();
     }
 
-    pub(crate) fn quotes_changed(&mut self, change: Option<&Change>) {
+    pub(crate) fn quotes_changed(&mut self, change: Option<&Change>, cx: &mut Context<Self>) {
         let ask = ask::Quotes {
             sources: self.quotes.wanted.clone(),
             page: chat::PageRequest::first(1),
         };
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask)) {
             self.quotes.invalidate();
+            if !self.quotes.wanted.is_empty() {
+                cx.notify();
+            }
         }
     }
 

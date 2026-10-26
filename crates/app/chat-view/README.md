@@ -94,18 +94,12 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   disclosure also works by pointer, keyboard button activation and touch.
   Message links and Find reveal the original target inside its group. Folding
   changes neither the stored messages nor read acknowledgments.
-- Answering (`ui/answering.rs`): at the foot of the room and of an open
-  thread, each draft chat holds there (`Drafts`) but the reader's own. Who
-  holds the place by chat's `Busy` is said with the block they began at, and
-  Break for whoever may change the room: on the holder's draft row, or on a
-  line of its own for a hold (`Take`). The reader's own typing (`typing.rs`) is
-  chat's empty draft, `doing` "typing": a keystroke that takes a composer on
-  screen from empty to words sends it, and that composer emptying or leaving
-  the screen takes it down (a post does itself). Words already in a composer
-  send nothing. The rooms it was sent in are kept under
-  `reads/<signer>/typing`, each until its `Undraft` lands, and each start takes
-  it down in every room kept there but one typed in this session. A switch of
-  account leaves the old account's typing up until it next starts here.
+- Answering (`ui/answering.rs`): human typing follows authorized live tracks,
+  deduplicated by author and thread; agent public answers follow harness Activity.
+  Explicit Busy holds show their starting block and Break for room writers,
+  independently of typing. Input from empty to words starts one publication;
+  emptying, sending or leaving drops it. Cached words never start publication,
+  and no onchain draft or cleanup debt is kept.
 - Asks (`asks.rs`): a top-level message `chat::asking::read` reads as an ask
   put to the reader, in a room they may write in, draws a button per option
   (the default's says so) and **Other…** under its blocks, on the desktop and
@@ -283,11 +277,8 @@ list still reads each room the block wrote (`Channel`). When the node can't
 answer a question this block, the room reads it itself; a host or node that
 stands none ends them, and the room reads each block as before.
 
-An agent's draft (chat's `Drafting`) is a row at the foot of the list it
-answers in, keyed by its author and opening block. When the block that posts
-takes it down, the row stays as it last was until the post's row lands, and that
-row is drawn inside the draft's node: one node carries from the draft to the
-message, whichever read lands first.
+Public agent answers are sourced from harness Activity, not chat draft rows.
+Human presence is independent of posted-message identity and association.
 
 ## Tests
 `src/tests/` drives the view against the SDK's fake host. `tests/mod.rs`
@@ -332,6 +323,15 @@ run on a device has nothing kept: what is there is history, not news. A room wit
 on this device (never opened here) is counted for the badge from where this device first saw it,
 kept under `unread-since/<signer>`, not from what was announced, so its count outlives a launch.
 
+## Human live typing
+
+The open room follows chat-authorized LiveTracks. A view publishes a per-view
+randomly identified typing track only after user input, not on cached draft
+load. Clearing, sending, leaving or losing write permission drops it. Device
+publications are independent; rendering deduplicates by author and thread.
+Waiting grants are prepared with chat PrepareLive. No typing text, draft row,
+local cleanup debt or automatic hold is stored. Agent Activity remains separate.
+
 ## Destination-owned link previews
 
 Bare duck links in visible message paragraphs read as compact clickable labels when the
@@ -346,6 +346,8 @@ missing results fall back to the original link. Writes during a read queue one f
 read rather than invalidating its answer. Program deployments reload destination schemas.
 Phone and desktop use the same labels; redraws do not request them.
 `program_schema.rs` supplies code-keyed schema reads for previews and widgets.
+
+## Agent current work
 
 The current-work line uses harness's PostedWork standing question independently
 for the timeline and open thread. A successfully posted message from that active

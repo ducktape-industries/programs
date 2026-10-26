@@ -187,6 +187,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("kind", Value::text(kind))],
             };
         }
+        Op::PrepareLive { channel_id } => {
+            return Description {
+                title: "Refresh offchain typing permissions".into(),
+                fields: vec![field("channel", Value::text(channel_id))],
+            };
+        }
         Op::IndexText { .. } => {
             return Description {
                 title: "Index messages for search".to_owned(),

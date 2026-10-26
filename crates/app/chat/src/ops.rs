@@ -36,7 +36,7 @@ pub(crate) fn create_channel(
     if !meta.is_empty() {
         CHANNEL_META.put(ctx, &id, &meta);
     }
-    Ok(())
+    crate::live::refresh(ctx, &id)
 }
 
 fn room(
@@ -77,7 +77,7 @@ pub(crate) fn open_dm(
     let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
     CHANNELS.put(ctx, &id, &channel);
     for peer in [me, counterpart] {
-        seat(ctx, &id, Principal::Account(peer));
+        seat(ctx, &id, Principal::Account(peer))?;
     }
     Ok(())
 }
@@ -96,6 +96,7 @@ pub(crate) fn set_archived(ctx: &ExecCtx, id: &str, archived: bool) -> Result<()
     rules::not_dm(&channel)?;
     channel.archived = archived;
     CHANNELS.put(ctx, &channel.id, &channel);
+    crate::live::refresh(ctx, id)?;
     match archived {
         true => crate::leases::vacate(ctx, id, None),
         false => Ok(()),
@@ -111,6 +112,7 @@ pub(crate) fn set_post_policy(
     rules::not_dm(&channel)?;
     channel.post_policy = post_policy;
     CHANNELS.put(ctx, &channel.id, &channel);
+    crate::live::refresh(ctx, id)?;
     crate::leases::vacate_shut_out(ctx, &channel)
 }
 
@@ -162,10 +164,10 @@ pub(crate) fn set_membership(
     rules::not_dm(&channel)?;
     touch_channel_for_policy(ctx, &channel);
     if member {
-        seat(ctx, id, principal);
-        return Ok(());
+        return seat(ctx, id, principal);
     }
     MEMBERS.remove(ctx, &(id.to_owned(), principal.clone()));
+    crate::live::membership(ctx, id, &principal)?;
     let still_posts = rules::writable(ctx, &channel, &principal).is_ok();
     match still_posts {
         true => Ok(()),
@@ -173,14 +175,15 @@ pub(crate) fn set_membership(
     }
 }
 
-fn seat(ctx: &ExecCtx, id: &str, principal: Principal) {
+fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), Error> {
     crate::linked::heard(ctx, &principal);
     let row = MemberRow {
         principal: principal.clone(),
         height: ctx.env().height,
         time: ctx.env().time,
     };
-    MEMBERS.put(ctx, &(id.to_owned(), principal), &row);
+    MEMBERS.put(ctx, &(id.to_owned(), principal.clone()), &row);
+    crate::live::membership(ctx, id, &principal)
 }
 
 fn seat_involved(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
@@ -196,7 +199,7 @@ fn seat_involved(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     for principal in std::iter::once(row.author.clone()).chain(mentioned) {
         let key = (row.channel_id.clone(), principal.clone());
         if !MEMBERS.has(ctx, &key) {
-            seat(ctx, &row.channel_id, principal);
+            seat(ctx, &row.channel_id, principal)?;
         }
     }
     Ok(())

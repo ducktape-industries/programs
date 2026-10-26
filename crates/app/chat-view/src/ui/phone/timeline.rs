@@ -177,19 +177,8 @@ fn rows(
                         });
                         let face = message::still_face(seen, &draft.author, cx, &theme, &ladder);
                         let frame = |row: view::Stateful<view::Div>| row.px(design::space::BLOCK);
-                        let draw = |key: &str, blocks: &[chat::Block]| {
-                            super::rich::drawn(
-                                seen,
-                                key,
-                                blocks,
-                                Some(&draft.author),
-                                cx,
-                                &theme,
-                                &ladder,
-                            )
-                        };
                         let look = (&theme, &ladder);
-                        crate::ui::answering::row(seen, draft, look, frame, face, draw, held)
+                        crate::ui::answering::row(seen, draft, look, frame, face, held)
                     }
                     None if activity_at == Some(after - usize::from(bare)) => {
                         crate::activity::draw(
@@ -249,7 +238,6 @@ fn rows(
                     .children(count)
                     .into_any_element(),
             };
-            let row = chat.keyed(&message.id, row);
             crate::listing::edged(chat, pane, original_indices[at], &message.id, row, cx)
         }),
     )

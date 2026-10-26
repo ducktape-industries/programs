@@ -1,12 +1,11 @@
-//! Someone answering in a place: a draft chat holds, framed as its post will be at the foot of its
-//! list (its thread's, the channel marking only the root's reply row), and who holds the place as
-//! chat's `Busy` names them, since which block, with Break for whoever may change the room.
-use chat::{Block, Draft, Holder, Principal};
+//! Human live presence and explicit hold presentation in the current pane.
+use chat::{Holder, Principal};
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use crate::listing::answering_key;
+use crate::typing::Typist;
 use crate::{Chat, Pane, words};
 
 pub(crate) fn name(chat: &Chat, author: &Principal) -> String {
@@ -37,29 +36,18 @@ pub(crate) fn mark(id: &str, names: &[String], theme: &Theme) -> Option<Stateful
     Some(mark)
 }
 
-// the draft's row: `frame` sets the padding its list's posts take, `face` sits where their faces
-// do, and `draw` draws the text as their blocks are drawn
 pub(crate) fn row(
     chat: &Chat,
-    draft: &Draft,
+    draft: &Typist,
     (theme, ladder): (&Theme, &Ladder),
     frame: impl FnOnce(Stateful<Div>) -> Stateful<Div>,
     face: AnyElement,
-    draw: impl FnOnce(&str, &[Block]) -> Vec<AnyElement>,
     held: Option<Stateful<Div>>,
 ) -> AnyElement {
     let name = name(chat, &draft.author);
-    let doing = match draft.doing.is_empty() {
-        true => words::ANSWERING.to_owned(),
-        false => words::doing(&draft.doing),
-    };
+    let doing = words::doing("typing");
     let label = format!("{name} {doing}");
     let key = format!("chat-{}", answering_key(draft));
-    let body = match draft.text.is_empty() {
-        true => Vec::new(),
-        false => draw(&key, &chat::parse_message(&draft.text)),
-    };
-    let said = (!body.is_empty()).then(|| div().flex().flex_col().gap_1().children(body));
     let muted = |text: String| {
         div()
             .text_type(ladder.caption)
@@ -85,7 +73,6 @@ pub(crate) fn row(
         .flex_col()
         .gap(design::space::XXS)
         .child(author)
-        .children(said)
         .children(held);
     let row = div()
         .id(key)
