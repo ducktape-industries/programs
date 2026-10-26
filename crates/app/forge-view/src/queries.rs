@@ -65,6 +65,7 @@ pub(crate) async fn log_page(
 
 fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
     match reply {
+        Reply::LinkPreviews(page) => page.next.as_ref(),
         Reply::Repos { page, .. } => page.next.as_ref(),
         Reply::Refs { page, .. } => page.next.as_ref(),
         Reply::Tree { page, .. } => page.next.as_ref(),
@@ -105,6 +106,7 @@ fn absorb<T>(page: &mut PageResponse<T>, more: PageResponse<T>) {
 
 fn extend(into: &mut Reply, more: Reply) {
     match (into, more) {
+        (Reply::LinkPreviews(page), Reply::LinkPreviews(more)) => absorb(page, more),
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
@@ -152,4 +154,34 @@ pub(crate) async fn conversation(
 pub(crate) async fn roster(host: Host) -> Result<chat::view::Names, Error> {
     let foreigners = host.clone();
     chat::view::roster(move |ask| host.query(ask), move |ask| foreigners.query(ask)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_pages_keep_labels_and_follow_the_destination_cursor() {
+        let path = vec!["project".into(), "1".into()];
+        let mut first = Reply::LinkPreviews(PageResponse {
+            height: 1,
+            items: vec![(path.clone(), None)],
+            next: Some(vec![1]),
+        });
+        assert_eq!(next_cursor(&first), Some(&vec![1]));
+        extend(
+            &mut first,
+            Reply::LinkPreviews(PageResponse {
+                height: 2,
+                items: vec![(path, Some("project #1".into()))],
+                next: None,
+            }),
+        );
+        let Reply::LinkPreviews(page) = first else {
+            panic!("preview reply");
+        };
+        assert_eq!(page.items.len(), 2);
+        assert_eq!(page.items[1].1.as_deref(), Some("project #1"));
+        assert_eq!(page.next, None);
+    }
 }
