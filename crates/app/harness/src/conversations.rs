@@ -425,9 +425,10 @@ fn answered(frames: &[Frame]) -> usize {
     let back: Vec<&str> = frames
         .iter()
         .filter_map(|frame| match &frame.body {
-            Body::Result { call, .. } | Body::Refused { call, .. } | Body::Arrived { call, .. } => {
-                Some(call.as_str())
-            }
+            Body::Result { call, .. }
+            | Body::Read { call, .. }
+            | Body::Refused { call, .. }
+            | Body::Arrived { call, .. } => Some(call.as_str()),
             Body::Post { .. }
             | Body::Light { .. }
             | Body::Turn { .. }
@@ -453,6 +454,7 @@ fn answered(frames: &[Frame]) -> usize {
         | Body::Result { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
+        | Body::Read { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. } => false,
     };
@@ -479,6 +481,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow) -> Result<(), Er
         | Body::Result { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
+        | Body::Read { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. } => None,
     });

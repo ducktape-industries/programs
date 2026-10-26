@@ -1,8 +1,9 @@
 //! Tool calls run independently of the model. A reply acknowledges every accepted call;
 //! actual results enter as separate inputs, held only until their model reply is recorded.
 //! A tool may show partial input and take it back if the reply restarts.
-use ::program::{Ctx, Error, ExecCtx, QueryCtx, unauthorized};
+use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, unauthorized, wrong_state};
 use abi::role::egress::{self, RELAY};
+use abi::role::reads;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
@@ -15,6 +16,8 @@ use crate::{Asking, Body, CallRow, CallState, Op, Said, ThreadRow};
 pub(crate) fn refusal(error: &Error) -> String {
     format!("{}: {}", error.code, error.message)
 }
+
+const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
 #[derive(Default)]
 pub(crate) struct Settled {
@@ -57,12 +60,14 @@ fn planned(
     let resolved = tools::resolve(ctx, thread.agent, tool)?
         .ok_or_else(|| format!("there is no tool named {tool}"))?;
     let input: Value = serde_json::from_str(input).map_err(|_| invalid_json(input))?;
+    let reads =
+        matches!(&resolved, Resolved::Native(entry) if matches!(entry.act, tools::Act::Read(_)));
     match &resolved {
         Resolved::Native(entry) => (entry.check)(&input)?,
         Resolved::File(file) => file.check(&input)?,
     }
     let prepares = prepares_bytes(&resolved);
-    let relaying = prepares || serves(ctx, RELAY).map_err(|error| error.message)?;
+    let relaying = reads || prepares || serves(ctx, RELAY).map_err(|error| error.message)?;
     if !relaying {
         return Err(format!(
             "no member node serves {RELAY}, so no tool call can run"
@@ -619,7 +624,10 @@ pub(crate) async fn run_call(
     index: u64,
     call: String,
 ) -> Result<Settled, Error> {
-    let settled = relay_call(ctx, id, index, &call).await;
+    let settled = match is_read(ctx, id, &call)? {
+        true => run_read(ctx, id, index, call.clone()).await,
+        false => relay_call(ctx, id, index, &call).await,
+    };
     crate::drafts::ran(ctx, id, &call).await;
     settled
 }
@@ -653,6 +661,100 @@ async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settle
         return Ok(Settled::default());
     }
     finish(ctx, id, index, call, text, failed)
+}
+
+fn is_read(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
+    let row = CALLS.get(ctx, &(id, call.to_owned()))?;
+    let entry = row.and_then(|row| tools::find(&row.tool));
+    Ok(entry.is_some_and(|entry| matches!(entry.act, tools::Act::Read(_))))
+}
+
+async fn run_read(ctx: &Ctx, id: u64, index: u64, call: String) -> Result<Settled, Error> {
+    let tool = crate::Query::Tool {
+        thread: id,
+        call: call.clone(),
+    };
+    let asked = reads::Op::Read {
+        target: ctx.env().program.clone(),
+        query: abi::encode(&tool),
+    };
+    let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(&asked));
+    let (ticket, answered) = match reading.ticket() {
+        Ok(ticket) => (Some(ticket), reading.await),
+        Err(refused) => (None, Err(refused)),
+    };
+    let settled = recorded(ctx, id, index, &call, answered);
+    if let Some(ticket) = ticket {
+        ctx.blob_release_lines(::program::kernel::read_line(ticket));
+    }
+    settled
+}
+
+fn recorded(
+    ctx: &ExecCtx,
+    id: u64,
+    index: u64,
+    call: &str,
+    answered: Result<Vec<u8>, Error>,
+) -> Result<Settled, Error> {
+    if is_voided(ctx, id, call)? {
+        return release(ctx, id);
+    }
+    let decoded = answered.and_then(|bytes| {
+        abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
+    });
+    let read = match decoded {
+        Ok(read) => unready(ctx, id)?.map_or(Ok(read), Err),
+        Err(error) => Err(refusal(&error)),
+    };
+    if reported_lost(ctx, id, call)? {
+        let text = format!(
+            "call {call} was answered after harness reported its answer lost, and the model is not told again"
+        );
+        notice(ctx, id, text)?;
+        return Ok(Settled::default());
+    }
+    let done = match read {
+        Ok(read) => held_read(ctx, id, call, &read),
+        Err(text) => Done::Said { text, failed: true },
+    };
+    finished(ctx, id, index, call, done)
+}
+
+fn held_read(ctx: &ExecCtx, id: u64, call: &str, read: &reads::Read) -> Done {
+    let blob = read.entry.id;
+    let line = tools::held_for(id, call);
+    let kept = ctx
+        .blob_get(blob)
+        .map(|held| ctx.blob_put_on(HashKind::Sha256, held.kind, held.body, line));
+    match (kept, ctx.blob_stat(blob)) {
+        (Some(Ok(put)), Some(header)) if put == blob => Done::Read {
+            blob,
+            len: header.len,
+            at: read.at,
+        },
+        (Some(Err(error)), _) => Done::Said {
+            text: format!("holding the read's result failed: {}", refusal(&error)),
+            failed: true,
+        },
+        _ => Done::Said {
+            text: format!(
+                "the read's result, blob {}, is not held",
+                abi::hex(blob.digest())
+            ),
+            failed: true,
+        },
+    }
+}
+
+fn unready(ctx: &ExecCtx, id: u64) -> Result<Option<String>, Error> {
+    let owner = thread(ctx, id)?;
+    let runs = running(ctx, owner.agent)?.is_some();
+    Ok(match (owner.closed, runs) {
+        (true, _) => Some("the thread closed before the call ran".to_owned()),
+        (false, false) => Some(STOPPED.to_owned()),
+        (false, true) => None,
+    })
 }
 
 // a frame that comes back to a call harness already failed as lost (its code read as changed
@@ -741,10 +843,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error
             ));
         }
         Ready::Stopped => {
-            return Ok((
-                "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active".to_owned(),
-                true,
-            ));
+            return Ok((STOPPED.to_owned(), true));
         }
         Ready::Unknown => return Ok((format!("there is no tool named {}", row.tool), true)),
         Ready::Broken(problem) => return Ok((problem, true)),
@@ -763,7 +862,13 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<(String, bool), Error
         Resolved::File(_) => tools::acknowledged,
     };
     let mut next = match tool {
-        Resolved::Native(entry) => (entry.run)(ctx, &seat, input),
+        Resolved::Native(entry) => match entry.act {
+            tools::Act::Run(run) => run(ctx, &seat, input),
+            tools::Act::Read(_) => Err(wrong_state(format!(
+                "{} reads off the block path, through $reads",
+                entry.name
+            ))),
+        },
         Resolved::File(file) => tools::file::run(ctx, &seat, *file, input),
     };
     loop {
@@ -872,15 +977,40 @@ fn finish(
     text: String,
     failed: bool,
 ) -> Result<Settled, Error> {
+    finished(ctx, id, index, call, Done::Said { text, failed })
+}
+
+enum Done {
+    Said { text: String, failed: bool },
+    Read { blob: BlobId, len: u64, at: u64 },
+}
+
+fn finished(ctx: &ExecCtx, id: u64, index: u64, call: &str, done: Done) -> Result<Settled, Error> {
     let key = (id, call.to_owned());
     let Some(mut row) = CALLS.get(ctx, &key)? else {
         return Ok(Settled::default());
     };
-    let result = Body::Arrived {
-        call: row.id.clone(),
-        tool: row.tool.clone(),
-        text,
-        failed,
+    let (made, tool) = (row.id.clone(), row.tool.clone());
+    let (result, failed) = match done {
+        Done::Said { text, failed } => (
+            Body::Arrived {
+                call: made,
+                tool,
+                text,
+                failed,
+            },
+            failed,
+        ),
+        Done::Read { blob, len, at } => (
+            Body::Read {
+                call: made,
+                tool,
+                blob,
+                len,
+                at,
+            },
+            false,
+        ),
     };
     row.state = CallState::Done {
         height: ctx.env().height,

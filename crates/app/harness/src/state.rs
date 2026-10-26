@@ -47,6 +47,7 @@ pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activit
 pub const HEARD_AT: Map<(u64, String), u64> = Map::new("heard-at/");
 pub const POST_READ_THROUGH: Map<(u64, String), u64> = Map::new("post-read-through/");
 pub const SEALED: Map<(u64, u64), Sealed> = Map::new("sealed/");
+pub const SEALED_PARTS: Map<(u64, u64), Vec<BlobId>> = Map::new("sealed-parts/");
 pub const RELINED: Item<u64> = Item::new("relined/next");
 pub const LANES: Map<(u64, u64), Lane> = Map::new("lane/");
 pub const ASKED: Map<u64, Lane> = Map::new("asked-lane/");

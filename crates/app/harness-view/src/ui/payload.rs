@@ -7,20 +7,30 @@ pub(crate) struct Opened {
     key: String,
     title: String,
     raw: String,
+    read: Option<harness::BlobId>,
     failed: bool,
     raw_open: bool,
+}
+
+pub(super) enum Raw<'a> {
+    Text(&'a str),
+    Read(&'a str, harness::BlobId),
 }
 
 pub(super) fn row(
     key: String,
     title: String,
-    raw: &str,
+    raw: Raw,
     failed: bool,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let id = format!("payload-{key}");
+    let (raw, read) = match raw {
+        Raw::Text(text) => (text, None),
+        Raw::Read(text, blob) => (text, Some(blob)),
+    };
     let held = raw.to_owned();
     let label = title.clone();
     let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
@@ -30,6 +40,7 @@ pub(super) fn row(
             key: key.clone(),
             title: title.clone(),
             raw: held.clone(),
+            read,
             failed,
             raw_open: false,
         });
@@ -133,16 +144,23 @@ pub(super) fn body(
     let opened = view.payload.as_ref()?;
     let raw_key = format!("payload-raw-{}", opened.key);
     let raw_open = opened.raw_open;
-    let parsed = serde_json::from_str::<serde_json::Value>(&opened.raw);
+    let (raw, failed) = match &opened.read {
+        Some(blob) => {
+            let kept = view.read_result(blob, cx);
+            (kept.words().to_owned(), kept.failed())
+        }
+        None => (opened.raw.clone(), opened.failed),
+    };
+    let parsed = serde_json::from_str::<serde_json::Value>(&raw);
     let readable = match parsed {
         Ok(value) => content(&value, theme, ladder),
-        Err(_) => words(&opened.raw, ladder).into_any_element(),
+        Err(_) => words(&raw, ladder).into_any_element(),
     };
     let dismiss_button = cx.listener(|view: &mut Agents, _: &ClickEvent, window, cx| {
         close(view, window);
         cx.notify();
     });
-    let copy_raw = opened.raw.clone();
+    let copy_raw = raw.clone();
     let copy = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.copy(copy_raw.clone(), cx));
     Some(
@@ -180,7 +198,7 @@ pub(super) fn body(
                             .kind(design::Kind::Quiet),
                     ),
             )
-            .when(opened.failed, |body| body.text_color(theme.danger))
+            .when(failed, |body| body.text_color(theme.danger))
             .child(readable)
             .child(
                 div()
@@ -213,7 +231,7 @@ pub(super) fn body(
                         .whitespace_normal()
                         .font_family(fonts::FAMILY_MONO)
                         .text_type(ladder.code)
-                        .child(opened.raw.clone()),
+                        .child(raw.clone()),
                 )
             })
             .child(

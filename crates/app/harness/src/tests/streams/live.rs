@@ -938,3 +938,41 @@ fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
     );
     assert_eq!(heard(chain), 1, "{:?}", frames(chain, thread));
 }
+
+#[test]
+fn a_read_whose_reply_starts_over_while_it_reads_is_held_on_no_line() {
+    let world = world();
+    let chain = &world.chain;
+    let (thread, request) = asked(&world);
+    let events = [
+        vec![
+            began(),
+            calls(0, "toolu_g", "files_grep"),
+            input(0, r#"{"pattern":"needle"}"#),
+            stops(0),
+        ],
+        ended("tool_use").to_vec(),
+    ]
+    .concat();
+    through(chain, &request, &events, 4);
+    let (id, blob) = read_answered(chain, "toolu_g");
+    let again = [
+        vec![began(), writes(0, "Done.")],
+        vec![stops(0)],
+        ended("end_turn").to_vec(),
+    ]
+    .concat();
+    from(chain, &request, &again, 0);
+    end(chain, &request, again.len() as u64);
+    let state = call_state(chain, thread, "toolu_g");
+    assert!(
+        matches!(state, Some(CallState::Voided { .. })),
+        "the reply started over: {state:?}"
+    );
+    chain.ready_read(id).unwrap();
+    let held = holding(chain, &blob);
+    assert!(
+        held.is_empty(),
+        "a read voided while it read is held on no line: {held:?}"
+    );
+}

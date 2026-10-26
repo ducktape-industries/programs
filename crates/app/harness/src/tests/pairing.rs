@@ -96,6 +96,55 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_by_what_arrived_or_a_note_in_th
 }
 
 #[test]
+fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_its_blob() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "look and grep", Some(WINDOW));
+    chain.at(3, 0);
+    let calls = json!([
+        tool_use(
+            "toolu_a",
+            "files_grep",
+            json!({ "pattern": "needle", "prefix": "/shared/" })
+        ),
+        tool_use("toolu_b", "files_list", json!({ "path": "/home" })),
+    ]);
+    model_says(chain, calls, "tool_use");
+    chain.at(4, 0);
+    let (receipt_ask, _) = open_request(chain);
+    let refused = json!({ "type": "error", "error": { "type": "invalid_request_error", "message": "refused" } });
+    answer(
+        chain,
+        receipt_ask.id,
+        Answer::Output(response(400, refused)),
+    );
+    as_code_before_receipts_left_it(chain, thread);
+    chain.at(5, 0);
+    relay_back(chain, "toolu_a");
+    chain.at(7, 0);
+    let blob = frames(chain, thread)
+        .into_iter()
+        .chain(held(chain, thread))
+        .find_map(|body| match body {
+            Body::Read { call, blob, .. } if call == "toolu_a" => Some(blob),
+            _ => None,
+        })
+        .expect("the grep's result is a read");
+    let (asked, _) = open_request(chain);
+    assert!(
+        asked.request.parts().contains(&blob),
+        "the read's blob is its own request part"
+    );
+    let messages = sent_messages(chain);
+    let answers = after_the_calls(&messages);
+    let read = result_of_call(&answers, 0, "toolu_a");
+    assert_ne!(read["is_error"], true);
+    assert!(read["content"].to_string().contains("read at h"), "{read}");
+    let none = result_of_call(&answers, 1, "toolu_b");
+    assert_eq!(none["is_error"], true);
+}
+
+#[test]
 fn calls_a_turn_kept_no_receipt_for_are_answered_before_the_turn_after_it() {
     let world = super::schedule::schemed();
     let chain = &world.chain;

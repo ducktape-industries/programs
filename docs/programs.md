@@ -738,13 +738,19 @@ The call parks your frame. The member node the epoch assigns runs the query
 off the block, as your program (`Origin::Program`), on its newest state (at
 or after the block that asked), and puts the reply as a blob of kind `read`.
 Once the blobs role holds it, the kernel holds it for your program on line
-`read/` + the call's ticket (u64 big-endian) and resumes you with
+`read/` + the call's ticket (u64 big-endian, `program::kernel::read_line`) and resumes you with
 `Read { entry, at }`: `entry` names the blob (`id`, its framed `len`,
 `kind`) and `at` is the height the member read at. The resume costs the
 same whatever the reply's size, and the frame reads the bytes only if it
 asks for them (`ctx.blob_get`). Let go of the hold with
-`ctx.blob_release(entry.id)`, or of every read's with
-`ctx.blob_release_lines("read/")`. A network with no member seated refuses
+`ctx.blob_release(entry.id)`, of one read's line alone with
+`ctx.blob_release_lines(program::kernel::read_line(ticket))`,
+or of every read's with `ctx.blob_release_lines("read/")`. The ticket is the
+one `call.ticket()` answers on the `Call` that `ctx.call_raw` gives: it sends
+the call, and a call the host refused to send answers that refusal; then
+`call.await`. harness
+keeps a read tool's result this way: it puts the blob again on the call's own
+line, then lets go of that read's `read/` line. A network with no member seated refuses
 the call at once (`not_found`, `reads::unserved`); a query the member's
 node refuses answers that refusal; a read no member answered within
 `reads::WAIT` blocks (egress's `DEFAULT_WAIT`) is refused `exhausted`

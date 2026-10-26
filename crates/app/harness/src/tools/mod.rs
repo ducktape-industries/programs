@@ -129,6 +129,24 @@ pub(crate) trait Tool {
     }
 }
 
+pub(crate) trait ReadTool {
+    const NAME: &'static str;
+    const DESCRIPTION: &'static str;
+    type Args: DeserializeOwned;
+    fn schema() -> Value;
+    fn read(ctx: &QueryCtx, seat: &Seat, args: Self::Args) -> Result<Value, Error>;
+}
+
+pub(crate) type Runs = fn(&ExecCtx, &Seat, Value) -> Result<Run, Error>;
+
+pub(crate) type Reads = fn(&QueryCtx, &Seat, Value) -> Result<Value, Error>;
+
+#[derive(Clone, Copy)]
+pub(crate) enum Act {
+    Run(Runs),
+    Read(Reads),
+}
+
 pub(crate) struct Entry {
     pub name: &'static str,
     pub description: &'static str,
@@ -136,21 +154,34 @@ pub(crate) struct Entry {
     pub reads_forming_input: bool,
     pub schema: fn() -> Value,
     pub check: fn(&Value) -> Result<(), String>,
-    pub run: fn(&ExecCtx, &Seat, Value) -> Result<Run, Error>,
+    pub act: Act,
     pub render: fn(&[u8]) -> Result<Value, Error>,
     pub show: fn(&ExecCtx, &Seat, &str) -> Result<Show, Error>,
     pub void: fn(&ExecCtx, &Seat) -> Result<Undo, Error>,
 }
 
-fn check<T: Tool>(input: &Value) -> Result<(), String> {
-    serde_json::from_value::<T::Args>(input.clone())
+fn fits<A: DeserializeOwned>(name: &str, input: &Value) -> Result<(), String> {
+    serde_json::from_value::<A>(input.clone())
         .map(drop)
-        .map_err(|error| format!("{} input: {error}", T::NAME))
+        .map_err(|error| format!("{name} input: {error}"))
+}
+
+fn check<T: Tool>(input: &Value) -> Result<(), String> {
+    fits::<T::Args>(T::NAME, input)
+}
+
+fn read_check<T: ReadTool>(input: &Value) -> Result<(), String> {
+    fits::<T::Args>(T::NAME, input)
 }
 
 fn run<T: Tool>(ctx: &ExecCtx, seat: &Seat, input: Value) -> Result<Run, Error> {
     let args = serde_json::from_value(input).map_err(|error| invalid(error.to_string()))?;
     T::run(ctx, seat, args)
+}
+
+fn read_as<T: ReadTool>(ctx: &QueryCtx, seat: &Seat, input: Value) -> Result<Value, Error> {
+    let args = serde_json::from_value(input).map_err(|error| invalid(error.to_string()))?;
+    T::read(ctx, seat, args)
 }
 
 const fn entry<T: Tool>() -> Entry {
@@ -161,18 +192,41 @@ const fn entry<T: Tool>() -> Entry {
         reads_forming_input: T::READS_FORMING_INPUT,
         schema: T::schema,
         check: check::<T>,
-        run: run::<T>,
+        act: Act::Run(run::<T>),
         render: T::render,
         show: T::show,
         void: T::void,
     }
 }
 
+const fn read_entry<T: ReadTool>() -> Entry {
+    Entry {
+        name: T::NAME,
+        description: T::DESCRIPTION,
+        writes: false,
+        reads_forming_input: false,
+        schema: T::schema,
+        check: read_check::<T>,
+        act: Act::Read(read_as::<T>),
+        render: acknowledged,
+        show: waits,
+        void: stays,
+    }
+}
+
+fn waits(_: &ExecCtx, _: &Seat, _: &str) -> Result<Show, Error> {
+    Ok(Show::Wait)
+}
+
+fn stays(_: &ExecCtx, _: &Seat) -> Result<Undo, Error> {
+    Ok(Undo::Stays)
+}
+
 pub(crate) const CATALOG: &[Entry] = &[
     entry::<files::List>(),
-    entry::<files::Read>(),
-    entry::<files::Find>(),
-    entry::<files::Grep>(),
+    read_entry::<files::Read>(),
+    read_entry::<files::Find>(),
+    read_entry::<files::Grep>(),
     entry::<files::History>(),
     entry::<files::Write>(),
     entry::<files::Edit>(),
@@ -184,15 +238,15 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<chat::Channels>(),
     entry::<chat::Messages>(),
     entry::<chat::Thread>(),
-    entry::<chat::Search>(),
+    read_entry::<chat::Search>(),
     entry::<chat::Post>(),
     entry::<chat::React>(),
     entry::<forge::Repos>(),
     entry::<forge::Log>(),
     entry::<forge::Tree>(),
-    entry::<forge::Read>(),
-    entry::<forge::Find>(),
-    entry::<forge::Grep>(),
+    read_entry::<forge::Read>(),
+    read_entry::<forge::Find>(),
+    read_entry::<forge::Grep>(),
     entry::<forge::Changes>(),
     entry::<forge::Change>(),
     entry::<forge::Commit>(),
@@ -203,11 +257,11 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<network::Account>(),
     entry::<network::Activity>(),
     entry::<interface::Schema>(),
-    entry::<interface::Query>(),
+    read_entry::<interface::Query>(),
     entry::<interface::Call>(),
     entry::<blob::Put>(),
-    entry::<thread::Search>(),
-    entry::<thread::Read>(),
+    read_entry::<thread::Search>(),
+    read_entry::<thread::Read>(),
     entry::<thread::Topic>(),
     entry::<schedule::Book>(),
     entry::<schedule::List>(),

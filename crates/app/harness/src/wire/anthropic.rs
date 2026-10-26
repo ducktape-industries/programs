@@ -192,6 +192,16 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
             blocks.extend(looks.iter().flat_map(seen));
             blocks
         }
+        Body::Read {
+            call,
+            tool,
+            blob,
+            at,
+            ..
+        } => vec![json!({
+            "type": "text",
+            "text": Body::arrived(call, tool, &crate::reading::shown(*at, blob), false),
+        })],
         Body::Notice { .. } | Body::Compaction { .. } => Vec::new(),
     }
 }

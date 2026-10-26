@@ -19,7 +19,7 @@ use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
     ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, HELD_AT, LANES, LIVE, Lane, Live, PAIRED,
-    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SHOWN, THREADS, WITHHELD,
+    PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::waiting::settling;
@@ -418,11 +418,15 @@ fn opens(thread: &ThreadRow) -> bool {
 }
 
 fn left_out(seq: u64, body: &Body) -> String {
-    let text = body.text();
+    let size = match body {
+        Body::Read { len, .. } => format!("{len} bytes"),
+        _ => {
+            let text = body.text();
+            format!("{} bytes in {} lines", text.len(), text.split('\n').count())
+        }
+    };
     format!(
-        "left out of your context: frame {seq} is {} bytes in {} lines, too large for the model to take whole. Find lines in it with thread_search (frame {seq}) and read parts of it with thread_read (frame {seq}, an offset and a length).",
-        text.len(),
-        text.split('\n').count()
+        "left out of your context: frame {seq} is {size}, too large for the model to take whole. Find lines in it with thread_search (frame {seq}) and read parts of it with thread_read (frame {seq}, an offset and a length)."
     )
 }
 
@@ -451,6 +455,12 @@ fn withheld(seq: u64, body: Body) -> Body {
             tool,
             text: note,
             failed,
+        },
+        Body::Read { call, tool, .. } => Body::Arrived {
+            call,
+            tool,
+            text: note,
+            failed: false,
         },
         Body::Turn { .. }
         | Body::Notice { .. }
@@ -516,7 +526,9 @@ fn seal(
     let wire = asked.wire;
     sealed_paired(ctx, thread)?;
     let owed = owed_before_tail(ctx, thread)?;
-    let mut groups = grouped(crate::pairing::paired(owed, tail(ctx, thread)?));
+    let unpaired = tail(ctx, thread)?;
+    let reads = read_marks(&unpaired);
+    let mut groups = grouped(crate::pairing::paired(owed, unpaired));
     let Some(last) = groups.pop() else {
         return Ok(None);
     };
@@ -532,13 +544,16 @@ fn seal(
         let shown = (&looks, &foreign);
         let message = wire::message(wire, role, &frames, shown, &lanes, opens(thread), false);
         let line = [b"sealed/".as_slice(), &thread.sealed.to_be_bytes()].concat();
-        let part = put_on(ctx, thread.id, &line, message)?;
+        let parts = spliced(ctx, thread.id, &line, message, &reads)?;
         let sealed = Sealed {
             end,
             role,
             wire,
-            part,
+            part: parts[0],
         };
+        if parts.len() > 1 {
+            SEALED_PARTS.put(ctx, &(thread.id, thread.sealed), &parts);
+        }
         SEALED.put(ctx, &(thread.id, thread.sealed), &sealed);
         thread.sealed += 1;
     }
@@ -584,20 +599,85 @@ fn owed_before_tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<crate::pairing:
     Ok(crate::pairing::Owed::default())
 }
 
+fn read_marks(frames: &[Frame]) -> Vec<(String, BlobId)> {
+    frames
+        .iter()
+        .filter_map(|frame| match &frame.body {
+            Body::Read { blob, .. } => Some((crate::reading::mark(blob), *blob)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn spliced(
+    ctx: &ExecCtx,
+    thread: u64,
+    line: &[u8],
+    message: String,
+    marks: &[(String, BlobId)],
+) -> Result<Vec<BlobId>, Error> {
+    if marks.is_empty() {
+        return Ok(vec![put_on(ctx, thread, line, message)?]);
+    }
+    let mut parts = Vec::new();
+    let mut pieces: u64 = 0;
+    let mut rest = message.as_str();
+    loop {
+        let next = marks
+            .iter()
+            .filter_map(|(mark, blob)| rest.find(mark.as_str()).map(|at| (at, mark.len(), *blob)))
+            .min_by_key(|(at, _, _)| *at);
+        let before = next.map_or(rest, |(at, _, _)| &rest[..at]);
+        let put = parts.is_empty() || !before.is_empty();
+        if put {
+            let piece = [line, b"/", &pieces.to_be_bytes()].concat();
+            parts.push(put_on(ctx, thread, &piece, before.to_owned())?);
+            pieces += 1;
+        }
+        let Some((at, len, blob)) = next else {
+            return Ok(parts);
+        };
+        parts.push(blob);
+        rest = &rest[at + len..];
+    }
+}
+
+fn sealed_blobs(
+    ctx: &ExecCtx,
+    thread: u64,
+    sealed: &[(u64, Sealed)],
+) -> Result<Vec<BlobId>, Error> {
+    let spliced: std::collections::BTreeMap<u64, Vec<BlobId>> = SEALED_PARTS
+        .scan(ctx, SEALED_PARTS.prefix_of(&thread))?
+        .into_iter()
+        .map(|((_, n), parts)| (n, parts))
+        .collect();
+    Ok(sealed
+        .iter()
+        .flat_map(|(n, sealed)| spliced.get(n).cloned().unwrap_or_else(|| vec![sealed.part]))
+        .collect())
+}
+
 fn opening(ctx: &ExecCtx, thread: &ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
     let mut parts = vec![turn.header];
     parts.extend(summary_part(ctx, thread, turn.asked.wire)?);
     Ok(parts)
 }
 
-fn sealed_parts(ctx: &ExecCtx, thread: u64) -> Result<Vec<Sealed>, Error> {
+fn sealed_parts(ctx: &ExecCtx, thread: u64) -> Result<Vec<(u64, Sealed)>, Error> {
     let sealed = SEALED.scan(ctx, SEALED.prefix_of(&thread))?;
-    Ok(sealed.into_iter().map(|(_, sealed)| sealed).collect())
+    Ok(sealed
+        .into_iter()
+        .map(|((_, n), sealed)| (n, sealed))
+        .collect())
 }
 
 pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     for (key, _) in SEALED.scan(ctx, SEALED.prefix_of(&thread.id))? {
         SEALED.remove(ctx, &key);
+    }
+    for (key, _) in SEALED_PARTS.scan(ctx, SEALED_PARTS.prefix_of(&thread.id))? {
+        SEALED_PARTS.remove(ctx, &key);
     }
     thread.sealed = 0;
     thread.tail_from = thread.base;
@@ -622,7 +702,7 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Error> {
     let other_wire = sealed_parts(ctx, thread.id)?
         .iter()
-        .any(|sealed| sealed.wire != asked.wire);
+        .any(|(_, sealed)| sealed.wire != asked.wire);
     let sealed_for = match SEALED_FOR.get(ctx, &thread.id)? {
         Some(sealed_for) => Some(sealed_for),
         None => routes::route(ctx, thread.id)?.map(|route| (route.service, route.account)),
@@ -644,17 +724,16 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
         ));
     };
     let mut parts = opening(ctx, thread, turn)?;
-    parts.extend(
-        sealed_parts(ctx, thread.id)?
-            .iter()
-            .map(|sealed| sealed.part),
-    );
+    let sealed = sealed_parts(ctx, thread.id)?;
+    parts.extend(sealed_blobs(ctx, thread.id, &sealed)?);
     let looks = pictures::looks(ctx, thread.id, wire, &frames)?;
     let foreign = foreign(ctx, thread.id, &frames, &turn.asked)?;
     let lanes = lanes(ctx, thread.id, wire, &frames)?;
     let shown = (&looks, &foreign);
     let last = wire::message(wire, role, &frames, shown, &lanes, opens(thread), true);
-    parts.push(put_on(ctx, thread.id, b"last", last)?);
+    ctx.blob_release_lines(held_on(thread.id, b"last/"));
+    let reads = read_marks(&tail(ctx, thread)?);
+    parts.extend(spliced(ctx, thread.id, b"last", last, &reads)?);
     let target = turn.asked.target();
     let close = wire::close(wire, &target);
     parts.push(put_constant(ctx, b"close", wire, &target, close)?);
@@ -675,23 +754,23 @@ fn summarize_parts(
             .is_none_or(|before| sealed.end < before);
         seen && allowed
     };
-    let mut covered: Vec<Sealed> = sealed_parts(ctx, thread.id)?
+    let mut covered: Vec<(u64, Sealed)> = sealed_parts(ctx, thread.id)?
         .into_iter()
-        .take_while(answered)
+        .take_while(|(_, sealed)| answered(sealed))
         .collect();
     let settled = match covered.last() {
-        Some(last) => settled(ctx, thread, last.end)?,
+        Some((_, last)) => settled(ctx, thread, last.end)?,
         None => std::collections::BTreeSet::new(),
     };
     let cut = covered
         .iter()
-        .rposition(|sealed| sealed.role == Role::User && settled.contains(&sealed.end));
+        .rposition(|(_, sealed)| sealed.role == Role::User && settled.contains(&sealed.end));
     covered.truncate(cut.map_or(0, |index| index + 1));
-    let Some(through) = covered.last().map(|sealed| sealed.end) else {
+    let Some(through) = covered.last().map(|(_, sealed)| sealed.end) else {
         return Ok(None);
     };
     let mut parts = opening(ctx, thread, turn)?;
-    parts.extend(covered.iter().map(|sealed| sealed.part));
+    parts.extend(sealed_blobs(ctx, thread.id, &covered)?);
     let target = turn.asked.target();
     let tail = match turn.compaction_instruction.as_deref() {
         Some(instruction) => {
@@ -1090,6 +1169,7 @@ fn plan_without_largest(
 fn named(frame: &Frame) -> String {
     match &frame.body {
         Body::Result { call, tool, .. }
+        | Body::Read { call, tool, .. }
         | Body::Refused { call, tool, .. }
         | Body::Receipt { call, tool }
         | Body::Arrived { call, tool, .. } => {
@@ -1116,7 +1196,11 @@ fn largest_unseen(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Optio
         let one = std::slice::from_ref(&frame);
         let none = (&Looks::new(), &Foreign::new());
         let message = wire::message(wire, Role::User, one, none, &Lanes::new(), true, false);
-        (message.len(), frame)
+        let read = match &frame.body {
+            Body::Read { len, .. } => *len,
+            _ => 0,
+        };
+        (message.len() as u64 + read, frame)
     });
     Ok(sized.max_by_key(|(size, _)| *size).map(|(_, frame)| frame))
 }
@@ -1484,7 +1568,7 @@ fn largest_input(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Err
         let input = frame.body.role() == Some(Role::User);
         input && shrinks(&frame.body) && !WITHHELD.has(ctx, &(thread.id, frame.seq))
     });
-    Ok(kept.max_by_key(|frame| frame.body.text().len()))
+    Ok(kept.max_by_key(|frame| frame.body.size()))
 }
 
 fn shrinks(body: &Body) -> bool {

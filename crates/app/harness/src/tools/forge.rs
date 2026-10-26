@@ -10,7 +10,7 @@ pub(crate) use commit::Commit;
 use std::cmp::Ordering;
 use std::collections::VecDeque;
 
-use ::program::{Error, ExecCtx, invalid, not_found};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found};
 use forge::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,8 +18,8 @@ use store::{PageRequest, PageResponse};
 
 use super::files::{ignore_case_schema, named, patterns_schema, sought};
 use super::{
-    LISTED, Run, Seat, Tool, cursor_schema, lines, next, object, page, principal, symbols,
-    unexpected,
+    LISTED, ReadTool, Run, Seat, Tool, cursor_schema, lines, next, object, page, principal,
+    symbols, unexpected,
 };
 
 fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<forge::ByteRange>, Error> {
@@ -33,7 +33,7 @@ fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<forge::ByteR
     }
 }
 
-fn ask(ctx: &ExecCtx, query: Query) -> Result<Reply, Error> {
+fn ask(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     ctx.query(forge::PROGRAM, &query)
 }
 
@@ -67,7 +67,7 @@ fn spelled(revision: &Revision) -> String {
     }
 }
 
-fn head_of(ctx: &ExecCtx, repo: &str) -> Result<Revision, Error> {
+fn head_of(ctx: &QueryCtx, repo: &str) -> Result<Revision, Error> {
     let asked = Query::Repo { repo: repo.into() };
     match ask(ctx, asked)? {
         Reply::Repo { repo, .. } => Ok(Revision::Ref(repo.repo.settings.head)),
@@ -75,14 +75,14 @@ fn head_of(ctx: &ExecCtx, repo: &str) -> Result<Revision, Error> {
     }
 }
 
-fn chosen(ctx: &ExecCtx, repo: &str, rev: &Option<String>) -> Result<Revision, Error> {
+fn chosen(ctx: &QueryCtx, repo: &str, rev: &Option<String>) -> Result<Revision, Error> {
     match rev {
         Some(rev) => Ok(revision(rev)),
         None => head_of(ctx, repo),
     }
 }
 
-fn commit_of(ctx: &ExecCtx, repo: &str, rev: Revision) -> Result<String, Error> {
+fn commit_of(ctx: &QueryCtx, repo: &str, rev: Revision) -> Result<String, Error> {
     if let Revision::Oid(oid) = rev {
         return Ok(oid);
     }
@@ -124,7 +124,7 @@ fn reference(name: &str) -> Vec<u8> {
 }
 
 fn listed(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     repo: &str,
     at: &str,
     dir: &str,
@@ -151,7 +151,7 @@ fn listed(
 }
 
 fn entry_at(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     repo: &str,
     at: &str,
     path: &str,
@@ -170,7 +170,7 @@ fn entry_at(
 }
 
 fn blob_of(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     repo: &str,
     id: &str,
     range: Option<forge::ByteRange>,
@@ -186,14 +186,20 @@ fn blob_of(
     }
 }
 
-fn served(ctx: &ExecCtx, repo: &str) -> Result<u64, Error> {
+fn served(ctx: &QueryCtx, repo: &str) -> Result<u64, Error> {
     match ask(ctx, Query::Repo { repo: repo.into() })? {
         Reply::Repo { bounds, .. } => Ok(bounds.blob_bytes),
         other => Err(unexpected(forge::PROGRAM, "Repo", &other)),
     }
 }
 
-fn text_of(ctx: &ExecCtx, repo: &str, id: &str, path: &str, advice: &str) -> Result<String, Error> {
+fn text_of(
+    ctx: &QueryCtx,
+    repo: &str,
+    id: &str,
+    path: &str,
+    advice: &str,
+) -> Result<String, Error> {
     let blob = blob_of(ctx, repo, id, None)?;
     let bytes = match blob.content {
         Content::Text => blob.bytes,
@@ -412,7 +418,7 @@ pub(crate) struct ReadArgs {
 
 pub(crate) struct Read;
 
-impl Tool for Read {
+impl ReadTool for Read {
     const NAME: &'static str = "forge_read";
     const DESCRIPTION: &'static str = "Read a file of a repository as text, by its path at a branch or commit, or by its object id (from forge_tree): the whole file (one longer than harness answers whole comes back as its size, line count and outline, a Rust file's items or a markdown file's headings with their lines, the answer naming the bound; whole: true reads it whole), some of its lines, one Rust item by name (symbol: a fn, struct, enum, union, trait, type, const, static, mod, macro_rules! or impl, at the top, in an inline mod or in an impl or trait, like main, Config::new or impl Display for Config, generics left out, from its attributes and doc comment to its end; found by a token scan, so an item a macro makes or one inside a fn body is not), the file's Rust items with their lines (symbols), the section a markdown heading opens, or a byte range of it. A name several items share is refused naming each with its lines; a name no item has is refused naming the items whose last part it is, or, when there are none, pointing to symbols. Forge refuses a range longer than it serves at once; a file larger than that reads by lines or by ranges, and as oversize whole. Such a file's range is judged on its own bytes: \"binary in this range\".";
     type Args = ReadArgs;
@@ -436,7 +442,7 @@ impl Tool for Read {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: ReadArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, _: &Seat, args: ReadArgs) -> Result<Value, Error> {
         let (id, path) = match (args.id, args.path) {
             (Some(id), None) => {
                 if args.rev.is_some() {
@@ -488,12 +494,12 @@ impl Tool for Read {
                 .into_iter()
                 .map(|item| json!({ "name": item.name, "lines": [item.first, item.last] }))
                 .collect();
-            return Ok(Run::Done(json!({
+            return Ok(json!({
                 "id": id,
                 "path": path,
                 "total_lines": text.split_inclusive('\n').count(),
                 "symbols": listed,
-            })));
+            }));
         }
         let ranged = args.offset.is_some() || args.length.is_some();
         let picked = match (args.lines, &args.symbol, &args.heading) {
@@ -519,7 +525,7 @@ impl Tool for Read {
         };
         if let Some((text, picked)) = picked {
             let value = json!({ "id": id, "path": path, "size": text.len() });
-            return Ok(Run::Done(lines::reply(&text, picked, value)?));
+            return lines::reply(&text, picked, value);
         }
         let asked = Query::Blob {
             repo: args.repo.clone(),
@@ -543,7 +549,7 @@ impl Tool for Read {
                     value["id"] = json!(blob.oid);
                     value["path"] = json!(path);
                     value["size"] = json!(blob.size);
-                    return Ok(Run::Done(value));
+                    return Ok(value);
                 }
                 let content = match blob.content {
                     Content::Binary if blob.range.len > 0 => "binary in this range".to_owned(),
@@ -559,7 +565,7 @@ impl Tool for Read {
                 if let Ok(text) = String::from_utf8(blob.bytes) {
                     value["text"] = json!(text);
                 }
-                Ok(Run::Done(value))
+                Ok(value)
             }
             other => Err(unexpected(forge::PROGRAM, "Blob", &other)),
         }
@@ -711,7 +717,7 @@ struct Walk<'a> {
     more: bool,
 }
 
-fn walked(ctx: &ExecCtx, repo: &str, at: &str, dir: &str, walk: &mut Walk) -> Result<(), Error> {
+fn walked(ctx: &QueryCtx, repo: &str, at: &str, dir: &str, walk: &mut Walk) -> Result<(), Error> {
     for (name, kind, id) in listed(ctx, repo, at, dir)? {
         if walk.more {
             return Ok(());
@@ -744,7 +750,7 @@ fn walked(ctx: &ExecCtx, repo: &str, at: &str, dir: &str, walk: &mut Walk) -> Re
 }
 
 fn under_prefix<'a>(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     repo: &str,
     at: &str,
     prefix: &'a str,
@@ -801,7 +807,7 @@ pub(crate) struct FindArgs {
 
 pub(crate) struct Find;
 
-impl Tool for Find {
+impl ReadTool for Find {
     const NAME: &'static str = "forge_find";
     const DESCRIPTION: &'static str = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. The walk reads each directory it passes through, so a narrow prefix answers a large repository sooner.";
     type Args = FindArgs;
@@ -819,7 +825,7 @@ impl Tool for Find {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: FindArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, _: &Seat, args: FindArgs) -> Result<Value, Error> {
         let (at, after) = match find_resumed(&args.cursor)? {
             Some((commit, path)) => (commit, Some(path)),
             None => {
@@ -843,9 +849,7 @@ impl Tool for Find {
             .into_iter()
             .map(|(path, kind, id)| json!({ "path": path, "kind": kind_name(kind), "id": id }))
             .collect();
-        Ok(Run::Done(
-            json!({ "commit": at, "entries": entries, "next": next(&resume) }),
-        ))
+        Ok(json!({ "commit": at, "entries": entries, "next": next(&resume) }))
     }
 }
 
@@ -911,7 +915,7 @@ fn cursor(commit: &str, path: &str, place: Place) -> Vec<u8> {
     format!("{commit}\0{path}\0{}\0{line}", place.offset).into_bytes()
 }
 
-impl Tool for Grep {
+impl ReadTool for Grep {
     const NAME: &'static str = "forge_grep";
     const DESCRIPTION: &'static str = "Search the text files of a repository at a branch or commit for literal strings: each matching line with its path and line number, in path order. Give pattern, or patterns to find several in one read (each hit then names the ones its line holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A file larger than forge serves in one read is searched a range at a time. Binary files, and a big file's ranges that are binary in themselves, are counted in skipped; a hit after such a range gives its byte offset in place of a line number. It reads the blobs under the prefix, at most 1 MiB of them a page, so a page may hold few hits or none and still have next: go on with cursor while next is there, and every page reads the commit the first one named. A narrow prefix reads less; a prefix no path starts with is refused.";
     type Args = GrepArgs;
@@ -931,7 +935,7 @@ impl Tool for Grep {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: GrepArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, _: &Seat, args: GrepArgs) -> Result<Value, Error> {
         let sought = sought(Self::NAME, args.pattern, args.patterns, args.ignore_case)?;
         let resume = resumed(&args.cursor)?;
         let at = match &resume {
@@ -972,17 +976,17 @@ impl Tool for Grep {
             let rev = args.rev.as_deref().unwrap_or(&at);
             return Err(not_found(format!("no such path at {rev}: {prefix}")));
         }
-        Ok(Run::Done(json!({
+        Ok(json!({
             "commit": at,
             "hits": search.hits,
             "skipped": search.skipped,
             "next": next(&search.next),
-        })))
+        }))
     }
 }
 
 struct Search<'a> {
-    ctx: &'a ExecCtx,
+    ctx: &'a QueryCtx,
     repo: &'a str,
     at: &'a str,
     prefix: &'a str,

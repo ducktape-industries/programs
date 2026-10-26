@@ -1,6 +1,6 @@
 //! Every tool_use a model request carries is answered in the user message right after it: a call
-//! whose Receipt, Result or Refused frame is missing is answered there by its Arrived result moved
-//! to the front as a tool_result, or by a Refused note that harness kept no result for it.
+//! whose Receipt, Result or Refused frame is missing is answered there by its Arrived or Read result
+//! moved to the front as a tool_result, or by a Refused note that harness kept no result for it.
 use crate::{Body, Frame, Role, Said};
 
 pub(crate) const KEPT_NO_RESULT: &str = "harness kept no result for this call. It may have run: check, and run it again if it is still needed";
@@ -33,6 +33,7 @@ pub(crate) fn owed_by(frame: &Frame) -> Owed {
         | Body::Result { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
+        | Body::Read { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. } => Vec::new(),
     };
@@ -73,13 +74,14 @@ fn answers(body: &Body, call: &str) -> bool {
         | Body::Light { .. }
         | Body::Turn { .. }
         | Body::Arrived { .. }
+        | Body::Read { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. } => false,
     }
 }
 
 fn arrived_for(body: &Body, call: &str) -> bool {
-    matches!(body, Body::Arrived { call: done, .. } if done == call)
+    matches!(body, Body::Arrived { call: done, .. } | Body::Read { call: done, .. } if done == call)
 }
 
 fn as_result(frame: Frame) -> Frame {
@@ -94,6 +96,18 @@ fn as_result(frame: Frame) -> Frame {
             tool,
             text,
             failed,
+        },
+        Body::Read {
+            call,
+            tool,
+            blob,
+            at,
+            ..
+        } => Body::Result {
+            call,
+            tool,
+            text: crate::reading::shown(at, &blob),
+            failed: false,
         },
         other => other,
     };

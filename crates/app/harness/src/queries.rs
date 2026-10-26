@@ -138,7 +138,7 @@ pub(crate) fn withheld(ctx: &QueryCtx, thread: u64) -> Result<Vec<WithheldFrame>
             })?;
             Ok(WithheldFrame {
                 seq: key.1,
-                size: frame.body.text().len() as u64,
+                size: frame.body.size(),
             })
         })
         .collect()

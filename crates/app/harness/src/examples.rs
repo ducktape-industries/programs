@@ -347,3 +347,10 @@ pub(crate) fn post_facts() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn tool() -> Query {
+    Query::Tool {
+        thread: 7,
+        call: "toolu_1".into(),
+    }
+}

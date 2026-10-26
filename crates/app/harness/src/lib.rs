@@ -61,6 +61,7 @@ pub use abi::role::identity::{AccountNumber, Standing};
 pub use attribution::Change;
 pub use config::{Config, Malformed, Pin, ServerTool, Thinking};
 pub use program::Harness;
+pub use reading::unescaped as result_text;
 pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -435,6 +436,13 @@ pub enum Body {
         text: String,
         failed: bool,
     },
+    Read {
+        call: String,
+        tool: String,
+        blob: BlobId,
+        len: u64,
+        at: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -450,6 +458,7 @@ impl Body {
             | Body::Light { .. }
             | Body::Refused { .. }
             | Body::Result { .. }
+            | Body::Read { .. }
             | Body::Receipt { .. }
             | Body::Arrived { .. } => Some(Role::User),
             Body::Turn { .. } => Some(Role::Assistant),
@@ -484,6 +493,17 @@ impl Body {
                 .collect::<Vec<_>>()
                 .join("\n"),
             Body::Compaction { wire, block } => wire::summary_words(*wire, block),
+            Body::Read { blob, len, at, .. } => format!(
+                "read at h{at}: {len} bytes, kept as blob {}",
+                abi::hex(blob.digest())
+            ),
+        }
+    }
+
+    pub fn size(&self) -> u64 {
+        match self {
+            Body::Read { len, .. } => *len,
+            _ => self.text().len() as u64,
         }
     }
 
@@ -589,6 +609,7 @@ impl Tally {
             | Body::Result { .. }
             | Body::Receipt { .. }
             | Body::Arrived { .. }
+            | Body::Read { .. }
             | Body::Notice { .. } => {}
         }
     }
@@ -1338,6 +1359,8 @@ pub enum Query {
         messages: Vec<String>,
         page: PageRequest,
     },
+    #[tool_query(description = "One read tool call of a conversation, run as a read: harness asks `$reads` for it, so the member the epoch assigns runs the tool off the block path. It answers the call's result text JSON-escaped (what goes between the quotes of a JSON string) as plain UTF-8 bytes, not as a Reply, so the blob the member puts of it is a request part as it stands; a read the tool refuses answers that refusal.", example = examples::tool)]
+    Tool { thread: u64, call: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1711,6 +1734,7 @@ fn query_variants_only_append() {
             "CurrentWork",
             "PostedWork",
             "PostFacts",
+            "Tool"
         ]
     );
 }

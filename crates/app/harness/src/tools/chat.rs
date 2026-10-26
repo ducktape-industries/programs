@@ -9,13 +9,13 @@ use store::PageRequest;
 
 use super::prefix::prefix;
 use super::{
-    LISTED, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page, principal,
-    unexpected,
+    LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
+    principal, unexpected,
 };
 use crate::Place;
 use crate::state::{HEARD_AT, HELD_AT, POST_READ_THROUGH};
 
-fn ask(ctx: &ExecCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
+fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
     crate::reading::chat_for(ctx, seat.agent, &query)
 }
 
@@ -267,7 +267,7 @@ fn hit(ctx: &QueryCtx, row: &MsgRow, terms: &[String], around: Option<usize>) ->
 
 pub(crate) struct Search;
 
-impl Tool for Search {
+impl ReadTool for Search {
     const NAME: &'static str = "chat_search";
     const DESCRIPTION: &'static str = "Search chat messages for words, across every channel or in one: each hit's channel, seq, author and time, and matching sentences (with around, bytes around matches instead). At most 20 hits and 32768 UTF-8 bytes of result JSON per call, even with a larger limit; next continues after the last returned hit. Each hit's snippets are at most 4096 JSON bytes; snippets_truncated marks omitted content, including narrowed context. chat_thread or chat_messages reads the original message at its channel and seq.";
     type Args = SearchArgs;
@@ -285,7 +285,7 @@ impl Tool for Search {
         )
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: SearchArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: SearchArgs) -> Result<Value, Error> {
         let limit = args.limit.unwrap_or(LISTED).min(LISTED);
         if limit == 0 {
             return Err(::program::invalid(
@@ -330,7 +330,7 @@ impl Tool for Search {
             }
             answer = candidate;
         }
-        Ok(Run::Done(answer))
+        Ok(answer)
     }
 }
 

@@ -5,6 +5,7 @@ mod create;
 mod links;
 mod policies;
 mod read;
+mod results;
 mod routes;
 mod setup;
 mod timeline;
@@ -97,6 +98,8 @@ pub struct Agents {
     route_policy: policy_view::Editing,
     #[serde(skip)]
     pictures: Option<Entity<view::pictures::Pictures>>,
+    #[serde(skip)]
+    results: Option<Entity<results::Results>>,
 }
 
 pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
@@ -299,6 +302,9 @@ impl View for Agents {
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.pictures.is_none() {
             self.pictures = Some(cx.new(|_| view::pictures::Pictures::default()));
+        }
+        if self.results.is_none() {
+            self.results = Some(cx.new(|_| results::Results::default()));
         }
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => {
@@ -565,6 +571,7 @@ impl Agents {
     }
 
     fn open_transcript(&mut self, thread: u64, cx: &mut Context<Self>) {
+        self.read_results_again(cx);
         let from = match self.screen {
             Screen::Usage(_) => Some(1),
             _ => self
@@ -591,6 +598,7 @@ impl Agents {
     }
 
     fn follow_transcript(&mut self, touched: Touched, cx: &mut Context<Self>) {
+        self.read_results_again(cx);
         self.touched.add(touched);
         self.read_delta(cx);
     }
@@ -981,6 +989,23 @@ impl Agents {
         let blob = self.roster.ready()?.avatars.get(&number)?;
         let pictures = self.pictures.as_ref()?;
         pictures.update(cx, |pictures, cx| pictures.get(blob, cx))
+    }
+
+    fn read_results_again(&self, cx: &mut Context<Self>) {
+        if let Some(results) = &self.results {
+            results.update(cx, |results, cx| results.read_again(cx));
+        }
+    }
+
+    pub(crate) fn read_result(
+        &self,
+        blob: &harness::BlobId,
+        cx: &mut Context<Self>,
+    ) -> results::Kept {
+        let Some(kept) = self.results.as_ref() else {
+            return results::Kept::Reading;
+        };
+        kept.update(cx, |kept, cx| kept.get(blob, cx))
     }
 
     pub(crate) fn author_picture(&self, body: &harness::Body, cx: &mut Context<Self>) -> Picture {

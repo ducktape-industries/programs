@@ -46,7 +46,7 @@ impl Pictures {
     }
 }
 
-fn blob_get_id(blob: &BlobId) -> String {
+pub fn blob_get_id(blob: &BlobId) -> String {
     let hash = match blob {
         BlobId::Sha256(_) => "sha256",
         BlobId::Sha1(_) => "sha1",

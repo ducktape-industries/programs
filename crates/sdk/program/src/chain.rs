@@ -336,7 +336,7 @@ impl MockChain {
         if !self.awaited(id) {
             return Ok(());
         }
-        let line = [b"read/".as_slice(), &id.to_be_bytes()].concat();
+        let line = crate::kernel::read_line(id);
         let requester = self.seated(&open.requester)?;
         let on = (open.requester.clone(), line);
         requester.host.borrow_mut().lines.insert(on, read.entry.id);

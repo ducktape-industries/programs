@@ -48,6 +48,7 @@ mod post_facts;
 mod promises;
 mod public_activity;
 mod reactions;
+mod read_tools;
 mod reads;
 mod receipts;
 mod resume;
@@ -575,6 +576,18 @@ fn relay_back(chain: &MockChain, call: &str) {
         answer(chain, row.id, Answer::Output(Vec::new()));
         return;
     }
+    let reading = chain
+        .reads()
+        .into_iter()
+        .find(|(_, open)| reads_call(open, call));
+    if let Some((id, _)) = reading {
+        chain.answer_read(id).unwrap();
+        let answered = chain.reads().iter().any(|(ticket, _)| *ticket == id);
+        if answered {
+            chain.ready_read(id).unwrap();
+        }
+        return;
+    }
     let preparations = chain.preparations();
     let host = chain.host(&harness());
     let exec = host.exec(::program::MockHost::env(harness()));
@@ -596,6 +609,50 @@ fn relay_back(chain: &MockChain, call: &str) {
         }
         chain.ready_preparation(id).unwrap();
     }
+}
+
+fn holding(chain: &MockChain, blob: &BlobId) -> Vec<Vec<u8>> {
+    let host = chain.host(PROGRAM);
+    let held = host.borrow();
+    held.lines
+        .iter()
+        .filter(|((holder, _), id)| holder == PROGRAM && **id == *blob)
+        .map(|((_, line), _)| line.clone())
+        .collect()
+}
+
+fn read_answered(chain: &MockChain, call: &str) -> (::program::Ticket, BlobId) {
+    let (id, _) = chain
+        .reads()
+        .into_iter()
+        .find(|(_, open)| reads_call(open, call))
+        .expect("the call is reading");
+    chain.answer_read(id).unwrap();
+    let (_, open) = chain
+        .reads()
+        .into_iter()
+        .find(|(ticket, _)| *ticket == id)
+        .expect("the member answered the read");
+    (id, open.answered.expect("the read is answered").entry.id)
+}
+
+fn read_back(chain: &MockChain, call: &str) -> BlobId {
+    let (id, blob) = read_answered(chain, call);
+    chain.ready_read(id).unwrap();
+    blob
+}
+
+fn reads_call(open: &::program::OpenRead, call: &str) -> bool {
+    matches!(
+        abi::decode::<Query>(&open.query),
+        Ok(Query::Tool { call: asked, .. }) if asked == call
+    )
+}
+
+fn read_text(chain: &MockChain, blob: &BlobId) -> String {
+    let host = chain.host(&harness()).borrow();
+    let held = host.blobs.get(blob).expect("a read's result is held");
+    crate::reading::unescaped(&held.body).expect("a read's result is JSON-escaped text")
 }
 
 fn frames(chain: &MockChain, thread: u64) -> Vec<Body> {
@@ -633,6 +690,9 @@ fn result_of(chain: &MockChain, thread: u64, call: &str) -> (String, bool) {
                 failed,
                 ..
             } if done == call => Some((text, failed)),
+            Body::Read {
+                call: done, blob, ..
+            } if done == call => Some((read_text(chain, &blob), false)),
             _ => None,
         })
         .expect("the call has a result")

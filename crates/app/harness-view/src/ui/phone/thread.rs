@@ -529,6 +529,7 @@ fn facts(frame: &harness::Frame) -> (String, Vec<(String, String)>) {
         facts.push(("Tokens".to_owned(), usage_words(usage)));
     }
     if let Body::Result { call, .. }
+    | Body::Read { call, .. }
     | Body::Refused { call, .. }
     | Body::Receipt { call, .. }
     | Body::Arrived { call, .. } = &frame.body

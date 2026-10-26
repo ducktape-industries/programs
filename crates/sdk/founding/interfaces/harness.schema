@@ -625,6 +625,11 @@
               8,
               "Arrived",
               "Body__Arrived"
+            ],
+            [
+              9,
+              "Read",
+              "Body__Read"
             ]
           ]
         }
@@ -723,6 +728,37 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Body__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "at",
+                "u64"
               ]
             ]
           }
@@ -4224,6 +4260,11 @@
               51,
               "PostFacts",
               "Query__PostFacts"
+            ],
+            [
+              52,
+              "Tool",
+              "Query__Tool"
             ]
           ]
         }
@@ -4882,6 +4923,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
               ]
             ]
           }

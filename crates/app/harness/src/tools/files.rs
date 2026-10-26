@@ -9,7 +9,7 @@ pub(crate) use edit::Edit;
 
 use std::collections::BTreeMap;
 
-use ::program::{BlobId, Error, ExecCtx, HashKind, invalid};
+use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
 use abi::role::identity::AccountNumber;
 use abi::role::reads;
 use files::{Change, Content, EntryInfo, Fold, Node, Ownership, Party, Query, Reply};
@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 use store::PageRequest;
 
 use super::{
-    LISTED, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal, unexpected,
+    LISTED, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal,
+    unexpected,
 };
 
 fn named_snapshot(text: &str) -> Result<BlobId, Error> {
@@ -51,13 +52,13 @@ fn limit_schema(what: &str) -> Value {
     json!({ "type": "integer", "minimum": 1, "description": format!("at most this many {what}; {LISTED} if omitted") })
 }
 
-fn ask(ctx: &ExecCtx, query: Query) -> Result<Reply, Error> {
+fn ask(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     ctx.query(files::PROGRAM, &query)
 }
 
 // The snapshot `at` names, or files' newest while none is named; `None` while files holds
 // nothing yet.
-pub(crate) fn resolved(ctx: &ExecCtx, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
+pub(crate) fn resolved(ctx: &QueryCtx, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
     if at.is_some() {
         return Ok(at);
     }
@@ -69,7 +70,7 @@ pub(crate) fn resolved(ctx: &ExecCtx, at: Option<BlobId>) -> Result<Option<BlobI
 
 // What is at `path` in the snapshot `at`, or `None` while nothing is.
 pub(crate) fn stat(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     path: &str,
     at: Option<&BlobId>,
 ) -> Result<Option<EntryInfo>, Error> {
@@ -85,7 +86,7 @@ pub(crate) fn stat(
 
 // Every byte of the file at `path` in the snapshot `at`: files answers a read as far as it
 // serves at once, and the next read goes on from there to the file's end.
-pub(crate) fn read_all(ctx: &ExecCtx, path: &str, at: Option<&BlobId>) -> Result<Vec<u8>, Error> {
+pub(crate) fn read_all(ctx: &QueryCtx, path: &str, at: Option<&BlobId>) -> Result<Vec<u8>, Error> {
     let mut bytes = Vec::new();
     loop {
         let asked = Query::Read {
@@ -112,7 +113,7 @@ pub(crate) fn read_all(ctx: &ExecCtx, path: &str, at: Option<&BlobId>) -> Result
 
 // Every entry whose path starts with `prefix` in the snapshot `at`, every page of them.
 pub(crate) fn beneath(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     prefix: &str,
     at: Option<&BlobId>,
 ) -> Result<Vec<EntryInfo>, Error> {
@@ -217,11 +218,11 @@ pub(crate) struct ReadArgs {
 }
 
 fn by_lines(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     path: &str,
     at: Option<BlobId>,
     pick: impl FnOnce(&str) -> Result<lines::Picked, Error>,
-) -> Result<Run, Error> {
+) -> Result<Value, Error> {
     let at = resolved(ctx, at)?;
     let text = String::from_utf8(read_all(ctx, path, at.as_ref())?).map_err(|_| {
         invalid(format!(
@@ -234,12 +235,12 @@ fn by_lines(
         "size": text.len(),
         "eof": picked.last >= picked.total,
     });
-    Ok(Run::Done(lines::reply(&text, picked, value)?))
+    lines::reply(&text, picked, value)
 }
 
 pub(crate) struct Read;
 
-impl Tool for Read {
+impl ReadTool for Read {
     const NAME: &'static str = "files_read";
     const DESCRIPTION: &'static str = "Read a file of the network's filesystem as text: from an offset, as much as files answers in one read; some of its lines; or the section under a markdown heading. Asked with none of these, a file longer than harness answers whole comes back as its size, line count and outline (a markdown file's headings or a Rust file's items, each with its lines), the answer naming the bound; whole: true reads it whole. `eof` says whether the file goes on, and a read by lines or heading names the lines it answered and how many the file has. The answer names the snapshot it read, which an edit can pass as its base.";
     type Args = ReadArgs;
@@ -259,7 +260,7 @@ impl Tool for Read {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: ReadArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, _: &Seat, args: ReadArgs) -> Result<Value, Error> {
         let at = snapshot(&args.snapshot)?;
         let ranged = args.offset.is_some() || args.length.is_some();
         let whole = args.whole.unwrap_or(false);
@@ -302,7 +303,7 @@ impl Tool for Read {
                 let mut value = lines::outline(&text, lines::Outline::of(Some(&args.path)), slices);
                 value["snapshot"] = json!(blob(&contents.snapshot));
                 value["size"] = json!(contents.size);
-                return Ok(Run::Done(value));
+                return Ok(value);
             }
         }
         let mut value = json!({
@@ -315,7 +316,7 @@ impl Tool for Read {
             Ok(text) => value["text"] = json!(text),
             Err(bytes) => value["binary_bytes"] = json!(bytes.into_bytes().len()),
         }
-        Ok(Run::Done(value))
+        Ok(value)
     }
 }
 
@@ -329,7 +330,7 @@ pub(crate) struct FindArgs {
 
 pub(crate) struct Find;
 
-impl Tool for Find {
+impl ReadTool for Find {
     const NAME: &'static str = "files_find";
     const DESCRIPTION: &'static str = "Find every file and directory of the network's filesystem whose path starts with a prefix, in path order. A page holds limit entries (20 if omitted), and `next` reads on.";
     type Args = FindArgs;
@@ -346,14 +347,14 @@ impl Tool for Find {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: FindArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, _: &Seat, args: FindArgs) -> Result<Value, Error> {
         let query = Query::Find {
             prefix: args.prefix,
             at: snapshot(&args.snapshot)?,
             page: limited(&args.cursor, args.limit)?,
         };
         match ask(ctx, query)? {
-            Reply::Listing { snapshot, entries } => Ok(Run::Done(listing(snapshot, &entries))),
+            Reply::Listing { snapshot, entries } => Ok(listing(snapshot, &entries)),
             other => Err(unexpected(files::PROGRAM, "Find", &other)),
         }
     }
@@ -423,7 +424,7 @@ pub(super) fn ignore_case_schema() -> Value {
 
 pub(crate) struct Grep;
 
-impl Tool for Grep {
+impl ReadTool for Grep {
     const NAME: &'static str = "files_grep";
     const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings: each matching line with its path and line number. Give pattern, or patterns to find several in one read (each hit then names the ones its line holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few hits or none and still have next: go on with cursor while next is there. A narrow prefix reads less.";
     type Args = GrepArgs;
@@ -442,7 +443,7 @@ impl Tool for Grep {
         )
     }
 
-    fn run(ctx: &ExecCtx, _: &Seat, args: GrepArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, _: &Seat, args: GrepArgs) -> Result<Value, Error> {
         let sought = sought(Self::NAME, args.pattern, args.patterns, args.ignore_case)?;
         let prefix = args.prefix.unwrap_or_else(|| "/".into());
         let at = snapshot(&args.snapshot)?;
@@ -468,11 +469,11 @@ impl Tool for Grep {
                 found
             })
             .collect();
-        Ok(Run::Done(json!({
+        Ok(json!({
             "snapshot": snapshot.as_ref().map(blob),
             "hits": found,
             "next": next(&hits.next),
-        })))
+        }))
     }
 }
 

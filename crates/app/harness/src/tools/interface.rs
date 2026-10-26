@@ -7,7 +7,7 @@ use borsh_json::unread;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Reading, Run, Seat, Tool, Write};
+use super::{ReadTool, Reading, Run, Seat, Tool, Write};
 
 use crate::calls::refusal;
 use crate::codec::{Fault, spoken};
@@ -100,7 +100,7 @@ pub(crate) struct QueryArgs {
 
 pub(crate) struct Query;
 
-impl Tool for Query {
+impl ReadTool for Query {
     const NAME: &'static str = discover::QUERY;
     const DESCRIPTION: &'static str = discover::QUERY_DESCRIPTION;
     type Args = QueryArgs;
@@ -109,12 +109,12 @@ impl Tool for Query {
         discover::query_input()
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: QueryArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: QueryArgs) -> Result<Value, Error> {
         let interface = schema_of(ctx, &args.program)?;
         let query = spoken(&args.query);
         let asked = interface.encode_query(&query).map_err(refused)?;
         let answer = crate::reading::raw_for(ctx, seat.agent, args.program, asked)?;
-        Ok(Run::Done(discover::replied(&interface, &answer)))
+        Ok(discover::replied(&interface, &answer))
     }
 }
 

@@ -1,21 +1,21 @@
 //! Tools over the thread itself: every frame of its transcript stays whole in harness, so the
 //! model searches it and reads a frame in parts, an input left out of its context window included;
 //! and the thread's topic, the one line the agent says it is about, which people read beside it.
-use ::program::{Error, ExecCtx, invalid, not_found};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Run, Seat, Tool, object};
+use super::{ReadTool, Run, Seat, Tool, object};
 use crate::Frame;
 use crate::state::{FRAMES, TOPICS};
 
-fn frame(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<Frame, Error> {
+fn frame(ctx: &QueryCtx, thread: u64, seq: u64) -> Result<Frame, Error> {
     FRAMES
         .get(ctx, &(thread, seq))?
         .ok_or_else(|| not_found(format!("this thread has no frame {seq}")))
 }
 
-fn frames(ctx: &ExecCtx, thread: u64, only: Option<u64>) -> Result<Vec<Frame>, Error> {
+fn frames(ctx: &QueryCtx, thread: u64, only: Option<u64>) -> Result<Vec<Frame>, Error> {
     if let Some(seq) = only {
         return Ok(vec![frame(ctx, thread, seq)?]);
     }
@@ -63,8 +63,8 @@ fn excerpt(line: &str, at: usize, len: usize, around: u64) -> String {
     line[start..end].to_owned()
 }
 
-fn hits(frame: &Frame, pattern: &str, around: Option<u64>) -> Vec<Value> {
-    let text = frame.body.text();
+fn hits(ctx: &QueryCtx, frame: &Frame, pattern: &str, around: Option<u64>) -> Vec<Value> {
+    let text = crate::reading::text(ctx, &frame.body);
     lines(&text)
         .filter_map(|line| {
             let found: Vec<usize> = line.text.match_indices(pattern).map(|(at, _)| at).collect();
@@ -88,7 +88,7 @@ fn hits(frame: &Frame, pattern: &str, around: Option<u64>) -> Vec<Value> {
         .collect()
 }
 
-impl Tool for Search {
+impl ReadTool for Search {
     const NAME: &'static str = "thread_search";
     const DESCRIPTION: &'static str = "Find a literal string in this thread's transcript, everything said in it kept whole: what a summary covers, and an input left out of your context because it alone does not fit it. Each matching line comes with its frame, its line number and the byte offsets of the matches, to read around with thread_read.";
     type Args = SearchArgs;
@@ -104,15 +104,15 @@ impl Tool for Search {
         )
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: SearchArgs) -> Result<Run, Error> {
+    fn read(ctx: &QueryCtx, seat: &Seat, args: SearchArgs) -> Result<Value, Error> {
         if args.pattern.is_empty() {
             return Err(invalid("a pattern is some text to find"));
         }
         let found: Vec<Value> = frames(ctx, seat.thread, args.frame)?
             .iter()
-            .flat_map(|frame| hits(frame, &args.pattern, args.around))
+            .flat_map(|frame| hits(ctx, frame, &args.pattern, args.around))
             .collect();
-        Ok(Run::Done(json!({ "hits": found })))
+        Ok(json!({ "hits": found }))
     }
 }
 
@@ -129,7 +129,7 @@ fn index(at: u64) -> usize {
     usize::try_from(at).unwrap_or(usize::MAX)
 }
 
-impl Tool for Read {
+impl ReadTool for Read {
     const NAME: &'static str = "thread_read";
     const DESCRIPTION: &'static str = "Read one frame of this thread's transcript as text, whole or a byte range of it: an input left out of your context names its frame and size, and thread_search names the frame and offsets of each match.";
     type Args = ReadArgs;
@@ -145,21 +145,21 @@ impl Tool for Read {
         )
     }
 
-    fn run(ctx: &ExecCtx, seat: &Seat, args: ReadArgs) -> Result<Run, Error> {
-        let text = frame(ctx, seat.thread, args.frame)?.body.text();
+    fn read(ctx: &QueryCtx, seat: &Seat, args: ReadArgs) -> Result<Value, Error> {
+        let text = crate::reading::text(ctx, &frame(ctx, seat.thread, args.frame)?.body);
         let wanted = index(args.offset.unwrap_or(0));
         let start = text.floor_char_boundary(wanted);
         let end = match args.length {
             Some(length) => text.ceil_char_boundary(wanted.saturating_add(index(length))),
             None => text.len(),
         };
-        Ok(Run::Done(json!({
+        Ok(json!({
             "frame": args.frame,
             "offset": start,
             "size": text.len(),
             "text": &text[start..end],
             "rest": text.len() - end,
-        })))
+        }))
     }
 }
 

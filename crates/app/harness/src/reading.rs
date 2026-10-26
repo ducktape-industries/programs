@@ -1,6 +1,76 @@
-//! What harness reads of chat for an agent goes inside chat's `As`, naming the agent: chat judges
-//! the agent's seat, never harness's own, and refuses an agent's own `As` once it sits inside one.
-use ::program::{AccountNumber, Error, QueryCtx};
+//! What harness reads for an agent: chat inside chat's `As` naming the agent, and a read
+//! tool's call run off the block path, whose result the member the epoch assigns puts as a
+//! blob that the recording frame names and each request sends as one of its parts.
+use ::program::{AccountNumber, BlobId, Error, QueryCtx, invalid, not_found};
+use serde_json::{Value, json};
+
+use crate::Body;
+use crate::state::{CALLS, THREADS};
+use crate::tools::{self, Seat};
+
+pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>, Error> {
+    let row = CALLS
+        .get(ctx, &(thread, call.to_owned()))?
+        .ok_or_else(|| not_found(format!("conversation {thread} has no call {call}")))?;
+    let owner = THREADS
+        .get(ctx, &thread)?
+        .ok_or_else(|| not_found(format!("there is no conversation {thread}")))?;
+    let read = tools::find(&row.tool)
+        .and_then(|entry| match entry.act {
+            tools::Act::Read(read) => Some(read),
+            tools::Act::Run(_) => None,
+        })
+        .ok_or_else(|| invalid(format!("{} is not a read tool", row.tool)))?;
+    let input: Value = serde_json::from_str(&row.input)
+        .map_err(|_| invalid(format!("call {call}'s input is no longer kept")))?;
+    let seat = Seat {
+        thread,
+        agent: owner.agent,
+        call,
+        shown: None,
+    };
+    let value = read(ctx, &seat, input)?;
+    Ok(escaped(&value.to_string()).into_bytes())
+}
+
+fn escaped(text: &str) -> String {
+    let quoted = json!(text).to_string();
+    quoted[1..quoted.len() - 1].to_owned()
+}
+
+pub fn unescaped(body: &[u8]) -> Option<String> {
+    let quoted = [b"\"".as_slice(), body, b"\""].concat();
+    serde_json::from_slice(&quoted).ok()
+}
+
+pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {
+    let Body::Read {
+        call,
+        tool,
+        blob,
+        at,
+        ..
+    } = body
+    else {
+        return body.text();
+    };
+    match ctx.blob_get(*blob).and_then(|held| unescaped(&held.body)) {
+        Some(text) => Body::arrived(call, tool, &format!("read at h{at}: {text}"), false),
+        None => body.text(),
+    }
+}
+
+fn placeholder(blob: &BlobId) -> String {
+    format!("\u{1}{}\u{1}", abi::hex(blob.digest()))
+}
+
+pub(crate) fn shown(at: u64, blob: &BlobId) -> String {
+    format!("read at h{at}: {}", placeholder(blob))
+}
+
+pub(crate) fn mark(blob: &BlobId) -> String {
+    escaped(&placeholder(blob))
+}
 
 pub(crate) fn chat_for(
     ctx: &QueryCtx,

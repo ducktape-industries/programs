@@ -277,6 +277,7 @@ fn entry_row(
                 .into_any_element()
         }
         Body::Result { .. }
+        | Body::Read { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
         | Body::Refused { .. } => {
@@ -284,7 +285,9 @@ fn entry_row(
                 Body::Result { tool, call, .. } => (tool.clone(), call, "result"),
                 Body::Refused { tool, call, .. } => (tool.clone(), call, "refused"),
                 Body::Receipt { tool, call, .. } => (tool.clone(), call, "accepted"),
-                Body::Arrived { tool, call, .. } => (tool.clone(), call, "arrived"),
+                Body::Arrived { tool, call, .. } | Body::Read { tool, call, .. } => {
+                    (tool.clone(), call, "arrived")
+                }
                 _ => return div().into_any_element(),
             };
             let meta = meta(frame.seq, frame_meta(frame), cx);
@@ -343,7 +346,7 @@ fn said_block(
         Said::ToolUse { id, name, input } => super::payload::row(
             format!("call-{seq}-{index}"),
             format!("Tool call · {name} · {id}"),
-            input,
+            super::payload::Raw::Text(input),
             false,
             cx,
             theme,
@@ -363,7 +366,7 @@ fn said_block(
         Said::ServerToolUse { id, name, input } => super::payload::row(
             format!("server-call-{seq}-{index}"),
             format!("Server tool call · {name} · {id}"),
-            input,
+            super::payload::Raw::Text(input),
             false,
             cx,
             theme,
@@ -372,7 +375,7 @@ fn said_block(
         Said::ServerToolResult(block) => super::payload::row(
             format!("server-result-{seq}-{index}"),
             "Server tool result".into(),
-            block,
+            super::payload::Raw::Text(block),
             false,
             cx,
             theme,
@@ -382,19 +385,27 @@ fn said_block(
 }
 
 fn result_part(
-    _view: &Agents,
+    view: &Agents,
     frame: &Frame,
     shown: &Transcript,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
-    let (text, failed, refused) = match &frame.body {
-        Body::Result { text, failed, .. } => (text.clone(), *failed, false),
-        Body::Refused { problem, .. } => (problem.clone(), true, true),
-        Body::Arrived { text, failed, .. } => (text.clone(), *failed, false),
-        Body::Receipt { .. } => (frame.body.text(), false, false),
-        _ => (String::new(), false, false),
+    let read = match &frame.body {
+        Body::Read { blob, .. } => Some(*blob),
+        _ => None,
+    };
+    let (text, failed, refused, sized) = match &frame.body {
+        Body::Result { text, failed, .. } => (text.clone(), *failed, false, true),
+        Body::Read { blob, .. } => {
+            let kept = view.read_result(blob, cx);
+            (kept.words().to_owned(), kept.failed(), false, kept.landed())
+        }
+        Body::Refused { problem, .. } => (problem.clone(), true, true, false),
+        Body::Arrived { text, failed, .. } => (text.clone(), *failed, false, true),
+        Body::Receipt { .. } => (frame.body.text(), false, false, true),
+        _ => (String::new(), false, false, false),
     };
     let withheld = shown
         .withheld
@@ -412,10 +423,12 @@ fn result_part(
                 theme.agent_soft,
             )
         });
-    let label = match refused {
-        true => "Refused".to_owned(),
-        false if failed => format!("Failed result · {}", size_words(&text)),
-        false => format!("Result · {}", size_words(&text)),
+    let label = match (refused, sized, failed) {
+        (true, _, _) => "Refused".to_owned(),
+        (false, false, true) => "Failed result".to_owned(),
+        (false, false, false) => "Result".to_owned(),
+        (false, true, true) => format!("Failed result · {}", size_words(&text)),
+        (false, true, false) => format!("Result · {}", size_words(&text)),
     };
     div()
         .min_w_0()
@@ -428,7 +441,10 @@ fn result_part(
         .child(super::payload::row(
             format!("result-{}", frame.seq),
             label,
-            &text,
+            match read {
+                Some(blob) => super::payload::Raw::Read(&text, blob),
+                None => super::payload::Raw::Text(&text),
+            },
             failed,
             cx,
             theme,

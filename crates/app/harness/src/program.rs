@@ -45,6 +45,13 @@ impl Program for Harness {
         crate::gate::resource(ctx, key)
     }
 
+    fn answer(ctx: &QueryCtx, query: Query) -> Result<Vec<u8>, Error> {
+        match query {
+            Query::Tool { thread, call } => crate::reading::answer(ctx, thread, &call),
+            query => Ok(abi::encode(&Self::query(ctx, query)?)),
+        }
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
@@ -148,6 +155,10 @@ impl Program for Harness {
                 status.unwrap_or(crate::SessionStatus::Live),
                 &page,
             )?)),
+            Query::Tool { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness answers Tool with the result's text, not with a Reply",
+            )),
         }
     }
 }

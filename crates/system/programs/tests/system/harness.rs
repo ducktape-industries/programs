@@ -6,6 +6,7 @@
 //! block and grows in the thread's partial reply until the stream ends.
 use super::*;
 
+use abi::role::reads;
 use egress::{Answer, RELAY, Request, RequestRow, http};
 use harness::{Body, Flow, Op, Partial, Query, Reply, Said, ThreadRow};
 use serde_json::{Value, json};
@@ -72,6 +73,75 @@ fn schemed_apps() -> Vec<Founding> {
 }
 
 impl Net {
+    async fn answer_reads(&mut self) {
+        let prefix = b"read/";
+        let open: Vec<(u64, reads::Row)> = self
+            .host
+            .view(Layer::Confirmed)
+            .scan(PARKED, &Scan::prefix(prefix))
+            .unwrap()
+            .into_iter()
+            .map(|row| {
+                let id = u64::from_be_bytes(row.key[prefix.len()..].try_into().unwrap());
+                (id, abi::decode(&row.value).unwrap())
+            })
+            .collect();
+        for (id, row) in open {
+            let reply = Box::pin(self.host.query(
+                Layer::Confirmed,
+                self.time(),
+                Origin::Program(row.requester.clone()),
+                &row.target,
+                row.query.clone(),
+            ))
+            .await
+            .unwrap()
+            .unwrap();
+            let stored = self.stored(reads::KIND, &reply);
+            let entry = reads::Entry {
+                id: stored.id,
+                len: stored.len,
+                kind: stored.kind,
+            };
+            let answer = abi::encode(&reads::Op::Answer {
+                id,
+                at: row.made,
+                outcome: Ok(entry),
+            });
+            let by_each_founder = FOUNDERS
+                .iter()
+                .map(|seed| self.submission(&public(*seed), reads::PROGRAM, answer.clone()))
+                .collect();
+            self.block(by_each_founder).await;
+            let key = [prefix.as_slice(), &id.to_be_bytes()].concat();
+            let putting = self
+                .host
+                .view(Layer::Confirmed)
+                .get(PARKED, &key)
+                .unwrap()
+                .expect("the assigned member's answer is putting the read's blob");
+            let putting: reads::Row = abi::decode(&putting).unwrap();
+            let reads::State::Putting { bundle, .. } = putting.state else {
+                panic!("the read is not putting its blob: {putting:?}");
+            };
+            self.receipted(bundle, &FOUNDERS).await;
+            let ready = abi::encode(&reads::Op::Ready { id });
+            let submission = self.submission(&public(NODE), reads::PROGRAM, ready);
+            let applied = self.block(vec![submission]).await;
+            output_of(&applied.submissions[0]);
+        }
+    }
+
+    async fn read_text(&self, blob: &BlobId) -> String {
+        let framed = self
+            .blob(blob)
+            .await
+            .expect("a read's result is on the network");
+        let start = framed.iter().position(|byte| *byte == 0).unwrap() + 1;
+        let quoted = [b"\"".as_slice(), &framed[start..], b"\""].concat();
+        serde_json::from_slice(&quoted).expect("a read's result is JSON-escaped text")
+    }
+
     async fn assigned(&self, service: &str) -> Vec<RequestRow> {
         let asked = egress::Query::Assigned { key: public(NODE) };
         let egress::Reply::Requests(rows) = self.ask(egress::PROGRAM, &asked).await else {
@@ -168,18 +238,22 @@ impl Net {
     async fn results(&self, thread: u64) -> Vec<(String, String, bool)> {
         let mut bodies = self.frames(thread).await;
         bodies.extend(self.held(thread).await);
-        bodies
-            .into_iter()
-            .filter_map(|body| match body {
+        let mut results = Vec::new();
+        for body in bodies {
+            match body {
                 Body::Result {
                     call, text, failed, ..
                 }
                 | Body::Arrived {
                     call, text, failed, ..
-                } => Some((call, text, failed)),
-                _ => None,
-            })
-            .collect()
+                } => results.push((call, text, failed)),
+                Body::Read { call, blob, .. } => {
+                    results.push((call, self.read_text(&blob).await, false))
+                }
+                _ => {}
+            }
+        }
+        results
     }
 }
 
@@ -688,6 +762,7 @@ fn an_agent_queries_and_calls_a_program_through_the_schema_its_code_carries() {
         for relay in net.assigned(RELAY).await {
             net.answer(relay.id, Vec::new()).await;
         }
+        net.answer_reads().await;
         let results = net.results(thread.id).await;
         let result = |id: &str| {
             results

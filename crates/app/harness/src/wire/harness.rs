@@ -164,6 +164,15 @@ fn user_blocks(body: &Body, looks: &[Look]) -> Vec<UserBlock> {
             blocks.extend(shows().map(user_block));
             blocks
         }
+        Body::Read {
+            call,
+            tool,
+            blob,
+            at,
+            ..
+        } => vec![UserBlock::Text {
+            text: Body::arrived(call, tool, &crate::reading::shown(*at, blob), false),
+        }],
         Body::Turn { .. } | Body::Notice { .. } | Body::Compaction { .. } => Vec::new(),
     }
 }
