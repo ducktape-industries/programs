@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(u64, u32)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u32"
+          ]
+        }
+      }
+    ],
+    [
       "Answer",
       {
         "enum": {
@@ -375,6 +386,11 @@
               9,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              10,
+              "Route",
+              "Op__Route"
             ]
           ]
         }
@@ -530,6 +546,25 @@
       }
     ],
     [
+      "Op__Route",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "route",
+                "Option<Route>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Serve",
       {
         "struct": {
@@ -556,6 +591,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(u64, u32)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u32)"
+            ]
+          ]
         }
       }
     ],
@@ -594,6 +649,26 @@
               1,
               "Some",
               "RequestRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Route>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Route"
             ]
           ]
         }
@@ -769,6 +844,16 @@
               7,
               "Sender",
               "Query__Sender"
+            ],
+            [
+              8,
+              "Route",
+              "Query__Route"
+            ],
+            [
+              9,
+              "Placed",
+              "Query__Placed"
             ]
           ]
         }
@@ -820,6 +905,21 @@
       }
     ],
     [
+      "Query__Placed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Request",
       {
         "struct": {
@@ -828,6 +928,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Route",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
               ]
             ]
           }
@@ -939,6 +1054,16 @@
               7,
               "Sender",
               "Reply__Sender"
+            ],
+            [
+              8,
+              "Route",
+              "Reply__Route"
+            ],
+            [
+              9,
+              "Placed",
+              "Reply__Placed"
             ]
           ]
         }
@@ -969,6 +1094,18 @@
       }
     ],
     [
+      "Reply__Placed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<(u64, u32)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Request",
       {
         "struct": {
@@ -987,6 +1124,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<RequestRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Route",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Route>"
             ]
           }
         }
@@ -1163,6 +1312,33 @@
         "struct": {
           "fields": {
             "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "Route",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "class",
+                "String"
+              ],
+              [
+                "segment",
+                "u32"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
           }
         }
       }
@@ -1408,6 +1584,12 @@
       "u16",
       {
         "primitive": 2
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
       }
     ],
     [

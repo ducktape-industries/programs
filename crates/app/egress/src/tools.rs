@@ -2,7 +2,7 @@
 //! so a marker carries the ops' words and a working value of each; `Query` derives its own.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Answer, Delivery, Event, Op, PageRequest, Query, Request, StreamEnd, http};
+use crate::{Answer, Delivery, Event, Op, PageRequest, Query, Request, Route, StreamEnd, http};
 
 pub(crate) struct Ops;
 
@@ -31,6 +31,19 @@ impl Described for Ops {
 
     fn tools() -> Vec<Tool> {
         vec![
+            op(
+                "Route",
+                "Route a registered service through a resources kind, or stop routing it with route null. A request to it naming no run (nothing at route.segment of its path) is placed by resources Pick in the same frame and goes to the picked offer's egress service; one naming `<label>-<tag>-<seq>` there goes to the offer of that tag. It picks as route.account, a program account whose script calls egress. A picked request answered with no 2xx, or failed, ends its placement; one that expires is reported missed. The service's owner.",
+                Op::Route {
+                    service: "pods".into(),
+                    route: Some(Route {
+                        kind: "compute".into(),
+                        class: "run".into(),
+                        segment: 2,
+                        account: 70,
+                    }),
+                },
+            ),
             op(
                 "Register",
                 "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http and relay are egress's own and never registered; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
@@ -158,4 +171,14 @@ pub(crate) fn services() -> Query {
 
 pub(crate) fn sender() -> Query {
     Query::Sender { id: 1 }
+}
+
+pub(crate) fn route() -> Query {
+    Query::Route {
+        service: "pods".into(),
+    }
+}
+
+pub(crate) fn placed() -> Query {
+    Query::Placed { id: 7 }
 }

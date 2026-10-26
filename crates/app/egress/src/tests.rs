@@ -16,6 +16,7 @@ use crate::*;
 mod crosspond;
 mod order;
 mod owned;
+mod routes;
 mod unregister;
 
 const ADA: [u8; 32] = [1; 32];

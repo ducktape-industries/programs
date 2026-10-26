@@ -42,7 +42,7 @@ fn service_name(service: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn registered(ctx: &QueryCtx, name: &str) -> Result<ServiceRow, Error> {
+pub(crate) fn registered(ctx: &QueryCtx, name: &str) -> Result<ServiceRow, Error> {
     SERVICES
         .get(ctx, &name.to_owned())?
         .ok_or_else(|| not_found(format!("no service named {name} is registered")))
@@ -90,6 +90,7 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     }
     RETIRED.put(ctx, &name, &row.owner);
     SERVICES.remove(ctx, &name);
+    crate::state::ROUTES.remove(ctx, &name);
     Ok(())
 }
 
@@ -126,7 +127,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         registered(ctx, service)?;
     }
     Ok(match op {
-        Op::Assign { service, .. } | Op::Unregister { service } => {
+        Op::Assign { service, .. } | Op::Unregister { service } | Op::Route { service, .. } => {
             vec![Need::write(service_key(service))]
         }
         Op::Register { .. }
@@ -308,6 +309,7 @@ pub(crate) async fn request(
     let made = ctx.env().height;
     let wait = wait.unwrap_or(DEFAULT_WAIT);
     let expires = expiry_height(made, wait)?;
+    let (request, placed) = crate::routes::resolve(ctx, request).await?;
     check(ctx, &request)?;
     let streams_a_relay = matches!(
         (&request, &delivery),
@@ -321,6 +323,7 @@ pub(crate) async fn request(
     let node = elect(ctx, request.service())?;
     let id = COUNT.get(ctx)?.unwrap_or(0) + 1;
     COUNT.put(ctx, &id);
+    crate::routes::picked(ctx, id, placed);
     let expiry = ctx.schedule(expires, PROGRAM, &Op::Expire { id }).await?;
     let ticket = ctx.defer()?;
     let row = RequestRow {
@@ -363,6 +366,7 @@ fn close(ctx: &ExecCtx, stored: Stored, answer: Result<Vec<u8>, Error>) -> Resul
     ASSIGNED.remove(ctx, &(row.node.clone(), row.id));
     STREAMS.remove(ctx, &row.id);
     drop_early(ctx, row.id)?;
+    crate::routes::settle(ctx, row.id, &answer)?;
     ctx.resolve(stored.ticket, answer)?;
     Ok(())
 }

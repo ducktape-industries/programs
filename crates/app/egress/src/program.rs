@@ -42,6 +42,8 @@ impl Program for Egress {
             Query::Services { page } => Ok(Reply::Services(services(ctx, &page)?)),
             Query::Serving { service: name } => Ok(Reply::Serving(serving(ctx, &name)?)),
             Query::Sender { id } => Ok(Reply::Sender(sender(ctx, id)?)),
+            Query::Route { service: name } => Ok(Reply::Route(crate::routes::of(ctx, &name)?)),
+            Query::Placed { id } => Ok(Reply::Placed(crate::routes::placed(ctx, id)?)),
         }
     }
 }
@@ -70,6 +72,10 @@ impl Awaiting for Egress {
                 first,
                 last,
             } => migrate(&ctx, height, first, last),
+            Op::Route {
+                service: name,
+                route,
+            } => crate::routes::set(&ctx, name, route),
         }
     }
 }

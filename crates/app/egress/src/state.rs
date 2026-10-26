@@ -6,7 +6,7 @@ use store::{Item, Kind, Map, Owned, Set};
 
 use ::program::Ticket;
 
-use crate::{AccountNumber, NodeRow, RequestRow, ServiceRow, StreamEnd};
+use crate::{AccountNumber, NodeRow, RequestRow, Route, ServiceRow, StreamEnd};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Stored {
@@ -32,6 +32,8 @@ pub const REQUESTS: Map<u64, Stored> = Map::new("request/");
 pub const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("assigned/");
 pub const SENDERS: Map<u64, AccountNumber> = Map::new("sender/");
 pub const COUNT: Item<u64> = Item::new("count");
+pub const ROUTES: Map<String, Route> = Map::new("route/");
+pub const PICKED: Map<u64, (u64, u32)> = Map::new("picked/");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Stream {

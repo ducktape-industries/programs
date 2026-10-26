@@ -2,6 +2,7 @@
 //! registered service or the public internet, answered whole or as `text/event-stream` events by
 //! the elected node, or expired by its own scheduled run. Its first queries are the role's.
 mod program;
+mod routes;
 mod rules;
 mod state;
 #[cfg(test)]
@@ -67,6 +68,18 @@ pub enum Op {
         first: Option<u64>,
         last: Option<u64>,
     },
+    Route {
+        service: String,
+        route: Option<Route>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Route {
+    pub kind: String,
+    pub class: String,
+    pub segment: u32,
+    pub account: AccountNumber,
 }
 
 #[derive(
@@ -114,6 +127,14 @@ pub enum Query {
     #[reads(state::SENDERS)]
     #[tool_query(description = "The account an open request was sent as, or null.", example = crate::tools::sender)]
     Sender { id: u64 },
+    #[ask(Reply::Route(Option<Route>))]
+    #[reads(state::ROUTES)]
+    #[tool_query(description = "A registered service's route through a resources kind, or null where it isn't routed.", example = crate::tools::route)]
+    Route { service: String },
+    #[ask(Reply::Placed(Option<(u64, u32)>))]
+    #[reads(state::PICKED)]
+    #[tool_query(description = "The resources placement (request, attempt) an open request to a routed service was picked as, or null: what its provider reads while it handles the request, to report the run's end.", example = crate::tools::placed)]
+    Placed { id: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -126,6 +147,8 @@ pub enum Reply {
     Service(Option<ServiceRow>),
     Services(PageResponse<ServiceRow>),
     Sender(Option<AccountNumber>),
+    Route(Option<Route>),
+    Placed(Option<(u64, u32)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -133,6 +156,13 @@ pub fn describe(op: &Op) -> describe::Description {
     let names = |names: &[String]| Value::List(names.iter().map(Value::text).collect());
     let (title, fields) = match op {
         Op::Register { service } => (format!("Register service {service}"), Vec::new()),
+        Op::Route { service, route } => (
+            format!("Route service {service}"),
+            vec![field(
+                "kind",
+                Value::text(route.as_ref().map_or("none", |route| route.kind.as_str())),
+            )],
+        ),
         Op::Assign { service, nodes } => (
             format!("Assign service {service}"),
             vec![field("nodes", Value::count(nodes.len() as u64))],
@@ -299,7 +329,8 @@ fn op_variants_follow_the_roles_order() {
             "EndStream",
             "Expire",
             "Unregister",
-            "Migrate"
+            "Migrate",
+            "Route"
         ]
     );
 }

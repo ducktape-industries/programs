@@ -2058,6 +2058,7 @@ dependencies = [
  "identity",
  "ownership",
  "program",
+ "resources",
  "scheduler",
  "store",
  "valset",

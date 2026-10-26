@@ -16,6 +16,16 @@ Expiry resolves a request with error code `egress::EXPIRED` (`egress_expired`).
 not an expiry or a cut. Callers classify these by code, never by message text.
 HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 
+## Routed services
+
+A registered service with a `Route { kind, class, segment, account }` stands for every provider that `resources` admits for `kind`. Callers keep calling it by its name; egress picks the provider itself. It picks as `account`, a program account the service's owner makes whose script calls egress (identity `CreateAgent` and `SetScript`), so the routed service's own account is the requester resources serves, groups and counts; a request routed through an account egress doesn't run is refused `unauthorized`.
+
+- **No run named:** a request with nothing at path segment `segment` (counted from 0, without the empty ones; `/v1/pods` for `segment: 2`) is placed by resources `Pick` (class `class`, one unit, as `account`) in the request's own frame. It goes to the picked offer's `Reach::Egress` service and is elected and answered there like any request to that service.
+- **A run named:** a request naming `<label>-<tag>-<seq>` at that segment goes to the offer of that tag (resources `Tagged`, the second dash segment from the end). It is refused `not_found` when no offer holds the tag.
+- **Placements end:** a picked request answered with no 2xx status, or failed, ends its placement with resources `Count` (`Failed` or `Errored`). One that expires is reported `Missed`. Either is sent only while resources still holds the placement live (`Assigned`, `Claimed` or `Stopping`): a placement its provider already reported, or that lapsed, is left as it is, so the request still closes and its caller hears. A 2xx leaves the placement to its provider, which ends it with `Report` when the run ends.
+
+While a picked request is open, `Placed { id }` answers its placement (request, attempt): the provider reads it while it handles the request (its `ducktape-request` number), keeps it with the run, and ends it with `Report` when the run ends. A request whose frame fails takes its pick back with it. The provider's own refusal, such as a 503 when it is full, is the asker's answer: egress never retries or queues.
+
 ## Who may call each op
 
 | Op | Who may call it |
@@ -28,6 +38,7 @@ HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 | `Expire { id }` | egress's own scheduled run for that request |
 | `Migrate { height, first, last }` | anyone: rewrites each open request's `requester` by the programs role's `Renames(height)` (a height already reached), over the requests `first..=last` by id. Its renames come from the role, never from the sender, so a second run changes nothing |
 | `Unregister { service }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Refused while nodes are assigned: assign it no nodes first. Removes it from `Service`/`Services`, keeping its last owner under `retired/<name>`. Open requests do not block it and remain answerable by their elected node until they expire; new requests are refused |
+| `Route { service, route }` | the same service-key write as `Assign`: its owner, or whom its policy admits. Routes a registered service through a resources kind (`route: Some`), or stops routing it (`None`). `Unregister` drops the route with the service, and a routed request to a name no longer registered is refused like any other. See Routed services |
 
 Every query is answered for anyone. `Sender { id }` answers the account an open
 request was sent as: the agent's when a program sends it as an agent (harness for
