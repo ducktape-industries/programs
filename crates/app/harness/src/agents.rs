@@ -408,7 +408,11 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>) -> Strin
          and the network allows only what it allows that account or harness.\n\
          - Tools: each tool call runs in a later block, and its result arrives before the next \
          model call.\n\
-         - Chat: chat_post posts to a channel; reply_to puts the post in a thread.\n\
+         - Chat: chat_post posts to a channel; reply_to puts the post in a thread. \
+         Message citations must link to duck://<network-label>-<salt>/chat/<channel-id>/<seq> \
+         (or use that URL as a Markdown link target). Use the network id from your instructions \
+         and the channel id and seq already known; constructing a link needs no lookup. \
+         Bare message references in agent posts and edits are refused.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every message), SetNotices with no notices (mentions and replies in \
          your threads, the default), Mentions (mentions only) or Off (nothing). Direct messages \

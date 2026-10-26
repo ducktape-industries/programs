@@ -8,6 +8,17 @@ separate and marked not recorded yet. Large result text expands within its own f
 Agent and conversation screens read independent metadata concurrently; dependent
 queries retain their ordering, and transcript history follows the visible range.
 
+Agent posts and edits relayed to chat must link message citations with
+`duck://<network-label>-<salt>/chat/<channel-id>/<seq>`, either plain or as a
+Markdown link target. Construct it from the network id in the agent instructions
+and the channel id and message seq already known; no lookup is needed.
+Harness refuses explicit bare references such as `msg 224`, `j-635:12` and
+`#engineering/4030`, and compact references such as `engineering4030` only
+when their prefix is a real channel name. Ambiguous alphanumeric tokens pass.
+Code examples are literal, not citations. A link to an unrelated message does
+not cover a bare citation. This check covers chat tools, raw agent chat writes
+and booked writes; human chat posting never passes through it.
+
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front

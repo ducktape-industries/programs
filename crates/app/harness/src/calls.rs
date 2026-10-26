@@ -182,6 +182,9 @@ async fn written(ctx: &Ctx, agent: u64, writes: Vec<Write>) -> Result<Vec<u8>, E
 // each program here takes the program an op came from as who sent it, and an agent's write
 // reaches it from harness, so the agent would act as harness there
 pub(crate) fn relayable(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<(), Error> {
+    if target == chat::PROGRAM {
+        crate::citations::validate(ctx, payload)?;
+    }
     let env = ctx.env();
     let bound = |role: &str| env.roles.get(role).is_some_and(|program| program == target);
     let an_op_of_harness_itself = target == env.program && harness_own(payload);

@@ -7,6 +7,7 @@ mod bookings;
 mod budget;
 mod calls;
 mod cards;
+mod citations;
 mod codec;
 pub mod config;
 mod conversations;
