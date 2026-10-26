@@ -1,11 +1,13 @@
-//! chat on ducktape's host, counted from the block's own writes: a message
-//! is its point keys, an edit rewrites its row alone, and the row keeps its
-//! body once. Search and tags read the messages; nothing indexes them.
+//! Chat writes its message point keys and search postings; edits change only
+//! the row, message policy key and postings whose words or tags changed.
+
 use std::collections::BTreeSet;
 
 use super::*;
 
-use chat::tables::{HEADS, MESSAGE_IDS, MESSAGES, POSTED, POSTED_IN, ROOTS};
+use chat::tables::{
+    HEADS, INDEX_BUILT, MESSAGE_IDS, MESSAGES, POSTED, POSTED_IN, ROOM_WORDS, ROOTS, WORDS,
+};
 
 const ADA: u64 = 11;
 
@@ -22,7 +24,7 @@ async fn chat_writes(net: &mut Net, op: &chat::Op) -> (BTreeSet<Vec<u8>>, Applie
 }
 
 #[test]
-fn a_message_writes_its_point_keys_and_an_edit_its_row_alone() {
+fn a_message_writes_its_point_keys_and_postings_and_an_edit_their_delta() {
     deterministic::Runner::default().start(|context| async move {
         let dir = tempfile::tempdir().unwrap();
         let apps = vec![founding(chat::PROGRAM, &program("chat"))];
@@ -39,7 +41,7 @@ fn a_message_writes_its_point_keys_and_an_edit_its_row_alone() {
         };
         net.apply(&public(ADA), chat::PROGRAM, &general).await;
 
-        let body = "검색인덱스는 지웠다: one two three #ship #launch";
+        let body = "one two three #ship #launch";
         let post = chat::Op::PostMessage {
             channel_id: "general".into(),
             message_id: "m1".into(),
@@ -64,7 +66,32 @@ fn a_message_writes_its_point_keys_and_an_edit_its_row_alone() {
             POSTED.key(&(channel(), author)),
             POSTED_IN.key(&(ada, channel())),
         ]);
-        assert_eq!(keys, points, "a root post writes its point keys alone");
+        let time = u64::MAX - net.time();
+        let postings = |words: &[&str]| {
+            words
+                .iter()
+                .flat_map(|word| {
+                    let word = word.to_string();
+                    [
+                        WORDS.key(&(word.clone(), time, u64::MAX - 1, channel())),
+                        ROOM_WORDS.key(&(channel(), word, time, u64::MAX - 1)),
+                    ]
+                })
+                .collect::<BTreeSet<_>>()
+        };
+        let indexed = postings(&["one", "two", "three", "ship", "launch", "#ship", "#launch"]);
+        let mut expected = points;
+        expected.insert(INDEX_BUILT.key());
+        expected.extend(indexed);
+        assert_eq!(
+            keys, expected,
+            "a root post writes its point keys and postings"
+        );
+        assert!(
+            applied.writes.programs[chat::PROGRAM]
+                .values()
+                .all(Option::is_some)
+        );
         let stored = applied.writes.programs[chat::PROGRAM][&row]
             .clone()
             .unwrap();
@@ -77,15 +104,26 @@ fn a_message_writes_its_point_keys_and_an_edit_its_row_alone() {
         let edit = chat::Op::EditMessage {
             channel_id: "general".into(),
             seq: 1,
-            blocks: chat::parse_message("다른 말 #other words"),
+            blocks: chat::parse_message("one four #ship #other"),
             base_rev: None,
         };
-        let (keys, _) = chat_writes(&mut net, &edit).await;
+        let (keys, applied) = chat_writes(&mut net, &edit).await;
         let message = MESSAGE_IDS.key(&"m1".to_owned());
+        let removed = postings(&["two", "three", "launch", "#launch"]);
+        let added = postings(&["four", "other", "#other"]);
+        let mut expected = BTreeSet::from([row, message]);
+        expected.extend(removed.iter().cloned());
+        expected.extend(added.iter().cloned());
         assert_eq!(
-            keys,
-            BTreeSet::from([row, message]),
-            "an edit rewrites the row, and its author's id for the message's policy"
+            keys, expected,
+            "an edit writes its row, policy key and posting delta"
         );
+        let writes = &applied.writes.programs[chat::PROGRAM];
+        for key in removed {
+            assert!(writes[&key].is_none(), "old postings are removed");
+        }
+        for key in added {
+            assert!(writes[&key].is_some(), "new postings are inserted");
+        }
     });
 }
