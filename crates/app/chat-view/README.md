@@ -163,10 +163,12 @@ or per-reference network request drives previews.
 
 ## Debug message diagnostics
 Debug mode adds a muted line inside each agent message on desktop and phone:
-`C<conversation> · <actual model> · In <tokens> / Out <tokens> · Context <percent>%`.
+`C<conversation> · <actual model> · In <tokens> / Out <tokens> · Cached <tokens> · Context <percent>%`.
 The message ID selects harness's recorded successful-post origin, never the agent's current
 configuration or the place's newest conversation. In/Out are the answering model turn's
-reported usage (In includes cache reads and writes), not a lifetime total. Context is that
+reported usage (In includes cache reads and writes), not a lifetime total. Cached is the
+recorded cache-read subset already included in In, not an additional token amount. Cache
+writes remain part of In but are not cache hits. Context is that
 turn's measured context divided by its learned model window. Unknown posts have no line;
 a streamed post awaiting its recorded turn shows its conversation alone. Unknown windows
 or unmeasured context leave the percentage out. Turning Debug off hides and drops the

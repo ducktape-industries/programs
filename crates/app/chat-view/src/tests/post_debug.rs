@@ -48,7 +48,7 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
                         usage: harness::Usage {
                             input: 100,
                             output: 9,
-                            cache_read: 20,
+                            cache_read: if state.get() == 2 { 0 } else { 20_000 },
                             cache_write: 3,
                         },
                         context: harness::Context::Measured(250),
@@ -110,7 +110,7 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
         debug.send(true);
         cx.run_until_parked();
         assert!(cx.has_text("C41"));
-        assert!(cx.has_text("C42 · actual-model · In 123 / Out 9"));
+        assert!(cx.has_text("C42 · actual-model · In 20,103 / Out 9 · Cached 20,000"));
         assert!(cx.find("chat-message-m1-debug").is_none());
         assert!(cx.find("chat-message-m4-debug").is_none());
         phase.set(1);
@@ -120,7 +120,7 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
         }
         cx.run_until_parked();
         assert!(
-            cx.has_text("C41 · actual-model · In 123 / Out 9 · Context 25%"),
+            cx.has_text("C41 · actual-model · In 20,103 / Out 9 · Cached 20,000 · Context 25%"),
             "phone={phone}, stands={stands}, reads={}, facts={:?}, text={:?}",
             reads.get(),
             view.read(|chat| chat.post_debug.facts.ready().cloned()),
@@ -131,8 +131,17 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
             cx.notify();
         });
         cx.run_until_parked();
-        assert!(cx.has_text("C43 · actual-model · In 123 / Out 9 · Context 25%"));
+        assert!(
+            cx.has_text("C43 · actual-model · In 20,103 / Out 9 · Cached 20,000 · Context 25%")
+        );
         assert_eq!(cx.style("chat-message-m5-debug").text.text_overflow, None);
+        phase.set(2);
+        match &standing {
+            Some(standing) => standing.moved(),
+            None => changed.send(block(5, vec![])),
+        }
+        cx.run_until_parked();
+        assert!(cx.has_text("C43 · actual-model · In 103 / Out 9 · Cached 0 · Context 25%"));
         let before = reads.get();
         debug.send(false);
         cx.run_until_parked();
