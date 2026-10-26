@@ -9,7 +9,10 @@ use ::program::{
 };
 
 use crate::Node;
-use crate::objects::{Access, At, FILE, TREE, Tree, body, decoded, line, put_on, tree_at};
+use crate::objects::{
+    Access, At, COMMIT_CHUNKS, FILE, FileObj, TREE, Tree, body, decoded, hold_chunks, line,
+    put_file, put_on, tree_at,
+};
 use crate::paths::{Roots, join};
 
 pub(crate) fn node_at(
@@ -180,7 +183,7 @@ impl TreeEdit {
 
     pub(crate) fn rename(
         &mut self,
-        ctx: &QueryCtx,
+        ctx: &ExecCtx,
         from: &[String],
         to: &[String],
     ) -> Result<(), Error> {
@@ -305,10 +308,12 @@ fn tree_of(ctx: &QueryCtx, bodies: &Bodies, id: &BlobId) -> Result<Tree, Error> 
     decoded(TREE, id, &body_of(ctx, bodies, TREE, id)?)
 }
 
-fn gather(ctx: &QueryCtx, node: &Node, bodies: &mut Bodies) -> Result<(), Error> {
+fn gather(ctx: &ExecCtx, node: &Node, bodies: &mut Bodies) -> Result<(), Error> {
     match node {
         Node::File { file, .. } => {
             let body = body_of(ctx, bodies, FILE, file)?;
+            let object: FileObj = decoded(FILE, file, &body)?;
+            hold_chunks(ctx, &object.chunks, COMMIT_CHUNKS)?;
             bodies.insert(*file, body);
         }
         Node::Dir { tree, .. } => {
@@ -324,7 +329,7 @@ fn gather(ctx: &QueryCtx, node: &Node, bodies: &mut Bodies) -> Result<(), Error>
     Ok(())
 }
 
-fn due(ctx: &QueryCtx, slot: &mut Slot, bodies: &mut Bodies) -> Result<(), Error> {
+fn due(ctx: &ExecCtx, slot: &mut Slot, bodies: &mut Bodies) -> Result<(), Error> {
     match slot {
         Slot::Open(dir) => {
             for child in dir.children.values_mut() {
@@ -347,7 +352,7 @@ pub(crate) fn hold(
 ) -> Result<(), Error> {
     match node {
         Node::File { file, .. } => {
-            put_on(ctx, FILE, body_of(ctx, bodies, FILE, file)?, line(path))?;
+            put_file(ctx, body_of(ctx, bodies, FILE, file)?, path)?;
         }
         Node::Dir { tree, .. } => {
             let body = body_of(ctx, bodies, TREE, tree)?;

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "borsh",
 ]
@@ -531,7 +531,7 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "borsh",
@@ -1185,7 +1185,7 @@ dependencies = [
 [[package]]
 name = "commonware-storage"
 version = "2026.9.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "ahash",
  "anyhow",
@@ -1293,7 +1293,7 @@ dependencies = [
 [[package]]
 name = "consensus"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "arc-swap",
@@ -2403,7 +2403,7 @@ checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 [[package]]
 name = "fixture-wasm"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "serde",
  "serde_json",
@@ -3340,7 +3340,7 @@ dependencies = [
 [[package]]
 name = "host"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "async-trait",
@@ -3799,7 +3799,7 @@ dependencies = [
 [[package]]
 name = "keyscheme"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "base64 0.22.1",
@@ -4178,7 +4178,7 @@ dependencies = [
 [[package]]
 name = "node"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "borsh",
@@ -5513,7 +5513,7 @@ dependencies = [
 [[package]]
 name = "runtime"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "async-trait",
@@ -6069,7 +6069,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 [[package]]
 name = "state"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=29ae1a776542a25140efa470a6df2295ecde0331#29ae1a776542a25140efa470a6df2295ecde0331"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
 dependencies = [
  "abi",
  "borsh",

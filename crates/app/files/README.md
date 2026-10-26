@@ -32,7 +32,16 @@ names them: no transaction carries a file's bytes; trees, files and snapshots ar
 too, each held on its path's line (a node's line is `n` and its path's segments, each a
 u32 BE length then its bytes, then `0x00`; the snapshot's is `s`), so a newer put there
 lets the old version go and a remove or a move lets go of every line beneath it in one
-prefix release (a move puts its subtree again on the lines where it lands). Its state
+prefix release (a move puts its subtree again on the lines where it lands). Each file
+also attaches its content chunks by id beneath its path: `n` and the length-prefixed
+segments, four zero bytes (an empty segment, which paths forbid), then the encoded
+blob id. Repeated chunks share a line. Planned puts stage temporary `c`-prefixed chunk
+holds before any path is released; moves also keep their chunks there. Once the commit
+has installed its final path holds, it releases temporary custody in
+the same atomic execution. No content payload is copied or rehashed. `HoldHead` also
+attaches each file's chunks. Remove releases the path's content holds, not another
+path, program or upload bundle's custody; existing upload bundles are not retired by
+Files. Its state
 keeps the head, the history, a snapshot's place in it, the named pins, and for each
 commit the paths it changed (`changed/`: each path it names and their ancestors), the
 paths it names (`touched/`) and its own diff (`diff/<seq>`). A commit on a base is stale

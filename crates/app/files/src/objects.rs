@@ -16,6 +16,8 @@ pub const FILE: &str = "file";
 pub const TREE: &str = "tree";
 pub const SNAPSHOT: &str = "snapshot";
 
+pub(crate) const COMMIT_CHUNKS: &[u8] = b"c";
+
 pub(crate) const SNAPSHOT_LINE: &[u8] = b"s";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -23,6 +25,24 @@ pub struct FileObj {
     pub size: u64,
     pub chunks: Vec<BlobId>,
     pub meta: BTreeMap<String, String>,
+}
+
+pub(crate) fn hold_chunks(ctx: &ExecCtx, chunks: &[BlobId], prefix: &[u8]) -> Result<(), Error> {
+    for id in chunks {
+        let mut line = prefix.to_vec();
+        line.extend_from_slice(&abi::encode(id));
+        ctx.blob_hold_on(*id, line)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn put_file(ctx: &ExecCtx, body: Vec<u8>, path: &[String]) -> Result<BlobId, Error> {
+    let file: FileObj =
+        abi::decode(&body).map_err(|refusal| corrupt(FILE, &[], refusal.sentence))?;
+    let mut prefix = under(path);
+    prefix.extend_from_slice(&[0; 4]);
+    hold_chunks(ctx, &file.chunks, &prefix)?;
+    put_on(ctx, FILE, body, line(path))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]

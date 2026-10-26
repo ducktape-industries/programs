@@ -431,6 +431,17 @@ impl ExecCtx {
         ))
     }
 
+    pub fn blob_hold_on(&self, id: BlobId, line: impl Into<Vec<u8>>) -> Result<(), Error> {
+        match self.host(HostOp::BlobHold {
+            id,
+            line: line.into(),
+        }) {
+            HostReply::Done => Ok(()),
+            HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
+            other => protocol("done", other),
+        }
+    }
+
     fn stored(&self, put: HostOp) -> Result<BlobId, Error> {
         match self.host(put) {
             HostReply::BlobId(id) => Ok(id),

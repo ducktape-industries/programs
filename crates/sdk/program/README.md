@@ -32,6 +32,12 @@ program written with it alone
 `answer_preparation`, `ready_preparation` and `refuse_preparation` let a test drive the
 pure byte preparation lifecycle explicitly; ordinary `answer_reads` is unchanged.
 
+`ExecCtx::blob_hold_on(id, line)` attaches an already-readable blob to a program-owned
+line without reading, copying or hashing its payload. It returns the host refusal
+when the id is not logically readable. Reusing a line replaces its old hold; repeating
+the same id on that line is idempotent. Prefix release removes only this program's
+lines. Attachment does not transfer or retire an upload bundle's independent custody.
+
 `section::read` reads the first named custom section from a code blob.
 `section::list` finds custom-section names and payload ranges with header-sized
 reads and section names, not whole payloads. Both reject boundaries

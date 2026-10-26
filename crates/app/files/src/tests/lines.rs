@@ -101,7 +101,13 @@ fn each_object_sits_on_its_paths_line_and_a_newer_put_lets_the_old_one_go() {
         .collect();
     expected.push(b"s".to_vec());
     expected.sort();
-    let keys = |host: &MockHost| lines(host).into_keys().collect::<Vec<_>>();
+    let keys = |host: &MockHost| {
+        lines(host)
+            .into_iter()
+            .filter(|(_, id)| host.borrow().blobs[id].kind != CHUNK)
+            .map(|(line, _)| line)
+            .collect::<Vec<_>>()
+    };
     assert_eq!(keys(&host), expected);
     let old = file_of(&host, "/shared/a");
     let old_root = root_of(&host);

@@ -9,7 +9,8 @@ use ::program::{
 };
 
 use crate::objects::{
-    At, FILE, FileObj, SnapshotObj, check_chunks, digest, line, put_on, put_snapshot, under,
+    At, COMMIT_CHUNKS, FileObj, SnapshotObj, check_chunks, digest, hold_chunks, put_file,
+    put_snapshot, under,
 };
 use crate::paths::{Roots, change_path, join};
 use crate::state::{
@@ -84,6 +85,11 @@ pub(crate) fn commit(
     let alone = steps.len() == 1;
     let by = author.account();
     let roots = Roots::read(ctx)?;
+    for step in &steps {
+        if let Step::Put { chunks, .. } = step {
+            hold_chunks(ctx, chunks, COMMIT_CHUNKS)?;
+        }
+    }
     let mut edit = TreeEdit::over(head.as_ref().map(|row| row.root));
     let mut named = BTreeSet::new();
     let mut entries = Vec::new();
@@ -98,6 +104,7 @@ pub(crate) fn commit(
         apply(ctx, by, alone, &roots, &mut edit, &mut entries, step)?;
     }
     let (root, _) = edit.build(ctx)?;
+    ctx.blob_release_lines(COMMIT_CHUNKS.to_vec());
     let snapshot = SnapshotObj {
         root,
         parent: head.map(|row| row.id),
@@ -312,9 +319,10 @@ fn apply(
             chunks,
         } => {
             let kind = written(ctx, edit, &segments)?;
+            let object = FileObj { size, chunks, meta };
             ctx.blob_release_lines(under(&segments));
-            let body = abi::encode(&FileObj { size, chunks, meta });
-            let file = put_on(ctx, FILE, body.clone(), line(&segments))?;
+            let body = abi::encode(&object);
+            let file = put_file(ctx, body.clone(), &segments)?;
             edit.keep(file, body);
             edit.put(ctx, &segments, Node::File { file, size, exec }, by, roots)?;
             made(edit, entries);

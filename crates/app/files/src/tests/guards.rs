@@ -428,3 +428,41 @@ fn a_guarded_folder_moves_where_no_program_fills_the_access_role() {
         Err(code::UNAUTHORIZED.to_string())
     );
 }
+
+#[test]
+fn a_failed_frame_restores_content_lines_and_the_readable_head() {
+    let chain = chain();
+    write(&chain, ADA, "/shared/a").unwrap();
+    let before = chain.host(PROGRAM).borrow().lines.clone();
+    assert_eq!(
+        commit(
+            &chain,
+            ADA,
+            vec![
+                Change::Remove {
+                    path: "/shared/a".into()
+                },
+                Change::Remove {
+                    path: "/shared/missing".into()
+                },
+            ]
+        ),
+        Err(code::NOT_FOUND.into())
+    );
+    assert_eq!(chain.host(PROGRAM).borrow().lines, before);
+    let Reply::Contents(contents) = chain
+        .query(
+            PROGRAM,
+            &Query::Read {
+                path: "/shared/a".into(),
+                at: None,
+                offset: 0,
+                len: 3,
+            },
+        )
+        .unwrap()
+    else {
+        panic!("contents");
+    };
+    assert_eq!(contents.bytes, ADA);
+}

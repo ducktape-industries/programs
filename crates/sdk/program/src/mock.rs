@@ -477,6 +477,22 @@ impl MockHost {
                 mock.state.remove(&key);
                 HostReply::Done
             }
+            HostOp::BlobHold { id, line } => {
+                if !in_op {
+                    return HostReply::Refused(abi::Refusal::new(
+                        code::UNSUPPORTED,
+                        "a query does not write",
+                    ));
+                }
+                if !mock.blobs.contains_key(&id) {
+                    return HostReply::Refused(abi::Refusal::new(
+                        code::NOT_FOUND,
+                        "the network holds no such blob",
+                    ));
+                }
+                mock.hold_on(&env.program, line, id);
+                HostReply::Done
+            }
             HostOp::BlobRelease(id) => {
                 if let Some(held) = mock.holders.get_mut(&id) {
                     held.remove(&env.program);
@@ -610,10 +626,7 @@ impl MockHost {
                 }
             }
             Some(line) => {
-                let on = (env.program.clone(), line.to_vec());
-                if let Some(old) = mock.lines.insert(on, id).filter(|old| *old != id) {
-                    mock.let_go(&old);
-                }
+                mock.hold_on(&env.program, line.to_vec(), id);
             }
         }
         HostReply::BlobId(id)
@@ -633,6 +646,16 @@ impl MockHost {
 }
 
 impl MockState {
+    fn hold_on(&mut self, program: &ProgramId, line: Vec<u8>, id: BlobId) {
+        if let Some(old) = self
+            .lines
+            .insert((program.clone(), line), id)
+            .filter(|old| *old != id)
+        {
+            self.let_go(&old);
+        }
+    }
+
     fn let_go(&mut self, id: &BlobId) {
         let unheld = self.holders.get(id).is_some_and(BTreeSet::is_empty);
         let on_a_line = self.lines.values().any(|held| held == id);
@@ -730,6 +753,7 @@ fn id_of(hash: HashKind, framed: &[u8]) -> Result<BlobId, Error> {
 
 #[cfg(test)]
 mod tests {
+    mod attachment;
     use super::*;
     use crate::Program;
 

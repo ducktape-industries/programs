@@ -4,7 +4,7 @@
 use ::program::{BlobId, Error, ExecCtx, Reply};
 
 use crate::objects::{
-    At, FILE, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, decoded, line, put_on, tree,
+    At, FILE, SNAPSHOT, SNAPSHOT_LINE, TREE, Tree, body, decoded, line, put_file, put_on, tree,
 };
 use crate::paths::{join, segments};
 use crate::state::HEAD;
@@ -51,7 +51,7 @@ fn hold_next(ctx: &ExecCtx, after: Option<String>) -> Result<Option<String>, Err
             continue;
         };
         path.push(name.clone());
-        put_on(ctx, FILE, body(ctx, FILE, file, At::Head)?, line(&path))?;
+        put_file(ctx, body(ctx, FILE, file, At::Head)?, &path)?;
         path.pop();
     }
     Ok(Some(join(&folder)))
