@@ -15,7 +15,7 @@ fn lat() -> OfferId {
     }
 }
 
-fn kinds(more: bool) -> Reply {
+fn kind(name: &str) -> KindRow {
     let spec = KindSpec {
         meters: Vec::new(),
         slot: "one pod".into(),
@@ -23,25 +23,32 @@ fn kinds(more: bool) -> Reply {
         notary: None,
         walk: 4,
     };
-    let kind = KindRow {
-        name: "compute".into(),
+    KindRow {
+        name: name.into(),
         owner: 17,
         spec,
         registered: 1,
-    };
+    }
+}
+
+fn kinds(more: bool) -> Reply {
     Reply::Kinds(PageResponse {
         height: 100,
-        items: vec![kind],
+        items: vec![kind("compute")],
         next: more.then(|| vec![1]),
     })
 }
 
-fn offers() -> Reply {
+fn offer(name: &str, state: OfferState) -> OfferView {
+    sized(name, state, 1)
+}
+
+fn sized(name: &str, state: OfferState, capacity: u64) -> OfferView {
     let offer = Offered {
-        name: "lat1".into(),
+        name: name.into(),
         kind: "compute".into(),
         labels: Vec::new(),
-        capacity: 1,
+        capacity,
         reach: Reach::Egress {
             service: "pods-lat".into(),
             node: Vec::new(),
@@ -55,7 +62,7 @@ fn offers() -> Reply {
     let row = OfferRow {
         provider: 69,
         offer,
-        state: OfferState::Ready,
+        state,
         busy: 2,
         idle_since: None,
         since: 1,
@@ -65,13 +72,17 @@ fn offers() -> Reply {
         free: 0,
         readings: Vec::new(),
     };
+    OfferView {
+        offer: row,
+        beat: Some(beat),
+        admitted: true,
+    }
+}
+
+fn offers(items: Vec<OfferView>) -> Reply {
     Reply::Offers(PageResponse {
         height: 100,
-        items: vec![OfferView {
-            offer: row,
-            beat: Some(beat),
-            admitted: true,
-        }],
+        items,
         next: None,
     })
 }
@@ -126,7 +137,10 @@ fn asked(id: u64, by: u64) -> Reply {
 fn answer(query: Query, more: bool) -> Result<Reply, Error> {
     match query {
         Query::Kinds { .. } => Ok(kinds(more)),
-        Query::Offers { kind, .. } if kind == "compute" => Ok(offers()),
+        Query::Offers { kind, .. } if kind == "compute" => Ok(offers(vec![
+            offer("lat1", OfferState::Ready),
+            offer("old", OfferState::Gone),
+        ])),
         Query::Holds { offer, .. } if offer == lat() => Ok(Reply::Assignments(PageResponse {
             height: 100,
             items: vec![
@@ -163,18 +177,28 @@ fn kind_limits(cx: &TestAppContext) -> Vec<Option<u64>> {
 fn an_offer_shows_its_slots_past_capacity_its_beat_and_the_runs_it_holds() {
     let mut cx = opened(false);
     let tag = resources::tag_of(69, "lat1");
-    let offer = format!(
-        "lat1 · compute · tag {tag} · account 69 · 2 of 1 busy · ready · beat 4 blocks ago · via pods-lat"
-    );
+    let reached = format!("account 69 · tag {tag} · via pods-lat");
     let lines = [
-        offer.as_str(),
-        "request 41 · claimed · account 21 · attempt 1 · 37 blocks",
-        "request 42 · claimed · account 17 · attempt 1 · 9 blocks",
+        "Compute",
+        "2 of 1 busy · block 100",
+        "compute",
+        "2 of 1 busy",
+        "lat1",
+        "2 of 1 busy · beat 4 blocks ago",
+        reached.as_str(),
+        "Ready",
+        "Request 41",
+        "account 21 · attempt 1 · 37 blocks",
+        "Request 42",
+        "account 17 · attempt 1 · 9 blocks",
+        "Claimed",
     ];
     for line in lines {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("More"), "{:?}", cx.texts());
+    for absent in ["old", "Gone", "Not admitted", "Show more"] {
+        assert!(!cx.has_text(absent), "{absent}: {:?}", cx.texts());
+    }
     let reads = kind_limits(&cx).len();
     cx.host().stream::<Changes<Resources>>().send(None);
     cx.run_until_parked();
@@ -202,6 +226,55 @@ fn a_refusal_is_shown_and_retried() {
         .handle::<Asked<Resources>>(|query| answer(query, false));
     cx.simulate_click("compute-retry");
     cx.run_until_parked();
-    let line = "request 41 · claimed · account 21 · attempt 1 · 37 blocks";
+    let line = "account 21 · attempt 1 · 37 blocks";
     assert!(cx.has_text(line), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_board_of_gone_offers_says_how_compute_appears() {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<Asked<Resources>>(|query| match query {
+        Query::Kinds { .. } => Ok(kinds(false)),
+        Query::Offers { .. } => Ok(offers(vec![offer("old", OfferState::Gone)])),
+        other => panic!("a gone offer is not read further: {other:?}"),
+    });
+    cx.open::<Compute>();
+    cx.run_until_parked();
+    assert!(cx.has_text("No compute offered"), "{:?}", cx.texts());
+    assert!(!cx.has_text("compute"), "{:?}", cx.texts());
+}
+
+#[test]
+fn totals_past_one_offers_most_slots_read_whole() {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<Asked<Resources>>(|query| match query {
+        Query::Kinds { .. } => Ok(Reply::Kinds(PageResponse {
+            height: 100,
+            items: vec![kind("compute"), kind("gpu")],
+            next: None,
+        })),
+        Query::Offers { kind, .. } if kind == "compute" => Ok(offers(vec![
+            sized("lat1", OfferState::Ready, u64::MAX),
+            sized("zk1", OfferState::Ready, 1),
+        ])),
+        Query::Offers { .. } => Ok(offers(vec![sized("big", OfferState::Ready, u64::MAX)])),
+        Query::Holds { .. } => Ok(Reply::Assignments(PageResponse {
+            height: 100,
+            items: Vec::new(),
+            next: None,
+        })),
+        other => panic!("unexpected resources query: {other:?}"),
+    });
+    cx.open::<Compute>();
+    cx.run_until_parked();
+    let lines = [
+        "6 of 36893488147419103231 busy · block 100",
+        "4 of 18446744073709551616 busy",
+        "2 of 18,446,744,073,709,551,615 busy",
+        "2 of 18,446,744,073,709,551,615 busy · beat 4 blocks ago",
+        "2 of 1 busy · beat 4 blocks ago",
+    ];
+    for line in lines {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
 }

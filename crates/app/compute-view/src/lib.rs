@@ -1,8 +1,7 @@
 //! Compute: each offer resources holds, kind by kind, with its slots, what it holds, its last beat
 //! and the runs it holds with who asked, re-read whenever resources writes.
 use resources::{
-    AssignState, Assignment, KindRow, OfferId, OfferState, OfferView, Outcome, PageRequest, Reach,
-    Resources,
+    AssignState, Assignment, OfferId, OfferState, OfferView, Outcome, PageRequest, Reach, Resources,
 };
 use serde::{Deserialize, Serialize};
 use view::prelude::*;
@@ -31,13 +30,18 @@ impl Default for Compute {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Board {
     pub height: u64,
-    pub offers: Vec<Offer>,
+    pub kinds: Vec<Kind>,
     pub more: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Kind {
+    pub name: String,
+    pub offers: Vec<Offer>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Offer {
-    pub kind: String,
     pub provider: u64,
     pub name: String,
     pub tag: String,
@@ -63,7 +67,7 @@ pub struct Run {
 impl View for Compute {
     const NAME: &'static str = "Compute";
     const DESCRIPTION: &'static str =
-        "Each compute offer, its slots and beat, and the runs it holds.";
+        "Each compute offer still offered, its slots and beat, and the runs it holds.";
     const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Program];
     const MIN_WINDOW_WIDTH: u32 = 320;
 
@@ -101,9 +105,9 @@ fn first(limit: u64) -> PageRequest {
     }
 }
 
-async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
+async fn read_board(host: Host, limit: u64) -> Result<Board, Error> {
     let kinds = host
-        .query(resources::ask::Kinds { page: first(shown) })
+        .query(resources::ask::Kinds { page: first(limit) })
         .await?;
     let mut board = Board {
         height: kinds.height,
@@ -113,14 +117,22 @@ async fn read_board(host: Host, shown: u64) -> Result<Board, Error> {
     for kind in kinds.items {
         let asked = resources::ask::Offers {
             kind: kind.name.clone(),
-            page: first(shown),
+            page: first(limit),
         };
         let offers = host.query(asked).await?;
         board.more |= offers.next.is_some();
+        let mut shown = Kind {
+            name: kind.name,
+            offers: Vec::new(),
+        };
         for seen in offers.items {
-            board
-                .offers
-                .push(read_offer(&host, &kind, seen, shown).await?);
+            if matches!(seen.offer.state, OfferState::Gone) {
+                continue;
+            }
+            shown.offers.push(read_offer(&host, seen, limit).await?);
+        }
+        if !shown.offers.is_empty() {
+            board.kinds.push(shown);
         }
     }
     Ok(board)
@@ -159,12 +171,7 @@ fn reached(reach: &Reach) -> String {
     }
 }
 
-async fn read_offer(
-    host: &Host,
-    kind: &KindRow,
-    seen: OfferView,
-    shown: u64,
-) -> Result<Offer, Error> {
+async fn read_offer(host: &Host, seen: OfferView, limit: u64) -> Result<Offer, Error> {
     let row = seen.offer;
     let id = OfferId {
         provider: row.provider,
@@ -172,7 +179,7 @@ async fn read_offer(
     };
     let holds = resources::ask::Holds {
         offer: id,
-        page: first(shown),
+        page: first(limit),
     };
     let held = host.query(holds).await?;
     let mut runs = Vec::new();
@@ -180,7 +187,6 @@ async fn read_offer(
         runs.push(read_run(host, assignment).await?);
     }
     Ok(Offer {
-        kind: kind.name.clone(),
         provider: row.provider,
         tag: resources::tag_of(row.provider, &row.offer.name),
         reach: reached(&row.offer.reach),
