@@ -72,6 +72,46 @@ fn failed_call_is_asked_again_once(world: World) {
 }
 
 #[test]
+fn a_retry_its_suspended_agent_cannot_take_is_spent_and_leaves_no_wake() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    fail(chain, &open_request(chain).0);
+    let suspend = identity::Op::Suspend {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, suspend).unwrap();
+    chain.at(4, 0);
+    chain.at(5, 0);
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "a suspended agent is not asked"
+    );
+    let Reply::Wakes(wakes) = chain.query(&harness(), &Query::Wakes { thread }).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        wakes,
+        [Wake::Unseen],
+        "a retry whose run is spent is no wake"
+    );
+    let resume = identity::Op::Resume {
+        account: world.agent,
+    };
+    identity_op(chain, ADA, resume).unwrap();
+    world.mention("m2", "are you back?");
+    chain.at(6, 0);
+    fail(chain, &open_request(chain).0);
+    let told = notices(chain, thread);
+    let again = "again at block 8 (attempt 2)";
+    assert!(
+        told.last().is_some_and(|told| told.ends_with(again)),
+        "{told:?}"
+    );
+}
+
+#[test]
 fn the_wait_doubles_with_each_attempt_and_a_new_input_asks_at_once() {
     let world = world();
     let chain = &world.chain;

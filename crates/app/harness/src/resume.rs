@@ -897,6 +897,18 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     let_go(&ctx, id);
     reask(&ctx, id)?;
     converse(&ctx, id).await;
+    spent(&ctx, id)
+}
+
+fn spent(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
+    let Some(retry) = RETRIES.get(ctx, &id)? else {
+        return Ok(());
+    };
+    let own = matches!(ctx.env().cause, Cause::Scheduled { entry } if Some(entry) == retry.entry);
+    let asked_nothing = own && thread(ctx, id)?.asking == Asking::Idle;
+    if asked_nothing {
+        RETRIES.remove(ctx, &id);
+    }
     Ok(())
 }
 
