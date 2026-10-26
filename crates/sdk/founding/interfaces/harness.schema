@@ -3549,6 +3549,29 @@
       }
     ],
     [
+      "PageResponse<PostedWork>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PostedWork>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<ProviderRouteRow>",
       {
         "struct": {
@@ -3754,6 +3777,25 @@
               [
                 "root",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PostedWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "activity",
+                "Activity"
+              ],
+              [
+                "message",
+                "Option<String>"
               ]
             ]
           }
@@ -4055,6 +4097,11 @@
               49,
               "CurrentWork",
               "Query__CurrentWork"
+            ],
+            [
+              50,
+              "PostedWork",
+              "Query__PostedWork"
             ]
           ]
         }
@@ -4475,6 +4522,29 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PostedWork",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -5085,6 +5155,11 @@
               41,
               "ActivityTools",
               "Reply__ActivityTools"
+            ],
+            [
+              42,
+              "PostedWork",
+              "Reply__PostedWork"
             ]
           ]
         }
@@ -5313,6 +5388,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Partial>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PostedWork",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PostedWork>"
             ]
           }
         }
@@ -6957,6 +7044,19 @@
       {
         "sequence": {
           "elements": "Frame",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PostedWork>",
+      {
+        "sequence": {
+          "elements": "PostedWork",
           "length_range": {
             "end": 4294967295,
             "start": 0

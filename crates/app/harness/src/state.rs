@@ -13,6 +13,7 @@ use crate::{
     SettleWindow, Tally, ThreadRow, WaitRow, Window,
 };
 
+pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
 pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
 pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");

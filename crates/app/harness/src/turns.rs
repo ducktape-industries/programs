@@ -136,6 +136,9 @@ pub(crate) fn say_from_activity(
 
 pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     let armed_a_wait = ENDING.has(ctx, &thread.id);
+    if armed_a_wait {
+        crate::public_activity::clear_posts(ctx, thread.id)?;
+    }
     if armed_a_wait && thread.asking == Asking::Running {
         thread.seen = thread.frames;
     }

@@ -63,7 +63,7 @@ pub use store::{PageRequest, PageResponse};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use gate::{agent_key, conversation_key, thread_key};
-pub use public_activity::{Activity, ActivityState, ActivityTool};
+pub use public_activity::{Activity, ActivityState, ActivityTool, PostedWork};
 pub use state::{Written, written};
 
 // The owned tables: the keys ownership records a provider's route and an agent's conversations under.
@@ -1305,6 +1305,27 @@ pub enum Query {
         thread: Option<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::PostedWork(PageResponse<PostedWork>))]
+    #[reads(
+        state::ACTIVITY_PLACES,
+        state::BOUND,
+        state::THREADS,
+        state::RETRIES,
+        state::FINAL_ERRORS,
+        state::ARMED,
+        state::PARTIALS,
+        state::PIECES,
+        state::CALLS,
+        state::ACTIVITY_CALLS,
+        state::DRAFTING,
+        state::ACTIVITY_POSTS
+    )]
+    #[tool_query(description = "Current public work and its latest successful post identity in one chat place: thinking or the current running tool and public answer text. Only active conversations in this channel and optional thread are selected before paging; no private model text, tool inputs or results.", example = examples::posted_work)]
+    PostedWork {
+        channel: String,
+        thread: Option<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1346,6 +1367,7 @@ pub enum Reply {
     ModelChange(Option<ModelChange>),
     Activity(PageResponse<Activity>),
     ActivityTools(PageResponse<ActivityTool>),
+    PostedWork(PageResponse<PostedWork>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1669,6 +1691,7 @@ fn query_variants_only_append() {
             "Activity",
             "ActivityTools",
             "CurrentWork",
+            "PostedWork",
         ]
     );
 }

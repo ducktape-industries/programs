@@ -910,3 +910,226 @@ fn current_work_selects_state_and_place_before_paging() {
     assert!(thread.next.is_none());
     assert!(read(Some(10), PageRequest::first(1)).items.is_empty());
 }
+
+fn posted_work(chain: &MockChain) -> PageResponse<PostedWork> {
+    let Reply::PostedWork(page) = chain
+        .query(
+            PROGRAM,
+            &Query::PostedWork {
+                channel: "general".into(),
+                thread: None,
+                page: PageRequest::first(10),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    page
+}
+
+#[test]
+fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
+    let world = bound_world();
+    let thread = world.opened("input", "hello", Some(WINDOW));
+    assert_eq!(posted_work(&world.chain).items[0].message, None);
+    super::schedule::turn(
+        &world,
+        3,
+        &[(
+            "post",
+            "chat_post",
+            json!({"channel":"general","text":"working"}),
+        )],
+    );
+    let work = posted_work(&world.chain);
+    assert_eq!(
+        work.items[0].message.as_deref(),
+        Some(format!("harness-{thread}-post").as_str())
+    );
+    assert_eq!(work.items[0].activity.conversation, thread);
+    assert_eq!(work.items[0].activity.state, ActivityState::Preparing);
+    world.chain.at(5, 0);
+    model_says(
+        &world.chain,
+        json!([{"type":"tool_use","id":"read","name":"chat_channels","input":{}}]),
+        "tool_use",
+    );
+    let work = posted_work(&world.chain);
+    assert!(work.items[0].message.is_some());
+    assert_eq!(work.items[0].activity.tools.items[0].name, "chat_channels");
+    world.chain.at(6, 0);
+    relay_back(&world.chain, "read");
+    world.chain.at(7, 0);
+    model_says(
+        &world.chain,
+        json!([{"type":"text","text":"done"}]),
+        "end_turn",
+    );
+    assert!(
+        posted_work(&world.chain)
+            .items
+            .iter()
+            .all(|work| work.message.is_none())
+    );
+    world.chain.at(8, 0);
+    world.mention("next", "again");
+    assert_eq!(posted_work(&world.chain).items[0].message, None);
+}
+
+#[test]
+fn failed_post_never_attaches_and_wait_clears_a_successful_post() {
+    let world = super::schedule::schemed();
+    bind(&world);
+    let thread = world.opened("input", "hello", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[("bad", "chat_post", json!({"channel":"absent","text":"no"}))],
+    );
+    assert_eq!(posted_work(&world.chain).items[0].message, None);
+    super::schedule::turn(
+        &world,
+        5,
+        &[(
+            "ok",
+            "chat_post",
+            json!({"channel":"general","text":"working"}),
+        )],
+    );
+    assert!(posted_work(&world.chain).items[0].message.is_some());
+    super::schedule::turn(
+        &world,
+        7,
+        &[("wait", "wait_for", json!({"event":{"height":100}}))],
+    );
+    assert!(
+        posted_work(&world.chain)
+            .items
+            .iter()
+            .all(|work| work.message.is_none()),
+        "wait={:?} work={:?} threads={:?}",
+        result_of(&world.chain, thread, "wait"),
+        posted_work(&world.chain),
+        world.threads()
+    );
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    assert!(crate::state::ACTIVITY_POSTS.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn posted_work_invalidation_includes_post_identity_and_lifecycle() {
+    use ::program::Reads;
+    let query = Query::PostedWork {
+        channel: "general".into(),
+        thread: None,
+        page: PageRequest::first(1),
+    };
+    assert!(query.touched_by(
+        PROGRAM,
+        &[crate::state::ACTIVITY_POSTS.key(&(1u64, "chat/general".to_owned()))]
+    ));
+    assert!(query.touched_by(PROGRAM, &[crate::state::THREADS.key(&1u64)]));
+    assert!(query.touched_by(
+        PROGRAM,
+        &[crate::state::CALLS.key(&(1u64, "read".to_owned()))]
+    ));
+}
+
+#[test]
+fn a_later_successful_post_replaces_only_its_conversations_attachment_and_close_clears_it() {
+    let world = bound_world();
+    let thread = world.opened("input", "hello", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[(
+            "first",
+            "chat_post",
+            json!({"channel":"general","text":"first"}),
+        )],
+    );
+    assert_eq!(
+        posted_work(&world.chain).items[0].message,
+        Some(format!("harness-{thread}-first"))
+    );
+    super::schedule::turn(
+        &world,
+        5,
+        &[(
+            "second",
+            "chat_post",
+            json!({"channel":"general","text":"second"}),
+        )],
+    );
+    assert_eq!(
+        posted_work(&world.chain).items[0].message,
+        Some(format!("harness-{thread}-second"))
+    );
+    world
+        .chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
+        .unwrap();
+    assert!(posted_work(&world.chain).items.is_empty());
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    assert!(crate::state::ACTIVITY_POSTS.all(&ctx).unwrap().is_empty());
+}
+
+#[test]
+fn posted_work_keeps_same_agent_conversations_and_panes_independent() {
+    let world = bound_world();
+    let first = world.opened("input", "hello", Some(WINDOW));
+    let second = first + 1;
+    let host = world.chain.host(PROGRAM);
+    let ctx = host.exec(world.chain.env(PROGRAM));
+    let mut row = crate::state::THREADS.get(&ctx, &first).unwrap().unwrap();
+    row.id = second;
+    let place = Place::Thread {
+        channel: "general".into(),
+        root: 1,
+    };
+    row.place = place.key();
+    crate::state::THREADS.put(&ctx, &second, &row);
+    crate::state::BOUND.put(
+        &ctx,
+        &(row.agent, row.place.clone()),
+        &crate::state::Binding {
+            thread: second,
+            place: place.clone(),
+        },
+    );
+    crate::state::ACTIVITY_PLACES.put(&ctx, &("general".into(), second), &place);
+    crate::state::ACTIVITY_POSTS.put(&ctx, &(first, "chat/general".into()), &"first-post".into());
+    crate::state::ACTIVITY_POSTS.put(&ctx, &(second, place.key()), &"second-post".into());
+    let read = |thread| {
+        let Reply::PostedWork(page) = world
+            .chain
+            .query(
+                PROGRAM,
+                &Query::PostedWork {
+                    channel: "general".into(),
+                    thread,
+                    page: PageRequest::first(10),
+                },
+            )
+            .unwrap()
+        else {
+            panic!()
+        };
+        page.items
+    };
+    let main = read(None);
+    let replies = read(Some(1));
+    assert_eq!(main.len(), 1);
+    assert_eq!(replies.len(), 1);
+    assert_eq!(main[0].activity.agent, replies[0].activity.agent);
+    assert_eq!(main[0].activity.conversation, first);
+    assert_eq!(replies[0].activity.conversation, second);
+    assert_eq!(main[0].message.as_deref(), Some("first-post"));
+    assert_eq!(replies[0].message.as_deref(), Some("second-post"));
+    crate::public_activity::clear_posts(&ctx, second).unwrap();
+    assert_eq!(read(None)[0].message.as_deref(), Some("first-post"));
+    assert!(read(Some(1))[0].message.is_none());
+}

@@ -44,6 +44,7 @@ pub(crate) struct Seen {
     files: Vec<FileSeen>,
     answering: Vec<String>,
     ask: Option<Shown>,
+    working: Option<String>,
     current_find: bool,
     focused: bool,
 }
@@ -97,6 +98,7 @@ impl Seen {
                 .collect(),
             answering: answering_under(chat, pane, seq),
             ask: chat.ask_shown(message),
+            working: crate::activity::under(chat, pane, message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
         }
@@ -557,6 +559,7 @@ fn content(
     };
     let blocks = blocks(chat, &message, cells, cx, theme);
     let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
+    let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
     let reactions = match message.reactions.is_empty() {
         true => None,
         false => Some(reactions(chat, &message, pane, cells, cx, theme)),
@@ -574,6 +577,7 @@ fn content(
         .children(blocks)
         .children(edited_mark(&message, theme))
         .children(ask)
+        .children(working)
         .children(reactions)
         .children(replies)
         .into_any_element()

@@ -380,9 +380,9 @@ pub struct Folded {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Room {
     #[serde(skip)]
-    pub(crate) activity: Live<harness::PageResponse<harness::Activity>>,
+    pub(crate) activity: Live<harness::PageResponse<harness::PostedWork>>,
     #[serde(skip)]
-    pub(crate) thread_activity: Live<harness::PageResponse<harness::Activity>>,
+    pub(crate) thread_activity: Live<harness::PageResponse<harness::PostedWork>>,
     #[serde(skip)]
     pub(crate) activity_limit: Option<u64>,
     #[serde(skip)]

@@ -201,6 +201,13 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
+            harness::Query::PostedWork { .. } => {
+                Ok(harness::Reply::PostedWork(harness::PageResponse {
+                    height: 0,
+                    items: vec![],
+                    next: None,
+                }))
+            }
             harness::Query::Activity { .. } | harness::Query::CurrentWork { .. } => {
                 Ok(harness::Reply::Activity(harness::PageResponse {
                     height: 0,

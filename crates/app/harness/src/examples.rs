@@ -332,3 +332,11 @@ pub(crate) fn current_work() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn posted_work() -> Query {
+    Query::PostedWork {
+        channel: "general".into(),
+        thread: None,
+        page: page(),
+    }
+}

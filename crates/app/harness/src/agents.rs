@@ -787,6 +787,7 @@ pub(crate) fn own_posts(ctx: &ExecCtx, agent: AccountNumber, writer: u64, posts:
         else {
             continue;
         };
+        crate::public_activity::posted(ctx, writer, &row);
         let _ = crate::unanswered::answered(ctx, agent, &row.channel_id, row.thread);
         if let Ok(Some(thread)) = own_post(ctx, agent, writer, row) {
             let resume = Op::Resume { thread };

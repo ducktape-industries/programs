@@ -407,3 +407,11 @@ conversations in the exact channel timeline (`thread: None`) or thread before ap
 the page limit. It returns the existing Activity reply, with at most one current running
 tool per conversation and public answer text. Waiting, retrying, stopped and off-place
 conversations do not consume its output page. Activity and ActivityTools retain their ABI.
+
+`PostedWork { channel, thread, page }` is available to anyone and uses the same
+active-only projection and pagination as CurrentWork. Each item wraps Activity
+with the latest successfully written post's message id in that exact place, or
+null before a post succeeds. The identity is kept by the writing conversation,
+not inferred from the author or message text. It clears with that turn's activity,
+including a terminal wait, close and new-turn boundary. No tool input or result is
+published. Existing Activity, ActivityTools and CurrentWork replies are unchanged.

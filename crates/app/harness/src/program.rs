@@ -57,6 +57,13 @@ impl Program for Harness {
             } => Ok(Reply::Activity(crate::public_activity::in_channel(
                 ctx, &channel, &page, tool_limit,
             )?)),
+            Query::PostedWork {
+                channel,
+                thread,
+                page,
+            } => Ok(Reply::PostedWork(crate::public_activity::posted_work(
+                ctx, &channel, thread, &page,
+            )?)),
             Query::CurrentWork {
                 channel,
                 thread,

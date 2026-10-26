@@ -34,6 +34,35 @@ pub struct ActivityTool {
     pub state: CallState,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PostedWork {
+    pub activity: Activity,
+    pub message: Option<String>,
+}
+
+pub(crate) fn posted(ctx: &ExecCtx, conversation: u64, row: &chat::MsgRow) {
+    let place = match row.thread {
+        Some(root) => Place::Thread {
+            channel: row.channel_id.clone(),
+            root,
+        },
+        None => Place::Channel {
+            channel: row.channel_id.clone(),
+        },
+    };
+    crate::state::ACTIVITY_POSTS.put(ctx, &(conversation, place.key()), &row.message_id);
+    posting(ctx, conversation, &place);
+}
+
+pub(crate) fn clear_posts(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
+    for (key, _) in crate::state::ACTIVITY_POSTS
+        .scan(ctx, crate::state::ACTIVITY_POSTS.prefix_of(&conversation))?
+    {
+        crate::state::ACTIVITY_POSTS.remove(ctx, &key);
+    }
+    Ok(())
+}
+
 const PAGE_SIZE: u64 = 1;
 
 fn page(page: &PageRequest) -> PageRequest {
@@ -75,6 +104,7 @@ fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<
 }
 
 pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {
+    clear_posts(ctx, conversation)?;
     for (_, call) in ACTIVITY_CALLS.scan(ctx, ACTIVITY_CALLS.prefix_of(&conversation))? {
         ACTIVITY_CALLS.remove(ctx, &(conversation, call));
     }
@@ -92,6 +122,9 @@ pub(crate) fn posting(ctx: &ExecCtx, conversation: u64, place: &Place) {
 
 pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let idle = row.asking == Asking::Idle && row.open_calls == 0 && !row.due();
+    if row.closed {
+        clear_posts(ctx, row.id)?;
+    }
     if idle {
         clear_tools(ctx, row.id)?;
     }
@@ -213,6 +246,19 @@ pub(crate) fn current_work(
         }
     }
     Ok(listing.reply(rows))
+}
+
+pub(crate) fn posted_work(
+    ctx: &QueryCtx,
+    channel: &str,
+    thread: Option<u64>,
+    page: &PageRequest,
+) -> Result<PageResponse<PostedWork>, Error> {
+    current_work(ctx, channel, thread, page)?.try_map(|activity| {
+        let message = crate::state::ACTIVITY_POSTS
+            .get(ctx, &(activity.conversation, activity.place.key()))?;
+        Ok(PostedWork { activity, message })
+    })
 }
 
 fn projected(

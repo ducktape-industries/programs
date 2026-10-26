@@ -312,3 +312,14 @@ ran, reading only those messages; a room it never saw is new, read from its star
 run on a device has nothing kept: what is there is history, not news. A room with no read cursor
 on this device (never opened here) is counted for the badge from where this device first saw it,
 kept under `unread-since/<signer>`, not from what was announced, so its count outlives a launch.
+
+The current-work line uses harness's PostedWork standing question independently
+for the timeline and open thread. A successfully posted message from that active
+turn shows `Still working · <current tool>` beneath its body, or
+`Still working · thinking…` between tools. Its cached row depends on that live
+status. A settled turn shows no continuation label; a different conversation by
+the same author cannot attach to it. Before a post, or when the linked post is
+not loaded, the existing per-conversation Activity row remains at the pane's foot.
+A public answer forming for a later post remains there too. The attached line and
+the foot row share current-tool selection; neither reveals private reasoning,
+arguments or results, and neither uses timers or additional model output.

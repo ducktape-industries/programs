@@ -165,6 +165,9 @@ fn content(
                 .then(|| byline(message, cx, theme, ladder)),
         )
         .child(body(chat, message, cx, theme, ladder))
+        .children(crate::activity::draw_under(
+            chat, pane, message, theme, ladder,
+        ))
         .children(ask_controls(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
         .children(threaded.then(|| thread_button(message, cx, theme, ladder)))

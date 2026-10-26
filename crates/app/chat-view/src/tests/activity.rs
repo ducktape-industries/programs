@@ -76,11 +76,17 @@ fn activity_in_shell(phone: bool, distinct_agents: bool) {
                     ],
                 },
             })
-            .collect();
-        Ok(harness::Reply::Activity(harness::PageResponse {
+            .collect::<Vec<_>>();
+        Ok(harness::Reply::PostedWork(harness::PageResponse {
             height: 1,
             next: None,
-            items,
+            items: items
+                .into_iter()
+                .map(|activity| harness::PostedWork {
+                    activity,
+                    message: None,
+                })
+                .collect(),
         }))
     });
     let _view = cx.open::<Chat>();
@@ -236,11 +242,11 @@ fn timeline_and_thread_ask_for_separate_current_work_places() {
     let asks = cx.host().requests::<Ask<harness::Harness>>();
     assert!(
         asks.iter()
-            .any(|ask| matches!(ask, harness::Query::CurrentWork { thread: None, .. }))
+            .any(|ask| matches!(ask, harness::Query::PostedWork { thread: None, .. }))
     );
     assert!(asks.iter().any(|ask| matches!(
         ask,
-        harness::Query::CurrentWork {
+        harness::Query::PostedWork {
             thread: Some(1),
             ..
         }
@@ -250,4 +256,113 @@ fn timeline_and_thread_ask_for_separate_current_work_places() {
             .iter()
             .any(|ask| matches!(ask, harness::Query::Activity { .. }))
     );
+}
+
+#[test]
+fn post_continuation_updates_cached_message_and_clears_in_both_shells() {
+    for phone in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        let phase = std::rc::Rc::new(std::cell::Cell::new(0));
+        let state = phase.clone();
+        let standing = cx.host().stand::<harness::Harness>();
+        let _ = cx.host().stand::<::chat::Chat>();
+        cx.host().handle::<Ask<harness::Harness>>(move |_| {
+            let items = match state.get() {
+                3 => vec![],
+                phase => vec![harness::PostedWork {
+                    message: Some(if phase == 4 { "m1" } else { "m2" }.into()),
+                    activity: harness::Activity {
+                        conversation: 41,
+                        agent: 8,
+                        place: harness::Place::Channel {
+                            channel: "general".into(),
+                        },
+                        state: if phase == 1 {
+                            harness::ActivityState::Tools
+                        } else {
+                            harness::ActivityState::Preparing
+                        },
+                        text: String::new(),
+                        tools: harness::PageResponse {
+                            height: 1,
+                            next: None,
+                            items: if phase == 1 {
+                                vec![harness::ActivityTool {
+                                    id: "read".into(),
+                                    name: "forge_read".into(),
+                                    state: harness::CallState::Writing,
+                                }]
+                            } else {
+                                vec![]
+                            },
+                        },
+                    },
+                }],
+            };
+            Ok(harness::Reply::PostedWork(harness::PageResponse {
+                height: 1,
+                items,
+                next: (state.get() == 2).then(|| vec![1]),
+            }))
+        });
+        let view = cx.open::<Chat>();
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        cx.simulate_click(if phone {
+            "chat-rooms-channel-general"
+        } else {
+            "chat-sidebar-channel-general"
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.find("chat-message-m2-working").is_some(),
+            "phone={phone} texts={:?}",
+            cx.texts()
+        );
+        assert!(cx.has_text("Still working · thinking…"));
+        assert!(cx.find("chat-activity-41").is_none());
+        assert!(cx.find("chat-message-m1-working").is_none());
+        for (step, label) in [
+            (1, "Still working · forge_read"),
+            (2, "Still working · thinking…"),
+        ] {
+            phase.set(step);
+            assert!(standing.standing() > 0);
+            standing.moved();
+            cx.run_until_parked();
+            let actual = cx.update(&view, |chat, _, _| {
+                chat.room.as_ref().unwrap().activity.ready().cloned()
+            });
+            assert!(
+                cx.has_text(label),
+                "phone={phone} phase={step} actual={actual:?} texts={:?}",
+                cx.texts()
+            );
+            assert!(
+                cx.find("chat-message-m2-working").is_some(),
+                "phone={phone} texts={:?}",
+                cx.texts()
+            );
+        }
+        assert!(
+            cx.find("activity-more-Timeline").is_some(),
+            "attached first page must not hide later work"
+        );
+        phase.set(3);
+        standing.moved();
+        cx.run_until_parked();
+        assert!(cx.find("chat-message-m2-working").is_none());
+        assert!(!cx.texts().iter().any(|text| text.contains("Still working")));
+        phase.set(4);
+        standing.moved();
+        cx.run_until_parked();
+        assert!(
+            cx.find("chat-message-m1-working").is_none(),
+            "another author cannot acquire this status"
+        );
+    }
 }
