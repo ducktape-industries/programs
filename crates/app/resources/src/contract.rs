@@ -722,19 +722,55 @@ fn a_request_is_placed_in_its_own_frame_unless_a_queued_request_takes_its_offer(
     assert_eq!(world.state(late), RequestState::Queued);
 }
 
+fn picked(world: &World, key: &[u8]) -> Placement {
+    let made = world.act(key, &Op::Pick { spec: spec() }).unwrap();
+    abi::decode(&made).unwrap()
+}
+
 #[test]
-fn pick_places_in_its_frame_or_is_refused_saying_why() {
+fn pick_places_in_its_frame_past_capacity_and_is_refused_only_with_no_offer() {
     let world = world();
     world.build(10, 1);
-    let made = world.act(ADA, &Op::Pick { spec: spec() }).unwrap();
-    let placement: Placement = abi::decode(&made).unwrap();
+    let placement = picked(&world, ADA);
     assert_eq!(placement.offer, id(P_ACCOUNT, "p"));
-    let picked = world
+    let claimed = world
         .assignment(placement.request, placement.attempt)
         .unwrap();
-    assert_eq!(picked.state, AssignState::Claimed);
-    let refused = world.act(BO, &Op::Pick { spec: spec() }).unwrap_err();
+    assert_eq!(claimed.state, AssignState::Claimed);
+    let past = picked(&world, BO);
+    assert_eq!(past.offer, id(P_ACCOUNT, "p"));
+    world.register("empty", kind_spec(10, LONG, Vec::new()));
+    let mut nowhere = spec();
+    nowhere.kind = "empty".into();
+    let refused = world.act(BO, &Op::Pick { spec: nowhere }).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
+}
+
+#[test]
+fn pick_takes_the_offer_with_the_most_room_then_the_one_free_longest() {
+    let world = world();
+    world.build(10, 1);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 3));
+    world.settle();
+    let order: Vec<OfferId> = [ADA, BO, CY, ADA, BO]
+        .iter()
+        .map(|key| picked(&world, key).offer)
+        .collect();
+    let (p, q) = (id(P_ACCOUNT, "p"), id(Q_ACCOUNT, "q"));
+    assert_eq!(order, vec![q.clone(), q.clone(), p.clone(), q, p]);
+}
+
+#[test]
+fn pick_never_waits_behind_a_queued_request() {
+    let world = world();
+    world.build(10, 1);
+    let held = world.request(ADA, spec());
+    let queued = world.request(BO, spec());
+    assert_eq!(world.state(held), RequestState::Placed);
+    assert_eq!(world.state(queued), RequestState::Queued);
+    assert_eq!(picked(&world, CY).offer, id(P_ACCOUNT, "p"));
+    assert_eq!(world.state(queued), RequestState::Queued);
 }
 
 #[test]
@@ -1410,4 +1446,32 @@ fn a_kind_is_refused_a_zero_walk_a_self_checked_meter_and_a_stranger() {
         panic!("the kind is there");
     };
     assert_eq!((row.owner, row.spec.walk), (OWNER_ACCOUNT, 10));
+}
+
+#[test]
+fn a_pick_that_would_carry_busy_past_u64_is_refused_and_busy_stays_what_the_offer_holds() {
+    let world = world();
+    world.build(10, 1);
+    let mut huge = spec();
+    huge.needs.units = u64::MAX;
+    let made = world.act(ADA, &Op::Pick { spec: huge }).unwrap();
+    let first: Placement = abi::decode(&made).unwrap();
+    let refused = world.act(BO, &Op::Pick { spec: spec() }).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+    world.end(P, first.request);
+    assert_eq!(picked(&world, CY).offer, id(P_ACCOUNT, "p"));
+    assert_eq!(world.offer_view(id(P_ACCOUNT, "p")).offer.busy, 1);
+}
+
+#[test]
+fn pick_takes_a_freed_slot_before_the_walk_places_a_queued_request() {
+    let world = world();
+    world.build(10, 1);
+    let held = world.request(ADA, spec());
+    world.claim(P, held);
+    let queued = world.request(BO, spec());
+    assert_eq!(world.state(queued), RequestState::Queued);
+    world.end(P, held);
+    assert_eq!(world.state(queued), RequestState::Queued);
+    assert_eq!(picked(&world, CY).offer, id(P_ACCOUNT, "p"));
 }

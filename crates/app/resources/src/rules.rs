@@ -515,20 +515,14 @@ pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
         class: asked.class.name.clone(),
         group: asked.group.clone(),
     };
-    let taken = match choose(ctx, &asked.request, &state, &kind)? {
+    let taken = match choose(ctx, &asked.request, &state, &kind, Fill::Over)? {
         Ok(taken) => taken,
         Err(waiting) => {
             return Err(wrong_state(format!(
-                "no admitted offer takes it now: {waiting:?}"
+                "no admitted offer takes it: {waiting:?}"
             )));
         }
     };
-    if queued_takes(ctx, &kind, &taken.offer)? {
-        return Err(wrong_state(format!(
-            "a queued request of {} takes offer {} first: Request joins the queue",
-            kind.name, taken.offer.offer.name
-        )));
-    }
     keep(ctx, &asked);
     let placement = assign(ctx, asked.id, taken, true)?;
     ctx.set_return_data(abi::encode(&placement));
@@ -576,9 +570,6 @@ fn passed(
     if DECLINED.has(ctx, &(request.id, row.provider, offer.name.clone())) {
         return Ok(Some(Passed::Declined));
     }
-    if row.busy.saturating_add(needs.units) > offer.capacity {
-        return Ok(Some(Passed::Full));
-    }
     if !needs
         .labels
         .iter()
@@ -607,7 +598,33 @@ fn passed(
     if elsewhere {
         return Ok(Some(Passed::NotPinned));
     }
-    Ok(None)
+    match row.busy.checked_add(needs.units) {
+        None => Ok(Some(Passed::Overflow)),
+        Some(busy) if busy > offer.capacity => Ok(Some(Passed::Full)),
+        Some(_) => Ok(None),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fill {
+    Free,
+    Over,
+}
+
+fn most_room(ctx: &QueryCtx, kind: &KindRow) -> Result<Vec<(OfferId, OfferRule)>, Error> {
+    let mut ranked = Vec::new();
+    for (_, provider, name) in KIND_OFFERS.scan(ctx, KIND_OFFERS.prefix_of(&kind.name))? {
+        let offer = OfferId { provider, name };
+        if let Some(row) = OFFERS.get(ctx, &key(&offer))? {
+            let room = i128::from(row.offer.capacity) - i128::from(row.busy);
+            ranked.push((room, row.idle_since.unwrap_or(u64::MAX), offer));
+        }
+    }
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    Ok(ranked
+        .into_iter()
+        .map(|(_, _, offer)| (offer, OfferRule::MostRoom))
+        .collect())
 }
 
 fn notary_for(
@@ -641,6 +658,7 @@ fn choose(
     request: &RequestRow,
     state: &StateRow,
     kind: &KindRow,
+    fill: Fill,
 ) -> Result<Result<Taken, Vec<Waiting>>, Error> {
     let (policy, _) = effective(ctx, &kind.name, now(ctx))?;
     if let Some(over) = over_quota(ctx, &kind.name, &state.group, &policy)? {
@@ -655,8 +673,13 @@ fn choose(
     }
     let pinned_only = matches!(request.spec.needs.pin, Some(Pin::Only(_)));
     if !pinned_only {
-        for (_, _, provider, name) in IDLE.scan(ctx, IDLE.prefix_of(&kind.name))? {
-            candidates.push((OfferId { provider, name }, OfferRule::FreeLongest));
+        match fill {
+            Fill::Free => {
+                for (_, _, provider, name) in IDLE.scan(ctx, IDLE.prefix_of(&kind.name))? {
+                    candidates.push((OfferId { provider, name }, OfferRule::FreeLongest));
+                }
+            }
+            Fill::Over => candidates.extend(most_room(ctx, kind)?),
         }
     }
     let mut no_notary = false;
@@ -667,8 +690,10 @@ fn choose(
         if row.offer.kind != kind.name {
             continue;
         }
-        if passed(ctx, request, notarized, &row)?.is_some() {
-            continue;
+        match passed(ctx, request, notarized, &row)? {
+            None => {}
+            Some(Passed::Full) if fill == Fill::Over => {}
+            Some(_) => continue,
         }
         let notary = match notarized {
             true => match notary_for(ctx, kind, row.provider)? {
@@ -739,7 +764,10 @@ fn assign(ctx: &ExecCtx, id: u64, taken: Taken, claimed: bool) -> Result<Placeme
     STATES.put(ctx, &id, &state);
     HOLDS.insert(ctx, &(offer.provider, offer.name.clone(), id));
     let mut row = taken.offer;
-    row.busy = row.busy.saturating_add(request.spec.needs.units);
+    row.busy = row
+        .busy
+        .checked_add(request.spec.needs.units)
+        .ok_or_else(|| Error::new(code::EXHAUSTED, "the offer's busy units would pass u64"))?;
     settle_idle(ctx, &mut row);
     OFFERS.put(ctx, &key(&offer), &row);
     record(ctx, &offer, |counts| {
@@ -787,7 +815,7 @@ fn try_place(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let request = request_row(ctx, id)?;
     let kind = kind_row(ctx, &request.spec.kind)?;
     let state = state_row(ctx, id)?;
-    match choose(ctx, &request, &state, &kind)? {
+    match choose(ctx, &request, &state, &kind, Fill::Free)? {
         Ok(taken) => {
             if queued_takes(ctx, &kind, &taken.offer)? {
                 enqueue(ctx, id, &kind.name)?;
@@ -857,7 +885,7 @@ pub(crate) fn place(ctx: &ExecCtx, kind: String) -> Result<(), Error> {
         walk.after = Some((class.clone(), group.clone(), id));
         let request = request_row(ctx, id)?;
         let state = state_row(ctx, id)?;
-        match choose(ctx, &request, &state, &row)? {
+        match choose(ctx, &request, &state, &row, Fill::Free)? {
             Ok(taken) => {
                 assign(ctx, id, taken, false)?;
             }
@@ -1600,7 +1628,7 @@ fn waiting(ctx: &QueryCtx, request: &RequestRow, state: &StateRow) -> Result<Vec
             break;
         }
     }
-    if let Err(held) = choose(ctx, request, state, &kind)? {
+    if let Err(held) = choose(ctx, request, state, &kind, Fill::Free)? {
         waiting.extend(held);
     }
     Ok(waiting)

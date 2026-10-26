@@ -802,6 +802,11 @@
               2,
               "FreeLongest",
               "OfferRule__FreeLongest"
+            ],
+            [
+              3,
+              "MostRoom",
+              "OfferRule__MostRoom"
             ]
           ]
         }
@@ -809,6 +814,14 @@
     ],
     [
       "OfferRule__FreeLongest",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OfferRule__MostRoom",
       {
         "struct": {
           "fields": "empty"
@@ -2160,6 +2173,11 @@
               9,
               "NoNotary",
               "Passed__NoNotary"
+            ],
+            [
+              10,
+              "Overflow",
+              "Passed__Overflow"
             ]
           ]
         }
@@ -2257,6 +2275,14 @@
               "OfferState"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Passed__Overflow",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

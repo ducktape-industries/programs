@@ -226,6 +226,7 @@ pub enum OfferRule {
     Only,
     Preferred,
     FreeLongest,
+    MostRoom,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -398,6 +399,7 @@ pub enum Passed {
     NotNotarizing,
     NotPinned,
     NoNotary,
+    Overflow,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -439,7 +441,7 @@ pub enum Op {
     },
     #[tool_op(description = "Ask for a use of a kind: what it needs, its class, what a loss makes of it and who is told. It is placed in this frame on an offer that takes it now, unless one of the first `walk` queued requests of its kind takes that offer, else queued until one does. The request is the sending account's: a program that runs an account asks as it through the kernel, and is kept as the request's `via`. Returns the request's id.", returns = u64, example = crate::examples::request)]
     Request { spec: Spec },
-    #[tool_op(description = "Ask for a one-shot use of a kind and have it placed in this frame, for a client that reaches the provider itself (egress for a model call). The placement is claimed at once. Refused, saying why, when no admitted offer takes it now or a queued request of its kind takes that offer first. Returns where it went.", returns = Placement, example = crate::examples::pick)]
+    #[tool_op(description = "Ask for a one-shot use of a kind and have it placed in this frame, for a client that reaches the provider itself (egress for a model call). The placement is claimed at once. Unpinned, it takes the admitted offer with the most free slots, even when every offer is full: slots order the choice and the provider refuses what it can't run. Refused, saying why, only when no admitted, ready offer takes it apart from its slots. Returns where it went.", returns = Placement, example = crate::examples::pick)]
     Pick { spec: Spec },
     #[tool_op(description = "Cancel a request: a queued one ends at once, a placed one is stopping until its provider reports its end. Whom the request row's policy admits; the account it is for always.", example = crate::examples::cancel)]
     Cancel { request: u64 },
