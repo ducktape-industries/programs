@@ -6,6 +6,22 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+The `voice` capability (wire level 9) makes WebRTC voice calls on the app's
+own voice I/O: the echo-cancelled microphone and the speaker, encoded as
+Opus, which only the host touches. The view never sees audio; it relays the
+signalling through its program. `voice.open {call, input, output, channel}`
+is a subscription of `VoiceItem`s: first the host's `Offer {sdp}`, then
+`Connected` once `voice.answer {call, sdp}` handed it the peer's answer and
+media flows, then each text message the peer sends on the data channel named
+`channel` as `Event`, `Microphone {problem}` when the microphone fails or is
+refused (the call stays up), and last `Closed {reason}`. Dropping the
+subscription hangs up. `voice.send {call, event}` puts one text message on
+the data channel and answers once it was taken. `voice.mute {call, muted}`
+stops or starts sending the microphone. A second `voice.open` for a call the
+view has open, and an answer, send or mute for no open call, are
+`malformed_request`. A host without calls refuses the four as
+`unknown_request`.
+
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
 entries: original names and network-held SHA-256 chunks, not local device bytes.

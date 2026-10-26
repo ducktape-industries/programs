@@ -1403,6 +1403,94 @@
     "reply": null
   },
   {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": "speaker-2",
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Offer": {
+        "sdp": "v=0"
+      }
+    }
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Event": "{\"type\":\"session.started\"}"
+    }
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": "Connected"
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Microphone": {
+        "problem": "denied"
+      }
+    }
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Closed": {
+        "reason": "remote_hangup"
+      }
+    }
+  },
+  {
+    "kind": "voice.answer",
+    "request": {
+      "call": 1,
+      "sdp": "v=0"
+    },
+    "reply": null
+  },
+  {
+    "kind": "voice.send",
+    "request": {
+      "call": 1,
+      "event": "{}"
+    },
+    "reply": null
+  },
+  {
+    "kind": "voice.mute",
+    "request": {
+      "call": 1,
+      "muted": true
+    },
+    "reply": null
+  },
+  {
     "kind": "host.random",
     "request": 4,
     "reply": [
@@ -2763,7 +2851,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -2806,7 +2895,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -2849,7 +2939,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -2892,7 +2983,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -2935,7 +3027,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -2978,7 +3071,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -3021,7 +3115,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -3064,7 +3159,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -3107,7 +3203,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -3150,7 +3247,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [
@@ -3193,7 +3291,8 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice"
           ],
           "min_width": 480,
           "targets": [

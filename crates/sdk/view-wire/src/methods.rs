@@ -1231,6 +1231,56 @@ pub struct SocketSend {
     #[serde(with = "crate::codec::bin")]
     pub body: Vec<u8>,
 }
+
+/// `voice.open`'s ask: call `call` of this view, on the app's one voice I/O.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceOpen {
+    pub call: u64,
+    pub input: Option<String>,
+    pub output: Option<String>,
+    pub channel: String,
+}
+
+/// What a voice call tells its view, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum VoiceItem {
+    /// The host's WebRTC offer, for the view to have answered.
+    Offer { sdp: String },
+    /// Media and the data channel are up.
+    Connected,
+    /// One text message the peer sent on the data channel.
+    Event(String),
+    /// The microphone failed or was refused, in the host's words; the call stays up.
+    Microphone { problem: String },
+    /// The peer or the network ended the call.
+    Closed { reason: String },
+}
+
+/// `voice.answer`'s ask: the peer's answer to call `call`'s offer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceAnswer {
+    pub call: u64,
+    pub sdp: String,
+}
+
+/// `voice.send`'s ask: one text message onto call `call`'s data channel.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceSend {
+    pub call: u64,
+    pub event: String,
+}
+
+/// `voice.mute`'s ask: call `call`'s microphone muted or not.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceMute {
+    pub call: u64,
+    pub muted: bool,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Signing {
@@ -1496,6 +1546,10 @@ methods! {
     FileRead, "file.read", ReadFile, Vec<u8>;
     SocketConnect, "socket.open", SocketOpen, SocketItem;
     SocketSendMessage, "socket.send", SocketSend, ();
+    VoiceConnect, "voice.open", VoiceOpen, VoiceItem;
+    VoiceAnswerOffer, "voice.answer", VoiceAnswer, ();
+    VoiceSendEvent, "voice.send", VoiceSend, ();
+    VoiceMuting, "voice.mute", VoiceMute, ();
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
@@ -1573,10 +1627,12 @@ pub enum Capability {
     Artifact,
     Socket,
     Key,
+    /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).
+    Voice,
 }
 
 impl Capability {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1596,6 +1652,7 @@ impl Capability {
         Self::Artifact,
         Self::Socket,
         Self::Key,
+        Self::Voice,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1620,6 +1677,7 @@ impl Capability {
             Self::Artifact => "artifact",
             Self::Socket => "socket",
             Self::Key => "key",
+            Self::Voice => "voice",
         }
     }
 

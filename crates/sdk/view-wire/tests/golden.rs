@@ -189,6 +189,15 @@ impl Program for Golden {
 
 type Exchange = (String, Vec<u8>, Vec<u8>);
 
+fn voice_open() -> methods::VoiceOpen {
+    methods::VoiceOpen {
+        call: 1,
+        input: None,
+        output: None,
+        channel: "oai-events".into(),
+    }
+}
+
 fn exchange<D: Method>(request: D::Request, reply: D::Reply) -> (Exchange, serde_json::Value)
 where
     D::Request: serde::Serialize,
@@ -586,6 +595,58 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             methods::SocketSend {
                 socket: 1,
                 body: vec![1, 2, 3],
+            },
+            (),
+        ),
+        exchange::<methods::VoiceConnect>(
+            methods::VoiceOpen {
+                call: 1,
+                input: None,
+                output: Some("speaker-2".into()),
+                channel: "oai-events".into(),
+            },
+            methods::VoiceItem::Offer { sdp: "v=0".into() },
+        ),
+        exchange::<methods::VoiceConnect>(
+            methods::VoiceOpen {
+                call: 1,
+                input: None,
+                output: None,
+                channel: "oai-events".into(),
+            },
+            methods::VoiceItem::Event("{\"type\":\"session.started\"}".into()),
+        ),
+        exchange::<methods::VoiceConnect>(voice_open(), methods::VoiceItem::Connected),
+        exchange::<methods::VoiceConnect>(
+            voice_open(),
+            methods::VoiceItem::Microphone {
+                problem: "denied".into(),
+            },
+        ),
+        exchange::<methods::VoiceConnect>(
+            voice_open(),
+            methods::VoiceItem::Closed {
+                reason: "remote_hangup".into(),
+            },
+        ),
+        exchange::<methods::VoiceAnswerOffer>(
+            methods::VoiceAnswer {
+                call: 1,
+                sdp: "v=0".into(),
+            },
+            (),
+        ),
+        exchange::<methods::VoiceSendEvent>(
+            methods::VoiceSend {
+                call: 1,
+                event: "{}".into(),
+            },
+            (),
+        ),
+        exchange::<methods::VoiceMuting>(
+            methods::VoiceMute {
+                call: 1,
+                muted: true,
             },
             (),
         ),
