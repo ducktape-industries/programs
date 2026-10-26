@@ -18,6 +18,8 @@ pub(crate) const POST_TURNS: Map<(u64, String), crate::post_facts::PostTurn> =
     Map::new("post-turn/");
 
 pub(crate) const ACTIVITY_POSTS: Map<(u64, String), String> = Map::new("activity-post/");
+pub(crate) const ACTIVITY_INPUTS: Map<u64, (u64, Place)> = Map::new("activity-input/");
+pub(crate) const ACTIVITY_ORIGINS: Map<u64, Place> = Map::new("activity-origin/");
 pub(crate) const ACTIVITY_PLACES: Map<(String, u64), Place> = Map::new("activity-place/");
 pub(crate) const ACTIVITY_CALLS: Set<(u64, String)> = Set::new("activity-call/");
 pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-channel/");
@@ -43,6 +45,7 @@ pub const FRAMES: crate::payloads::Payloads<Frame> =
 pub const HELD: crate::payloads::Payloads<Body> =
     crate::payloads::Payloads::new("held-blob/", "held/");
 pub const HELD_AT: Map<(u64, u64), String> = Map::new("held-at/");
+pub(crate) const HELD_CONTINUATIONS: Set<(u64, u64)> = Set::new("held-continuation/");
 pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
 pub const HEARD_AT: Map<(u64, String), u64> = Map::new("heard-at/");
 pub const POST_READ_THROUGH: Map<(u64, String), u64> = Map::new("post-read-through/");

@@ -324,9 +324,50 @@ fn a_held_notice_changes_the_display_place_only_when_consumed() {
 }
 
 #[test]
-fn unbound_input_does_not_publish_activity_in_the_touched_room() {
+fn canonical_public_input_owns_activity_without_a_permanent_binding() {
     let world = world();
-    world.opened("unbound", "hello", Some(WINDOW));
+    let thread = world.opened("canonical-public", "hello", Some(WINDOW));
+    let [activity] = &shown(&world.chain)[..] else {
+        panic!("the actual public input must own its canonical turn");
+    };
+    assert_eq!(activity.conversation, thread);
+    assert_eq!(
+        activity.place,
+        Place::Channel {
+            channel: "general".into()
+        }
+    );
+    assert_eq!(activity.state, ActivityState::Preparing);
+    assert!(activity.text.is_empty());
+    assert!(activity.tools.items.is_empty());
+    assert_eq!(
+        posted_work(&world.chain).items[0].activity.conversation,
+        thread
+    );
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([{ "type": "text", "text": "private model text" }]),
+        "end_turn",
+    );
+    assert!(shown(&world.chain).is_empty());
+}
+
+#[test]
+fn a_private_canonical_turn_does_not_publish_activity_in_a_sidepost_room() {
+    let world = world();
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "private".into(),
+    };
+    world
+        .chain
+        .submit(signed(ADA), chat::PROGRAM, &open)
+        .unwrap();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.post(ADA, &room, "private", "hello");
+    world.chain.at(2, 0);
+    learn(&world.chain, Some(WINDOW));
     assert!(shown(&world.chain).is_empty());
     world.chain.at(3, 0);
     model_says(
@@ -506,6 +547,31 @@ fn reviewer750_activity_tools_invalidation_includes_lifecycle() {
         "thread lifecycle now changes tools visibility"
     );
 }
+#[test]
+fn canonical_origin_invalidates_all_public_work_queries() {
+    use ::program::Reads;
+    let queries = [
+        Query::Activity {
+            channel: "general".into(),
+            page: PageRequest::first(1),
+            tool_limit: None,
+        },
+        Query::CurrentWork {
+            channel: "general".into(),
+            thread: None,
+            page: PageRequest::first(1),
+        },
+        Query::PostedWork {
+            channel: "general".into(),
+            thread: None,
+            page: PageRequest::first(1),
+        },
+    ];
+    for query in queries {
+        assert!(query.touched_by(PROGRAM, &[crate::state::ACTIVITY_ORIGINS.key(&1u64)]));
+    }
+}
+
 #[test]
 fn reviewer750_activity_invalidation_includes_binding() {
     use ::program::Reads;
@@ -912,12 +978,16 @@ fn current_work_selects_state_and_place_before_paging() {
 }
 
 fn posted_work(chain: &MockChain) -> PageResponse<PostedWork> {
+    work_in(chain, "general", None)
+}
+
+fn work_in(chain: &MockChain, channel: &str, thread: Option<u64>) -> PageResponse<PostedWork> {
     let Reply::PostedWork(page) = chain
         .query(
             PROGRAM,
             &Query::PostedWork {
-                channel: "general".into(),
-                thread: None,
+                channel: channel.into(),
+                thread,
                 page: PageRequest::first(10),
             },
         )
@@ -1132,4 +1202,278 @@ fn posted_work_keeps_same_agent_conversations_and_panes_independent() {
     crate::public_activity::clear_posts(&ctx, second).unwrap();
     assert_eq!(read(None)[0].message.as_deref(), Some("first-post"));
     assert!(read(Some(1))[0].message.is_none());
+}
+
+#[test]
+fn a_canonical_sidepost_cannot_move_work_to_another_room() {
+    let world = world();
+    let thread = world.opened("canonical-room", "hello", Some(WINDOW));
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::CreateChannel {
+                channel_id: "elsewhere".into(),
+                name: "elsewhere".into(),
+                post_policy: chat::PostPolicy::Open,
+            },
+        )
+        .unwrap();
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([
+            {"type":"tool_use","id":"side","name":"chat_post","input":{"channel":"elsewhere","text":"public sidepost"}}
+        ]),
+        "tool_use",
+    );
+    let [work] = &posted_work(&world.chain).items[..] else {
+        panic!("the originating public turn stays visible")
+    };
+    assert_eq!(work.activity.conversation, thread);
+    assert_eq!(
+        work.activity.place,
+        Place::Channel {
+            channel: "general".into()
+        }
+    );
+    assert!(work.activity.text.is_empty());
+    assert!(work.message.is_none());
+    assert!(work_in(&world.chain, "elsewhere", None).items.is_empty());
+}
+
+#[test]
+fn canonical_new_turn_uses_its_exact_thread_and_private_input_clears_public_scope() {
+    let world = world();
+    let thread = world.opened("canonical-first", "hello", Some(WINDOW));
+    let chat::Reply::Message(Some(root)) = world
+        .chain
+        .query(
+            chat::PROGRAM,
+            &chat::Query::MessageById {
+                message_id: "canonical-first".into(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([{ "type":"text", "text":"done" }]),
+        "end_turn",
+    );
+    assert!(posted_work(&world.chain).items.is_empty());
+    world.chain.at(4, 0);
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::PostMessage {
+                channel_id: "general".into(),
+                message_id: "canonical-thread".into(),
+                blocks: chat::parse_message(&format!("<@{}> here", world.agent)),
+                thread: Some(root.seq),
+            },
+        )
+        .unwrap();
+    assert!(posted_work(&world.chain).items.is_empty());
+    let [work] = &work_in(&world.chain, "general", Some(root.seq)).items[..] else {
+        panic!("the new exact thread owns the work")
+    };
+    assert_eq!(work.activity.conversation, thread);
+    assert_eq!(work.activity.state, ActivityState::Preparing);
+    world.chain.at(5, 0);
+    model_says(
+        &world.chain,
+        json!([{ "type":"text", "text":"done" }]),
+        "end_turn",
+    );
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::CreateDmChannel {
+                counterpart: world.agent,
+                name: "private".into(),
+            },
+        )
+        .unwrap();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.chain.at(6, 0);
+    world.post(ADA, &room, "canonical-private", "private work");
+    assert!(posted_work(&world.chain).items.is_empty());
+    assert!(
+        work_in(&world.chain, "general", Some(root.seq))
+            .items
+            .is_empty()
+    );
+    assert!(work_in(&world.chain, &room, None).items.is_empty());
+    assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
+}
+
+#[test]
+fn held_private_input_cannot_retarget_or_keep_public_tool_activity() {
+    let world = world();
+    let thread = world.opened("canonical-held", "public work", Some(WINDOW));
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::CreateDmChannel {
+                counterpart: world.agent,
+                name: "private".into(),
+            },
+        )
+        .unwrap();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.post(ADA, &room, "private-held", "private work");
+    assert_eq!(
+        posted_work(&world.chain).items[0].activity.conversation,
+        thread
+    );
+    assert!(work_in(&world.chain, &room, None).items.is_empty());
+    world.chain.at(3, 0);
+    model_says(
+        &world.chain,
+        json!([
+            {"type":"tool_use","id":"read","name":"chat_channels","input":{}}
+        ]),
+        "tool_use",
+    );
+    assert!(posted_work(&world.chain).items.is_empty());
+    assert!(work_in(&world.chain, &room, None).items.is_empty());
+    world.chain.at(4, 0);
+    relay_back(&world.chain, "read");
+    assert!(posted_work(&world.chain).items.is_empty());
+    assert!(work_in(&world.chain, &room, None).items.is_empty());
+}
+
+#[test]
+fn canonical_scheduled_wake_keeps_its_public_origin() {
+    let world = super::schedule::schemed();
+    let thread = world.opened("canonical-wake", "resume this task", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[("wait", "wait_for", json!({"event":{"height":10}}))],
+    );
+    assert!(posted_work(&world.chain).items.is_empty());
+    world.chain.at(11, 0);
+    assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
+    assert_eq!(
+        posted_work(&world.chain).items[0].activity.conversation,
+        thread
+    );
+}
+
+#[test]
+fn canonical_public_notice_ending_a_wait_uses_its_actual_pane() {
+    for in_thread in [false, true] {
+        let world = super::schedule::schemed();
+        let thread = world.opened("canonical-notice", "wait here", Some(WINDOW));
+        super::schedule::turn(
+            &world,
+            3,
+            &[(
+                "wait",
+                "wait_for",
+                json!({"event":{"message":{"channel":"general"}}}),
+            )],
+        );
+        let chat::Reply::Message(Some(root)) = world
+            .chain
+            .query(
+                chat::PROGRAM,
+                &chat::Query::MessageById {
+                    message_id: "canonical-notice".into(),
+                },
+            )
+            .unwrap()
+        else {
+            panic!()
+        };
+        let pane = in_thread.then_some(root.seq);
+        world.chain.at(6, 0);
+        world
+            .chain
+            .submit(
+                signed(BO),
+                chat::PROGRAM,
+                &chat::Op::Notify {
+                    channel_id: "general".into(),
+                    message_id: "ended-notice".into(),
+                    thread: pane,
+                    notice: chat::Notice {
+                        kind: "pod".into(),
+                        group: "activity".into(),
+                        subject: "work".into(),
+                        link: None,
+                        status: chat::message::Status::Failed,
+                        detail: "ended".into(),
+                        concerns: vec![world.agent],
+                    },
+                },
+            )
+            .unwrap();
+        assert_ne!(thread_row(&world.chain, thread).asking, Asking::Idle);
+        assert_eq!(
+            work_in(&world.chain, "general", pane).items[0]
+                .activity
+                .conversation,
+            thread
+        );
+        if in_thread {
+            assert!(posted_work(&world.chain).items.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_held_lifecycle_wake_cannot_restore_public_scope_after_private_input() {
+    let world = super::schedule::schemed();
+    let thread = world.opened("held-wake", "public task", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[("wait", "wait_for", json!({"event":{"height":10}}))],
+    );
+    world.chain.at(5, 0);
+    world.post(
+        ADA,
+        "general",
+        "more-work",
+        &format!("<@{}> continue", world.agent),
+    );
+    world
+        .chain
+        .submit(
+            signed(ADA),
+            chat::PROGRAM,
+            &chat::Op::CreateDmChannel {
+                counterpart: world.agent,
+                name: "private".into(),
+            },
+        )
+        .unwrap();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.chain.at(6, 0);
+    world.post(ADA, &room, "held-private-wake", "private task");
+    world.chain.at(11, 0);
+    assert_eq!(
+        posted_work(&world.chain).items[0].activity.conversation,
+        thread
+    );
+    model_says(
+        &world.chain,
+        json!([{ "type":"tool_use", "id":"held-read", "name":"chat_channels", "input":{} }]),
+        "tool_use",
+    );
+    assert!(posted_work(&world.chain).items.is_empty());
+    assert!(work_in(&world.chain, &room, None).items.is_empty());
 }

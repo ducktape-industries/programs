@@ -69,11 +69,9 @@ fn page(page: &PageRequest) -> PageRequest {
     PageRequest::resume(page.after.clone(), page.limit.unwrap_or(PAGE_SIZE))
 }
 
-pub(crate) fn input(ctx: &ExecCtx, row: &ThreadRow, place: &str) {
-    let Some(path) = place.strip_prefix("chat/") else {
-        return;
-    };
-    let place = match path.rsplit_once('/') {
+fn input_place(source: Option<&str>) -> Option<Place> {
+    let path = source?.strip_prefix("chat/")?;
+    Some(match path.rsplit_once('/') {
         Some((channel, root)) => match root.parse() {
             Ok(root) => Place::Thread {
                 channel: channel.into(),
@@ -86,20 +84,66 @@ pub(crate) fn input(ctx: &ExecCtx, row: &ThreadRow, place: &str) {
         None => Place::Channel {
             channel: path.into(),
         },
+    })
+}
+
+pub(crate) fn input(
+    ctx: &ExecCtx,
+    row: &ThreadRow,
+    source: Option<&str>,
+    continuation: bool,
+) -> Result<(), Error> {
+    let place = match continuation {
+        true => crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?,
+        false => input_place(source),
     };
-    ACTIVITY_CHANNELS.insert(ctx, &(row.id, place.channel().into()));
-    ACTIVITY_PLACES.put(ctx, &(place.channel().into(), row.id), &place);
+    let public = place
+        .as_ref()
+        .filter(|place| chat::dm_peers(place.channel()).is_none());
+    let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
+    let changed = origin.as_ref().is_some_and(|origin| Some(origin) != public);
+    if changed {
+        crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id);
+    }
+    match public {
+        Some(place) => {
+            crate::state::ACTIVITY_INPUTS.put(ctx, &row.id, &(row.frames + 1, place.clone()))
+        }
+        None => crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id),
+    }
+    if let Some(place) = place {
+        ACTIVITY_CHANNELS.insert(ctx, &(row.id, place.channel().into()));
+        ACTIVITY_PLACES.put(ctx, &(place.channel().into(), row.id), &place);
+    }
+    Ok(())
+}
+
+pub(crate) fn begin(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
+    let canonical = crate::conversations::binding(ctx, row)?.is_none();
+    let origin = crate::state::ACTIVITY_INPUTS
+        .get(ctx, &row.id)?
+        .filter(|(frame, _)| canonical && *frame == row.last_input)
+        .map(|(_, place)| place);
+    match origin {
+        Some(place) => crate::state::ACTIVITY_ORIGINS.put(ctx, &row.id, &place),
+        None => crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id),
+    }
+    Ok(())
 }
 
 fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<Place>, Error> {
-    Ok(crate::conversations::binding(ctx, row)?.and_then(|bound| {
-        if bound.channel() != at.channel() {
-            return None;
-        }
-        Some(match bound {
-            Place::Channel { .. } => at,
-            Place::Thread { .. } => bound,
-        })
+    let bound = crate::conversations::binding(ctx, row)?;
+    let Some(bound) = bound else {
+        return Ok(crate::state::ACTIVITY_ORIGINS
+            .get(ctx, &row.id)?
+            .filter(|origin| origin.channel() == at.channel()));
+    };
+    if bound.channel() != at.channel() {
+        return Ok(None);
+    }
+    Ok(Some(match bound {
+        Place::Channel { .. } => at,
+        Place::Thread { .. } => bound,
     }))
 }
 
@@ -135,6 +179,8 @@ pub(crate) fn settled(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
     let failed = FINAL_ERRORS.has(ctx, &(row.agent, row.id));
     let clear = row.closed || (idle && !waiting && !failed && !RETRIES.has(ctx, &row.id));
     if clear {
+        crate::state::ACTIVITY_INPUTS.remove(ctx, &row.id);
+        crate::state::ACTIVITY_ORIGINS.remove(ctx, &row.id);
         for (_, channel) in ACTIVITY_CHANNELS.scan(ctx, ACTIVITY_CHANNELS.prefix_of(&row.id))? {
             ACTIVITY_PLACES.remove(ctx, &(channel.clone(), row.id));
             ACTIVITY_CHANNELS.remove(ctx, &(row.id, channel));

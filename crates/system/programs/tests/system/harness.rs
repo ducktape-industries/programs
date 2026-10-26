@@ -20,7 +20,13 @@ const CONFIG: &str = "/home/Ada/agents/scout.md";
 fn apps() -> Vec<Founding> {
     ["egress", "attribution", "harness", "files", "chat"]
         .into_iter()
-        .map(|name| founding(name, &program(name)))
+        .map(|name| {
+            let mut app = founding(name, &program(name));
+            if name == chat::PROGRAM {
+                app.params = abi::encode(&vec![harness::PROGRAM.to_owned()]);
+            }
+            app
+        })
         .collect()
 }
 
@@ -305,11 +311,18 @@ struct Scout {
     asked: RequestRow,
 }
 
-async fn mentioned(net: &mut Net) -> Scout {
-    mentioned_in(net, None).await
+#[derive(Clone, Copy)]
+enum ScoutInput {
+    Canonical,
+    Bound,
+    Private,
 }
 
-async fn mentioned_in(net: &mut Net, place: Option<harness::Place>) -> Scout {
+async fn mentioned(net: &mut Net) -> Scout {
+    mentioned_in(net, ScoutInput::Canonical).await
+}
+
+async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
     let serve = egress::Op::Serve {
         services: vec![SERVICE.into(), RELAY.into()],
     };
@@ -318,7 +331,7 @@ async fn mentioned_in(net: &mut Net, place: Option<harness::Place>) -> Scout {
         name: "Ada".into(),
         scheme: Scheme::Ed25519,
     };
-    net.apply(&public(ADA), identity::PROGRAM, &create).await;
+    let ada: u64 = abi::decode(&net.apply(&public(ADA), identity::PROGRAM, &create).await).unwrap();
     let register = egress::Op::Register {
         service: SERVICE.into(),
     };
@@ -374,12 +387,27 @@ async fn mentioned_in(net: &mut Net, place: Option<harness::Place>) -> Scout {
         post_policy: chat::PostPolicy::Open,
     };
     net.apply(&public(ADA), chat::PROGRAM, &general).await;
-    if let Some(place) = place {
-        let open = Op::OpenThread { agent, place };
+    if matches!(input, ScoutInput::Bound) {
+        let open = Op::OpenThread {
+            agent,
+            place: harness::Place::Channel {
+                channel: "general".into(),
+            },
+        };
         net.apply(&public(ADA), harness::PROGRAM, &open).await;
     }
+    let channel_id = if matches!(input, ScoutInput::Private) {
+        let create = chat::Op::CreateDmChannel {
+            counterpart: agent,
+            name: "private".into(),
+        };
+        net.apply(&public(ADA), chat::PROGRAM, &create).await;
+        chat::dm_channel_id(ada, agent)
+    } else {
+        "general".into()
+    };
     let mention = chat::Op::PostMessage {
-        channel_id: "general".into(),
+        channel_id,
         message_id: "m1".into(),
         blocks: chat::parse_message(&format!("<@{agent}> note that the network is up")),
         thread: None,
@@ -898,15 +926,20 @@ async fn message(net: &Net, message_id: &str) -> Option<chat::MsgRow> {
 
 #[test]
 fn a_streamed_post_forms_in_the_draft_lands_whole_and_a_mention_in_it_is_heard_once() {
-    streamed_post(true);
+    streamed_post(ScoutInput::Bound);
 }
 
 #[test]
-fn an_unbound_streamed_post_stays_out_of_activity_lands_whole_and_its_mention_is_heard_once() {
-    streamed_post(false);
+fn a_private_streamed_post_stays_out_of_activity_lands_whole_and_its_mention_is_heard_once() {
+    streamed_post(ScoutInput::Private);
 }
 
-fn streamed_post(bound: bool) {
+#[test]
+fn a_canonical_streamed_post_forms_in_the_draft_lands_whole_and_is_heard_once() {
+    streamed_post(ScoutInput::Canonical);
+}
+
+fn streamed_post(input: ScoutInput) {
     deterministic::Runner::default().start(move |context| async move {
         let dir = tempfile::tempdir().unwrap();
         let mut net = Net::found_with(context, dir.path(), apps(), Vec::new(), MEMBER_CAP).await;
@@ -915,13 +948,7 @@ fn streamed_post(bound: bool) {
             thread,
             asked,
             ..
-        } = mentioned_in(
-            &mut net,
-            bound.then(|| harness::Place::Channel {
-                channel: "general".into(),
-            }),
-        )
-        .await;
+        } = mentioned_in(&mut net, input).await;
         let create = identity::Op::CreateAgent {
             name: "Echo".into(),
         };
@@ -971,7 +998,7 @@ fn streamed_post(bound: bool) {
         net.stream(asked.id, &events, 0..3).await;
         assert_eq!(message(&net, &id).await, None, "nothing posts while it forms");
         let drafts = activity(&net, "general").await;
-        if bound {
+        if !matches!(input, ScoutInput::Private) {
             let [draft] = &drafts[..] else {
                 panic!("the conversation's public answer in the room");
             };
@@ -1006,7 +1033,7 @@ fn streamed_post(bound: bool) {
             "{results:?}"
         );
 
-        if !bound {
+        if matches!(input, ScoutInput::Private) {
             assert!(activity(&net, "general").await.is_empty());
         }
 

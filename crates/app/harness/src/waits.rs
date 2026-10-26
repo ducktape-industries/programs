@@ -14,7 +14,7 @@ use crate::pictures::Picture;
 use crate::state::{
     ARMED, MESSAGE_WAITS, THREADS, WAIT_COUNT, WAIT_WAKES, WAITING, WAITS, WAKE_WAITS, WATCHED,
 };
-use crate::turns::{converse, say_from};
+use crate::turns::converse;
 use crate::woken::{self, Arming, Call};
 use crate::{Body, Ended, Place, ThreadRow, Until, WaitFor, WaitRow, listening};
 
@@ -249,7 +249,7 @@ fn disarm(ctx: &ExecCtx, row: &WaitRow) -> Result<(), Error> {
 }
 
 pub(crate) fn end(ctx: &ExecCtx, wait: u64, what: String) -> Result<Option<u64>, Error> {
-    ended(ctx, wait, what, Vec::new(), None, None)
+    ended(ctx, wait, what, Vec::new(), None, None, None)
 }
 
 pub(crate) fn end_seen(
@@ -259,8 +259,9 @@ pub(crate) fn end_seen(
     pictures: Vec<Picture>,
     room: &str,
     place: Option<String>,
+    activity: Option<String>,
 ) -> Result<Option<u64>, Error> {
-    ended(ctx, wait, what, pictures, Some(room), place)
+    ended(ctx, wait, what, pictures, Some(room), place, activity)
 }
 
 fn ended(
@@ -270,6 +271,7 @@ fn ended(
     pictures: Vec<Picture>,
     room: Option<&str>,
     place: Option<String>,
+    activity: Option<String>,
 ) -> Result<Option<u64>, Error> {
     let Some(mut row) = open(ctx, wait)? else {
         return Ok(None);
@@ -294,7 +296,12 @@ fn ended(
         crate::room_rules::tell(ctx, &mut told, room)?;
     }
     let author = Principal::Root;
-    say_from(ctx, &mut told, Body::Post { author, text }, pictures, place)?;
+    let body = Body::Post { author, text };
+    if room.is_some() {
+        crate::turns::say_from_activity(ctx, &mut told, body, pictures, place, activity)?;
+    } else {
+        crate::turns::continue_turn(ctx, &mut told, body, pictures)?;
+    }
     THREADS.put(ctx, &told.id, &told);
     Ok(Some(told.id))
 }

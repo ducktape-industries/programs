@@ -13,7 +13,7 @@ use crate::calls::{refusal, relayable};
 use crate::conversations::{current, heir};
 use crate::state::{BOOKED, BOOKINGS, THREADS};
 use crate::tools::interface::answered;
-use crate::turns::{append, converse, say};
+use crate::turns::{append, continue_turn, converse};
 use crate::{Body, Booking, Op, Ran, ThreadRow};
 
 fn bound_scheduler(ctx: &QueryCtx) -> Result<String, Error> {
@@ -219,7 +219,7 @@ pub(crate) fn note(
         Reach::Nowhere => return Ok(None),
     };
     let author = Principal::Root;
-    say(ctx, &mut row, Body::Post { author, text })?;
+    continue_turn(ctx, &mut row, Body::Post { author, text }, Vec::new())?;
     THREADS.put(ctx, &row.id, &row);
     Ok(Some(row.id))
 }

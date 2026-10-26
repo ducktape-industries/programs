@@ -1287,6 +1287,7 @@ pub enum Query {
     #[ask(Reply::Activity(PageResponse<Activity>))]
     #[reads(
         state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
         state::BOUND,
         state::THREADS,
         state::RETRIES,
@@ -1314,6 +1315,7 @@ pub enum Query {
     #[ask(Reply::Activity(PageResponse<Activity>))]
     #[reads(
         state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
         state::BOUND,
         state::THREADS,
         state::RETRIES,
@@ -1334,6 +1336,7 @@ pub enum Query {
     #[ask(Reply::PostedWork(PageResponse<PostedWork>))]
     #[reads(
         state::ACTIVITY_PLACES,
+        state::ACTIVITY_ORIGINS,
         state::BOUND,
         state::THREADS,
         state::RETRIES,

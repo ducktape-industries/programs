@@ -115,6 +115,27 @@ pub(crate) fn say_from_activity(
     place: Option<String>,
     activity: Option<String>,
 ) -> Result<(), Error> {
+    say_from_input(ctx, thread, body, pictures, place, activity, false)
+}
+
+pub(crate) fn continue_turn(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+    pictures: Vec<Picture>,
+) -> Result<(), Error> {
+    say_from_input(ctx, thread, body, pictures, None, None, true)
+}
+
+fn say_from_input(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+    pictures: Vec<Picture>,
+    place: Option<String>,
+    activity: Option<String>,
+    continuation: bool,
+) -> Result<(), Error> {
     let activity = match &body {
         Body::Light { .. } => None,
         _ => activity,
@@ -124,8 +145,10 @@ pub(crate) fn say_from_activity(
         crate::state::HEARD_AT.put(ctx, &(thread.id, place.clone()), &arrival);
     }
     let looping = thread.asking != Asking::Idle || thread.paused();
-    if let Some(place) = activity.as_ref().filter(|_| !looping) {
-        crate::public_activity::input(ctx, thread, place);
+    let scoped_input = activity.is_some() || matches!(&body, Body::Post { .. });
+    let consumed_input = scoped_input && !looping;
+    if consumed_input {
+        crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
     }
     if !looping {
         append(ctx, thread, body)?;
@@ -139,6 +162,9 @@ pub(crate) fn say_from_activity(
     }
     if let Some(place) = activity {
         crate::state::HELD_ACTIVITY.put(ctx, &(thread.id, thread.held), &place);
+    }
+    if continuation {
+        crate::state::HELD_CONTINUATIONS.insert(ctx, &(thread.id, thread.held));
     }
     thread.held += 1;
     Ok(())
@@ -175,8 +201,11 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
     for index in 0..thread.held {
         let key = (thread.id, index);
         if let Some(body) = HELD.get(ctx, &key)? {
-            if let Some(place) = crate::state::HELD_ACTIVITY.get(ctx, &key)? {
-                crate::public_activity::input(ctx, thread, &place);
+            let activity = crate::state::HELD_ACTIVITY.get(ctx, &key)?;
+            let continuation = crate::state::HELD_CONTINUATIONS.has(ctx, &key);
+            let scoped_input = activity.is_some() || matches!(&body, Body::Post { .. });
+            if scoped_input {
+                crate::public_activity::input(ctx, thread, activity.as_deref(), continuation)?;
             }
             append(ctx, thread, body)?;
             pictures::unhold(ctx, thread.id, index, thread.frames)?;
@@ -184,6 +213,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
         HELD.remove(ctx, &key);
         HELD_AT.remove(ctx, &key);
         crate::state::HELD_ACTIVITY.remove(ctx, &key);
+        crate::state::HELD_CONTINUATIONS.remove(ctx, &key);
     }
     thread.held = 0;
     Ok(())
@@ -981,6 +1011,7 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
         .is_some_and(|frame| matches!(frame.body, Body::Post { .. } | Body::Notice { .. }));
     let new_turn = idle && thread.open_calls == 0 && new_input;
     if new_turn {
+        crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
     }
     let step = plan(ctx, &mut thread, &agent)?;

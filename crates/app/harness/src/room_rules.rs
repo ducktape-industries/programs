@@ -5,7 +5,7 @@ use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, code, unexpected_re
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::state::RULES_TOLD;
-use crate::turns::say;
+use crate::turns::continue_turn;
 use crate::{Body, ThreadRow};
 
 // what a conversation was last told of a room's rules: the meta's text, or the file its path named
@@ -49,13 +49,14 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Resu
         Some(told) => RULES_TOLD.put(ctx, &key, told),
         None => RULES_TOLD.remove(ctx, &key),
     }
-    say(
+    continue_turn(
         ctx,
         thread,
         Body::Post {
             author: Principal::Root,
             text,
         },
+        Vec::new(),
     )?;
     Ok(())
 }

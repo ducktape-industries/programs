@@ -1094,9 +1094,18 @@ fn waited(
             text,
             pictures,
             from,
+            places,
             ..
         } = designation(ctx, change, actor, quoted)?;
-        return crate::waits::end_seen(ctx, wait, text, pictures, &channel, from);
+        return crate::waits::end_seen(
+            ctx,
+            wait,
+            text,
+            pictures,
+            &channel,
+            from,
+            places.first().cloned(),
+        );
     }
     Ok(None)
 }

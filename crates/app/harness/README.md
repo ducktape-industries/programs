@@ -266,20 +266,25 @@ finds it already there edits it to the exact text, or, if the call's place chang
 deletes it and posts `harness-<thread>-<call>-moved`), so a call posts one message and
 its notices carry the whole text. `chat_react` adds its reaction once its input is
 whole, and its run does not add it again. A mention in a post is heard once the post
-lands, with its final text. Chat reads harness's sanitized `Activity` projection for the chat input's place and
-any forming public `chat_post` destination. Rows are identified by conversation, not
+lands, with its final text. Chat reads harness's sanitized `Activity` projection for
+the conversation's public input place. Rows are identified by conversation, not
 agent, and report preparing, answering, tools, waiting, retrying or stopped from the
 existing loop, call, retry and wait state. Only a public `chat_post` contributes answer
 text; model text, thinking, tool arguments and results are not included. `Activity`
 and `ActivityTools` are available to anyone, like other harness queries.
-Within that binding, a heard notice supplies its display destination independently of post read-through
-tracking; held inputs change that destination only when consumed. Both accept
+Within a permanent binding, a heard notice supplies its display destination independently
+of post read-through tracking; held inputs change that destination only when consumed. The queries accept
 page limits and cursors and default to one row; `tool_limit` controls the nested
 first tool page, whose continuation is available through `ActivityTools`. These are
 page sizes, not total limits. Chat's own `Drafting` ABI remains for other writers;
 harness does not share its channel-and-author draft key across conversations.
-Activity is published only within the conversation’s canonical chat binding; incidental
-input, reactions and tool destinations do not create activity in other rooms. A settled
+A conversation without a permanent chat binding publishes activity at the exact public
+input place that starts its turn. Private input cannot establish this origin, and consuming
+input from a different place clears the active public origin rather than moving its work.
+Incidental reactions and tool destinations never grant visibility in another room.
+Lifecycle continuations retain only the origin active when consumed; a held wake cannot
+revive an origin that private input has cleared. Message waits carry their exact input
+pane separately from post read-through, including notices. A settled
 turn discards its projected tool history, including when an armed wait remains.
 An unread tool-result continuation is still the same turn, including while gathering
 its next model request; its destination and tool outcomes remain visible.
