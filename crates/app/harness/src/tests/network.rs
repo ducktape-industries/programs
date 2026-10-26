@@ -195,7 +195,7 @@ fn an_unknown_program_or_input_that_fits_no_shape_fails_with_its_reason() {
         (
             "u_query",
             "network_query",
-            json!({ "program": "nowhere", "query": "Head" }),
+            json!({ "program": "nowhere", "query": "head" }),
         ),
         ("u_plain", "network_schema", json!({ "program": "valset" })),
         (
@@ -240,7 +240,7 @@ fn a_call_whose_input_is_not_an_object_of_its_fields_is_refused_before_it_runs()
     let thread = world.opened("m1", "use the network", Some(WINDOW));
     chain.at(3, 0);
     let calls = json!([
-        tool_use("b_none", "network_call", json!({ "op": "Leave" })),
+        tool_use("b_none", "network_call", json!({ "op": "leave" })),
         tool_use("b_text", "network_query", json!("chat")),
     ]);
     model_says(chain, calls, "tool_use");
@@ -490,10 +490,10 @@ pub(super) fn pods_get(target: &str) -> Value {
     json!({ "program": "egress", "op": { "request": {
         "request": { "http": {
             "service": PODS,
-            "head": { "method": "Get", "target": target, "headers": [] },
+            "head": { "method": "get", "target": target, "headers": [] },
             "body": [],
         } },
-        "delivery": "Whole",
+        "delivery": "whole",
         "wait": null,
     } } })
 }
@@ -600,7 +600,7 @@ fn an_op_or_query_written_as_json_text_is_read_as_the_json_it_holds() {
         (
             "q_unit",
             "network_query",
-            json!({ "program": "files", "query": "Head" }),
+            json!({ "program": "files", "query": "head" }),
         ),
     ];
     let thread = called(&world, &calls);
@@ -657,17 +657,17 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
         (
             "d_post",
             "network_schema",
-            json!({ "program": "chat", "op": "PostMessage" }),
+            json!({ "program": "chat", "op": "post_message" }),
         ),
         (
             "d_roots",
             "network_schema",
-            json!({ "program": "chat", "query": "Roots" }),
+            json!({ "program": "chat", "query": "roots" }),
         ),
         (
             "d_commit",
             "network_schema",
-            json!({ "program": "files", "op": "Commit" }),
+            json!({ "program": "files", "op": "commit" }),
         ),
     ];
     let thread = called(&world, &calls);
@@ -753,14 +753,14 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
         (
             "r_side",
             "network_schema",
-            json!({ "program": "chat", "query": "PostMessage" }),
+            json!({ "program": "chat", "query": "post_message" }),
         ),
         (
             "r_both",
             "network_schema",
-            json!({ "program": "chat", "op": "PostMessage", "whole": true }),
+            json!({ "program": "chat", "op": "post_message", "whole": true }),
         ),
-        ("r_alone", "network_schema", json!({ "op": "PostMessage" })),
+        ("r_alone", "network_schema", json!({ "op": "post_message" })),
     ];
     let thread = called(&world, &calls);
 
@@ -772,7 +772,7 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
         "{variant}"
     );
     let side = refusal(chain, thread, "r_side");
-    assert!(side.contains("has no query PostMessage"), "{side}");
+    assert!(side.contains("has no query post_message"), "{side}");
     for call in ["r_both", "r_alone"] {
         let text = refusal(chain, thread, call);
         assert!(text.starts_with(code::INVALID_INPUT), "{text}");

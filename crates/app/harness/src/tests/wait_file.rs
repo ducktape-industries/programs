@@ -175,7 +175,7 @@ fn an_agent_moves_no_files_watcher() {
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "move files' watcher", Some(WINDOW));
-    let watch = json!({ "program": "files", "op": { "Watch": { "deliver": "" } } });
+    let watch = json!({ "program": "files", "op": { "watch": { "deliver": "" } } });
     turn(&world, 3, &[("f1", "network_call", watch)]);
     let text = refused(chain, thread, "f1");
     let refusal = text.starts_with(code::UNAUTHORIZED) && text.contains("does not send");

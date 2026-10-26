@@ -137,7 +137,7 @@ fn a_query_returns_the_reply_variant_its_ask_names() {
     }
     let told = Asked::tools();
     assert_eq!(told[0].reply, "Poll");
-    let reply = crate::variant_shape(&poll().schema, &poll().reply, "Poll").unwrap();
+    let reply = crate::variant_shape(&poll().schema, &poll().reply, "poll").unwrap();
     assert_eq!(
         reply,
         json!({ "returns": { "poll": { "option": "u64" } }, "types": {} })
@@ -149,8 +149,8 @@ fn every_variant_left_out_or_unknown_or_without_a_description_is_a_problem() {
     let section = json!({
         "about": "Polls.",
         "ops": {
-            "Open": { "description": " ", "example": { "Open": { "id": "", "choices": [] } } },
-            "Close": { "example": { "Close": 1 } },
+            "Open": { "description": " ", "example": { "open": { "id": "", "choices": [] } } },
+            "Close": { "example": { "close": 1 } },
             "Shut": { "description": "Shut." },
         },
         "queries": {},
@@ -170,13 +170,13 @@ fn every_variant_left_out_or_unknown_or_without_a_description_is_a_problem() {
     assert_eq!(silent.len(), 5, "{silent:?}");
     let about = json!({
         "ops": {
-            "Open": { "description": "Open.", "example": { "Open": { "id": "", "choices": [] } } },
-            "Close": { "description": "Close.", "example": { "Close": "7" } },
-            "Vote": { "description": "Vote.", "example": "Vote" },
+            "Open": { "description": "Open.", "example": { "open": { "id": "", "choices": [] } } },
+            "Close": { "description": "Close.", "example": { "close": "7" } },
+            "Vote": { "description": "Vote.", "example": "vote" },
         },
         "queries": {
-            "Poll": { "description": "One.", "example": { "Poll": { "id": { "utf8": "x" } } } },
-            "Polls": { "description": "All.", "example": "Polls" },
+            "Poll": { "description": "One.", "example": { "poll": { "id": { "utf8": "x" } } } },
+            "Polls": { "description": "All.", "example": "polls" },
         },
     });
     let left = problems(about);
@@ -212,9 +212,10 @@ fn one_variant_is_named_and_made_alone() {
     assert_eq!(ops, ["Open", "Close", "Vote"]);
     assert!(crate::variants(&poll.schema, "u64").is_empty());
     let made = |name: &str| crate::variant_example(&poll.schema, &poll.op, name).unwrap();
-    assert_eq!(made("Close"), Some(json!({ "close": 0 })));
-    assert_eq!(made("Vote"), Some(json!("vote")));
-    assert_eq!(made("Shut"), None);
+    assert_eq!(made("close"), Some(json!({ "close": 0 })));
+    assert_eq!(made("vote"), Some(json!("vote")));
+    assert_eq!(made("Close"), None);
+    assert_eq!(made("shut"), None);
 }
 
 #[test]
@@ -260,7 +261,7 @@ fn the_index_and_an_unfolded_op_read_the_section_and_the_schema_together() {
     let silent = index("poll", &poll, &Described::default());
     assert!(silent["note"].as_str().unwrap().contains("describes none"));
 
-    let open = unfold("poll", &poll, &told, Side::Op, "Open").unwrap();
+    let open = unfold("poll", &poll, &told, Side::Op, "open").unwrap();
     assert_eq!(
         open["example"],
         json!({ "open": { "id": "lunch", "choices": ["noodles", "rice"] } })
@@ -270,7 +271,7 @@ fn the_index_and_an_unfolded_op_read_the_section_and_the_schema_together() {
         open["shape"],
         json!({ "open": { "struct": { "id": "string", "choices": { "vec": "string" } } } })
     );
-    let made = unfold("poll", &poll, &Described::default(), Side::Op, "Close").unwrap();
+    let made = unfold("poll", &poll, &Described::default(), Side::Op, "close").unwrap();
     assert_eq!(made["example"], json!({ "close": 0 }));
     assert!(made.get("description").is_none(), "{made}");
     let Err(Refusal::Asked(why)) = unfold("poll", &poll, &told, Side::Query, "Open") else {
@@ -334,18 +335,23 @@ fn an_unfolded_variant_is_asked_and_answered_in_snake_case_over_a_section_packed
     });
     let told = read(packed.to_string().as_bytes()).unwrap();
     assert_eq!(index("poll", &poll, &told)["ops"]["open"], json!("Open."));
-    for asked in ["open", "Open"] {
-        let open = unfold("poll", &poll, &told, Side::Op, asked).unwrap();
-        assert_eq!(open["op"], json!("open"));
-        assert_eq!(
-            open["example"],
-            json!({ "open": { "id": "x", "choices": [] } })
-        );
-        assert_eq!(
-            open["shape"],
-            json!({ "open": { "struct": { "id": "string", "choices": { "vec": "string" } } } })
-        );
-    }
+    let open = unfold("poll", &poll, &told, Side::Op, "open").unwrap();
+    assert_eq!(open["op"], json!("open"));
+    assert_eq!(
+        open["example"],
+        json!({ "open": { "id": "x", "choices": [] } })
+    );
+    assert_eq!(
+        open["shape"],
+        json!({ "open": { "struct": { "id": "string", "choices": { "vec": "string" } } } })
+    );
+    let Err(Refusal::Asked(rust)) = unfold("poll", &poll, &told, Side::Op, "Open") else {
+        panic!("an op asked by its Rust name is refused")
+    };
+    assert_eq!(
+        rust,
+        "program poll has no op Open; its ops are open, close, vote"
+    );
     let asked = unfold("poll", &poll, &told, Side::Query, "poll").unwrap();
     assert_eq!(asked["returns"], json!({ "poll": { "option": "u64" } }));
     let Err(Refusal::Asked(why)) = unfold("poll", &poll, &told, Side::Query, "open") else {

@@ -39,11 +39,11 @@ channel = { type = "string", description = "the channel's id" }
 
 [[step]]
 query = "chat"
-body = { Channel = { channel_id = "$channel" } }
+body = { channel = { channel_id = "$channel" } }
 as = "found"
 
 [returns]
-text = "$channel is called $found.Channel.channel.name"
+text = "$channel is called $found.channel.channel.name"
 "#;
 
 // `forge_tools::world` with forge's and chat's schemas listed, as their code carries them
@@ -314,7 +314,7 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
         answered(chain, thread, "q2"),
         json!({
             "ok": true,
-            "unsaid": "returns: $found.Channel has no channel: it is null",
+            "unsaid": "returns: $found.channel has no channel: it is null",
             "steps": { "found": { "channel": null } },
         })
     );

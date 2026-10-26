@@ -429,11 +429,11 @@ fn a_forged_attribution_reaches_no_conversation() {
             "source": { "program": "chat", "object": { "kind": "message", "id": "forged" } },
             "revision": 1,
             "recipient": world.agent,
-            "reason": "Mention",
-            "kind": "Added",
+            "reason": "mention",
+            "kind": "added",
             "detail": "",
             "actor": { "account": world.ada },
-            "cause": "Direct",
+            "cause": "direct",
             "height": 1,
         } });
         call(PROGRAM, change)
@@ -478,14 +478,14 @@ fn an_egress_request_streamed_to_harness_is_never_made() {
 
 #[test]
 fn an_agent_runs_no_booked_run_itself() {
-    refused_to_an_agent("network_call", |_, _| call(PROGRAM, json!("RunBooked")));
+    refused_to_an_agent("network_call", |_, _| call(PROGRAM, json!("run_booked")));
 }
 
 #[test]
 fn an_agent_relays_no_booked_run_to_harness_under_any_id_harness_is_seated_at() {
     let world = schemed_as(ELSEWHERE);
     refused_to_an_agent_in(world, "network_call", |_, _| {
-        call(ELSEWHERE, json!("RunBooked"))
+        call(ELSEWHERE, json!("run_booked"))
     });
 }
 

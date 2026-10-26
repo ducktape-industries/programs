@@ -8,7 +8,7 @@ fn bound() -> Map<String, Value> {
     let Value::Object(bound) = json!({
         "number": 7,
         "repo": "notes",
-        "change": { "Change": { "source_head": "abc", "reviews": [{ "id": 4 }] } },
+        "change": { "change": { "source_head": "abc", "reviews": [{ "id": 4 }] } },
     }) else {
         unreachable!()
     };
@@ -17,24 +17,24 @@ fn bound() -> Map<String, Value> {
 
 #[test]
 fn a_reference_alone_keeps_its_type_and_inside_text_is_written_in() {
-    let body = json!({ "SquashMerge": {
+    let body = json!({ "squash_merge": {
         "repo": "$repo",
         "change": "$number",
-        "expected_from": "$change.Change.source_head",
-        "first": "$change.Change.reviews.0.id",
+        "expected_from": "$change.change.source_head",
+        "first": "$change.change.reviews.0.id",
         "message": "Merge #$number of $repo.",
-        "held": { "Ref": ["$change.Change.reviews"] },
+        "held": { "ref": ["$change.change.reviews"] },
     } });
     let said = filled(&body, &bound(), &BTreeSet::new()).unwrap();
     assert_eq!(
         said,
-        json!({ "SquashMerge": {
+        json!({ "squash_merge": {
             "repo": "notes",
             "change": 7,
             "expected_from": "abc",
             "first": 4,
             "message": "Merge #7 of notes.",
-            "held": { "Ref": [[{ "id": 4 }]] },
+            "held": { "ref": [[{ "id": 4 }]] },
         } })
     );
 }
@@ -62,14 +62,14 @@ fn a_doubled_dollar_is_one_and_a_dollar_before_no_name_is_refused() {
 #[test]
 fn a_path_that_reaches_nothing_says_where_it_stopped() {
     let missing = filled(
-        &json!("$change.Change.target_head"),
+        &json!("$change.change.target_head"),
         &bound(),
         &BTreeSet::new(),
     )
     .unwrap_err();
     assert_eq!(
         missing,
-        "$change.Change has no target_head: it is an object"
+        "$change.change has no target_head: it is an object"
     );
     let deeper = filled(&json!("$repo.name"), &bound(), &BTreeSet::new()).unwrap_err();
     assert_eq!(deeper, "$repo has no name: it is a string");
@@ -90,12 +90,12 @@ fn an_absent_optional_input_leaves_its_key_out_and_is_refused_inside_text_or_a_l
 }
 
 #[test]
-fn a_path_names_a_variant_by_its_rust_name_or_in_snake_case() {
+fn a_path_names_a_variant_in_snake_case_only() {
     let Value::Object(bound) = json!({ "merged": { "merged": { "oid": "ab" } } }) else {
         unreachable!()
     };
-    for path in ["$merged.Merged.oid", "$merged.merged.oid"] {
-        let said = filled(&json!(path), &bound, &BTreeSet::new()).unwrap();
-        assert_eq!(said, json!("ab"), "{path}");
-    }
+    let said = filled(&json!("$merged.merged.oid"), &bound, &BTreeSet::new()).unwrap();
+    assert_eq!(said, json!("ab"));
+    let rust = filled(&json!("$merged.Merged.oid"), &bound, &BTreeSet::new()).unwrap_err();
+    assert_eq!(rust, "$merged has no Merged: it is an object");
 }

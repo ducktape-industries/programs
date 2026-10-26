@@ -88,13 +88,13 @@ fn the_agents_text_is_put_as_a_part_and_an_egress_request_names_it_as_its_body()
         "request": { "http": {
             "service": PODS,
             "head": {
-                "method": "Post",
+                "method": "post",
                 "target": "/v1/pods",
                 "headers": [["content-type", "application/json"]],
             },
             "body": [put["in_network_call"]],
         } },
-        "delivery": "Whole",
+        "delivery": "whole",
         "wait": null,
     } } });
     ran(chain, 5, &[("c1", "network_call", request)]);

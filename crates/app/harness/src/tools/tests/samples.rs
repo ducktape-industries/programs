@@ -260,24 +260,24 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             vec![
                 json!({}),
                 json!({ "program": "forge" }),
-                json!({ "program": "chat", "op": "PostMessage", "query": null, "whole": null }),
-                json!({ "program": "forge", "query": "Log" }),
+                json!({ "program": "chat", "op": "post_message", "query": null, "whole": null }),
+                json!({ "program": "forge", "query": "log" }),
                 json!({ "program": "files", "whole": true }),
             ],
         ),
         (
             "network_query",
             vec![
-                json!({ "program": "board", "query": { "Jobs": { "page": { "limit": 1 } } } }),
-                json!({ "program": "files", "query": "Head" }),
-                json!({ "program": "forge", "query": { "Tree": {
+                json!({ "program": "board", "query": { "jobs": { "page": { "limit": 1 } } } }),
+                json!({ "program": "files", "query": "head" }),
+                json!({ "program": "forge", "query": { "tree": {
                 "repo": "programs", "at": COMMIT, "path": { "utf8": "crates/it's" }, "page": { "after": null, "limit": null },
             } } }),
-                json!({ "program": "chat", "query": { "Search": { "text": PROSE, "channel": null } } }),
-                json!({ "program": "forge", "query": { "Log": {
+                json!({ "program": "chat", "query": { "search": { "text": PROSE, "channel": null } } }),
+                json!({ "program": "forge", "query": { "log": {
                     "repo": "programs",
-                    "from": { "Ref": { "utf8": "refs/heads/j-066/it's" } },
-                    "exclude": { "Oid": COMMIT },
+                    "from": { "ref": { "utf8": "refs/heads/j-066/it's" } },
+                    "exclude": { "oid": COMMIT },
                     "page": { "after": null, "limit": 1 },
                 } } }),
             ],
@@ -285,25 +285,25 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "network_call",
             vec![
-                json!({ "program": "forge", "op": { "ChangeClose": { "repo": "tech-wake", "n": 999999 } } }),
-                json!({ "program": "egress", "op": { "Request": {
-                "request": { "Http": {
+                json!({ "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
+                json!({ "program": "egress", "op": { "request": {
+                "request": { "http": {
                     "service": "pods",
-                    "head": { "method": "Post", "target": "/v1/pods", "headers": [["content-type", "application/json"]] },
-                    "body": [{ "Sha256": SNAPSHOT }],
+                    "head": { "method": "post", "target": "/v1/pods", "headers": [["content-type", "application/json"]] },
+                    "body": [{ "sha256": SNAPSHOT }],
                 } },
-                "delivery": "Whole",
+                "delivery": "whole",
                 "wait": null,
             } } }),
-                json!({ "program": "chat", "op": { "PostMessage": { "channel_id": "j-066", "text": PROSE, "reply_to": null } } }),
-                json!({ "program": "harness", "op": { "Book": { "height": 1, "target": "forge", "payload": [], "thread": null } } }),
-                json!({ "program": "forge", "op": { "ChangeOpen": {
+                json!({ "program": "chat", "op": { "post_message": { "channel_id": "j-066", "text": PROSE, "reply_to": null } } }),
+                json!({ "program": "harness", "op": { "book": { "height": 1, "target": "forge", "payload": [], "thread": null } } }),
+                json!({ "program": "forge", "op": { "change_open": {
                     "repo": "programs",
-                    "from": { "Ref": { "utf8": "refs/heads/j-066/utf8" } },
+                    "from": { "ref": { "utf8": "refs/heads/j-066/utf8" } },
                     "into": { "utf8": "refs/heads/dev" },
                     "title": "nested \"utf8\" bytes",
                     "body": PROSE,
-                    "reviewers": [{ "Account": 17 }],
+                    "reviewers": [{ "account": 17 }],
                 } } }),
             ],
         ),
@@ -329,10 +329,10 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
         (
             "schedule_run",
             vec![
-                json!({ "height": 106505, "program": "forge", "op": { "ChangeClose": { "repo": "tech-wake", "n": 999999 } } }),
-                json!({ "in": 60, "program": "forge", "op": { "ChangeClose": { "repo": "tech-wake", "n": 999999 } } }),
-                json!({ "height": 1, "program": "files", "op": { "Commit": {
-                "base": null, "message": PROSE, "changes": [{ "Remove": { "path": "/x" } }],
+                json!({ "height": 106505, "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
+                json!({ "in": 60, "program": "forge", "op": { "change_close": { "repo": "tech-wake", "n": 999999 } } }),
+                json!({ "height": 1, "program": "files", "op": { "commit": {
+                "base": null, "message": PROSE, "changes": [{ "remove": { "path": "/x" } }],
             } } }),
             ],
         ),

@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use super::{
     At, Fault, Kind, Length, Variants, kind, named, payload, spelled, spelled_all, unit_variant,
 };
+use crate::discover::packed;
 
 pub fn encode(
     schema: &BorshSchemaContainer,
@@ -13,7 +14,16 @@ pub fn encode(
     name: &str,
     value: &Value,
 ) -> Result<Vec<u8>, Fault> {
-    written(schema, declaration, name, value, None)
+    written(schema, declaration, name, value, None, false)
+}
+
+pub(crate) fn encode_packed(
+    schema: &BorshSchemaContainer,
+    declaration: &str,
+    name: &str,
+    value: &Value,
+) -> Result<Vec<u8>, Fault> {
+    written(schema, declaration, name, value, None, true)
 }
 
 // The faults `encode` names for `value`, where each value `hole` says is one stands for a value of
@@ -25,7 +35,7 @@ pub fn fits(
     value: &Value,
     hole: fn(&Value) -> bool,
 ) -> Result<(), Fault> {
-    written(schema, declaration, name, value, Some(hole)).map(drop)
+    written(schema, declaration, name, value, Some(hole), false).map(drop)
 }
 
 fn written(
@@ -34,10 +44,12 @@ fn written(
     name: &str,
     value: &Value,
     hole: Option<fn(&Value) -> bool>,
+    packed: bool,
 ) -> Result<Vec<u8>, Fault> {
     let mut writer = Writer {
         schema,
         hole,
+        packed,
         out: Vec::new(),
     };
     writer.value(declaration, value, &At::root(name))?;
@@ -47,6 +59,7 @@ fn written(
 struct Writer<'s> {
     schema: &'s BorshSchemaContainer,
     hole: Option<fn(&Value) -> bool>,
+    packed: bool,
     out: Vec<u8>,
 }
 
@@ -151,9 +164,9 @@ impl<'s> Writer<'s> {
         self.out.push(1);
         let nested = kind(self.schema, inner)?.nullable();
         let some = match nested {
-            true => single(value, "some")
-                .or_else(|| single(value, "Some"))
-                .ok_or_else(|| got(at, value, "null or {\"some\": value}"))?,
+            true => {
+                single(value, "some").ok_or_else(|| got(at, value, "null or {\"some\": value}"))?
+            }
             false => value,
         };
         self.value(inner, some, at)
@@ -257,12 +270,15 @@ impl<'s> Writer<'s> {
             Value::Object(object) => one_key(object).ok_or_else(|| got(at, value, VARIANT))?,
             _ => return Err(got(at, value, VARIANT)),
         };
-        let (tag, variant_name, declaration) =
-            named(variants, name).ok_or_else(|| Fault::UnknownVariant {
-                at: at.render(),
-                variant: name.to_owned(),
-                known: spelled_all(variants),
-            })?;
+        let found = match self.packed {
+            true => packed(variants, name),
+            false => named(variants, name),
+        };
+        let (tag, variant_name, declaration) = found.ok_or_else(|| Fault::UnknownVariant {
+            at: at.render(),
+            variant: name.to_owned(),
+            known: spelled_all(variants),
+        })?;
         self.tag(tag_width, *tag, at)?;
         let written = spelled(variant_name);
         let here = at.field(&written);

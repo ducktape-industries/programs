@@ -303,38 +303,38 @@ fn streamed_call(tool: &str, pieces: &[&str]) -> Value {
 #[test]
 fn a_streamed_call_reads_its_untyped_op_and_query_as_objects() {
     let pieces = [
-        r#"{"program": "chat", "op": {"Post"#,
-        r#"Message": {"channel_id": "general"}}}"#,
+        r#"{"program": "chat", "op": {"post_"#,
+        r#"message": {"channel_id": "general"}}}"#,
     ];
     let call = streamed_call("network_call", &pieces);
-    let op = json!({ "PostMessage": { "channel_id": "general" } });
+    let op = json!({ "post_message": { "channel_id": "general" } });
     assert_eq!(call["op"], op);
     let pieces = [
-        r#"{"program": "chat", "query": {"Channel": "#,
+        r#"{"program": "chat", "query": {"channel": "#,
         r#"{"channel_id": "general"}}}"#,
     ];
     let asked = streamed_call("network_query", &pieces);
-    let query = json!({ "Channel": { "channel_id": "general" } });
+    let query = json!({ "channel": { "channel_id": "general" } });
     assert_eq!(asked["query"], query);
 }
 
 #[test]
 fn a_streamed_untyped_field_written_as_json_text_is_read_as_the_json_it_holds() {
-    let op = json!({ "PostMessage": { "channel_id": "general" } });
+    let op = json!({ "post_message": { "channel_id": "general" } });
     let quoted = json!({ "program": "chat", "op": op.to_string() }).to_string();
     let (head, tail) = quoted.split_at(quoted.len() / 2);
     let call = streamed_call("network_call", &[head, tail]);
     assert_eq!((&call["program"], &call["op"]), (&json!("chat"), &op));
-    let query = json!({ "Channel": { "channel_id": "general" } });
+    let query = json!({ "channel": { "channel_id": "general" } });
     let quoted = json!({ "program": "chat", "query": query.to_string() }).to_string();
     let asked = streamed_call("network_query", &[&quoted]);
     assert_eq!(asked["query"], query);
     let unit = streamed_call(
         "network_query",
-        &[r#"{"program": "files", "query": "Head"}"#],
+        &[r#"{"program": "files", "query": "head"}"#],
     );
     assert_eq!(
-        unit["query"], "Head",
+        unit["query"], "head",
         "a variant's bare name is no JSON text"
     );
     let text = r#"{"path": "/a", "content": "{\"k\": 1}"}"#;

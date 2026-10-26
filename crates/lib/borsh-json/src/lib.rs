@@ -17,7 +17,6 @@ use std::fmt;
 use std::ops::RangeInclusive;
 
 use borsh::schema::{BorshSchemaContainer, Declaration, Definition, Fields};
-use serde_json::{Map, Value};
 
 pub use decode::decode;
 pub use encode::{encode, fits};
@@ -433,8 +432,7 @@ fn starts_word(before: Option<char>, letter: char, after: Option<char>) -> bool 
 }
 
 fn named<'v>(variants: &'v Variants, given: &str) -> Option<&'v (i64, String, Declaration)> {
-    let written = variants.iter().find(|(_, name, _)| spelled(name) == given);
-    written.or_else(|| variants.iter().find(|(_, name, _)| name == given))
+    variants.iter().find(|(_, name, _)| spelled(name) == given)
 }
 
 fn spelled_all(variants: &Variants) -> Vec<String> {
@@ -450,8 +448,4 @@ pub fn variant_named(
         Ok(Kind::Enum { variants, .. }) => named(variants, given).map(|(_, name, _)| name.clone()),
         _ => None,
     }
-}
-
-pub fn entry<'v>(fields: &'v Map<String, Value>, step: &str) -> Option<&'v Value> {
-    fields.get(step).or_else(|| fields.get(&spelled(step)))
 }

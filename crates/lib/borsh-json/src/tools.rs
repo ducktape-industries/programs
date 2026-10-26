@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use program::tools::{Tool, Tools};
 use serde_json::{Map, Value, json};
 
-use crate::{Interface, decode, encode, examples, shape, variant, variant_shape, variants};
+use crate::{
+    Interface, decode, encode, examples, shape, spelled, variant, variant_shape, variants,
+};
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Described {
@@ -149,7 +151,7 @@ fn answered_by(interface: &Interface, tool: &Tool) -> Result<Option<Value>, Stri
     if tool.reply.is_empty() {
         return Ok(None);
     }
-    let shaped = variant_shape(&interface.schema, &interface.reply, tool.reply)
+    let shaped = variant_shape(&interface.schema, &interface.reply, &spelled(tool.reply))
         .map_err(|fault| format!("query {}'s reply {}: {fault}", tool.variant, tool.reply))?;
     Ok(Some(shaped))
 }

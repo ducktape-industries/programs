@@ -94,8 +94,8 @@ program's ops and queries as JSON through it. A byte field (`Vec<u8>`,
 itself (`{"ref": {"utf8": "refs/heads/dev"}}`). A refusal names every field
 that is unknown, missing or wrong at once. A variant is written by its name in
 snake_case (`RemoveChannelMeta` is `{"remove_channel_meta": …}`, the same
-bytes); while callers move over, an op or a query may still name one as Rust
-does, and a tool file's or a widget's path may name a reply's variant either way.
+bytes), and a tool file's or a widget's path names a reply's variant in
+snake_case too: a Rust name is refused.
 
 **Each op that returns something says what.** An op's output
 (`ctx.set_return_data`) is bytes no type ties down, so `impl Program` names

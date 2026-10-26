@@ -104,7 +104,7 @@ fn a_wake_the_agent_cancels_itself_drops_the_wait_it_backed() {
     let id = only_wake(chain, world.agent).id;
     chain.at(5, 0);
     world.mention("m2", "cancel the wake itself");
-    let cancel = json!({ "program": wake::PROGRAM, "op": { "Cancel": { "id": id } } });
+    let cancel = json!({ "program": wake::PROGRAM, "op": { "cancel": { "id": id } } });
     turn(&world, 6, &[("c1", "network_call", cancel)]);
     let (text, failed) = result_of(chain, thread, "c1");
     assert!(!failed, "{text}");
@@ -123,7 +123,7 @@ fn a_booked_run_that_cancels_a_waits_wake_drops_the_wait() {
     let id = only_wake(chain, world.agent).id;
     chain.at(5, 0);
     world.mention("m2", "book it");
-    let cancel = json!({ "Cancel": { "id": id } });
+    let cancel = json!({ "cancel": { "id": id } });
     let run = json!({ "height": 8, "program": wake::PROGRAM, "op": cancel });
     turn(&world, 6, &[("b1", "schedule_run", run)]);
     chain.at(9, 0);

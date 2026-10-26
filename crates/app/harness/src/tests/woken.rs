@@ -83,7 +83,7 @@ fn bound(world: &World) -> u64 {
 }
 
 fn wake_on(height: u64) -> Value {
-    json!({ "WakeOn": { "event": { "Height": { "height": height } } } })
+    json!({ "wake_on": { "event": { "height": { "height": height } } } })
 }
 
 fn told(chain: &MockChain, thread: u64) -> Vec<Body> {
@@ -214,7 +214,7 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
     let first = canonical(&world);
     let thread = bound(&world);
     let clear =
-        json!({ "WakeOn": { "event": { "Clear": { "channel_id": "ops", "thread": null } } } });
+        json!({ "wake_on": { "event": { "clear": { "channel_id": "ops", "thread": null } } } });
     let call = json!({ "program": wake::PROGRAM, "op": clear });
     super::schedule::turn(&world, 4, &[("w1", "network_call", call)]);
     let armed = super::schedule::answered(chain, thread, "w1");
@@ -281,7 +281,7 @@ fn a_wake_end_held_while_a_wake_on_was_in_flight_reaches_the_canonical_conversat
         "o2",
         &format!("<@{}> arm one more", world.agent),
     );
-    let refused = json!({ "WakeOn": { "event": { "Message": {
+    let refused = json!({ "wake_on": { "event": { "message": {
         "channel": "ops", "from": null, "mentions_me": false,
     } } } });
     let call = json!({ "program": wake::PROGRAM, "op": refused });
