@@ -106,7 +106,7 @@ fn meter(busy: u64, slots: u64, theme: &Theme) -> impl IntoElement {
         .w(px(wide))
         .h(px(6.))
         .flex_none()
-        .rect(block(0., 0., wide, 6.), theme.surface_raised)
+        .rect(block(0., 0., wide, 6.), theme.border)
         .rect(block(0., 0., wide * share, 6.), fill)
 }
 
