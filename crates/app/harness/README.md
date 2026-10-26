@@ -28,6 +28,19 @@ Code examples are literal, not citations. A link to an unrelated message does
 not cover a bare citation. This check covers chat tools, raw agent chat writes
 and booked writes; human chat posting never passes through it.
 
+Transcript frames, held inputs and pending tool outcomes keep their complete serialized
+payloads in blobs held by harness. Their state rows contain content identities; ordinary
+commitment maintenance never copies the transcript text. Transcript holds are independent
+of model-request holds, so closing or compacting a conversation does not release its history.
+Frames, FramesFrom, thread_search, thread_read and model replay resolve the same complete
+contents. Missing payload blobs are reported as corrupt state, never treated as empty text.
+
+`StoreTranscripts { after, limit }` moves inline payload rows to held blobs, at most `limit`
+rows per call. Anyone may call it. It returns the last converted raw key when the page is
+full, or null when the pass is complete. Pass that key as `after` to continue. Readers
+remain available during conversion; each blob is held before its inline row is removed.
+Repeating a page preserves the contents and holds. New writes already use blob-backed rows.
+
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front

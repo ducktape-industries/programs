@@ -60,7 +60,7 @@ struct Turn {
     compaction_instruction: Option<String>,
 }
 
-pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) {
+pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
     thread.frames += 1;
     let seq = thread.frames;
     if body.input() {
@@ -77,15 +77,23 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) {
     if matches!(frame.body, Body::Turn { .. }) {
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
-    FRAMES.put(ctx, &(thread.id, seq), &frame);
+    FRAMES.put(ctx, &(thread.id, seq), &frame)?;
+    Ok(())
 }
 
-pub(crate) fn say(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) {
-    say_with(ctx, thread, body, Vec::new());
+pub(crate) fn say(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
+    say_with(ctx, thread, body, Vec::new())?;
+    Ok(())
 }
 
-pub(crate) fn say_with(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body, pictures: Vec<Picture>) {
-    say_from(ctx, thread, body, pictures, None);
+pub(crate) fn say_with(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    body: Body,
+    pictures: Vec<Picture>,
+) -> Result<(), Error> {
+    say_from(ctx, thread, body, pictures, None)?;
+    Ok(())
 }
 
 pub(crate) fn say_from(
@@ -94,8 +102,9 @@ pub(crate) fn say_from(
     body: Body,
     pictures: Vec<Picture>,
     place: Option<String>,
-) {
-    say_from_activity(ctx, thread, body, pictures, place.clone(), place);
+) -> Result<(), Error> {
+    say_from_activity(ctx, thread, body, pictures, place.clone(), place)?;
+    Ok(())
 }
 
 pub(crate) fn say_from_activity(
@@ -105,7 +114,7 @@ pub(crate) fn say_from_activity(
     pictures: Vec<Picture>,
     place: Option<String>,
     activity: Option<String>,
-) {
+) -> Result<(), Error> {
     let activity = match &body {
         Body::Light { .. } => None,
         _ => activity,
@@ -119,12 +128,12 @@ pub(crate) fn say_from_activity(
         crate::public_activity::input(ctx, thread, place);
     }
     if !looping {
-        append(ctx, thread, body);
+        append(ctx, thread, body)?;
         pictures::keep(ctx, thread.id, thread.frames, pictures);
-        return;
+        return Ok(());
     }
     pictures::hold(ctx, thread.id, thread.held, pictures);
-    HELD.put(ctx, &(thread.id, thread.held), &body);
+    HELD.put(ctx, &(thread.id, thread.held), &body)?;
     if let Some(place) = place {
         HELD_AT.put(ctx, &(thread.id, thread.held), &place);
     }
@@ -132,6 +141,7 @@ pub(crate) fn say_from_activity(
         crate::state::HELD_ACTIVITY.put(ctx, &(thread.id, thread.held), &place);
     }
     thread.held += 1;
+    Ok(())
 }
 
 pub(crate) fn settle(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
@@ -168,7 +178,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
             if let Some(place) = crate::state::HELD_ACTIVITY.get(ctx, &key)? {
                 crate::public_activity::input(ctx, thread, &place);
             }
-            append(ctx, thread, body);
+            append(ctx, thread, body)?;
             pictures::unhold(ctx, thread.id, index, thread.frames)?;
         }
         HELD.remove(ctx, &key);
@@ -181,13 +191,13 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
-        append(ctx, thread, Body::Notice { text });
+        append(ctx, thread, Body::Notice { text })?;
         return Ok(());
     }
     if thread.paused() {
         unpause(ctx, thread)?;
     }
-    append(ctx, thread, Body::Notice { text: text.clone() });
+    append(ctx, thread, Body::Notice { text: text.clone() })?;
     crate::failures::failed(ctx, thread, text)?;
     thread.seen = thread.seen.max(thread.last_input);
     thread.last_stop = None;
@@ -232,7 +242,7 @@ fn unpause(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     if !spoken || frame.seq < thread.tail_from {
         unseal(ctx, thread)?;
     }
-    FRAMES.put(ctx, &(thread.id, frame.seq), &frame);
+    FRAMES.put(ctx, &(thread.id, frame.seq), &frame)?;
     Ok(())
 }
 
@@ -935,7 +945,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
             return Ok(None);
         }
     };
-    seed(ctx, thread, agent, &config.listen);
+    seed(ctx, thread, agent, &config.listen)?;
     let (pick, spoken) = match routes::pick(ctx, thread, &model)? {
         Picked::Chosen(pick, spoken) => (pick, spoken),
         Picked::Rejected(reset) => {
@@ -1073,7 +1083,7 @@ fn plan_without_largest(
         "{what} alone does not fit {}'s context window, so the model reads it in parts: use thread_search and thread_read to inspect the omitted content",
         turn.model
     );
-    append(ctx, thread, Body::Notice { text });
+    append(ctx, thread, Body::Notice { text })?;
     plan_turn(ctx, thread, turn)
 }
 
@@ -1195,7 +1205,7 @@ async fn compact(
         }
         Ok((Summarized::Pictures(text), _)) => {
             if crate::model_change::failed(ctx, id, text.clone())? {
-                append(ctx, &mut thread, Body::Notice { text });
+                append(ctx, &mut thread, Body::Notice { text })?;
             } else if !unpictured(ctx, &mut thread, &text)? {
                 crate::summaries::failed(ctx, &mut thread, text)?;
             }
@@ -1209,7 +1219,7 @@ async fn compact(
         }
         Ok((Summarized::TooLarge(text), _)) => {
             if crate::model_change::failed(ctx, id, text.clone())? {
-                append(ctx, &mut thread, Body::Notice { text });
+                append(ctx, &mut thread, Body::Notice { text })?;
             } else if !lightened(ctx, &mut thread, &text)? {
                 crate::summaries::failed(ctx, &mut thread, text)?;
             }
@@ -1241,7 +1251,7 @@ fn summarize(
     summary: Summary,
 ) -> Result<(), Error> {
     let block = summary.block;
-    append(ctx, thread, Body::Compaction { wire, block });
+    append(ctx, thread, Body::Compaction { wire, block })?;
     routes::answered(ctx, thread.id, thread.frames)?;
     tallies::summarized(ctx, thread.id)?;
     crate::room_rules::forget(ctx, thread.id)?;
@@ -1386,7 +1396,7 @@ fn turned(
         }
         Ending::Pictures(text) => {
             if crate::model_change::failed(ctx, id, text.clone())? {
-                append(ctx, &mut thread, Body::Notice { text });
+                append(ctx, &mut thread, Body::Notice { text })?;
             } else if !unpictured(ctx, &mut thread, &text)? {
                 again = failed(ctx, &mut thread, Failure::last(text))?;
             }
@@ -1394,7 +1404,7 @@ fn turned(
         }
         Ending::TooLarge(text) => {
             if crate::model_change::failed(ctx, id, text.clone())? {
-                append(ctx, &mut thread, Body::Notice { text });
+                append(ctx, &mut thread, Body::Notice { text })?;
             } else if !lightened(ctx, &mut thread, &text)? {
                 again = failed(ctx, &mut thread, Failure::last(text))?;
             }
@@ -1404,7 +1414,7 @@ fn turned(
             Some(reply) => {
                 let calls = record(ctx, &mut thread, upto, config, reply)?;
                 let text = failure.text;
-                append(ctx, &mut thread, Body::Notice { text });
+                append(ctx, &mut thread, Body::Notice { text })?;
                 calls
             }
             None => {
@@ -1443,7 +1453,7 @@ fn unpictured(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool,
     let text = format!(
         "{text}: every image so far reaches the model as words from now on, and it is asked again"
     );
-    append(ctx, thread, Body::Notice { text });
+    append(ctx, thread, Body::Notice { text })?;
     Ok(true)
 }
 
@@ -1462,7 +1472,7 @@ fn lightened(ctx: &ExecCtx, thread: &mut ThreadRow, text: &str) -> Result<bool, 
         "{} makes the request larger than the model's service takes ({text}), so the model reads it in parts: use thread_search and thread_read to inspect the omitted content",
         named(&frame)
     );
-    append(ctx, thread, Body::Notice { text });
+    append(ctx, thread, Body::Notice { text })?;
     Ok(true)
 }
 
@@ -1481,7 +1491,7 @@ fn shrinks(body: &Body) -> bool {
     !matches!(body, Body::Receipt { .. })
 }
 
-fn acknowledge(ctx: &ExecCtx, thread: &mut ThreadRow, call: &str, tool: &str) {
+fn acknowledge(ctx: &ExecCtx, thread: &mut ThreadRow, call: &str, tool: &str) -> Result<(), Error> {
     append(
         ctx,
         thread,
@@ -1489,10 +1499,11 @@ fn acknowledge(ctx: &ExecCtx, thread: &mut ThreadRow, call: &str, tool: &str) {
             call: call.to_owned(),
             tool: tool.to_owned(),
         },
-    );
+    )?;
     if tool == "wait_for" {
         ENDING.insert(ctx, &thread.id);
     }
+    Ok(())
 }
 
 fn record(
@@ -1532,7 +1543,7 @@ fn record(
         stop: reply.stop,
         usage,
     };
-    append(ctx, thread, turn);
+    append(ctx, thread, turn)?;
     if let Some(lane) = ASKED.get(ctx, &thread.id)? {
         LANES.put(ctx, &(thread.id, thread.frames), &lane);
     }
@@ -1561,19 +1572,19 @@ fn record(
                         tool,
                         problem,
                     },
-                );
+                )?;
             }
             Some(Live { outcome, .. }) => {
-                acknowledge(ctx, thread, &call, &tool);
+                acknowledge(ctx, thread, &call, &tool)?;
                 if let Some(body) = outcome {
                     let pictures = pictures::taken(ctx, thread.id, &call)?;
-                    say_with(ctx, thread, body, pictures);
+                    say_with(ctx, thread, body, pictures)?;
                 }
             }
             None => match place(ctx, thread, &call, &tool, &input)? {
-                Placed::Refused(body) => append(ctx, thread, body),
+                Placed::Refused(body) => append(ctx, thread, body)?,
                 Placed::Relaying => {
-                    acknowledge(ctx, thread, &call, &tool);
+                    acknowledge(ctx, thread, &call, &tool)?;
                     calls.push((index, call));
                 }
             },

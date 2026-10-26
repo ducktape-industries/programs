@@ -278,7 +278,7 @@ async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<Taken
 
 pub(crate) fn notice(ctx: &ExecCtx, id: u64, text: String) -> Result<(), Error> {
     let mut thread = thread(ctx, id)?;
-    append(ctx, &mut thread, Body::Notice { text });
+    append(ctx, &mut thread, Body::Notice { text })?;
     THREADS.put(ctx, &id, &thread);
     Ok(())
 }
@@ -361,7 +361,7 @@ fn arrived(
     SHOWN.remove(ctx, key);
     let quiet_since_an_earlier_block = owner.last_height < ctx.env().height;
     let pictures = crate::pictures::taken(ctx, key.0, &key.1)?;
-    say_with(ctx, &mut owner, result, pictures);
+    say_with(ctx, &mut owner, result, pictures)?;
     let carry_on = owner.asking == Asking::Idle && owner.due();
     THREADS.put(ctx, &key.0, &owner);
     let gather = carry_on && quiet_since_an_earlier_block;
@@ -540,7 +540,7 @@ fn opened_showing(
         call: call.to_owned(),
         outcome: None,
     };
-    LIVE.put(ctx, &(id, index), &live);
+    LIVE.put(ctx, &(id, index), &live)?;
     Ok(())
 }
 
@@ -572,14 +572,14 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
                         call: call.clone(),
                         outcome,
                     },
-                );
+                )?;
                 return finish_refused(ctx, id, &call);
             }
             let live = Live {
                 call,
                 outcome: Some(body),
             };
-            LIVE.put(ctx, &(id, index), &live);
+            LIVE.put(ctx, &(id, index), &live)?;
             Ok(Settled::default())
         }
         Placed::Relaying => {
@@ -587,7 +587,7 @@ pub(crate) async fn dispatch(ctx: &Ctx, id: u64, index: u64) -> Result<Settled, 
                 call: call.clone(),
                 outcome: None,
             };
-            LIVE.put(ctx, &(id, index), &live);
+            LIVE.put(ctx, &(id, index), &live)?;
             run_call(ctx, id, index, call).await
         }
     }
@@ -905,7 +905,7 @@ fn finish(
                 call: call.to_owned(),
                 outcome: Some(result),
             },
-        );
+        )?;
         return Ok(Settled::default());
     }
     arrived(ctx, &key, owner, result)

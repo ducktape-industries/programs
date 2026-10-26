@@ -56,7 +56,7 @@ pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow, channel: &str) -> Resu
             author: Principal::Root,
             text,
         },
-    );
+    )?;
     Ok(())
 }
 

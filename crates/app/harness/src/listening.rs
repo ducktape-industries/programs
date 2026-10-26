@@ -11,14 +11,20 @@ use crate::state::SEEDED;
 use crate::turns::append;
 use crate::{Body, ThreadRow};
 
-pub(crate) fn seed(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent, listen: &[String]) {
+pub(crate) fn seed(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    agent: &Agent,
+    listen: &[String],
+) -> Result<(), Error> {
     if let Err(error) = seed_unset_listening_choices(ctx, agent.number, listen) {
         let text = format!(
             "the channels the agent's configuration names to listen to were not seeded: {}",
             refusal(&error)
         );
-        append(ctx, thread, Body::Notice { text });
+        append(ctx, thread, Body::Notice { text })?;
     }
+    Ok(())
 }
 
 fn seed_unset_listening_choices(

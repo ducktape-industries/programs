@@ -213,21 +213,22 @@ pub(crate) fn note(
     let mut row = match reach(ctx, agent, thread)? {
         Reach::Row(row) => row,
         Reach::Closed(mut closed) => {
-            undelivered(ctx, &mut closed, text);
+            undelivered(ctx, &mut closed, text)?;
             return Ok(None);
         }
         Reach::Nowhere => return Ok(None),
     };
     let author = Principal::Root;
-    say(ctx, &mut row, Body::Post { author, text });
+    say(ctx, &mut row, Body::Post { author, text })?;
     THREADS.put(ctx, &row.id, &row);
     Ok(Some(row.id))
 }
 
-pub(crate) fn undelivered(ctx: &ExecCtx, row: &mut ThreadRow, text: String) {
+pub(crate) fn undelivered(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
     let text = format!("Not delivered, as this conversation is closed: {text}");
-    append(ctx, row, Body::Notice { text });
+    append(ctx, row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, row);
+    Ok(())
 }
 
 pub(crate) async fn tell(

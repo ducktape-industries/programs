@@ -152,6 +152,9 @@ impl Program for Harness {
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
+            Op::StoreTranscripts { after, limit } => {
+                crate::payloads::store_transcripts(&ctx, after, limit)
+            }
             Op::ChangeModel {
                 thread,
                 expected,

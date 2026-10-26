@@ -371,7 +371,7 @@ fn stop(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
         "{text}; stopped after {AUTOMATIC_RETRIES} automatic retries (initial attempt plus retries). Context is retained; inspect FinalErrors and frames, then explicitly call Retry {{ thread: {} }} for a fresh allowance. Resume and background wakes do not replenish it.",
         row.id
     );
-    append(ctx, row, Body::Notice { text: text.clone() });
+    append(ctx, row, Body::Notice { text: text.clone() })?;
     crate::model_change::failed(ctx, row.id, text.clone())?;
     crate::failures::failed(ctx, row, text)?;
     RETRIES.remove(ctx, &row.id);
@@ -557,7 +557,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         ),
     };
     let text = format!("{}; {said} (attempt {attempt})", failure.text);
-    append(ctx, &mut row, Body::Notice { text: text.clone() });
+    append(ctx, &mut row, Body::Notice { text: text.clone() })?;
     let ceiling = until.is_some() || gap == DEFAULT_WAIT;
     crate::failures::retrying(ctx, &row, text, attempt, ceiling)?;
     THREADS.put(ctx, &id, &row);
@@ -939,7 +939,7 @@ fn reask(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let by = crate::agents::sender_words(ctx);
     row.seen = row.last_input - 1;
     let text = format!("re-asked by {by} after a turn that gave up");
-    append(ctx, &mut row, Body::Notice { text });
+    append(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &id, &row);
     Ok(())
 }
@@ -978,7 +978,7 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
     if let Some(agent) = running(&ctx, manager)? {
         let mut row = conversation(&ctx, &agent, "")?;
         let author = own_account(&ctx)?;
-        say(&ctx, &mut row, Body::Post { author, text });
+        say(&ctx, &mut row, Body::Post { author, text })?;
         THREADS.put(&ctx, &row.id, &row);
         for (key, _) in reports {
             REPORTS.remove(&ctx, &key);

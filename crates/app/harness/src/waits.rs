@@ -282,7 +282,7 @@ fn ended(
     disarm(ctx, &row)?;
     if let Some(mut closed) = THREADS.get(ctx, &row.thread)?.filter(|told| told.closed) {
         let text = format!("Wait {wait} is over: {what}");
-        crate::bookings::undelivered(ctx, &mut closed, text);
+        crate::bookings::undelivered(ctx, &mut closed, text)?;
         return Ok(None);
     }
     let Some(mut told) = told(ctx, &row)? else {
@@ -294,7 +294,7 @@ fn ended(
         crate::room_rules::tell(ctx, &mut told, room)?;
     }
     let author = Principal::Root;
-    say_from(ctx, &mut told, Body::Post { author, text }, pictures, place);
+    say_from(ctx, &mut told, Body::Post { author, text }, pictures, place)?;
     THREADS.put(ctx, &told.id, &told);
     Ok(Some(told.id))
 }

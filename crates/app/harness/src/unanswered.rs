@@ -161,7 +161,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
             texts.join("\n\n")
         );
         let author = Principal::Root;
-        say(ctx, &mut row, Body::Post { author, text });
+        say(ctx, &mut row, Body::Post { author, text })?;
         THREADS.put(ctx, &id, &row);
         resume::heard(ctx, id)?;
         for (seq, mut queued) in items {

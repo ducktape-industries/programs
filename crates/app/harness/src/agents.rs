@@ -358,7 +358,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         ctx.env().height
     );
     let author = Principal::Root;
-    say(ctx, &mut heir, Body::Post { author, text });
+    say(ctx, &mut heir, Body::Post { author, text })?;
     THREADS.put(ctx, &heir.id, &heir);
     for thread in [id, heir.id] {
         let next = Op::Resume { thread };
@@ -827,7 +827,7 @@ fn own_post(
         Body::Post { author, text },
         pictures,
         from,
-    );
+    )?;
     THREADS.put(ctx, &thread.id, &thread);
     resume::heard(ctx, thread.id)?;
     Ok(Some(thread.id))
@@ -948,7 +948,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         pictures,
         from,
         places.first().cloned(),
-    );
+    )?;
     THREADS.put(ctx, &thread.id, &thread);
     if !why.light() {
         resume::heard(ctx, thread.id)?;
@@ -1123,7 +1123,7 @@ fn dropped(
     );
     let Designation { place, .. } = designation(ctx, change, actor, heard)?;
     let mut row = conversation(ctx, agent, &place)?;
-    say(ctx, &mut row, Body::Notice { text });
+    say(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, &row);
     Ok(())
 }

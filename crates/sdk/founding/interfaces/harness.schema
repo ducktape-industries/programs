@@ -2367,6 +2367,11 @@
               42,
               "ChangeModel",
               "Op__ChangeModel"
+            ],
+            [
+              43,
+              "StoreTranscripts",
+              "Op__StoreTranscripts"
             ]
           ]
         }
@@ -2734,6 +2739,25 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StoreTranscripts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -5634,6 +5658,10 @@
               [
                 "RetirePromises",
                 "Option<u64>"
+              ],
+              [
+                "StoreTranscripts",
+                "Option<Vec<u8>>"
               ]
             ]
           }

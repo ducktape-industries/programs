@@ -20,6 +20,7 @@ mod kept;
 mod listening;
 mod model_change;
 mod pairing;
+mod payloads;
 mod pictures;
 mod program;
 mod promises;
@@ -171,6 +172,8 @@ pub enum Op {
         destination: ModelKept,
         compact: bool,
     },
+    #[tool_op(description = "Move inline transcript payloads to held blobs, at most limit rows after the raw-key cursor. Complete transcript contents and readers are preserved, including closed conversations. Anyone may. Returns the last converted key, or null when this pass is complete.", returns = Option<Vec<u8>>)]
+    StoreTranscripts { after: Option<Vec<u8>>, limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1566,6 +1569,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Book the model retries no booking holds".to_owned(),
             Vec::new(),
         ),
+        Op::StoreTranscripts { limit, .. } => (
+            format!("Store at most {limit} transcript payloads as blobs"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::RetirePromises { after, limit } => (
             format!("Retire at most {limit} legacy promise ids after {after:?}"),
             vec![field("limit", Value::count(*limit))],
@@ -1632,6 +1639,7 @@ fn op_variants_only_append() {
             "RetirePromises",
             "Retry",
             "ChangeModel",
+            "StoreTranscripts",
         ]
     );
 }

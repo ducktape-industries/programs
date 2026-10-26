@@ -34,8 +34,10 @@ pub const CURRENT: Map<AccountNumber, u64> = Map::new("current/");
 pub const HEIRS: Map<u64, u64> = Map::new("heir/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
 pub const OPENERS: Map<(AccountNumber, String), u64> = Map::new("opener/");
-pub const FRAMES: Map<(u64, u64), Frame> = Map::new("frame/");
-pub const HELD: Map<(u64, u64), Body> = Map::new("held/");
+pub const FRAMES: crate::payloads::Payloads<Frame> =
+    crate::payloads::Payloads::new("frame-blob/", "frame/");
+pub const HELD: crate::payloads::Payloads<Body> =
+    crate::payloads::Payloads::new("held-blob/", "held/");
 pub const HELD_AT: Map<(u64, u64), String> = Map::new("held-at/");
 pub(crate) const HELD_ACTIVITY: Map<(u64, u64), String> = Map::new("held-activity/");
 pub const HEARD_AT: Map<(u64, String), u64> = Map::new("heard-at/");
@@ -50,7 +52,8 @@ pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
 // a streaming reply's text as each event added it (`replies.rs`): by thread, block and event
 pub const PIECES: Map<(u64, u64, u64), String> = Map::new("piece/");
-pub const LIVE: Map<(u64, u64), Live> = Map::new("live/");
+pub const LIVE: crate::payloads::Payloads<Live> =
+    crate::payloads::Payloads::new("live-blob/", "live/");
 pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 // the pictures each frame came with (`pictures.rs`), where files holds each; a held input's
 // until it is appended, a tool call's until its result is; and how far the model refused them
@@ -387,6 +390,12 @@ fn under<K: KeyCodec>(prefix: &[u8], key: &[u8]) -> Option<K> {
 type OfThread = fn(u64) -> Written;
 
 pub fn written(key: &[u8]) -> Option<Written> {
+    if let Some((thread, seq)) = under::<(u64, u64)>(b"frame/", key) {
+        return Some(Written::Frame { thread, seq });
+    }
+    if let Some((thread, _)) = under::<(u64, u64)>(b"held/", key) {
+        return Some(Written::Held(thread));
+    }
     if let Some((thread, seq)) = under::<(u64, u64)>(&FRAMES.key(&()), key) {
         return Some(Written::Frame { thread, seq });
     }

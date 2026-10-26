@@ -75,7 +75,7 @@ pub(crate) fn request(
         change.destination.provider,
         change.destination.model
     );
-    crate::turns::say(ctx, &mut row, Body::Notice { text });
+    crate::turns::say(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &id, &row);
     let next = Op::Resume { thread: id };
     ctx.emit(&ctx.env().program, &next, ::program::Reply::None);
@@ -221,7 +221,7 @@ pub(crate) fn answered(
                 change.expected.provider, change.expected.model, provider, model, row.frames
             ),
         },
-    );
+    )?;
     Ok(())
 }
 

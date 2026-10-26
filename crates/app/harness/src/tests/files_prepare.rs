@@ -59,7 +59,10 @@ fn files_write_waits_without_relay_and_reads_back_ordered_multichunk_content() {
             .lines
             .contains_key(&(harness(), [b"read/".as_slice(), &id.to_be_bytes()].concat(),))
     );
-    assert_eq!(chain.host(&harness()).borrow().puts.len(), before);
+    for bytes in &chain.host(&harness()).borrow().puts[before..] {
+        let put: abi::HostOp = abi::decode(bytes).unwrap();
+        assert_eq!(put.as_put().unwrap().kind, "transcript");
+    }
     let (text, failed) = result_of(chain, thread, "prepared");
     assert!(!failed, "{text}");
     let info = stat(chain, "/shared/prepared").unwrap();

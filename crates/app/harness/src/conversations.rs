@@ -464,7 +464,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow) -> Result<(), Er
     frames.truncate(answered(&frames));
     let cut = frames.last().map_or(0, |frame| frame.seq);
     for frame in &frames {
-        FRAMES.put(ctx, &(row.id, frame.seq), frame);
+        FRAMES.put(ctx, &(row.id, frame.seq), frame)?;
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {
             WITHHELD.insert(ctx, &(row.id, frame.seq));
         }
