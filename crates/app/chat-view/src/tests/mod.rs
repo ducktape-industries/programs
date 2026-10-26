@@ -20,6 +20,7 @@ mod asks;
 mod attachments;
 mod bursts;
 mod channel_meta;
+mod citations;
 mod context_menus;
 mod cost;
 mod deeplink;

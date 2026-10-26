@@ -208,3 +208,66 @@ fn linked_citations_span_paragraphs_and_quotes_but_keep_room_and_label_correspon
         }
     }
 }
+
+#[test]
+fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
+    let world = schedule::schemed();
+    let thread = world.opened("request", "post the recorded source", Some(WINDOW));
+    let citation = chat::Citation {
+        reference: "recorded".into(),
+        source: Some(chat::CitationSource {
+            title: "Recorded source".into(),
+            url: "https://docs.example/source".into(),
+        }),
+    };
+    schedule::turn(
+        &world,
+        3,
+        &[(
+            "sourced",
+            "chat_post",
+            json!({
+                "channel": "general", "text": "Literal [^] then answer [^recorded].",
+                "citations": [citation]
+            }),
+        )],
+    );
+    schedule::answered(&world.chain, thread, "sourced");
+    let query = chat::Query::MessageById {
+        message_id: format!("harness-{thread}-sourced"),
+    };
+    let chat::Reply::Message(Some(row)) = world.chain.query(chat::PROGRAM, &query).unwrap() else {
+        panic!()
+    };
+    assert_eq!(
+        chat::citations::sources(&row.blocks),
+        vec![citation.clone()]
+    );
+    assert!(!row.text.contains("[^recorded]"));
+    assert!(row.text.contains("https://docs.example/source"));
+    assert_eq!(row.author, chat::Principal::Account(world.agent));
+    for (height, call, text, expected) in [
+        (6, "keep-source", "Edited [^recorded].", vec![citation]),
+        (9, "remove-source", "No reference now.", Vec::new()),
+    ] {
+        let edit = json!({"edit_message": {
+            "channel_id": row.channel_id, "seq": row.seq,
+            "blocks": chat::parse_message(text), "base_rev": null
+        }});
+        schedule::turn(
+            &world,
+            height,
+            &[(
+                call,
+                "network_call",
+                json!({"program": chat::PROGRAM, "op": edit}),
+            )],
+        );
+        schedule::answered(&world.chain, thread, call);
+        let chat::Reply::Message(Some(edited)) = world.chain.query(chat::PROGRAM, &query).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(chat::citations::sources(&edited.blocks), expected);
+    }
+}

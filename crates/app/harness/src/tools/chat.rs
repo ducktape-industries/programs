@@ -339,6 +339,8 @@ pub(crate) struct PostArgs {
     channel: String,
     text: String,
     reply_to: Option<u64>,
+    #[serde(default)]
+    citations: Vec<chat::Citation>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -346,9 +348,15 @@ struct Posted {
     channel: String,
     reply_to: Option<u64>,
     text: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    citations: Vec<chat::Citation>,
 }
 
 impl Posted {
+    fn blocks(&self) -> Vec<chat::Block> {
+        chat::citations::normalize(&chat::parse_message(&self.text), &self.citations)
+    }
+
     fn place(&self) -> Place {
         let channel = self.channel.clone();
         match self.reply_to {
@@ -404,7 +412,7 @@ fn post(message_id: String, posted: &Posted) -> Write {
     let op = chat::Op::PostMessage {
         channel_id: posted.channel.clone(),
         message_id,
-        blocks: chat::parse_message(&posted.text),
+        blocks: posted.blocks(),
         thread: posted.reply_to,
     };
     Write {
@@ -413,11 +421,11 @@ fn post(message_id: String, posted: &Posted) -> Write {
     }
 }
 
-fn edit(row: &MsgRow, text: &str) -> Write {
+fn edit(row: &MsgRow, posted: &Posted) -> Write {
     let op = chat::Op::EditMessage {
         channel_id: row.channel_id.clone(),
         seq: row.seq,
-        blocks: chat::parse_message(text),
+        blocks: posted.blocks(),
         base_rev: None,
     };
     Write {
@@ -466,6 +474,25 @@ impl Tool for Post {
                 "channel": channel_schema(),
                 "reply_to": { "type": "integer", "description": "the seq of the message whose thread this replies in" },
                 "text": { "type": "string" },
+                "citations": {
+                    "type": "array",
+                    "description": "Sources for [^reference] in text. Carry recorded source titles and URLs; a provider turn ID alone is not a URL. Omit unavailable sources or set source to null.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "reference": { "type": "string" },
+                            "source": { "anyOf": [
+                                { "type": "null" },
+                                { "type": "object", "properties": {
+                                    "title": { "type": "string" },
+                                    "url": { "type": "string" }
+                                }, "required": ["title", "url"], "additionalProperties": false }
+                            ] }
+                        },
+                        "required": ["reference"],
+                        "additionalProperties": false
+                    }
+                },
             }),
             &["channel", "text"],
         )
@@ -476,6 +503,7 @@ impl Tool for Post {
             channel: args.channel,
             reply_to: args.reply_to,
             text: args.text,
+            citations: args.citations,
         };
         let own = message_id(seat.thread, seat.call);
         let Some(row) = standing(ctx, seat, own.clone())? else {
@@ -483,10 +511,10 @@ impl Tool for Post {
             return Ok(Run::Write(vec![post(own, &posted)]));
         };
         let same_place = row.channel_id == posted.channel && row.thread == posted.reply_to;
-        let same_text = row.blocks == chat::parse_message(&posted.text);
+        let same_text = row.blocks == posted.blocks();
         match (same_place, same_text) {
             (true, true) => Ok(Run::Done(json!({ "ok": true }))),
-            (true, false) => Ok(Run::Write(vec![edit(&row, &posted.text)])),
+            (true, false) => Ok(Run::Write(vec![edit(&row, &posted)])),
             (false, _) => {
                 read_since(ctx, seat, &posted)?;
                 Ok(Run::Write(vec![

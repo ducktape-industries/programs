@@ -143,6 +143,14 @@ its inline text or files path. File-backed instructions display their resolved c
 Changes reach harness agents before the next eligible input from that room, not as an
 immediate broadcast to idle or off agents. Guidance is delivered, not enforced.
 
+## Citation sources
+
+Answers show numbered references with a separate Sources block of clickable source titles.
+The block uses recorded title/URL data; missing references say Source unavailable and are
+not clickable. Old stored provider markers receive the same read-time projection without
+rewriting history. Copy/search text contains source URLs, while editing retains stable
+`[^reference]` identities so unchanged citations keep their sources. Code stays literal.
+
 ## Message quotes
 
 Both message menus offer **Quote message**, separately from **Reply in thread**. The quote

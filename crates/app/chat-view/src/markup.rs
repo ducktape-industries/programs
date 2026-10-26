@@ -242,6 +242,7 @@ fn run(span: &Span, names: &Names) -> (String, Marks) {
             Mark::Bold => marks.bold = true,
             Mark::Italic => marks.italic = true,
             Mark::Code => marks.code = true,
+            Mark::Citation(_) => {}
             Mark::Link(url) => marks.link = Some(url.clone()),
             Mark::Mention(principal) => {
                 words = names.mention(principal);

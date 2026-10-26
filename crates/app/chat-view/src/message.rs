@@ -125,10 +125,11 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
             vec![Block::paragraph(words::MESSAGE_DELETED)],
         )
     } else {
+        let blocks = chat::citations::normalize(&row.blocks, &[]);
         (
-            message_body(&row.blocks, names),
-            editable_markdown_with_mention_ids(&row.blocks),
-            rooms.blocks(row.blocks),
+            message_body(&blocks, names),
+            editable_markdown_with_mention_ids(&blocks),
+            rooms.blocks(blocks),
         )
     };
     ChatMessage {
@@ -278,6 +279,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
 /// The message as one run of plain text — the copy range's lines and the
 /// search hit's preview. A mention reads as the NAME it addresses.
 pub fn message_body(blocks: &[Block], names: &Names) -> String {
+    let blocks = chat::citations::normalize(blocks, &[]);
     blocks
         .iter()
         .map(|block| match block {
@@ -290,6 +292,7 @@ pub fn message_body(blocks: &[Block], names: &Names) -> String {
             Block::Divider => "────────".to_owned(),
             Block::Attachment(file) => file.name.clone(),
             Block::Notice(notice) => chat::notice_text(notice),
+            Block::Citations(citations) => chat::citations::text(citations),
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -298,7 +301,7 @@ pub fn message_body(blocks: &[Block], names: &Names) -> String {
 fn editable_markdown_with_mention_ids(blocks: &[Block]) -> String {
     blocks
         .iter()
-        .filter(|block| !matches!(block, Block::Attachment(_)))
+        .filter(|block| !matches!(block, Block::Attachment(_) | Block::Citations(_)))
         .map(|block| match block {
             Block::Paragraph(spans) => draft_spans(spans),
             Block::Quote(spans) => format!("> {}", draft_spans(spans)),
@@ -306,7 +309,7 @@ fn editable_markdown_with_mention_ids(blocks: &[Block]) -> String {
                 format!("```{}\n{text}\n```", lang.clone().unwrap_or_default())
             }
             Block::Divider => "---".to_owned(),
-            Block::Attachment(_) | Block::Notice(_) => String::new(),
+            Block::Attachment(_) | Block::Notice(_) | Block::Citations(_) => String::new(),
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -321,7 +324,11 @@ fn draft_spans(spans: &[Span]) -> String {
                 Mark::Mention(principal) => Some(mention_token(principal)),
                 _ => None,
             });
-            let mut text = mention.unwrap_or_else(|| span.text.clone());
+            let citation = span.marks.iter().find_map(|mark| match mark {
+                Mark::Citation(reference) => Some(format!("[^{reference}]")),
+                _ => None,
+            });
+            let mut text = citation.or(mention).unwrap_or_else(|| span.text.clone());
             let bold = span.marks.contains(&Mark::Bold);
             let mut marks: Vec<&Mark> = span.marks.iter().collect();
             marks.sort_by_key(|mark| matches!(mark, Mark::Bold));
@@ -330,7 +337,7 @@ fn draft_spans(spans: &[Span]) -> String {
                     Mark::Bold => format!("**{text}**"),
                     Mark::Italic => italic(&text, bold),
                     Mark::Link(url) => format!("[{text}]({url})"),
-                    Mark::Mention(_) => text,
+                    Mark::Mention(_) | Mark::Citation(_) => text,
                     Mark::Code => code(&text),
                 };
             }
@@ -502,6 +509,22 @@ pub(crate) fn marked_line(
     InteractiveText::new(id, styled)
         .w_full()
         .on_click(clickable, open)
+}
+
+pub(crate) fn citation_spans(citation: &chat::Citation, index: usize) -> Vec<Span> {
+    let mut spans = vec![Span::plain(format!("[{}] ", index + 1))];
+    spans.push(match &citation.source {
+        Some(source) => Span {
+            text: if source.title.is_empty() {
+                source.url.clone()
+            } else {
+                source.title.clone()
+            },
+            marks: vec![Mark::Link(source.url.clone())],
+        },
+        None => Span::plain("Source unavailable"),
+    });
+    spans
 }
 
 #[cfg(test)]

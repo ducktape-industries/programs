@@ -149,7 +149,11 @@ pub(crate) fn heard(ctx: &ExecCtx, principal: &Principal) {
 fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Principal> {
     let spans = blocks.iter().flat_map(|block| match block {
         Block::Paragraph(spans) | Block::Quote(spans) => spans.as_slice(),
-        Block::Code { .. } | Block::Divider | Block::Attachment(_) | Block::Notice(_) => &[],
+        Block::Code { .. }
+        | Block::Divider
+        | Block::Attachment(_)
+        | Block::Notice(_)
+        | Block::Citations(_) => &[],
     });
     (spans.flat_map(|span| &span.marks)).filter_map(|mark| match mark {
         Mark::Mention(principal) => Some(principal),
@@ -276,9 +280,11 @@ impl Sending {
             .map(|block| match block {
                 Block::Paragraph(held) => Block::Paragraph(spans(held)),
                 Block::Quote(held) => Block::Quote(spans(held)),
-                Block::Code { .. } | Block::Divider | Block::Attachment(_) | Block::Notice(_) => {
-                    block.clone()
-                }
+                Block::Code { .. }
+                | Block::Divider
+                | Block::Attachment(_)
+                | Block::Notice(_)
+                | Block::Citations(_) => block.clone(),
             })
             .collect()
     }

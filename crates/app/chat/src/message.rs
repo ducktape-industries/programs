@@ -27,6 +27,7 @@ pub enum Mark {
     Mention(Principal),
     /// an inline code span: rendered mono, never parsed further.
     Code,
+    Citation(String),
 }
 
 /// a run of text with uniform marks.
@@ -57,7 +58,40 @@ impl Span {
     }
 }
 
-/// one block of a message body.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+#[serde(deny_unknown_fields)]
+pub struct CitationSource {
+    pub title: String,
+    pub url: String,
+}
+
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+)]
+#[serde(deny_unknown_fields)]
+pub struct Citation {
+    pub reference: String,
+    pub source: Option<CitationSource>,
+}
+
 #[derive(
     BorshSerialize,
     BorshDeserialize,
@@ -77,6 +111,7 @@ pub enum Block {
     Divider,
     Attachment(Attachment),
     Notice(Notice),
+    Citations(Vec<Citation>),
 }
 
 impl Block {
@@ -237,7 +272,7 @@ pub fn parse_message(input: &str) -> Vec<Block> {
     if blocks.is_empty() {
         blocks.push(Block::paragraph(input.trim().to_string()));
     }
-    blocks
+    crate::citations::normalize(&blocks, &[])
 }
 
 fn push_code_block(lines: &[&str], start: usize, opener: &str, blocks: &mut Vec<Block>) -> usize {

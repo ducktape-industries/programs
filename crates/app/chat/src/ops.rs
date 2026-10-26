@@ -214,6 +214,7 @@ pub(crate) fn post(
     thread: Option<u64>,
 ) -> Result<(), Error> {
     rules::no_notice(&blocks)?;
+    let blocks = crate::citations::normalize(&blocks, &[]);
     write(ctx, sender, channel_id, message_id, blocks, thread)
 }
 
@@ -391,6 +392,8 @@ pub(crate) fn edit(
     rules::standing(&old)?;
     rules::not_a_notice(&old)?;
     rules::no_notice(&blocks)?;
+    let sources = crate::citations::sources(&old.blocks);
+    let blocks = crate::citations::normalize(&blocks, &sources);
     let blocks = resolve_typed(ctx, blocks)?;
     crate::linked::names_foreign_where_linked(ctx, channel_id, &blocks)?;
     let row = MsgRow {

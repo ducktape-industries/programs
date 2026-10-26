@@ -951,6 +951,39 @@ fn block_view(
     let names = chat.names.ready().unwrap_or(&empty);
     let id = ElementId::from(format!("{key}-block-{index}"));
     match block {
+        Block::Citations(citations) => {
+            let rows = citations
+                .iter()
+                .enumerate()
+                .map(|(number, citation)| {
+                    let spans = crate::message::citation_spans(citation, number);
+                    rich_line(
+                        ElementId::from(format!(
+                            "{key}-block-{index}-source-{}",
+                            citation.reference
+                        )),
+                        &spans,
+                        names,
+                        found,
+                        cx,
+                        theme,
+                    )
+                })
+                .collect::<Vec<_>>();
+            div()
+                .id(id)
+                .flex()
+                .flex_col()
+                .gap_1()
+                .pt_2()
+                .border_t_1()
+                .border_color(theme.border)
+                .text_size(design::text::SECONDARY)
+                .text_color(theme.muted)
+                .child("Sources")
+                .children(rows)
+                .into_any_element()
+        }
         Block::Divider => div()
             .id(id)
             .h(px(1.))

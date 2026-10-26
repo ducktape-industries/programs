@@ -167,7 +167,8 @@ pub(crate) fn of_message(blocks: &[chat::Block]) -> Vec<Picture> {
             | chat::Block::Code { .. }
             | chat::Block::Quote(_)
             | chat::Block::Divider
-            | chat::Block::Notice(_) => None,
+            | chat::Block::Notice(_)
+            | chat::Block::Citations(_) => None,
         })
         .collect()
 }

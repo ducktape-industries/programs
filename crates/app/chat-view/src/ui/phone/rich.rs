@@ -93,6 +93,35 @@ fn block_view(
     ladder: &Ladder,
 ) -> AnyElement {
     match block {
+        Block::Citations(citations) => {
+            let rows = citations
+                .iter()
+                .enumerate()
+                .map(|(number, citation)| {
+                    let spans = crate::message::citation_spans(citation, number);
+                    runs(
+                        ElementId::from(format!("{id}-source-{}", citation.reference)),
+                        &spans,
+                        names,
+                        cx,
+                        theme,
+                    )
+                })
+                .collect::<Vec<_>>();
+            div()
+                .id(id)
+                .flex()
+                .flex_col()
+                .gap(design::space::XS)
+                .pt(design::space::SM)
+                .border_t_1()
+                .border_color(theme.border)
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child("Sources")
+                .children(rows)
+                .into_any_element()
+        }
         Block::Divider => div()
             .id(id)
             .h(HAIRLINE)

@@ -10,6 +10,17 @@ parsed in chat from `text` by `parse_message`, the composer's own markdown (each
 paragraph, `<@N>` a mention). A writer with text in hand, an agent or a script, sends it as it is;
 the posted message is the one `PostMessage` with `parse_message(text)` makes.
 
+## Citation blocks
+
+Message blocks can carry `Citations(Vec<Citation>)`; each citation has a stable `reference`
+and an optional `source { title, url }`. Inline `Mark::Citation(reference)` spans display the
+reference's reading-order number. The source block is last and contains only referenced
+sources. Posting and editing normalize provider citation markers and `[^reference]` into
+these spans. Repeated references share one entry. Missing source data stays unavailable;
+a provider turn ID never becomes a guessed URL. Fenced and inline code remain literal.
+Edits retain recorded sources for surviving reference identities and discard removed ones.
+This uses the existing posting/editing permissions, without a source lookup or history rewrite.
+
 ## Threads
 
 A reply's `thread` is its thread's root. Every op that names a thread (`PostMessage`, `Post`,

@@ -150,7 +150,11 @@ fn resolve(blocks: Vec<Block>, resolved: &BTreeMap<Typed, Mention>) -> Vec<Block
         .map(|block| match block {
             Block::Paragraph(spans) => Block::Paragraph(typed_spans(&spans, holder)),
             Block::Quote(spans) => Block::Quote(typed_spans(&spans, holder)),
-            Block::Code { .. } | Block::Divider | Block::Attachment(_) | Block::Notice(_) => block,
+            Block::Code { .. }
+            | Block::Divider
+            | Block::Attachment(_)
+            | Block::Notice(_)
+            | Block::Citations(_) => block,
         })
         .collect()
 }
@@ -158,7 +162,11 @@ fn resolve(blocks: Vec<Block>, resolved: &BTreeMap<Typed, Mention>) -> Vec<Block
 fn spans_of(block: &Block) -> &[Span] {
     match block {
         Block::Paragraph(spans) | Block::Quote(spans) => spans,
-        Block::Code { .. } | Block::Divider | Block::Attachment(_) | Block::Notice(_) => &[],
+        Block::Code { .. }
+        | Block::Divider
+        | Block::Attachment(_)
+        | Block::Notice(_)
+        | Block::Citations(_) => &[],
     }
 }
 
@@ -173,7 +181,7 @@ fn name_char(c: char) -> bool {
 fn carries_typed_names(mark: &Mark) -> bool {
     match mark {
         Mark::Bold | Mark::Italic => true,
-        Mark::Link(_) | Mark::Mention(_) | Mark::Code => false,
+        Mark::Link(_) | Mark::Mention(_) | Mark::Code | Mark::Citation(_) => false,
     }
 }
 

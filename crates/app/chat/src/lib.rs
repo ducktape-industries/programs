@@ -26,6 +26,7 @@
 mod adopt;
 pub mod asking;
 pub mod attributed;
+pub mod citations;
 mod description;
 mod emoji;
 mod examples;
@@ -66,7 +67,9 @@ pub use description::describe;
 pub use gate::message_key;
 pub use linked::{copied, copy_id, foreign_name};
 pub use live::typing_room;
-pub use message::{Block, ListMarker, Mark, Notice, Span, list_item, parse_message};
+pub use message::{
+    Block, Citation, CitationSource, ListMarker, Mark, Notice, Span, list_item, parse_message,
+};
 pub use program::Chat;
 pub use queries::{replies_after, roots_below, text_search_after};
 pub use store::{Cursor, PageRequest, PageResponse};

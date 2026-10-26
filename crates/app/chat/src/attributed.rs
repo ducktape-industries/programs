@@ -32,7 +32,11 @@ pub(crate) fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber>
         .iter()
         .flat_map(|block| match block {
             Block::Paragraph(spans) | Block::Quote(spans) => spans.as_slice(),
-            Block::Code { .. } | Block::Divider | Block::Attachment(_) | Block::Notice(_) => &[],
+            Block::Code { .. }
+            | Block::Divider
+            | Block::Attachment(_)
+            | Block::Notice(_)
+            | Block::Citations(_) => &[],
         })
         .flat_map(|span| &span.marks)
         .filter_map(|mark| match mark {

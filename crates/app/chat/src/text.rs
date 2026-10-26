@@ -19,6 +19,7 @@ pub fn plain_text(blocks: &[Block]) -> String {
             Block::Code { text, .. } => text.clone(),
             Block::Attachment(file) => file.name.clone(),
             Block::Notice(notice) => notice_text(notice),
+            Block::Citations(citations) => crate::citations::text(citations),
             Block::Divider => continue,
         };
         if !out.is_empty() {
@@ -136,7 +137,11 @@ fn push_trimmed<'a>(out: &mut Vec<&'a str>, piece: &'a str) {
 pub fn tags(blocks: &[Block]) -> Vec<String> {
     let spans = blocks.iter().flat_map(|block| match block {
         Block::Paragraph(spans) | Block::Quote(spans) => spans.as_slice(),
-        Block::Code { .. } | Block::Divider | Block::Attachment(_) | Block::Notice(_) => &[],
+        Block::Code { .. }
+        | Block::Divider
+        | Block::Attachment(_)
+        | Block::Notice(_)
+        | Block::Citations(_) => &[],
     });
     let mut out: Vec<String> = Vec::new();
     for span in spans.filter(|span| {

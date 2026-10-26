@@ -1,5 +1,11 @@
 # harness
 
+`chat_post` accepts optional `citations`: entries with `reference` and optional
+`source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
+source data into chat citation blocks on the first post and subsequent streamed edits.
+A native provider citation marker without recorded source metadata stays unavailable;
+the reader does not infer a URL from its provider reference ID.
+
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is
