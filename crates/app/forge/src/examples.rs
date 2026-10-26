@@ -369,6 +369,14 @@ pub(crate) fn bounds() -> Query {
     Query::Bounds
 }
 
+pub(crate) fn entries() -> Query {
+    Query::Entries {
+        repo: repo(),
+        oids: vec![oid()],
+        first_entry_from: 0,
+    }
+}
+
 pub(crate) fn archived() -> Query {
     Query::Archived { repo: repo() }
 }

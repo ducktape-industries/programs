@@ -451,6 +451,7 @@ pub enum Query {
         page: store::PageRequest,
     },
     #[ask(Reply::Entries { height: u64, entries: Vec<ObjectEntry> })]
+    #[tool_query(description = "For a fetch: how Forge stores each named object, loose (read it as the blob whose id is its oid) or packed (its kind, size, delta base and a slice of its pack entry's bytes). Packed bytes stop at the founded diff bytes; first_entry_from resumes the first object's entry at that byte.", example = crate::examples::entries)]
     Entries {
         repo: String,
         oids: Vec<String>,
