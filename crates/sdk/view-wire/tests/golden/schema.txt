@@ -15,6 +15,7 @@ clipboard.read None () -> Clipboard
 clipboard.write None String -> ()
 clock.ticks None i64 -> ()
 file.pick None Pick -> Vec<Picked>
+file.preview None PreviewFiles -> bool
 file.read None ReadFile -> Vec<u8>
 file.release None Vec<u64> -> ()
 file.save None SaveFile -> bool
@@ -182,6 +183,7 @@ Place__Account = Struct { fields: Empty }
 Place__CameraSettings = Struct { fields: Empty }
 Place__MicrophoneSettings = Struct { fields: Empty }
 Placement = Struct { fields: NamedFields([("floating", "bool"), ("on_top", "bool")]) }
+PreviewFiles = Struct { fields: NamedFields([("files", "Vec<SaveFile>"), ("selected", "u32")]) }
 ProgramOp = Struct { fields: Empty }
 ProgramQuery = Struct { fields: Empty }
 ProgramReply = Struct { fields: Empty }
@@ -253,6 +255,7 @@ Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, element
 Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Peer" }
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
+Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }
 Vec<String> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "String" }
 Vec<Tx> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Tx" }
 Vec<TxSummary> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TxSummary" }

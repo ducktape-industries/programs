@@ -600,6 +600,16 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             vec![7; 64],
         ),
+        exchange::<methods::FilePreview>(
+            methods::PreviewFiles::new(
+                vec![SaveFile {
+                    name: "second.png".into(),
+                    blobs: vec![[0x11; 32]],
+                }],
+                0,
+            ),
+            true,
+        ),
         exchange::<FileSave>(
             SaveFile {
                 name: "tape.png".into(),

@@ -1,5 +1,8 @@
 //! A message's image selection and completed horizontal pan.
-use crate::{Chat, attach::Enlarged};
+use crate::{
+    Chat,
+    attach::{Enlarged, Opening, Unread},
+};
 use chat::message::Attachment;
 use view::prelude::*;
 use view::wire::interactivity::TouchPhase;
@@ -58,6 +61,80 @@ impl Gallery {
 }
 
 impl Chat {
+    pub(crate) fn gallery_ready(&self, files: &[Attachment]) -> bool {
+        files.iter().all(|file| {
+            let key = (file.path.clone(), file.snapshot);
+            let ready = self
+                .shown_files
+                .get(&key)
+                .is_some_and(|shown| shown.chunks.is_some());
+            let failed = self.unread_files.get(&key).is_some_and(|(_, state)| {
+                matches!(state, Unread::Absent | Unread::Failed | Unread::Refused)
+            });
+            ready || failed
+        })
+    }
+
+    pub(crate) fn preview_gallery(
+        &mut self,
+        files: Vec<Attachment>,
+        selected: usize,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(file) = files.get(selected) else {
+            return;
+        };
+        if !self.gallery_ready(&files) {
+            return;
+        }
+        let key = (file.path.clone(), file.snapshot);
+        if self
+            .opening
+            .as_ref()
+            .is_some_and(|opening| opening.key == key)
+        {
+            return;
+        }
+        let items = files
+            .iter()
+            .map(|file| SaveFile {
+                name: file.name.clone(),
+                blobs: self
+                    .shown_files
+                    .get(&(file.path.clone(), file.snapshot))
+                    .and_then(|shown| shown.chunks.clone())
+                    .unwrap_or_default(),
+            })
+            .collect();
+        let ask = cx
+            .host()
+            .ask::<FilePreview>(PreviewFiles::new(items, selected as u32));
+        let selected_key = key.clone();
+        let task = cx.spawn(async move |this, cx| {
+            let answer = ask.await;
+            let _ = this.update(cx, |chat, cx| {
+                let ours = chat
+                    .opening
+                    .as_ref()
+                    .is_some_and(|opening| opening.key == selected_key);
+                if !ours {
+                    return;
+                }
+                chat.opening = None;
+                if let Err(refusal) = answer {
+                    chat.notice = view::design::sentence(&refusal);
+                }
+                cx.notify();
+            });
+        });
+        self.opening = Some(Opening {
+            key,
+            at: self.spot(),
+            _asked: task,
+        });
+        cx.notify();
+    }
+
     pub(crate) fn open_gallery(
         &mut self,
         files: Vec<Attachment>,

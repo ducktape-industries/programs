@@ -537,7 +537,13 @@ impl Chat {
             .insert(key.clone(), (file.clone(), Unread::Reading));
         let host = cx.host();
         cx.spawn(async move |this, cx| {
-            let found = read_attachment(host, &file).await;
+            let found = read_attachment(host, &file, |chunks| {
+                let _ = this.update(cx, |chat, cx| {
+                    chat.shown_files.entry(key.clone()).or_default().chunks = Some(chunks);
+                    cx.notify();
+                });
+            })
+            .await;
             let _ = this.update(cx, |chat, cx| chat.file_read(key, found, cx));
         })
         .detach();
@@ -848,7 +854,11 @@ fn folder_of(paths: &[&str]) -> String {
     folder.to_owned()
 }
 
-async fn read_attachment(host: Host, file: &Attachment) -> Result<Found, Error> {
+async fn read_attachment(
+    host: Host,
+    file: &Attachment,
+    mut metadata: impl FnMut(Vec<[u8; 32]>),
+) -> Result<Found, Error> {
     let stat = |at| files::ask::Stat {
         path: file.path.clone(),
         at,
@@ -863,7 +873,7 @@ async fn read_attachment(host: Host, file: &Attachment) -> Result<Found, Error> 
     };
     let object: files::FileObj = abi::decode(&blob(&host, &object).await?)
         .map_err(|refusal| view::host::malformed(refusal.sentence))?;
-    let chunks = object
+    let chunks: Vec<_> = object
         .chunks
         .iter()
         .filter_map(|chunk| match chunk {
@@ -872,6 +882,9 @@ async fn read_attachment(host: Host, file: &Attachment) -> Result<Found, Error> 
         })
         .collect();
     let drawn = file.content_type.starts_with("image/");
+    if drawn {
+        metadata(chunks.clone());
+    }
     let picture = match drawn {
         true => picture(&host, &object.chunks).await?,
         false => None,

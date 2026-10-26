@@ -2007,3 +2007,53 @@ fn a_zip_whose_directory_read_is_refused_keeps_its_card_and_draws_no_page() {
         "a refused probe reads as no site and leaves the card as it was"
     );
 }
+
+#[test]
+fn a_mobile_gallery_preserves_original_chunks_after_thumbnail_failure() {
+    let (mut cx, view) = opened();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    files_host(&mut cx);
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    cx.host().handle::<BlobGet>(|id| {
+        if id == format!("sha256:{}", abi::hex(&CHUNK)) {
+            return Err(view::host::malformed("thumbnail download failed".into()));
+        }
+        Ok(stored(&id, Vec::new()))
+    });
+    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
+        Ok(match query {
+            Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
+                blocks: (0..2)
+                    .map(|index| {
+                        chat::Block::Attachment(chat::message::Attachment {
+                            path: format!("/chat/general/m3/{index}.png"),
+                            snapshot: SNAPSHOT,
+                            name: format!("{index}.png"),
+                            size: 3,
+                            content_type: "image/png".into(),
+                        })
+                    })
+                    .collect(),
+                ..row(3, 8, "")
+            }])),
+            query => chat_reply(query),
+        })
+    }));
+    cx.host()
+        .stream::<Changes<::chat::Chat>>()
+        .send(block(4, posted("general")));
+    cx.run_until_parked();
+    view.read(|chat| {
+        for index in 0..2 {
+            let shown = &chat.shown_files[&(format!("/chat/general/m3/{index}.png"), SNAPSHOT)];
+            assert_eq!(shown.chunks, Some(vec![CHUNK]));
+            assert!(shown.picture.is_none());
+        }
+    });
+    cx.simulate_click("chat-message-m3-gallery/1");
+    let requests = cx.host().requests::<FilePreview>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].selected, 1);
+    assert!(requests[0].files.iter().all(|file| file.blobs == [CHUNK]));
+}

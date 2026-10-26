@@ -13,10 +13,12 @@ pub(crate) fn view(
     files: &[&Attachment],
     cx: &mut Context<Chat>,
     theme: &Theme,
-    _ladder: &Ladder,
+    ladder: &Ladder,
 ) -> AnyElement {
     let theme = *theme;
     let all: Vec<_> = files.iter().map(|file| (*file).clone()).collect();
+    let touch = ladder.touch;
+    let ready = chat.gallery_ready(&all);
     let rows = files
         .chunks(2)
         .enumerate()
@@ -59,8 +61,9 @@ pub(crate) fn view(
                         }
                     };
                     let files = all.clone();
-                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-                        chat.open_gallery(files.clone(), selected, cx)
+                    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| match touch {
+                        true => chat.preview_gallery(files.clone(), selected, cx),
+                        false => chat.open_gallery(files.clone(), selected, cx),
                     });
                     div()
                         .id(key)
@@ -76,8 +79,8 @@ pub(crate) fn view(
                         .aria_label(words::open(&file.name))
                         .focusable()
                         .focus_visible(|style| style.border_2().border_color(theme.accent))
-                        .consumes_click()
-                        .on_click(open)
+                        .when(touch && !ready, |tile| tile.aria_busy(true))
+                        .when(!touch || ready, |tile| tile.consumes_click().on_click(open))
                         .child(content)
                         .into_any_element()
                 })

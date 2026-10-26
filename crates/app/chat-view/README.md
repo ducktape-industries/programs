@@ -76,9 +76,12 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   coloured by a block's language, with no parser linked.
 - Multiple image attachments in one message form one compact, two-column gallery
   in their original order, at the first image's position. Thumbnails preserve
-  full image proportions. A selected image opens in the shared viewer; Previous
-  and Next, desktop arrow keys, and completed horizontal phone swipes move within
-  that message. Closing keeps the message in place. Single-image previews retain
+  full image proportions. Mobile selection opens an ordered native fullscreen
+  viewer through `file.preview`, at the selected image, with native zoom/pan and
+  message-local navigation. Metadata is published before thumbnail downloads;
+  native opening becomes available once each item's metadata or absence is known.
+  Desktop retains its app-drawn viewer, Previous/Next and arrow keys. Closing
+  keeps the message in place. Single-image previews retain
   their normal opening behavior. Text and other attachments stay in the message;
   loading or unavailable images retain their named gallery tile.
 - Consecutive program messages (`bursts.rs`) fold into an expandable group on

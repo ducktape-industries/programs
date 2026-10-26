@@ -787,6 +787,19 @@ pub struct SaveFile {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+#[non_exhaustive]
+pub struct PreviewFiles {
+    pub files: Vec<SaveFile>,
+    pub selected: u32,
+}
+
+impl PreviewFiles {
+    pub fn new(files: Vec<SaveFile>, selected: u32) -> Self {
+        Self { files, selected }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Pasted {
     pub files: Vec<Picked>,
     pub text: String,
@@ -1488,6 +1501,7 @@ methods! {
     KeySign, "key.sign", Signing, Vec<u8>;
     ChainFacts, "chain.facts", FactsAsk, FactsPage;
     ChainTxs, "chain.txs", TxRange, TxPage;
+    FilePreview, "file.preview", PreviewFiles, bool;
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest

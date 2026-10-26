@@ -55,39 +55,33 @@ fn selected(view: &Entity<Chat>) -> usize {
 
 #[test]
 fn gallery_opens_selected_image_steps_and_closes_without_leaving_message() {
-    for touch in [false, true] {
-        let (mut cx, view) = gallery_room(touch, 3);
-        for index in 0..3 {
-            assert!(
-                cx.find(&format!("chat-message-m3-gallery/{index}"))
-                    .is_some()
-            );
-        }
-        assert!(cx.find("chat-message-m3-block-0").is_none());
-        let picture = cx.style("chat-message-m3-gallery/0/picture");
-        assert_eq!(picture.size.height, Some(px(180.).into()));
-        assert_eq!(picture.size.width, Some(px(180. * 1206. / 2622.).into()));
-        cx.simulate_click("chat-message-m3-gallery/1");
-        assert_eq!(selected(&view), 1);
-        assert!(cx.has_text("2 / 3"));
-        cx.simulate_click("chat-gallery/next");
-        assert_eq!(selected(&view), 2);
-        cx.simulate_click("chat-gallery/previous");
-        assert_eq!(selected(&view), 1);
-        cx.simulate_focus("chat-gallery/next");
-        cx.simulate_key_down("chat-gallery/next", "left");
-        assert_eq!(selected(&view), 0);
-        cx.simulate_key_down("chat-gallery/next", "left");
-        assert_eq!(selected(&view), 0);
-        if touch {
-            cx.simulate_back();
-        } else {
-            cx.simulate_click("chat-gallery/close");
-        }
-        assert!(cx.find("chat-gallery").is_none());
-        assert!(cx.find("chat-message-m3-gallery/1").is_some());
-        view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
+    let (mut cx, view) = gallery_room(false, 3);
+    for index in 0..3 {
+        assert!(
+            cx.find(&format!("chat-message-m3-gallery/{index}"))
+                .is_some()
+        );
     }
+    assert!(cx.find("chat-message-m3-block-0").is_none());
+    let picture = cx.style("chat-message-m3-gallery/0/picture");
+    assert_eq!(picture.size.height, Some(px(180.).into()));
+    assert_eq!(picture.size.width, Some(px(180. * 1206. / 2622.).into()));
+    cx.simulate_click("chat-message-m3-gallery/1");
+    assert_eq!(selected(&view), 1);
+    assert!(cx.has_text("2 / 3"));
+    cx.simulate_click("chat-gallery/next");
+    assert_eq!(selected(&view), 2);
+    cx.simulate_click("chat-gallery/previous");
+    assert_eq!(selected(&view), 1);
+    cx.simulate_focus("chat-gallery/next");
+    cx.simulate_key_down("chat-gallery/next", "left");
+    assert_eq!(selected(&view), 0);
+    cx.simulate_key_down("chat-gallery/next", "left");
+    assert_eq!(selected(&view), 0);
+    cx.simulate_click("chat-gallery/close");
+    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("chat-message-m3-gallery/1").is_some());
+    view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "general"));
 }
 
 #[test]
@@ -141,7 +135,7 @@ fn pan(cx: &mut TestAppContext, phase: wire::interactivity::TouchPhase, x: f32, 
 #[test]
 fn gallery_swipes_once_per_horizontal_gesture_and_ignores_vertical_or_cancelled() {
     use wire::interactivity::TouchPhase::*;
-    let (mut cx, view) = gallery_room(true, 3);
+    let (mut cx, view) = gallery_room(false, 3);
     cx.simulate_click("chat-message-m3-gallery/0");
     pan(&mut cx, Started, -5., 0.);
     pan(&mut cx, Moved, -60., 2.);
@@ -197,7 +191,7 @@ fn gallery_exports_message_and_selected_image_frames() {
             cx.run_until_parked();
         }
         let device = if touch { "phone" } else { "desktop" };
-        for opened in [false, true] {
+        for opened in [false, true].into_iter().filter(|opened| !touch || !opened) {
             if opened {
                 cx.simulate_click("chat-message-m3-gallery/1");
                 cx.run_until_parked();
@@ -210,4 +204,115 @@ fn gallery_exports_message_and_selected_image_frames() {
             .unwrap();
         }
     }
+}
+
+#[test]
+fn mobile_gallery_opens_native_at_selected_image_with_order_and_returns_to_message() {
+    let (mut cx, view) = gallery_room(true, 3);
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    cx.update(&view, |chat, _, cx| {
+        for index in 0..3 {
+            let file = file(index, true);
+            let shown = chat
+                .shown_files
+                .get_mut(&(file.path, file.snapshot))
+                .unwrap();
+            shown.chunks = Some(vec![[index as u8 + 9; 32]]);
+            shown.picture = None;
+        }
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-m3-gallery/1");
+    let requests = cx.host().requests::<FilePreview>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].selected, 1);
+    assert_eq!(
+        requests[0]
+            .files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>(),
+        ["0.png", "1.png", "2.png"]
+    );
+    assert_eq!(
+        requests[0]
+            .files
+            .iter()
+            .map(|file| file.blobs.clone())
+            .collect::<Vec<_>>(),
+        [vec![[9; 32]], vec![[10; 32]], vec![[11; 32]]]
+    );
+    assert!(cx.find("chat-gallery").is_none());
+    assert!(cx.find("chat-message-m3-gallery/1").is_some());
+    view.read(|chat| {
+        assert!(chat.enlarged.is_none());
+        assert!(chat.opening.is_none());
+        assert_eq!(chat.room.as_ref().unwrap().id, "general");
+    });
+}
+
+#[test]
+fn mobile_gallery_keeps_an_unavailable_item_in_its_native_order() {
+    let (mut cx, view) = gallery_room(true, 2);
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    cx.update(&view, |chat, _, cx| {
+        let file = file(1, true);
+        let key = (file.path.clone(), file.snapshot);
+        chat.shown_files.remove(&key);
+        chat.unread_files
+            .insert(key, (file, crate::attach::Unread::Absent));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-m3-gallery/1");
+    let requests = cx.host().requests::<FilePreview>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].selected, 1);
+    assert_eq!(requests[0].files[1].name, "1.png");
+    assert!(requests[0].files[1].blobs.is_empty());
+}
+
+#[test]
+fn mobile_gallery_metadata_loading_keeps_a_valid_inert_tile_then_enables_native_opening() {
+    let (mut cx, view) = gallery_room(true, 2);
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    cx.update(&view, |chat, _, cx| {
+        let file = file(1, true);
+        let key = (file.path.clone(), file.snapshot);
+        chat.shown_files.remove(&key);
+        chat.unread_files
+            .insert(key, (file, crate::attach::Unread::Reading));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for index in 0..2 {
+        let Some(wire::Node::Container(tile)) =
+            cx.find(&format!("chat-message-m3-gallery/{index}"))
+        else {
+            panic!("the loading tile stays present");
+        };
+        let input = tile.interactivity.as_deref().unwrap();
+        assert!(input.on_click.is_none());
+        assert!(!input.consumes_click);
+    }
+    assert!(cx.host().requests::<FilePreview>().is_empty());
+    cx.update(&view, |chat, _, cx| {
+        let file = file(1, true);
+        chat.shown_files.insert(
+            (file.path, file.snapshot),
+            Shown {
+                chunks: Some(vec![[10; 32]]),
+                picture: None,
+                site: false,
+            },
+        );
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-m3-gallery/1");
+    let requests = cx.host().requests::<FilePreview>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].selected, 1);
+    assert_eq!(requests[0].files[1].blobs, [[10; 32]]);
 }
