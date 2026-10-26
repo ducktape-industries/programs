@@ -60,7 +60,7 @@ pub(crate) fn ring_of() -> Query {
 pub(crate) fn ringing() -> Query {
     Query::Ringing {
         account: PERSON,
-        limit: 8,
+        page: crate::PageRequest::first(8),
     }
 }
 

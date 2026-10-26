@@ -196,10 +196,14 @@ impl World {
     }
 
     fn ringing(&self, account: AccountNumber) -> Vec<String> {
-        let asked = Query::Ringing { account, limit: 8 };
+        let asked = Query::Ringing {
+            account,
+            page: PageRequest::first(8),
+        };
         let Reply::Rings(rows) = self.chain.query(PROGRAM, &asked).unwrap() else {
             panic!("Ringing answers Rings");
         };
+        let rows = rows.items;
         rows.into_iter().map(|listed| listed.id).collect()
     }
 
@@ -348,7 +352,7 @@ fn a_ring_declined_or_run_out_rings_no_more() {
 }
 
 #[test]
-fn ringing_answers_the_newest_rings_still_ringing_whatever_older_ones_ended() {
+fn ringing_pages_through_the_rings_still_ringing_whatever_others_ended() {
     let mut world = world();
     world.ring(CHIEF, "older", world.eddy).unwrap();
     world.after(1);
@@ -361,15 +365,26 @@ fn ringing_answers_the_newest_rings_still_ringing_whatever_older_ones_ended() {
             },
         )
         .unwrap();
-    let asked = Query::Ringing {
-        account: world.eddy,
-        limit: 1,
-    };
-    let Reply::Rings(rows) = world.chain.query(PROGRAM, &asked).unwrap() else {
-        panic!("Ringing answers Rings");
-    };
-    let ids: Vec<String> = rows.into_iter().map(|listed| listed.id).collect();
-    assert_eq!(ids, vec!["older".to_owned()]);
+    world.after(1);
+    world.ring(CHIEF, "newest", world.eddy).unwrap();
+    let mut ids = Vec::new();
+    let mut page = PageRequest::first(1);
+    loop {
+        let asked = Query::Ringing {
+            account: world.eddy,
+            page: page.clone(),
+        };
+        let Reply::Rings(rows) = world.chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Ringing answers Rings");
+        };
+        assert!(rows.items.len() <= 1);
+        ids.extend(rows.items.into_iter().map(|listed| listed.id));
+        let Some(next) = rows.next else {
+            break;
+        };
+        page.after = Some(next);
+    }
+    assert_eq!(ids, vec!["older".to_owned(), "newest".to_owned()]);
 }
 
 #[test]

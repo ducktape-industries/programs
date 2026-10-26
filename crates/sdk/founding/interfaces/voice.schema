@@ -345,6 +345,88 @@
       }
     ],
     [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Listed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Listed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -400,8 +482,8 @@
                 "u64"
               ],
               [
-                "limit",
-                "u32"
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -479,7 +561,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Vec<Listed>"
+              "PageResponse<Listed>"
             ]
           }
         }
@@ -703,9 +785,16 @@
       }
     ],
     [
-      "u32",
+      "Vec<u8>",
       {
-        "primitive": 4
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
       }
     ],
     [

@@ -6941,6 +6941,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "voice-view"
+version = "0.1.0"
+dependencies = [
+ "chat",
+ "ducklink",
+ "serde",
+ "serde_json",
+ "view",
+ "voice",
+]
+
+[[package]]
 name = "wake"
 version = "0.1.0"
 dependencies = [

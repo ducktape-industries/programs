@@ -1,0 +1,34 @@
+[package]
+name = "voice-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Builds voice's notifier alone (`notifier.rs`, `export_notifier!`) in place
+# of the view: what a founding packs as the program's `ducktape.notify`
+# section. Never on in the view's build.
+notifier = []
+
+[dependencies]
+view = { path = "../../sdk/view" }
+ducklink = { path = "../../sdk/ducklink" }
+# The programs with `program` off: their types and the names this view
+# asks them by, no host import.
+voice = { path = "../voice" }
+chat = { path = "../chat" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+view = { path = "../../sdk/view", features = ["rig"] }
+
+[package.metadata.ducktape]
+ships = true
+rides = "voice"

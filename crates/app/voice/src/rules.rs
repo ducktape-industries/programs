@@ -9,8 +9,9 @@ use serde_json::{Map as Object, Value, json};
 use store::{Item, Map, Set};
 
 use crate::{
-    Answer, CLIENT_EVENTS, CREATE_SESSION_PATH, Config, Listed, Op, PROGRAM, RING_BLOCKS, Ring,
-    SERVER_EVENTS, SESSIONS_KEY, SETUP_KEY, Session, Standing, seconds,
+    Answer, CLIENT_EVENTS, CREATE_SESSION_PATH, Config, Listed, Op, PROGRAM, PageRequest,
+    PageResponse, RING_BLOCKS, Ring, SERVER_EVENTS, SESSIONS_KEY, SETUP_KEY, Session, Standing,
+    seconds,
 };
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
@@ -296,15 +297,12 @@ pub(crate) fn set_setup(ctx: &Ctx, setup: String) -> Result<(), Error> {
 pub(crate) fn ringing(
     ctx: &QueryCtx,
     account: AccountNumber,
-    limit: u32,
-) -> Result<Vec<Listed>, Error> {
-    let newest = RUNG.prefix_of(&account).reverse().limit(u64::from(limit));
-    let mut listed = Vec::new();
-    for (_, _, id) in RUNG.scan(ctx, newest)? {
+    page: &PageRequest,
+) -> Result<PageResponse<Listed>, Error> {
+    RUNG.range_of(ctx, &account, page)?.try_map(|(_, _, id)| {
         let ring = RINGS
             .get(ctx, &id)?
             .ok_or_else(|| corrupt(RUNG.prefix(), id.as_bytes(), "a ringing row with no ring"))?;
-        listed.push(Listed { id, ring });
-    }
-    Ok(listed)
+        Ok(Listed { id, ring })
+    })
 }

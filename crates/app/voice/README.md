@@ -15,6 +15,8 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
 | `Ring { ring, to, room, reason }` | any account |
 
+The app's side of a call is `crates/app/voice-view` (its README): the call screen, the delegation handler that posts each ask to the agent's room and speaks its reply, and the notifier that rings.
+
 A session closed while the service is still answering its `Open` stays
 closed: the answer that lands after it is not kept.
 | `Decline { ring }` | the account the ring rings, while it rings |
@@ -45,6 +47,6 @@ A ring rings `RING_BLOCKS` (45 blocks, Huddle's 45-second ring at the
 network's one-second block) from its block, until the person answers it by
 opening a session that names it or declines it. `Ring` books the program's own
 `Expire` at that height, which marks a ring still unanswered as run out, so
-every end of a ring is a write a follower sees. `Ringing { account, limit }`
-answers the newest `limit` rings still ringing for an account, from an index
-that holds only ringing rings.
+every end of a ring is a write a follower sees. `Ringing { account, page }`
+answers the rings still ringing for an account, oldest first, a page at a time
+(`next` resumes), from an index that holds only ringing rings.

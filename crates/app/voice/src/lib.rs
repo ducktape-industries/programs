@@ -11,6 +11,7 @@ pub use program::Voice;
 
 use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use store::{PageRequest, PageResponse};
 
 use crate::rules::{RINGS, RUNG, SESSIONS, SETUP};
 
@@ -155,10 +156,13 @@ pub enum Query {
     #[reads(RINGS)]
     #[tool_query(description = "One ring: who rang whom, its room and reason, when, and its answer; or null.", example = crate::examples::ring_of)]
     Ring { id: String },
-    #[ask(Reply::Rings(Vec<Listed>))]
+    #[ask(Reply::Rings(PageResponse<Listed>))]
     #[reads(RINGS, RUNG)]
-    #[tool_query(description = "The rings ringing an account now, newest first, at most limit of them.", example = crate::examples::ringing)]
-    Ringing { account: AccountNumber, limit: u32 },
+    #[tool_query(description = "The rings ringing an account now, oldest first, a page at a time: next resumes after the page.", example = crate::examples::ringing)]
+    Ringing {
+        account: AccountNumber,
+        page: PageRequest,
+    },
     #[ask(Reply::Setup(String))]
     #[reads(SETUP)]
     #[tool_query(description = "The session setup the program sends with each offer, before it sets client.", example = crate::examples::setup)]
@@ -169,7 +173,7 @@ pub enum Query {
 pub enum Reply {
     Session(Option<Session>),
     Ring(Option<Ring>),
-    Rings(Vec<Listed>),
+    Rings(PageResponse<Listed>),
     Setup(String),
 }
 

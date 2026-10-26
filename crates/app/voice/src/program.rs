@@ -28,7 +28,7 @@ impl Program for Voice {
         Ok(match query {
             Query::Session { id } => Reply::Session(SESSIONS.get(ctx, &id)?),
             Query::Ring { id } => Reply::Ring(RINGS.get(ctx, &id)?),
-            Query::Ringing { account, limit } => Reply::Rings(ringing(ctx, account, limit)?),
+            Query::Ringing { account, page } => Reply::Rings(ringing(ctx, account, &page)?),
             Query::Setup => Reply::Setup(SETUP.get(ctx)?.unwrap_or_default()),
         })
     }

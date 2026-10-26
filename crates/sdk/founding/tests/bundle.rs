@@ -108,8 +108,13 @@ fn release(dir: &Path) {
         fs::write(dir.join(format!("{stem}.wasm")), module(program)).unwrap();
         let describe = format!("{stem}.describe");
         fs::write(dir.join(format!("{describe}.wasm")), module(&describe)).unwrap();
-        if let Some((Some(view), _)) = founding::modules(program) {
+        let (view, notifier) = founding::modules(program).unwrap();
+        if let Some(view) = view {
             fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
+        }
+        if let Some(view) = notifier {
+            let notify = format!("{view}.notify");
+            fs::write(dir.join(format!("{notify}.wasm")), module(&notify)).unwrap();
         }
     }
     for view in founding::VIEWS {
@@ -244,12 +249,16 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     );
     for program in founding::UNFOUNDED {
         let (view, notifier) = founding::modules(program).unwrap();
-        assert_eq!(notifier, None);
         let packed = founding::pack(built.path(), program, None).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert_eq!(
             section(&packed, founding::VIEW_SECTION),
             Vec::from_iter(view.map(module))
+        );
+        let notify = notifier.map(|view| module(&format!("{view}.notify")));
+        assert_eq!(
+            section(&packed, founding::NOTIFY_SECTION),
+            Vec::from_iter(notify)
         );
         assert!(!out.path().join(format!("{program}.wasm")).exists());
     }
