@@ -210,6 +210,20 @@ impl Chat {
     ) {
         let me = self.me();
         let open_dm = self.dm_to_open(&target);
+        let sealer = match &target {
+            Target::Post { channel, .. } => self.sealer(channel),
+            Target::Edit { .. } => None,
+        };
+        let sealed_edit =
+            matches!(&target, Target::Edit { channel, seq, .. } if self.sealed_at(channel, *seq));
+        let plain_dm = match &target {
+            Target::Post { channel, .. }
+                if sealer.is_none() && chat::dm_peers(channel).is_some() =>
+            {
+                Some(channel.clone())
+            }
+            _ => None,
+        };
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let filed = message.clone();
@@ -225,6 +239,7 @@ impl Chat {
                 .as_ref()
                 .ok()
                 .zip(me)
+                .filter(|_| sealer.is_none())
                 .and_then(|(op, me)| pending_row(op, me));
             if let Some(row) = held.clone() {
                 let _ = this.update(cx, |chat, cx| chat.hold(&target, row, cx));
@@ -243,6 +258,17 @@ impl Chat {
                         return Some(format!("{} · {said}", words::OPENING_DM));
                     }
                 }
+                if sealed_edit {
+                    return Some(words::SEALED_NO_EDIT.to_owned());
+                }
+                if let Some((seal, me, peer)) = sealer {
+                    return crate::sealing::post(&host, seal, me, peer, op).await;
+                }
+                if let Some(channel) = &plain_dm
+                    && let Some(sealed) = crate::sealing::still_open(&host, channel).await
+                {
+                    return Some(sealed);
+                }
                 design::failure(&host.ask::<Submit<::chat::Chat>>(op).await)
             }
             .await;
@@ -250,6 +276,11 @@ impl Chat {
                 cx.notify();
                 // kept since the send, in flight; were it gone, a refused
                 // send still needs a draft to wait in
+                if let (Some(said), Some(channel)) = (&failed, &plain_dm)
+                    && said == words::JUST_SEALED
+                {
+                    chat.read_seal(channel.clone(), cx);
+                }
                 let draft = chat.drafts.entry(key).or_default();
                 draft.complete_send(&send);
                 match failed {

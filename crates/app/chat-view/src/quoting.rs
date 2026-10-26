@@ -125,15 +125,23 @@ impl Chat {
 
     pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
         let chain = &self.session.chain_id;
+        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
+        let unsealed = |key: &String| {
+            let channel = key.strip_prefix("draft-").unwrap_or(key);
+            let channel = channel.split('/').next().unwrap_or(channel);
+            !self.sealed(channel)
+        };
         let mut wanted: Vec<_> = [Pane::Timeline, Pane::Thread]
             .into_iter()
+            .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
             .flat_map(|row| &row.blocks)
             .filter_map(|block| links::quoted_reference(chain, block).map(|(_, source)| source))
             .chain(
                 self.drafts
-                    .values()
-                    .filter_map(|draft| draft.quote.as_deref())
+                    .iter()
+                    .filter(|(key, _)| unsealed(key))
+                    .filter_map(|(_, draft)| draft.quote.as_deref())
                     .filter_map(|link| links::room_route(chain, link)),
             )
             .collect();

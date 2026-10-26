@@ -70,6 +70,8 @@ mod room_menu;
 #[cfg(not(feature = "notifier"))]
 mod rules;
 #[cfg(not(feature = "notifier"))]
+mod sealing;
+#[cfg(not(feature = "notifier"))]
 mod search;
 #[cfg(not(feature = "notifier"))]
 mod session;
@@ -117,6 +119,7 @@ impl View for Chat {
         Capability::Blob,
         Capability::File,
         Capability::Artifact,
+        Capability::Key,
     ];
     // at 480 an agent message's head line is cut at the room's edge
     const MIN_WINDOW_WIDTH: u32 = 560;

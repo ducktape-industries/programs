@@ -18,6 +18,7 @@ pub(crate) enum RoomItem {
     // the room, one place up or down its level of the lists
     MoveUp,
     MoveDown,
+    Seal,
 }
 
 impl Chat {
@@ -31,6 +32,7 @@ impl Chat {
         let (up, down) = self.steps(&Entry::Room(room.to_owned()));
         items.extend(up.then_some(RoomItem::MoveUp));
         items.extend(down.then_some(RoomItem::MoveDown));
+        items.extend(self.sealable(room).then_some(RoomItem::Seal));
         items
     }
 
@@ -101,6 +103,7 @@ impl Chat {
             }
             RoomItem::MoveUp => self.step(&Entry::Room(room), true, cx),
             RoomItem::MoveDown => self.step(&Entry::Room(room), false, cx),
+            RoomItem::Seal => self.seal_conversation(room, cx),
         }
     }
 }
@@ -113,6 +116,7 @@ impl RoomItem {
             RoomItem::Details => "details",
             RoomItem::MoveUp => "move-up",
             RoomItem::MoveDown => "move-down",
+            RoomItem::Seal => "seal",
         }
     }
 
@@ -123,6 +127,7 @@ impl RoomItem {
             RoomItem::Details => words::CHANNEL_DETAILS,
             RoomItem::MoveUp => words::MOVE_UP,
             RoomItem::MoveDown => words::MOVE_DOWN,
+            RoomItem::Seal => words::SEAL_CONVERSATION,
         }
     }
 
@@ -133,6 +138,7 @@ impl RoomItem {
             RoomItem::Details => "info",
             RoomItem::MoveUp => "arrow-up",
             RoomItem::MoveDown => "arrow-down",
+            RoomItem::Seal => "lock",
         }
     }
 }

@@ -49,6 +49,7 @@ mod rich;
 mod room;
 mod rules;
 mod scroll;
+mod sealed;
 mod search;
 mod typing;
 mod widgets;
@@ -203,6 +204,9 @@ fn reactors(seqs: Vec<u64>) -> Reply {
 
 fn quiet_methods(cx: &mut TestAppContext) {
     cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
+    // an app that signs no device statement yet: nothing seals
+    cx.host()
+        .refuse::<KeySign>("unknown_request", "unknown request `key.sign`");
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
     let _ = cx.host().stand::<harness::Harness>();
@@ -366,6 +370,9 @@ fn rooms_alone(
         // nobody is answering in a room unless a test says so
         Query::Busy { .. } => Ok(Reply::Busy(None)),
         Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
+        // nothing is sealed and nobody holds a device key unless a test says so
+        Query::Sealing { .. } => Ok(Reply::Sealing(Vec::new())),
+        Query::DeviceKeys { .. } => Ok(Reply::DeviceKeys(Vec::new())),
         query => answer(query),
     }
 }

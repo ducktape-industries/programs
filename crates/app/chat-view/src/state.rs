@@ -77,6 +77,8 @@ pub struct Chat {
     pub(crate) drafts: BTreeMap<String, Draft>,
     /// the banner over the room: the last refusal, until the reader moves on
     pub(crate) notice: String,
+    #[serde(skip)]
+    pub(crate) seals: crate::sealing::Seals,
     pub(crate) search: Search,
     pub(crate) create: Option<ChannelCreate>,
     pub(crate) dm_pick: Option<DmPick>,
@@ -432,6 +434,10 @@ pub struct Room {
     pub(crate) reading_reactors: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) answers: Answers,
+    #[serde(skip)]
+    pub(crate) seal: Option<crate::sealing::Shared>,
+    #[serde(skip)]
+    pub(crate) seal_heard: bool,
     #[serde(default)]
     pub(crate) reader: Option<u64>,
     #[serde(skip)]

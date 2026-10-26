@@ -299,11 +299,13 @@ impl Chat {
                 id: id.clone(),
                 at_tail: true,
                 pending,
+                seal: self.seals.rooms.get(&id).cloned(),
                 ..Room::default()
             };
         }
         if !same {
             self.stand_foot_busy(cx);
+            self.read_seal(id.clone(), cx);
         }
         let reader = self.my_account();
         let room = self.room.get_or_insert_default();
@@ -524,6 +526,13 @@ impl Chat {
             (room.messages.failed().is_some(), thread)
         });
         self.refresh_room(change, cx);
+        let resealed = self.room.as_ref().map(|room| room.id.clone()).filter(|id| {
+            chat::dm_peers(id).is_some()
+                && change.is_none_or(|change| crate::sealing::seal_moved(change, id))
+        });
+        if let Some(id) = resealed {
+            self.read_seal(id, cx);
+        }
         if let Some((rows, thread)) = refused {
             if rows {
                 self.retry_read(Pane::Timeline, cx);
@@ -1802,6 +1811,7 @@ impl Room {
             self.read_answers_of(roots, cx);
         }
         self.read_reactors_of(marks.reacted, cx);
+        self.read_sealed(cx);
     }
 
     fn read_answers_of(&mut self, roots: Vec<u64>, cx: &mut Context<Chat>) {
@@ -1888,6 +1898,7 @@ impl Room {
             self.read_answers(cx);
         }
         self.read_reactors(cx);
+        self.read_sealed(cx);
     }
 
     // Who chose each reaction on the rows shown, room and thread: read

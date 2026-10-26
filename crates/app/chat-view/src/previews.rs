@@ -43,8 +43,10 @@ impl Chat {
     pub(crate) fn settle_previews(&mut self, cx: &mut Context<Self>) {
         let chain = self.session.chain_id.parse::<ducklink::ChainId>().ok();
         let mut wanted: BTreeMap<String, BTreeSet<Vec<String>>> = BTreeMap::new();
+        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         for row in [Pane::Timeline, Pane::Thread]
             .into_iter()
+            .filter(|_| !sealed)
             .flat_map(|pane| self.shown(pane))
         {
             for block in &row.blocks {

@@ -183,6 +183,17 @@ or unmeasured context leave the percentage out. Turning Debug off hides and drop
 question immediately; ordinary mode asks for no diagnostics. Loaded messages are read
 in one bounded question, refreshed by harness events, not timers or per-message requests.
 
+## Sealed DMs (J-389)
+A direct room between two people can be sealed: chat keeps only ciphertext, and plaintext exists only on the members' devices, in memory (`sealing.rs`, on the `seal` crate).
+- **Device key.** An X25519 secret drawn with `host.random`, kept with `store.secret_set` under `seal/device`. Opening a DM with a person publishes its public half once (`PublishDeviceKey`), signed with `key.sign` over chat's `device_message`. An app that does not host `key.sign` is refused there, and nothing seals.
+- **Seal.** The room menu offers *Seal this conversation* once the other person has a live device key. It wraps one fresh room key to every live device of both people (`DeviceKeys`, asked fresh) and sends `Seal`.
+- **Opening.** Opening a sealed room reads `Sealing`, `DeviceKeys` and `Wraps`, and unwraps this device's epoch keys. A wrap that does not open is marked `Unopenable`. This device then sends one `Wrap` for the epochs it holds to the devices owed one: its own account's live devices, and the other person's while none of theirs holds a good wrap. Rows that show `chat::SEALED` are opened from `Sealed` into a serde-skipped cache and opened again for display (`opened_row`). Rows in state, and so a snapshot, hold only the placeholder, and a placeholder is never editable.
+- **Posting.** A post in a sealed room goes as `PostSealed` at the current epoch with a fresh nonce, with no local plaintext echo: it shows once chain holds it. Refused *rekey first*, it sends one `Rekey` to the live devices that hold the current epoch and posts again under the new key. If another device rekeyed first, it opens that epoch instead.
+- **Nothing plain leaves a sealed room.** Its messages offer no edit, and an edit sent anyway is held, not submitted. Files can't be attached there yet, and a post still carrying one from before the room was sealed is held. Link previews and quotes don't read a sealed room's links, from its rows or its drafts. A plain post to a DM is sent only after `Sealing` still answers the room unsealed; otherwise it is held with *This conversation was just sealed*, and the room's seal is read.
+- **Refusals.** Every sealed op reads `op.submit`'s `Refused` and `InDoubt` as not applied. A refused post keeps its draft and says why.
+- **While it stays open.** A block that writes the room's epoch or a wrap (`room-epoch/`, `wrap/`) reads the seal again, and so does a body at an epoch newer than the one held. A post refused *seal at the current epoch* catches up to that epoch and posts again.
+- **Header.** A sealed room says the key is held only by the members' devices. A device with no wrap yet says it waits for a key from another of your devices. A DM with a program account says it is not encrypted, and who reads it (J-584 §5.1).
+
 ## State
 One struct, `Chat` (`state.rs`), with a field per pane: `room` (its messages,
 members, thread), `details`, `menu`, `search`, `create`, `dm_pick`, `layout`,

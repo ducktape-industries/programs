@@ -173,6 +173,12 @@ impl Chat {
     }
 
     pub(crate) fn attach(&mut self, target: &Target, files: Vec<Picked>, cx: &mut Context<Self>) {
+        if let Target::Post { channel, .. } = target
+            && self.sealed(channel)
+        {
+            release_all(&files, cx);
+            return self.say(target, words::SEALED_NO_FILES.to_owned(), cx);
+        }
         let posts = matches!(target, Target::Post { .. });
         let Some(draft) = self.drafts.get_mut(&target.key()).filter(|_| posts) else {
             return release_all(&files, cx);

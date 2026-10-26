@@ -244,18 +244,18 @@ impl Chat {
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let zone = zone();
         let rooms = self.rooms();
+        let rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
             folded.boundary == boundary
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
-                && folded.rows.iter().eq(self.shown(pane))
+                && folded.rows == rows
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
-        let rows: Vec<MsgRow> = self.shown(pane).cloned().collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn
@@ -301,8 +301,14 @@ impl Chat {
     }
 
     pub(crate) fn editable(&self, pane: Pane, seq: u64) -> bool {
-        self.shown(pane)
-            .any(|row| row.seq == seq && !row.deleted && row.notice().is_none())
+        let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
+        !sealed
+            && self.shown(pane).any(|row| {
+                row.seq == seq
+                    && !row.deleted
+                    && row.notice().is_none()
+                    && !crate::sealing::sealed_row(row)
+            })
     }
 
     // Whether the reader may delete the message at `seq`: its author's delete is the message's

@@ -257,6 +257,13 @@ fn header(
                 .text_color(theme.muted)
                 .child(line)
         });
+    let seal_line = crate::sealing::header_line(chat).map(|line| {
+        div()
+            .id("chat-room-seal")
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.muted)
+            .child(line)
+    });
     div()
         .id("chat-room-header")
         .flex()
@@ -273,6 +280,7 @@ fn header(
                 .gap_1()
                 .child(title)
                 .children(unanswered)
+                .children(seal_line)
                 .children(super::widget::line(chat, theme, ladder)),
         )
         .children(super::widget::side_button(chat, cx, theme, ladder))
