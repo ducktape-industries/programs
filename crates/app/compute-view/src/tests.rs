@@ -342,3 +342,23 @@ fn only_compute_is_read_however_many_kinds_resources_holds() {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
     }
 }
+
+#[test]
+fn rows_keep_their_height_say_which_is_picked_and_a_phone_fits_them() {
+    let mut cx = opened(false);
+    cx.simulate_resize(634., 300.);
+    cx.run_until_parked();
+    for key in ["offer-69-lat1", "offer-69-lat1-run-41-1"] {
+        assert_eq!(cx.style(key).flex_shrink, Some(0.), "{key} never shrinks");
+    }
+    assert_eq!(
+        cx.interactivity("offer-69-lat1").aria.toggled,
+        Some(view::Toggled::True),
+        "the picked row says so"
+    );
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    let dense = cx.dense().to_vec();
+    view::testing::assert_fits(cx.root(), cx.styles(), &dense, 390., &design::TOUCH);
+}
