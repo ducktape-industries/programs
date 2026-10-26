@@ -1,5 +1,14 @@
 # harness
 
+`PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
+a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
+write records its originating conversation and tool call. Once that call's model turn is
+recorded, its actual reply model, usage, measured context and learned model window remain
+attached to that call, even after later turns, model changes or conversation closure.
+A post made while its model is still streaming initially has no turn facts. The query
+returns no prompt, transcript, tool arguments or results, and does not guess origins for
+posts made before these facts were recorded. Debug chat renderers consume this projection.
+
 `files_read` and `forge_read` text slices (lines, headings and Rust items) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
 slice reports `slice_bytes` for the requested text, `line_bytes` for its final

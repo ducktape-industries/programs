@@ -47,6 +47,9 @@ impl Program for Harness {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
+                ctx, messages, &page,
+            )?)),
             Query::ModelChange { thread } => {
                 Ok(Reply::ModelChange(crate::model_change::read(ctx, thread)?))
             }

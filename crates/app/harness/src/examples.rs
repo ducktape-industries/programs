@@ -340,3 +340,10 @@ pub(crate) fn posted_work() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn post_facts() -> Query {
+    Query::PostFacts {
+        messages: vec!["harness-11-post".into()],
+        page: page(),
+    }
+}

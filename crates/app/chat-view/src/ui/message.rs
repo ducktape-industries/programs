@@ -46,6 +46,7 @@ pub(crate) struct Seen {
     ask: Option<Shown>,
     working: Option<String>,
     current_find: bool,
+    diagnostics: Option<String>,
     focused: bool,
 }
 
@@ -99,6 +100,7 @@ impl Seen {
             answering: answering_under(chat, pane, seq),
             ask: chat.ask_shown(message),
             working: crate::activity::under(chat, pane, message),
+            diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
         }
@@ -574,6 +576,7 @@ fn content(
         .flex_col()
         .gap_1()
         .children(header)
+        .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
         .children(edited_mark(&message, theme))
         .children(ask)

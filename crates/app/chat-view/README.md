@@ -167,6 +167,18 @@ unavailable; they never substitute nearby text. Source changes reread previews w
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 
+## Debug message diagnostics
+Debug mode adds a muted line inside each agent message on desktop and phone:
+`C<conversation> · <actual model> · In <tokens> / Out <tokens> · Context <percent>%`.
+The message ID selects harness's recorded successful-post origin, never the agent's current
+configuration or the place's newest conversation. In/Out are the answering model turn's
+reported usage (In includes cache reads and writes), not a lifetime total. Context is that
+turn's measured context divided by its learned model window. Unknown posts have no line;
+a streamed post awaiting its recorded turn shows its conversation alone. Unknown windows
+or unmeasured context leave the percentage out. Turning Debug off hides and drops the
+question immediately; ordinary mode asks for no diagnostics. Loaded messages are read
+in one bounded question, refreshed by harness events, not timers or per-message requests.
+
 ## State
 One struct, `Chat` (`state.rs`), with a field per pane: `room` (its messages,
 members, thread), `details`, `menu`, `search`, `create`, `dm_pick`, `layout`,

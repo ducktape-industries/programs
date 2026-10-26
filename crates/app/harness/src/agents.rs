@@ -778,7 +778,13 @@ pub(crate) fn posts_in(writes: &[crate::tools::Write]) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn own_posts(ctx: &ExecCtx, agent: AccountNumber, writer: u64, posts: &[String]) {
+pub(crate) fn own_posts(
+    ctx: &ExecCtx,
+    agent: AccountNumber,
+    writer: u64,
+    call: &str,
+    posts: &[String],
+) {
     for message_id in posts {
         let asked = chat::Query::MessageById {
             message_id: message_id.clone(),
@@ -787,6 +793,7 @@ pub(crate) fn own_posts(ctx: &ExecCtx, agent: AccountNumber, writer: u64, posts:
         else {
             continue;
         };
+        crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         crate::public_activity::posted(ctx, writer, &row);
         let _ = crate::unanswered::answered(ctx, agent, &row.channel_id, row.thread);
         if let Ok(Some(thread)) = own_post(ctx, agent, writer, row) {

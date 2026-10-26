@@ -39,6 +39,7 @@ mod order;
 mod phone;
 mod placeholders;
 mod policies;
+mod post_debug;
 mod previews;
 mod quotes;
 mod reader;
@@ -203,6 +204,13 @@ fn quiet_methods(cx: &mut TestAppContext) {
     let _ = cx.host().stand::<harness::Harness>();
     cx.host()
         .handle::<view::methods::Query<harness::Harness>>(|asked| match asked {
+            harness::Query::PostFacts { .. } => {
+                Ok(harness::Reply::PostFacts(harness::PageResponse {
+                    height: 0,
+                    items: vec![],
+                    next: None,
+                }))
+            }
             harness::Query::PostedWork { .. } => {
                 Ok(harness::Reply::PostedWork(harness::PageResponse {
                     height: 0,

@@ -2997,6 +2997,26 @@
       }
     ],
     [
+      "Option<PostTurn>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PostTurn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ProviderRouteRow>",
       {
         "enum": {
@@ -3573,6 +3593,29 @@
       }
     ],
     [
+      "PageResponse<PostFacts>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PostFacts>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PostedWork>",
       {
         "struct": {
@@ -3801,6 +3844,56 @@
               [
                 "root",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PostFacts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "message",
+                "String"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "turn",
+                "Option<PostTurn>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PostTurn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "String"
+              ],
+              [
+                "usage",
+                "Usage"
+              ],
+              [
+                "context",
+                "Context"
+              ],
+              [
+                "window",
+                "Option<u64>"
               ]
             ]
           }
@@ -4126,6 +4219,11 @@
               50,
               "PostedWork",
               "Query__PostedWork"
+            ],
+            [
+              51,
+              "PostFacts",
+              "Query__PostFacts"
             ]
           ]
         }
@@ -4546,6 +4644,25 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__PostFacts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "messages",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -5184,6 +5301,11 @@
               42,
               "PostedWork",
               "Reply__PostedWork"
+            ],
+            [
+              43,
+              "PostFacts",
+              "Reply__PostFacts"
             ]
           ]
         }
@@ -5412,6 +5534,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Partial>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__PostFacts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PostFacts>"
             ]
           }
         }
@@ -7072,6 +7206,19 @@
       {
         "sequence": {
           "elements": "Frame",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PostFacts>",
+      {
+        "sequence": {
+          "elements": "PostFacts",
           "length_range": {
             "end": 4294967295,
             "start": 0

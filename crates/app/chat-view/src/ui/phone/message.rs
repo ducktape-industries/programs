@@ -164,6 +164,7 @@ fn content(
                 .show_author
                 .then(|| byline(message, cx, theme, ladder)),
         )
+        .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, cx, theme, ladder))
         .children(crate::activity::draw_under(
             chat, pane, message, theme, ladder,

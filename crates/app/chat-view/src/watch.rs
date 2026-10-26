@@ -8,6 +8,15 @@ use identity::Identity;
 
 impl Chat {
     pub(crate) fn watch(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<HostDebug>((), |chat, item, cx| {
+            let enabled = item.unwrap_or(false);
+            if chat.post_debug.enabled != enabled {
+                chat.post_debug.enabled = enabled;
+                chat.post_debug.facts = Default::default();
+                cx.notify();
+            }
+        })
+        .detach();
         cx.follow::<HostSession>((), |chat, props, cx| match props {
             Ok(next) => chat.session_changed(next, cx),
             Err(refusal) => {
@@ -21,17 +30,22 @@ impl Chat {
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
         })
         .detach();
-        cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| match change {
-            Ok(_)
-                if chat.room.as_ref().is_some_and(|room| {
-                    !room.activity.stands()
-                        || room.thread.is_some() && !room.thread_activity.stands()
-                }) =>
-            {
-                chat.read_activity(cx);
+        cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| {
+            if !chat.post_debug.facts.stands() {
+                chat.read_post_facts(cx);
             }
-            Ok(_) => {}
-            Err(refusal) => cx.log_refused("harness's live heads", &refusal),
+            match change {
+                Ok(_)
+                    if chat.room.as_ref().is_some_and(|room| {
+                        !room.activity.stands()
+                            || room.thread.is_some() && !room.thread_activity.stands()
+                    }) =>
+                {
+                    chat.read_activity(cx);
+                }
+                Ok(_) => {}
+                Err(refusal) => cx.log_refused("harness's live heads", &refusal),
+            }
         })
         .detach();
         cx.follow::<HostRoute>((), |chat, route, cx| match route {

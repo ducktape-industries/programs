@@ -383,3 +383,56 @@ fn a_reply_that_ran_server_tools_measures_its_context_from_its_last_pass() {
     );
     assert_eq!(path(&head), model_wire::TURN);
 }
+
+#[test]
+fn post_facts_join_streamed_success_to_its_completed_answer() {
+    let world = world();
+    let (thread, request) = asked(&world);
+    let mut fixture: Vec<Value> = crate::wire::tests::TOOL_USE
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    fixture[1]["content_block"]["name"] = json!("chat_post");
+    fixture[2]["delta"]["partial_json"] = json!("{\"channel\":\"general\",\"text\":\"answer\"}");
+    fixture[3]["delta"]["partial_json"] = json!("");
+    let fixture = fixture
+        .iter()
+        .map(Value::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let events = events(&fixture);
+    stream(&world.chain, &request, &events, &[0, 1, 2, 3, 4]);
+    world.chain.at(4, 0);
+    relay_back(&world.chain, "toolu_1");
+    let read = || {
+        let Reply::PostFacts(page) = world
+            .chain
+            .query(
+                PROGRAM,
+                &Query::PostFacts {
+                    messages: vec![format!("harness-{thread}-toolu_1")],
+                    page: PageRequest::first(1),
+                },
+            )
+            .unwrap()
+        else {
+            panic!()
+        };
+        page.items
+    };
+    assert_eq!(
+        read(),
+        [PostFacts {
+            message: format!("harness-{thread}-toolu_1"),
+            conversation: thread,
+            turn: None,
+        }]
+    );
+    stream(&world.chain, &request, &events, &[5, 6]);
+    end(&world.chain, &request, 7);
+    let facts = read();
+    let turn = facts[0].turn.as_ref().unwrap();
+    assert_eq!(turn.model, "claude-sonnet-4-5");
+    assert_eq!(turn.usage.input, 10);
+    assert_eq!(turn.usage.output, 5);
+}

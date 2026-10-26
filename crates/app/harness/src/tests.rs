@@ -44,6 +44,7 @@ mod owned;
 mod pairing;
 mod payloads;
 mod pictures;
+mod post_facts;
 mod promises;
 mod public_activity;
 mod reactions;

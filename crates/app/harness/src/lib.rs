@@ -22,10 +22,12 @@ mod model_change;
 mod pairing;
 mod payloads;
 mod pictures;
+mod post_facts;
 mod program;
 mod promises;
 mod providers;
 mod public_activity;
+pub use post_facts::{PostFacts, PostTurn};
 mod queries;
 mod reading;
 mod relined;
@@ -1329,6 +1331,13 @@ pub enum Query {
         thread: Option<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::PostFacts(PageResponse<PostFacts>))]
+    #[reads(state::POST_ORIGINS, state::POST_TURNS)]
+    #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
+    PostFacts {
+        messages: Vec<String>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1371,6 +1380,7 @@ pub enum Reply {
     Activity(PageResponse<Activity>),
     ActivityTools(PageResponse<ActivityTool>),
     PostedWork(PageResponse<PostedWork>),
+    PostFacts(PageResponse<PostFacts>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1700,6 +1710,7 @@ fn query_variants_only_append() {
             "ActivityTools",
             "CurrentWork",
             "PostedWork",
+            "PostFacts",
         ]
     );
 }

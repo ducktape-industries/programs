@@ -1535,6 +1535,21 @@ fn record(
             | Said::Cited { .. } => None,
         })
         .collect();
+    let window = match ASKED.get(ctx, &thread.id)? {
+        Some(lane) => crate::providers::window(ctx, &lane.provider, &reply.model)?.tokens(),
+        None => None,
+    };
+    crate::post_facts::recorded(
+        ctx,
+        thread.id,
+        &reply.said,
+        &crate::PostTurn {
+            model: reply.model.clone(),
+            usage,
+            context: thread.context,
+            window,
+        },
+    );
     let actual_model = reply.model.clone();
     let turn = Body::Turn {
         model: reply.model,

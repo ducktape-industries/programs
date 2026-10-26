@@ -47,6 +47,8 @@ impl Faces {
 #[derive(Serialize, Deserialize, Default)]
 pub struct Chat {
     #[serde(skip)]
+    pub(crate) post_debug: crate::post_debug::PostDebug,
+    #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
