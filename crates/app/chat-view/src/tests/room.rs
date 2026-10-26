@@ -828,3 +828,71 @@ fn the_window_is_named_for_the_open_room() {
         ["", "#General", "", "reviewer"]
     );
 }
+
+#[test]
+fn opening_the_timeline_does_not_read_an_unopened_threads_reply() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        chat.reads.cursors.insert("general".into(), 3);
+        let mut root = row(3, 7, "a topic");
+        root.reply_count = 1;
+        root.last_reply_seq = Some(4);
+        chat.room = Some(Room {
+            id: "general".into(),
+            messages: Loadable::Ready(vec![root]),
+            at_tail: true,
+            ..Room::default()
+        });
+        chat.channels_arrived(vec![channel("general", "General", 4)], cx);
+        assert!(chat.unread(&channel("general", "General", 4)));
+        cx.notify();
+    });
+}
+
+#[test]
+fn a_loaded_timeline_compacts_only_a_contiguous_read_prefix() {
+    let first = row(1, 8, "root");
+    let mut reply = row(2, 8, "reply");
+    reply.thread = Some(1);
+    let last = row(3, 8, "next root");
+    let mut position = chat::ReadPosition::at(0);
+    position.advance(None, 3);
+    position.advance_through([&first, &last].into_iter());
+    assert_eq!(position.since, 1);
+    position.advance_through([&first, &reply, &last].into_iter());
+    assert_eq!(position.since, 1);
+    position.advance(Some(1), 2);
+    position.advance_through([&first, &reply, &last].into_iter());
+    assert_eq!(position.since, 3);
+    assert_eq!(position.cursor(Some(1)), 3);
+    assert!(position.threads.is_empty());
+}
+
+#[test]
+fn pending_counts_do_not_clear_an_unopened_threads_unread() {
+    let (mut cx, view) = opened();
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.update(&view, |chat, _, cx| {
+        let mut root = row(1, 7, "a topic");
+        root.reply_count = 1;
+        root.last_reply_seq = Some(3);
+        chat.reads.cursors.insert("general".into(), 1);
+        chat.reads
+            .places
+            .positions
+            .insert("general".into(), chat::ReadPosition::at(1));
+        chat.room = Some(Room {
+            id: "general".into(),
+            messages: Loadable::Ready(vec![root, row(4, 8, "new topic")]),
+            at_tail: true,
+            ..Room::default()
+        });
+        chat.channels_landed(vec![channel("general", "General", 4)], cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert_eq!(chat.reads.places.positions["general"].timeline, 4);
+        assert!(chat.unread(&channel("general", "General", 4)));
+    });
+}

@@ -13,7 +13,17 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
     );
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         Ok(match query {
-            Query::Roots { .. } => Reply::Roots(page(Vec::new())),
+            Query::ReadCounts { rooms, .. } => {
+                timeline_counts(rooms, |id| if id == "dm-7-8" { 2 } else { 3 })
+            }
+            Query::Roots { channel_id, .. } => Reply::Roots(page(
+                (1..=2)
+                    .map(|seq| MsgRow {
+                        channel_id: channel_id.clone(),
+                        ..row(seq, 8, "a message")
+                    })
+                    .collect(),
+            )),
             Query::Members { .. } => Reply::Members(page(Vec::new())),
             query @ Query::MessagesAround { .. } => chat_reply(query),
             query => panic!("unexpected chat query: {query:?}"),
@@ -65,7 +75,10 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
                 channel("general", "General", 3),
                 channel("dm-7-8", "dm", 1),
             ])),
-            Query::Roots { .. } => Reply::Roots(page(Vec::new())),
+            Query::ReadCounts { rooms, .. } => {
+                timeline_counts(rooms, |id| if id == "general" { 3 } else { 1 })
+            }
+            Query::Roots { .. } => Reply::Roots(page(vec![row(3, 8, "a message")])),
             Query::Members { .. } => Reply::Members(page(Vec::new())),
             query @ Query::MessagesAround { .. } => chat_reply(query),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
@@ -84,9 +97,20 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
         .host()
         .requests::<StoreSet>()
         .into_iter()
-        .rfind(|(key, _)| key.as_str() == "reads/0102")
+        .rfind(|(key, _)| key.as_str() == "read-places/0102")
         .expect("the read is kept");
-    let kept: BTreeMap<String, u64> = methods::decode(&kept.unwrap()).unwrap();
+    let kept: BTreeMap<String, chat::ReadPosition> = methods::decode(&kept.unwrap()).unwrap();
+    assert_eq!(kept["general"].since, 1);
+    let kept: BTreeMap<_, _> = kept
+        .into_iter()
+        .map(|(room, position)| (room, position.timeline))
+        .collect();
+    assert!(
+        !cx.host()
+            .requests::<StoreSet>()
+            .iter()
+            .any(|(key, _)| key == "reads/0102")
+    );
     assert_eq!(
         kept,
         BTreeMap::from([("general".into(), 3), ("dm-7-8".into(), 0)]),
@@ -95,10 +119,28 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
 }
 
 #[test]
-fn a_refused_store_read_still_keeps_cursors() {
+fn saved_thread_positions_do_not_read_the_legacy_cursor_store() {
     use std::collections::BTreeMap;
+    use view::methods::{self, StoreGet};
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let mut position = chat::ReadPosition::at(1);
+    position.timeline = 3;
+    position.threads.insert(1, 2);
+    let saved = BTreeMap::from([("general".to_owned(), position.clone())]);
+    cx.host().handle::<StoreGet>(move |key| {
+        assert_ne!(key, "reads/0102");
+        Ok((key == "read-places/0102").then(|| methods::encode(&saved)))
+    });
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    view.read(|chat| assert_eq!(chat.reads.places.positions["general"], position));
+}
+
+#[test]
+fn a_refused_store_read_does_not_overwrite_kept_positions() {
     use view::host::malformed;
-    use view::methods::{self, StoreGet, StoreSet};
+    use view::methods::{StoreGet, StoreSet};
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host().handle::<StoreGet>(|key| match key.as_str() {
@@ -126,14 +168,12 @@ fn a_refused_store_read_still_keeps_cursors() {
     );
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    let (_, kept) = cx
-        .host()
-        .requests::<StoreSet>()
-        .into_iter()
-        .rfind(|(key, _)| key == "reads/0102")
-        .expect("the read is kept");
-    let kept: BTreeMap<String, u64> = methods::decode(&kept.unwrap()).unwrap();
-    assert_eq!(kept, BTreeMap::from([("general".into(), 3)]));
+    assert!(
+        !cx.host()
+            .requests::<StoreSet>()
+            .iter()
+            .any(|(key, _)| { key == "reads/0102" || key == "read-places/0102" })
+    );
 }
 
 #[test]
@@ -378,4 +418,97 @@ fn export_details_screens() {
     }
     let listed = serde_json::to_vec_pretty(&manifest).unwrap();
     std::fs::write(out.join("details-manifest.json"), listed).unwrap();
+}
+
+#[test]
+fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
+    use std::collections::BTreeMap;
+    use view::methods::{self, StoreGet, StoreSet};
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host().never::<StoreGet>();
+    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
+        Ok(match query {
+            Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 4)])),
+            Query::Roots { .. } => {
+                let mut root = row(3, 7, "a topic");
+                root.reply_count = 1;
+                root.last_reply_seq = Some(4);
+                Reply::Roots(page(vec![root]))
+            }
+            Query::ReadCounts { rooms, .. } => Reply::ReadCounts(
+                rooms
+                    .into_iter()
+                    .map(|(channel_id, position)| {
+                        let unread = u64::from(position.cursor(Some(3)) < 4);
+                        chat::ReadCount {
+                            channel_id,
+                            to: 4,
+                            unread,
+                            meant: unread,
+                        }
+                    })
+                    .collect(),
+            ),
+            query => chat_reply(query),
+        })
+    }));
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    assert!(
+        !cx.host()
+            .requests::<StoreSet>()
+            .iter()
+            .any(|(key, _)| key == "read-places/0102")
+    );
+    cx.host().handle::<StoreGet>(|key| {
+        Ok((key == "reads/0102")
+            .then(|| methods::encode(&BTreeMap::from([("general".to_owned(), 1u64)]))))
+    });
+    cx.host().answer_held::<StoreGet>();
+    cx.run_until_parked();
+    view.read(|chat| {
+        let position = &chat.reads.places.positions["general"];
+        assert_eq!(position.since, 1);
+        assert_eq!(position.timeline, 3);
+        assert_eq!(position.cursor(Some(3)), 1);
+        assert!(chat.unread(&channel("general", "General", 4)));
+    });
+}
+
+#[test]
+fn a_refused_count_retries_on_a_changed_head_not_a_render() {
+    use view::host::malformed;
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(|query| match query {
+            Query::ReadCounts { .. } => Err(malformed("count unavailable".into())),
+            query => Ok(chat_reply(query)),
+        }));
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_landed(vec![channel("general", "General", 4)], cx)
+    });
+    cx.run_until_parked();
+    let count = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<Ask<::chat::Chat>>()
+            .iter()
+            .filter(|query| matches!(query, Query::ReadCounts { .. }))
+            .count()
+    };
+    let before = count(&cx);
+    assert!(before > 0);
+    cx.update(&view, |_, _, cx| cx.notify());
+    cx.run_until_parked();
+    assert_eq!(count(&cx), before);
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_landed(vec![channel("general", "General", 5)], cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(count(&cx), before + 1);
 }

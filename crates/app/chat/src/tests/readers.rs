@@ -76,6 +76,10 @@ fn reads_of(id: &str) -> Vec<Query> {
     let room = || id.to_string();
     vec![
         roots(id),
+        Query::ReadCounts {
+            account: 1,
+            rooms: vec![(room(), crate::ReadPosition::at(0))],
+        },
         Query::MessagesAround {
             channel_id: room(),
             seq: 1,

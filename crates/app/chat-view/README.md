@@ -317,7 +317,7 @@ there. `tests/phone.rs` holds the phone screens and the 360/390/430 sweep.
 
 `notifier.rs` is chat's NOTIFIER: the host runs it once per network, whether or not a chat pane is
 open, and the panes post nothing. It hands the host's notification centre a message from someone
-else, landing in a room the reader is not looking at, that is meant for them, as chat's
+else, in a timeline or thread they have not read, that is meant for them, as chat's
 `notice::why` decides: in a direct room of theirs; a mention of them, in any room; a reply in a
 thread they are in (they wrote its root, replied in it, or were mentioned in it, before this reply);
 or in the timeline of a room they are in (they wrote in it before, opened it, or hold a seat in it,
@@ -326,15 +326,23 @@ every server that runs the notifier tells the same: each read of a room's new me
 (`Query::Followed`) for the room and the threads those messages reply in. What the reader chose
 for a room in its details goes over all of that: every message there, mentions only, or nothing.
 
-A notice's title is the sender and why (`<sender> mentioned you`), its body the message, its tag
-the room (`@peer`, `#channel`), its link the message.
+A notice's title is the sender and why (`<sender> mentioned you`), its body the message,
+its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
+`/thread/<root>`, so reading one place withdraws only that place's notices.
 
-The tab badge counts such messages in rooms the reader has not read, as chat counts them
-(`Query::Unread`, one read for every room behind): no message is read to count them, so a launch
-costs the same however much the reader left unread. The read cursors are the panes'
-(`reads/<signer>`, kept by `kept.rs`); a pane that reads a room moves its cursor, the host tells
-the notifier (`store.changes`), and the pane takes the room's notices down itself (`notify.seen`).
-The room a pane shows on screen (`host.screen`) gets no notice and leaves the badge.
+The tab badge counts messages meant for the reader in unread places. `Query::ReadCounts`
+batches the supplied room positions and returns summaries, not message bodies. The panes keep
+independent timeline and thread positions under `read-places/<signer>`. Existing `reads/<signer>`
+cursors seed that state only when the new store is absent. Only the new positions are written.
+Opening a timeline advances only its loaded timeline; a thread advances only while its pane
+is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
+advances only through a contiguous prefix of loaded, read messages; a missing or unread
+reply stops it. Pending or refused counts do not clear an uncertain unread mark.
+The host tells the notifier when positions change (`store.changes`), and the pane withdraws
+only the read place's notices (`notify.seen`). `host.showing` keeps the existing room[/seq]
+route grammar: a room names the timeline, a thread root names that thread. A simultaneously
+visible desktop timeline also publishes its own read receipt. Screen suppression never treats
+an open channel as visibility of all its threads.
 
 What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
 seq moves only once the read of those messages, their rows and where the reader is

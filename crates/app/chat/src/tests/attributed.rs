@@ -996,3 +996,45 @@ fn a_reaction_stands_when_no_attribution_is_seated() {
     };
     assert_eq!(row.reactions.len(), 1);
 }
+
+#[test]
+fn read_counts_keep_timeline_and_involved_thread_positions_separate() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, BO, "general", "scope1", "a topic");
+    post_in(&chain, CY, "general", "scope2", "involved", Some(1));
+    post_in(&chain, BO, "general", "scope3", "a reply", Some(1));
+    post(&chain, BO, "general", "scope4", "another topic");
+    post_in(&chain, BO, "general", "scope5", "another reply", Some(1));
+    post_in(&chain, CY, "general", "scope6", "my reply", Some(1));
+    let mut position = crate::ReadPosition::at(2);
+    position.advance(None, 4);
+    let count = |position: crate::ReadPosition| {
+        let crate::Reply::ReadCounts(mut counts) = chain
+            .query(
+                crate::PROGRAM,
+                &crate::Query::ReadCounts {
+                    account: 3,
+                    rooms: vec![("general".into(), position)],
+                },
+            )
+            .unwrap()
+        else {
+            panic!("ReadCounts reply")
+        };
+        assert_eq!(counts.len(), 1);
+        counts.remove(0)
+    };
+    let counted = count(position.clone());
+    assert_eq!((counted.to, counted.unread, counted.meant,), (6, 2, 2));
+    assert_eq!(
+        unread(&chain, 3, &[("general", 2)]),
+        [("general".into(), 6, 2)]
+    );
+    set_notices(&chain, CY, "general", Some(Notices::Off));
+    let muted = count(position.clone());
+    assert_eq!((muted.unread, muted.meant), (2, 0));
+    position.advance(Some(1), 5);
+    let read = count(position);
+    assert_eq!((read.unread, read.meant), (0, 0));
+}

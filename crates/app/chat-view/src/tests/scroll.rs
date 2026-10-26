@@ -51,6 +51,7 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
+                Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| newest.get()),
                 Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", newest.get())]))

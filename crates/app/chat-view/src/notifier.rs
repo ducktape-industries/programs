@@ -39,6 +39,7 @@ pub struct ChatNotices {
     moved: Moved,
     reading_rooms: bool,
     reads: Option<BTreeMap<String, u64>>,
+    places: Option<BTreeMap<String, chat::ReadPosition>>,
     announced: Option<Option<BTreeMap<String, u64>>>,
     saved: Option<BTreeMap<String, u64>>,
     since: Option<BTreeMap<String, u64>>,
@@ -46,30 +47,17 @@ pub struct ChatNotices {
     counted: BTreeMap<String, Count>,
     reading: BTreeMap<String, u64>,
     counting: BTreeSet<String>,
-    told: BTreeMap<String, Told>,
     unsure: BTreeSet<String>,
     screen: BTreeSet<String>,
     badge: Option<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Count {
     cursor: u64,
     to: u64,
     meant: i64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Told {
-    since: u64,
-    to: u64,
-    meant: u64,
-}
-
-impl Told {
-    fn covers(&self, from: u64, head: u64) -> Option<bool> {
-        (self.since <= from && self.to >= head).then_some(self.meant > 0)
-    }
+    position: chat::ReadPosition,
 }
 
 impl Notifier for ChatNotices {
@@ -116,7 +104,7 @@ impl Notifier for ChatNotices {
         })
         .detach();
         cx.follow::<StoreChanges>((), |notices, key, cx| match key {
-            Ok(key) if Some(&key) == notices.reads_key().as_ref() => notices.load_reads(cx),
+            Ok(key) if key == crate::read::key(&notices.session.signer) => notices.load_places(cx),
             Ok(_) => {}
             Err(refusal) => log_refused(cx, "the store's changes", &refusal),
         })
@@ -136,10 +124,6 @@ fn log_refused(cx: &mut Context<ChatNotices>, what: &str, refusal: &Error) {
 }
 
 impl ChatNotices {
-    fn reads_key(&self) -> Option<String> {
-        (!self.session.signer.is_empty()).then(|| reads_key(&self.session.signer))
-    }
-
     fn session_changed(&mut self, next: Session, cx: &mut Context<Self>) {
         let reader = (&next.signer, &next.chain_id, next.account, next.connected);
         let was = (
@@ -163,7 +147,7 @@ impl ChatNotices {
             return self.settle_badge(cx);
         }
         self.load_names(cx);
-        self.load_reads(cx);
+        self.load_places(cx);
         self.load_announced(cx);
         self.load_since(cx);
         self.load_choices(cx);
@@ -213,17 +197,23 @@ impl ChatNotices {
         );
     }
 
-    fn load_reads(&mut self, cx: &mut Context<Self>) {
-        let Some(key) = self.reads_key() else { return };
-        let reads = store::get::<BTreeMap<String, u64>>(&cx.host(), &key);
+    fn load_places(&mut self, cx: &mut Context<Self>) {
+        let asked = crate::read::load_positions(cx.host(), self.session.signer.clone());
         self.load(
-            reads,
-            |notices, reads, cx| {
-                let reads = reads.unwrap_or_else(|refusal| {
-                    log_refused(cx, "the read cursors", &refusal);
-                    None
-                });
-                notices.reads = Some(reads.unwrap_or_default());
+            asked,
+            |notices, loaded, cx| {
+                match loaded {
+                    Ok((places, _)) => {
+                        notices.reads = Some(
+                            places
+                                .iter()
+                                .map(|(room, position)| (room.clone(), position.timeline))
+                                .collect(),
+                        );
+                        notices.places = Some(places);
+                    }
+                    Err(refusal) => log_refused(cx, "the read positions", &refusal),
+                }
                 notices.settle(cx);
             },
             cx,
@@ -278,16 +268,13 @@ impl ChatNotices {
                 });
                 let was = notices.choices.take().unwrap_or_default();
                 for room in was.keys().chain(choices.keys()) {
-                    if was.get(room) != choices.get(room) {
-                        notices.told.remove(room);
-                    }
                     if was.get(room) != choices.get(room)
                         && let Some(count) = notices.counted.get_mut(room)
                     {
                         *count = Count {
                             to: count.cursor,
                             meant: 0,
-                            ..*count
+                            ..count.clone()
                         };
                     }
                 }
@@ -328,10 +315,7 @@ impl ChatNotices {
     }
 
     fn screen_changed(&mut self, routes: Vec<String>, cx: &mut Context<Self>) {
-        self.screen = routes
-            .iter()
-            .filter_map(|route| links::route_target(route).map(|(room, _)| room))
-            .collect();
+        self.screen = routes.into_iter().collect();
         self.settle(cx);
     }
 
@@ -339,10 +323,11 @@ impl ChatNotices {
         let Some(me) = self.session.account else {
             return self.settle_badge(cx);
         };
-        let (Some(_), Some(rooms), Some(reads), Some(kept), Some(_), Some(held)) = (
+        let (Some(_), Some(rooms), Some(reads), Some(places), Some(kept), Some(_), Some(held)) = (
             &self.names,
             &self.rooms,
             &self.reads,
+            &self.places,
             &self.announced,
             &self.choices,
             &self.since,
@@ -357,21 +342,6 @@ impl ChatNotices {
         for info in rooms {
             let (room, head) = (info.channel.id.clone(), info.head_seq);
             let kept = reads.get(&room).copied();
-            if self.screen.contains(&room) {
-                self.counted.insert(
-                    room.clone(),
-                    Count {
-                        cursor: head,
-                        to: head,
-                        meant: 0,
-                    },
-                );
-                if kept.is_none() {
-                    since.insert(room.clone(), head);
-                }
-                announced.insert(room, head);
-                continue;
-            }
             let was = *announced
                 .entry(room.clone())
                 .or_insert(if first { head } else { 0 });
@@ -381,39 +351,56 @@ impl ChatNotices {
                     .entry(room.clone())
                     .or_insert(held.get(&room).copied().unwrap_or(was)),
             };
+            let mut position = places
+                .get(&room)
+                .cloned()
+                .unwrap_or_else(|| chat::ReadPosition::at(start));
+            if let Some(previous) = self.counted.get(&room) {
+                position.advance(None, previous.position.timeline);
+                for (&root, &cursor) in &previous.position.threads {
+                    position.advance(Some(root), cursor);
+                }
+            }
+            for route in &self.screen {
+                if let Some((shown, seq)) = links::route_target(route) {
+                    let selected = shown == room;
+                    if selected {
+                        position.advance((seq != 0).then_some(seq), head);
+                    }
+                }
+            }
             let count = self.counted.entry(room.clone()).or_insert(Count {
-                cursor: start,
-                to: start,
+                cursor: position.since,
+                to: 0,
                 meant: 0,
+                position: position.clone(),
             });
-            if let Some(cursor) = kept
-                && count.cursor != cursor
-            {
+            if count.position != position {
                 *count = Count {
-                    cursor,
-                    to: cursor,
+                    cursor: position.since,
+                    to: 0,
                     meant: 0,
+                    position: position.clone(),
                 };
             }
             let pending = self.counting.contains(&room);
             let unsure = self.unsure.contains(&room);
             let queued = head > count.to && !pending && !unsure;
             if queued {
-                uncounted.push((room.clone(), count.to));
+                uncounted.push((room.clone(), position));
             }
             let news = was.max(count.cursor);
-            if head <= news || self.reading.contains_key(&room) {
+            let handled = head <= news || self.reading.contains_key(&room);
+            if handled {
                 continue;
             }
-            let meant = self
-                .told
-                .get(&room)
-                .and_then(|told| told.covers(news, head));
-            if meant.is_none() && (pending || queued) && !unsure {
+            let counting = pending || queued;
+            if counting {
                 continue;
             }
             announced.insert(room.clone(), head);
-            if meant != Some(false) {
+            let due_now = count.meant > 0 || unsure;
+            if due_now {
                 self.unsure.remove(&room);
                 due.push((room, news, head));
             }
@@ -434,58 +421,43 @@ impl ChatNotices {
         self.settle_badge(cx);
     }
 
-    fn count(&mut self, rooms: Vec<(String, u64)>, me: u64, cx: &mut Context<Self>) {
+    fn count(&mut self, rooms: Vec<(String, chat::ReadPosition)>, me: u64, cx: &mut Context<Self>) {
         self.counting
             .extend(rooms.iter().map(|(room, _)| room.clone()));
-        let host = cx.host();
-        let asked = rooms.clone();
-        let counts = async move {
-            host.query(chat::ask::Unread {
-                account: me,
-                rooms: asked,
-            })
-            .await
-        };
+        let asked = cx.host().query(chat::ask::ReadCounts {
+            account: me,
+            rooms: rooms.clone(),
+        });
         self.load(
-            counts,
-            move |notices, counts, cx| {
+            asked,
+            move |notices, result, cx| {
                 for (room, _) in &rooms {
                     notices.counting.remove(room);
                 }
-                let counts = match counts {
-                    Ok(counts) => counts,
+                match result {
+                    Ok(counts) => {
+                        for counted in counts {
+                            let Some((_, position)) =
+                                rooms.iter().find(|(room, _)| room == &counted.channel_id)
+                            else {
+                                continue;
+                            };
+                            if let Some(count) = notices.counted.get_mut(&counted.channel_id) {
+                                let current = count.position == *position;
+                                if current {
+                                    count.to = counted.to;
+                                    count.meant = counted.meant as i64;
+                                }
+                            }
+                        }
+                    }
                     Err(refusal) => {
-                        log_refused(cx, "the unread counts", &refusal);
+                        log_refused(cx, "the unread timeline and thread counts", &refusal);
                         notices
                             .unsure
                             .extend(rooms.iter().map(|(room, _)| room.clone()));
-                        return notices.settle(cx);
-                    }
-                };
-                let mut unmoved: BTreeSet<String> =
-                    rooms.iter().map(|(room, _)| room.clone()).collect();
-                for counted in counts {
-                    let Some(&(_, since)) =
-                        rooms.iter().find(|(room, _)| *room == counted.channel_id)
-                    else {
-                        continue;
-                    };
-                    if let Some(count) = notices.counted.get_mut(&counted.channel_id)
-                        && since == count.to
-                        && counted.to > count.to
-                    {
-                        count.to = counted.to;
-                        count.meant += counted.meant as i64;
-                        unmoved.remove(&counted.channel_id);
-                        let told = Told {
-                            since,
-                            to: counted.to,
-                            meant: counted.meant,
-                        };
-                        notices.told.insert(counted.channel_id, told);
                     }
                 }
-                notices.unsure.extend(unmoved);
                 notices.settle(cx);
             },
             cx,
@@ -557,18 +529,18 @@ impl ChatNotices {
                     .filter(|row| row.seq > from && row.seq <= head)
                     .filter_map(|row| Some((row, notification_reason(row, me, &followed, choice)?)))
                     .collect();
-                let cursor = notices
+                let position = notices
                     .counted
                     .get(&room)
-                    .map_or(from, |count| count.cursor);
-                if !notices.screen.contains(&room) {
-                    for (row, why) in meant
-                        .into_iter()
-                        .filter(|(row, _)| row.seq > from && row.seq > cursor)
-                    {
-                        let post = notice(row, why, me, &name, &notices.session.chain_id, names);
-                        cx.host().notify::<NotifyPost>(post);
+                    .map(|count| count.position.clone())
+                    .unwrap_or_else(|| chat::ReadPosition::at(from));
+                for (row, why) in meant {
+                    let read = position.has_read(row) || place_on_screen(&notices.screen, row);
+                    if read {
+                        continue;
                     }
+                    let post = notice(row, why, me, &name, &notices.session.chain_id, names);
+                    cx.host().notify::<NotifyPost>(post);
                 }
                 notices.settle(cx);
             },
@@ -597,7 +569,6 @@ impl ChatNotices {
             .rooms
             .iter()
             .flatten()
-            .filter(|info| !self.screen.contains(&info.channel.id))
             .filter_map(|info| self.counted.get(&info.channel.id))
             .map(|count| count.meant)
             .sum();
@@ -606,6 +577,20 @@ impl ChatNotices {
             cx.host().notify::<HostBadge>(count);
         }
     }
+}
+
+pub(crate) fn place_tag(tag: String, root: Option<u64>) -> String {
+    match root {
+        Some(root) => format!("{tag}/thread/{root}"),
+        None => tag,
+    }
+}
+
+fn place_on_screen(screen: &BTreeSet<String>, row: &MsgRow) -> bool {
+    screen
+        .iter()
+        .filter_map(|route| links::route_target(route))
+        .any(|(room, seq)| room == row.channel_id && row.thread == (seq != 0).then_some(seq))
 }
 
 fn notification_reason(row: &MsgRow, me: u64, followed: &Followed, choice: Choice) -> Option<Why> {
@@ -619,7 +604,7 @@ fn notification_reason(row: &MsgRow, me: u64, followed: &Followed, choice: Choic
 
 fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Names) -> Notification {
     let sender = names.author(&row.author);
-    let tag = tag(me, &row.channel_id, name, names);
+    let tag = place_tag(tag(me, &row.channel_id, name, names), row.thread);
     Notification {
         title: match why {
             Why::Direct => sender,

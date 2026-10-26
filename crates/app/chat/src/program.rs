@@ -395,6 +395,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Quotes { sources, page } => {
             (Reply::Quoted(quotes(ctx, reader, sources, &page)?), vec![])
         }
+        Query::ReadCounts { account, rooms } => {
+            for (room, _) in &rooms {
+                reader.room(ctx, room)?;
+            }
+            (
+                Reply::ReadCounts(crate::read::counts(ctx, account, &rooms)?),
+                vec![],
+            )
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

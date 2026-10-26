@@ -1456,7 +1456,6 @@ impl Chat {
             .as_ref()
             .filter(|room| self.reads.visible && !room.landed)
             .map(|room| room.id.clone());
-        let mut read = None;
         let mut own = Vec::new();
         // what the list, its unread marks and the divider draw
         let mut moved = self.channels.ready() != Some(&channels);
@@ -1477,15 +1476,11 @@ impl Chat {
                 }
             }
             if reading.as_deref() == Some(info.channel.id.as_str()) {
-                if self.reads.entering && info.head_seq > *cursor {
+                if self.reads.entering {
+                    moved |= self.reads.boundary != *cursor;
                     self.reads.boundary = *cursor;
                 }
                 self.reads.entering = false;
-                if info.head_seq > *cursor {
-                    *cursor = info.head_seq;
-                    read = Some(info.channel.id.clone());
-                    moved = true;
-                }
             }
         }
         // a room gone from the list takes its cursor with it: the kept map
@@ -1503,9 +1498,6 @@ impl Chat {
             cx.notify();
         }
         self.settle_filter(cx);
-        if let Some(room) = read {
-            self.read_notices(&room, cx);
-        }
         for (room, from, head) in own {
             self.read_own(room, from, head, cx);
         }
@@ -1528,6 +1520,10 @@ impl Chat {
                 *cursor += 1;
             }
             if *cursor != was {
+                if let Some(position) = chat.reads.places.positions.get_mut(&room) {
+                    position.advance(None, *cursor);
+                    position.advance_through(rows.iter());
+                }
                 chat.save_reads(cx);
                 cx.notify();
             }
@@ -1570,10 +1566,12 @@ impl Chat {
     }
 
     pub(crate) fn unread(&self, info: &ChannelInfo) -> bool {
-        self.reads
-            .cursors
-            .get(&info.channel.id)
-            .is_some_and(|cursor| info.head_seq > *cursor)
+        self.counted_unread(info).unwrap_or_else(|| {
+            self.reads
+                .cursors
+                .get(&info.channel.id)
+                .is_some_and(|cursor| info.head_seq > *cursor)
+        })
     }
 
     pub(crate) fn room_id(&self) -> String {

@@ -589,6 +589,13 @@ pub(crate) fn prepare_live() -> Op {
     }
 }
 
+pub(crate) fn read_counts() -> Query {
+    Query::ReadCounts {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+    }
+}
+
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews {
         paths: vec![vec![room(), "1".into()]],

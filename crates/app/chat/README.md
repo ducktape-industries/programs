@@ -217,6 +217,13 @@ direct rooms) or nothing. chat-view's notifier tells by it.
 reader's own (chat-view keeps them on the device), so it names them. It answers a count, not the
 messages, so a reader's badge costs one small read however much it left unread.
 
+`Query::ReadCounts { account, rooms }` accepts `(channel_id, ReadPosition)` pairs. A position
+keeps its legacy baseline, a separate timeline cursor and per-thread cursors; advancing the
+timeline does not read replies. It returns `ReadCount { channel_id, to, unread, meant }` for each supplied room, in order. `unread` excludes deleted and own messages;
+`meant` also applies the same involvement and notice choices as `Unread`. The caller's room
+reader checks still apply, including to direct rooms; naming `account` grants no access.
+The old `Unread` query and reply remain unchanged.
+
 ## Who hears a room
 
 Each account chooses what a room tells it: every message (`Listen`), or what `SetNotices` cuts it

@@ -125,6 +125,10 @@ fn an_unread_room_wears_its_dot_and_a_read_one_none() {
     assert!(cx.find("chat-rooms-channel-general-unread").is_none());
     cx.update(&view, |chat, _, cx| {
         chat.reads.cursors.insert("general".into(), 1);
+        chat.reads
+            .places
+            .positions
+            .insert("general".into(), chat::ReadPosition::at(1));
         cx.notify();
     });
     cx.run_until_parked();

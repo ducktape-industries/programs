@@ -61,6 +61,7 @@ mod queries;
 mod questions;
 #[cfg(not(feature = "notifier"))]
 mod quoting;
+mod read;
 #[cfg(not(feature = "notifier"))]
 mod room;
 #[cfg(not(feature = "notifier"))]
@@ -175,6 +176,7 @@ impl Render for Chat {
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_opened(cx);
+        self.settle_reads(window.touch(), cx);
         self.settle_showing(cx);
         self.settle_dm_heads(cx);
         self.settle_files(cx);

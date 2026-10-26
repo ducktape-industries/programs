@@ -693,19 +693,14 @@ impl Layout {
 /// unread divider's row is the first message past it.
 #[derive(Serialize, Deserialize, Default)]
 pub struct Reads {
+    #[serde(default)]
+    pub(crate) places: crate::read::Places,
     pub(crate) cursors: BTreeMap<String, u64>,
     #[serde(skip)]
     pub(crate) visible: bool,
     #[serde(skip)]
     pub(crate) entering: bool,
     pub(crate) boundary: u64,
-    /// The store key the cursors were loaded from; nothing is written back
-    /// until they have been.
-    #[serde(default)]
-    pub(crate) kept: Option<String>,
-    /// The cursors last written to the store.
-    #[serde(skip)]
-    pub(crate) written: BTreeMap<String, u64>,
     #[serde(skip)]
     pub(crate) posted: BTreeMap<String, u64>,
 }

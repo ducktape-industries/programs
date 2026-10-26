@@ -377,8 +377,41 @@ fn rooms_alone(
     }
 }
 
+fn timeline_counts(rooms: Vec<(String, chat::ReadPosition)>, head: impl Fn(&str) -> u64) -> Reply {
+    Reply::ReadCounts(
+        rooms
+            .into_iter()
+            .map(|(channel_id, position)| {
+                let to = head(&channel_id);
+                let unread = u64::from(to > position.cursor(None));
+                chat::ReadCount {
+                    channel_id,
+                    to,
+                    unread,
+                    meant: 0,
+                }
+            })
+            .collect(),
+    )
+}
+
 fn chat_reply(query: Query) -> Reply {
     match query {
+        Query::ReadCounts { rooms, .. } => {
+            let Reply::Channels(listed) = chat_reply(Query::Channels {
+                page: Default::default(),
+            }) else {
+                unreachable!()
+            };
+            timeline_counts(rooms, |id| {
+                listed
+                    .items
+                    .iter()
+                    .find(|info| info.channel.id == id)
+                    .map(|info| info.head_seq)
+                    .unwrap_or(0)
+            })
+        }
         Query::Accounts { .. } => Reply::Accounts(page(vec![
             person(7, "eddy"),
             chat::Profile {

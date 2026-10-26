@@ -39,6 +39,8 @@ mod live;
 mod mentions;
 pub mod message;
 pub mod notice;
+pub mod read;
+pub use read::{ReadCount, ReadPosition};
 mod ops;
 mod order;
 mod origin;
@@ -615,6 +617,23 @@ pub enum Query {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,
     },
+    #[ask(Reply::ReadCounts(Vec<ReadCount>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Unread and meant-for-reader message counts for the supplied per-room timeline and thread read positions, in the order asked. Each count includes its channel head; bodies stay on the server.", example = examples::read_counts)]
+    ReadCounts {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -661,6 +680,7 @@ pub enum Reply {
     Sealed(Vec<SealedRow>),
     Quoted(PageResponse<((String, u64), Option<MsgRow>)>),
     LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
+    ReadCounts(Vec<ReadCount>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

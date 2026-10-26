@@ -373,6 +373,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Names(_)
         | Reply::PostedIn(_)
         | Reply::ChosenBy(_)
+        | Reply::ReadCounts(_)
         | Reply::Unread(_)
         | Reply::Busy(_)
         | Reply::Holders(_)
