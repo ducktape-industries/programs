@@ -437,3 +437,12 @@ only from a user of the network the channel is linked to (`Principal::Foreign`, 
 crosspond runs a delivered packet) and runs as that author under the room's rules; what
 arrives from another network is never sent on. `Peer` and `Foreigners` answer anyone
 ([chat's README](README.md), "Users of other networks", "Linked channels")
+
+## Link previews
+
+`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
+Each path is the decoded tail of a link addressed to this program. Paths are sorted and
+deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
+A missing or unsupported target returns no label. Labels are plain text for the current
+reader, not content to copy into a post. Queries are available to anyone.
+Chat accepts `[channel, seq]` message paths and applies the same reader checks as other message reads. Deleted or unreadable messages have no label.

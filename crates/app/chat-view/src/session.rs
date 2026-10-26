@@ -36,6 +36,7 @@ impl Chat {
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
             self.quotes.clear();
+            self.previews = Default::default();
             for draft in self.drafts.values_mut() {
                 draft.quote_preview = None;
             }

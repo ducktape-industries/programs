@@ -313,6 +313,17 @@ run on a device has nothing kept: what is there is history, not news. A room wit
 on this device (never opened here) is counted for the badge from where this device first saw it,
 kept under `unread-since/<signer>`, not from what was announced, so its count outlives a launch.
 
+## Destination-owned link previews
+
+Bare duck links in visible message paragraphs read as compact clickable labels when the
+destination program answers `LinkPreviews`. The view loads the program's existing schema,
+asks for decoded paths in batches and retains the original URL as the target. Explicit
+Markdown labels, linked quotes and code remain unchanged. Unsupported programs, missing
+objects and refused reads retain the original link. Labels are local to the current
+reader and are cleared on a reader change. Destination writes refresh their labels;
+program deployments reload destination schemas. Phone and desktop use the same labels.
+`program_schema.rs` supplies code-keyed schema reads for previews and widgets.
+
 The current-work line uses harness's PostedWork standing question independently
 for the timeline and open thread. A successfully posted message from that active
 turn shows `Still working · <current tool>` beneath its body, or

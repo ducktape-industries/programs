@@ -73,6 +73,11 @@ impl Program for Files {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::LinkPreviews { paths, page } => Ok(Reply::LinkPreviews(crate::previews::read(
+                ctx,
+                paths.clone(),
+                &page,
+            )?)),
             Query::Head => Ok(Reply::Head(queries::head(ctx)?)),
             Query::Snapshot { id } => Ok(Reply::Snapshot(queries::snapshot(ctx, &id)?)),
             Query::History { page } => Ok(Reply::History(queries::history(ctx, &page)?)),

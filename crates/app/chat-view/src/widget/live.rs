@@ -5,12 +5,13 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use crate::program_schema::{Schemas, read as interface};
 use abi::BlobId;
 use borsh_json::Interface;
 use serde_json::Value;
-use view::methods::{BlobGet, Call, NamedChanges, NamedQuery};
+use view::methods::{Call, NamedChanges, NamedQuery};
 use view::prelude::*;
-use view::{Host, Task, store};
+use view::{Host, Task};
 
 use super::{
     Scope, Shape, Slot, TextSource, Widget, at, check, fill, next_beside, parse, put, with_me,
@@ -48,14 +49,6 @@ impl Widgets {
         shape.fold.iter().any(|fold| fold == value) != flipped
     }
 }
-
-// Each code's interface, or why its schema doesn't read.
-type Schema = Result<Rc<Interface>, String>;
-type Schemas = Rc<RefCell<BTreeMap<BlobId, Schema>>>;
-
-// Where the device keeps a program's schema section, with the code it came
-// from (`store`): read again only once the program runs other code.
-const KEPT_SCHEMA: &str = "widget-schema/";
 
 // The file object last read and what it parsed to.
 type File = (BlobId, Result<Rc<Widget>, String>);
@@ -570,82 +563,6 @@ async fn ask(
 // A refusal as the card says it.
 fn said(refusal: &view::host::Error) -> String {
     design::sentence(refusal)
-}
-
-// The program's query and reply types, from the schema its code carries:
-// read once per code, kept on the device with that code, so a program
-// swapped to new code is read again and its code is not fetched per run.
-async fn interface(host: &Host, program: &str, schemas: &Schemas) -> Schema {
-    let reading = |refusal| words::widget_code_unread(program, &design::sentence(&refusal));
-    let asked = programs::ask::Program(program.to_owned());
-    let (_, entry) = host.query(asked).await.map_err(reading)?;
-    let entry = entry.ok_or_else(|| words::widget_no_program(program))?;
-    if let Some(known) = schemas.borrow().get(&entry.code) {
-        return known.clone();
-    }
-    let key = format!("{KEPT_SCHEMA}{program}");
-    // a store the host refuses is a store with nothing kept
-    if let Ok(Some((code, section))) = store::get::<(BlobId, Vec<u8>)>(host, &key).await
-        && code == entry.code
-        && let Ok(interface) = interface_of(program, &section)
-    {
-        schemas.borrow_mut().insert(code, Ok(interface.clone()));
-        return Ok(interface);
-    }
-    let id = match entry.code {
-        BlobId::Sha256(digest) => format!("sha256:{}", abi::hex(&digest)),
-        BlobId::Sha1(digest) => format!("sha1:{}", abi::hex(&digest)),
-    };
-    let code = host
-        .ask::<BlobGet>(id)
-        .await
-        .map_err(reading)?
-        .ok_or_else(|| words::widget_no_code(program))?;
-    let section = custom_section(&code, ::program::schema::SECTION)
-        .ok_or_else(|| words::widget_no_schema(program));
-    let interface = section.and_then(|section| {
-        let interface = interface_of(program, section)?;
-        store::set(host, &key, Some(&(entry.code, section.to_vec())));
-        Ok(interface)
-    });
-    schemas.borrow_mut().insert(entry.code, interface.clone());
-    interface
-}
-
-// The interface a schema section names.
-fn interface_of(program: &str, section: &[u8]) -> Schema {
-    let read = Interface::read(section).map_err(|_| words::widget_bad_schema(program))?;
-    Ok(Rc::new(read))
-}
-
-// The payload of a wasm module's custom section `name`, by its section
-// headers alone.
-fn custom_section<'m>(module: &'m [u8], name: &str) -> Option<&'m [u8]> {
-    let mut rest = module.strip_prefix(b"\0asm\x01\0\0\0")?;
-    while let Some((&id, after)) = rest.split_first() {
-        let (size, after) = leb(after)?;
-        let body = after.get(..size)?;
-        rest = &after[size..];
-        if id == 0 {
-            let (length, named) = leb(body)?;
-            if named.get(..length)? == name.as_bytes() {
-                return Some(&named[length..]);
-            }
-        }
-    }
-    None
-}
-
-// An unsigned LEB128 u32 and what follows it.
-fn leb(bytes: &[u8]) -> Option<(usize, &[u8])> {
-    let mut value = 0u32;
-    for (index, byte) in bytes.iter().take(5).enumerate() {
-        value |= u32::from(byte & 0x7f).checked_shl(7 * index as u32)?;
-        if byte & 0x80 == 0 {
-            return Some((value as usize, &bytes[index + 1..]));
-        }
-    }
-    None
 }
 
 #[cfg(test)]

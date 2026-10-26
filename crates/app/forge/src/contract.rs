@@ -444,6 +444,10 @@ pub enum Query {
     #[ask(Reply::ReviewRequired { height: u64, required: bool })]
     #[reads(REPOS, crate::state::REVIEW_REQUIRED)]
     ReviewRequired { repo: String },
+    LinkPreviews {
+        paths: Vec<Vec<String>>,
+        page: store::PageRequest,
+    },
 }
 
 impl Query {
@@ -472,7 +476,8 @@ impl Query {
             | Query::RefNames { page, .. }
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
-            | Query::ArchivedRepos { page } => Some(page),
+            | Query::ArchivedRepos { page }
+            | Query::LinkPreviews { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -503,7 +508,8 @@ impl Query {
             | Query::RefNames { page, .. }
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
-            | Query::ArchivedRepos { page } => Some(page),
+            | Query::ArchivedRepos { page }
+            | Query::LinkPreviews { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -667,6 +673,7 @@ pub enum Reply {
         height: u64,
         required: bool,
     },
+    LinkPreviews(store::PageResponse<(Vec<String>, Option<String>)>),
 }
 
 #[derive(

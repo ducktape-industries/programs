@@ -12,6 +12,7 @@ mod hold;
 mod objects;
 mod ops;
 pub mod paths;
+mod previews;
 mod program;
 mod queries;
 mod state;
@@ -319,6 +320,10 @@ pub enum Query {
         at: Option<BlobId>,
         page: PageRequest,
     },
+    LinkPreviews {
+        paths: Vec<Vec<String>>,
+        page: store::PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -348,6 +353,7 @@ pub enum Reply {
         snapshot: Option<BlobId>,
         hits: PageResponse<PatternHit>,
     },
+    LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
 }
 
 pub fn describe(op: &Op) -> describe::Description {

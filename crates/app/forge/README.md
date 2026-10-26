@@ -592,3 +592,12 @@ as `deliver ++ borsh(Watched)`; its refusal never fails forge's write.
 `forge-view` says who can
 edit a repository (its Settings) and a change (its details) through `policy-view`'s
 item, and what it offers follows their policies
+
+## Link previews
+
+`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
+Each path is the decoded tail of a link addressed to this program. Paths are sorted and
+deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
+A missing or unsupported target returns no label. Labels are plain text for the current
+reader, not content to copy into a post. Queries are available to anyone.
+Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state.

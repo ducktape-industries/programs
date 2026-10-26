@@ -38,6 +38,7 @@ mod order;
 mod phone;
 mod placeholders;
 mod policies;
+mod previews;
 mod quotes;
 mod reader;
 mod revoked;
@@ -244,6 +245,8 @@ fn no_cards() -> identity::Reply {
 fn configure(cx: &mut TestAppContext) {
     quiet_methods(cx);
     cx.host()
+        .refuse::<view::methods::NamedQuery>("unsupported", "No preview query");
+    cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(|query| Ok(chat_reply(query))));
     cx.host().handle::<Ask<ownership::Ownership>>(|query| {
         Ok(match query {
@@ -423,6 +426,7 @@ fn chat_reply(query: Query) -> Reply {
                 })
                 .collect(),
         ),
+        Query::LinkPreviews { .. } => Reply::LinkPreviews(page(Vec::new())),
         query => panic!("unexpected chat query: {query:?}"),
     }
 }

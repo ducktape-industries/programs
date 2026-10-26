@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
       "BTreeMap<String, String>",
       {
         "sequence": {
@@ -1063,6 +1074,29 @@
       }
     ],
     [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<EntryInfo>",
       {
         "struct": {
@@ -1424,6 +1458,11 @@
               13,
               "GrepAny",
               "Query__GrepAny"
+            ],
+            [
+              14,
+              "LinkPreviews",
+              "Query__LinkPreviews"
             ]
           ]
         }
@@ -1562,6 +1601,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -1770,6 +1828,11 @@
               12,
               "Found",
               "Reply__Found"
+            ],
+            [
+              13,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
             ]
           ]
         }
@@ -1868,6 +1931,18 @@
                 "hits",
                 "PageResponse<Hit>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
             ]
           }
         }
@@ -2039,6 +2114,19 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<BlobId>",
       {
         "sequence": {
@@ -2160,6 +2248,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
           "length_range": {
             "end": 4294967295,
             "start": 0

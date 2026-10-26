@@ -40,6 +40,7 @@ pub mod notice;
 mod ops;
 mod order;
 mod origin;
+mod previews;
 mod program;
 mod queries;
 mod reader;
@@ -620,6 +621,10 @@ pub enum Query {
         sources: Vec<(String, u64)>,
         page: PageRequest,
     },
+    LinkPreviews {
+        paths: Vec<Vec<String>>,
+        page: store::PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -666,6 +671,7 @@ pub enum Reply {
     Wraps(Vec<WrapRow>),
     Sealed(Vec<SealedRow>),
     Quoted(PageResponse<((String, u64), Option<MsgRow>)>),
+    LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

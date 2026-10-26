@@ -57,3 +57,12 @@ files they name), the history and its pins, who writes a path (the access progra
 an edit, a rename or move, a removal), each one commit with a message; a new folder or
 file may carry a write list of its own, which files-view sets in the access program once
 the commit lands
+
+## Link previews
+
+`LinkPreviews { paths, page }` returns `LinkPreviews(PageResponse<(Vec<String>, Option<String>)>)`.
+Each path is the decoded tail of a link addressed to this program. Paths are sorted and
+deduplicated; an omitted limit returns one reference, and `next` resumes the same batch.
+A missing or unsupported target returns no label. Labels are plain text for the current
+reader, not content to copy into a post. Queries are available to anyone.
+Files resolves the current path and labels its name and size or directory entry count, without reading its contents.

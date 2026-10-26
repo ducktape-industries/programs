@@ -50,6 +50,10 @@ mod notifier;
 #[cfg(not(feature = "notifier"))]
 mod policies;
 #[cfg(not(feature = "notifier"))]
+mod previews;
+#[cfg(not(feature = "notifier"))]
+mod program_schema;
+#[cfg(not(feature = "notifier"))]
 mod queries;
 #[cfg(not(feature = "notifier"))]
 mod questions;
@@ -160,6 +164,7 @@ impl Render for Chat {
         self.take_viewport(window);
         self.seat_drafts();
         self.settle_quotes(cx);
+        self.settle_previews(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_opened(cx);

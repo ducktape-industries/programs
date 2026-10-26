@@ -223,6 +223,10 @@ impl Program for Chat {
 
 fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error> {
     let (reply, viewer) = match query {
+        Query::LinkPreviews { paths, page } => (
+            Reply::LinkPreviews(crate::previews::read(ctx, reader, paths, &page)?),
+            vec![],
+        ),
         Query::Channels { page } => (Reply::Channels(channels(ctx, &page)?), vec![]),
         Query::Channel { channel_id } => (Reply::Channel(channel(ctx, &channel_id)?), vec![]),
         Query::MessageById { message_id } => {

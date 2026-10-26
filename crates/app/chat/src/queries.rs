@@ -405,7 +405,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Sealing(_)
         | Reply::Wraps(_)
         | Reply::Sealed(_)
-        | Reply::Quoted(_) => vec![],
+        | Reply::Quoted(_)
+        | Reply::LinkPreviews(_) => vec![],
     }
 }
 

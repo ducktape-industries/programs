@@ -73,6 +73,7 @@ pub struct Rooms {
     chain: String,
     names: BTreeMap<String, String>,
     quotes: BTreeMap<String, Vec<Span>>,
+    previews: BTreeMap<String, String>,
 }
 
 impl Rooms {
@@ -80,12 +81,18 @@ impl Rooms {
         Self {
             chain: chain.to_owned(),
             quotes: BTreeMap::new(),
+            previews: BTreeMap::new(),
             names: rooms.into_iter().collect(),
         }
     }
 
     pub(crate) fn with_quotes(mut self, quotes: BTreeMap<String, Vec<Span>>) -> Self {
         self.quotes = quotes;
+        self
+    }
+
+    pub(crate) fn with_previews(mut self, previews: BTreeMap<String, String>) -> Self {
+        self.previews = previews;
         self
     }
 
@@ -122,6 +129,13 @@ impl Rooms {
     }
 
     fn labelled(&self, span: &Span, url: &str) -> Span {
+        let preview = self.previews.get(url).filter(|_| span.text == url);
+        if let Some(label) = preview {
+            return Span {
+                text: label.clone(),
+                marks: span.marks.clone(),
+            };
+        }
         let name = room_route(&self.chain, url)
             .filter(|(_, seq)| *seq == 0)
             .and_then(|(room, _)| self.names.get(&room));

@@ -23,6 +23,7 @@
 // The wire, as a view and a git client see it.
 mod adopt;
 mod contract;
+mod previews;
 mod read_contract;
 mod review_contract;
 

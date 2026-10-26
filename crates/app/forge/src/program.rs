@@ -252,6 +252,9 @@ impl Program for Forge {
         let listing =
             |page: &PageRequest| listing(ctx, page.bounded(bounds.page_size as u64), scope.clone());
         Ok(match &query {
+            Query::LinkPreviews { paths, page } => {
+                Reply::LinkPreviews(crate::previews::read(ctx, paths.clone(), page)?)
+            }
             // `answer` takes git's two queries before `query` sees them
             Query::Advertise { .. } | Query::Upload { .. } => {
                 return Err(::program::invalid(

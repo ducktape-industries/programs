@@ -12,6 +12,7 @@ mod grep;
 mod guards;
 mod lines;
 mod lists;
+mod previews;
 mod tags;
 mod watchers;
 
