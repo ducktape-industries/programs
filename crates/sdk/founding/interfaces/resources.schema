@@ -2119,6 +2119,29 @@
       }
     ],
     [
+      "PageResponse<Run>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Run>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Passed",
       {
         "enum": {
@@ -2495,6 +2518,11 @@
               17,
               "Tagged",
               "Query__Tagged"
+            ],
+            [
+              18,
+              "Runs",
+              "Query__Runs"
             ]
           ]
         }
@@ -2755,6 +2783,25 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Runs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offer",
+                "OfferId"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3069,6 +3116,11 @@
               17,
               "Tagged",
               "Reply__Tagged"
+            ],
+            [
+              18,
+              "Runs",
+              "Reply__Runs"
             ]
           ]
         }
@@ -3255,6 +3307,18 @@
       }
     ],
     [
+      "Reply__Runs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Run>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Tagged",
       {
         "struct": {
@@ -3432,6 +3496,33 @@
               [
                 "Pick",
                 "Placement"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Run",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "assignment",
+                "Assignment"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "units",
+                "u64"
+              ],
+              [
+                "ended",
+                "Option<u64>"
               ]
             ]
           }
@@ -3847,6 +3938,19 @@
       {
         "sequence": {
           "elements": "RequestView",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Run>",
+      {
+        "sequence": {
+          "elements": "Run",
           "length_range": {
             "end": 4294967295,
             "start": 0
