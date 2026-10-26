@@ -15,7 +15,7 @@ pub use store::{PageRequest, PageResponse};
 
 use crate::rules::{RINGS, RUNG, SESSIONS, SETUP};
 
-pub const PROGRAM: &str = "voice";
+pub const PROGRAM: &str = "ducktape-industries/voice";
 
 pub const SESSIONS_KEY: &str = "sessions";
 
