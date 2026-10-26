@@ -1,5 +1,5 @@
-//! `schema-diff OLD NEW`: how NEW's interface differs from OLD's, each a program's code (by its
-//! `ducktape.schema` section) or a `.schema` file, and what each code says it was built from.
+//! `schema-diff [--decoded] OLD NEW`: how NEW's interface differs from OLD's (with --decoded, only its
+//! replies and returns), each a program's code or a `.schema` file, and what each was built from.
 //! Exits 0 when NEW reads each old byte it still knows as OLD did, 1 when one breaks, 2 on an error.
 
 use std::path::{Path, PathBuf};
@@ -9,11 +9,17 @@ use founding::{Change, Interface};
 
 fn main() -> ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let [old, new] = args.as_slice() else {
-        eprintln!("usage: schema-diff OLD NEW (each a program's .wasm or a .schema file)");
+    let (decoded, paths) = match args.split_first() {
+        Some((flag, rest)) if flag.as_os_str() == "--decoded" => (true, rest),
+        _ => (false, args.as_slice()),
+    };
+    let [old, new] = paths else {
+        eprintln!(
+            "usage: schema-diff [--decoded] OLD NEW (each a program's .wasm or a .schema file)"
+        );
         return ExitCode::from(2);
     };
-    match compare(old, new) {
+    match compare(old, new, decoded) {
         Ok(breaks) => ExitCode::from(u8::from(breaks)),
         Err(error) => {
             eprintln!("schema-diff: {error}");
@@ -22,7 +28,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn compare(old: &Path, new: &Path) -> founding::Result<bool> {
+fn compare(old: &Path, new: &Path, decoded: bool) -> founding::Result<bool> {
     let read = |path: &Path| -> founding::Result<Interface> {
         let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
         founding::interface(&bytes).map_err(|error| format!("{}: {error}", path.display()).into())
@@ -30,7 +36,10 @@ fn compare(old: &Path, new: &Path) -> founding::Result<bool> {
     let (was, is) = (read(old)?, read(new)?);
     println!("old: {} ({})", old.display(), built(&was));
     println!("new: {} ({})", new.display(), built(&is));
-    let found = founding::differences(&was.schema, &is.schema)?;
+    let found = match decoded {
+        true => founding::decoded(&was.schema, &is.schema)?,
+        false => founding::differences(&was.schema, &is.schema)?,
+    };
     for difference in &found {
         println!("{difference}");
     }

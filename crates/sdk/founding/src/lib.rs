@@ -18,7 +18,7 @@ use program::schema::roots;
 use wasm_encoder::{CustomSection, Encode, Section};
 use wasmparser::{Encoding, Parser, Payload, Validator};
 
-pub use diff::{Change, Difference, differences};
+pub use diff::{Change, Difference, decoded, differences};
 pub use program::source::Source;
 pub use schema::{baseline, schema, tools, write_schemas};
 

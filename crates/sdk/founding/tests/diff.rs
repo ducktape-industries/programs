@@ -239,3 +239,20 @@ fn a_retired_op_takes_its_return_with_it_and_a_live_op_that_drops_its_return_bre
         ["! returns: op Delete no longer says it returns u64"]
     );
 }
+
+#[test]
+fn a_reader_of_replies_meets_a_type_shared_with_ops_where_its_replies_hold_it() {
+    let old = of::<before::Op, before::Query, before::Op>();
+    let new = of::<appended::Op, before::Query, appended::Op>();
+    assert_eq!(diff(&old, &new), ["+ op: variant 2 React added at the end"]);
+    let found = founding::decoded(&old, &new).unwrap();
+    let found: Vec<String> = found.iter().map(Difference::to_string).collect();
+    assert_eq!(found, ["+ reply: variant 2 React added at the end"]);
+}
+
+#[test]
+fn a_reader_of_replies_meets_nothing_of_ops_or_queries_alone() {
+    let old = of::<before::Op, before::Query, u8>();
+    let new = of::<appended::Op, before::Query, u8>();
+    assert!(founding::decoded(&old, &new).unwrap().is_empty());
+}

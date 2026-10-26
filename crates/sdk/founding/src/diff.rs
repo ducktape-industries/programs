@@ -55,6 +55,22 @@ pub fn differences(
     Ok(walk.found)
 }
 
+pub fn decoded(
+    old: &BorshSchemaContainer,
+    new: &BorshSchemaContainer,
+) -> crate::Result<Vec<Difference>> {
+    let (was, is) = (named(old)?, named(new)?);
+    let mut walk = Walk {
+        old,
+        new,
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    walk.types("reply", was.reply, is.reply);
+    walk.returns(&was, &is);
+    Ok(walk.found)
+}
+
 fn named(schema: &BorshSchemaContainer) -> crate::Result<Roots<'_>> {
     Ok(roots(schema).ok_or("a schema names an op, a query and a reply")?)
 }
