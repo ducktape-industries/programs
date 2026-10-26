@@ -259,6 +259,29 @@
       }
     ],
     [
+      "CodeSection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "offset",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Entry",
       {
         "struct": {
@@ -618,6 +641,29 @@
       }
     ],
     [
+      "PageResponse<Sectioned>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Sectioned>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Pending",
       {
         "struct": {
@@ -762,6 +808,11 @@
               12,
               "Renames",
               "Query__Renames"
+            ],
+            [
+              13,
+              "Sections",
+              "Query__Sections"
             ]
           ]
         }
@@ -889,6 +940,21 @@
       }
     ],
     [
+      "Query__Sections",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Sources",
       {
         "struct": {
@@ -966,6 +1032,11 @@
               9,
               "Renames",
               "Reply__Renames"
+            ],
+            [
+              10,
+              "Sections",
+              "Reply__Sections"
             ]
           ]
         }
@@ -1093,6 +1164,18 @@
       }
     ],
     [
+      "Reply__Sections",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Sectioned>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Sources",
       {
         "struct": {
@@ -1165,6 +1248,86 @@
       }
     ],
     [
+      "SectionLayout",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Module",
+              "SectionLayout__Module"
+            ],
+            [
+              1,
+              "NoModule",
+              "SectionLayout__NoModule"
+            ],
+            [
+              2,
+              "Unread",
+              "SectionLayout__Unread"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SectionLayout__Module",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<CodeSection>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SectionLayout__NoModule",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SectionLayout__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sectioned",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "layout",
+                "SectionLayout"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -1223,6 +1386,19 @@
       }
     ],
     [
+      "Vec<CodeSection>",
+      {
+        "sequence": {
+          "elements": "CodeSection",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Entry>",
       {
         "sequence": {
@@ -1240,6 +1416,19 @@
       {
         "sequence": {
           "elements": "Pending",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sectioned>",
+      {
+        "sequence": {
+          "elements": "Sectioned",
           "length_range": {
             "end": 4294967295,
             "start": 0

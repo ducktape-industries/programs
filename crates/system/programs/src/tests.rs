@@ -4,6 +4,7 @@
 mod access;
 mod over;
 mod renames;
+mod sections;
 mod sources;
 
 use ::program::{BlobId, Env, MockHost, Origin, Program, code};

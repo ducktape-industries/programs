@@ -257,6 +257,15 @@ otherwise, so code built from uncommitted work never names a commit. The
 stamp is part of the code, so it cannot be mislabelled, and one commit packs
 to one set of bytes.
 
+Where each running program's custom sections lie in its code is `Sections { page }`:
+a bounded, resumable `PageResponse`, with each program's code and `SectionLayout`: `Module` with each section's name and
+the offset and length of its payload in the code blob's body, `NoModule` for
+code without a module header or with malformed section boundaries, or
+`Unread` with why. A client that
+needs only some sections (the app's views and notifiers) reads those byte
+ranges and none of the rest, and a program whose code carries no view costs
+it nothing.
+
 `Change::Remove` drops a program and the roles it fills; `Cancel`
 withdraws a scheduled change. A role's program updates the same way: a
 `Set` swaps its code and leaves its roles alone.

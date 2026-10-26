@@ -81,6 +81,12 @@ pub(crate) fn sources() -> Query {
     Query::Sources
 }
 
+pub(crate) fn sections() -> Query {
+    Query::Sections {
+        page: Default::default(),
+    }
+}
+
 pub(crate) fn owner() -> Query {
     Query::Owner(chat())
 }

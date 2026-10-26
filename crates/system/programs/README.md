@@ -18,3 +18,13 @@ list of accounts (any of which acts as the holder) or the vote. The types, rules
 `Programs` program are always built; a view links them with `program` off, and the
 `program` feature adds the wasm exports. Its `tests/system.rs` founds ducktape's host
 over the bytes `make wasm-programs` built and drives every system program
+
+`Query::Sections { page }` lists running programs' code ids and custom-section
+layouts at the query height. Its `PageResponse` is bounded by default and
+resumes through `next`; `PageRequest::every()` explicitly requests all entries.
+`SectionLayout::Module` carries names and payload offsets and lengths in each
+code blob's body, `NoModule` means no module header or malformed section
+boundaries, and `Unread` explains a missing blob or unreadable section name.
+Only the selected page's codes are inspected, using header-sized reads and
+section names rather than reading the whole code or its section payloads.
+View-only entries remain separate in `Query::Roster`.

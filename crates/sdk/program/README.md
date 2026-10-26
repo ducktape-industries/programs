@@ -31,3 +31,8 @@ program written with it alone
 `MockChain` keeps preparation tickets separately from ordinary reads. `preparations`,
 `answer_preparation`, `ready_preparation` and `refuse_preparation` let a test drive the
 pure byte preparation lifecycle explicitly; ordinary `answer_reads` is unchanged.
+
+`section::read` reads the first named custom section from a code blob.
+`section::list` finds custom-section names and payload ranges with header-sized
+reads and section names, not whole payloads. Both reject boundaries
+beyond the blob body. These offsets address the body, not the framed blob.

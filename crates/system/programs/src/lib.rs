@@ -220,6 +220,9 @@ pub enum Query {
     #[ask(Reply::Renames(Vec<(ProgramId, ProgramId)>))]
     #[tool_query(description = "The renames that hold at block height: each (from, to) landed by then whose new id the roster lists there and whose old id it does not. The kernel renames by it, and each program's Migrate rewrites its stored ids by it.", example = crate::examples::renames)]
     Renames(u64) = 12,
+    #[ask(Reply::Sections(PageResponse<Sectioned>))]
+    #[tool_query(description = "A bounded, resumable page of running programs and where each custom section lies in their code: its name, and the offset and length of its payload in the code blob's body, so a reader asks for the sections it needs (a view, a notifier) and none of the rest. Module with its sections, NoModule for code that is no module or does not parse, or Unread with why.", example = crate::examples::sections)]
+    Sections { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -247,6 +250,7 @@ pub enum Reply {
         holder: Option<Holder>,
     },
     Renames(Vec<(ProgramId, ProgramId)>),
+    Sections(PageResponse<Sectioned>),
 }
 
 // A program that runs, its code, and what that code says it was built from.
@@ -266,6 +270,27 @@ pub enum Provenance {
     Unstamped,
     // why the code was not read: its blob is not held here, or its section does not decode
     Unread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Sectioned {
+    pub program: ProgramId,
+    pub code: abi::BlobId,
+    pub layout: SectionLayout,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum SectionLayout {
+    Module(Vec<CodeSection>),
+    NoModule,
+    Unread(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct CodeSection {
+    pub name: String,
+    pub offset: u64,
+    pub len: u64,
 }
 
 /// An op as a person reads it: a title and its fields. The source of the

@@ -14,8 +14,8 @@ use ::program::{
 use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Built, CODE_KIND, Change, Entry, Genesis, Holder, NOTICE, Provenance, Scheduled, Source, View,
-    role_bound,
+    Built, CODE_KIND, Change, CodeSection, Entry, Genesis, Holder, NOTICE, Provenance, Scheduled,
+    SectionLayout, Sectioned, Source, View, role_bound,
 };
 
 const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
@@ -629,6 +629,50 @@ fn provenance(ctx: &QueryCtx, code: BlobId) -> Provenance {
         },
         Ok(None) => Provenance::Unstamped,
         Err(error) => Provenance::Unread(error.message),
+    }
+}
+
+pub(crate) fn sections(
+    ctx: &QueryCtx,
+    height: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<Sectioned>, Error> {
+    let listing = page.listing(ctx, b"sections".to_vec())?;
+    let entries = listing.reply(
+        at(ctx, height)?
+            .into_iter()
+            .map(|entry| (entry.program.as_bytes().to_vec(), entry)),
+    );
+    let items = entries
+        .items
+        .into_iter()
+        .map(|entry| Sectioned {
+            layout: section_layout(ctx, entry.code),
+            program: entry.program,
+            code: entry.code,
+        })
+        .collect();
+    Ok(PageResponse {
+        height: entries.height,
+        items,
+        next: entries.next,
+    })
+}
+
+fn section_layout(ctx: &QueryCtx, code: BlobId) -> SectionLayout {
+    match ::program::section::list(ctx, code) {
+        Ok(Some(customs)) => SectionLayout::Module(
+            customs
+                .into_iter()
+                .map(|custom| CodeSection {
+                    name: custom.name,
+                    offset: custom.offset,
+                    len: custom.len,
+                })
+                .collect(),
+        ),
+        Ok(None) => SectionLayout::NoModule,
+        Err(error) => SectionLayout::Unread(error.message),
     }
 }
 
