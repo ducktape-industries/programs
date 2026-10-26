@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use view::methods::Facts;
 use view::prelude::*;
 
+pub(crate) mod processing;
 mod watch;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -64,6 +65,8 @@ pub(crate) struct History {
 pub(crate) struct Series {
     pub(crate) range: Range,
     pub(crate) points: Vec<Sample>,
+    #[serde(default)]
+    pub(crate) processing: Option<Result<view::methods::SlowBlocksPage, Error>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

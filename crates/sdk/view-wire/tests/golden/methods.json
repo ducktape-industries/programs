@@ -2247,6 +2247,113 @@
     "reply": null
   },
   {
+    "kind": "chain.slow_blocks",
+    "request": {
+      "since": 0,
+      "before": null,
+      "limit": 0
+    },
+    "reply": {
+      "observed_at_ms": 0,
+      "node_started_at_ms": 0,
+      "node_started_at_height": 0,
+      "tip_height": 0,
+      "block_time_ms": 0,
+      "oldest_remembered": null,
+      "blocks": [],
+      "next_before": null
+    }
+  },
+  {
+    "kind": "chain.slow_blocks",
+    "request": {
+      "since": 2,
+      "before": 10,
+      "limit": 3
+    },
+    "reply": {
+      "observed_at_ms": 1000,
+      "node_started_at_ms": 1,
+      "node_started_at_height": 1,
+      "tip_height": 12,
+      "block_time_ms": 50,
+      "oldest_remembered": 3,
+      "blocks": [
+        {
+          "height": 9,
+          "total_ms": 300,
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "executing_ms": 0,
+          "committing_ms": 0,
+          "verifying_ms": 0,
+          "publishing_ms": 0,
+          "recording_ms": 0,
+          "proposer_ms": 0,
+          "history_ms": 0,
+          "receipting_ms": 0,
+          "seating_ms": 0,
+          "snapshot_ms": 0,
+          "slowest": {
+            "ms": 100,
+            "program": "chat",
+            "position": 1,
+            "tx": "abcd"
+          },
+          "commit_step": {
+            "step": "merkleize",
+            "program": "chat",
+            "ms": 50
+          }
+        },
+        {
+          "height": 8,
+          "total_ms": 200,
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "executing_ms": 0,
+          "committing_ms": 0,
+          "verifying_ms": 0,
+          "publishing_ms": 0,
+          "recording_ms": 0,
+          "proposer_ms": 0,
+          "history_ms": 0,
+          "receipting_ms": 0,
+          "seating_ms": 0,
+          "snapshot_ms": 0,
+          "slowest": null,
+          "commit_step": null
+        },
+        {
+          "height": 7,
+          "total_ms": 80,
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "executing_ms": 0,
+          "committing_ms": 0,
+          "verifying_ms": 0,
+          "publishing_ms": 0,
+          "recording_ms": 0,
+          "proposer_ms": 0,
+          "history_ms": 0,
+          "receipting_ms": 0,
+          "seating_ms": 0,
+          "snapshot_ms": 0,
+          "slowest": null,
+          "commit_step": {
+            "step": "sync",
+            "program": null,
+            "ms": 20
+          }
+        }
+      ],
+      "next_before": 7
+    }
+  },
+  {
     "kind": "chain.facts",
     "request": {
       "before": 10,

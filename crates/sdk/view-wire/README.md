@@ -17,3 +17,15 @@ saved. Cancellation before presentation suppresses opening; after presentation,
 temporary files remain until native completion. Unsupported or unavailable items
 retain their names and positions. A host without a native preview refuses the
 method. Desktop views may retain their app-drawn viewer instead.
+
+`chain.slow_blocks` is an optional Chain method, discoverable through
+`host.methods`. It reads the connected node's existing `/v1/health` JSON
+observations without a node upgrade. `SlowBlocksAsk` supplies an inclusive
+`since`, exclusive `before` cursor and explicit `limit`; pages are newest first.
+A zero limit returns no blocks or continuation. `next_before` continues below
+the last returned height. Each page is a fresh node-local observation, not a
+snapshot across requests. Node start time/height and oldest remembered slow
+height describe retention, not complete coverage. Absence never means zero
+processing or a fast block. Only slow blocks are retained. Pruned/future `since`
+heights and transport/JSON failures remain errors. Existing hosts may refuse
+this method without preventing facts-derived history.

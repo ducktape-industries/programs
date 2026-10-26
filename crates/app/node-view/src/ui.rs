@@ -10,6 +10,7 @@ use view::design::Ladder;
 
 mod health;
 pub(crate) mod phone;
+mod processing;
 
 pub(crate) fn render(view: &Nodes, cx: &mut Context<Nodes>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();

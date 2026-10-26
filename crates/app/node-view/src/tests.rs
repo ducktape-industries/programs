@@ -10,6 +10,7 @@ use view::testing::{StreamSender, TestAppContext};
 mod health;
 mod network;
 mod phone;
+mod processing;
 mod rows;
 mod screens;
 mod voting;
@@ -89,6 +90,10 @@ fn node(cx: &mut TestAppContext) {
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
     cx.host().handle::<ChainBlocks>(|page| Ok(blocks(page)));
     cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
+    cx.host().refuse::<methods::ChainSlowBlocks>(
+        "unknown_request",
+        "This host does not report slow blocks",
+    );
     cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
     serve_identity(cx, Vec::new(), Vec::new());
 }

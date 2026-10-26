@@ -81,8 +81,9 @@ pub(super) fn render(
         .child(controls)
         .child(design::quiet(format!("Blocks {}–{} · one epoch-sized window · gaps are unknown", range.first, range.last), theme))
         .child(body)
+        .children(view.health.data.ready().map(|series| super::processing::render(view, series, cx, theme)))
         .children(matches!(view.health.data, Loadable::Reloading(_, _)).then(|| design::quiet("Updating history…", theme)))
-        .child(design::quiet("Processing phases, transport traffic and storage history are not exposed by this node interface yet.", theme))
+        .child(design::quiet("All-block processing, transport traffic and storage history are not exposed by this node interface yet.", theme))
         .into_any_element()
 }
 

@@ -25,6 +25,9 @@ use crate::WidgetCommand;
 pub use describe::{Description, Field, Value};
 pub use program::Program;
 
+mod slow_blocks;
+pub use slow_blocks::*;
+
 mod sealed {
     pub trait Sealed {}
 }
@@ -1500,6 +1503,7 @@ methods! {
     HostDebug, "host.debug", (), bool;
     KeySign, "key.sign", Signing, Vec<u8>;
     ChainFacts, "chain.facts", FactsAsk, FactsPage;
+    ChainSlowBlocks, "chain.slow_blocks", SlowBlocksAsk, SlowBlocksPage;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
 }

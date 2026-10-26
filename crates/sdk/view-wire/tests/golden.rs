@@ -853,6 +853,59 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         ),
         exchange::<Watch<Golden>>((7, "q".into()), Some(vec![1, 2, 3])),
         exchange::<Watch<Golden>>((7, "q".into()), None),
+        exchange::<methods::ChainSlowBlocks>(
+            methods::SlowBlocksAsk::default(),
+            methods::SlowBlocksPage::default(),
+        ),
+        exchange::<methods::ChainSlowBlocks>(
+            methods::SlowBlocksAsk {
+                since: 2,
+                before: Some(10),
+                limit: 3,
+            },
+            methods::SlowBlocksPage {
+                observed_at_ms: 1000,
+                node_started_at_ms: 1,
+                node_started_at_height: 1,
+                tip_height: 12,
+                block_time_ms: 50,
+                oldest_remembered: Some(3),
+                blocks: vec![
+                    methods::SlowBlock {
+                        height: 9,
+                        total_ms: 300,
+                        slowest: Some(methods::SlowestTransaction {
+                            ms: 100,
+                            program: "chat".into(),
+                            position: 1,
+                            tx: "abcd".into(),
+                        }),
+                        commit_step: Some(methods::SlowestCommitStep {
+                            step: "merkleize".into(),
+                            program: Some("chat".into()),
+                            ms: 50,
+                        }),
+                        ..Default::default()
+                    },
+                    methods::SlowBlock {
+                        height: 8,
+                        total_ms: 200,
+                        ..Default::default()
+                    },
+                    methods::SlowBlock {
+                        height: 7,
+                        total_ms: 80,
+                        commit_step: Some(methods::SlowestCommitStep {
+                            step: "sync".into(),
+                            program: None,
+                            ms: 20,
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                next_before: Some(7),
+            },
+        ),
         exchange::<methods::ChainFacts>(
             methods::FactsAsk {
                 before: Some(10),

@@ -25,7 +25,22 @@ network or superseded range cannot replace the current selection. Stream
 failure or completion is explicit; Refresh reconnects and retries reads.
 There is no clock subscription or inferred silence threshold.
 
-The current view host interface does not expose processing phases, transport
-traffic or storage history. These remain explicitly unavailable rather than
-estimated from block intervals or validator signatures. Validator signature
-lag remains a separate member-table observation, not transport health.
+The optional `chain.slow_blocks` method reads the connected node's existing
+slow-block observations. Measured blocks have phase-stacked processing bars;
+tapping one or using the shared Previous/Next controls selects its timing,
+slowest transaction and slowest commit step. Block age at delivery and preceding commands
+are outside processing; proposer/history durations are already within recording
+and are not stacked again. Inconsistent phase sums are not drawn as valid stacks.
+
+Only slow blocks are remembered, locally and since the node started. The view
+shows observation/start metadata and the oldest remembered slow height, none of
+which prove complete coverage. Missing records are neither zero processing nor
+proof a block was fast. No overall processing percentiles are inferred. An older
+host or a refused health range leaves facts-derived history available and shows
+processing as unavailable. Both reads belong to one completed range, finish
+before catching up to newer heads, and are cancelled together on explicit
+range/network changes or Refresh.
+
+All-block processing, transport traffic and storage history still require new
+telemetry. Validator signature lag remains a separate member-table observation,
+not transport health.

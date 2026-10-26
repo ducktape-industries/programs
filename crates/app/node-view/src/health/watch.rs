@@ -25,12 +25,23 @@ impl Nodes {
             before: range.last.checked_add(1),
             limit: range.limit,
         });
-        let task = cx.land(ask, move |view, answer, cx| {
+        let processing =
+            cx.host()
+                .ask::<view::methods::ChainSlowBlocks>(view::methods::SlowBlocksAsk {
+                    since: range.first,
+                    before: range.last.checked_add(1),
+                    limit: range.limit,
+                });
+        let reading = async move {
+            let (facts, processing) = futures::join!(ask, processing);
+            facts.map(|page| (page, processing))
+        };
+        let task = cx.land(reading, move |view, answer, cx| {
             if view.health.wanted != Some(request) {
                 return;
             }
             view.health.data = match answer {
-                Ok(page) => {
+                Ok((page, processing)) => {
                     let points: Vec<_> = samples(&page.blocks)
                         .into_iter()
                         .filter(|point| (range.first..=range.last).contains(&point.height))
@@ -41,7 +52,11 @@ impl Nodes {
                     {
                         view.health.selected = points.last().map(|point| point.height);
                     }
-                    Loadable::Ready(Series { range, points })
+                    Loadable::Ready(Series {
+                        range,
+                        points,
+                        processing: Some(processing),
+                    })
                 }
                 Err(refusal) => Loadable::Failed(refusal),
             };

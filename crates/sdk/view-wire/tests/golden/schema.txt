@@ -7,6 +7,7 @@ chain.blocks None BlockPage -> BlockList
 chain.facts None FactsAsk -> FactsPage
 chain.heads None () -> Head
 chain.network None () -> NetworkStatus
+chain.slow_blocks None SlowBlocksAsk -> SlowBlocksPage
 chain.status None () -> NodeStatus
 chain.tx None TxAsk -> Option<Located>
 chain.txs None TxRange -> TxPage
@@ -165,6 +166,8 @@ Option<Manifest> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some"
 Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifested")] }
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
+Option<SlowestCommitStep> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestCommitStep")] }
+Option<SlowestTransaction> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestTransaction")] }
 Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "String")] }
 Option<TxPlace> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "TxPlace")] }
 Option<Vec<u8>> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Vec<u8>")] }
@@ -200,6 +203,11 @@ Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outc
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
 Session = Struct { fields: NamedFields([("connected", "bool"), ("chain_id", "String"), ("signer", "String"), ("account", "Option<u64>"), ("endpoint", "String")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
+SlowBlock = Struct { fields: NamedFields([("height", "u64"), ("total_ms", "u64"), ("behind_ms", "u64"), ("commands", "u64"), ("commands_ms", "u64"), ("executing_ms", "u64"), ("committing_ms", "u64"), ("verifying_ms", "u64"), ("publishing_ms", "u64"), ("recording_ms", "u64"), ("proposer_ms", "u64"), ("history_ms", "u64"), ("receipting_ms", "u64"), ("seating_ms", "u64"), ("snapshot_ms", "u64"), ("slowest", "Option<SlowestTransaction>"), ("commit_step", "Option<SlowestCommitStep>")]) }
+SlowBlocksAsk = Struct { fields: NamedFields([("since", "u64"), ("before", "Option<u64>"), ("limit", "u32")]) }
+SlowBlocksPage = Struct { fields: NamedFields([("observed_at_ms", "u64"), ("node_started_at_ms", "u64"), ("node_started_at_height", "u64"), ("tip_height", "u64"), ("block_time_ms", "u64"), ("oldest_remembered", "Option<u64>"), ("blocks", "Vec<SlowBlock>"), ("next_before", "Option<u64>")]) }
+SlowestCommitStep = Struct { fields: NamedFields([("step", "String"), ("program", "Option<String>"), ("ms", "u64")]) }
+SlowestTransaction = Struct { fields: NamedFields([("ms", "u64"), ("program", "String"), ("position", "u32"), ("tx", "String")]) }
 SocketItem = Enum { tag_width: 1, variants: [(0, "Opened", "SocketItem__Opened"), (1, "Binary", "SocketItem__Binary"), (2, "Text", "SocketItem__Text"), (3, "Closed", "SocketItem__Closed")] }
 SocketItem__Binary = Struct { fields: UnnamedFields(["Vec<u8>"]) }
 SocketItem__Closed = Struct { fields: NamedFields([("code", "u16"), ("reason", "String")]) }
@@ -256,6 +264,7 @@ Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: 
 Vec<Picked> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Picked" }
 Vec<Receipt> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Receipt" }
 Vec<SaveFile> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SaveFile" }
+Vec<SlowBlock> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "SlowBlock" }
 Vec<String> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "String" }
 Vec<Tx> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Tx" }
 Vec<TxSummary> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TxSummary" }
