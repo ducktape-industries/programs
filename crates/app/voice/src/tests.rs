@@ -1,0 +1,422 @@
+// voice on a MockChain with egress, the scheduler, awaits and access roles, the test playing the
+// node that serves the voice service: a session opened, refused or kept from strangers, a ring
+// answered, declined or run out, and the setup the service is sent.
+use ::program::{
+    AccountNumber, Error, MockChain, MockHost, Origin, Ownership, Party, Scheme, code,
+};
+use abi::role::egress::{Answer as Answered, Op as Egress, Request, RequestRow, http};
+use serde_json::{Value, json};
+use valset::{Genesis as Founding, Member, Valset};
+
+use crate::*;
+
+const NODE: [u8; 32] = [1; 32];
+const EDDY: &[u8] = b"eddy-key";
+const CHIEF: &[u8] = b"chief-key";
+const SERVICE: &str = "openai";
+const SETUP: &str = r#"{"model":"gpt-live-1","delegation":{"type":"client"},"client":{"data_channel":{"allowed_client_events":"all"}}}"#;
+
+struct World {
+    chain: MockChain,
+    height: u64,
+    time: u64,
+    eddy: AccountNumber,
+    chief: AccountNumber,
+}
+
+fn account(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
+    let create = identity::Op::Create {
+        name: name.into(),
+        scheme: Scheme::Ed25519,
+    };
+    chain
+        .submit(Origin::Signed(key.to_vec()), identity::PROGRAM, &create)
+        .unwrap();
+    let asked = identity::Query::OfKey { key: key.to_vec() };
+    let identity::Reply::Number(Some(number)) = chain.query(identity::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the key acts as the account it created");
+    };
+    number
+}
+
+fn world() -> World {
+    let mut chain = MockChain::founded(MockHost::roles());
+    chain.seat::<identity::Identity>(identity::PROGRAM);
+    chain.seat::<Valset>("valset");
+    chain.seat::<awaits::Awaits>(awaits::PROGRAM);
+    chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
+    chain.seat::<access::Access>("access");
+    chain.seat_awaiting::<egress::Egress>(egress::PROGRAM);
+    chain.seat_awaiting::<Voice>(PROGRAM);
+    let member = Member {
+        key: NODE.to_vec(),
+        address: None,
+        halo: "node.example.org:9100".into(),
+    };
+    let genesis = Founding {
+        validators: vec![member],
+        member_cap: 8,
+        queries: abi::role::validators::QueryPolicy::Signed,
+    };
+    chain.init("valset", &genesis).unwrap();
+    let eddy = account(&chain, EDDY, "Eddy");
+    let chief = account(&chain, CHIEF, "Chief");
+    let as_eddy = Origin::Signed(EDDY.to_vec());
+    let register = Egress::Register {
+        service: SERVICE.into(),
+    };
+    let assign = Egress::Assign {
+        service: SERVICE.into(),
+        nodes: vec![NODE.to_vec()],
+    };
+    let serve = Egress::Serve {
+        services: vec![SERVICE.into()],
+    };
+    chain
+        .submit(as_eddy.clone(), egress::PROGRAM, &register)
+        .unwrap();
+    chain.submit(as_eddy, egress::PROGRAM, &assign).unwrap();
+    chain
+        .submit(Origin::Signed(NODE.to_vec()), egress::PROGRAM, &serve)
+        .unwrap();
+    let config = Config {
+        service: SERVICE.into(),
+        owner: eddy,
+        setup: SETUP.into(),
+    };
+    chain.init(PROGRAM, &config).unwrap();
+    chain.at(2, 1_000_000);
+    World {
+        chain,
+        height: 2,
+        time: 1_000_000,
+        eddy,
+        chief,
+    }
+}
+
+impl World {
+    fn after(&mut self, blocks: u64) {
+        self.height += blocks;
+        self.time += blocks * 1000;
+        self.chain.at(self.height, self.time);
+    }
+
+    fn send(&self, key: &[u8], op: &Op) -> Result<Vec<u8>, Error> {
+        self.chain.submit(Origin::Signed(key.to_vec()), PROGRAM, op)
+    }
+
+    fn open(&self, key: &[u8], session: &str, answers: Option<&str>) -> Result<Vec<u8>, Error> {
+        let open = Op::Open {
+            session: session.into(),
+            room: "dm-17-18".into(),
+            offer: "v=0 offer".into(),
+            answers: answers.map(str::to_owned),
+        };
+        self.send(key, &open)
+    }
+
+    fn ring(&self, key: &[u8], id: &str, to: AccountNumber) -> Result<Vec<u8>, Error> {
+        let ring = Op::Ring {
+            ring: id.into(),
+            to,
+            room: "dm-17-18".into(),
+            reason: "done".into(),
+        };
+        self.send(key, &ring)
+    }
+
+    fn in_flight(&self) -> Vec<RequestRow> {
+        let asked = egress::Query::Assigned { key: NODE.to_vec() };
+        let egress::Reply::Requests(rows) = self.chain.query(egress::PROGRAM, &asked).unwrap()
+        else {
+            panic!("assigned answers Requests");
+        };
+        rows
+    }
+
+    fn sent(&self) -> (RequestRow, Value) {
+        let [row] = self.in_flight().try_into().expect("one request in flight");
+        let Request::Http {
+            service,
+            head,
+            body,
+        } = &row.request
+        else {
+            panic!("an http request");
+        };
+        assert_eq!(service, SERVICE);
+        assert_eq!(
+            (head.method, head.target.as_str()),
+            (http::Method::Post, CREATE_SESSION_PATH)
+        );
+        let [part] = body.as_slice() else {
+            panic!("one body part");
+        };
+        let blob = self.chain.host(PROGRAM).borrow().blobs[part].clone();
+        let json = serde_json::from_slice(&blob.body).unwrap();
+        (row, json)
+    }
+
+    fn reply(&self, row: &RequestRow, status: u16, body: Value) {
+        let response = http::Response {
+            status,
+            headers: vec![("content-type".into(), "application/json".into())],
+            body: serde_json::to_vec(&body).unwrap(),
+        };
+        let answer = Egress::Answer {
+            id: row.id,
+            answer: Answered::Output(abi::encode(&response)),
+        };
+        let node = Origin::Signed(NODE.to_vec());
+        self.chain.submit(node, egress::PROGRAM, &answer).unwrap();
+    }
+
+    fn session(&self, id: &str) -> Option<Session> {
+        let asked = Query::Session { id: id.into() };
+        let Reply::Session(row) = self.chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Session answers Session");
+        };
+        row
+    }
+
+    fn ring_row(&self, id: &str) -> Option<Ring> {
+        let Reply::Ring(row) = self
+            .chain
+            .query(PROGRAM, &Query::Ring { id: id.into() })
+            .unwrap()
+        else {
+            panic!("Ring answers Ring");
+        };
+        row
+    }
+
+    fn ringing(&self, account: AccountNumber) -> Vec<String> {
+        let asked = Query::Ringing { account, limit: 8 };
+        let Reply::Rings(rows) = self.chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Ringing answers Rings");
+        };
+        rows.into_iter().map(|listed| listed.id).collect()
+    }
+
+    fn list(&self, key: &str, list: Ownership) {
+        let set = access::Op::Set {
+            program: PROGRAM.into(),
+            key: key.into(),
+            list: Some(list),
+        };
+        let eddy = Origin::Signed(EDDY.to_vec());
+        self.chain.submit(eddy, "access", &set).unwrap();
+    }
+}
+
+fn opened() -> Value {
+    json!({
+        "session": { "id": "sess_1" },
+        "transport": { "type": "webrtc", "sdp": "v=0 answer" },
+    })
+}
+
+#[test]
+fn the_owner_opens_a_session_with_the_programs_own_client_events_and_keeps_the_answer() {
+    let mut world = world();
+    world.open(EDDY, "talk", None).unwrap();
+    assert_eq!(
+        world.session("talk").unwrap().standing,
+        Standing::Connecting
+    );
+    let (row, sent) = world.sent();
+    assert_eq!(
+        sent["transport"],
+        json!({ "type": "webrtc", "sdp": "v=0 offer" })
+    );
+    assert_eq!(sent["session"]["model"], "gpt-live-1");
+    let channel = &sent["session"]["client"]["data_channel"];
+    assert_eq!(channel["allowed_client_events"], json!(CLIENT_EVENTS));
+    let server: Vec<Value> = SERVER_EVENTS
+        .iter()
+        .map(|event| json!({ "type": event }))
+        .collect();
+    assert_eq!(channel["allowed_server_events"], json!(server));
+    world.after(1);
+    world.reply(&row, 201, opened());
+    let session = world.session("talk").unwrap();
+    assert_eq!(session.by, world.eddy);
+    assert_eq!(
+        session.standing,
+        Standing::Open {
+            live: "sess_1".into(),
+            answer: "v=0 answer".into()
+        }
+    );
+}
+
+#[test]
+fn a_service_refusal_is_kept_with_its_status_and_words() {
+    let mut world = world();
+    world.open(EDDY, "talk", None).unwrap();
+    let (row, _) = world.sent();
+    world.after(1);
+    world.reply(
+        &row,
+        401,
+        json!({ "error": { "message": "Incorrect API key" } }),
+    );
+    let standing = world.session("talk").unwrap().standing;
+    assert_eq!(
+        standing,
+        Standing::Refused {
+            reason: "the service answered 401: Incorrect API key".into()
+        }
+    );
+}
+
+#[test]
+fn only_the_owner_or_whom_the_sessions_list_names_opens_a_session() {
+    let world = world();
+    let refused = world.open(CHIEF, "theirs", None).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    assert!(world.in_flight().is_empty());
+    world.list(
+        SESSIONS_KEY,
+        Ownership::Listed(vec![Party::Account(world.chief)]),
+    );
+    world.open(CHIEF, "theirs", None).unwrap();
+    assert_eq!(world.session("theirs").unwrap().by, world.chief);
+}
+
+#[test]
+fn a_session_id_is_opened_once_and_closed_only_by_its_opener() {
+    let mut world = world();
+    world.open(EDDY, "talk", None).unwrap();
+    let again = world.open(EDDY, "talk", None).unwrap_err();
+    assert_eq!(again.code, code::WRONG_STATE);
+    let close = Op::Close {
+        session: "talk".into(),
+    };
+    let stranger = world.send(CHIEF, &close).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    world.after(3);
+    world.send(EDDY, &close).unwrap();
+    let at = seconds(world.time);
+    assert_eq!(
+        world.session("talk").unwrap().standing,
+        Standing::Closed { at }
+    );
+}
+
+#[test]
+fn an_agent_rings_a_person_who_answers_it_with_a_session() {
+    let world = world();
+    world.ring(CHIEF, "back", world.eddy).unwrap();
+    assert_eq!(world.ringing(world.eddy), vec!["back".to_owned()]);
+    let not_theirs = world.open(CHIEF, "talk", Some("back")).unwrap_err();
+    assert_eq!(not_theirs.code, code::UNAUTHORIZED);
+    world.open(EDDY, "talk", Some("back")).unwrap();
+    let ring = world.ring_row("back").unwrap();
+    assert_eq!(ring.by, world.chief);
+    assert_eq!(ring.answer, Some(Answer::Session("talk".into())));
+    assert_eq!(world.session("talk").unwrap().answers, Some("back".into()));
+    assert!(world.ringing(world.eddy).is_empty());
+}
+
+#[test]
+fn a_ring_declined_or_run_out_rings_no_more() {
+    let mut world = world();
+    world.ring(CHIEF, "one", world.eddy).unwrap();
+    world.ring(CHIEF, "two", world.eddy).unwrap();
+    let decline = Op::Decline { ring: "one".into() };
+    let by_the_ringer = world.send(CHIEF, &decline).unwrap_err();
+    assert_eq!(by_the_ringer.code, code::UNAUTHORIZED);
+    world.send(EDDY, &decline).unwrap();
+    assert_eq!(
+        world.ring_row("one").unwrap().answer,
+        Some(Answer::Declined)
+    );
+    assert_eq!(world.ringing(world.eddy), vec!["two".to_owned()]);
+    world.after(RING_BLOCKS);
+    assert_eq!(world.ringing(world.eddy), vec!["two".to_owned()]);
+    world.after(1);
+    assert_eq!(world.ring_row("two").unwrap().answer, Some(Answer::RanOut));
+    assert!(world.ringing(world.eddy).is_empty());
+    let late = world.open(EDDY, "talk", Some("two")).unwrap_err();
+    assert_eq!(late.code, code::WRONG_STATE);
+}
+
+#[test]
+fn ringing_answers_the_newest_rings_still_ringing_whatever_older_ones_ended() {
+    let mut world = world();
+    world.ring(CHIEF, "older", world.eddy).unwrap();
+    world.after(1);
+    world.ring(CHIEF, "newer", world.eddy).unwrap();
+    world
+        .send(
+            EDDY,
+            &Op::Decline {
+                ring: "newer".into(),
+            },
+        )
+        .unwrap();
+    let asked = Query::Ringing {
+        account: world.eddy,
+        limit: 1,
+    };
+    let Reply::Rings(rows) = world.chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Ringing answers Rings");
+    };
+    let ids: Vec<String> = rows.into_iter().map(|listed| listed.id).collect();
+    assert_eq!(ids, vec!["older".to_owned()]);
+}
+
+#[test]
+fn only_the_programs_own_scheduled_run_marks_a_ring_run_out() {
+    let world = world();
+    world.ring(CHIEF, "back", world.eddy).unwrap();
+    let expire = Op::Expire {
+        ring: "back".into(),
+    };
+    let by_hand = world.send(CHIEF, &expire).unwrap_err();
+    assert_eq!(by_hand.code, code::UNAUTHORIZED);
+    assert_eq!(world.ringing(world.eddy), vec!["back".to_owned()]);
+}
+
+#[test]
+fn a_session_closed_while_the_service_answers_stays_closed() {
+    for (status, body) in [
+        (201, opened()),
+        (401, json!({ "error": { "message": "Incorrect API key" } })),
+    ] {
+        let mut world = world();
+        world.open(EDDY, "talk", None).unwrap();
+        let (row, _) = world.sent();
+        world.after(1);
+        let close = Op::Close {
+            session: "talk".into(),
+        };
+        world.send(EDDY, &close).unwrap();
+        let at = seconds(world.time);
+        world.after(1);
+        world.reply(&row, status, body);
+        assert_eq!(
+            world.session("talk").unwrap().standing,
+            Standing::Closed { at }
+        );
+    }
+}
+
+#[test]
+fn the_setup_is_a_json_object_its_owner_replaces() {
+    let world = world();
+    let setup = |text: &str| Op::SetSetup { setup: text.into() };
+    let stranger = world.send(CHIEF, &setup("{}")).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    let not_an_object = world.send(EDDY, &setup("[1]")).unwrap_err();
+    assert_eq!(not_an_object.code, code::INVALID_INPUT);
+    let replaced = r#"{"model":"gpt-live-1","instructions":"Be brief."}"#;
+    world.send(EDDY, &setup(replaced)).unwrap();
+    let Reply::Setup(kept) = world.chain.query(PROGRAM, &Query::Setup).unwrap() else {
+        panic!("Setup answers Setup");
+    };
+    assert_eq!(kept, replaced);
+}

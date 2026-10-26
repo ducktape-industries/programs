@@ -1,0 +1,208 @@
+//! The `voice` program: a person talks to an agent through a full-duplex voice model. It opens each
+//! session by relaying the app's WebRTC offer to the model's egress service, and rings a person an
+//! agent calls back; the audio goes between the app and the model, never through blocks.
+mod examples;
+mod program;
+mod rules;
+#[cfg(test)]
+mod tests;
+
+pub use program::Voice;
+
+use ::program::AccountNumber;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+use crate::rules::{RINGS, RUNG, SESSIONS, SETUP};
+
+pub const PROGRAM: &str = "voice";
+
+pub const SESSIONS_KEY: &str = "sessions";
+
+pub const SETUP_KEY: &str = "setup";
+
+pub const RING_BLOCKS: u64 = 45;
+
+pub const CREATE_SESSION_PATH: &str = "/v1/live/sessions";
+
+pub const CLIENT_EVENTS: &[&str] = &[
+    "session.commentary.append",
+    "session.thinking.append",
+    "session.input_audio.mute",
+    "session.input_audio.unmute",
+    "session.close",
+];
+
+pub const SERVER_EVENTS: &[&str] = &[
+    "session.started",
+    "session.closed",
+    "session.delegation.created",
+    "session.input_transcript.delta",
+    "session.output_transcript.delta",
+    "session.commentary.appended",
+    "session.thinking.appended",
+    "session.input_audio.muted",
+    "session.input_audio.unmuted",
+    "error",
+];
+
+/// `init`'s params: the service sessions are created through, the keys' owner, the first setup.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Config {
+    pub service: String,
+    pub owner: AccountNumber,
+    pub setup: String,
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
+)]
+#[tool_about(
+    "Voice sessions with a full-duplex voice model whose backend is an agent: open relays the app's WebRTC offer to the model's egress service and keeps the answer; ring calls a person back."
+)]
+pub enum Op {
+    #[tool_op(description = "Open a voice session under an id you choose: the program sends your WebRTC offer, with its own setup and the data-channel events it allows, to the service, and keeps the answer or the refusal in the session's row. room is the chat place the session talks in. answers names the ring this session answers, which must ring you. The owner of the sessions key, or whom its access list names.", example = crate::examples::open)]
+    Open {
+        session: String,
+        room: String,
+        offer: String,
+        answers: Option<String>,
+    },
+    #[tool_op(description = "Mark your own session closed, as the app does when its call ends. The person who opened it.", example = crate::examples::close)]
+    Close { session: String },
+    #[tool_op(description = "Ring a person under an id you choose: their app rings with reason until they answer it (opening a session that names the ring) or decline it, for RING_BLOCKS blocks, after which the program's own scheduled Expire marks it run out. room is the chat place the call talks in. Anyone.", example = crate::examples::ring)]
+    Ring {
+        ring: String,
+        to: AccountNumber,
+        room: String,
+        reason: String,
+    },
+    #[tool_op(description = "Decline a ring that rings you. The person rung.", example = crate::examples::decline)]
+    Decline { ring: String },
+    #[tool_op(description = "Replace the session setup: a JSON object the service takes as the session's config (model, instructions, voice, delegation); the program sets client itself. The owner of the setup key, or whom its access list names.", example = crate::examples::set_setup)]
+    SetSetup { setup: String },
+    #[tool_op(description = "Mark a ring still unanswered RING_BLOCKS after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
+    Expire { ring: String },
+}
+
+/// Where a session stands: waiting on the service, open, refused with its words, or closed.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Standing {
+    Connecting,
+    Open { live: String, answer: String },
+    Refused { reason: String },
+    Closed { at: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Session {
+    pub by: AccountNumber,
+    pub room: String,
+    pub answers: Option<String>,
+    pub opened: u64,
+    pub standing: Standing,
+}
+
+/// A ring's answer: a session opened for it, declined, or run out unanswered.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Answer {
+    Session(String),
+    Declined,
+    RanOut,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Ring {
+    pub by: AccountNumber,
+    pub to: AccountNumber,
+    pub room: String,
+    pub reason: String,
+    pub at: u64,
+    pub answer: Option<Answer>,
+}
+
+impl Ring {
+    pub fn rings(&self) -> bool {
+        self.answer.is_none()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Listed {
+    pub id: String,
+    pub ring: Ring,
+}
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    ::program::Ask,
+    ::program::Described,
+)]
+#[ask(Voice)]
+pub enum Query {
+    #[ask(Reply::Session(Option<Session>))]
+    #[reads(SESSIONS)]
+    #[tool_query(description = "One session: who opened it, its room, the ring it answers, when, and its standing (connecting, open with the service's session id and answer, refused with why, or closed); or null.", example = crate::examples::session)]
+    Session { id: String },
+    #[ask(Reply::Ring(Option<Ring>))]
+    #[reads(RINGS)]
+    #[tool_query(description = "One ring: who rang whom, its room and reason, when, and its answer; or null.", example = crate::examples::ring_of)]
+    Ring { id: String },
+    #[ask(Reply::Rings(Vec<Listed>))]
+    #[reads(RINGS, RUNG)]
+    #[tool_query(description = "The rings ringing an account now, newest first, at most limit of them.", example = crate::examples::ringing)]
+    Ringing { account: AccountNumber, limit: u32 },
+    #[ask(Reply::Setup(String))]
+    #[reads(SETUP)]
+    #[tool_query(description = "The session setup the program sends with each offer, before it sets client.", example = crate::examples::setup)]
+    Setup,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Reply {
+    Session(Option<Session>),
+    Ring(Option<Ring>),
+    Rings(Vec<Listed>),
+    Setup(String),
+}
+
+pub fn seconds(time_ms: u64) -> u64 {
+    time_ms / 1000
+}
+
+pub fn describe(op: &Op) -> describe::Description {
+    use describe::{Value, field};
+    let (title, fields) = match op {
+        Op::Open { session, room, .. } => (
+            format!("Open voice session {session}"),
+            vec![field("room", Value::text(room))],
+        ),
+        Op::Close { session } => (format!("Close voice session {session}"), Vec::new()),
+        Op::Ring { to, reason, .. } => (
+            format!("Ring account {to}"),
+            vec![field("reason", Value::text(reason))],
+        ),
+        Op::Decline { ring } => (format!("Decline ring {ring}"), Vec::new()),
+        Op::SetSetup { setup } => (
+            "Replace the voice session setup".to_owned(),
+            vec![field("setup", Value::count(setup.len() as u64))],
+        ),
+        Op::Expire { ring } => (format!("Ring {ring} runs out"), Vec::new()),
+    };
+    describe::Description { title, fields }
+}
+
+describe::export!(Op, describe);
+
+#[test]
+fn op_variants_only_append() {
+    assert_eq!(
+        describe::variants::<Op>(),
+        ["Open", "Close", "Ring", "Decline", "SetSetup", "Expire"]
+    );
+}

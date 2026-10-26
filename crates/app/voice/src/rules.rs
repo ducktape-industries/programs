@@ -1,0 +1,307 @@
+//! What each op checks and writes: a session opened through the service with the program's own
+//! setup and data-channel events, its close, a ring and its answer, and the setup.
+use ::program::{
+    AccountNumber, Cause, Ctx, Error, ExecCtx, HashKind, Need, Ownership, Party, QueryCtx,
+    Resource, corrupt, decoded, invalid, not_found, unauthorized, wrong_state,
+};
+use abi::role::egress::{Delivery, Op as Egress, Request, http};
+use serde_json::{Map as Object, Value, json};
+use store::{Item, Map, Set};
+
+use crate::{
+    Answer, CLIENT_EVENTS, CREATE_SESSION_PATH, Config, Listed, Op, PROGRAM, RING_BLOCKS, Ring,
+    SERVER_EVENTS, SESSIONS_KEY, SETUP_KEY, Session, Standing, seconds,
+};
+
+pub(crate) const CONFIG: Item<Config> = Item::new("config");
+pub(crate) const SETUP: Item<String> = Item::new("setup");
+pub(crate) const SESSIONS: Map<String, Session> = Map::new("session/");
+pub(crate) const RINGS: Map<String, Ring> = Map::new("ring/");
+pub(crate) const RUNG: Set<(AccountNumber, u64, String)> = Set::new("ringing/");
+
+pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {
+    setup_object(&config.setup)?;
+    SETUP.put(ctx, &config.setup);
+    CONFIG.put(ctx, &config);
+    Ok(())
+}
+
+pub(crate) fn needs(op: &Op) -> Vec<Need> {
+    match op {
+        Op::Open { .. } => vec![Need::write(SESSIONS_KEY.to_owned())],
+        Op::SetSetup { .. } => vec![Need::write(SETUP_KEY.to_owned())],
+        Op::Close { .. } | Op::Ring { .. } | Op::Decline { .. } | Op::Expire { .. } => Vec::new(),
+    }
+}
+
+pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
+    let owned_by_the_owner = [SESSIONS_KEY, SETUP_KEY].contains(&key);
+    if !owned_by_the_owner {
+        return Ok(Resource::default());
+    }
+    let owner = CONFIG.get(ctx)?.map(|config| config.owner);
+    Ok(Resource {
+        owner: owner.map(Party::Account),
+        default: Some(Ownership::Owner),
+    })
+}
+
+fn setup_object(setup: &str) -> Result<Object<String, Value>, Error> {
+    let parsed: Value = serde_json::from_str(setup)
+        .map_err(|error| invalid(format!("the setup is not JSON: {error}")))?;
+    match parsed {
+        Value::Object(fields) => Ok(fields),
+        _ => Err(invalid(
+            "the setup is a JSON object: the session config the service takes",
+        )),
+    }
+}
+
+pub(crate) fn created_from(setup: &str, offer: &str) -> Result<Value, Error> {
+    let mut session = setup_object(setup)?;
+    let server_events: Vec<Value> = SERVER_EVENTS
+        .iter()
+        .map(|event| json!({ "type": event }))
+        .collect();
+    let client = json!({
+        "data_channel": {
+            "allowed_client_events": CLIENT_EVENTS,
+            "allowed_server_events": server_events,
+        }
+    });
+    session.insert("client".to_owned(), client);
+    Ok(json!({
+        "session": session,
+        "transport": { "type": "webrtc", "sdp": offer },
+    }))
+}
+
+fn now(ctx: &QueryCtx) -> u64 {
+    seconds(ctx.env().time)
+}
+
+fn config(ctx: &QueryCtx) -> Result<Config, Error> {
+    CONFIG
+        .get(ctx)?
+        .ok_or_else(|| wrong_state("voice was never initialised with its service and owner"))
+}
+
+pub(crate) async fn open(
+    ctx: Ctx,
+    session: String,
+    room: String,
+    offer: String,
+    answers: Option<String>,
+) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    if SESSIONS.has(&ctx, &session) {
+        return Err(wrong_state(format!(
+            "session {session} exists already: open a session under an id of its own"
+        )));
+    }
+    if let Some(ring) = &answers {
+        answer(&ctx, ring, by, Answer::Session(session.clone()))?;
+    }
+    let service = config(&ctx)?.service;
+    let setup = SETUP.get(&ctx)?.unwrap_or_default();
+    let body = created_from(&setup, &offer)?;
+    let connecting = Session {
+        by,
+        room,
+        answers,
+        opened: now(&ctx),
+        standing: Standing::Connecting,
+    };
+    SESSIONS.put(&ctx, &session, &connecting);
+    let standing = match create(&ctx, service, &body).await {
+        Ok((live, answer)) => Standing::Open { live, answer },
+        Err(reason) => Standing::Refused { reason },
+    };
+    let mut row = SESSIONS.get(&ctx, &session)?.ok_or_else(|| {
+        corrupt(
+            SESSIONS.prefix(),
+            session.as_bytes(),
+            "a session opened while connecting is gone",
+        )
+    })?;
+    let still_connecting = row.standing == Standing::Connecting;
+    if still_connecting {
+        row.standing = standing;
+        SESSIONS.put(&ctx, &session, &row);
+    }
+    Ok(())
+}
+
+async fn create(ctx: &Ctx, service: String, body: &Value) -> Result<(String, String), String> {
+    let bytes = serde_json::to_vec(body).map_err(|error| error.to_string())?;
+    let part = ctx
+        .blob_put(HashKind::Sha256, "part", bytes)
+        .map_err(|refused| refused.message)?;
+    let head = http::Head {
+        method: http::Method::Post,
+        target: CREATE_SESSION_PATH.to_owned(),
+        headers: vec![("content-type".to_owned(), "application/json".to_owned())],
+    };
+    let asked = Egress::Request {
+        request: Request::Http {
+            service,
+            head,
+            body: vec![part],
+        },
+        delivery: Delivery::Whole,
+        wait: None,
+    };
+    let egress = ctx
+        .env()
+        .role(abi::role::EGRESS)
+        .map_err(|refused| refused.message)?
+        .clone();
+    let output = ctx
+        .call_raw(egress, abi::encode(&asked))
+        .await
+        .map_err(|refused| refused.message)?;
+    let response: http::Response =
+        decoded(PROGRAM, "http::Response", &output).map_err(|refused| refused.message)?;
+    created(&response)
+}
+
+fn created(response: &http::Response) -> Result<(String, String), String> {
+    let parsed: Option<Value> = serde_json::from_slice(&response.body).ok();
+    let succeeded = (200..300).contains(&response.status);
+    if !succeeded {
+        let message = parsed
+            .as_ref()
+            .and_then(|body| body["error"]["message"].as_str())
+            .map(str::to_owned)
+            .unwrap_or_else(|| String::from_utf8_lossy(&response.body).into_owned());
+        return Err(format!(
+            "the service answered {}: {message}",
+            response.status
+        ));
+    }
+    let body = parsed.ok_or("the service answered a body that is not JSON")?;
+    let live = body["session"]["id"].as_str();
+    let answer = body["transport"]["sdp"].as_str();
+    match (live, answer) {
+        (Some(live), Some(answer)) => Ok((live.to_owned(), answer.to_owned())),
+        _ => Err("the service answered no session id and answer sdp".to_owned()),
+    }
+}
+
+fn answer(ctx: &Ctx, id: &str, by: AccountNumber, answer: Answer) -> Result<(), Error> {
+    let key = id.to_owned();
+    let ring = RINGS
+        .get(ctx, &key)?
+        .ok_or_else(|| not_found(format!("no ring {id}")))?;
+    if ring.to != by {
+        return Err(unauthorized(format!(
+            "ring {id} rings account {}, not {by}: only the person rung answers it",
+            ring.to
+        )));
+    }
+    ended(ctx, key, ring, answer)
+}
+
+fn ended(ctx: &Ctx, id: String, mut ring: Ring, answer: Answer) -> Result<(), Error> {
+    if !ring.rings() {
+        return Err(wrong_state(format!(
+            "ring {id} rings no more: it was answered or ran out"
+        )));
+    }
+    RUNG.remove(ctx, &(ring.to, ring.at, id.clone()));
+    ring.answer = Some(answer);
+    RINGS.put(ctx, &id, &ring);
+    Ok(())
+}
+
+pub(crate) fn close(ctx: &Ctx, session: String) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    let mut row = SESSIONS
+        .get(ctx, &session)?
+        .ok_or_else(|| not_found(format!("no session {session}")))?;
+    if row.by != by {
+        return Err(unauthorized(format!(
+            "session {session} was opened by account {}: only they close it",
+            row.by
+        )));
+    }
+    row.standing = Standing::Closed { at: now(ctx) };
+    SESSIONS.put(ctx, &session, &row);
+    Ok(())
+}
+
+pub(crate) async fn ring(
+    ctx: Ctx,
+    id: String,
+    to: AccountNumber,
+    room: String,
+    reason: String,
+) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    if RINGS.has(&ctx, &id) {
+        return Err(wrong_state(format!(
+            "ring {id} exists already: ring under an id of its own"
+        )));
+    }
+    let at = ctx.env().height;
+    let ring = Ring {
+        by,
+        to,
+        room,
+        reason,
+        at,
+        answer: None,
+    };
+    RINGS.put(&ctx, &id, &ring);
+    RUNG.insert(&ctx, &(to, at, id.clone()));
+    let own = ctx.env().program.clone();
+    ctx.schedule(at + RING_BLOCKS, own, &Op::Expire { ring: id })
+        .await?;
+    Ok(())
+}
+
+pub(crate) fn expire(ctx: &Ctx, id: String) -> Result<(), Error> {
+    let own = ctx.env().program.clone();
+    let scheduled = matches!(ctx.env().cause, Cause::Scheduled { .. });
+    let sent_by_this_program = ctx.env().sending_program().ok() == Some(own);
+    let by_its_own_scheduled_run = scheduled && sent_by_this_program;
+    if !by_its_own_scheduled_run {
+        return Err(unauthorized(
+            "a ring runs out in this program's own scheduled run, which Ring books",
+        ));
+    }
+    let Some(ring) = RINGS.get(ctx, &id)? else {
+        return Err(not_found(format!("no ring {id}")));
+    };
+    if !ring.rings() {
+        return Ok(());
+    }
+    ended(ctx, id, ring, Answer::RanOut)
+}
+
+pub(crate) fn decline(ctx: &Ctx, ring: String) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    answer(ctx, &ring, by, Answer::Declined)
+}
+
+pub(crate) fn set_setup(ctx: &Ctx, setup: String) -> Result<(), Error> {
+    setup_object(&setup)?;
+    SETUP.put(ctx, &setup);
+    Ok(())
+}
+
+pub(crate) fn ringing(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    limit: u32,
+) -> Result<Vec<Listed>, Error> {
+    let newest = RUNG.prefix_of(&account).reverse().limit(u64::from(limit));
+    let mut listed = Vec::new();
+    for (_, _, id) in RUNG.scan(ctx, newest)? {
+        let ring = RINGS
+            .get(ctx, &id)?
+            .ok_or_else(|| corrupt(RUNG.prefix(), id.as_bytes(), "a ringing row with no ring"))?;
+        listed.push(Listed { id, ring });
+    }
+    Ok(listed)
+}
