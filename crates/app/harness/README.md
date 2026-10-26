@@ -1,5 +1,14 @@
 # harness
 
+`files_read` and `forge_read` text slices (lines, headings and Rust items) answer
+under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
+slice reports `slice_bytes` for the requested text, `line_bytes` for its final
+shown line, and `next_offset` as an absolute byte offset for a following
+`offset`/`length` read. The prefix ends at a UTF-8 boundary; `lines` names only
+shown lines and files `eof` is false while requested text remains. Pin a files
+continuation with its returned snapshot, or a forge continuation with its id.
+Byte ranges and explicit whole reads remain available without slice clipping.
+
 The agent conversation view shows recorded frames in append order, one row per frame,
 with User, Assistant or System sender labels. Calls, receipts, arrivals, refusals and
 results stay where recorded; later call state never rewrites an earlier row. Each row

@@ -424,7 +424,7 @@ impl Tool for Read {
                 "path": { "type": "string", "description": "the file's path in the repository, like src/main.rs, read at rev; give this or id" },
                 "rev": rev_schema(),
                 "id": { "type": "string", "description": "instead of path: the file's object id" },
-                "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "[from, to]: these lines only, counted from 1, both included" },
+                "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "[from, to], counted from 1, both included; replies under 4096 bytes cut long slices at UTF-8 boundaries and report slice_bytes, line_bytes and next_offset for a byte-range continuation" },
                 "offset": { "type": "integer", "minimum": 0, "description": "the first byte to read; give a length with it" },
                 "length": { "type": "integer", "minimum": 1, "description": "how many bytes; the whole file if both are omitted" },
                 "symbol": { "type": "string", "description": "instead of lines: one Rust item by name, like main, Config::new or impl Display for Config" },
@@ -502,27 +502,24 @@ impl Tool for Read {
             }
             (Some((from, to)), _, _) => {
                 let text = text()?;
-                Some((text.len(), lines::range(&text, from, to)?))
+                let picked = lines::range(&text, from, to)?;
+                Some((text, picked))
             }
             (None, Some(symbol), _) => {
                 let text = text()?;
-                Some((text.len(), symbols::item(&text, symbol)?))
+                let picked = symbols::item(&text, symbol)?;
+                Some((text, picked))
             }
             (None, None, Some(heading)) => {
                 let text = text()?;
-                Some((text.len(), lines::section(&text, heading)?))
+                let picked = lines::section(&text, heading)?;
+                Some((text, picked))
             }
             (None, None, None) => None,
         };
-        if let Some((size, picked)) = picked {
-            return Ok(Run::Done(json!({
-                "id": id,
-                "path": path,
-                "size": size,
-                "lines": [picked.first, picked.last],
-                "total_lines": picked.total,
-                "text": picked.text,
-            })));
+        if let Some((text, picked)) = picked {
+            let value = json!({ "id": id, "path": path, "size": text.len() });
+            return Ok(Run::Done(lines::reply(&text, picked, value)?));
         }
         let asked = Query::Blob {
             repo: args.repo.clone(),

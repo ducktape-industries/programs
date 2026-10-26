@@ -229,14 +229,12 @@ fn by_lines(
         ))
     })?;
     let picked = pick(&text)?;
-    Ok(Run::Done(json!({
+    let value = json!({
         "snapshot": at.as_ref().map(blob),
         "size": text.len(),
-        "lines": [picked.first, picked.last],
-        "total_lines": picked.total,
         "eof": picked.last >= picked.total,
-        "text": picked.text,
-    })))
+    });
+    Ok(Run::Done(lines::reply(&text, picked, value)?))
 }
 
 pub(crate) struct Read;
@@ -253,7 +251,7 @@ impl Tool for Read {
                 "snapshot": snapshot_schema(),
                 "offset": { "type": "integer", "minimum": 0, "description": "the first byte to read; 0 if omitted" },
                 "length": { "type": "integer", "minimum": 1, "description": "how many bytes; the rest of the file if omitted" },
-                "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "instead of offset and length: [from, to], these lines only, counted from 1, both included" },
+                "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "instead of offset and length: [from, to], counted from 1, both included; replies under 4096 bytes cut long slices at UTF-8 boundaries and report slice_bytes, line_bytes and next_offset for a byte-range continuation" },
                 "heading": { "type": "string", "description": "instead of offset and length, or lines: a markdown heading line of the file, like \"## Step 2\"; reads from it to the next heading of its level or a higher one, fenced code skipped" },
                 "whole": { "type": "boolean", "description": "read a long file whole rather than its outline; alone, without lines, a heading or a byte range" },
             }),

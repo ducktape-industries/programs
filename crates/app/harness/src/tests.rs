@@ -31,6 +31,7 @@ mod forge_symbols;
 mod forge_tools;
 mod held;
 mod kept;
+mod line_slices;
 mod listen;
 mod manager_reports;
 mod model_change;

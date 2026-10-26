@@ -40,6 +40,70 @@ pub(crate) fn range(text: &str, from: u64, to: u64) -> Result<Picked, Error> {
     Ok(picked(&all, from.min(total + 1), to.min(total)))
 }
 
+pub(crate) fn reply(all: &str, picked: Picked, mut value: Value) -> Result<Value, Error> {
+    value["lines"] = json!([picked.first, picked.last]);
+    value["total_lines"] = json!(picked.total);
+    let text = picked.text;
+    value["text"] = json!(text);
+    if value.to_string().len() < WHOLE_UP_TO as usize {
+        return Ok(value);
+    }
+    let offset: usize = all
+        .split_inclusive('\n')
+        .take(picked.first.saturating_sub(1) as usize)
+        .map(str::len)
+        .sum();
+    value["slice_bytes"] = json!(text.len());
+    value["next_offset"] = json!(all.len());
+    value["line_bytes"] = json!(all.len());
+    value["text"] = json!("");
+    if value.get("eof").is_some() {
+        value["eof"] = json!(false);
+    }
+    let overhead = value.to_string().len();
+    if overhead >= WHOLE_UP_TO as usize {
+        return Err(invalid(
+            "slice metadata exceeds the reply budget; read by byte range",
+        ));
+    }
+    let budget = WHOLE_UP_TO as usize - overhead;
+    let mut low = 0;
+    let mut high = text.len();
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        let mut end = middle;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let encoded = json!(&text[..end]).to_string().len() - 2;
+        if encoded < budget {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    while !text.is_char_boundary(low) {
+        low -= 1;
+    }
+    if low == 0 {
+        return Err(invalid(
+            "slice metadata leaves no room for text; read by byte range",
+        ));
+    }
+    let shown = &text[..low];
+    let count = shown.split_inclusive('\n').count();
+    let last = picked.first + count as u64 - 1;
+    let line_bytes = all
+        .split_inclusive('\n')
+        .nth(last as usize - 1)
+        .map_or(0, str::len);
+    value["lines"] = json!([picked.first, last]);
+    value["next_offset"] = json!(offset + low);
+    value["line_bytes"] = json!(line_bytes);
+    value["text"] = json!(shown);
+    Ok(value)
+}
+
 fn level(line: &str) -> Option<usize> {
     let marks = line.bytes().take_while(|&byte| byte == b'#').count();
     let rest = &line[marks..];
