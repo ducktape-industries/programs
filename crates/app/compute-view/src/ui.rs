@@ -1,10 +1,13 @@
-//! How compute reads on screen: a page with a section per kind, each offer a row with its state,
-//! slots busy and beat, and under it a row for each run it holds.
+//! How compute reads on screen: totals across offers, a row per offer with its slots, how busy it has
+//! been and its counts, the selected offer's runs laid out on its slots, and every run, filtered.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Bounds, Div, FontWeight, Pixels, Point, Stateful, canvas};
 
-use crate::{Board, Compute, Kind, Offer, Run};
+use crate::{
+    Board, Compute, Filter, Kind, Offer, Run, Totals, failed, lanes, running, series, since, took,
+    totals,
+};
 
 fn said(state: &str) -> String {
     let mut letters = state.chars();
@@ -55,15 +58,146 @@ fn load(kind: &Kind) -> (u128, u128) {
     })
 }
 
-fn offer_row(offer: &Offer, height: u64, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+fn at(x: f32, y: f32) -> Point<Pixels> {
+    Point { x: px(x), y: px(y) }
+}
+
+fn block(x: f32, y: f32, wide: f32, tall: f32) -> Bounds<Pixels> {
+    Bounds::from_corners(at(x, y), at(x + wide, y + tall))
+}
+
+fn spark(offer: &Offer, from: u64, to: u64, theme: &Theme) -> impl IntoElement {
+    let width = 120.;
+    let tall = 24.;
+    let points = series(&offer.runs, from, to);
+    let slots = u128::from(offer.slots);
+    let top = slots.max(points.iter().copied().max().unwrap_or(0)).max(1) as f32;
+    let step = width / (points.len().max(2) - 1) as f32;
+    let y = |busy: u128| tall - busy as f32 / top * tall;
+    let mut drawn = canvas().w(px(width)).h(px(tall)).flex_none().line(
+        at(0., y(slots)),
+        at(width, y(slots)),
+        px(1.),
+        theme.danger_soft,
+    );
+    for (index, pair) in points.windows(2).enumerate() {
+        let x = index as f32 * step;
+        drawn = drawn.line(
+            at(x, y(pair[0])),
+            at(x + step, y(pair[1])),
+            px(1.5),
+            theme.accent,
+        );
+    }
+    drawn
+}
+
+fn meter(busy: u64, slots: u64, theme: &Theme) -> impl IntoElement {
+    let wide = 96.;
+    let share = match slots {
+        0 => 0.,
+        slots => (busy.min(slots) as f32 / slots as f32).clamp(0., 1.),
+    };
+    let fill = match busy > slots {
+        true => theme.danger,
+        false => theme.accent,
+    };
+    canvas()
+        .w(px(wide))
+        .h(px(6.))
+        .flex_none()
+        .rect(block(0., 0., wide, 6.), theme.surface_raised)
+        .rect(block(0., 0., wide * share, 6.), fill)
+}
+
+fn stat(label: &str, value: String, note: String, ladder: &Ladder, theme: &Theme) -> Div {
+    div()
+        .flex_1()
+        .min_w(px(140.))
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .p(design::space::MD)
+        .rounded_lg()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(design::eyebrow(label.to_owned(), ladder, theme))
+        .child(
+            div()
+                .text_xl()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(value),
+        )
+        .child(div().text_sm().text_color(theme.muted).child(note))
+}
+
+fn stats(board: &Board, totals: &Totals, ladder: &Ladder, theme: &Theme) -> Div {
+    let window = blocks(board.height.saturating_sub(since(board)));
+    let median = totals.median.map_or("no run has ended".to_owned(), blocks);
+    div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .child(stat(
+            "BUSY NOW",
+            format!("{} / {}", count(totals.busy), count(totals.slots)),
+            format!("{} running", count(totals.running.into())),
+            ladder,
+            theme,
+        ))
+        .child(stat(
+            "PEAK",
+            format!("{} / {}", count(totals.peak), count(totals.slots)),
+            format!("over the last {window}"),
+            ladder,
+            theme,
+        ))
+        .child(stat(
+            "RUNS",
+            count(totals.runs.into()),
+            format!(
+                "{} failed, over the last {window}",
+                count(totals.failed.into())
+            ),
+            ladder,
+            theme,
+        ))
+        .child(stat(
+            "MEDIAN RUN",
+            median,
+            "from start to end".to_owned(),
+            ladder,
+            theme,
+        ))
+}
+
+fn offer_row(
+    offer: &Offer,
+    board: &Board,
+    picked: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let height = board.height;
     let key = format!("offer-{}-{}", offer.provider, offer.name);
     let beat = offer.beat.map_or("never beat".to_owned(), |beat| {
         format!("beat {} ago", blocks(height.saturating_sub(beat)))
     });
-    let load = format!("{} · {beat}", busy(offer.busy.into(), offer.slots.into()));
+    let said_free = offer.free.map_or(String::new(), |free| {
+        format!(" · says {} free", count(free.into()))
+    });
     let reached = format!(
-        "account {} · tag {} · via {}",
-        offer.provider, offer.tag, offer.reach
+        "account {} · via {} · {beat}{said_free}",
+        offer.provider, offer.reach
+    );
+    let counts = format!(
+        "{} assigned · {} ended · {} declined, missed or lost",
+        count(offer.assigned.into()),
+        count(offer.ended.into()),
+        count(offer.unrun.into())
     );
     let (fg, bg) = offer_tone(&offer.state, theme);
     let admitted = (!offer.admitted).then(|| {
@@ -75,31 +209,114 @@ fn offer_row(offer: &Offer, height: u64, ladder: &Ladder, theme: &Theme) -> Stat
             theme.warning_soft,
         )
     });
-    design::row(key.clone(), ladder, theme)
-        .min_h(ladder.row_tall)
-        .child(design::lead(
-            design::icon("server", ladder.icon_row).text_color(theme.muted),
-        ))
-        .child(
-            design::row_words(design::row_title(offer.name.clone(), ladder, theme))
-                .child(design::row_caption(load, ladder, theme))
-                .child(design::row_caption(reached, ladder, theme)),
-        )
-        .child(
+    let row = design::row(key.clone(), ladder, theme).min_h(ladder.row_tall);
+    let row = match picked {
+        true => row.bg(theme.accent_soft),
+        false => row,
+    };
+    row.child(design::lead(
+        design::icon("server", ladder.icon_row).text_color(theme.muted),
+    ))
+    .child(
+        design::row_words(design::row_title(offer.name.clone(), ladder, theme))
+            .child(design::row_caption(reached, ladder, theme))
+            .child(design::row_caption(counts, ladder, theme)),
+    )
+    .child(
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(design::space::MD)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(design::space::XXS)
+                    .child(design::mono(busy(offer.busy.into(), offer.slots.into())))
+                    .child(meter(offer.busy, offer.slots, theme)),
+            )
+            .child(spark(offer, since(board), height, theme))
+            .children(admitted)
+            .child(design::badge(
+                format!("{key}-state"),
+                said(&offer.state),
+                ladder,
+                fg,
+                bg,
+            )),
+    )
+}
+
+fn run_tone_of(run: &Run, theme: &Theme) -> Hsla {
+    match (running(run), failed(run)) {
+        (true, _) => theme.accent,
+        (false, true) => theme.danger,
+        (false, false) => theme.success,
+    }
+}
+
+fn timeline(offer: &Offer, board: &Board, ladder: &Ladder, theme: &Theme) -> Div {
+    let from = since(board);
+    let span = board.height.saturating_sub(from).max(1) as f32;
+    let laid = lanes(&offer.runs, board.height);
+    let wide_px = match ladder.touch {
+        true => 260.,
+        false => 560.,
+    };
+    let mut lanes_shown = div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .px(design::space::BLOCK)
+        .py(design::space::SM);
+    let mut first: u128 = 1;
+    for lane in &laid {
+        let last = first + u128::from(lane.slots) - 1;
+        let over = last > u128::from(offer.slots);
+        let named = match lane.slots {
+            1 => format!("slot {first}"),
+            _ => format!("slots {first}–{last}"),
+        };
+        let label = match over {
+            true => format!("{named}, over"),
+            false => named,
+        };
+        first = last + 1;
+        let mut track = canvas()
+            .w(px(wide_px))
+            .h(px(14.))
+            .flex_none()
+            .rect(block(0., 0., wide_px, 14.), theme.surface_raised);
+        for run in &lane.runs {
+            let left = run.since.saturating_sub(from) as f32 / span * wide_px;
+            let lasted = (took(run, board.height).max(1) as f32 / span * wide_px).max(2.);
+            let lasted = lasted.min(wide_px - left);
+            track = track.rect(block(left, 1., lasted, 12.), run_tone_of(run, theme));
+        }
+        lanes_shown = lanes_shown.child(
             div()
-                .flex_none()
                 .flex()
                 .items_center()
-                .gap(design::space::XS)
-                .children(admitted)
-                .child(design::badge(
-                    format!("{key}-state"),
-                    said(&offer.state),
-                    ladder,
-                    fg,
-                    bg,
-                )),
-        )
+                .gap(design::space::SM)
+                .child(
+                    div()
+                        .w(px(64.))
+                        .flex_none()
+                        .text_sm()
+                        .text_color(match over {
+                            true => theme.danger,
+                            false => theme.muted,
+                        })
+                        .child(label),
+                )
+                .child(track),
+        );
+    }
+    if laid.is_empty() {
+        lanes_shown = lanes_shown.child(design::quiet("No runs yet.", theme));
+    }
+    lanes_shown
 }
 
 fn run_row(offer: &Offer, run: &Run, height: u64, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
@@ -107,20 +324,19 @@ fn run_row(offer: &Offer, run: &Run, height: u64, ladder: &Ladder, theme: &Theme
         "offer-{}-{}-run-{}-{}",
         offer.provider, offer.name, run.request, run.attempt
     );
-    let owner = run
-        .by
-        .map_or("owner unread".to_owned(), |by| format!("account {by}"));
+    let lasted = match running(run) {
+        true => format!("running for {}", blocks(took(run, height))),
+        false => format!("took {}", blocks(took(run, height))),
+    };
     let caption = format!(
-        "{owner} · attempt {} · {}",
-        run.attempt,
-        blocks(height.saturating_sub(run.since))
+        "account {} · {} · attempt {} · {lasted}",
+        run.by, offer.name, run.attempt
     );
     let (fg, bg) = run_tone(&run.state, theme);
     design::row(key.clone(), ladder, theme)
         .min_h(ladder.row_tall)
-        .child(design::lead(div()))
         .child(design::lead(
-            design::icon("corner-down-right", ladder.icon_row).text_color(theme.faint),
+            design::icon("play", ladder.icon_row).text_color(theme.faint),
         ))
         .child(
             design::row_words(design::row_title(
@@ -139,7 +355,23 @@ fn run_row(offer: &Offer, run: &Run, height: u64, ladder: &Ladder, theme: &Theme
         ))
 }
 
+fn shown(run: &Run, filter: Filter) -> bool {
+    match filter {
+        Filter::Running => running(run),
+        Filter::Failed => failed(run),
+        Filter::All => true,
+    }
+}
+
 impl Compute {
+    fn picked<'a>(&self, board: &'a Board) -> Option<&'a Offer> {
+        let offers = || board.kinds.iter().flat_map(|kind| &kind.offers);
+        let chosen = self.selected.as_ref().and_then(|(provider, name)| {
+            offers().find(|offer| offer.provider == *provider && offer.name == *name)
+        });
+        chosen.or_else(|| offers().next())
+    }
+
     fn list(
         &self,
         board: &Board,
@@ -156,7 +388,7 @@ impl Compute {
             .flex()
             .flex_col();
         if board.kinds.is_empty() {
-            list = list.child(design::empty_state(
+            return list.child(design::empty_state(
                 "compute-empty",
                 "server",
                 "No compute offered",
@@ -165,6 +397,8 @@ impl Compute {
                 theme,
             ));
         }
+        list = list.child(stats(board, &totals(board), ladder, theme));
+        let picked = self.picked(board);
         for kind in &board.kinds {
             let (taken, slots) = load(kind);
             list = list.child(
@@ -177,11 +411,80 @@ impl Compute {
                 .child(busy(taken, slots)),
             );
             for offer in &kind.offers {
-                list = list.child(offer_row(offer, height, ladder, theme));
-                for run in &offer.runs {
-                    list = list.child(run_row(offer, run, height, ladder, theme));
-                }
+                let is_picked = picked.is_some_and(|picked| std::ptr::eq(picked, offer));
+                let chosen = (offer.provider, offer.name.clone());
+                let pressed = cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| {
+                    view.select(chosen.clone(), cx)
+                });
+                let label = format!("Show {}'s runs on its slots", offer.name);
+                list = list.child(
+                    design::pressed(offer_row(offer, board, is_picked, ladder, theme), ladder)
+                        .role(Role::Button)
+                        .aria_label(label)
+                        .focusable()
+                        .on_click(pressed),
+                );
             }
+        }
+        if let Some(offer) = picked {
+            list = list
+                .child(design::section_head(
+                    "slots",
+                    format!("{} · runs on its slots", offer.name),
+                    ladder,
+                    theme,
+                ))
+                .child(timeline(offer, board, ladder, theme));
+        }
+        let choices = [
+            (
+                ElementId::from("runs-running"),
+                SharedString::from("Running"),
+            ),
+            (ElementId::from("runs-failed"), SharedString::from("Failed")),
+            (ElementId::from("runs-all"), SharedString::from("All")),
+        ];
+        let picked_filter = match self.filter {
+            Filter::Running => 0,
+            Filter::Failed => 1,
+            Filter::All => 2,
+        };
+        let entity = cx.entity().downgrade();
+        let filters = design::segmented(
+            "runs-filter",
+            "Runs shown",
+            ladder,
+            theme,
+            Some(picked_filter),
+            choices,
+            move |index, _, cx| {
+                let filter = match index {
+                    0 => Filter::Running,
+                    1 => Filter::Failed,
+                    _ => Filter::All,
+                };
+                let _ = entity.update(cx, |view, cx| view.filter(filter, cx));
+            },
+        );
+        list = list.child(design::section_head("runs", "Runs", ladder, theme).child(filters));
+        let mut runs: Vec<(&Offer, &Run)> = board
+            .kinds
+            .iter()
+            .flat_map(|kind| &kind.offers)
+            .flat_map(|offer| offer.runs.iter().map(move |run| (offer, run)))
+            .filter(|(_, run)| shown(run, self.filter))
+            .collect();
+        runs.sort_by_key(|(_, run)| std::cmp::Reverse((run.since, run.request)));
+        if runs.is_empty() {
+            list = list.child(
+                div()
+                    .px(design::space::BLOCK)
+                    .py(design::space::SM)
+                    .child(design::quiet("No runs to show.", theme)),
+            );
+        }
+        for (offer, run) in runs {
+            list = list.child(run_row(offer, run, height, ladder, theme));
         }
         let more = board.more
             || board

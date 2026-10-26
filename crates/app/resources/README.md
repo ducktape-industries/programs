@@ -23,6 +23,8 @@ The network's resource controller: what each provider offers, who asked for what
 | `queue/` | (kind, class, group, id) | index: the queued requests, each under the class and group it was filed in |
 | `assigned/` | (request, attempt) | `Assignment`: offer, notary, height, `Reason`, state |
 | `holds/` | (provider, name, request) | index: what an offer holds now |
+| `runs/` | (provider, name, u64::MAX - height, (request, attempt)) | index: every assignment an offer took, newest first |
+| `ended-at/` | (request, attempt) | the block an assignment left its offer |
 | `declined/` | (request, provider, name) | the offers that declined a request |
 | `used/` | (request, attempt) | `Usage`: each side's count, the chain's count, evidence, `Standing` |
 | `ledger/` | (kind, group, meter, window start) | a group's running use, for fair share and quotas |
@@ -113,7 +115,7 @@ Nothing here proves that an upstream behind a provider did the work. A provider 
 - `Chat { channel }` gets one chat notice for each, concerning only the account the request is for.
 
 ## Queries
-`Kind { name }`, `Kinds { page }`, `Policy { kind }`, `Admitted { kind, page }`, `Offer { offer }`, `Offers { kind, page }` (over `kind-offer/`), `Request { id }`, `Queued { kind, page }` (by class, group and id), `Assignment { request, attempt }`, `Holds { offer, page }`, `Usage { request, attempt }`, `Ledger { kind, group, page }`, `Record { offer }`, `Why { request }`, `PassedOver { request, page }` (over `kind-offer/`), `InForce { kind }` (the kind row, the policy in force at this height and the height it rules since), `Admission { kind, provider }` (one provider's admitted row and tier), `Tagged { tag }` (the offer a tag names, over `tag/`). Each page walks one table or index in its key order and stops at its limit.
+`Kind { name }`, `Kinds { page }`, `Policy { kind }`, `Admitted { kind, page }`, `Offer { offer }`, `Offers { kind, page }` (over `kind-offer/`), `Request { id }`, `Queued { kind, page }` (by class, group and id), `Assignment { request, attempt }`, `Holds { offer, page }`, `Runs { offer, page }` (every assignment the offer took, newest first over `runs/`, with the account that asked, the slots it takes and the block it ended at from `ended-at/` once it has), `Usage { request, attempt }`, `Ledger { kind, group, page }`, `Record { offer }`, `Why { request }`, `PassedOver { request, page }` (over `kind-offer/`), `InForce { kind }` (the kind row, the policy in force at this height and the height it rules since), `Admission { kind, provider }` (one provider's admitted row and tier), `Tagged { tag }` (the offer a tag names, over `tag/`). Each page walks one table or index in its key order and stops at its limit.
 
 ## Interface
 `Op`, `Query`, `Reply` and every stored type only grow at their end. `Spec` rides in `Request` and `Pick`, and `Policy` in `SetPolicy`, so a new field means a new op variant and a new row, not a changed type.

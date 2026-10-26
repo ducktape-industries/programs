@@ -1513,3 +1513,32 @@ fn a_tag_is_the_first_twenty_bits_of_the_provider_and_name_in_crockford_base32()
     assert_eq!(crate::tag_of(69, "pods"), "ta8v");
     assert_eq!(crate::tag_of(0, ""), "nxaq");
 }
+
+#[test]
+fn an_offers_runs_list_each_assignment_it_took_with_who_asked_and_when_it_ended() {
+    let world = world();
+    world.build(10, 1);
+    let first = picked(&world, ADA);
+    let second = picked(&world, BO);
+    let p = id(P_ACCOUNT, "p");
+    assert_eq!(
+        (first.offer.clone(), second.offer.clone()),
+        (p.clone(), p.clone())
+    );
+    world.end(P, first.request);
+    let asked = Query::Runs {
+        offer: p,
+        page: PageRequest::default(),
+    };
+    let Reply::Runs(page) = world.ask(asked) else {
+        panic!("Runs answers runs");
+    };
+    let mut seen: Vec<(u64, bool)> = page
+        .items
+        .iter()
+        .map(|run| (run.assignment.request, run.ended.is_some()))
+        .collect();
+    seen.sort();
+    assert_eq!(seen, [(first.request, true), (second.request, false)]);
+    assert!(page.items.iter().all(|run| run.by != 0 && run.units == 1));
+}

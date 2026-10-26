@@ -1,7 +1,7 @@
 use resources::{
-    AssignState, Assignment, BeatRow, Isolation, KindRow, KindSpec, Needs, Offer as Offered,
-    OfferId, OfferRow, OfferRule, OfferState, OfferView, OnLoss, PageResponse, Query, Reach,
-    Reason, Reply, RequestRow, RequestState, RequestView, Spec, Terms,
+    AssignState, Assignment, BeatRow, Isolation, KindRow, KindSpec, Offer as Offered, OfferId,
+    OfferRow, OfferRule, OfferState, OfferView, Outcome, PageResponse, Query, Reach, Reason,
+    Record, Reply, Run as Ran, Terms,
 };
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
@@ -106,51 +106,52 @@ fn held(request: u64, height: u64, state: AssignState) -> Assignment {
     }
 }
 
-fn asked(id: u64, by: u64) -> Reply {
-    let spec = Spec {
-        kind: "compute".into(),
-        needs: Needs {
-            units: 1,
-            labels: Vec::new(),
-            pin: None,
-            isolation: Isolation::None,
-            notarized: false,
-        },
-        class: String::new(),
-        on_loss: OnLoss::Park,
-        notify: None,
-    };
-    let request = RequestRow {
-        id,
+fn ran(request: u64, by: u64, height: u64, state: AssignState, ended: Option<u64>) -> Ran {
+    Ran {
+        assignment: held(request, height, state),
         by,
-        via: None,
-        spec,
-        made: 60,
-    };
-    Reply::Request(Some(RequestView {
-        request,
-        attempt: 1,
-        state: RequestState::Placed,
+        units: 1,
+        ended,
+    }
+}
+
+fn record() -> Reply {
+    Reply::Record(Some(Record {
+        assigned: 3,
+        claimed: 3,
+        declined: 0,
+        missed: 1,
+        lost: 0,
+        ended: 1,
+        disputed: 0,
     }))
+}
+
+fn runs() -> Reply {
+    Reply::Runs(PageResponse {
+        height: 100,
+        items: vec![
+            ran(42, 17, 91, AssignState::Claimed, None),
+            ran(41, 21, 63, AssignState::Claimed, None),
+            ran(40, 21, 20, AssignState::Ended(Outcome::Failed), Some(30)),
+        ],
+        next: None,
+    })
 }
 
 fn answer(query: Query, more: bool) -> Result<Reply, Error> {
     match query {
         Query::Kinds { .. } => Ok(kinds(more)),
-        Query::Offers { kind, .. } if kind == "compute" => Ok(offers(vec![
-            offer("lat1", OfferState::Ready),
-            offer("old", OfferState::Gone),
-        ])),
-        Query::Holds { offer, .. } if offer == lat() => Ok(Reply::Assignments(PageResponse {
+        Query::Offers { kind, .. } if kind == "compute" => Ok(Reply::Offers(PageResponse {
             height: 100,
             items: vec![
-                held(41, 63, AssignState::Claimed),
-                held(42, 91, AssignState::Claimed),
+                offer("lat1", OfferState::Ready),
+                offer("old", OfferState::Gone),
             ],
-            next: None,
+            next: more.then(|| vec![1]),
         })),
-        Query::Request { id: 41 } => Ok(asked(41, 21)),
-        Query::Request { id: 42 } => Ok(asked(42, 17)),
+        Query::Record { offer } if offer == lat() => Ok(record()),
+        Query::Runs { offer, .. } if offer == lat() => Ok(runs()),
         other => panic!("unexpected resources query: {other:?}"),
     }
 }
@@ -167,31 +168,40 @@ fn opened(more: bool) -> TestAppContext {
 fn kind_limits(cx: &TestAppContext) -> Vec<Option<u64>> {
     let asked = cx.host().requests::<Asked<Resources>>();
     let limit = |query: &Query| match query {
-        Query::Kinds { page } => Some(page.limit),
+        Query::Offers { page, .. } => Some(page.limit),
         _ => None,
     };
     asked.iter().filter_map(limit).collect()
 }
 
 #[test]
-fn an_offer_shows_its_slots_past_capacity_its_beat_and_the_runs_it_holds() {
+fn an_offer_shows_its_slots_beat_counts_and_runs_and_the_totals_over_its_runs() {
     let mut cx = opened(false);
-    let tag = resources::tag_of(69, "lat1");
-    let reached = format!("account 69 · tag {tag} · via pods-lat");
     let lines = [
         "Compute",
         "2 of 1 busy · block 100",
         "compute",
-        "2 of 1 busy",
         "lat1",
-        "2 of 1 busy · beat 4 blocks ago",
-        reached.as_str(),
+        "account 69 · via pods-lat · beat 4 blocks ago · says 0 free",
+        "3 assigned · 1 ended · 1 declined, missed or lost",
         "Ready",
-        "Request 41",
-        "account 21 · attempt 1 · 37 blocks",
+        "BUSY NOW",
+        "2 / 1",
+        "PEAK",
+        "RUNS",
+        "1 failed, over the last 80 blocks",
+        "MEDIAN RUN",
+        "10 blocks",
+        "lat1 · runs on its slots",
+        "slot 1",
+        "slot 2, over",
         "Request 42",
-        "account 17 · attempt 1 · 9 blocks",
-        "Claimed",
+        "account 17 · lat1 · attempt 1 · running for 9 blocks",
+        "Request 41",
+        "account 21 · lat1 · attempt 1 · running for 37 blocks",
+        "Request 40",
+        "account 21 · lat1 · attempt 1 · took 10 blocks",
+        "Failed",
     ];
     for line in lines {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
@@ -203,6 +213,66 @@ fn an_offer_shows_its_slots_past_capacity_its_beat_and_the_runs_it_holds() {
     cx.host().stream::<Changes<Resources>>().send(None);
     cx.run_until_parked();
     assert_eq!(kind_limits(&cx).len(), reads + 1);
+}
+
+#[test]
+fn the_runs_filter_shows_the_running_or_the_failed_alone() {
+    let mut cx = opened(false);
+    cx.simulate_click("runs-failed");
+    cx.run_until_parked();
+    assert!(cx.has_text("Request 40"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Request 41"), "{:?}", cx.texts());
+    cx.simulate_click("runs-running");
+    cx.run_until_parked();
+    assert!(cx.has_text("Request 41"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Request 40"), "{:?}", cx.texts());
+}
+
+#[test]
+fn runs_share_a_lane_only_once_the_one_before_has_ended() {
+    let run = |request, units, since, ended| Run {
+        request,
+        attempt: 1,
+        state: "passed".into(),
+        by: 21,
+        units,
+        since,
+        ended,
+    };
+    let runs = [
+        run(1, 1, 10, Some(20)),
+        run(2, 1, 15, None),
+        run(3, 1, 20, Some(25)),
+        run(4, 2, 22, Some(30)),
+    ];
+    let laid: Vec<(u64, Vec<u64>)> = lanes(&runs, 100)
+        .iter()
+        .map(|lane| {
+            (
+                lane.slots,
+                lane.runs.iter().map(|run| run.request).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(laid, [(1, vec![1, 3]), (1, vec![2]), (2, vec![4])]);
+    let handed_on = [run(7, 2, 10, Some(20)), run(8, 1, 20, None)];
+    let widths: Vec<(u64, Vec<u64>)> = lanes(&handed_on, 100)
+        .iter()
+        .map(|lane| {
+            (
+                lane.slots,
+                lane.runs.iter().map(|run| run.request).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(widths, [(1, vec![7, 8]), (1, vec![7])]);
+    let huge = [run(5, u64::MAX, 10, None), run(6, u64::MAX, 10, None)];
+    assert_eq!(busy_at(&huge, 10), 2 * u128::from(u64::MAX));
+    assert_eq!(lanes(&huge, 100).len(), 2);
+    assert_eq!(busy_at(&runs, 16), 2);
+    assert_eq!(busy_at(&runs, 20), 2);
+    assert_eq!(busy_at(&runs, 23), 4);
+    assert_eq!(busy_at(&runs, 30), 1);
 }
 
 #[test]
@@ -226,7 +296,7 @@ fn a_refusal_is_shown_and_retried() {
         .handle::<Asked<Resources>>(|query| answer(query, false));
     cx.simulate_click("compute-retry");
     cx.run_until_parked();
-    let line = "account 21 · attempt 1 · 37 blocks";
+    let line = "account 21 · lat1 · attempt 1 · running for 37 blocks";
     assert!(cx.has_text(line), "{:?}", cx.texts());
 }
 
@@ -245,34 +315,28 @@ fn a_board_of_gone_offers_says_how_compute_appears() {
 }
 
 #[test]
-fn totals_past_one_offers_most_slots_read_whole() {
+fn only_compute_is_read_however_many_kinds_resources_holds() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Asked<Resources>>(|query| match query {
-        Query::Kinds { .. } => Ok(Reply::Kinds(PageResponse {
-            height: 100,
-            items: vec![kind("compute"), kind("gpu")],
-            next: None,
-        })),
-        Query::Offers { kind, .. } if kind == "compute" => Ok(offers(vec![
+        Query::Offers { kind, .. } if kind == KIND => Ok(offers(vec![
             sized("lat1", OfferState::Ready, u64::MAX),
             sized("zk1", OfferState::Ready, 1),
         ])),
-        Query::Offers { .. } => Ok(offers(vec![sized("big", OfferState::Ready, u64::MAX)])),
-        Query::Holds { .. } => Ok(Reply::Assignments(PageResponse {
+        Query::Record { .. } => Ok(Reply::Record(None)),
+        Query::Runs { .. } => Ok(Reply::Runs(PageResponse {
             height: 100,
             items: Vec::new(),
             next: None,
         })),
-        other => panic!("unexpected resources query: {other:?}"),
+        other => panic!("only compute's offers are read: {other:?}"),
     });
     cx.open::<Compute>();
     cx.run_until_parked();
     let lines = [
-        "6 of 36893488147419103231 busy · block 100",
+        "4 of 18446744073709551616 busy · block 100",
         "4 of 18446744073709551616 busy",
         "2 of 18,446,744,073,709,551,615 busy",
-        "2 of 18,446,744,073,709,551,615 busy · beat 4 blocks ago",
-        "2 of 1 busy · beat 4 blocks ago",
+        "2 of 1 busy",
     ];
     for line in lines {
         assert!(cx.has_text(line), "{line}: {:?}", cx.texts());

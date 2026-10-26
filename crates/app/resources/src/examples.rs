@@ -295,6 +295,13 @@ pub(crate) fn holds() -> Query {
     }
 }
 
+pub(crate) fn runs() -> Query {
+    Query::Runs {
+        offer: account(),
+        page: page(),
+    }
+}
+
 pub(crate) fn usage() -> Query {
     Query::Usage {
         request: 7,

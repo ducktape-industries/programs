@@ -9,16 +9,16 @@ use abi::role::egress::DEFAULT_WAIT;
 
 use crate::ordering::{self, UNITS, admits, classes, group_of, weight_of};
 use crate::state::{
-    ADMITTED, ASSIGNED, BEATS, CHARGED, CHECKS, DECLINED, DISPUTED, HOLDS, IDLE, KIND_OFFERS,
-    KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES, PolicyRow, QUEUE, RANKS, RECORDS, REQUESTS,
-    STATES, StateRow, TAGS, USED, WALK_AT, WALKS, WalkRow,
+    ADMITTED, ASSIGNED, BEATS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
+    KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES, PolicyRow, QUEUE, RANKS,
+    RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS, WalkRow,
 };
 use crate::{
     AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Class,
     Counter, Event, InForce, Isolation, KindRow, KindSpec, LedgerRow, Notify, Offer, OfferId,
     OfferRow, OfferRule, OfferState, OfferView, Op, Outcome, PageRequest, PageResponse, Passed,
     PassedOverRow, Pin, Placement, Policy, Reason, Record, RequestRow, RequestState, RequestView,
-    Selector, Spec, Standing, Usage, Waiting, WhyView,
+    Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
 };
 
 fn now(ctx: &QueryCtx) -> u64 {
@@ -770,6 +770,16 @@ fn assign(ctx: &ExecCtx, id: u64, taken: Taken, claimed: bool) -> Result<Placeme
     );
     STATES.put(ctx, &id, &state);
     HOLDS.insert(ctx, &(offer.provider, offer.name.clone(), id));
+    let newest_first = u64::MAX - height;
+    RUNS.insert(
+        ctx,
+        &(
+            offer.provider,
+            offer.name.clone(),
+            newest_first,
+            (id, state.attempt),
+        ),
+    );
     let mut row = taken.offer;
     row.busy = row
         .busy
@@ -919,6 +929,8 @@ pub(crate) fn place(ctx: &ExecCtx, kind: String) -> Result<(), Error> {
 
 fn release(ctx: &ExecCtx, assignment: &Assignment, units: u64) -> Result<OfferRow, Error> {
     let offer = &assignment.offer;
+    let ended = (assignment.request, assignment.attempt);
+    ENDED_AT.put(ctx, &ended, &ctx.env().height);
     HOLDS.remove(
         ctx,
         &(offer.provider, offer.name.clone(), assignment.request),
@@ -1519,6 +1531,27 @@ pub(crate) fn holds(
         .try_map(|(_, _, request)| {
             let state = state_row(ctx, request)?;
             assignment_at(ctx, request, state.attempt)
+        })
+}
+
+pub(crate) fn runs(
+    ctx: &QueryCtx,
+    offer: OfferId,
+    page: &PageRequest,
+) -> Result<PageResponse<Run>, Error> {
+    RUNS.range_of(ctx, &key(&offer), page)?
+        .try_map(|(_, _, _, (request, attempt))| {
+            let assignment = assignment_at(ctx, request, attempt)?;
+            let asked = REQUESTS.get(ctx, &request)?;
+            let by = asked.as_ref().map_or(0, |row| row.by);
+            let units = asked.map_or(1, |row| row.spec.needs.units);
+            let ended = ENDED_AT.get(ctx, &(request, attempt))?;
+            Ok(Run {
+                assignment,
+                by,
+                units,
+                ended,
+            })
         })
 }
 

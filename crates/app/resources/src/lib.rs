@@ -250,6 +250,14 @@ pub struct Assignment {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Run {
+    pub assignment: Assignment,
+    pub by: AccountNumber,
+    pub units: u64,
+    pub ended: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Placement {
     pub request: u64,
     pub attempt: u32,
@@ -564,6 +572,9 @@ pub enum Query {
     #[ask(Reply::Tagged(Option<OfferView>))]
     #[tool_query(description = "The offer a tag names. Each offer's tag is 4 characters taken from its provider and name, and a client routes a provider's names by it (`<label>-<tag>-<seq>`).", example = crate::examples::tagged)]
     Tagged { tag: String },
+    #[ask(Reply::Runs(PageResponse<Run>))]
+    #[tool_query(description = "An offer's runs, newest first: each assignment it took, who asked, how many slots it takes, and the block it ended at once it has.", example = crate::examples::runs)]
+    Runs { offer: OfferId, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -586,6 +597,7 @@ pub enum Reply {
     InForce(Option<InForce>),
     Admission(Option<Admission>),
     Tagged(Option<OfferView>),
+    Runs(PageResponse<Run>),
 }
 
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -767,7 +779,8 @@ mod tests {
                 "PassedOver",
                 "InForce",
                 "Admission",
-                "Tagged"
+                "Tagged",
+                "Runs"
             ]
         );
         assert_eq!(
@@ -790,7 +803,8 @@ mod tests {
                 "PassedOver",
                 "InForce",
                 "Admission",
-                "Tagged"
+                "Tagged",
+                "Runs"
             ]
         );
     }
