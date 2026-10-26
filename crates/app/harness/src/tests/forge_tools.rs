@@ -413,6 +413,51 @@ fn a_file_is_read_by_path_and_lines_found_by_prefix_and_searched() {
 }
 
 #[test]
+fn forge_find_answers_a_page_of_twenty_and_a_cursor_to_the_rest_at_the_same_commit() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "find pages", Some(WINDOW));
+    let files: Vec<Value> = (0..21)
+        .map(|n| json!({ "path": format!("rows/{n:02}.txt"), "content": "row\n" }))
+        .collect();
+    let rows = json!({ "repo": "paged", "files": files, "message": "rows" });
+    turn(chain, 3, &[("c1", "forge_commit", rows)]);
+    answered(chain, thread, "c1");
+    let paths = |said: &Value| -> Vec<String> {
+        said["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["path"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let names: Vec<String> = (0..21).map(|n| format!("rows/{n:02}.txt")).collect();
+    let first_ask = json!({ "repo": "paged", "prefix": "rows/" });
+    turn(chain, 5, &[("f1", "forge_find", first_ask)]);
+    let first = answered(chain, thread, "f1");
+    assert_eq!(paths(&first), names[..20]);
+    assert!(first["next"].is_string(), "{first}");
+    let more = json!({ "path": "rows/more.txt", "content": "later\n" });
+    let later = json!({ "repo": "paged", "files": [more], "message": "later" });
+    turn(chain, 7, &[("c2", "forge_commit", later)]);
+    answered(chain, thread, "c2");
+    let rest_ask = json!({ "repo": "paged", "prefix": "rows/", "cursor": first["next"] });
+    let small = json!({ "repo": "paged", "prefix": "rows/", "limit": 2 });
+    turn(
+        chain,
+        9,
+        &[("f2", "forge_find", rest_ask), ("f3", "forge_find", small)],
+    );
+    let rest = answered(chain, thread, "f2");
+    assert_eq!(paths(&rest), names[20..]);
+    assert_eq!(rest["next"], Value::Null);
+    assert_eq!(rest["commit"], first["commit"]);
+    let small = answered(chain, thread, "f3");
+    assert_eq!(paths(&small), names[..2]);
+    assert!(small["next"].is_string(), "{small}");
+}
+
+#[test]
 fn a_pattern_holding_a_newline_finds_a_call_split_across_lines_and_ranges() {
     let world = narrow(64);
     let chain = &world.chain;

@@ -18,7 +18,8 @@ use store::{PageRequest, PageResponse};
 
 use super::files::{ignore_case_schema, named, patterns_schema, sought};
 use super::{
-    Run, Seat, Tool, cursor_schema, lines, next, object, page, principal, symbols, unexpected,
+    LISTED, Run, Seat, Tool, cursor_schema, lines, next, object, page, principal, symbols,
+    unexpected,
 };
 
 fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<forge::ByteRange>, Error> {
@@ -705,45 +706,83 @@ impl Tool for Change {
     }
 }
 
-fn walked(
-    ctx: &ExecCtx,
-    repo: &str,
-    at: &str,
-    dir: &str,
-    prefix: &str,
-    found: &mut Vec<(String, EntryKind, String)>,
-) -> Result<(), Error> {
+struct Walk<'a> {
+    prefix: &'a str,
+    after: Option<&'a str>,
+    limit: usize,
+    found: Vec<(String, EntryKind, String)>,
+    more: bool,
+}
+
+fn walked(ctx: &ExecCtx, repo: &str, at: &str, dir: &str, walk: &mut Walk) -> Result<(), Error> {
     for (name, kind, id) in listed(ctx, repo, at, dir)? {
+        if walk.more {
+            return Ok(());
+        }
         let path = match dir {
             "" => name,
             dir => format!("{dir}/{name}"),
         };
-        let matches = path.starts_with(prefix);
-        let inside =
-            kind == EntryKind::Directory && (matches || prefix.starts_with(&format!("{path}/")));
-        if matches {
-            found.push((path.clone(), kind, id));
+        let matches = path.starts_with(walk.prefix);
+        let inside = kind == EntryKind::Directory
+            && (matches || walk.prefix.starts_with(&format!("{path}/")));
+        if let Some(after) = walk.after {
+            if path == after {
+                walk.after = None;
+            } else if !after.starts_with(&format!("{path}/")) {
+                continue;
+            }
+        } else if matches {
+            if walk.found.len() == walk.limit {
+                walk.more = true;
+                return Ok(());
+            }
+            walk.found.push((path.clone(), kind, id));
         }
         if inside {
-            walked(ctx, repo, at, &path, prefix, found)?;
+            walked(ctx, repo, at, &path, walk)?;
         }
     }
     Ok(())
 }
 
-fn under_prefix(
+fn under_prefix<'a>(
     ctx: &ExecCtx,
     repo: &str,
     at: &str,
-    prefix: &str,
-) -> Result<Vec<(String, EntryKind, String)>, Error> {
+    prefix: &'a str,
+    after: Option<&'a str>,
+    limit: usize,
+) -> Result<Walk<'a>, Error> {
     let prefix = prefix.trim_start_matches('/');
     let dir = prefix.rsplit_once('/').map_or("", |(dir, _)| dir);
-    let mut found = Vec::new();
-    match walked(ctx, repo, at, dir, prefix, &mut found) {
-        Err(missing) if missing.code == ::program::code::NOT_FOUND && found.is_empty() => Ok(found),
-        walk => walk.map(|()| found),
+    let mut walk = Walk {
+        prefix,
+        after,
+        limit,
+        found: Vec::new(),
+        more: false,
+    };
+    match walked(ctx, repo, at, dir, &mut walk) {
+        Err(missing) if missing.code == ::program::code::NOT_FOUND => match walk.found.is_empty() {
+            true => Ok(walk),
+            false => Err(missing),
+        },
+        walked => walked.map(|()| walk),
     }
+}
+
+fn find_resumed(cursor: &Option<String>) -> Result<Option<(String, String)>, Error> {
+    let Some(after) = page(cursor)?.after else {
+        return Ok(None);
+    };
+    let unread = || invalid("a forge_find cursor is the `next` of a forge_find page");
+    let text = String::from_utf8(after).map_err(|_| unread())?;
+    let (commit, path) = text.split_once('\0').ok_or_else(unread)?;
+    if !is_oid(commit) {
+        return Err(unread());
+    }
+    Ok(Some((commit.to_owned(), path.to_owned())))
 }
 
 fn kind_name(kind: EntryKind) -> String {
@@ -759,31 +798,57 @@ pub(crate) struct FindArgs {
     repo: String,
     rev: Option<String>,
     prefix: Option<String>,
+    limit: Option<u64>,
+    cursor: Option<String>,
 }
 
 pub(crate) struct Find;
 
 impl Tool for Find {
     const NAME: &'static str = "forge_find";
-    const DESCRIPTION: &'static str = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. The walk reads each directory it passes through, so a narrow prefix answers a large repository where the whole of it would be too much for one call.";
+    const DESCRIPTION: &'static str = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. The walk reads each directory it passes through, so a narrow prefix answers a large repository sooner.";
     type Args = FindArgs;
 
     fn schema() -> Value {
         object(
-            json!({ "repo": repo_schema(), "rev": rev_schema(), "prefix": prefix_schema() }),
+            json!({
+                "repo": repo_schema(),
+                "rev": rev_schema(),
+                "prefix": prefix_schema(),
+                "limit": { "type": "integer", "minimum": 1, "description": format!("at most this many entries; {LISTED} if omitted") },
+                "cursor": cursor_schema(),
+            }),
             &["repo"],
         )
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: FindArgs) -> Result<Run, Error> {
-        let rev = chosen(ctx, &args.repo, &args.rev)?;
-        let at = commit_of(ctx, &args.repo, rev)?;
+        let (at, after) = match find_resumed(&args.cursor)? {
+            Some((commit, path)) => (commit, Some(path)),
+            None => {
+                let rev = chosen(ctx, &args.repo, &args.rev)?;
+                (commit_of(ctx, &args.repo, rev)?, None)
+            }
+        };
+        let limit = args.limit.unwrap_or(LISTED);
+        if limit == 0 {
+            return Err(invalid("a limit is a number of entries from 1"));
+        }
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
         let prefix = args.prefix.unwrap_or_default();
-        let entries: Vec<Value> = under_prefix(ctx, &args.repo, &at, &prefix)?
+        let walk = under_prefix(ctx, &args.repo, &at, &prefix, after.as_deref(), limit)?;
+        let resume = match (walk.more, walk.found.last()) {
+            (true, Some((path, _, _))) => Some(format!("{at}\0{path}").into_bytes()),
+            _ => None,
+        };
+        let entries: Vec<Value> = walk
+            .found
             .into_iter()
             .map(|(path, kind, id)| json!({ "path": path, "kind": kind_name(kind), "id": id }))
             .collect();
-        Ok(Run::Done(json!({ "commit": at, "entries": entries })))
+        Ok(Run::Done(
+            json!({ "commit": at, "entries": entries, "next": next(&resume) }),
+        ))
     }
 }
 
