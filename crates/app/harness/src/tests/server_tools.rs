@@ -129,7 +129,8 @@ fn said_on_one_account(chain: &MockChain, content: Value, stop: &str, input_toke
 #[test]
 fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_whole_to_their_account_and_as_words_to_any_other()
  {
-    let world = world();
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
     let chain = &world.chain;
     commit(chain, ADA, CONFIG, &md(&searcher()));
     let thread = world.opened("m1", "what is ducktape?", Some(WINDOW));
@@ -249,7 +250,8 @@ fn continuation_refused(chain: &MockChain) {
 
 #[test]
 fn a_paused_turn_given_up_keeps_no_unanswered_server_tool_use_ahead_of_the_input_held_behind_it() {
-    let world = world();
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
     let chain = &world.chain;
     commit(chain, ADA, CONFIG, &md(&searcher()));
     let thread = world.opened("m1", "search and fetch it", Some(WINDOW));

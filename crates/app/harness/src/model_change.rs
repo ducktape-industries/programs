@@ -67,7 +67,7 @@ pub(crate) fn request(
     CHANGES.put(ctx, &id, &change);
     crate::state::MODEL_FAILURES.remove(ctx, &id);
     crate::state::RETRIES.remove(ctx, &id);
-    crate::routes::untried(ctx, id);
+    crate::routes::released(ctx, id)?;
     let text = format!(
         "Model change requested: {}/{} → {}/{}. The conversation and tool calls stay here; incompatible private reasoning is not transferred, and foreign hosted-tool/citation blocks are rendered as readable text.",
         change.expected.provider,

@@ -54,6 +54,7 @@ pub(crate) struct Failure {
     pub again: Option<Again>,
     pub wait: Option<Wait>,
     pub moves: bool,
+    pub limited: bool,
 }
 
 impl Failure {
@@ -64,6 +65,7 @@ impl Failure {
             again,
             wait: None,
             moves: false,
+            limited: false,
         }
     }
 
@@ -87,15 +89,6 @@ impl Failure {
         }
     }
 
-    pub fn rejected(reset: Option<u64>) -> Failure {
-        Failure {
-            wait: Some(Wait { after: None, reset }),
-            ..Failure::busy(
-                "all known accounts on the provider route are rejected until their reported reset",
-            )
-        }
-    }
-
     // the model's own answer: a 429 or a 5xx says it was busy, anything else is final
     pub fn answered(text: String, response: &http::Response) -> Failure {
         let busy = response.status == 429 || response.status >= 500;
@@ -111,6 +104,7 @@ impl Failure {
         Failure {
             wait: asked.then_some(wait),
             moves: true,
+            limited: response.status == 429,
             ..Failure::busy(text)
         }
     }
@@ -375,7 +369,7 @@ fn stop(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
     crate::model_change::failed(ctx, row.id, text.clone())?;
     crate::failures::failed(ctx, row, text)?;
     RETRIES.remove(ctx, &row.id);
-    routes::untried(ctx, row.id);
+    routes::failed(ctx, row.id, false)?;
     THREADS.put(ctx, &row.id, row);
     Ok(())
 }
@@ -517,10 +511,11 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     let attempt = adopt(ctx, id)?.saturating_add(1);
     MODEL_FAILURES.put(ctx, &id, &attempt);
     if attempt > AUTOMATIC_RETRIES {
+        routes::failed(ctx, id, failure.limited)?;
         return stop(ctx, &mut row, failure.text);
     }
     let until = failure.wait.and_then(|wait| wait.until(now));
-    let moved = failure.moves && routes::failed(ctx, id)?;
+    let moved = failure.moves && routes::failed(ctx, id, failure.limited)?;
     let until = until.filter(|_| !moved);
     let gap = match until {
         Some(_) => 1,
@@ -545,7 +540,7 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
             "once the model's wait ends at {} (seconds since the epoch)",
             until.div_ceil(1000)
         ),
-        None if moved => format!("at block {at} with no account named, so its service picks one"),
+        None if moved => format!("at block {at}, placed again on the account with most room"),
         None => format!("at block {at}"),
     };
     let said = match &booked {

@@ -1,17 +1,21 @@
-//! Each call goes to an eligible service in the provider route. On the harness wire it prefers the
-//! account that last answered there, and the service falls over to another when that one can't.
-use ::program::{Cause, Error, ExecCtx, QueryCtx, Range};
+//! A model call goes to the account resources places it on: harness picks on the provider's model
+//! kind as the thread's agent, preferring the offer that last answered the thread, and ends the
+//! placement with the call. Unplaced, it goes unpinned to the route's first served service.
+use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, Reply as Wanted};
 use abi::role::egress::http;
+use resources::{AssignState, Isolation, Needs, OnLoss, Outcome, Pin, Placement, Spec};
 use store::{PageRequest, PageResponse};
 
 use crate::budget::ORGANIZATION;
 use crate::providers::Reach;
 use crate::resume::header;
-use crate::state::{ANSWERED, PICKS, PROVIDER_ROUTES, Pick, ROUTES, TRIED};
+use crate::state::{
+    ANSWERED, PICKS, PLACED, PLACING, PREFERRED, PROVIDER_ROUTES, Pick, Placed, ROUTES, Seat,
+};
 use crate::turns::serves;
-use crate::{Answerer, Route, RouteService, Routed, ThreadRow, Wire};
+use crate::{Answerer, Route, Routed, ThreadRow, Wire};
 
-type Candidate = (String, Option<String>);
+const KIND: &str = "model.";
 
 pub(crate) fn route(ctx: &QueryCtx, thread: u64) -> Result<Option<Route>, Error> {
     ROUTES.get(ctx, &thread)
@@ -52,33 +56,6 @@ pub(crate) fn answerers(
     })
 }
 
-fn key(service: &str, account: Option<&str>) -> (String, String) {
-    (service.to_owned(), account.unwrap_or_default().to_owned())
-}
-
-fn tried(thread: u64, service: &str, account: Option<&str>) -> (u64, (String, String)) {
-    (thread, key(service, account))
-}
-
-fn untried_by(ctx: &QueryCtx, thread: u64, (service, account): &Candidate) -> bool {
-    !TRIED.has(ctx, &tried(thread, service, account.as_deref()))
-}
-
-fn answered_last_on(
-    ctx: &QueryCtx,
-    thread: u64,
-    entry: &RouteService,
-) -> Result<Option<String>, Error> {
-    let carries_its_target = entry.wire == Wire::Harness;
-    let last = ROUTES.get(ctx, &thread)?;
-    let on_this_service = last.filter(|route| carries_its_target && route.service == entry.service);
-    let Some(account) = on_this_service.and_then(|route| route.account) else {
-        return Ok(None);
-    };
-    let has_room = !crate::budget::rejected(ctx, &entry.service, &account)?;
-    Ok(has_room.then_some(account))
-}
-
 pub(crate) fn reaches(ctx: &QueryCtx, provider: &str, service: &str) -> bool {
     let row = PROVIDER_ROUTES
         .get(ctx, &provider.to_owned())
@@ -89,59 +66,169 @@ pub(crate) fn reaches(ctx: &QueryCtx, provider: &str, service: &str) -> bool {
 
 pub(crate) enum Picked {
     Chosen(Pick, Wire),
-    Rejected(Option<u64>),
+    Place(Spec),
+    Placing,
     Unserved(Vec<String>),
 }
 
+fn kind_of(provider: &str) -> String {
+    format!("{KIND}{provider}")
+}
+
+fn spec(ctx: &QueryCtx, thread: u64, provider: &str) -> Result<Spec, Error> {
+    let pin = PREFERRED.get(ctx, &thread)?.map(Pin::Prefer);
+    Ok(Spec {
+        kind: kind_of(provider),
+        needs: Needs {
+            units: 1,
+            labels: Vec::new(),
+            pin,
+            isolation: Isolation::None,
+            notarized: false,
+        },
+        class: String::new(),
+        on_loss: OnLoss::Park,
+        notify: None,
+    })
+}
+
 pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {
-    let mut spoken = Vec::new();
-    for entry in &reach.services {
-        if serves(ctx, &entry.service)? {
-            spoken.push(entry.clone());
+    let kind = kind_of(&reach.provider);
+    let held = PLACED.get(ctx, &thread.id)?;
+    let other_kind = held.as_ref().is_some_and(|held| held.kind != kind);
+    if other_kind {
+        settle(ctx, thread.id, Ended::Released)?;
+    }
+    let placed = match PLACED.get(ctx, &thread.id)? {
+        Some(placed) => placed.seat,
+        None if PLACING.has(ctx, &thread.id) => return Ok(Picked::Placing),
+        None => {
+            PLACING.insert(ctx, &thread.id);
+            return Ok(Picked::Place(spec(ctx, thread.id, &reach.provider)?));
         }
-    }
-    if spoken.is_empty() {
-        let services = reach
-            .services
-            .iter()
-            .map(|entry| entry.service.clone())
-            .collect();
-        return Ok(Picked::Unserved(services));
-    }
-    let mut eligible = Vec::new();
-    let mut resets = Vec::new();
-    for entry in &spoken {
-        match crate::budget::rejected_until(ctx, &entry.service, &reach.provider)? {
-            Some(reset) => resets.push(reset),
-            None => eligible.push(entry.clone()),
-        }
-    }
-    let retrying = matches!(ctx.env().cause, Cause::Scheduled { .. });
-    let asked_anyway = eligible.is_empty() && !retrying;
-    if asked_anyway {
-        eligible = spoken;
-    }
-    let Some(first) = eligible.first() else {
-        return Ok(Picked::Rejected(resets.into_iter().min()));
     };
-    let candidates: Vec<Candidate> = eligible
-        .iter()
-        .map(|entry| (entry.service.clone(), None))
-        .collect();
-    let open = eligible
-        .iter()
-        .find(|entry| untried_by(ctx, thread.id, &(entry.service.clone(), None)));
-    let entry = open.unwrap_or(first);
+    let placed_on_an_offer = matches!(placed, Seat::Offer { .. });
+    let (service, account) = match placed {
+        Seat::Offer { offer, service, .. } => (service, Some(offer.name)),
+        Seat::Unplaced => {
+            let mut first = None;
+            for entry in &reach.services {
+                if serves(ctx, &entry.service)? {
+                    first = Some(entry.service.clone());
+                    break;
+                }
+            }
+            match first {
+                Some(service) => (service, None),
+                None => {
+                    let services = reach.services.iter().map(|entry| entry.service.clone());
+                    return Ok(Picked::Unserved(services.collect()));
+                }
+            }
+        }
+    };
+    if !serves(ctx, &service)? {
+        return Ok(Picked::Unserved(vec![service]));
+    }
+    let listed = reach.services.iter().find(|entry| entry.service == service);
+    let wire = match placed_on_an_offer {
+        true => Wire::Harness,
+        false => listed.map_or(Wire::Harness, |entry| entry.wire),
+    };
     let pick = Pick {
-        service: entry.service.clone(),
-        account: answered_last_on(ctx, thread.id, entry)?,
+        service,
+        account,
         summary: thread.summary,
-        candidates,
         label: None,
         organization: None,
     };
     PICKS.put(ctx, &thread.id, &pick);
-    Ok(Picked::Chosen(pick, entry.wire))
+    Ok(Picked::Chosen(pick, wire))
+}
+
+pub(crate) async fn place(ctx: &Ctx, thread: u64, agent: u64, spec: Spec) -> Result<(), Error> {
+    let kind = spec.kind.clone();
+    let asked = resources::Op::Pick { spec };
+    let placed: Result<Placement, Error> = ctx.call_as(agent, resources::PROGRAM, &asked).await;
+    let placed = match placed {
+        Ok(Placement {
+            request,
+            attempt,
+            offer,
+            reach: resources::Reach::Egress { service, .. },
+            ..
+        }) => Seat::Offer {
+            request,
+            attempt,
+            offer,
+            service,
+        },
+        Ok(placement) => {
+            let op = ended(placement.request, placement.attempt, Outcome::Errored);
+            ctx.emit(resources::PROGRAM, &op, Wanted::None);
+            Seat::Unplaced
+        }
+        Err(_) => Seat::Unplaced,
+    };
+    PLACED.put(ctx, &thread, &Placed { kind, seat: placed });
+    PLACING.remove(ctx, &thread);
+    Ok(())
+}
+
+fn ended(request: u64, attempt: u32, outcome: Outcome) -> resources::Op {
+    resources::Op::Count {
+        request,
+        attempt,
+        outcome: Some(outcome),
+        readings: Vec::new(),
+    }
+}
+
+fn live(ctx: &QueryCtx, request: u64, attempt: u32) -> Result<bool, Error> {
+    let asked = resources::Query::Assignment { request, attempt };
+    Ok(match ctx.query(resources::PROGRAM, &asked)? {
+        resources::Reply::Assignment(Some(held)) => matches!(
+            held.state,
+            AssignState::Assigned | AssignState::Claimed | AssignState::Stopping
+        ),
+        _ => false,
+    })
+}
+
+enum Ended {
+    Passed,
+    Limited,
+    Failed,
+    Released,
+}
+
+fn settle(ctx: &ExecCtx, thread: u64, end: Ended) -> Result<bool, Error> {
+    let Some(placed) = PLACED.get(ctx, &thread)? else {
+        return Ok(false);
+    };
+    PLACED.remove(ctx, &thread);
+    let Seat::Offer {
+        request,
+        attempt,
+        offer,
+        ..
+    } = placed.seat
+    else {
+        return Ok(false);
+    };
+    if matches!(end, Ended::Passed) {
+        PREFERRED.put(ctx, &thread, &offer);
+    }
+    if live(ctx, request, attempt)? {
+        let op = match end {
+            Ended::Passed => ended(request, attempt, Outcome::Passed),
+            Ended::Limited => resources::Op::Missed { request, attempt },
+            Ended::Failed => ended(request, attempt, Outcome::Failed),
+            Ended::Released => ended(request, attempt, Outcome::Cancelled),
+        };
+        ctx.emit(resources::PROGRAM, &op, Wanted::None);
+    }
+    Ok(true)
 }
 
 pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {
@@ -174,7 +261,7 @@ pub(crate) fn answered(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<(), Error
         moved,
     };
     ANSWERED.put(ctx, &(thread, seq), &answerer);
-    untried(ctx, thread);
+    settle(ctx, thread, Ended::Passed)?;
     let route = Route {
         service: pick.service,
         account,
@@ -185,27 +272,15 @@ pub(crate) fn answered(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<(), Error
     Ok(())
 }
 
-pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
-    let Some(pick) = PICKS.get(ctx, &thread)? else {
-        return Ok(false);
+pub(crate) fn failed(ctx: &ExecCtx, thread: u64, limited: bool) -> Result<bool, Error> {
+    let end = match limited {
+        true => Ended::Limited,
+        false => Ended::Failed,
     };
-    TRIED.insert(ctx, &tried(thread, &pick.service, None));
-    if pick
-        .candidates
-        .iter()
-        .any(|candidate| untried_by(ctx, thread, candidate))
-    {
-        return Ok(true);
-    }
-    untried(ctx, thread);
-    Ok(false)
+    settle(ctx, thread, end)
 }
 
-pub(crate) fn untried(ctx: &ExecCtx, thread: u64) {
-    let Ok(passed) = TRIED.scan(ctx, TRIED.prefix_of(&thread)) else {
-        return;
-    };
-    for key in passed {
-        TRIED.remove(ctx, &key);
-    }
+pub(crate) fn released(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
+    PREFERRED.remove(ctx, &thread);
+    settle(ctx, thread, Ended::Released).map(|_| ())
 }

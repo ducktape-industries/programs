@@ -74,8 +74,9 @@ fn relayed(world: &mut World) {
 fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that_answered() {
     let mut world = world();
     relayed(&mut world);
-    let chain = &world.chain;
     harness_wired(&world);
+    super::accounts::offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read(chain);
@@ -100,7 +101,7 @@ fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that
     assert_eq!(
         pinned.as_deref(),
         Some("a"),
-        "it prefers the account that answered; its service falls over if that one can't"
+        "it prefers the account that answered"
     );
     assert_eq!(route_now(chain, thread), on("a"));
 }

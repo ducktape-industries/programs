@@ -1,7 +1,8 @@
-//! Preferred but never pinned placement, rejection eligibility, account history and failure
-//! rotation through the harness model wire, preserving each conversation's model and provider.
+//! Placement on the account resources picks, preferring the one that answered, a 429 moving the
+//! call to another account, account history, and the unplaced route through the harness wire.
 use super::accounts::{
-    answer_headers, from_node, harness_wired, limited_headers, pinned_to, replied,
+    answer_headers, from_node, harness_wired, limited_headers, offer_busy, offer_state, offered,
+    pinned_to, replied,
 };
 use super::*;
 use model_wire::{Block, Class, Usage};
@@ -150,13 +151,6 @@ fn configured(chain: &MockChain, more: &str) {
     commit(chain, ADA, CONFIG, &text);
 }
 
-fn wakes_of(chain: &MockChain, thread: u64) -> Vec<Wake> {
-    let Reply::Wakes(wakes) = chain.query(PROGRAM, &Query::Wakes { thread }).unwrap() else {
-        panic!("harness answers wakes")
-    };
-    wakes
-}
-
 fn budget_answer(chain: &MockChain, pool: &str, used: &str, status: &str, reset: u64) {
     let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(pinned, None);
@@ -168,25 +162,6 @@ fn budget_answer(chain: &MockChain, pool: &str, used: &str, status: &str, reset:
     }
     headers.push(("x-harness-pool".into(), pool.into()));
     replied(chain, &request, vec![], Usage::default(), headers);
-}
-
-#[test]
-fn a_known_rejected_pool_is_skipped_before_the_next_ask() {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
-    budget_answer(chain, "a", "0.5", "rejected", 100);
-    world.mention("m2", "again");
-    assert!(
-        none_open(chain, SERVICE, model_wire::TURN),
-        "no request to rejected capacity"
-    );
-    let (_, account) = open(chain, TWO, model_wire::TURN);
-    assert_eq!(account, None);
 }
 
 #[test]
@@ -208,117 +183,20 @@ fn an_unread_member_keeps_a_mixed_pool_eligible() {
 }
 
 #[test]
-fn a_fully_rejected_route_holds_its_own_retry_without_a_request_an_input_asks_once_and_the_reset_reopens_it()
- {
-    let world = world();
-    let chain = &world.chain;
+fn a_call_goes_to_the_account_with_most_room_and_the_next_prefers_the_one_that_answered() {
+    let mut world = world();
     harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    budget_answer(chain, "a", "1", "allowed", 100);
+    says(chain, SERVICE, Some("a"), "a", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "a"));
     world.mention("m2", "again");
-    let (request, account) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(
-        account, None,
-        "an input asks once, though the window is full"
-    );
     chain.at(6, 0);
-    answer(
-        chain,
-        request.id,
-        Answer::Failed("the service is down".into()),
-    );
-    chain.at(7, 0);
-    chain.at(8, 0);
-    assert!(
-        none_open(chain, SERVICE, model_wire::TURN),
-        "its own retry sends nothing to a full window"
-    );
-    let wakes = wakes_of(chain, thread);
-    assert!(
-        wakes
-            .iter()
-            .any(|wake| matches!(wake, Wake::RetryAfter { until: 100_000, .. })),
-        "{wakes:?}"
-    );
-    chain.at(9, 100_000);
-    chain.at(10, 100_000);
-    let (_, account) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(
-        account.as_deref(),
-        Some("a"),
-        "the reset reopens the account that answered, and the call prefers it again"
-    );
-}
-
-#[test]
-fn a_429_escapes_the_service_the_conversation_kept_with_its_model_on_the_first_retry() {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    configured(chain, &format!("service = \"{SERVICE}\"\n"));
-    let thread = world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
-    says(chain, SERVICE, None, "exhausted", LIMITED);
-    chain.at(8, 0);
-    chain.at(9, 0);
-    assert!(
-        none_open(chain, SERVICE, model_wire::TURN),
-        "the limited service is skipped"
-    );
-    let (next, account) = open(chain, TWO, model_wire::TURN);
-    assert_eq!(account, None, "no last-answer pin crosses services");
-    assert_eq!(body(chain, &next)["model"], MODEL, "the model stays");
-    says(chain, TWO, None, "room", FINE);
-    assert_eq!(route(chain, thread), on(TWO, "room"));
-}
-
-#[test]
-fn a_later_ask_prefers_the_account_that_answered_the_previous_one() {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
-    says(chain, SERVICE, None, "a", FINE);
-    world.mention("m2", "again");
-    let (_, account) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(
-        account.as_deref(),
-        Some("a"),
-        "the answering account is preferred, never pinned"
-    );
-}
-
-#[test]
-fn a_new_conversation_names_no_account_and_then_prefers_the_account_that_answered_it() {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    let thread = world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
-    says(chain, SERVICE, None, "b", FINE);
-    assert_eq!(route(chain, thread), on(SERVICE, "b"));
-    world.mention("m2", "again");
-    chain.at(10, 0);
-    says(
-        chain,
-        SERVICE,
-        Some("b"),
-        "b",
-        Says {
-            used: "0.75",
-            ..FINE
-        },
-    );
+    says(chain, SERVICE, Some("a"), "a", FINE);
     let moved: Vec<bool> = answerers(chain, thread)
         .iter()
         .map(|row| row.moved)
@@ -327,156 +205,79 @@ fn a_new_conversation_names_no_account_and_then_prefers_the_account_that_answere
     new_thread_retiring_the_current_one(&world);
     let second = world.mention("m3", "a new one");
     assert_ne!(second, thread);
-    chain.at(11, 0);
+    chain.at(7, 0);
+    says(chain, SERVICE, Some("b"), "b", FINE);
+    assert_eq!(route(chain, second), on(SERVICE, "b"));
+}
+
+#[test]
+fn with_no_model_kind_a_call_goes_unpinned_to_the_routes_first_service_and_a_429_waits() {
+    let world = world();
+    let chain = &world.chain;
+    two_services(&world);
+    let thread = world.mention("m1", "hello");
+    chain.at(6, 0);
+    learned(chain, SERVICE);
+    chain.at(7, 0);
     says(chain, SERVICE, None, "a", FINE);
-    assert_eq!(route(chain, second), on(SERVICE, "a"));
-}
-
-#[test]
-fn a_429_on_the_threads_account_asks_again_next_block_naming_none_and_the_thread_stays_where_it_was_answered()
- {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    let thread = world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
-    let written = |cache_write| Says {
-        cache_write,
-        ..FINE
-    };
-    says(chain, SERVICE, None, "a", written(1000));
-    world.mention("m2", "and now?");
+    world.mention("m2", "again");
     chain.at(8, 0);
-    says(chain, SERVICE, Some("a"), "a", LIMITED);
-    let told = notices(chain, thread);
-    let again = "harness asks the model again at block 9 with no account named, so its service picks one (attempt 1)";
-    assert!(told.last().unwrap().ends_with(again), "{told:?}");
-    chain.at(9, 0);
-    chain.at(10, 0);
-    assert!(
-        none_open(chain, SERVICE, model_wire::TURN),
-        "the rejected service is skipped"
-    );
-    says(chain, TWO, None, "b", written(1200));
-    assert_eq!(route(chain, thread), on(TWO, "b"));
-    world.mention("m3", "once more");
-    chain.at(11, 0);
-    says(chain, TWO, Some("b"), "b", written(0));
-    let rows: Vec<(String, Option<String>, bool)> = answerers(chain, thread)
-        .into_iter()
-        .map(|row| (row.service, row.account, row.moved))
-        .collect();
-    assert_eq!(
-        rows,
-        [
-            (TWO.to_owned(), Some("b".to_owned()), false),
-            (TWO.to_owned(), Some("b".to_owned()), true),
-            (SERVICE.to_owned(), Some("a".to_owned()), false)
-        ]
-    );
-    let read = |page: PageRequest| {
-        let asked = Query::Answerers { thread, page };
-        let Reply::Answerers(page) = chain.query(PROGRAM, &asked).unwrap() else {
-            panic!("answerers answer as a page")
-        };
-        let rows: Vec<(Option<String>, bool)> = page
-            .items
-            .into_iter()
-            .map(|row| (row.account, row.moved))
-            .collect();
-        (rows, page.next)
-    };
-    let (newest, next) = read(PageRequest::first(2));
-    let b = |moved| (Some("b".to_owned()), moved);
-    assert_eq!(newest, [b(false), b(true)]);
-    let (oldest, last) = read(PageRequest::resume(next, 2));
-    assert_eq!((oldest, last), (vec![(Some("a".to_owned()), false)], None));
-    assert_eq!(cache_writes(chain, thread), [1000, 1200, 0]);
-}
-
-#[test]
-fn a_429_moves_services_and_reset_waits_do_not_replenish_the_allowance() {
-    let world = world();
-    let chain = &world.chain;
-    two_services(&world);
-    let thread = world.mention("m1", "hello");
-    chain.at(6, 0);
-    learned(chain, SERVICE);
-    chain.at(7, 0);
     says(chain, SERVICE, None, "a", LIMITED);
     let told = notices(chain, thread);
-    let again = "at block 8 with no account named, so its service picks one (attempt 1)";
-    assert!(told.last().unwrap().ends_with(again), "{told:?}");
-    chain.at(8, 0);
-    chain.at(9, 0);
-    says(chain, TWO, None, "c", LIMITED);
-    let told = notices(chain, thread);
-    let wait = "once the model's wait ends at 4000000000 (seconds since the epoch) (attempt 2)";
-    assert!(told.last().unwrap().ends_with(wait), "{told:?}");
-    chain.at(10, 0);
-    chain.at(11, 0);
-    assert!(none_open(chain, SERVICE, model_wire::TURN), "held");
-    assert!(none_open(chain, TWO, model_wire::TURN), "held");
-    let held = wakes_of(chain, thread);
-    let until = 4_000_000_000_000;
-    let named =
-        |wake: &Wake| matches!(wake, Wake::RetryAfter { until: reset, .. } if *reset == until);
-    assert!(held.iter().any(named), "the wait names its reset: {held:?}");
-    world.mention("m2", "still there?");
-    let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(
-        pinned, None,
-        "an input asks once, though every service is rejected"
-    );
+    let waits = "harness asks the model again once the model's wait ends at 4000000000 (seconds since the epoch) (attempt 1)";
+    assert!(told.last().unwrap().ends_with(waits), "{told:?}");
     assert!(none_open(chain, TWO, model_wire::TURN));
-    chain.at(12, 0);
-    says(chain, SERVICE, None, "a", LIMITED);
-    chain.at(13, 0);
-    chain.at(14, 0);
-    assert!(
-        none_open(chain, SERVICE, model_wire::TURN),
-        "its own retry holds again"
-    );
-    assert!(
-        none_open(chain, TWO, model_wire::TURN),
-        "its own retry holds again"
-    );
-    chain.at(15, until);
-    chain.at(16, until);
-    for service in [SERVICE, TWO] {
-        assert!(
-            none_open(chain, service, model_wire::TURN),
-            "reset cannot replenish exhaustion"
-        );
-    }
-    let Reply::FinalErrors(page) = chain
-        .query(
-            PROGRAM,
-            &Query::FinalErrors {
-                agent: world.agent,
-                page: PageRequest::default(),
-            },
-        )
-        .unwrap()
-    else {
-        panic!("final errors")
-    };
-    assert_eq!(page.items.len(), 1);
-    assert!(page.items[0].text.contains("3 automatic retries"));
 }
 
 #[test]
-fn a_provider_refusal_is_final_without_an_account_fallback() {
-    let world = world();
-    let chain = &world.chain;
+fn a_429_on_the_threads_account_asks_again_next_block_on_another_and_passes_the_first_over() {
+    let mut world = world();
     harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    says(chain, SERVICE, None, "a", FINE);
+    let written = |cache_write| Says {
+        cache_write,
+        ..FINE
+    };
+    says(chain, SERVICE, Some("a"), "a", written(1000));
+    world.mention("m2", "and now?");
+    chain.at(6, 0);
+    says(chain, SERVICE, Some("a"), "a", LIMITED);
+    let told = notices(chain, thread);
+    let again = "harness asks the model again at block 7, placed again on the account with most room (attempt 1)";
+    assert!(told.last().unwrap().ends_with(again), "{told:?}");
+    assert_eq!(offer_state(chain, "a"), resources::OfferState::Missed);
+    chain.at(7, 0);
+    chain.at(8, 0);
+    says(chain, SERVICE, Some("b"), "b", written(1200));
+    assert_eq!(route(chain, thread), on(SERVICE, "b"));
+    world.mention("m3", "once more");
+    chain.at(9, 0);
+    says(chain, SERVICE, Some("b"), "b", written(0));
+    let rows: Vec<(Option<String>, bool)> = answerers(chain, thread)
+        .into_iter()
+        .map(|row| (row.account, row.moved))
+        .collect();
+    let on = |account: &str, moved| (Some(account.to_owned()), moved);
+    assert_eq!(rows, [on("b", false), on("b", true), on("a", false)]);
+    assert_eq!(cache_writes(chain, thread), [1000, 1200, 0]);
+}
+
+#[test]
+fn a_provider_refusal_is_final_without_an_account_fallback() {
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(4, 0);
+    learned(chain, SERVICE);
+    chain.at(5, 0);
+    says(chain, SERVICE, Some("a"), "a", FINE);
     world.mention("m2", "and now?");
     chain.at(6, 0);
     refused(chain, Some("a"), "bad request");
@@ -490,17 +291,18 @@ fn a_provider_refusal_is_final_without_an_account_fallback() {
 }
 
 #[test]
-fn a_failed_answer_asks_again_on_the_next_service_but_a_call_cut_off_by_an_update_stays() {
-    let world = world();
+fn a_failed_answer_asks_again_preferring_the_account_that_answered() {
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
-    two_services(&world);
     let thread = world.mention("m1", "hello");
-    chain.at(6, 0);
+    chain.at(4, 0);
     learned(chain, SERVICE);
-    chain.at(7, 0);
-    says(chain, SERVICE, None, "a", FINE);
+    chain.at(5, 0);
+    says(chain, SERVICE, Some("a"), "a", FINE);
     world.mention("m2", "and now?");
-    chain.at(8, 0);
+    chain.at(6, 0);
     let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(pinned.as_deref(), Some("a"));
     answer(
@@ -508,24 +310,11 @@ fn a_failed_answer_asks_again_on_the_next_service_but_a_call_cut_off_by_an_updat
         request.id,
         Answer::Failed("the service is down".into()),
     );
-    chain.at(9, 0);
-    chain.at(10, 0);
-    says(chain, TWO, None, "b", FINE);
-    assert_eq!(route(chain, thread), on(TWO, "b"));
-    world.mention("m3", "once more");
-    let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned, None);
-    chain.cancel_parked(PROGRAM);
-    let deadline = request.made + egress::DEFAULT_WAIT;
-    chain.at(deadline + 1, 0);
-    chain.at(deadline + 2, 0);
-    chain.at(deadline + 3, 0);
-    assert!(
-        none_open(chain, TWO, model_wire::TURN),
-        "the interrupted call stays on its service"
-    );
-    says(chain, SERVICE, None, "b", FINE);
-    assert_eq!(route(chain, thread), on(SERVICE, "b"));
+    assert_eq!(offer_state(chain, "a"), resources::OfferState::Ready);
+    chain.at(7, 0);
+    chain.at(8, 0);
+    says(chain, SERVICE, Some("a"), "a", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "a"));
 }
 
 #[test]
@@ -598,14 +387,15 @@ fn the_anthropic_wire_names_no_account_even_once_one_answered_and_sends_its_sear
 
 #[test]
 fn an_answer_naming_no_account_records_none_though_the_call_preferred_one() {
-    let world = world();
-    let chain = &world.chain;
+    let mut world = world();
     harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(4, 0);
     learned(chain, SERVICE);
     chain.at(5, 0);
-    says(chain, SERVICE, None, "a", FINE);
+    says(chain, SERVICE, Some("a"), "a", FINE);
     world.mention("m2", "and now?");
     chain.at(6, 0);
     let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
@@ -619,19 +409,20 @@ fn an_answer_naming_no_account_records_none_though_the_call_preferred_one() {
 }
 
 #[test]
-fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_its_service_picks() {
-    let world = world();
+fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_it_moves_to() {
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
-    two_services(&world);
     configured(chain, "compact_at = 2000\n");
     let thread = world.mention("m1", "remember the plan");
-    chain.at(6, 0);
+    chain.at(4, 0);
     learned(chain, SERVICE);
-    chain.at(7, 0);
+    chain.at(5, 0);
     says(
         chain,
         SERVICE,
-        None,
+        Some("a"),
         "a",
         Says {
             cache_write: 1000,
@@ -640,18 +431,18 @@ fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_its_service_p
     );
     assert_eq!(thread_row(chain, thread).context, Context::Measured(1015));
     world.mention("m2", "and now?");
-    chain.at(8, 0);
+    chain.at(6, 0);
     says(chain, SERVICE, Some("a"), "a", LIMITED);
-    chain.at(9, 0);
-    chain.at(10, 0);
+    chain.at(7, 0);
+    chain.at(8, 0);
     assert!(
         none_open(chain, SERVICE, model_wire::SUMMARY),
         "a turn, not a summary"
     );
-    says(chain, TWO, None, "b", FINE);
-    assert_eq!(route(chain, thread), on(TWO, "b"));
+    says(chain, SERVICE, Some("b"), "b", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "b"));
     world.mention("m3", "back again");
-    let (_, pinned) = open(chain, TWO, model_wire::TURN);
+    let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(
         pinned.as_deref(),
         Some("b"),
@@ -776,16 +567,17 @@ fn assistant_lanes(sent: &Value) -> Vec<Value> {
 #[test]
 fn a_search_goes_whole_to_the_account_that_answered_it_and_as_plain_text_once_a_429_moves_the_call()
 {
-    let world = world();
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
     let chain = &world.chain;
-    two_services(&world);
     let thread = world.mention("m1", "look it up");
-    chain.at(6, 0);
+    chain.at(4, 0);
     learned(chain, SERVICE);
-    chain.at(7, 0);
+    chain.at(5, 0);
     searched(chain, SERVICE, "a");
     world.mention("m2", "and now?");
-    chain.at(8, 0);
+    chain.at(6, 0);
     let (own, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(pinned.as_deref(), Some("a"));
     let sent = body(chain, &own);
@@ -803,32 +595,33 @@ fn a_search_goes_whole_to_the_account_that_answered_it_and_as_plain_text_once_a_
         );
     }
     says(chain, SERVICE, Some("a"), "a", LIMITED);
-    chain.at(9, 0);
-    chain.at(10, 0);
-    let (unnamed, pinned) = open(chain, TWO, model_wire::TURN);
-    assert_eq!(pinned, None);
-    let sent = body(chain, &unnamed);
+    chain.at(7, 0);
+    chain.at(8, 0);
+    let (moved, pinned) = open(chain, SERVICE, model_wire::TURN);
+    assert_eq!(pinned.as_deref(), Some("b"));
+    let sent = body(chain, &moved);
     assert_eq!(assistant_lanes(&sent), [lane]);
     minted_absent(&sent.to_string());
-    says(chain, TWO, None, "b", FINE);
-    assert_eq!(route(chain, thread), on(TWO, "b"));
+    says(chain, SERVICE, Some("b"), "b", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "b"));
     world.mention("m3", "back again");
-    let (next, pinned) = open(chain, TWO, model_wire::TURN);
+    let (next, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(pinned.as_deref(), Some("b"));
     minted_absent(&body(chain, &next).to_string());
 }
 
 #[test]
 fn service_edits_pin_neither_existing_nor_new_conversations() {
-    let world = world();
-    let chain = &world.chain;
+    let mut world = world();
     two_services(&world);
+    offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
     configured(chain, &format!("service = \"{SERVICE}\"\n"));
     let thread = world.mention("m1", "hello");
     chain.at(6, 0);
     learned(chain, SERVICE);
     chain.at(7, 0);
-    says(chain, SERVICE, None, "a", FINE);
+    says(chain, SERVICE, Some("a"), "a", FINE);
     configured(chain, &format!("service = \"{TWO}\"\n"));
     world.mention("m2", "and now?");
     chain.at(8, 0);
@@ -841,5 +634,63 @@ fn service_edits_pin_neither_existing_nor_new_conversations() {
     let fresh = world.mention("m3", "a new one");
     assert_ne!(fresh, thread);
     chain.at(9, 0);
-    says(chain, SERVICE, None, "b", FINE);
+    says(chain, SERVICE, Some("b"), "b", FINE);
+}
+
+#[test]
+fn closing_a_conversation_gives_its_account_back() {
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(4, 0);
+    learned(chain, SERVICE);
+    chain.at(5, 0);
+    let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
+    assert_eq!(pinned.as_deref(), Some("a"));
+    assert_eq!(offer_busy(chain, "a"), 1);
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread })
+        .unwrap();
+    assert_eq!(offer_busy(chain, "a"), 0);
+}
+
+#[test]
+fn the_fourth_429_stops_the_conversation_and_still_passes_its_account_over() {
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a", "b", "c", "d"]);
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(4, 0);
+    learned(chain, SERVICE);
+    let mut height = 5;
+    chain.at(height, 0);
+    for account in ["a", "b", "c", "d"] {
+        says(chain, SERVICE, Some(account), account, LIMITED);
+        height += 2;
+        chain.at(height - 1, 0);
+        chain.at(height, 0);
+    }
+    let told = notices(chain, thread);
+    assert!(told.last().unwrap().contains("stopped after"), "{told:?}");
+    for account in ["a", "b", "c", "d"] {
+        assert_eq!(offer_state(chain, account), resources::OfferState::Missed);
+    }
+}
+
+#[test]
+fn a_placed_call_speaks_the_harness_wire_whatever_wire_the_route_lists_for_its_service() {
+    let mut world = world();
+    let route = set_route(&[(SERVICE, Wire::AnthropicMessages)]);
+    world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+    offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    world.mention("m1", "hello");
+    chain.at(4, 0);
+    learned(chain, SERVICE);
+    chain.at(5, 0);
+    let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
+    assert_eq!(pinned.as_deref(), Some("a"));
 }

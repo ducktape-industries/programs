@@ -243,44 +243,6 @@ fn pooled(ctx: &ExecCtx, service: &str, provider: &str, pool: &[String]) {
     }
 }
 
-fn rejected_reset(ctx: &QueryCtx, row: &Budget) -> Option<u64> {
-    let time = ctx.env().time;
-    let rejected_reset = |window: &BudgetWindow| {
-        let rejected =
-            window.used >= crate::WHOLE_WINDOW || window.status.as_deref() == Some("rejected");
-        let pending = time < window.reset.saturating_mul(1000);
-        (rejected && pending).then_some(window.reset)
-    };
-    row.windows.iter().filter_map(rejected_reset).max()
-}
-
-pub(crate) fn rejected(ctx: &QueryCtx, service: &str, account: &str) -> Result<bool, Error> {
-    let key = (service.to_owned(), account.to_owned());
-    let row = BUDGETS.get(ctx, &key)?;
-    Ok(row.is_some_and(|row| rejected_reset(ctx, &row).is_some()))
-}
-
-pub(crate) fn rejected_until(
-    ctx: &ExecCtx,
-    service: &str,
-    provider: &str,
-) -> Result<Option<u64>, Error> {
-    let service = service.to_owned();
-    let rows = BUDGETS.scan(ctx, BUDGETS.prefix_of(&service))?;
-    let mut resets = Vec::new();
-    for (key, row) in rows {
-        let facts = BUDGET_FACTS.get(ctx, &key)?;
-        if facts.and_then(|facts| facts.provider).as_deref() != Some(provider) {
-            continue;
-        }
-        let Some(reset) = rejected_reset(ctx, &row) else {
-            return Ok(None);
-        };
-        resets.push(reset);
-    }
-    Ok(resets.into_iter().min())
-}
-
 pub(crate) fn routed_only(ctx: &ExecCtx) -> Result<(), Error> {
     let routes = PROVIDER_ROUTES.all(ctx)?;
     let routed = |service: &String| {

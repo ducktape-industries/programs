@@ -3218,6 +3218,7 @@ dependencies = [
  "program",
  "programs",
  "proptest",
+ "resources",
  "scheduler",
  "serde",
  "serde_json",

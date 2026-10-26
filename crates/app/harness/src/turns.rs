@@ -41,7 +41,7 @@ struct Asked {
 impl Asked {
     fn target(&self) -> model_wire::Target {
         match &self.account {
-            Some(account) => model_wire::Target::Preferred {
+            Some(account) => model_wire::Target::Pinned {
                 service: self.service.clone(),
                 account: account.clone(),
             },
@@ -197,6 +197,7 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 }
 
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
+    routes::failed(ctx, thread.id, false)?;
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
         append(ctx, thread, Body::Notice { text })?;
         return Ok(());
@@ -209,7 +210,6 @@ pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Re
     thread.seen = thread.seen.max(thread.last_input);
     thread.last_stop = None;
     RETRIES.remove(ctx, &thread.id);
-    routes::untried(ctx, thread.id);
     Ok(())
 }
 
@@ -847,6 +847,10 @@ enum Step {
         parts: Vec<BlobId>,
     },
     Again(Failure),
+    Place {
+        spec: resources::Spec,
+        agent: abi::role::identity::AccountNumber,
+    },
 }
 
 impl Step {
@@ -855,7 +859,7 @@ impl Step {
             Step::Learn { asked, .. } | Step::Compact { asked, .. } | Step::Ask { asked, .. } => {
                 Some(asked)
             }
-            Step::Again(_) => None,
+            Step::Again(_) | Step::Place { .. } => None,
         }
     }
 }
@@ -913,6 +917,7 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
         } => compact(ctx, id, asked, through, parts).await?,
         Step::Ask { asked, upto, parts } => return ask(ctx, id, asked, upto, parts).await,
         Step::Again(failure) => resume::again(ctx, id, failure).await?,
+        Step::Place { spec, agent } => routes::place(ctx, id, agent, spec).await?,
     }
     Ok(Vec::new())
 }
@@ -1030,10 +1035,11 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     seed(ctx, thread, agent, &config.listen)?;
     let (pick, spoken) = match routes::pick(ctx, thread, &model)? {
         Picked::Chosen(pick, spoken) => (pick, spoken),
-        Picked::Rejected(reset) => {
-            let failure = Failure::rejected(reset);
-            return Ok(Some(Step::Again(failure)));
+        Picked::Place(spec) => {
+            let agent = thread.agent;
+            return Ok(Some(Step::Place { spec, agent }));
         }
+        Picked::Placing => return Ok(None),
         Picked::Unserved(services) => {
             let text = format!(
                 "no member node serves {}: the model was not asked",

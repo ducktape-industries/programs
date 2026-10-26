@@ -628,3 +628,67 @@ fn exhausted_destination_retries_fail_the_transition_and_keep_the_source_pin() {
     assert_eq!(status(chain, thread).state, ModelChangeState::Prepared);
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
 }
+
+#[test]
+fn a_compaction_on_the_source_provider_is_never_sent_as_the_destinations_account() {
+    use super::accounts::{harness_wired, model_read_on, offered_on};
+    let mut world = world();
+    harness_wired(&world);
+    offered_on(&mut world, model_wire::codex::PROVIDER, SERVICE, &["g"]);
+    let chain = &world.chain;
+    let route = Op::SetRoute {
+        provider: model_wire::codex::PROVIDER.into(),
+        services: vec![RouteService {
+            service: SERVICE.into(),
+            wire: Wire::Harness,
+        }],
+    };
+    chain.submit(signed(ADA), PROGRAM, &route).unwrap();
+    let thread = world.opened("m1", "preserve my decision", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    let destination = ModelKept {
+        provider: model_wire::codex::PROVIDER.into(),
+        model: "gpt-test".into(),
+        ..settings(MODEL)
+    };
+    let change = Op::ChangeModel {
+        thread,
+        expected: settings(MODEL),
+        destination,
+        compact: true,
+    };
+    chain.submit(signed(BO), PROGRAM, &change).unwrap();
+    chain.at(4, 0);
+    model_read_on(chain, SERVICE, "gpt-test", model_wire::codex::PROVIDER);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::SUMMARY);
+    let target = body(chain, &request)["target"].clone();
+    assert_eq!(
+        target["kind"], "unpinned",
+        "the source has no offer: {target}"
+    );
+}
+
+#[test]
+fn a_destination_refused_for_good_gives_its_account_back() {
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "first", Some(WINDOW));
+    chain.at(3, 0);
+    super::kept::done(chain);
+    change(&world, thread, false);
+    chain.at(4, 0);
+    destination_window(chain, WINDOW);
+    chain.at(5, 0);
+    let (request, _) = open_request(chain);
+    let failure = model_wire::Failure::new(model_wire::Class::Provider, "bad request");
+    let body = serde_json::to_value(&failure).unwrap();
+    answer(chain, request.id, Answer::Output(response(400, body)));
+    assert!(matches!(
+        status(chain, thread).state,
+        ModelChangeState::Failed { .. }
+    ));
+    assert_eq!(super::accounts::offer_busy(chain, "a"), 0);
+}

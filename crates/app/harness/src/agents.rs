@@ -320,6 +320,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     }
     thread.closed = true;
     crate::sessions::closed(ctx, &thread);
+    crate::routes::released(ctx, thread.id)?;
     crate::unanswered::closing(ctx, id)?;
     if thread.asking == crate::Asking::Idle {
         crate::turns::let_go(ctx, &mut thread)?;
@@ -347,6 +348,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut heir = crate::conversations::rebound(ctx, &old, place)?;
     old.closed = true;
     crate::sessions::closed(ctx, &old);
+    crate::routes::released(ctx, old.id)?;
     if old.asking == crate::Asking::Idle {
         crate::turns::let_go(ctx, &mut old)?;
     }

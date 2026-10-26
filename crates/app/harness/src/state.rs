@@ -5,6 +5,7 @@ use ::program::{BlobId, EntryId};
 use abi::role::identity::AccountNumber;
 use attribution::{Change, Source};
 use borsh::{BorshDeserialize, BorshSerialize};
+use resources::OfferId;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture};
@@ -111,9 +112,13 @@ pub const STREAMING: Map<(u64, u64), Flight> = Map::new("streaming/");
 pub const RUNNING: Item<(BlobId, u64)> = Item::new("running");
 pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 // the account each thread's latest model call went to, and who answered it
-pub const PICKS: Map<u64, Pick> = Map::new("pick/");
+pub const PICKS: Map<u64, Pick> = Map::new("picked/");
 // the (service, account) pairs a thread's failed call passed over until it is answered
-pub const TRIED: Set<(u64, (String, String))> = Set::new("tried/");
+pub const PLACED: Map<u64, Placed> = Map::new("placed/");
+
+pub const PLACING: Set<u64> = Set::new("placing/");
+
+pub const PREFERRED: Map<u64, OfferId> = Map::new("preferred/");
 // who answered each of a thread's turns and summaries, by frame
 pub const ANSWERED: Map<(u64, u64), crate::Answerer> = Map::new("answered/");
 // the rooms harness seeded from an agent's `listen` (`listening::seed`): chat's choice stands after
@@ -297,11 +302,27 @@ pub struct Pace {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Placed {
+    pub kind: String,
+    pub seat: Seat,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub enum Seat {
+    Offer {
+        request: u64,
+        attempt: u32,
+        offer: OfferId,
+        service: String,
+    },
+    Unplaced,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Pick {
     pub service: String,
     pub account: Option<String>,
     pub summary: Option<u64>,
-    pub candidates: Vec<(String, Option<String>)>,
     pub label: Option<String>,
     pub organization: Option<String>,
 }

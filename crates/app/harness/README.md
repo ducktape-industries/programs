@@ -147,21 +147,21 @@ row of the kind `harness.route` whose ownership policy decides each later `SetRo
 them), with the context window harness learned from the vendor for each model a provider
 serves. A configuration that names no provider (`Configured::Unprovided`, its
 configuration kept so its setup can name one) or a provider with no route asks no model.
-Before each model call harness chooses an eligible service from the provider route. On the
-harness wire the request prefers the account that last answered the conversation on that
-service (model-wire `preferred`), else it goes unpinned; ccs chooses an eligible account.
-When the preferred account answers 429 or ccs refuses it, the adapter fits the request again
-unpinned and asks once more, so a preference never pins a call. No service from front
-matter or a kept model pins a call either. A service whose known accounts for the conversation's provider all have unexpired
-rejected or full budget windows is skipped; unread accounts remain eligible and each
-reported reset reopens its capacity. If every served service is rejected, harness's own
-retry waits for the earliest account reset without sending a request; within its remaining
-retry allowance, a new input or a `Resume` asks once anyway, and an answer on any service of the route, for its provider,
-pulls a waiting conversation in at the next block. A 429, a 5xx, a broken stream or an
-unreachable service moves the call to the next untried eligible service; an exhausted
-route waits for the reported reset, or uses the retry policy when no reset was reported.
+Before each model call harness places it with resources `Pick` on the kind `model.<provider>`,
+as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answered the
+conversation. Each offer is one account a model gateway holds, reached through an egress
+service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
+the gateway neither falls over nor hides that account's 429.
+harness ends the placement with the call: an answer passes it, a 429 reports it `Missed` so
+resources passes that account over until its gateway beats it ready, and any other failure
+fails it. A failed call is asked again at the next block, placed again: after a 429 on another
+account with room, never waiting while one has room. Where resources places nothing (no such
+kind, or no admitted ready offer), the call goes unpinned to the first served service of the
+provider route and its service chooses the account; a 429 there waits for the reported reset,
+and an answer on any service of the route, for its provider, pulls a waiting conversation in
+at the next block. No service from front matter or a kept model pins a call.
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
-that allowance across service moves and ordinary Resume calls. The fourth failure stops model
+that allowance across account moves and ordinary Resume calls. The fourth failure stops model
 requests, keeps the last error in paged `FinalErrors` with its notice/frame provenance, and
 retains the conversation's context and pending input. Each recorded `FinalErrors` entry also
 sends its manager a report identifying the conversation, the error and the explicit

@@ -4,7 +4,7 @@ use model_wire::{Block, codex};
 use serde_json::{Value, json};
 
 use super::accounts::{
-    answer_headers, configured_as, harness_wired, model_read_on, replied, turn_open,
+    answer_headers, configured_as, harness_wired, model_read_on, offered_on, replied, turn_open,
 };
 use super::*;
 
@@ -122,9 +122,10 @@ fn a_codex_conversations_calls_share_its_cache_key_and_each_opens_with_every_byt
 
 #[test]
 fn a_codex_call_preferring_the_account_that_answered_sends_that_accounts_sealed_reasoning_back() {
-    let world = world();
-    let chain = &world.chain;
+    let mut world = world();
     codex_wired(&world);
+    offered_on(&mut world, codex::PROVIDER, SERVICE, &["a"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
@@ -146,9 +147,10 @@ fn a_codex_call_preferring_the_account_that_answered_sends_that_accounts_sealed_
 
 #[test]
 fn a_codex_call_refitted_unpinned_sends_no_sealed_reasoning() {
-    let world = world();
-    let chain = &world.chain;
+    let mut world = world();
     codex_wired(&world);
+    offered_on(&mut world, codex::PROVIDER, SERVICE, &["a"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
@@ -159,11 +161,11 @@ fn a_codex_call_refitted_unpinned_sends_no_sealed_reasoning() {
     let (row, _) = turn_open(chain, thread);
     let mut asked: model_wire::Request =
         serde_json::from_value(body(chain, &row)).expect("a model call is the harness wire");
-    let preferred = model_wire::Target::Preferred {
+    let pinned = model_wire::Target::Pinned {
         service: SERVICE.into(),
         account: "a".into(),
     };
-    assert_eq!(asked.target, preferred);
+    assert_eq!(asked.target, pinned);
     asked.target = model_wire::Target::Unpinned;
     let refitted = codex::body(&asked);
     let input = refitted["input"]

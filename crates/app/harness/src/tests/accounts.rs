@@ -16,6 +16,107 @@ pub(super) fn harness_wired(world: &World) {
     world.chain.submit(signed(ADA), PROGRAM, &route).unwrap();
 }
 
+pub(super) const GATEWAY: &[u8] = b"gateway-key";
+
+pub(super) fn offered(world: &mut World, accounts: &[&str]) {
+    offered_on(world, PROVIDER, SERVICE, accounts);
+}
+
+pub(super) fn offered_on(world: &mut World, provider: &str, service: &str, accounts: &[&str]) {
+    world.chain.seat::<resources::Resources>(resources::PROGRAM);
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let create = identity::Op::Create {
+        name: format!("Gateway {provider}"),
+        scheme: ::program::Scheme::Ed25519,
+    };
+    let gateway = number(identity_op(chain, GATEWAY, create).unwrap());
+    let kind = format!("model.{provider}");
+    let spec = resources::KindSpec {
+        meters: Vec::new(),
+        slot: "one call".into(),
+        lapse: None,
+        notary: None,
+        walk: 4,
+    };
+    let register = resources::Op::RegisterKind {
+        name: kind.clone(),
+        spec,
+    };
+    let admit = resources::Op::Admit {
+        kind: kind.clone(),
+        provider: gateway,
+    };
+    for op in [register, admit] {
+        chain.submit(signed(ADA), resources::PROGRAM, &op).unwrap();
+    }
+    for account in accounts {
+        let offer = resources::Offer {
+            name: (*account).into(),
+            kind: kind.clone(),
+            labels: Vec::new(),
+            capacity: 1,
+            reach: resources::Reach::Egress {
+                service: service.into(),
+                node: Vec::new(),
+            },
+            terms: resources::Terms {
+                serves: None,
+                notarizes: false,
+            },
+            isolation: resources::Isolation::None,
+        };
+        let op = resources::Op::Offer { offer };
+        chain
+            .submit(signed(GATEWAY), resources::PROGRAM, &op)
+            .unwrap();
+    }
+}
+
+pub(super) fn offer_state(chain: &MockChain, account: &str) -> resources::OfferState {
+    offer_view(chain, account).offer.state
+}
+
+pub(super) fn offer_busy(chain: &MockChain, account: &str) -> u64 {
+    offer_view(chain, account).offer.busy
+}
+
+fn offer_view(chain: &MockChain, account: &str) -> resources::OfferView {
+    let Some((provider, _)) = resources_offer(chain, account) else {
+        panic!("{account} is offered")
+    };
+    let asked = resources::Query::Offer {
+        offer: resources::OfferId {
+            provider,
+            name: account.into(),
+        },
+    };
+    let resources::Reply::Offer(Some(view)) = chain.query(resources::PROGRAM, &asked).unwrap()
+    else {
+        panic!("{account} is offered")
+    };
+    view
+}
+
+fn resources_offer(chain: &MockChain, account: &str) -> Option<(AccountNumber, String)> {
+    let providers = [PROVIDER, model_wire::codex::PROVIDER];
+    providers.into_iter().find_map(|provider| {
+        let asked = resources::Query::Offers {
+            kind: format!("model.{provider}"),
+            page: PageRequest::first(20),
+        };
+        let reply = chain.query(resources::PROGRAM, &asked).ok()?;
+        let resources::Reply::Offers(page) = reply else {
+            return None;
+        };
+        let found = page
+            .items
+            .into_iter()
+            .find(|view| view.offer.offer.name == account);
+        found.map(|view| (view.offer.provider, view.offer.offer.name))
+    })
+}
+
 pub(super) fn from_node(chain: &MockChain, op: &egress::Op) {
     chain.submit(signed(&NODE), egress::PROGRAM, op).unwrap();
 }
@@ -84,7 +185,7 @@ pub(super) fn pinned_to(chain: &MockChain, row: &RequestRow) -> Option<String> {
     }
     let target = body(chain, row)["target"].clone();
     match target["kind"].as_str() {
-        Some("preferred") => {
+        Some("pinned") => {
             assert_eq!(target["service"], row.request.service(), "{target}");
             target["account"].as_str().map(str::to_owned)
         }
@@ -428,16 +529,17 @@ fn the_budget_reply_says_each_services_pace_and_each_accounts_windows_and_when_t
 }
 
 #[test]
-fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_its_service_picks_another() {
-    let world = world();
-    let chain = &world.chain;
+fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_another() {
+    let mut world = world();
     harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
+    let chain = &world.chain;
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
     model_read(chain);
     chain.at(3, 0);
     let (_, pinned) = turn_open(chain, thread);
-    assert_eq!(pinned, None, "a new conversation names no account");
+    assert_eq!(pinned.as_deref(), Some("a"), "the account with most room");
     says_as(chain, thread, "a", "0.25");
     assert_eq!(route_now(chain, thread), on("a"));
     world.mention("m2", "and now?");
@@ -450,20 +552,21 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_its_servi
     );
     limited_as(chain, thread, "a");
     assert!(
-        held_for_the_reset(chain, thread),
-        "its service fell over on every account it holds"
+        !held_for_the_reset(chain, thread),
+        "another account has room"
     );
     assert_eq!(
         route_now(chain, thread),
         on("a"),
         "a refusal moves no route"
     );
-    world.mention("m3", "once more");
     chain.at(5, 0);
+    chain.at(6, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
-        pinned, None,
-        "a new input asks at once, and its service picks"
+        pinned.as_deref(),
+        Some("b"),
+        "the next block asks another account"
     );
     says_as(chain, thread, "b", "0.1");
     assert_eq!(route_now(chain, thread), on("b"));
@@ -480,7 +583,7 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_its_servi
     let read = [("a".to_owned(), 1_000_000), ("b".to_owned(), 100_000)];
     assert_eq!(used, read);
     world.mention("m4", "and again");
-    chain.at(6, 0);
+    chain.at(7, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
         pinned.as_deref(),
@@ -503,9 +606,6 @@ fn a_conversation_held_for_its_reset_asks_again_once_a_turn_on_its_route_and_pro
     limited_as(chain, held, "a");
     chain.at(4, 0);
     chain.at(5, 0);
-    let moved = turns_open_on(chain, TWO, held).len();
-    assert_eq!(moved, 1, "the retry moves on: {:?}", notices(chain, held));
-    limited_on(chain, TWO, held, "c");
     chain.at(6, 0);
     chain.at(7, 0);
     assert!(turns_open(chain, held).is_empty(), "held");

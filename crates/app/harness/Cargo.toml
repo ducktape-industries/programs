@@ -17,6 +17,7 @@ describe = []
 
 [dependencies]
 egress = { path = "../egress" }
+resources = { path = "../resources" }
 ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 abi = { workspace = true }
