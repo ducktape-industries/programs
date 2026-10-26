@@ -1294,6 +1294,25 @@
       }
     ],
     [
+      "ObjectEntry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "oid",
+                "String"
+              ],
+              [
+                "stored",
+                "StoredEntry"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ObjectKind",
       {
         "enum": {
@@ -2933,6 +2952,11 @@
               31,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              32,
+              "Entries",
+              "Query__Entries"
             ]
           ]
         }
@@ -3181,6 +3205,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Entries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "oids",
+                "Vec<String>"
+              ],
+              [
+                "first_entry_from",
+                "u64"
               ]
             ]
           }
@@ -3646,6 +3693,11 @@
               28,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              29,
+              "Entries",
+              "Reply__Entries"
             ]
           ]
         }
@@ -3898,6 +3950,25 @@
               [
                 "page",
                 "PageResponse<FileStat>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Entries",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "entries",
+                "Vec<ObjectEntry>"
               ]
             ]
           }
@@ -4475,6 +4546,69 @@
       }
     ],
     [
+      "StoredEntry",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Loose",
+              "StoredEntry__Loose"
+            ],
+            [
+              1,
+              "Packed",
+              "StoredEntry__Packed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "StoredEntry__Loose",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "StoredEntry__Packed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "ObjectKind"
+              ],
+              [
+                "len",
+                "u64"
+              ],
+              [
+                "base",
+                "Option<String>"
+              ],
+              [
+                "entry_len",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "bytes",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -4721,6 +4855,19 @@
       {
         "sequence": {
           "elements": "Listed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ObjectEntry>",
+      {
+        "sequence": {
+          "elements": "ObjectEntry",
           "length_range": {
             "end": 4294967295,
             "start": 0
