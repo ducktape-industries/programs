@@ -609,6 +609,8 @@ pub enum Query {
         sources: Vec<(String, u64)>,
         page: PageRequest,
     },
+    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[tool_query(description = "Plain-text labels for [channel, message seq] link paths, sorted and deduplicated, a page at a time. Missing, deleted, unsupported or unreadable messages have a null label. Reads as the current reader. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,

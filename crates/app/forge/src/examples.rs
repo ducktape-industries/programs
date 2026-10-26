@@ -405,3 +405,10 @@ pub(crate) fn require_review() -> Op {
         required: true,
     }
 }
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews {
+        paths: vec![vec![repo(), "1".into()]],
+        page: page(),
+    }
+}

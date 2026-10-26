@@ -444,6 +444,8 @@ pub enum Query {
     #[ask(Reply::ReviewRequired { height: u64, required: bool })]
     #[reads(REPOS, crate::state::REVIEW_REQUIRED)]
     ReviewRequired { repo: String },
+    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[tool_query(description = "Plain-text title and state labels for [repo, change number] or [repo, change, change number] link paths, sorted and deduplicated, a page at a time. Missing or unsupported targets have a null label. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
     LinkPreviews {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,

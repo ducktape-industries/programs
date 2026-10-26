@@ -320,6 +320,8 @@ pub enum Query {
         at: Option<BlobId>,
         page: PageRequest,
     },
+    #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
+    #[tool_query(description = "Plain-text labels from current file metadata for decoded path components, sorted and deduplicated, a page at a time. Missing entries have a null label. An omitted limit returns one reference; resume the same paths with next.", example = examples::link_previews)]
     LinkPreviews {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,

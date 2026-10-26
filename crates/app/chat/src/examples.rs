@@ -588,3 +588,10 @@ pub(crate) fn prepare_live() -> Op {
         channel_id: "general".into(),
     }
 }
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews {
+        paths: vec![vec![room(), "1".into()]],
+        page: twenty(),
+    }
+}

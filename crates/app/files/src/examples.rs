@@ -186,3 +186,13 @@ pub(crate) fn migrate() -> Op {
         last: None,
     }
 }
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews {
+        paths: vec![vec!["docs".into(), "README.md".into()]],
+        page: PageRequest {
+            after: None,
+            limit: Some(1),
+        },
+    }
+}
