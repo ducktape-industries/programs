@@ -60,7 +60,7 @@ pub(super) fn outcome(
 
 pub(super) fn last_answer(view: &Nodes, id: &'static str, theme: &Theme) -> Option<Stateful<Div>> {
     let silent = view.status.ready().is_some() && !view.answering();
-    silent.then(|| quiet(id, words::last_answer(view.ticks - view.answered), theme))
+    silent.then(|| quiet(id, words::live_updates(view), theme))
 }
 
 pub(super) fn confirm(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme) -> Option<AnyElement> {

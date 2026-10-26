@@ -96,10 +96,7 @@ pub(crate) fn table(
         };
         note(id, words::unheard(why).into(), theme)
     });
-    let silent = (!answering).then(|| {
-        let seconds = view.ticks - view.answered;
-        note("nodes-last-answer", words::last_answer(seconds), theme)
-    });
+    let silent = (!answering).then(|| note("nodes-last-answer", words::live_updates(view), theme));
     div()
         .id("nodes-table")
         .w_full()

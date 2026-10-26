@@ -9,10 +9,10 @@ fn unsupported(cx: &TestAppContext) {
         .refuse::<ChainNetwork>(methods::refusal::UNKNOWN_REQUEST, NO_NETWORK);
 }
 
-fn voting(this: [u8; 2], network: NetworkStatus) -> (TestAppContext, StreamSender<ClockTicks>) {
+fn voting(this: [u8; 2], network: NetworkStatus) -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let ticks = cx.host().stream::<ClockTicks>();
+    let heads = cx.host().stream::<ChainHeads>();
     cx.host().handle::<ChainStatus>(move |()| {
         Ok(NodeStatus {
             identity: this.to_vec(),
@@ -24,7 +24,7 @@ fn voting(this: [u8; 2], network: NetworkStatus) -> (TestAppContext, StreamSende
         .handle::<ChainNetwork>(move |()| Ok(network.clone()));
     cx.open::<Nodes>();
     cx.run_until_parked();
-    (cx, ticks)
+    (cx, heads)
 }
 
 const VOTES: &str =
@@ -33,7 +33,7 @@ const NOT_VOTING: &str = "This node isn't voting right now, so it can't see the 
 
 #[test]
 fn the_network_fills_height_behind_and_status() {
-    let (mut cx, ticks) = voting(THIS, seen(4200));
+    let (mut cx, heads) = voting(THIS, seen(4200));
     let row = |cx: &TestAppContext, index: usize| texts_of(cx, &format!("nodes-row-{index}"));
     assert_eq!(
         row(&cx, 0)[1..3],
@@ -62,7 +62,7 @@ fn the_network_fills_height_behind_and_status() {
         assert!(!cx.has_text(gone), "{gone}");
     }
     assert!(cx.has_text(VOTES) && !cx.has_text(NOT_VOTING));
-    ticks.send(());
+    heads.send(head());
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<ChainNetwork>().len(), 2);
 }
@@ -189,10 +189,10 @@ fn a_narrow_sheet_moves_the_strip_under_its_row() {
 
 #[test]
 fn a_refusal_after_an_answer_keeps_the_votes() {
-    let (mut cx, ticks) = voting(THIS, seen(4200));
+    let (mut cx, heads) = voting(THIS, seen(4200));
     cx.host()
         .refuse::<ChainNetwork>("unavailable", "The node could not be reached.");
-    ticks.send(());
+    heads.send(head());
     cx.run_until_parked();
     assert!(
         cx.has_text("4,199") && cx.has_text(VOTES),
@@ -207,7 +207,7 @@ fn a_refusal_after_an_answer_keeps_the_votes() {
             .any(|line| line.contains("could not be reached"))
     );
     unsupported(&cx);
-    ticks.send(());
+    heads.send(head());
     cx.run_until_parked();
     assert!(cx.has_text(NO_NETWORK) && !cx.has_text("voted"));
 }
@@ -216,13 +216,13 @@ fn a_refusal_after_an_answer_keeps_the_votes() {
 fn a_node_without_the_network_says_so_and_logs_once() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let ticks = cx.host().stream::<ClockTicks>();
+    let heads = cx.host().stream::<ChainHeads>();
     unsupported(&cx);
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
     for _ in 0..2 {
-        ticks.send(());
+        heads.send(head());
         cx.run_until_parked();
     }
     assert_eq!(cx.host().requests::<ChainNetwork>().len(), 3);
@@ -262,28 +262,15 @@ fn badge_inks(cx: &TestAppContext, node: &view::wire::Node, inks: &mut Vec<view:
 }
 
 #[test]
-fn a_silent_node_reads_not_answering() {
-    let (mut cx, ticks) = ready();
-    cx.host().never::<ChainStatus>();
-    for _ in 0..3 {
-        ticks.send(());
-    }
+fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
+    let (mut cx, heads) = ready();
+    heads.close();
     cx.run_until_parked();
+    assert!(cx.has_text("Live updates unavailable") && cx.has_text("4,200"));
     assert!(
-        cx.has_text("In sync") && cx.has_text("3s ago") && !cx.has_text("Last answer 3s ago"),
-        "{:?}",
-        cx.texts()
+        cx.has_text("Live updates unavailable: The live block stream ended. Refresh to reconnect.")
     );
-    let theme = view::Theme::light();
-    let inks = |cx: &TestAppContext| {
-        let mut inks = Vec::new();
-        badge_inks(cx, cx.find("nodes-table").expect("the table"), &mut inks);
-        inks
-    };
-    assert_eq!(inks(&cx), [theme.success, theme.success, theme.warning]);
-    ticks.send(());
-    cx.run_until_parked();
-    assert!(cx.has_text("Not answering") && cx.has_text("4,200"));
-    assert!(cx.has_text("Last answer 4s ago"), "{:?}", cx.texts());
-    assert_eq!(inks(&cx), [theme.muted; 3]);
+    let mut inks = Vec::new();
+    badge_inks(&cx, cx.find("nodes-table").expect("the table"), &mut inks);
+    assert_eq!(inks, [view::Theme::light().muted; 3]);
 }

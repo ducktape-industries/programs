@@ -72,7 +72,11 @@ impl Voting {
 impl Nodes {
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         self.read_reader(session.account, cx);
-        self.chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
+        let chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
+        if self.chain != chain {
+            self.chain = chain;
+            self.network_changed(cx);
+        }
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
         if signer != self.voting.signer {
             self.voting.voices.clear();

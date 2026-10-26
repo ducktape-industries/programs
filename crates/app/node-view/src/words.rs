@@ -74,20 +74,21 @@ pub(crate) struct Door {
 
 pub(crate) fn pulse(answering: bool) -> &'static str {
     match answering {
-        true => "In sync",
-        false => "Not answering",
+        true => "Connected",
+        false => "Live updates unavailable",
     }
 }
 
-pub(crate) fn block_age(seconds: u64) -> String {
-    match seconds {
-        0 => "just now".to_owned(),
-        seconds => format!("{} ago", design::ago(seconds * 1000, 0)),
-    }
-}
-
-pub(crate) fn last_answer(seconds: u64) -> String {
-    format!("Last answer {} ago", design::ago(seconds * 1000, 0))
+pub(crate) fn live_updates(view: &crate::Nodes) -> String {
+    view.heads_error.as_ref().map_or_else(
+        || "Node status unavailable. Refresh to reconnect.".into(),
+        |refusal| {
+            format!(
+                "Live updates unavailable: {}. Refresh to reconnect.",
+                design::sentence(refusal)
+            )
+        },
+    )
 }
 
 pub(crate) fn unheard(why: Unheard) -> &'static str {

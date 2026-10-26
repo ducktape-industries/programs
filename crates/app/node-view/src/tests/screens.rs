@@ -98,9 +98,9 @@ fn sheet_network(signed: [Option<u64>; VALIDATORS]) -> NetworkStatus {
 fn sheet(
     network: Option<NetworkStatus>,
     this: usize,
-) -> (TestAppContext, StreamSender<ClockTicks>) {
+) -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
-    let ticks = cx.host().stream::<ClockTicks>();
+    let heads = cx.host().stream::<ChainHeads>();
     cx.host()
         .handle::<ChainStatus>(move |()| Ok(sheet_status(this)));
     cx.host()
@@ -116,15 +116,11 @@ fn sheet(
     sheet_valset(&cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
-    (cx, ticks)
+    (cx, heads)
 }
 
-fn silent((mut cx, ticks): (TestAppContext, StreamSender<ClockTicks>)) -> TestAppContext {
-    cx.host().never::<ChainStatus>();
-    cx.host().never::<ChainNetwork>();
-    for _ in 0..=SILENT_TICKS {
-        ticks.send(());
-    }
+fn silent((mut cx, heads): (TestAppContext, StreamSender<ChainHeads>)) -> TestAppContext {
+    heads.close();
     cx.run_until_parked();
     cx
 }
@@ -145,10 +141,10 @@ fn screen(state: &str) -> TestAppContext {
             sheet(Some(sheet_network(own)), 0).0
         }
         "refused-after-answer" => {
-            let (mut cx, ticks) = sheet(Some(sheet_network(SYNCED)), 0);
+            let (mut cx, heads) = sheet(Some(sheet_network(SYNCED)), 0);
             cx.host()
                 .refuse::<ChainNetwork>("unavailable", "The node could not be reached.");
-            ticks.send(());
+            heads.send(head());
             cx.run_until_parked();
             cx
         }

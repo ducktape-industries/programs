@@ -19,6 +19,7 @@ identity = { path = "../../system/identity" }
 programs = { path = "../../system/programs" }
 valset = { path = "../../system/valset" }
 serde.workspace = true
+futures.workspace = true
 
 [dev-dependencies]
 # `examples/live.rs`: the view in the real app over the fake node

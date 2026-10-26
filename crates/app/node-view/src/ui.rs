@@ -1,8 +1,4 @@
-//! The Nodes sheet: the network's name and this node's pulse, its numbers
-//! (height, last block, block time, the epoch), then the members table
-//! (`table.rs`) in one of its four states, and for a reader who votes the
-//! vote (`motions.rs`). `render` reads the state and changes nothing.
-//! Under a finger the root draws the phone's screens (`phone/`) instead.
+//! Nodes desktop health, network members and voting.
 use abi::hex;
 use view::prelude::*;
 use view::{Div, FontWeight};
@@ -12,6 +8,7 @@ use crate::{Nodes, motions, table};
 use valset::Motion;
 use view::design::Ladder;
 
+mod health;
 pub(crate) mod phone;
 
 pub(crate) fn render(view: &Nodes, cx: &mut Context<Nodes>) -> impl IntoElement {
@@ -37,6 +34,7 @@ pub(crate) fn render(view: &Nodes, cx: &mut Context<Nodes>) -> impl IntoElement 
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_scroll()
+                .child(health::render(view, cx, &theme, ladder))
                 .child(body(view, cx, &theme, ladder))
                 .children(motions::sections(view, cx, &theme, ladder)),
         )
@@ -131,7 +129,7 @@ fn numbers(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
                 .into_any_element();
         }
     };
-    let last = words::block_age(view.ticks - view.moved);
+    let last = design::clock(status.time);
     let block_time = format!("{:.1} s", status.block_time_ms as f64 / 1000.);
     div()
         .id("nodes-status")

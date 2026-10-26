@@ -4199,6 +4199,7 @@ name = "node-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "futures",
  "identity",
  "programs",
  "serde",

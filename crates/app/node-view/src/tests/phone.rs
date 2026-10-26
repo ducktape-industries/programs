@@ -88,10 +88,10 @@ fn the_list_reads_the_network_its_numbers_and_every_member() {
         &cx,
         &[
             "Workshop",
-            "● In sync · this node abcd",
+            "● Connected · this node abcd",
             "Height",
             "4,200",
-            "last block just now",
+            &format!("last block at {}", design::clock(status().time)),
             "Block time",
             "1,000 ms",
             "Epoch 42 · 1 / 100",
@@ -236,20 +236,18 @@ fn a_member_on_an_agent_says_who_operates_it_on_its_row_and_its_page() {
 }
 
 #[test]
-fn a_silent_node_says_so_and_when_it_last_answered() {
-    let (mut cx, ticks) = ready();
+fn a_closed_head_stream_explains_the_failure_on_both_phone_pages() {
+    let (mut cx, heads) = ready();
     phone(&mut cx);
-    cx.host().never::<ChainStatus>();
-    for _ in 0..4 {
-        ticks.send(());
-    }
+    heads.close();
     cx.run_until_parked();
+    let reason = "Live updates unavailable: The live block stream ended. Refresh to reconnect.";
     shows(
         &cx,
-        &["● Not answering · this node abcd", "Last answer 4s ago"],
+        &["● Live updates unavailable · this node abcd", reason],
     );
     click(&mut cx, "nodes-member-abcd");
-    shows(&cx, &["Last answer 4s ago"]);
+    shows(&cx, &[reason]);
 }
 
 #[test]

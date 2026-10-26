@@ -1,14 +1,4 @@
-//! The Nodes list, Expo `app/(tabs)/nodes/index.tsx`: the network's name
-//! and this node's pulse in the title row; the node's numbers (its height
-//! and block time as two facts, the epoch under them); every member as a
-//! row, validators then residents, each opening its page; and for a reader
-//! who votes, the motions that wait, the scheduled changes, and the door's
-//! control, which raises the door as a sheet.
-//!
-//! Reads the node's status, the members, the network's votes as this node
-//! heard them, and the vote (`Nodes::voting`). Writes `Nodes::open` (a row
-//! opens its member's page), `Nodes::door` (the control and the sheet), the
-//! read a Retry asks again, and a vote through `Nodes::press`.
+//! Nodes phone health, member navigation and voting.
 use abi::hex;
 use programs::Pending as Scheduled;
 use valset::{Motion, Pending};
@@ -44,6 +34,7 @@ pub(super) fn render(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme) -> Pa
     };
     let body = div()
         .child(numbers(view, cx, theme))
+        .child(super::super::health::render(view, cx, theme, &LADDER))
         .child(members(view, cx, theme))
         .children(vote(view, cx, theme));
     page.children(outcome(view, cx, theme))
@@ -96,7 +87,7 @@ fn numbers(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme) -> AnyElement {
     let Some(status) = view.status.ready() else {
         return quiet("nodes-status-loading", words::READING_STATUS, theme).into_any_element();
     };
-    let last = format!("last block {}", words::block_age(view.ticks - view.moved));
+    let last = format!("last block at {}", design::clock(status.time));
     let height = Fact {
         key: "height",
         label: words::HEIGHT,

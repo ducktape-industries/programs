@@ -2,11 +2,12 @@
 //! answers. The row words themselves are `tests/rows.rs`.
 use super::*;
 use view::methods::{
-    Block, BlockList, BlockPage, ChainBlocks, ChainNetwork, ChainStatus, ClockTicks, NetworkStatus,
-    NodeStatus, Peer, Query,
+    Block, BlockList, BlockPage, ChainBlocks, ChainHeads, ChainNetwork, ChainStatus, Head,
+    NetworkStatus, NodeStatus, Peer, Query,
 };
 use view::testing::{StreamSender, TestAppContext};
 
+mod health;
 mod network;
 mod phone;
 mod rows;
@@ -65,10 +66,29 @@ fn seen(height: u64) -> NetworkStatus {
     }
 }
 
+fn facts(page: FactsAsk) -> FactsPage {
+    let end = page.before.unwrap_or(4201);
+    FactsPage {
+        blocks: (end.saturating_sub(u64::from(page.limit))..end)
+            .rev()
+            .map(|height| Facts {
+                height,
+                time: height * 1000,
+                id: [height as u8; 32],
+                parent: [height.wrapping_sub(1) as u8; 32],
+                txs: (height % 5) as u32,
+                ..Facts::default()
+            })
+            .collect(),
+        listed_from: Some(0),
+    }
+}
+
 fn node(cx: &mut TestAppContext) {
     cx.simulate_resize(1200., 680.);
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
     cx.host().handle::<ChainBlocks>(|page| Ok(blocks(page)));
+    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
     cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
     serve_identity(cx, Vec::new(), Vec::new());
 }
@@ -181,14 +201,22 @@ fn respond(cx: &mut TestAppContext) {
     );
 }
 
-fn ready() -> (TestAppContext, StreamSender<ClockTicks>) {
+fn head() -> Head {
+    Head {
+        height: 4200,
+        time: 100,
+        id: [0xab; 32],
+    }
+}
+
+fn ready() -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let ticks = cx.host().stream::<ClockTicks>();
+    let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
-    (cx, ticks)
+    (cx, heads)
 }
 
 fn texts_of(cx: &TestAppContext, key: &str) -> Vec<String> {
@@ -232,7 +260,7 @@ fn the_root_tracks_the_shared_theme() {
 fn the_head_names_the_network_and_this_node() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let ticks = cx.host().stream::<ClockTicks>();
+    let heads = cx.host().stream::<ChainHeads>();
     cx.host()
         .refuse::<ChainStatus>("unavailable", "The node is unavailable. Try again.");
     respond(&mut cx);
@@ -251,7 +279,7 @@ fn the_head_names_the_network_and_this_node() {
         "Height",
         "4,200",
         "Last block",
-        "just now",
+        &design::clock(status().time),
         "Block time",
         "1.0 s",
         "Epoch 42 · 1 / 100",
@@ -265,7 +293,7 @@ fn the_head_names_the_network_and_this_node() {
             ..status()
         })
     });
-    ticks.send(());
+    heads.send(head());
     cx.run_until_parked();
     assert!(cx.has_text("4,201"));
 }
@@ -312,14 +340,14 @@ fn the_strip_reads_the_last_64() {
 
 #[test]
 fn a_new_head_reads_one_block() {
-    let (mut cx, ticks) = ready();
+    let (mut cx, heads) = ready();
     cx.host().handle::<ChainStatus>(|()| {
         Ok(NodeStatus {
             height: 4201,
             ..status()
         })
     });
-    ticks.send(());
+    heads.send(head());
     cx.run_until_parked();
     let pages = cx.host().requests::<ChainBlocks>();
     assert_eq!(
@@ -435,7 +463,7 @@ fn a_refused_live_head_is_logged_and_the_set_stays() {
 
 #[test]
 fn a_page_that_fills_nothing_is_not_asked_again() {
-    let (mut cx, ticks) = ready();
+    let (mut cx, heads) = ready();
     cx.host().handle::<ChainBlocks>(|page| {
         let mut listed = blocks(page);
         listed.blocks.retain(|block| block.height > 4201);
@@ -446,7 +474,7 @@ fn a_page_that_fills_nothing_is_not_asked_again() {
     for height in [4201, 4201, 4202] {
         cx.host()
             .handle::<ChainStatus>(move |()| Ok(NodeStatus { height, ..status() }));
-        ticks.send(());
+        heads.send(head());
         cx.run_until_parked();
     }
     let pages = cx.host().requests::<ChainBlocks>();
