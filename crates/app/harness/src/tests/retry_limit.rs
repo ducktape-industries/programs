@@ -320,8 +320,8 @@ fn explicit_retry_cannot_reopen_a_closed_conversation_or_bypass_an_inactive_agen
     let before = assigned(chain, SERVICE);
     assert!(
         before.iter().all(|request| request.delivery
-            != egress::Delivery::Events {
-                deliver: streamed_as(thread)
+            != egress::Delivery::Batches {
+                deliver: crate::streamed_batch_as(thread)
             }),
         "the closed conversation asks nothing; its unanswered input goes to an heir"
     );

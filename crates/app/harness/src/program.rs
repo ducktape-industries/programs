@@ -175,6 +175,9 @@ impl Awaiting for Harness {
             Op::Close { thread } => close(&ctx, thread).await,
             Op::Attributed(change) => attributed(ctx, *change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
+            Op::StreamedBatch { thread, events } => {
+                crate::streams::batch(&ctx, thread, events).await
+            }
             Op::NewThread { agent } => new_thread(&ctx, agent),
             Op::ForkThread { agent } => fork_thread(&ctx, agent),
             Op::OpenThread { agent, place } => open_thread(&ctx, agent, place),

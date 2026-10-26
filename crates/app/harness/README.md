@@ -271,11 +271,14 @@ parts on `const/close/` and `const/summarize/` lines named by their wire and tar
 lets a closed idle thread go of its sealed parts, one thread a block from harness's own
 scheduled run) and calls the program bound to the egress role (`env.roles.egress`) with
 an HTTP request to the model's service. A turn's request asks for a streamed reply
-(`Delivery::Events`, delivered as harness's `Streamed { thread, event }`): egress hands
-harness each event the elected node relays once and in `seq` order, in the block that
+(`Delivery::Batches`, delivered as harness's `StreamedBatch { thread, events }`):
+egress hands harness the ready events from each delivered frame the elected node relays once and in `seq` order, in the block that
 carries it or the one that fills the gap before it, and harness folds it, in the model's
 wire, into the thread's partial reply (`Query::Partial`), which harness-view shows
-growing. A repeated event is dropped, an event back at `seq` 0 starts the reply over,
+growing. Growth of the same forming block is folded and persisted together within
+the callback; completed tool calls, restarts and other state transitions remain
+separate boundaries. Existing per-event `Streamed` callbacks remain readable for
+in-flight requests. A repeated event is dropped, an event back at `seq` 0 starts the reply over,
 and a gap breaks it. When the stream ends, the partial becomes the model's turn, the
 same turn the whole reply would have given; a broken stream or an `error` event is told
 to the thread as a notice. A tool call starts as soon as its block of the streamed reply

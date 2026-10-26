@@ -1,8 +1,7 @@
-//! A turn's reply as the model streams it: each event the egress role hands harness
-//! (`Op::Streamed`) is checked against the thread's model call and folded, in its wire, into
-//! the thread's [`Partial`]; a tool call's tool sees its input as it arrives, the call starts
-//! once its block is whole, and a reply that starts over takes back what the old one did.
+//! Ordered model events persist at forming-block growth and tool-action boundaries.
 use ::program::{Ctx, Error, unauthorized, wrong_state};
+use std::future::{Future, poll_fn};
+use std::task::Poll;
 
 use crate::calls::{Settled, dispatch, show, void_reply};
 use crate::state::{PASSES, THREADS};
@@ -10,31 +9,83 @@ use crate::turns::{bound, converse};
 use crate::{Asking, Event, Flow, Forming, Partial, Said, wire};
 
 pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(), Error> {
+    batch(ctx, thread, vec![event]).await
+}
+
+pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<(), Error> {
     let from_egress = ctx.env().sending_program()? == bound(ctx)?;
     if !from_egress {
         return Err(unauthorized(
             "only the program bound to the egress role streams a model's reply",
         ));
     }
+    let mut remaining = events.as_slice();
+    let mut pending = Vec::new();
+    while !remaining.is_empty() {
+        let Some(segment) = segment(ctx, thread, remaining)? else {
+            remaining = &remaining[1..];
+            continue;
+        };
+        remaining = &remaining[segment.used..];
+        let mut action = Box::pin(settle(ctx, thread, segment));
+        match poll_fn(|context| Poll::Ready(action.as_mut().poll(context))).await {
+            Poll::Ready(result) => result?,
+            Poll::Pending => pending.push(action),
+        }
+    }
+    while !pending.is_empty() {
+        let completed = poll_fn(|context| {
+            let mut completed = Vec::new();
+            for (index, action) in pending.iter_mut().enumerate() {
+                if let Poll::Ready(result) = action.as_mut().poll(context) {
+                    completed.push((index, result));
+                }
+            }
+            if completed.is_empty() {
+                Poll::Pending
+            } else {
+                Poll::Ready(completed)
+            }
+        })
+        .await;
+        for (index, result) in completed.into_iter().rev() {
+            drop(pending.remove(index));
+            result?;
+        }
+    }
+    Ok(())
+}
+
+struct Segment {
+    used: usize,
+    before: Partial,
+    after: Partial,
+    step: Step,
+}
+
+fn segment(ctx: &Ctx, thread: u64, events: &[Event]) -> Result<Option<Segment>, Error> {
+    let event = &events[0];
     let row = THREADS.get(ctx, &thread)?;
     let compacting = row.is_some_and(|row| matches!(row.asking, Asking::Compacting { .. }));
     if compacting {
-        crate::summaries::streamed(ctx, thread, &event)?;
-        return crate::resume::moved(ctx, thread);
+        crate::summaries::streamed(ctx, thread, event)?;
+        crate::resume::moved(ctx, thread)?;
+        return Ok(None);
     }
     let asked = THREADS
         .get(ctx, &thread)?
         .is_some_and(|row| matches!(row.asking, Asking::Asked { .. }));
     let read = match asked {
-        true => crate::replies::folded(ctx, thread, &event)?,
+        true => crate::replies::folded(ctx, thread, events)?,
         false => None,
     };
-    let Some((partial, folded)) = read else {
+    let Some((partial, folded, used)) = read else {
         return Err(wrong_state(format!(
             "thread {thread} is waiting on no model reply"
         )));
     };
     let restarted = matches!(arrival(partial.next_seq, event.seq), Arrival::Restart);
+    let event = &events[used - 1];
     if partial.stop.is_none()
         && folded.stop.is_some()
         && let Some(tokens) = wire::last_pass(folded.wire, &event.data)
@@ -45,6 +96,21 @@ pub(crate) async fn streamed(ctx: &Ctx, thread: u64, event: Event) -> Result<(),
     crate::resume::moved(ctx, thread)?;
     crate::public_activity::wrote(ctx, thread, &folded);
     let stepped = step(&partial, &folded, restarted);
+    Ok(Some(Segment {
+        used,
+        before: partial,
+        after: folded,
+        step: stepped,
+    }))
+}
+
+async fn settle(ctx: &Ctx, thread: u64, segment: Segment) -> Result<(), Error> {
+    let Segment {
+        before: partial,
+        after: folded,
+        step: stepped,
+        ..
+    } = segment;
     let called = matches!(stepped, Step::Formed { .. });
     let settled = match stepped {
         Step::Nothing => Settled::default(),

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=9afb5faef3f9d00fe4fe06b6cd53acdee134a090#9afb5faef3f9d00fe4fe06b6cd53acdee134a090"
 dependencies = [
  "borsh",
 ]
@@ -234,7 +234,7 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=bf98205310cf91a1c2e11bb38879c8a9d65650f9#bf98205310cf91a1c2e11bb38879c8a9d65650f9"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=9afb5faef3f9d00fe4fe06b6cd53acdee134a090#9afb5faef3f9d00fe4fe06b6cd53acdee134a090"
 dependencies = [
  "abi",
  "borsh",

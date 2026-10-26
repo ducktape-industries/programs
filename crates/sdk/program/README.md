@@ -42,3 +42,7 @@ lines. Attachment does not transfer or retire an upload bundle's independent cus
 `section::list` finds custom-section names and payload ranges with header-sized
 reads and section names, not whole payloads. Both reject boundaries
 beyond the blob body. These offsets address the body, not the framed blob.
+
+`MockHost` keeps host-operation counts in `work`: `sets` includes owned sets,
+`deletes` counts delete calls, and `emissions` includes foreign emissions. These
+count calls, including same-value sets, not distinct committed state changes.

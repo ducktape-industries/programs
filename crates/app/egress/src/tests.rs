@@ -1,7 +1,4 @@
-//! egress on a `MockChain` beside identity, valset, the awaits and scheduler roles and a program
-//! that calls it: registering and assigning a service, serving, the election's turns, answers that
-//! resolve the call, refusals, the expiry each request schedules for itself, and a request that
-//! hears its reply as events.
+//! Egress request, callback, election and expiry contracts on a MockChain.
 use ::program::{
     Awaiting, Blob, Ctx, Error, HashKind, MockChain, MockHost, Origin, Program, QueryCtx,
     Reply as Wanted, Roles, Scheme, blob_id, code,
@@ -13,6 +10,7 @@ use valset::{Genesis, Member, Valset};
 
 use crate::*;
 
+mod batches;
 mod crosspond;
 mod order;
 mod owned;
@@ -35,6 +33,8 @@ enum Ask {
     Stream(Request, Option<u64>),
     Heard(Event),
     CallAs(AccountNumber, Request),
+    Batch(Request),
+    HeardBatch(Vec<Event>),
 }
 
 fn heard_tag() -> u8 {
@@ -52,6 +52,7 @@ type Answers = Vec<Result<Vec<u8>, Error>>;
 
 const ANSWERS: Item<Answers> = Item::new("answers");
 const HEARD: Item<Vec<Event>> = Item::new("heard");
+const BATCHES: Item<Vec<Vec<Event>>> = Item::new("batches");
 
 struct Asker;
 
@@ -96,6 +97,24 @@ impl Awaiting for Asker {
                 let mut heard = HEARD.get(&ctx)?.unwrap_or_default();
                 heard.push(event);
                 HEARD.put(&ctx, &heard);
+                return Ok(());
+            }
+            Ask::Batch(request) => Op::Request {
+                request,
+                delivery: Delivery::Batches {
+                    deliver: abi::encode(&Ask::HeardBatch(Vec::new()))[..1].to_vec(),
+                },
+                wait: None,
+            },
+            Ask::HeardBatch(events) => {
+                if ctx.env().sending_program()? != egress {
+                    return Err(::program::unauthorized(
+                        "a batch comes from the egress role",
+                    ));
+                }
+                let mut batches = BATCHES.get(&ctx)?.unwrap_or_default();
+                batches.push(events);
+                BATCHES.put(&ctx, &batches);
                 return Ok(());
             }
             Ask::CallAs(account, request) => {

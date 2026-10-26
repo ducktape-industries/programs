@@ -410,8 +410,8 @@ fn closing_a_conversation_whose_call_a_switch_cut_off_ends_its_turn_and_its_reco
     assert!(!wakes.iter().any(held), "{wakes:?}");
     assert_eq!(partial(chain, thread), None);
     chain.at(6, 0);
-    let its_own = ::egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let its_own = ::egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     let asked: Vec<_> = assigned(chain, SERVICE)
         .into_iter()

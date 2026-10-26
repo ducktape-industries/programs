@@ -132,8 +132,28 @@
               1,
               "Events",
               "Delivery__Events"
+            ],
+            [
+              2,
+              "Batches",
+              "Delivery__Batches"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Delivery__Batches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],

@@ -518,8 +518,8 @@ fn a_post_still_forming_when_its_thread_closes_never_posts_and_fails() {
     assert!(message(chain, &id).is_none(), "nothing was posted");
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(failed && text.contains("closed"), "{text}");
-    let its_own = ::egress::Delivery::Events {
-        deliver: crate::streamed_as(thread),
+    let its_own = ::egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     let asking = assigned(chain, SERVICE)
         .into_iter()
@@ -1108,3 +1108,5 @@ fn a_read_whose_reply_starts_over_while_it_reads_is_held_on_no_line() {
         "a read voided while it read is held on no line: {held:?}"
     );
 }
+
+mod frame;

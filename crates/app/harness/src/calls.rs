@@ -216,6 +216,7 @@ fn harness_own(payload: &[u8]) -> bool {
         abi::decode::<Op>(payload),
         Ok(Op::Attributed(_)
             | Op::Streamed { .. }
+            | Op::StreamedBatch { .. }
             | Op::RunBooked
             | Op::Watch { .. }
             | Op::Heard { .. }
@@ -241,7 +242,7 @@ fn streams(payload: &[u8]) -> bool {
     matches!(
         abi::decode::<egress::Op>(payload),
         Ok(egress::Op::Request {
-            delivery: egress::Delivery::Events { .. },
+            delivery: egress::Delivery::Events { .. } | egress::Delivery::Batches { .. },
             ..
         })
     )

@@ -309,7 +309,12 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
             continue;
         }
         let own = matches!(env.cause, Cause::Scheduled { entry } if Some(entry) == flight.watch);
-        if delivered(ctx, &heard_as(watch))? {
+        if delivered(
+            ctx,
+            &[egress::Delivery::Events {
+                deliver: heard_as(watch),
+            }],
+        )? {
             if own || height > end {
                 let moved = Flight {
                     moved: height.max(flight.moved),
@@ -661,10 +666,20 @@ fn still_streaming(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
 }
 
 fn held_by_egress(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    delivered(ctx, &streamed_as(id))
+    delivered(
+        ctx,
+        &[
+            egress::Delivery::Events {
+                deliver: streamed_as(id),
+            },
+            egress::Delivery::Batches {
+                deliver: crate::streamed_batch_as(id),
+            },
+        ],
+    )
 }
 
-fn delivered(ctx: &QueryCtx, deliver: &[u8]) -> Result<bool, Error> {
+fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
     use abi::role::validators::{Query, Reply};
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let members = match ctx.query::<Query, Reply>(&validators, &Query::Members)? {
@@ -672,16 +687,13 @@ fn delivered(ctx: &QueryCtx, deliver: &[u8]) -> Result<bool, Error> {
         other => return Err(unexpected_reply(&validators, "Members", &other)),
     };
     let program = bound(ctx)?;
-    let ours = egress::Delivery::Events {
-        deliver: deliver.to_vec(),
-    };
     for member in members {
         let asked = egress::Query::Assigned { key: member.key };
         let rows = match ctx.query(&program, &asked)? {
             egress::Reply::Requests(rows) => rows,
             other => return Err(unexpected_reply(&program, "Assigned", &other)),
         };
-        let held = rows.iter().any(|row| row.delivery == ours);
+        let held = rows.iter().any(|row| deliveries.contains(&row.delivery));
         if held {
             return Ok(true);
         }

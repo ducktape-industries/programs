@@ -39,8 +39,8 @@ fn says(text: &str) -> Value {
 }
 
 fn ends_for(chain: &MockChain, thread: u64, text: &str) {
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     let row = assigned(chain, SERVICE)
         .into_iter()
@@ -132,8 +132,8 @@ fn the_conversation_whose_turn_armed_a_wake_hears_it_end_and_turns_at_once() {
         "the canonical conversation hears nothing of it"
     );
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     assert_eq!(
         request.delivery, deliver,
@@ -157,8 +157,8 @@ fn a_wake_that_ends_after_its_conversation_closed_is_left_there_as_not_delivered
     let undelivered = "Not delivered, as this conversation is closed: Wake 1 is over: block 10";
     assert!(text.starts_with(undelivered), "{text}");
     assert!(told(chain, first).is_empty());
-    let its_own = ::egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let its_own = ::egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     let asking = assigned(chain, SERVICE)
         .into_iter()
@@ -197,8 +197,8 @@ fn a_wake_harness_never_saw_armed_reaches_the_canonical_conversation() {
     );
     assert!(told(chain, thread).is_empty());
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(first),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(first),
     };
     assert_eq!(
         request.delivery, deliver,
@@ -232,8 +232,8 @@ fn a_clear_wake_on_a_free_place_ends_inside_its_arming_and_still_reaches_the_con
     chain.at(6, 0);
     model_says(chain, says("Armed."), "end_turn");
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     assert_eq!(request.delivery, deliver);
     let asked = provider_body(chain, &request).to_string();
@@ -296,8 +296,8 @@ fn a_wake_end_held_while_a_wake_on_was_in_flight_reaches_the_canonical_conversat
         "{text}"
     );
     assert!(told(chain, thread).is_empty());
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(first),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(first),
     };
     let asked = assigned(chain, SERVICE)
         .into_iter()
@@ -376,8 +376,8 @@ fn a_wake_end_given_to_a_conversation_held_for_its_reset_asks_at_once_unpinned()
         !held_for_the_reset(chain, first),
         "a new input ends the hold"
     );
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(first),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(first),
     };
     let asked: Vec<RequestRow> = assigned(chain, SERVICE)
         .into_iter()
@@ -426,8 +426,8 @@ fn a_wake_end_held_for_a_conversation_that_closes_mid_arming_reaches_the_canonic
         "{text}"
     );
     let (request, _) = open_request(chain);
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(first),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(first),
     };
     assert_eq!(
         request.delivery, deliver,
@@ -482,8 +482,8 @@ fn a_wake_end_held_behind_an_arming_an_update_cut_off_reaches_the_canonical_conv
         text.starts_with("Wake 1 is over: block 20 has come."),
         "{text}"
     );
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(first),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(first),
     };
     let asked = assigned(chain, SERVICE)
         .into_iter()

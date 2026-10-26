@@ -313,7 +313,10 @@ pub(crate) async fn request(
     check(ctx, &request)?;
     let streams_a_relay = matches!(
         (&request, &delivery),
-        (Request::Relay { .. }, Delivery::Events { .. })
+        (
+            Request::Relay { .. },
+            Delivery::Events { .. } | Delivery::Batches { .. }
+        )
     );
     if streams_a_relay {
         return Err(invalid(
@@ -397,7 +400,7 @@ fn from_its_node(ctx: &Ctx, id: u64) -> Result<Stored, Error> {
 
 fn stream_event_prefix(stored: &Stored) -> Result<&[u8], Error> {
     match &stored.row.delivery {
-        Delivery::Events { deliver } => Ok(deliver),
+        Delivery::Events { deliver } | Delivery::Batches { deliver } => Ok(deliver),
         Delivery::Whole => Err(wrong_state(format!(
             "request {} asked for its answer whole: send a whole answer instead of events",
             stored.row.id
@@ -437,8 +440,28 @@ pub(crate) async fn events(ctx: &Ctx, events: Vec<Event>) -> Result<(), Error> {
         let same_request = std::iter::once(first).chain(std::iter::from_fn(|| {
             events.next_if(|event| event.id == id)
         }));
+        let mut ready = Vec::new();
         for event in same_request {
-            hear(ctx, &stored.row, &deliver, &mut stream, event)?;
+            hear(ctx, &stored.row, &mut ready, &mut stream, event)?;
+        }
+        if !ready.is_empty() {
+            match stored.row.delivery {
+                Delivery::Batches { .. } => {
+                    let mut payload = deliver;
+                    payload.extend(abi::encode(&ready));
+                    ctx.emit_raw(stored.row.requester.clone(), payload, Reply::Wanted);
+                }
+                Delivery::Events { .. } => {
+                    for event in ready {
+                        ctx.emit_raw(
+                            stored.row.requester.clone(),
+                            event.payload(&deliver),
+                            Reply::Wanted,
+                        );
+                    }
+                }
+                Delivery::Whole => unreachable!(),
+            }
         }
         let heard_out = stream
             .ending
@@ -474,14 +497,14 @@ fn arrival(next: u64, seq: u64) -> Arrival {
 fn hear(
     ctx: &ExecCtx,
     row: &RequestRow,
-    deliver: &[u8],
+    ready: &mut Vec<Event>,
     stream: &mut Stream,
     event: Event,
 ) -> Result<(), Error> {
     match arrival(stream.next, event.seq) {
-        Arrival::Restart => restart(ctx, row, deliver, stream, event),
+        Arrival::Restart => restart(ctx, row, ready, stream, event),
         Arrival::Repeat => Ok(()),
-        Arrival::Due => due(ctx, row, deliver, stream, event),
+        Arrival::Due => due(ctx, row, ready, stream, event),
         Arrival::Early => {
             EARLY.put(ctx, &(row.id, event.seq), &event.data);
             Ok(())
@@ -492,27 +515,27 @@ fn hear(
 fn restart(
     ctx: &ExecCtx,
     row: &RequestRow,
-    deliver: &[u8],
+    ready: &mut Vec<Event>,
     stream: &mut Stream,
     event: Event,
 ) -> Result<(), Error> {
     drop_early(ctx, row.id)?;
     stream.next = 0;
     stream.ending = None;
-    due(ctx, row, deliver, stream, event)
+    due(ctx, row, ready, stream, event)
 }
 
 fn due(
     ctx: &ExecCtx,
     row: &RequestRow,
-    deliver: &[u8],
+    ready: &mut Vec<Event>,
     stream: &mut Stream,
     event: Event,
 ) -> Result<(), Error> {
     let mut event = event;
     loop {
-        ctx.emit_raw(row.requester.clone(), event.payload(deliver), Reply::Wanted);
         stream.next = event.seq + 1;
+        ready.push(event);
         let following = (row.id, stream.next);
         let Some(data) = EARLY.get(ctx, &following)? else {
             return Ok(());

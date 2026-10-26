@@ -2,7 +2,7 @@
 
 Outbound HTTP for programs. A service registered here is served by the
 keys its owner assigns to it, member nodes or not, and a program's call is answered by one of
-them, whole or as events. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
+them, whole, as individual events or as ordered event batches. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 Three services are egress's own and never registered: `http`, `relay` and
 `crosspond`. Any member node that serves one may be elected for it, and
 each is asked only as its own `Request` variant (`Http`, `Relay`,
@@ -66,14 +66,18 @@ answer, or its reported failure as a refusal, resolves the program's call. An `H
 request's call answers an encoded `http::Response`. One that asks for its reply as
 events (`Delivery::Events { deliver }`) hears each event of a `text/event-stream` reply
 (`Event`) as its own op, `deliver` followed by the encoded event, and its call answers
-the stream's end (`EndStream`): `Complete` as the `http::Response` with its status and
-headers and an empty body, a cut as a refusal (`egress::STREAM_CUT`, `egress_stream_cut`);
+the stream's end (`EndStream`). `Delivery::Batches { deliver }` instead receives
+`deliver` followed by an encoded `Vec<Event>`: the ordered events ready from one
+contiguous request group in the delivered frame, including events whose gap just
+filled. Empty groups emit nothing. This adds no timer or wait for later frames.
+Both streaming modes answer `Complete` as an encoded `http::Response` with the
+stream status and headers and an empty body, and a cut as a refusal (`egress::STREAM_CUT`, `egress_stream_cut`);
 `Answer::Failed` keeps `wrong_state`, and expiry uses `egress::EXPIRED`
 (`egress_expired`). Each event moves its expiry `wait` blocks on, and any other reply comes whole. An event's `seq` counts from 0 per call the node
 makes: a repeated `seq` is a repeat, and a `seq` back at 0 is the node calling the
 service again (it restarted), which voids what came before; egress passes `seq` through
-unchecked, for the requester to act on. A relay is answered whole, and asking one with
-`Delivery::Events` is refused. A request waits `wait` blocks, `DEFAULT_WAIT` (64) when
+in order, retaining early events until their gap fills and dropping repeats. A relay is answered whole, and asking one with
+either streaming delivery is refused. A request waits `wait` blocks, `DEFAULT_WAIT` (64) when
 the caller names none: egress schedules its own `Expire` for that height through the
 scheduler role as it records the request (a network with no scheduler role refuses every
 request), cancels it when the answer comes, and an `Expire` from that scheduled run

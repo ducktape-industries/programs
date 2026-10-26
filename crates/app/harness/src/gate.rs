@@ -63,6 +63,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         },
         Op::Attributed(_)
         | Op::Streamed { .. }
+        | Op::StreamedBatch { .. }
         | Op::OpenThread { .. }
         | Op::Book { .. }
         | Op::Unbook { .. }

@@ -45,8 +45,8 @@ fn texts(messages: &[Value]) -> Vec<String> {
 }
 
 fn asked_for(chain: &MockChain, thread: u64) -> RequestRow {
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     assigned(chain, SERVICE)
         .into_iter()

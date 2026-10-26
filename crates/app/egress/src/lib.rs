@@ -271,6 +271,7 @@ fn delivered(delivery: &Delivery) -> &'static str {
     match delivery {
         Delivery::Whole => "whole",
         Delivery::Events { .. } => "events",
+        Delivery::Batches { .. } => "event batches",
     }
 }
 

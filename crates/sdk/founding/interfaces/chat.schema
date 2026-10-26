@@ -30,6 +30,17 @@
       }
     ],
     [
+      "(String, ReadPosition)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "ReadPosition"
+          ]
+        }
+      }
+    ],
+    [
       "(String, String)",
       {
         "tuple": {
@@ -154,6 +165,19 @@
       {
         "sequence": {
           "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "BTreeMap<u64, u64>",
+      {
+        "sequence": {
+          "elements": "(u64, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -3002,6 +3026,11 @@
               38,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              39,
+              "ReadCounts",
+              "Query__ReadCounts"
             ]
           ]
         }
@@ -3433,6 +3462,25 @@
       }
     ],
     [
+      "Query__ReadCounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "rooms",
+                "Vec<(String, ReadPosition)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Repliers",
       {
         "struct": {
@@ -3731,6 +3779,56 @@
       }
     ],
     [
+      "ReadCount",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "unread",
+                "u64"
+              ],
+              [
+                "meant",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReadPosition",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "timeline",
+                "u64"
+              ],
+              [
+                "threads",
+                "BTreeMap<u64, u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -3905,6 +4003,11 @@
               37,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              38,
+              "ReadCounts",
+              "Reply__ReadCounts"
             ]
           ]
         }
@@ -4188,6 +4291,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<ReactedBy>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ReadCounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<ReadCount>"
             ]
           }
         }
@@ -4660,6 +4775,19 @@
       }
     ],
     [
+      "Vec<(String, ReadPosition)>",
+      {
+        "sequence": {
+          "elements": "(String, ReadPosition)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, String)>",
       {
         "sequence": {
@@ -4937,6 +5065,19 @@
       {
         "sequence": {
           "elements": "Reaction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ReadCount>",
+      {
+        "sequence": {
+          "elements": "ReadCount",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -136,6 +136,9 @@ pub struct MockState {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Work {
+    pub sets: u64,
+    pub deletes: u64,
+    pub emissions: u64,
     pub gets: u64,
     pub scanned: u64,
     pub blob_gets: u64,
@@ -463,16 +466,19 @@ impl MockHost {
                 )),
             },
             HostOp::Set { key, value } => {
+                mock.work.sets += 1;
                 mock.touch(&key, None);
                 mock.state.insert(key, value);
                 HostReply::Done
             }
             HostOp::SetOwned { key, value, kind } => {
+                mock.work.sets += 1;
                 mock.touch(&key, Some(kind));
                 mock.state.insert(key, value);
                 HostReply::Done
             }
             HostOp::Delete(key) => {
+                mock.work.deletes += 1;
                 mock.touch(&key, None);
                 mock.state.remove(&key);
                 HostReply::Done
@@ -518,6 +524,7 @@ impl MockHost {
                 HostReply::Done
             }
             HostOp::Emit(message) => {
+                mock.work.emissions += 1;
                 let item = mock.next_message;
                 mock.next_message += 1;
                 mock.emissions.push(message);
@@ -527,6 +534,7 @@ impl MockHost {
                 })
             }
             HostOp::EmitForeign { message, foreign } => {
+                mock.work.emissions += 1;
                 let item = mock.next_message;
                 mock.next_message += 1;
                 let index = mock.emissions.len();

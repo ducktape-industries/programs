@@ -1364,8 +1364,8 @@ async fn ask(
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
     let head = wire::turn_head(asked.wire);
-    let delivery = egress::Delivery::Events {
-        deliver: streamed_as(id),
+    let delivery = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(id),
     };
     let answer = call_model(ctx, &asked, head, parts, delivery).await;
     let wire = asked.wire;

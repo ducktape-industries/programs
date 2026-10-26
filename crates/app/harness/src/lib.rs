@@ -174,6 +174,10 @@ pub enum Op {
     },
     #[tool_op(description = "Move inline transcript payloads to held blobs, at most limit rows after the raw-key cursor. Complete transcript contents and readers are preserved, including closed conversations. Anyone may. Returns the last converted key, or null when this pass is complete.", returns = Option<Vec<u8>>)]
     StoreTranscripts { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(
+        description = "From the program bound to the egress role only: ordered ready events from one delivered frame of a model reply, preserving tool-action boundaries."
+    )]
+    StreamedBatch { thread: u64, events: Vec<Event> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1375,6 +1379,15 @@ pub fn attributed_as() -> Vec<u8> {
     vec![1]
 }
 
+pub fn streamed_batch_as(thread: u64) -> Vec<u8> {
+    let mut deliver = abi::encode(&Op::StreamedBatch {
+        thread,
+        events: Vec::new(),
+    });
+    deliver.truncate(deliver.len() - 4);
+    deliver
+}
+
 pub fn streamed_as(thread: u64) -> Vec<u8> {
     let mut deliver = vec![4];
     deliver.extend(thread.to_le_bytes());
@@ -1420,10 +1433,17 @@ pub fn awaited(
             let call = String::from_utf8(note.clone()).ok()?;
             Some(Awaited::Relay { call })
         }
-        (Request::Http { head, .. }, Delivery::Events { deliver }) => {
+        (
+            Request::Http { head, .. },
+            Delivery::Events { deliver } | Delivery::Batches { deliver },
+        ) => {
             let bytes: [u8; 8] = deliver.get(1..)?.try_into().ok()?;
             let thread = u64::from_le_bytes(bytes);
-            if streamed_as(thread) != *deliver {
+            let expected = match delivery {
+                Delivery::Batches { .. } => streamed_batch_as(thread),
+                _ => streamed_as(thread),
+            };
+            if expected != *deliver {
                 return None;
             }
             wire::harness::awaited(head).or(Some(Awaited::Reply { thread }))
@@ -1459,6 +1479,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::ForkThread { agent } => (
             format!("Fork agent {agent}'s conversation"),
             vec![field("agent", Value::count(*agent))],
+        ),
+        Op::StreamedBatch { thread, events } => (
+            format!("{} events of thread {thread}'s model reply", events.len()),
+            vec![field("events", Value::count(events.len() as u64))],
         ),
         Op::Streamed { thread, event } => (
             format!("Event {} of thread {thread}'s model reply", event.seq),
@@ -1634,6 +1658,7 @@ fn op_variants_only_append() {
             "Retry",
             "ChangeModel",
             "StoreTranscripts",
+            "StreamedBatch",
         ]
     );
 }

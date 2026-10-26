@@ -71,8 +71,8 @@ fn a_turn_asks_for_a_streamed_reply_delivered_as_its_threads_streamed_op() {
     let (thread, request) = asked(&world);
     assert_eq!(
         request.delivery,
-        egress::Delivery::Events {
-            deliver: streamed_as(thread)
+        egress::Delivery::Batches {
+            deliver: crate::streamed_batch_as(thread)
         }
     );
     assert_eq!(provider_body(&world.chain, &request)["stream"], true);

@@ -2382,6 +2382,11 @@
               43,
               "StoreTranscripts",
               "Op__StoreTranscripts"
+            ],
+            [
+              44,
+              "StreamedBatch",
+              "Op__StreamedBatch"
             ]
           ]
         }
@@ -2773,6 +2778,25 @@
               [
                 "event",
                 "Event"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__StreamedBatch",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "events",
+                "Vec<Event>"
               ]
             ]
           }
@@ -7051,6 +7075,19 @@
       {
         "sequence": {
           "elements": "ConversationModel",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Event>",
+      {
+        "sequence": {
+          "elements": "Event",
           "length_range": {
             "end": 4294967295,
             "start": 0

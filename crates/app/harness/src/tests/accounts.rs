@@ -149,8 +149,8 @@ pub(super) fn turns_open(chain: &MockChain, thread: u64) -> Vec<RequestRow> {
 }
 
 fn turns_open_on(chain: &MockChain, service: &str, thread: u64) -> Vec<RequestRow> {
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     let open = asked_at(chain, service, model_wire::TURN).into_iter();
     open.filter(|row| row.delivery == deliver).collect()
