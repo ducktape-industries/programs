@@ -11,7 +11,7 @@ use crate::ordering::{self, UNITS, admits, classes, group_of, weight_of};
 use crate::state::{
     ADMITTED, ASSIGNED, BEATS, CHARGED, CHECKS, DECLINED, DISPUTED, HOLDS, IDLE, KIND_OFFERS,
     KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES, PolicyRow, QUEUE, RANKS, RECORDS, REQUESTS,
-    STATES, StateRow, USED, WALK_AT, WALKS, WalkRow,
+    STATES, StateRow, TAGS, USED, WALK_AT, WALKS, WalkRow,
 };
 use crate::{
     AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Class,
@@ -339,6 +339,12 @@ pub(crate) fn offer(ctx: &ExecCtx, offer: Offer) -> Result<(), Error> {
     }
     let height = now(ctx);
     let at = (provider, offer.name.clone());
+    let tag = crate::tag_of(provider, &offer.name);
+    if let Some((holder, name)) = TAGS.get(ctx, &tag)?.filter(|held| *held != at) {
+        return Err(wrong_state(format!(
+            "tag {tag} names offer {name} of account {holder}: give this offer another name"
+        )));
+    }
     let mut row = match OFFERS.get(ctx, &at)? {
         Some(mut held) => {
             let moves = held.offer.kind != offer.kind;
@@ -372,6 +378,7 @@ pub(crate) fn offer(ctx: &ExecCtx, offer: Offer) -> Result<(), Error> {
     );
     settle_idle(ctx, &mut row);
     OFFERS.put(ctx, &at, &row);
+    TAGS.put(ctx, &tag, &at);
     let beat = BeatRow {
         height,
         free: row.offer.capacity.saturating_sub(row.busy),
@@ -1670,4 +1677,11 @@ pub(crate) fn passed_over(
         items,
         next: page.next,
     })
+}
+
+pub(crate) fn tagged(ctx: &QueryCtx, tag: &str) -> Result<Option<OfferView>, Error> {
+    match TAGS.get(ctx, &tag.to_owned())? {
+        Some((provider, name)) => offer_view(ctx, &OfferId { provider, name }),
+        None => Ok(None),
+    }
 }

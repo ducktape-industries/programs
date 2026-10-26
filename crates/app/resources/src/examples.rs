@@ -343,3 +343,7 @@ pub(crate) fn passed_over() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn tagged() -> Query {
+    Query::Tagged { tag: "k7q2".into() }
+}

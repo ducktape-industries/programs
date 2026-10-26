@@ -2490,6 +2490,11 @@
               16,
               "Admission",
               "Query__Admission"
+            ],
+            [
+              17,
+              "Tagged",
+              "Query__Tagged"
             ]
           ]
         }
@@ -2750,6 +2755,21 @@
               [
                 "id",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Tagged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tag",
+                "String"
               ]
             ]
           }
@@ -3044,6 +3064,11 @@
               16,
               "Admission",
               "Reply__Admission"
+            ],
+            [
+              17,
+              "Tagged",
+              "Reply__Tagged"
             ]
           ]
         }
@@ -3224,6 +3249,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<RequestView>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Tagged",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<OfferView>"
             ]
           }
         }

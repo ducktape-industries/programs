@@ -6,7 +6,8 @@ use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 use crate::rules::{
     admission, admit, beat, cancel, claim, confirm, count, decline, evict, holds, in_force, lapse,
     ledger, missed, offer, offer_view, offers, passed_over, pick, place, queued, rank,
-    register_kind, replied, report, request, request_view, set_policy, unclaimed, why, withdraw,
+    register_kind, replied, report, request, request_view, set_policy, tagged, unclaimed, why,
+    withdraw,
 };
 use crate::state::{ADMITTED, ASSIGNED, KINDS, POLICIES, RECORDS, USED};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -124,6 +125,7 @@ impl Program for Resources {
             Query::Admission { kind, provider } => {
                 Reply::Admission(admission(ctx, kind, provider)?)
             }
+            Query::Tagged { tag } => Reply::Tagged(tagged(ctx, &tag)?),
         })
     }
 }

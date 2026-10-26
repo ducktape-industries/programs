@@ -58,6 +58,7 @@ pub const DECLINED: Set<(u64, AccountNumber, String)> = Set::new("declined/");
 pub const USED: Map<(u64, u32), Usage> = Map::new("used/");
 pub const LEDGER: Map<(String, String, String, u64), u64> = Map::new("ledger/");
 pub const RECORDS: Map<(AccountNumber, String), Record> = Map::new("record/");
+pub const TAGS: Map<String, (AccountNumber, String)> = Map::new("tag/");
 pub const DISPUTED: Set<(u64, u32)> = Set::new("disputed/");
 pub const CHARGED: Map<(u64, u32, String), u64> = Map::new("charged/");
 pub const LAST: Item<u64> = Item::new("last");

@@ -429,7 +429,7 @@ pub enum Op {
         kind: String,
         provider: AccountNumber,
     },
-    #[tool_op(description = "As a provider, declare or replace your offer `name` of a kind: its labels, how many slots it takes at once, how it is reached, your terms and the isolation you enforce. It takes work once the kind admits you, and a step of the kind's queue walk is booked for the next block.", example = crate::examples::offer)]
+    #[tool_op(description = "As a provider, declare or replace your offer `name` of a kind: its labels, how many slots it takes at once, how it is reached, your terms and the isolation you enforce. It takes work once the kind admits you, and a step of the kind's queue walk is booked for the next block. Its tag (`Tagged`) is taken from your account and the name; a name whose tag another offer holds is refused.", example = crate::examples::offer)]
     Offer { offer: Offer },
     #[tool_op(description = "As a provider, withdraw your offer `name`: it takes nothing new, and is gone once what it holds ends.", example = crate::examples::withdraw)]
     Withdraw { name: String },
@@ -552,6 +552,9 @@ pub enum Query {
         kind: String,
         provider: AccountNumber,
     },
+    #[ask(Reply::Tagged(Option<OfferView>))]
+    #[tool_query(description = "The offer a tag names. Each offer's tag is 4 characters taken from its provider and name, and a client routes a provider's names by it (`<label>-<tag>-<seq>`).", example = crate::examples::tagged)]
+    Tagged { tag: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -573,6 +576,23 @@ pub enum Reply {
     PassedOver(PageResponse<PassedOverRow>),
     InForce(Option<InForce>),
     Admission(Option<Admission>),
+    Tagged(Option<OfferView>),
+}
+
+const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
+
+pub fn tag_of(provider: AccountNumber, name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(provider.to_be_bytes());
+    hasher.update(name.as_bytes());
+    let digest = hasher.finalize();
+    let bits =
+        (u32::from(digest[0]) << 12) | (u32::from(digest[1]) << 4) | (u32::from(digest[2]) >> 4);
+    (0..4)
+        .rev()
+        .map(|place| char::from(CROCKFORD[((bits >> (place * 5)) & 31) as usize]))
+        .collect()
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -737,7 +757,8 @@ mod tests {
                 "Why",
                 "PassedOver",
                 "InForce",
-                "Admission"
+                "Admission",
+                "Tagged"
             ]
         );
         assert_eq!(
@@ -759,7 +780,8 @@ mod tests {
                 "Why",
                 "PassedOver",
                 "InForce",
-                "Admission"
+                "Admission",
+                "Tagged"
             ]
         );
     }

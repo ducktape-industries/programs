@@ -1449,6 +1449,37 @@ fn a_kind_is_refused_a_zero_walk_a_self_checked_meter_and_a_stranger() {
 }
 
 #[test]
+fn an_offer_has_a_tag_that_finds_it_and_a_held_tag_is_refused() {
+    let world = world();
+    world.build(10, 1);
+    let tag = crate::tag_of(P_ACCOUNT, "p");
+    assert_eq!(tag.len(), 4);
+    let Reply::Tagged(Some(view)) = world.ask(Query::Tagged { tag: tag.clone() }) else {
+        panic!("no offer has tag {tag}");
+    };
+    assert_eq!(view.offer.offer.name, "p");
+    let other = if tag == "0000" { "0001" } else { "0000" };
+    assert_eq!(
+        world.ask(Query::Tagged { tag: other.into() }),
+        Reply::Tagged(None)
+    );
+    world.offer(P, offer_of("p", KIND, 2));
+    let clash = (0u32..1 << 24)
+        .map(|n| format!("q{n}"))
+        .find(|name| crate::tag_of(Q_ACCOUNT, name) == tag)
+        .unwrap();
+    let refused = world
+        .act(
+            Q,
+            &Op::Offer {
+                offer: offer_of(&clash, KIND, 1),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE);
+}
+
+#[test]
 fn a_pick_that_would_carry_busy_past_u64_is_refused_and_busy_stays_what_the_offer_holds() {
     let world = world();
     world.build(10, 1);
@@ -1474,4 +1505,11 @@ fn pick_takes_a_freed_slot_before_the_walk_places_a_queued_request() {
     world.end(P, held);
     assert_eq!(world.state(queued), RequestState::Queued);
     assert_eq!(picked(&world, CY).offer, id(P_ACCOUNT, "p"));
+}
+
+#[test]
+fn a_tag_is_the_first_twenty_bits_of_the_provider_and_name_in_crockford_base32() {
+    assert_eq!(crate::tag_of(21, "lat1"), "yd2n");
+    assert_eq!(crate::tag_of(69, "pods"), "ta8v");
+    assert_eq!(crate::tag_of(0, ""), "nxaq");
 }
