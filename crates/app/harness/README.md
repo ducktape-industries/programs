@@ -1,5 +1,24 @@
 # harness
 
+`network_activity` explicitly sends the normal tool page size when `limit` is
+omitted; a node activity query treats an absent limit as all retained rows.
+Caller-selected `limit` and the returned `next` cursor are preserved for paging.
+The height/position refusal lookup remains a single-frame request.
+
+`chat_channels` filters one normal chat page at a time, including when `name`
+is supplied. `limit` selects how many channels that page examines. Keep `name`
+when following `next`; an empty filtered page can still have a continuation.
+
+`forge_change` retains change metadata and returns a page of reviews with `next`.
+`limit` chooses the review page size on the first call; the continuation keeps it.
+Default review history uses the existing 4096 serialized-JSON-byte text boundary,
+in addition to the unchanged change metadata. A large
+review body continues across calls: `body_offset` and `body_bytes` identify the
+returned UTF-8 byte slice; append it to the preceding partial review. Pass `next`
+as `cursor` with the same repo and number until null. Small review objects keep
+their original author/verdict/body fields without slice metadata. `whole: true`
+explicitly returns the requested review page without this byte boundary. Change metadata is not clipped or refused by the review-history boundary.
+
 `chat_post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
 source data into chat citation blocks on the first post and subsequent streamed edits.

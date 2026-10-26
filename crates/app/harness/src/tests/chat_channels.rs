@@ -47,3 +47,85 @@ fn chat_channels_with_a_name_lists_only_the_channels_whose_name_or_id_holds_it_i
     assert!(answer("toolu_none").is_empty());
     assert_eq!(answer("toolu_all"), ["eng-room", "general", "j-071"]);
 }
+
+#[test]
+fn named_channel_pages_preserve_matches_and_empty_page_continuations() {
+    let world = world();
+    let chain = &world.chain;
+    let names = ["a-match", "b-else", "c-match"];
+    for name in names {
+        chain
+            .submit(
+                signed(ADA),
+                chat::PROGRAM,
+                &chat::Op::CreateChannel {
+                    channel_id: name.into(),
+                    name: name.into(),
+                    post_policy: chat::PostPolicy::Open,
+                },
+            )
+            .unwrap();
+    }
+    let thread = world.opened("m1", "find matching rooms", Some(WINDOW));
+    let mut cursor = Value::Null;
+    let mut found = Vec::new();
+    let mut height = 3;
+    let mut empty_with_next = false;
+    loop {
+        let call = format!("page-{height}");
+        super::forge_tools::turn(
+            chain,
+            height,
+            &[(
+                &call,
+                "chat_channels",
+                json!({"name":"MATCH", "limit":1, "cursor":cursor}),
+            )],
+        );
+        let answer = super::forge_tools::answered(chain, thread, &call);
+        let items = answer["channels"].as_array().unwrap();
+        assert!(items.len() <= 1);
+        cursor = answer["next"].clone();
+        empty_with_next |= items.is_empty() && !cursor.is_null();
+        found.extend(
+            items
+                .iter()
+                .map(|item| item["id"].as_str().unwrap().to_owned()),
+        );
+        if cursor.is_null() {
+            break;
+        }
+        height += 2;
+    }
+    assert_eq!(found, ["a-match", "c-match"]);
+    assert!(empty_with_next);
+}
+
+#[test]
+fn default_named_channel_result_does_not_gather_all_pages() {
+    let world = world();
+    let chain = &world.chain;
+    for index in 0..=store::LISTED {
+        let id = format!("match-{index:04}");
+        chain
+            .submit(
+                signed(ADA),
+                chat::PROGRAM,
+                &chat::Op::CreateChannel {
+                    channel_id: id.clone(),
+                    name: id,
+                    post_policy: chat::PostPolicy::Open,
+                },
+            )
+            .unwrap();
+    }
+    let thread = world.opened("m1", "find matching rooms", Some(WINDOW));
+    super::forge_tools::turn(
+        chain,
+        3,
+        &[("default", "chat_channels", json!({"name":"match"}))],
+    );
+    let value = super::forge_tools::answered(chain, thread, "default");
+    assert!(value["channels"].as_array().unwrap().len() <= store::LISTED as usize);
+    assert!(!value["next"].is_null());
+}

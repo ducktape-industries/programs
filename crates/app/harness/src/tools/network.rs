@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::service::whole;
-use super::{Run, Seat, Tool, cursor_schema, next, object, page, unexpected};
+use super::{LISTED, Run, Seat, Tool, cursor_schema, next, object, page, unexpected};
 use crate::PART;
 
 const NODE: &str = "node";
@@ -115,6 +115,7 @@ impl Tool for Account {
 pub(crate) struct ActivityArgs {
     account: u64,
     cursor: Option<String>,
+    limit: Option<u64>,
     height: Option<u64>,
     position: Option<u32>,
 }
@@ -184,7 +185,7 @@ pub(crate) struct Activity;
 
 impl Tool for Activity {
     const NAME: &'static str = "network_activity";
-    const DESCRIPTION: &'static str = "An account's recent frames on the network, newest first, as the connected node's activity index keeps them: the block, the program it targeted, and whether it applied. With height and position (a frame it listed), why that frame did not apply instead: its code and message, or null where it applied or the node kept no reason for it. A node that keeps no activity index refuses both; what your own calls did is then in your conversation's frames (harness Frames).";
+    const DESCRIPTION: &'static str = "An account's recent frames on the network, newest first, as the connected node's activity index keeps them, one page at a time: the block, the program it targeted, and whether it applied. With height and position (a frame it listed), why that frame did not apply instead: its code and message, or null where it applied or the node kept no reason for it. A node that keeps no activity index refuses both; what your own calls did is then in your conversation's frames (harness Frames).";
     const WRITES: bool = true;
     type Args = ActivityArgs;
 
@@ -192,6 +193,7 @@ impl Tool for Activity {
         object(
             json!({
                 "account": { "type": "integer" },
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many frames; the normal tool page if omitted" },
                 "cursor": cursor_schema(),
                 "height": { "type": "integer", "description": "with position: the block of a frame to say why it did not apply" },
                 "position": { "type": "integer", "description": "with height: the frame's place in its block" },
@@ -203,9 +205,11 @@ impl Tool for Activity {
     fn run(ctx: &ExecCtx, seat: &Seat, args: ActivityArgs) -> Result<Run, Error> {
         let (body, read): (Vec<u8>, super::Reading) = match (args.height, args.position) {
             (None, None) => {
+                let mut page = page(&args.cursor)?;
+                page.limit = Some(args.limit.unwrap_or(LISTED));
                 let asked = activity::Query::Acted {
                     account: args.account,
-                    page: page(&args.cursor)?,
+                    page,
                 };
                 (abi::encode(&asked), Box::new(frames_of))
             }

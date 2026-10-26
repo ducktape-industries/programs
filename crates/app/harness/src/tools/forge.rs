@@ -3,6 +3,7 @@
 //! comments on and closes (`changes.rs`).
 mod changes;
 mod commit;
+mod reviews;
 
 pub(crate) use changes::{ChangeClose, ChangeComment, ChangeOpen};
 pub(crate) use commit::Commit;
@@ -649,27 +650,36 @@ impl Tool for Changes {
 pub(crate) struct ChangeArgs {
     repo: String,
     number: u64,
+    cursor: Option<String>,
+    limit: Option<u64>,
+    whole: Option<bool>,
 }
 
 pub(crate) struct Change;
 
 impl Tool for Change {
     const NAME: &'static str = "forge_change";
-    const DESCRIPTION: &'static str = "Read one change of a repository: its title, description, branches, heads and reviews. A merged change's target_head is the target as the merge found it; merged_as is the commit the merge made.";
+    const DESCRIPTION: &'static str = "Read one change of a repository: its title, description, branches, heads and reviews. Default review history fits the text reply boundary; follow next as cursor, appending partial review body slices by body_offset. whole explicitly returns the full requested review page. A merged change's target_head is the target as the merge found it; merged_as is the commit the merge made.";
     type Args = ChangeArgs;
 
     fn schema() -> Value {
         object(
-            json!({ "repo": repo_schema(), "number": { "type": "integer" } }),
+            json!({
+                "repo": repo_schema(), "number": { "type": "integer" },
+                "cursor": cursor_schema(),
+                "limit": { "type": "integer", "minimum": 1, "description": "review page size, chosen on the first call; normal forge page if omitted" },
+                "whole": { "type": "boolean", "description": "return the entire requested review page without the default serialized history boundary" },
+            }),
             &["repo", "number"],
         )
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: ChangeArgs) -> Result<Run, Error> {
+        let window = reviews::Window::read(&args)?;
         let asked = Query::Change {
             repo: args.repo,
             n: args.number,
-            page: PageRequest::first(20),
+            page: window.page()?,
         };
         match ask(ctx, asked)? {
             Reply::Change {
@@ -679,6 +689,7 @@ impl Tool for Change {
                 reviews,
                 ..
             } => {
+                let following = next(&reviews.next);
                 let reviews: Vec<Value> = reviews
                     .items
                     .iter()
@@ -690,7 +701,7 @@ impl Tool for Change {
                         })
                     })
                     .collect();
-                Ok(Run::Done(json!({
+                let value = json!({
                     "number": change.n,
                     "title": change.title,
                     "body": change.body,
@@ -702,7 +713,12 @@ impl Tool for Change {
                     "target_head": target_head,
                     "merged_as": change.merge_oid,
                     "reviews": reviews,
-                })))
+                });
+                Ok(Run::Done(window.reply(
+                    value,
+                    following,
+                    args.whole.unwrap_or(false),
+                )?))
             }
             other => Err(unexpected(forge::PROGRAM, "Change", &other)),
         }

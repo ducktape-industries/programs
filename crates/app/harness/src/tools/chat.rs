@@ -65,6 +65,7 @@ fn channel_schema() -> Value {
 pub(crate) struct ChannelsArgs {
     name: Option<String>,
     cursor: Option<String>,
+    limit: Option<u64>,
 }
 
 fn channels(
@@ -87,13 +88,14 @@ pub(crate) struct Channels;
 
 impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
-    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, whether only members post, and the newest message's seq. With name, only the channels whose name or id holds it, from every page at once.";
+    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, whether only members post, and the newest message's seq. With name, filter each page to channels whose name or id holds it. A page can be empty with a next cursor.";
     type Args = ChannelsArgs;
 
     fn schema() -> Value {
         object(
             json!({
                 "name": { "type": "string", "description": "only the channels whose name or id holds this text, in any case, like j-071 or engineering" },
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many channels examined per page; the normal chat page if omitted" },
                 "cursor": cursor_schema(),
             }),
             &[],
@@ -102,26 +104,15 @@ impl Tool for Channels {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: ChannelsArgs) -> Result<Run, Error> {
         let mut asked = page(&args.cursor)?;
-        let Some(name) = args.name else {
-            let rows = channels(ctx, seat, asked)?;
-            return Ok(Run::Done(json!({
-                "channels": rows.items.iter().map(channel).collect::<Vec<_>>(),
-                "next": next(&rows.next),
-            })));
-        };
-        let wanted = name.to_lowercase();
-        let mut kept = Vec::new();
-        loop {
-            let rows = channels(ctx, seat, asked)?;
-            let matching = rows.items.iter().filter(|info| named(info, &wanted));
-            kept.extend(matching.map(channel));
-            let Some(after) = rows.next else { break };
-            asked = PageRequest {
-                after: Some(after),
-                ..PageRequest::every()
-            };
-        }
-        Ok(Run::Done(json!({ "channels": kept, "next": null })))
+        asked.limit = args.limit;
+        let rows = channels(ctx, seat, asked)?;
+        let wanted = args.name.map(|name| name.to_lowercase());
+        Ok(Run::Done(json!({
+            "channels": rows.items.iter()
+                .filter(|info| wanted.as_ref().is_none_or(|name| named(info, name)))
+                .map(channel).collect::<Vec<_>>(),
+            "next": next(&rows.next),
+        })))
     }
 }
 
