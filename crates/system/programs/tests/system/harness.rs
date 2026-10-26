@@ -232,6 +232,10 @@ struct Scout {
 }
 
 async fn mentioned(net: &mut Net) -> Scout {
+    mentioned_in(net, None).await
+}
+
+async fn mentioned_in(net: &mut Net, place: Option<harness::Place>) -> Scout {
     let serve = egress::Op::Serve {
         services: vec![SERVICE.into(), RELAY.into()],
     };
@@ -296,6 +300,10 @@ async fn mentioned(net: &mut Net) -> Scout {
         post_policy: chat::PostPolicy::Open,
     };
     net.apply(&public(ADA), chat::PROGRAM, &general).await;
+    if let Some(place) = place {
+        let open = Op::OpenThread { agent, place };
+        net.apply(&public(ADA), harness::PROGRAM, &open).await;
+    }
     let mention = chat::Op::PostMessage {
         channel_id: "general".into(),
         message_id: "m1".into(),
@@ -815,7 +823,16 @@ async fn message(net: &Net, message_id: &str) -> Option<chat::MsgRow> {
 
 #[test]
 fn a_streamed_post_forms_in_the_draft_lands_whole_and_a_mention_in_it_is_heard_once() {
-    deterministic::Runner::default().start(|context| async move {
+    streamed_post(true);
+}
+
+#[test]
+fn an_unbound_streamed_post_stays_out_of_activity_lands_whole_and_its_mention_is_heard_once() {
+    streamed_post(false);
+}
+
+fn streamed_post(bound: bool) {
+    deterministic::Runner::default().start(move |context| async move {
         let dir = tempfile::tempdir().unwrap();
         let mut net = Net::found_with(context, dir.path(), apps(), Vec::new(), MEMBER_CAP).await;
         let Scout {
@@ -823,7 +840,13 @@ fn a_streamed_post_forms_in_the_draft_lands_whole_and_a_mention_in_it_is_heard_o
             thread,
             asked,
             ..
-        } = mentioned(&mut net).await;
+        } = mentioned_in(
+            &mut net,
+            bound.then(|| harness::Place::Channel {
+                channel: "general".into(),
+            }),
+        )
+        .await;
         let create = identity::Op::CreateAgent {
             name: "Echo".into(),
         };
@@ -872,13 +895,18 @@ fn a_streamed_post_forms_in_the_draft_lands_whole_and_a_mention_in_it_is_heard_o
         let id = format!("harness-{}-toolu_p", thread.id);
         net.stream(asked.id, &events, 0..3).await;
         assert_eq!(message(&net, &id).await, None, "nothing posts while it forms");
-        let [draft] = &activity(&net, "general").await[..] else {
-            panic!("the conversation's public answer in the room");
-        };
-        assert_eq!(draft.conversation, thread.id);
-        assert_eq!(draft.agent, agent);
-        assert_eq!(draft.state, harness::ActivityState::Answering);
-        assert!(draft.text.contains(&format!("<@{echo}> pl")), "{draft:?}");
+        let drafts = activity(&net, "general").await;
+        if bound {
+            let [draft] = &drafts[..] else {
+                panic!("the conversation's public answer in the room");
+            };
+            assert_eq!(draft.conversation, thread.id);
+            assert_eq!(draft.agent, agent);
+            assert_eq!(draft.state, harness::ActivityState::Answering);
+            assert!(draft.text.contains(&format!("<@{echo}> pl")), "{draft:?}");
+        } else {
+            assert!(drafts.is_empty(), "unbound conversation leaked: {drafts:?}");
+        }
         assert!(net.threads(echo).await.is_empty(), "a post still forming wakes no one");
 
         net.stream(asked.id, &events, 3..5).await;
@@ -902,6 +930,10 @@ fn a_streamed_post_forms_in_the_draft_lands_whole_and_a_mention_in_it_is_heard_o
             matches!(&results[..], [(call, _, false)] if call == "toolu_p"),
             "{results:?}"
         );
+
+        if !bound {
+            assert!(activity(&net, "general").await.is_empty());
+        }
 
         let [heard] = net.threads(echo).await.try_into().unwrap();
         let posts: Vec<String> = net
