@@ -15,7 +15,7 @@ const COLUMNS: u16 = 8;
 const GRID_ROWS: f32 = emoji::PER_TAB.div_ceil(COLUMNS as usize) as f32;
 const SEARCH: f32 = design::height::CONTROL as f32;
 const CAPTION: f32 = 14.;
-const GLYPH_W: f32 = 20.;
+const ICON_W: f32 = 20.;
 const TABS: f32 = design::height::CONTROL as f32;
 const STACK_GAP: f32 = design::spacing::XS as f32;
 const STRIP_CLEAR: f32 = 26. + design::spacing::XS as f32;
@@ -232,39 +232,63 @@ fn action_item(
         })) as Press,
     );
     match action {
-        Action::CopyQuote => Item::new("chat-menu-copy-quote", "↪", "Copy quote", press, *theme),
-        Action::Quote => Item::new("chat-menu-quote", "↪", "Quote message", press, *theme),
+        Action::CopyQuote => Item::new(
+            "chat-menu-copy-quote",
+            "clipboard-copy",
+            "Copy quote",
+            press,
+            *theme,
+        ),
+        Action::Quote => Item::new("chat-menu-quote", "quote", "Quote message", press, *theme),
         Action::Reply => Item::new(
             "chat-menu-reply",
-            "↩",
+            "message-square-reply",
             words::REPLY_IN_THREAD,
             press,
             *theme,
         ),
         Action::React => Item::new(
             "chat-menu-add-reaction",
-            "😀",
+            "face-slightly-smiling-plus",
             words::ADD_REACTION,
             press,
             *theme,
         ),
-        Action::CopyText => Item::new("chat-menu-copy-text", "📄", words::COPY_TEXT, press, *theme),
-        Action::CopyLink => Item::new("chat-menu-copy-link", "🔗", words::COPY_LINK, press, *theme),
+        Action::CopyText => Item::new(
+            "chat-menu-copy-text",
+            "copy",
+            words::COPY_TEXT,
+            press,
+            *theme,
+        ),
+        Action::CopyLink => Item::new(
+            "chat-menu-copy-link",
+            "link",
+            words::COPY_LINK,
+            press,
+            *theme,
+        ),
         Action::WorkRecord => Item::new(
             "chat-menu-work-record",
-            "📋",
+            "clipboard-list",
             "View work record",
             press,
             *theme,
         ),
         Action::WhoCanEdit => Item::new(
             "chat-menu-who-can-edit",
-            "🔒",
+            "lock-keyhole",
             policy_view::item::WHO,
             press,
             *theme,
         ),
-        Action::Edit => Item::new("chat-menu-edit", "✎", words::EDIT_MESSAGE, press, *theme),
+        Action::Edit => Item::new(
+            "chat-menu-edit",
+            "pencil",
+            words::EDIT_MESSAGE,
+            press,
+            *theme,
+        ),
         Action::Delete => {
             let (fg, bg) = (theme.danger, theme.background);
             Item::toned(
@@ -275,7 +299,7 @@ fn action_item(
                 fg,
                 bg,
             )
-            .glyph("🗑")
+            .icon("trash")
         }
     }
 }
@@ -391,7 +415,7 @@ struct Item {
     id: ElementId,
     role: Role,
     active: bool,
-    glyph: Option<String>,
+    icon: Option<String>,
     label: String,
     press: Option<Press>,
     theme: Theme,
@@ -401,7 +425,7 @@ struct Item {
 impl Item {
     fn new(
         id: impl Into<ElementId>,
-        glyph: &str,
+        icon: &str,
         label: &str,
         press: Option<Press>,
         theme: Theme,
@@ -410,7 +434,7 @@ impl Item {
             id: id.into(),
             role: Role::Button,
             active: false,
-            glyph: Some(glyph.into()),
+            icon: Some(icon.into()),
             label: label.into(),
             press,
             fg: theme.foreground,
@@ -418,8 +442,8 @@ impl Item {
             theme,
         }
     }
-    fn glyph(mut self, glyph: &str) -> Self {
-        self.glyph = Some(glyph.into());
+    fn icon(mut self, icon: &str) -> Self {
+        self.icon = Some(icon.into());
         self
     }
     fn text(id: impl Into<ElementId>, label: &str, press: Option<Press>, theme: Theme) -> Self {
@@ -437,7 +461,7 @@ impl Item {
             id: id.into(),
             role: Role::Button,
             active: false,
-            glyph: None,
+            icon: None,
             label: label.into(),
             press,
             theme,
@@ -449,6 +473,7 @@ impl Item {
 impl RenderOnce for Item {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let enabled = self.press.is_some();
+        let color = if enabled { self.fg } else { self.theme.muted };
         let mut row = div()
             .id(self.id)
             .w_full()
@@ -458,21 +483,19 @@ impl RenderOnce for Item {
             .items_center()
             .gap_2()
             .bg(self.bg)
-            .text_color(if enabled { self.fg } else { self.theme.muted })
+            .text_color(color)
             .role(self.role)
             .aria_label(self.label.clone())
             .aria_disabled(!enabled);
-        if let Some(glyph) = self.glyph {
+        if let Some(icon) = self.icon {
             row = row.child(
                 div()
-                    .w(px(GLYPH_W))
+                    .w(px(ICON_W))
                     .h(px(ROW))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(design::text::BODY)
-                    .whitespace_nowrap()
-                    .child(glyph),
+                    .child(design::icon(&icon, px(16.)).text_color(color)),
             );
         }
         row = row

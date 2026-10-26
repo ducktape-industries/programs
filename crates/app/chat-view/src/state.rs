@@ -638,8 +638,7 @@ impl Default for Layout {
 const SIDEBAR_W: (f32, f32) = (180., 420.);
 /// The details pane's width bounds.
 const DETAILS_W: (f32, f32) = (260., 520.);
-/// The thread pane's width bounds.
-const THREAD_W: (f32, f32) = (280., 640.);
+const THREAD_MIN_W: f32 = 280.;
 /// What a side pane leaves the room: its narrowest column and the dividers.
 const ROOM_KEEPS_W: f32 = 320. + 20.;
 
@@ -654,8 +653,7 @@ impl Layout {
         let side = w - sidebar - ROOM_KEEPS_W;
         let (lo, hi) = DETAILS_W;
         let details = self.details.clamp(lo, side.clamp(lo, hi));
-        let (lo, hi) = THREAD_W;
-        let thread = self.thread.clamp(lo, side.clamp(lo, hi));
+        let thread = self.thread.clamp(THREAD_MIN_W, side.max(THREAD_MIN_W));
         Layout {
             sidebar,
             details,
@@ -678,7 +676,7 @@ impl Layout {
         self.details = (self.details - dx).clamp(DETAILS_W.0, DETAILS_W.1);
     }
     pub(crate) fn drag_thread(&mut self, dx: f32) {
-        self.thread = (self.thread - dx).clamp(THREAD_W.0, THREAD_W.1);
+        self.thread = (self.thread - dx).max(THREAD_MIN_W);
     }
 
     /// Whether a side pane `side` wide fits beside the sidebar and the

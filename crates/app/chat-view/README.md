@@ -154,6 +154,14 @@ not clickable. Old stored provider markers receive the same read-time projection
 rewriting history. Copy/search text contains source URLs, while editing retains stable
 `[^reference]` identities so unchanged citations keep their sources. Code stays literal.
 
+## Message menus and thread width
+
+Desktop message-menu actions use the existing Lucide icon catalog in the current
+theme, with the destructive action in the danger tone. Reaction emoji remain
+message content, not menu action icons. Labels, order and action routes are unchanged.
+The desktop thread can be widened beyond a fixed maximum; its displayed width
+still fits the available viewport without overwriting the saved width preference.
+
 ## Message quotes
 
 Both message menus offer **Quote message**, separately from **Reply in thread**. The quote

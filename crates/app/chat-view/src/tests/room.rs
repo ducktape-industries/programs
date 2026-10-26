@@ -896,3 +896,37 @@ fn pending_counts_do_not_clear_an_unopened_threads_unread() {
         assert!(chat.unread(&channel("general", "General", 4)));
     });
 }
+
+#[test]
+fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum() {
+    let (mut cx, view) = opened();
+    cx.simulate_resize(1920., 800.);
+    message::hover(&mut cx, &view, 1);
+    cx.simulate_click("chat-message-m1-thread");
+    cx.run_until_parked();
+    let width = |cx: &TestAppContext| {
+        let Some(wire::Node::Container(node)) = cx.find("chat-thread-pane") else {
+            panic!("the thread pane must be visible");
+        };
+        cx.styles()[node.style].size.width
+    };
+    let expected = |width| StyleRefinement::default().w(view::px(width)).size.width;
+    assert_eq!(width(&cx), expected(330.));
+    cx.simulate_drag("chat-thread-resize", -600., 0.);
+    if let Some(out) = view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
+        std::fs::write(
+            out.join("thread-wide.json"),
+            serde_json::to_vec(&cx.whole_frame()).unwrap(),
+        )
+        .unwrap();
+    }
+    assert_eq!(width(&cx), expected(930.));
+    view.read(|chat| assert_eq!(chat.layout.thread, 930.));
+    cx.simulate_resize(1280., 800.);
+    assert_eq!(width(&cx), expected(704.));
+    view.read(|chat| assert_eq!(chat.layout.thread, 930.));
+    cx.simulate_resize(1920., 800.);
+    assert_eq!(width(&cx), expected(930.));
+    cx.simulate_drag("chat-thread-resize", 1000., 0.);
+    assert_eq!(width(&cx), expected(280.));
+}

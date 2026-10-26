@@ -201,7 +201,9 @@ fn message_menu_offers_only_what_the_reader_may_do_and_executes_it() {
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("😀") && cx.has_text("✎") && cx.has_text("🗑"));
+    for label in ["Add reaction", "Edit message", "Delete message"] {
+        assert!(cx.has_text(label));
+    }
     cx.update(&view, |chat, _, cx| {
         chat.session.account = Some(7);
         cx.notify();
@@ -491,4 +493,61 @@ fn the_message_menu_walks_its_items_and_enter_runs_one() {
         cx.find("chat-menu-overlay"),
         Some(wire::Node::Overlay { label: Some(label), .. }) if label == "Add reaction"
     ));
+}
+
+#[test]
+fn message_menu_icons_use_the_catalog_and_current_theme() {
+    for dark in [false, true] {
+        let (mut cx, view) = opened();
+        cx.simulate_theme(dark);
+        context_menus::right_press(&mut cx, "chat-message-m1-row");
+        if let Some(out) = view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
+            let name = if dark {
+                "menu-dark.json"
+            } else {
+                "menu-light.json"
+            };
+            std::fs::write(
+                out.join(name),
+                serde_json::to_vec(&cx.whole_frame()).unwrap(),
+            )
+            .unwrap();
+        }
+        let theme = if dark {
+            view::Theme::dark()
+        } else {
+            view::Theme::light()
+        };
+        for (id, icon) in [
+            ("quote", "quote"),
+            ("copy-quote", "clipboard-copy"),
+            ("reply", "message-square-reply"),
+            ("add-reaction", "face-slightly-smiling-plus"),
+            ("copy-text", "copy"),
+            ("copy-link", "link"),
+            ("who-can-edit", "lock-keyhole"),
+            ("edit", "pencil"),
+            ("delete", "trash"),
+        ] {
+            let Some(wire::Node::Container(row)) = cx.find(&format!("chat-menu-{id}")) else {
+                panic!("menu action {id} must remain visible");
+            };
+            let wire::Node::Container(slot) = &row.children[0] else {
+                panic!("the icon must retain its menu slot");
+            };
+            let wire::Node::Svg { source, style, .. } = &slot.children[0] else {
+                panic!("menu action {id} must use a catalog icon, not an emoji");
+            };
+            assert!(
+                matches!(source, wire::SvgSource::Asset(path) if path == &format!("icons/{icon}.svg"))
+            );
+            let color = if id == "delete" {
+                theme.danger
+            } else {
+                theme.foreground
+            };
+            assert_eq!(cx.styles()[*style].text.color, Some(color));
+        }
+        drop(view);
+    }
 }
