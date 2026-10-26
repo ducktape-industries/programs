@@ -1,5 +1,11 @@
 # harness
 
+Agent Sets sent to the programs role are checked before forwarding the write.
+A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
+Missing, unreadable or unresolvable provenance refuses the replacement; a first Set has no live lineage to preserve, and reusing the live code is unchanged.
+This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
+The programs expected-code check still owns scheduling races; this guard does not change the programs role or validator vote path.
+
 `network_activity` explicitly sends the normal tool page size when `limit` is
 omitted; a node activity query treats an absent limit as all retained rows.
 Caller-selected `limit` and the returned `next` cursor are preserved for paging.

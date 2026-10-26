@@ -11,6 +11,7 @@ mod citations;
 mod codec;
 pub mod config;
 mod conversations;
+mod deploy;
 mod examples;
 mod failures;
 mod fleet_runs;

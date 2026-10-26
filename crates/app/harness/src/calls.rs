@@ -182,6 +182,7 @@ async fn written(ctx: &Ctx, agent: u64, writes: Vec<Write>) -> Result<Vec<u8>, E
 // each program here takes the program an op came from as who sent it, and an agent's write
 // reaches it from harness, so the agent would act as harness there
 pub(crate) fn relayable(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<(), Error> {
+    crate::deploy::validate(ctx, target, payload)?;
     if target == chat::PROGRAM {
         crate::citations::validate(ctx, payload)?;
     }

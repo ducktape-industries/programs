@@ -17,6 +17,7 @@ mod compaction_progress;
 mod config;
 mod continued;
 mod conversations;
+mod deploy;
 mod depth;
 mod file_tools;
 mod files_diff;
