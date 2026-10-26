@@ -28,6 +28,7 @@ mod faces;
 mod filters;
 mod find;
 mod folders;
+mod gallery;
 mod held;
 mod history;
 mod measure;

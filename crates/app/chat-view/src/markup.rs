@@ -15,6 +15,7 @@ use crate::Chat;
 // chat's own, or a markdown block read out of one or more paragraphs.
 pub(crate) enum Piece<'a> {
     Chat(&'a Block),
+    Gallery(Vec<&'a Attachment>),
     Markdown(markdown::Block),
     Artifact(String),
     Site(String),
@@ -28,9 +29,28 @@ pub(crate) fn pieces<'a>(
     sites: &dyn Fn(&Attachment) -> bool,
 ) -> Vec<(usize, Piece<'a>)> {
     let pages = !matches!(author, Some(Principal::Foreign(_)));
+    let images: Vec<_> = blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Attachment(file) if file.content_type.starts_with("image/") => Some(file),
+            _ => None,
+        })
+        .collect();
+    let grouped = images.len() > 1;
+    let mut gallery_drawn = false;
     let mut out = Vec::new();
     let mut at = 0;
     while at < blocks.len() {
+        let image = matches!(&blocks[at], Block::Attachment(file) if file.content_type.starts_with("image/"));
+        let in_gallery = grouped && image;
+        if in_gallery {
+            if !gallery_drawn {
+                out.push((at, Piece::Gallery(images.clone())));
+                gallery_drawn = true;
+            }
+            at += 1;
+            continue;
+        }
         if let Some((rows, taken)) = table(&blocks[at..], names) {
             out.push((at, Piece::Markdown(markdown::Block::Table(rows))));
             at += taken;

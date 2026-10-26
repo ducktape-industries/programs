@@ -74,6 +74,13 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   draws none of these as a page: its link stays a link and its file its card;
   code blocks, tables and headings draw through the SDK's `markdown` crate,
   coloured by a block's language, with no parser linked.
+- Multiple image attachments in one message form one compact, two-column gallery
+  in their original order, at the first image's position. Thumbnails preserve
+  full image proportions. A selected image opens in the shared viewer; Previous
+  and Next, desktop arrow keys, and completed horizontal phone swipes move within
+  that message. Closing keeps the message in place. Single-image previews retain
+  their normal opening behavior. Text and other attachments stay in the message;
+  loading or unavailable images retain their named gallery tile.
 - Consecutive program messages (`bursts.rs`) fold into an expandable group on
   desktop and phone. The group keeps the first message's identity and expands
   the original message rows in order, including their links and actions. A

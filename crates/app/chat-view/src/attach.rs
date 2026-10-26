@@ -1,6 +1,8 @@
 //! A draft's files as they go up (picked, pasted or dropped; put, then committed to files under the
 //! draft's message, landed once a block holds them), and the files messages carry, read from files
 //! alone, by the path and snapshot the message names: each one's chunks to save, its picture.
+pub(crate) mod gallery;
+
 use chat::Block;
 use chat::message::Attachment;
 use files::{BlobId, Change, Content};
@@ -87,6 +89,7 @@ type Spot = (Page, Option<String>, Option<u64>);
 #[derive(Clone)]
 pub(crate) enum Enlarged {
     File(Attachment),
+    Gallery(gallery::Gallery),
     Face { account: u64, name: String },
 }
 

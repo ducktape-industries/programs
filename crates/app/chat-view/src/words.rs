@@ -425,3 +425,7 @@ pub(crate) fn program_burst(
     };
     format!("{program} · {count} messages{failed}")
 }
+
+pub(crate) const PREVIOUS_IMAGE: &str = "Previous image";
+pub(crate) const NEXT_IMAGE: &str = "Next image";
+pub(crate) const CLOSE_GALLERY: &str = "Close gallery";

@@ -63,6 +63,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         )
         .into_any_element();
     let screen = actions::with_confirm(screen, confirm, cx, &theme);
+    let screen = crate::ui::attachment::over(chat, screen, cx, &theme, ladder);
     div()
         .id("chat")
         .size_full()

@@ -311,6 +311,9 @@ impl Chat {
 
     /// The phone's Back: a dialog closes first, then the top page.
     pub(crate) fn back(&mut self) {
+        if self.enlarged.take().is_some() {
+            return;
+        }
         if self.menu.take().is_some()
             || self.create.take().is_some()
             || self.dm_pick.take().is_some()

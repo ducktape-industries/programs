@@ -63,6 +63,14 @@ pub(crate) fn drawn(
             let id = format!("{key}-block-{index}");
             match piece {
                 Piece::Chat(block) => block_view(chat, id, block, names, cx, theme, ladder),
+                Piece::Gallery(files) => crate::ui::attachment::gallery::view(
+                    chat,
+                    format!("{key}-gallery"),
+                    &files,
+                    cx,
+                    theme,
+                    ladder,
+                ),
                 Piece::Artifact(link) => artifact(id, link).w_full().into_any_element(),
                 Piece::Site(link) => artifact(format!("{id}-page"), link)
                     .w_full()

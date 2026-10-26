@@ -691,6 +691,14 @@ fn found_drawn(
         .into_iter()
         .map(|(index, piece)| match piece {
             Piece::Chat(block) => block_view(chat, key, index, block, found, cx, theme),
+            Piece::Gallery(files) => crate::ui::attachment::gallery::view(
+                chat,
+                format!("{key}-gallery"),
+                &files,
+                cx,
+                theme,
+                &design::POINTER,
+            ),
             Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
                 .w_full()
                 .into_any_element(),

@@ -1,6 +1,8 @@
 //! A file a message carries, as both designs draw it: the picture itself (a click opens it whole
 //! over the room, a phone's tap in the system's viewer), else a row with its name, Save
 //! (`file.save`) and its size once read, else whether its read is out, failed or found nothing.
+pub(crate) mod gallery;
+
 use chat::message::Attachment;
 use view::Img;
 use view::design::Ladder;
@@ -164,6 +166,10 @@ pub(crate) fn over(
         cx.notify();
     });
     let (label, whole) = match chat.enlarged.as_ref() {
+        Some(Enlarged::Gallery(gallery)) => (
+            gallery.file().name.clone(),
+            Some(self::gallery::whole(chat, gallery, cx, theme, ladder)),
+        ),
         Some(Enlarged::File(file)) => (file.name.clone(), whole(chat, file, cx, theme, ladder)),
         Some(Enlarged::Face { account, name }) => (name.clone(), face(chat, *account, name, cx)),
         None => (String::new(), None),
