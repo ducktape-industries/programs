@@ -2750,7 +2750,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     });
     assert_eq!(
         configured.keys().collect::<Vec<_>>(),
-        ["Repo", "Repos"],
+        ["Repo", "Repos", "ReviewRequests"],
         "{configured:?}"
     );
     let chat = costs(&mut costed, "Readme tab, one Changes<chat> item", |c| {

@@ -407,6 +407,10 @@ pub(crate) fn shallow() -> Query {
     }
 }
 
+pub(crate) fn review_required() -> Query {
+    Query::ReviewRequired { repo: repo() }
+}
+
 pub(crate) fn require_review() -> Op {
     Op::RequireReview {
         repo: "project".into(),
