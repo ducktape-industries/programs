@@ -1,5 +1,5 @@
-//! Unpinned placement, rejection eligibility, account history and failure rotation through the
-//! harness model wire, preserving each conversation's model and provider.
+//! Preferred but never pinned placement, rejection eligibility, account history and failure
+//! rotation through the harness model wire, preserving each conversation's model and provider.
 use super::accounts::{
     answer_headers, from_node, harness_wired, limited_headers, pinned_to, replied,
 };
@@ -246,7 +246,11 @@ fn a_fully_rejected_route_holds_its_own_retry_without_a_request_an_input_asks_on
     chain.at(9, 100_000);
     chain.at(10, 100_000);
     let (_, account) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(account, None, "expiry removes the eligibility rejection");
+    assert_eq!(
+        account.as_deref(),
+        Some("a"),
+        "the reset reopens the account that answered, and the call prefers it again"
+    );
 }
 
 #[test]
@@ -274,7 +278,7 @@ fn a_429_escapes_the_service_the_conversation_kept_with_its_model_on_the_first_r
 }
 
 #[test]
-fn a_later_ask_never_pins_the_account_that_answered_the_previous_one() {
+fn a_later_ask_prefers_the_account_that_answered_the_previous_one() {
     let world = world();
     let chain = &world.chain;
     two_services(&world);
@@ -286,13 +290,14 @@ fn a_later_ask_never_pins_the_account_that_answered_the_previous_one() {
     world.mention("m2", "again");
     let (_, account) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(
-        account, None,
-        "the answering account is history, never a pin"
+        account.as_deref(),
+        Some("a"),
+        "the answering account is preferred, never pinned"
     );
 }
 
 #[test]
-fn a_new_conversation_names_no_account_and_stays_on_the_account_that_answered_it() {
+fn a_new_conversation_names_no_account_and_then_prefers_the_account_that_answered_it() {
     let world = world();
     let chain = &world.chain;
     two_services(&world);
@@ -307,7 +312,7 @@ fn a_new_conversation_names_no_account_and_stays_on_the_account_that_answered_it
     says(
         chain,
         SERVICE,
-        None,
+        Some("b"),
         "b",
         Says {
             used: "0.75",
@@ -344,7 +349,7 @@ fn a_429_on_the_threads_account_asks_again_next_block_naming_none_and_the_thread
     says(chain, SERVICE, None, "a", written(1000));
     world.mention("m2", "and now?");
     chain.at(8, 0);
-    says(chain, SERVICE, None, "a", LIMITED);
+    says(chain, SERVICE, Some("a"), "a", LIMITED);
     let told = notices(chain, thread);
     let again = "harness asks the model again at block 9 with no account named, so its service picks one (attempt 1)";
     assert!(told.last().unwrap().ends_with(again), "{told:?}");
@@ -358,7 +363,7 @@ fn a_429_on_the_threads_account_asks_again_next_block_naming_none_and_the_thread
     assert_eq!(route(chain, thread), on(TWO, "b"));
     world.mention("m3", "once more");
     chain.at(11, 0);
-    says(chain, TWO, None, "b", written(0));
+    says(chain, TWO, Some("b"), "b", written(0));
     let rows: Vec<(String, Option<String>, bool)> = answerers(chain, thread)
         .into_iter()
         .map(|row| (row.service, row.account, row.moved))
@@ -463,7 +468,7 @@ fn a_429_moves_services_and_reset_waits_do_not_replenish_the_allowance() {
 }
 
 #[test]
-fn an_unpinned_provider_refusal_is_final_without_an_account_fallback() {
+fn a_provider_refusal_is_final_without_an_account_fallback() {
     let world = world();
     let chain = &world.chain;
     harness_wired(&world);
@@ -474,7 +479,7 @@ fn an_unpinned_provider_refusal_is_final_without_an_account_fallback() {
     says(chain, SERVICE, None, "a", FINE);
     world.mention("m2", "and now?");
     chain.at(6, 0);
-    refused(chain, None, "bad request");
+    refused(chain, Some("a"), "bad request");
     chain.at(7, 0);
     chain.at(8, 0);
     assert!(none_open(chain, SERVICE, model_wire::TURN));
@@ -485,7 +490,7 @@ fn an_unpinned_provider_refusal_is_final_without_an_account_fallback() {
 }
 
 #[test]
-fn a_failed_answer_asks_again_naming_no_account_but_a_call_cut_off_by_an_update_stays() {
+fn a_failed_answer_asks_again_on_the_next_service_but_a_call_cut_off_by_an_update_stays() {
     let world = world();
     let chain = &world.chain;
     two_services(&world);
@@ -497,7 +502,7 @@ fn a_failed_answer_asks_again_naming_no_account_but_a_call_cut_off_by_an_update_
     world.mention("m2", "and now?");
     chain.at(8, 0);
     let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned, None);
+    assert_eq!(pinned.as_deref(), Some("a"));
     answer(
         chain,
         request.id,
@@ -553,7 +558,7 @@ fn a_one_service_route_is_asked_unpinned() {
 }
 
 #[test]
-fn the_anthropic_wire_names_no_account_even_once_one_answered() {
+fn the_anthropic_wire_names_no_account_even_once_one_answered_and_sends_its_search_as_words() {
     let world = world();
     let chain = &world.chain;
     let anthropic = set_route(&[(SERVICE, Wire::AnthropicMessages)]);
@@ -565,7 +570,16 @@ fn the_anthropic_wire_names_no_account_even_once_one_answered() {
     answer_raw(chain, request.id, Answer::Output(response(200, info)));
     chain.at(3, 0);
     let (request, _) = open_request(chain);
-    let said = reply(json!([{ "type": "text", "text": "hi" }]), "end_turn", 10);
+    let searched = json!([
+        { "type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": { "query": "ducktape" } },
+        {
+            "type": "web_search_tool_result",
+            "tool_use_id": "srvtoolu_1",
+            "content": [{ "type": "web_search_result", "url": "https://ducktape.example", "title": "Ducktape", "encrypted_content": "EqgfCioIARgB" }],
+        },
+        { "type": "text", "text": "hi" },
+    ]);
+    let said = reply(searched, "end_turn", 10);
     let mut said: http::Response = abi::decode(&said).unwrap();
     said.headers = answer_headers("a", "0.5", "allowed");
     answer_raw(chain, request.id, Answer::Output(abi::encode(&said)));
@@ -577,6 +591,31 @@ fn the_anthropic_wire_names_no_account_even_once_one_answered() {
     assert!(!named, "{:?}", head.headers);
     let sent = body(chain, &request);
     assert!(sent.get("target").is_none(), "{sent}");
+    let text = sent.to_string();
+    assert!(!text.contains("EqgfCioIARgB"), "{text}");
+    assert!(text.contains("https://ducktape.example"), "{text}");
+}
+
+#[test]
+fn an_answer_naming_no_account_records_none_though_the_call_preferred_one() {
+    let world = world();
+    let chain = &world.chain;
+    harness_wired(&world);
+    let thread = world.mention("m1", "hello");
+    chain.at(4, 0);
+    learned(chain, SERVICE);
+    chain.at(5, 0);
+    says(chain, SERVICE, None, "a", FINE);
+    world.mention("m2", "and now?");
+    chain.at(6, 0);
+    let (request, pinned) = open(chain, SERVICE, model_wire::TURN);
+    assert_eq!(pinned.as_deref(), Some("a"));
+    let text = Block::Text {
+        text: "hello back".into(),
+        citations: Vec::new(),
+    };
+    replied(chain, &request, vec![text], Usage::default(), Vec::new());
+    assert_eq!(route(chain, thread), Some((SERVICE.to_owned(), None)));
 }
 
 #[test]
@@ -602,7 +641,7 @@ fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_its_service_p
     assert_eq!(thread_row(chain, thread).context, Context::Measured(1015));
     world.mention("m2", "and now?");
     chain.at(8, 0);
-    says(chain, SERVICE, None, "a", LIMITED);
+    says(chain, SERVICE, Some("a"), "a", LIMITED);
     chain.at(9, 0);
     chain.at(10, 0);
     assert!(
@@ -613,7 +652,11 @@ fn a_call_moved_near_the_threshold_does_not_compact_on_the_account_its_service_p
     assert_eq!(route(chain, thread), on(TWO, "b"));
     world.mention("m3", "back again");
     let (_, pinned) = open(chain, TWO, model_wire::TURN);
-    assert_eq!(pinned.as_deref(), None, "the next call is unpinned too");
+    assert_eq!(
+        pinned.as_deref(),
+        Some("b"),
+        "the next call prefers the account that answered last"
+    );
 }
 
 #[test]
@@ -731,7 +774,8 @@ fn assistant_lanes(sent: &Value) -> Vec<Value> {
 }
 
 #[test]
-fn a_search_one_account_answered_goes_as_plain_text_once_a_429_leaves_the_account_to_its_service() {
+fn a_search_goes_whole_to_the_account_that_answered_it_and_as_plain_text_once_a_429_moves_the_call()
+{
     let world = world();
     let chain = &world.chain;
     two_services(&world);
@@ -743,17 +787,22 @@ fn a_search_one_account_answered_goes_as_plain_text_once_a_429_leaves_the_accoun
     world.mention("m2", "and now?");
     chain.at(8, 0);
     let (own, pinned) = open(chain, SERVICE, model_wire::TURN);
-    assert_eq!(pinned, None);
+    assert_eq!(pinned.as_deref(), Some("a"));
     let sent = body(chain, &own);
     let lane = json!({ "provider": PROVIDER, "model": MODEL, "service": SERVICE, "account": "a" });
     assert_eq!(
         assistant_lanes(&sent),
         std::slice::from_ref(&lane),
-        "the lane preserves who answered without pinning the next request"
+        "the lane preserves who answered"
     );
     let text = sent.to_string();
-    minted_absent(&text);
-    says(chain, SERVICE, None, "a", LIMITED);
+    for minted in ["EqgfCioIARgB", r#""kind":"server_tool_use""#] {
+        assert!(
+            text.contains(minted),
+            "{minted} goes back to its account: {text}"
+        );
+    }
+    says(chain, SERVICE, Some("a"), "a", LIMITED);
     chain.at(9, 0);
     chain.at(10, 0);
     let (unnamed, pinned) = open(chain, TWO, model_wire::TURN);
@@ -765,7 +814,7 @@ fn a_search_one_account_answered_goes_as_plain_text_once_a_429_leaves_the_accoun
     assert_eq!(route(chain, thread), on(TWO, "b"));
     world.mention("m3", "back again");
     let (next, pinned) = open(chain, TWO, model_wire::TURN);
-    assert_eq!(pinned, None);
+    assert_eq!(pinned.as_deref(), Some("b"));
     minted_absent(&body(chain, &next).to_string());
 }
 
@@ -787,7 +836,7 @@ fn service_edits_pin_neither_existing_nor_new_conversations() {
         none_open(chain, TWO, model_wire::TURN),
         "the provider route determines placement"
     );
-    says(chain, SERVICE, None, "a", FINE);
+    says(chain, SERVICE, Some("a"), "a", FINE);
     new_thread_retiring_the_current_one(&world);
     let fresh = world.mention("m3", "a new one");
     assert_ne!(fresh, thread);

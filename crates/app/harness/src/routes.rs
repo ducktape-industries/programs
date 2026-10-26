@@ -1,5 +1,5 @@
-//! Each call goes unpinned to an eligible service in the provider route. The service chooses its
-//! account; answerer history records placement without constraining the next call.
+//! Each call goes to an eligible service in the provider route. On the harness wire it prefers the
+//! account that last answered there, and the service falls over to another when that one can't.
 use ::program::{Cause, Error, ExecCtx, QueryCtx, Range};
 use abi::role::egress::http;
 use store::{PageRequest, PageResponse};
@@ -9,7 +9,7 @@ use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{ANSWERED, PICKS, PROVIDER_ROUTES, Pick, ROUTES, TRIED};
 use crate::turns::serves;
-use crate::{Answerer, Route, Routed, ThreadRow, Wire};
+use crate::{Answerer, Route, RouteService, Routed, ThreadRow, Wire};
 
 type Candidate = (String, Option<String>);
 
@@ -62,6 +62,21 @@ fn tried(thread: u64, service: &str, account: Option<&str>) -> (u64, (String, St
 
 fn untried_by(ctx: &QueryCtx, thread: u64, (service, account): &Candidate) -> bool {
     !TRIED.has(ctx, &tried(thread, service, account.as_deref()))
+}
+
+fn answered_last_on(
+    ctx: &QueryCtx,
+    thread: u64,
+    entry: &RouteService,
+) -> Result<Option<String>, Error> {
+    let carries_its_target = entry.wire == Wire::Harness;
+    let last = ROUTES.get(ctx, &thread)?;
+    let on_this_service = last.filter(|route| carries_its_target && route.service == entry.service);
+    let Some(account) = on_this_service.and_then(|route| route.account) else {
+        return Ok(None);
+    };
+    let has_room = !crate::budget::rejected(ctx, &entry.service, &account)?;
+    Ok(has_room.then_some(account))
 }
 
 pub(crate) fn reaches(ctx: &QueryCtx, provider: &str, service: &str) -> bool {
@@ -119,7 +134,7 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
     let entry = open.unwrap_or(first);
     let pick = Pick {
         service: entry.service.clone(),
-        account: None,
+        account: answered_last_on(ctx, thread.id, entry)?,
         summary: thread.summary,
         candidates,
         label: None,
@@ -146,7 +161,7 @@ pub(crate) fn answered(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<(), Error
     let Some(pick) = PICKS.get(ctx, &thread)? else {
         return Ok(());
     };
-    let account = pick.label.clone().or(pick.account.clone());
+    let account = pick.label.clone();
     let before = ROUTES.get(ctx, &thread)?;
     let moved = before
         .as_ref()
@@ -174,7 +189,7 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
     let Some(pick) = PICKS.get(ctx, &thread)? else {
         return Ok(false);
     };
-    TRIED.insert(ctx, &tried(thread, &pick.service, pick.account.as_deref()));
+    TRIED.insert(ctx, &tried(thread, &pick.service, None));
     if pick
         .candidates
         .iter()

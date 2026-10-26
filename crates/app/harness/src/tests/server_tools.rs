@@ -127,7 +127,8 @@ fn said_on_one_account(chain: &MockChain, content: Value, stop: &str, input_toke
 }
 
 #[test]
-fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_as_words_on_an_unpinned_call() {
+fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_whole_to_their_account_and_as_words_to_any_other()
+ {
     let world = world();
     let chain = &world.chain;
     commit(chain, ADA, CONFIG, &md(&searcher()));
@@ -160,7 +161,11 @@ fn a_search_and_a_fetch_are_kept_as_sent_never_run_and_sent_back_as_words_on_an_
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
     assert_eq!(sent["messages"][1]["role"], "assistant");
-    assert_eq!(sent["messages"][1]["content"], json!(plain_words()));
+    assert_eq!(sent["messages"][1]["content"], searched_and_fetched());
+    let mut asked: model_wire::Request = serde_json::from_value(body(chain, &request)).unwrap();
+    asked.target = model_wire::Target::Unpinned;
+    let refitted = model_wire::anthropic::body(&asked, model_wire::anthropic::Ask::Turn);
+    assert_eq!(refitted["messages"][1]["content"], json!(plain_words()));
 }
 
 fn plain_words() -> Vec<Value> {
@@ -263,7 +268,7 @@ fn a_paused_turn_given_up_keeps_no_unanswered_server_tool_use_ahead_of_the_input
     assert_eq!(messages[1]["role"], "assistant", "{messages:?}");
     assert_eq!(
         messages[1]["content"],
-        json!(plain_words()[..3].to_vec()),
+        json!(blocks[..3].to_vec()),
         "the search its result answers stays, the fetch nothing answered goes"
     );
     assert!(

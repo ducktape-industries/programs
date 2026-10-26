@@ -89,7 +89,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
             events: 1,
             end: egress::StreamEnd::Complete {
                 status: 200,
-                headers: answer_headers("a", "0.1", "allowed"),
+                headers: answer_headers("a", "1", "rejected"),
             },
         },
     );

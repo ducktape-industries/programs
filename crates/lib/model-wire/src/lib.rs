@@ -64,6 +64,10 @@ pub enum Target {
         service: String,
         account: String,
     },
+    Preferred {
+        service: String,
+        account: String,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

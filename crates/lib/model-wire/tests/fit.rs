@@ -118,6 +118,13 @@ fn pinned(service: &str, account: &str) -> Target {
     }
 }
 
+fn preferred(service: &str, account: &str) -> Target {
+    Target::Preferred {
+        service: service.into(),
+        account: account.into(),
+    }
+}
+
 fn kinds(message: &Message) -> Vec<String> {
     let Message::Assistant { blocks, .. } = message else {
         return Vec::new();
@@ -326,4 +333,60 @@ fn a_harness_that_names_no_target_keeps_what_it_judged_and_no_account_scoped_rea
         !text.contains("gAAAA-codex-sealed"),
         "no harness judged its account: {text}"
     );
+}
+
+#[test]
+fn a_preferred_account_reads_exactly_what_a_pin_to_it_reads() {
+    for (model, provider, service, account) in [
+        (CLAUDE, anthropic::PROVIDER, "models", "claude-a"),
+        (CLAUDE, anthropic::PROVIDER, "models", "claude-b"),
+        (GPT, codex::PROVIDER, "zk-codex", "codex-a"),
+        (GPT, codex::PROVIDER, "zk-codex", "codex-b"),
+    ] {
+        let as_pinned = fit::fit(&request(model, pinned(service, account)), provider);
+        let as_preferred = fit::fit(&request(model, preferred(service, account)), provider);
+        assert_eq!(as_preferred.messages, as_pinned.messages, "{account}");
+    }
+}
+
+#[test]
+fn codex_preferred_on_its_own_account_replays_its_reasoning_and_refitted_unpinned_drops_it() {
+    let asked = request(GPT, preferred("zk-codex", "codex-a"));
+    let body = codex::body(&asked);
+    let replayed = body["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| *item == reasoning_item());
+    assert!(replayed, "{body}");
+    let refitted = Request {
+        target: Target::Unpinned,
+        ..asked
+    };
+    let text = codex::body(&refitted).to_string();
+    assert!(!text.contains("gAAAA-codex-sealed"), "{text}");
+}
+
+#[test]
+fn claude_preferred_on_its_own_account_keeps_its_search_and_refitted_unpinned_sends_words() {
+    let asked = request(CLAUDE, preferred("models", "claude-a"));
+    let text = anthropic::body(&asked, anthropic::Ask::Turn).to_string();
+    for sealed in ["Eq-search-sealed", "Eo-index-sealed"] {
+        assert!(
+            text.contains(sealed),
+            "{sealed} goes back to its own account"
+        );
+    }
+    let refitted = Request {
+        target: Target::Unpinned,
+        ..asked
+    };
+    let text = anthropic::body(&refitted, anthropic::Ask::Turn).to_string();
+    for sealed in ["Eq-search-sealed", "Eo-index-sealed"] {
+        assert!(
+            !text.contains(sealed),
+            "{sealed} reads only on its own account"
+        );
+    }
+    assert!(text.contains("https://ducktape.example"), "{text}");
 }

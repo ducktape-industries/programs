@@ -71,7 +71,7 @@ fn relayed(world: &mut World) {
 }
 
 #[test]
-fn a_model_call_refused_for_its_depth_is_asked_again_naming_no_account() {
+fn a_model_call_refused_for_its_depth_is_asked_again_preferring_the_account_that_answered() {
     let mut world = world();
     relayed(&mut world);
     let chain = &world.chain;
@@ -98,8 +98,9 @@ fn a_model_call_refused_for_its_depth_is_asked_again_naming_no_account() {
     chain.at(5, 0);
     let (_, pinned) = turn_open(chain, thread);
     assert_eq!(
-        pinned, None,
-        "no account is named, so its service picks one"
+        pinned.as_deref(),
+        Some("a"),
+        "it prefers the account that answered; its service falls over if that one can't"
     );
     assert_eq!(route_now(chain, thread), on("a"));
 }

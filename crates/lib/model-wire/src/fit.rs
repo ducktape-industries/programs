@@ -28,24 +28,26 @@ impl Reader<'_> {
         lane.provider == self.provider && lane.model == self.model
     }
 
-    fn pinned_to(&self, lane: &Lane) -> bool {
-        let Target::Pinned { service, account } = self.target else {
+    fn asks_the_account_of(&self, lane: &Lane) -> bool {
+        let (Target::Pinned { service, account } | Target::Preferred { service, account }) =
+            self.target
+        else {
             return false;
         };
-        let pinned =
+        let asked =
             lane.service.as_ref() == Some(service) && lane.account.as_ref() == Some(account);
-        lane.provider == self.provider && pinned
+        lane.provider == self.provider && asked
     }
 
     fn same_account(&self, lane: &Lane) -> bool {
         let judged = self.target == &Target::Unnamed && lane.provider == self.provider;
-        judged || self.pinned_to(lane)
+        judged || self.asks_the_account_of(lane)
     }
 
     fn reads_reasoning(&self, lane: &Lane) -> bool {
         match reasoning_scope(&lane.provider) {
             Some(Scope::Model) => self.same_model(lane),
-            Some(Scope::Account) => self.same_model(lane) && self.pinned_to(lane),
+            Some(Scope::Account) => self.same_model(lane) && self.asks_the_account_of(lane),
             None => false,
         }
     }

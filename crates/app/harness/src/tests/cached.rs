@@ -119,3 +119,56 @@ fn a_codex_conversations_calls_share_its_cache_key_and_each_opens_with_every_byt
     opens_with(&first, &second);
     opens_with(&second, &third);
 }
+
+#[test]
+fn a_codex_call_preferring_the_account_that_answered_sends_that_accounts_sealed_reasoning_back() {
+    let world = world();
+    let chain = &world.chain;
+    codex_wired(&world);
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
+    chain.at(3, 0);
+    asked_and_answered_by_a(chain, thread, 1);
+    world.mention("m2", "and now?");
+    chain.at(4, 0);
+    let second = asked_and_answered_by_a(chain, thread, 2);
+    let input = second["input"]
+        .as_array()
+        .expect("a Codex body has its input");
+    let sealed: Vec<&Value> = input
+        .iter()
+        .filter(|item| item["type"] == "reasoning")
+        .collect();
+    let first = json!({ "type": "reasoning", "id": "rs_1", "encrypted_content": "sealed" });
+    assert_eq!(sealed, vec![&first]);
+}
+
+#[test]
+fn a_codex_call_refitted_unpinned_sends_no_sealed_reasoning() {
+    let world = world();
+    let chain = &world.chain;
+    codex_wired(&world);
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    model_read_on(chain, SERVICE, GPT, codex::PROVIDER);
+    chain.at(3, 0);
+    asked_and_answered_by_a(chain, thread, 1);
+    world.mention("m2", "and now?");
+    chain.at(4, 0);
+    let (row, _) = turn_open(chain, thread);
+    let mut asked: model_wire::Request =
+        serde_json::from_value(body(chain, &row)).expect("a model call is the harness wire");
+    let preferred = model_wire::Target::Preferred {
+        service: SERVICE.into(),
+        account: "a".into(),
+    };
+    assert_eq!(asked.target, preferred);
+    asked.target = model_wire::Target::Unpinned;
+    let refitted = codex::body(&asked);
+    let input = refitted["input"]
+        .as_array()
+        .expect("a Codex body has its input");
+    let sealed = input.iter().any(|item| item["type"] == "reasoning");
+    assert!(!sealed, "{refitted}");
+}

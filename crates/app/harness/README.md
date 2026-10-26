@@ -117,10 +117,12 @@ row of the kind `harness.route` whose ownership policy decides each later `SetRo
 them), with the context window harness learned from the vendor for each model a provider
 serves. A configuration that names no provider (`Configured::Unprovided`, its
 configuration kept so its setup can name one) or a provider with no route asks no model.
-Before each model call harness chooses an eligible service from the provider route and
-sends an unpinned request; ccs chooses an eligible account within that service. No
-service from front matter or a kept model, and no previous answering account, pins a
-call. A service whose known accounts for the conversation's provider all have unexpired
+Before each model call harness chooses an eligible service from the provider route. On the
+harness wire the request prefers the account that last answered the conversation on that
+service (model-wire `preferred`), else it goes unpinned; ccs chooses an eligible account.
+When the preferred account answers 429 or ccs refuses it, the adapter fits the request again
+unpinned and asks once more, so a preference never pins a call. No service from front
+matter or a kept model pins a call either. A service whose known accounts for the conversation's provider all have unexpired
 rejected or full budget windows is skipped; unread accounts remain eligible and each
 reported reset reopens its capacity. If every served service is rejected, harness's own
 retry waits for the earliest account reset without sending a request; within its remaining
@@ -146,8 +148,9 @@ booking the scheduler refused (a frame at the kernel's nesting cap) keeps its ro
 the next answer on its route books it, or `Op::Sweep`, a standing run every
 `DEFAULT_WAIT` (64) blocks that anyone may start, does. The conversation keeps its model
 and provider. `Query::Route { thread }` and `Query::Routes` record the last answerer, not
-a placement preference. Account-bound sealed content and server tools go as plain text on
-unpinned calls, while their lanes preserve who wrote them. The harness wire uses the
+a placement preference. Account-bound sealed content (Codex reasoning, server-tool blocks and
+citations) goes whole to the account that minted it and as plain text to any other, while
+lanes preserve who wrote it. The harness wire uses the
 originating provider's shared plain-text conversion, preserving search actions and citation
 page titles/URLs without account-bound encrypted state. `Query::Answerers { thread,
 page }` records each turn and summary's service, account and move, and usage records the

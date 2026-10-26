@@ -21,7 +21,7 @@ the provider's own headers (its rate-limit windows) passed back as they came.
 Every answer also carries the budget in harness's own words (`budget`): for each usage window
 `x-harness-window-<name>-used` (the share used, a fraction), `-reset` (seconds since the epoch) and
 `-status`, then `x-harness-status` and `x-harness-account`: the account that answered, by the name
-a `pinned` target gives it where the service names its accounts, else the provider's own id for it,
+a `pinned` or `preferred` target gives it where the service names its accounts, else the provider's own id for it,
 and `x-harness-identity` where the gate names the login that answers under that account (a provider
 account id or a short label the gate's owner picks, never an email), so a swap behind a name shows.
 A gate that knows which accounts it serves names them all on every answer in `x-harness-pool`:
@@ -34,8 +34,9 @@ sides to it.
 ## The vocabulary
 
 - `Request`: model, max_tokens, thinking, system, tools (name, description, JSON schema), server
-  tools, messages, the `target` the call goes to (`pinned` to a service and account, `unpinned`, or
-  `unnamed` from a harness that names none; harness always names `unpinned`, leaving account
+  tools, messages, the `target` the call goes to (`pinned` to a service and account, `preferred`:
+  that account first and any other if it can't answer, `unpinned`, or `unnamed` from a harness
+  that names none; harness always names `unpinned`, leaving account
   eligibility to the service), and a `cache_key` the conversation's calls share
   (harness sends its conversation's number; the Codex surface sends it as the body's
   `prompt_cache_key` and as the `session-id`, `thread-id` and `x-client-request-id` headers, as
@@ -94,4 +95,10 @@ the call:
 
 A request with an `unnamed` target comes from a harness that judged accounts itself, so its server
 tool's blocks and cited text go as harness sent them. Codex's encrypted reasoning, which that
-harness never judged, goes only to a pinned, matching account, and is left out otherwise.
+harness never judged, goes only to a pinned or preferred, matching account, and is left out
+otherwise.
+
+A `preferred` target reads as a pin to its account, so the fitted request carries that account's
+seals. Whoever sends it asks that account first; when the account refuses it or answers 429, the
+same request is fitted again as `unpinned` and asked once more of any account, so no seal reaches
+an account that did not mint it.

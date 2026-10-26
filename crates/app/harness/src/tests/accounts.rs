@@ -84,7 +84,7 @@ pub(super) fn pinned_to(chain: &MockChain, row: &RequestRow) -> Option<String> {
     }
     let target = body(chain, row)["target"].clone();
     match target["kind"].as_str() {
-        Some("pinned") => {
+        Some("preferred") => {
             assert_eq!(target["service"], row.request.service(), "{target}");
             target["account"].as_str().map(str::to_owned)
         }
@@ -428,8 +428,7 @@ fn the_budget_reply_says_each_services_pace_and_each_accounts_windows_and_when_t
 }
 
 #[test]
-fn a_conversation_never_names_the_account_that_answered_it_and_after_a_429_its_service_picks_another()
- {
+fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_its_service_picks_another() {
     let world = world();
     let chain = &world.chain;
     harness_wired(&world);
@@ -444,7 +443,11 @@ fn a_conversation_never_names_the_account_that_answered_it_and_after_a_429_its_s
     world.mention("m2", "and now?");
     chain.at(4, 0);
     let (_, pinned) = turn_open(chain, thread);
-    assert_eq!(pinned, None, "not even the account that answered it");
+    assert_eq!(
+        pinned.as_deref(),
+        Some("a"),
+        "it prefers the account that answered it"
+    );
     limited_as(chain, thread, "a");
     assert!(
         held_for_the_reset(chain, thread),
@@ -479,7 +482,11 @@ fn a_conversation_never_names_the_account_that_answered_it_and_after_a_429_its_s
     world.mention("m4", "and again");
     chain.at(6, 0);
     let (_, pinned) = turn_open(chain, thread);
-    assert_eq!(pinned, None, "nor the one that answered it last");
+    assert_eq!(
+        pinned.as_deref(),
+        Some("b"),
+        "then the one that answered it last"
+    );
 }
 
 #[test]
