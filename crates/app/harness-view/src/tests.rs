@@ -787,10 +787,6 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .cloned()
                     .collect(),
             )),
-            harness::Query::Activity { .. } | harness::Query::CurrentWork { .. } => {
-                harness::Reply::Activity(page(vec![]))
-            }
-            harness::Query::ActivityTools { .. } => harness::Reply::ActivityTools(page(vec![])),
             harness::Query::Tools => harness::Reply::Tools(vec![
                 ToolInfo {
                     name: "forge_log".into(),
@@ -811,6 +807,7 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .find(|(id, _)| *id == thread)
                     .map(|(_, window)| *window),
             ),
+            other => panic!("unexpected harness query: {other:?}"),
         })
     });
     let shared = net.clone();
