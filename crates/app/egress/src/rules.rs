@@ -1,5 +1,6 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
 //! `services/<name>`), a node serving (a member, or a key a registered service's owner assigned), a program's call and the elected node's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, Need, Origin, Ownership, Party, QueryCtx, Reply, Resource,
@@ -9,8 +10,8 @@ use abi::role::validators;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{
-    ASSIGNED, COUNT, EARLY, EXPIRIES, Ending, NODES, REQUESTS, RETIRED, SENDERS, SERVICES, SERVING,
-    STREAMS, Stored, Stream, TURNS,
+    ASSIGNED, COUNT, EARLY, EXPIRIES, Ending, HANDED, NODES, REQUESTS, RETIRED, SENDERS, SERVED,
+    SERVICES, SERVING, STREAMS, Stored, Stream, TURNS,
 };
 use crate::{
     AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Event, HTTP, NodeRow, Op, PROGRAM,
@@ -190,11 +191,13 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
     };
     if stopping {
         NODES.remove(ctx, &key);
+        SERVED.remove(ctx, &key);
         return Ok(());
     }
     for service in &services {
         SERVING.insert(ctx, &(service.clone(), key.clone()));
     }
+    SERVED.put(ctx, &key, &ctx.env().height);
     NODES.put(
         ctx,
         &key,
@@ -261,17 +264,48 @@ pub(crate) fn serving(ctx: &QueryCtx, service: &str) -> Result<Vec<Vec<u8>>, Err
 }
 
 fn elect(ctx: &ExecCtx, service: &str) -> Result<Vec<u8>, Error> {
-    let eligible = serving(ctx, service)?;
-    if eligible.is_empty() {
+    elected(ctx, service)?.ok_or_else(|| {
         let who = match RESERVED.contains(&service) {
             true => "member node",
             false => "node its owner assigned",
         };
-        return Err(not_found(format!("no {who} serves {service}")));
+        not_found(format!("no {who} serves {service}"))
+    })
+}
+
+fn elected(ctx: &ExecCtx, service: &str) -> Result<Option<Vec<u8>>, Error> {
+    let eligible = serving(ctx, service)?;
+    if eligible.is_empty() {
+        return Ok(None);
     }
     let turn = TURNS.get(ctx, &service.to_owned())?.unwrap_or(0);
     TURNS.put(ctx, &service.to_owned(), &(turn + 1));
-    Ok(eligible[(turn % eligible.len() as u64) as usize].clone())
+    Ok(Some(
+        eligible[(turn % eligible.len() as u64) as usize].clone(),
+    ))
+}
+
+fn evict(ctx: &ExecCtx, node: &[u8], service: &str) -> Result<(), Error> {
+    SERVING.remove(ctx, &(service.to_owned(), node.to_vec()));
+    let Some(mut row) = NODES.get(ctx, &node.to_vec())? else {
+        return Ok(());
+    };
+    row.services.retain(|served| served != service);
+    if row.services.is_empty() {
+        NODES.remove(ctx, &row.key);
+    } else {
+        NODES.put(ctx, &row.key, &row);
+    }
+    Ok(())
+}
+
+fn hand_to(ctx: &ExecCtx, mut stored: Stored, node: Vec<u8>) {
+    let id = stored.row.id;
+    ASSIGNED.remove(ctx, &(stored.row.node.clone(), id));
+    ASSIGNED.insert(ctx, &(node.clone(), id));
+    stored.row.node = node;
+    REQUESTS.put(ctx, &id, &stored);
+    HANDED.put(ctx, &id, &ctx.env().height);
 }
 
 fn expiry_height(made: u64, wait: u64) -> Result<u64, Error> {
@@ -366,6 +400,7 @@ fn close(ctx: &ExecCtx, stored: Stored, answer: Result<Vec<u8>, Error>) -> Resul
     REQUESTS.remove(ctx, &row.id);
     SENDERS.remove(ctx, &row.id);
     EXPIRIES.remove(ctx, &row.id);
+    HANDED.remove(ctx, &row.id);
     ASSIGNED.remove(ctx, &(row.node.clone(), row.id));
     STREAMS.remove(ctx, &row.id);
     drop_early(ctx, row.id)?;
@@ -410,11 +445,23 @@ fn stream_event_prefix(stored: &Stored) -> Result<&[u8], Error> {
 
 pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     let stored = from_its_node(ctx, id)?;
-    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    let service = stored.row.request.service().to_owned();
     let answered = match answer {
         Answer::Output(output) => Ok(output),
-        Answer::Failed(reason) => Err(failed(stored.row.request.service(), &reason)),
+        Answer::Failed(reason) => Err(failed(&service, &reason)),
+        Answer::Declined(reason) => {
+            let heard = STREAMS.get(ctx, &id)?.is_some();
+            if !heard {
+                evict(ctx, &stored.row.node, &service)?;
+                if let Some(node) = elected(ctx, &service)? {
+                    hand_to(ctx, stored, node);
+                    return Ok(());
+                }
+            }
+            Err(failed(&service, &reason))
+        }
     };
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
     close(ctx, stored, answered)
 }
 
@@ -608,6 +655,16 @@ pub(crate) fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Err(unauthorized(format!(
             "entry {entry} is not request {id}'s expiry"
         )));
+    }
+    let given = HANDED.get(ctx, &id)?.unwrap_or(stored.row.made);
+    let held = env.height.saturating_sub(given) >= DEFAULT_WAIT;
+    let unheard = STREAMS.get(ctx, &id)?.is_none();
+    let signed_since = SERVED
+        .get(ctx, &stored.row.node)?
+        .is_some_and(|served| served > given);
+    let deaf = held && unheard && !signed_since;
+    if deaf {
+        evict(ctx, &stored.row.node, stored.row.request.service())?;
     }
     let waited = env.height.saturating_sub(stored.row.made);
     let expired = Error::new(

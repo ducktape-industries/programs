@@ -12,6 +12,7 @@ use crate::*;
 
 mod batches;
 mod crosspond;
+mod failover;
 mod order;
 mod owned;
 mod routes;

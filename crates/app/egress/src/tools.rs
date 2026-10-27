@@ -85,7 +85,7 @@ impl Described for Ops {
             ),
             op(
                 "Answer",
-                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed.",
+                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed, or that it declined: it does not serve the request's service and sent nothing, so egress hands the request to the next node serving it.",
                 Op::Answer {
                     id: 1,
                     answer: Answer::Output(b"{}".to_vec()),

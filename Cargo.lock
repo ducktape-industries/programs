@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "borsh",
 ]
@@ -531,7 +531,7 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "borsh",
@@ -1208,7 +1208,7 @@ dependencies = [
 [[package]]
 name = "commonware-storage"
 version = "2026.9.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "ahash",
  "anyhow",
@@ -1317,7 +1317,7 @@ dependencies = [
 [[package]]
 name = "consensus"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "arc-swap",
@@ -2427,7 +2427,7 @@ checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 [[package]]
 name = "fixture-wasm"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "serde",
  "serde_json",
@@ -2460,7 +2460,7 @@ checksum = "8bf7cc16383c4b8d58b9905a8509f02926ce3058053c056376248d958c9df1e8"
 [[package]]
 name = "fluent31"
 version = "0.1.0"
-source = "git+https://github.com/ducktape-industries/fluent31?rev=e4171bceee712058f772b7725f3fb5871aa1da1e#e4171bceee712058f772b7725f3fb5871aa1da1e"
+source = "git+https://github.com/ducktape-industries/fluent31?rev=99a65abe54ec3fa7b8f3ac2d7a9df528d2cda243#99a65abe54ec3fa7b8f3ac2d7a9df528d2cda243"
 dependencies = [
  "crc32fast",
  "crossbeam-skiplist",
@@ -3344,7 +3344,7 @@ dependencies = [
 [[package]]
 name = "host"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "async-trait",
@@ -3803,7 +3803,7 @@ dependencies = [
 [[package]]
 name = "keyscheme"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "base64 0.22.1",
@@ -4192,7 +4192,7 @@ dependencies = [
 [[package]]
 name = "node"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "borsh",
@@ -5527,7 +5527,7 @@ dependencies = [
 [[package]]
 name = "runtime"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "async-trait",
@@ -5535,6 +5535,8 @@ dependencies = [
  "futures",
  "rustix",
  "tokio",
+ "wasm-encoder 0.262.0",
+ "wasmparser 0.262.0",
  "wasmtime",
  "zstd",
  "zstd-safe",
@@ -6083,7 +6085,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 [[package]]
 name = "state"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=0aeac97d9878385dbf1b748a1fa1ed0df1caedd4#0aeac97d9878385dbf1b748a1fa1ed0df1caedd4"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=ebfc1d3dbdc526800d516fbf0ac9503f95205d40#ebfc1d3dbdc526800d516fbf0ac9503f95205d40"
 dependencies = [
  "abi",
  "borsh",
@@ -7133,6 +7135,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wasm-encoder"
+version = "0.262.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4495a6f85dd94c411c749303efcbc5defade0b0cbdbc0541495241ab917a9b5a"
+dependencies = [
+ "leb128fmt",
+ "wasmparser 0.262.0",
+]
+
+[[package]]
 name = "wasm-metadata"
 version = "0.254.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7179,6 +7191,19 @@ dependencies = [
  "bitflags 2.13.2",
  "indexmap",
  "semver",
+]
+
+[[package]]
+name = "wasmparser"
+version = "0.262.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "974d643b125b272607e2fff8012ea14a8328acd7621e4bafa7afb32500052b1b"
+dependencies = [
+ "bitflags 2.13.2",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "semver",
+ "serde",
 ]
 
 [[package]]

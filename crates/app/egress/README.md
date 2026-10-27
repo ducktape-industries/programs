@@ -14,6 +14,21 @@ Expiry resolves a request with error code `egress::EXPIRED` (`egress_expired`).
 `EndStream::Cut` resolves it with `egress::STREAM_CUT` (`egress_stream_cut`).
 `Answer::Failed` keeps `wrong_state`; it reports the serving node's failure,
 not an expiry or a cut. Callers classify these by code, never by message text.
+
+## A node that declines or stays silent
+
+A node answers `Answer::Declined` when it does not serve the request's service and sent
+nothing. Egress takes the node off that service (its `serving/` row, and the service in its
+`node/` row) and elects the next node serving it, keeping the request's id, wait and expiry.
+With none left the request fails with `wrong_state`, as `Answer::Failed` does, and so does a
+`Declined` that comes after the node sent an event, which takes nothing off. A request that
+expires before its node answered or sent an event, after the node held it for at least
+`DEFAULT_WAIT` blocks, takes the node off that service too, and only that request fails:
+nothing is sent again, since the node may already have sent it upstream. A shorter hold, a
+wait the requester chose or what a hand-off left of it, says nothing about the node, and its
+expiry takes nothing off; nor does the expiry of a request older than the node's latest
+`Serve`, since a node that signs is running. A running node sees that it no longer serves the service and signs `Serve` again;
+a node that stopped answering stays out.
 HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 
 ## Routed services

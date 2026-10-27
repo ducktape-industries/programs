@@ -1,6 +1,6 @@
-//! Everything egress keeps: each registered service with its owner and assigned nodes, each unregistered name's last owner, which
-//! node serves which service, each service's next turn in the election, every open request with
-//! its ticket, wait, expiry, node and the account it was sent as, and an events request's stream.
+//! Everything egress keeps: each registered service with its owner and assigned nodes, each unregistered name's last owner, which node serves which service and when it last signed `Serve`, each service's next turn in the election, every open request with
+//! its ticket, wait, expiry, node, the account it was sent as and the height a hand-off gave it
+//! its node, and an events request's stream.
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
@@ -34,6 +34,8 @@ pub const SENDERS: Map<u64, AccountNumber> = Map::new("sender/");
 pub const COUNT: Item<u64> = Item::new("count");
 pub const ROUTES: Map<String, Route> = Map::new("route/");
 pub const PICKED: Map<u64, (u64, u32)> = Map::new("picked/");
+pub const HANDED: Map<u64, u64> = Map::new("handed/");
+pub const SERVED: Map<Vec<u8>, u64> = Map::new("served/");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Stream {
