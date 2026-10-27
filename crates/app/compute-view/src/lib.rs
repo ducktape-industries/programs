@@ -1,9 +1,14 @@
-//! Compute: each offer resources holds, kind by kind, with its slots, beat and lifetime counts, and
-//! its latest runs (who asked, when they started and ended), re-read whenever resources writes.
+//! Compute: each compute offer resources holds, its nodes' load split by the runs on them, and its
+//! runs with each one's card (what it runs, from where it was asked), re-read whenever resources writes.
 use resources::{
-    AssignState, OfferId, OfferState, OfferView, Outcome, PageRequest, Reach, Resources,
+    AssignState, OfferId, OfferRule, OfferState, OfferView, Outcome, PageRequest, Reach, Resources,
 };
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
+use view::Task;
+use view::methods::BlobGet;
+use view::pictures::blob_get_id;
 use view::prelude::*;
 
 #[cfg(test)]
@@ -12,12 +17,12 @@ mod ui;
 
 pub const KIND: &str = "compute";
 pub const PAGE: u64 = 20;
-pub const RUNS_PAGE: u64 = 100;
+pub const TABLE_PAGE: u64 = 25;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
     Running,
-    Failed,
+    Ended,
     #[default]
     All,
 }
@@ -26,9 +31,55 @@ pub enum Filter {
 pub struct Compute {
     board: Reread<Board>,
     shown: u64,
-    runs_shown: u64,
     selected: Option<(u64, String)>,
     filter: Filter,
+    run: Option<(u64, u32)>,
+    #[serde(default)]
+    after: Vec<Vec<u8>>,
+    #[serde(default)]
+    paged: Option<(u64, String)>,
+    opened: bool,
+    #[serde(skip)]
+    cards: HashMap<(u64, u32), Carded>,
+    #[serde(skip)]
+    reading: HashMap<(u64, u32), Task<()>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Carded {
+    Held(Card),
+    Missing,
+    Unread(String),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Card {
+    pub pod: Option<String>,
+    pub node: Option<String>,
+    pub requester: Option<String>,
+    pub notify: Notice,
+    pub inputs: Vec<serde_json::Value>,
+    pub containers: Vec<Container>,
+    pub created: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Notice {
+    pub channel: Option<String>,
+    pub thread: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Container {
+    pub name: Option<String>,
+    pub image: Option<String>,
+    pub command: Vec<String>,
+    pub args: Vec<String>,
+    pub workdir: Option<String>,
+    pub env: Vec<String>,
 }
 
 impl Default for Compute {
@@ -36,9 +87,14 @@ impl Default for Compute {
         Compute {
             board: Reread::default(),
             shown: PAGE,
-            runs_shown: RUNS_PAGE,
             selected: None,
             filter: Filter::All,
+            run: None,
+            after: Vec::new(),
+            paged: None,
+            opened: false,
+            cards: HashMap::new(),
+            reading: HashMap::new(),
         }
     }
 }
@@ -62,6 +118,7 @@ pub struct Offer {
     pub name: String,
     pub tag: String,
     pub reach: String,
+    pub direct: bool,
     pub slots: u64,
     pub busy: u64,
     pub state: String,
@@ -72,8 +129,10 @@ pub struct Offer {
     pub assigned: u64,
     pub ended: u64,
     pub unrun: u64,
+    pub running: u64,
+    pub held: Vec<Run>,
     pub runs: Vec<Run>,
-    pub more_runs: bool,
+    pub next_runs: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -83,9 +142,10 @@ pub struct Node {
     pub cpu_m: u64,
     pub memory_used: u64,
     pub memory: u64,
+    pub disk_used: u64,
+    pub disk: u64,
 }
 
-// a beat's per-node load readings, each `node.<name>.<measure>`
 pub fn nodes_of(readings: &[(String, u64)]) -> Vec<Node> {
     let mut nodes: Vec<Node> = Vec::new();
     for (key, value) in readings {
@@ -100,6 +160,8 @@ pub fn nodes_of(readings: &[(String, u64)]) -> Vec<Node> {
             "cpu_m" => |node, value| node.cpu_m = value,
             "memory_used" => |node, value| node.memory_used = value,
             "memory" => |node, value| node.memory = value,
+            "disk_used" => |node, value| node.disk_used = value,
+            "disk" => |node, value| node.disk = value,
             _ => continue,
         };
         let at = match nodes.iter().position(|node| node.name == name) {
@@ -118,7 +180,7 @@ pub fn nodes_of(readings: &[(String, u64)]) -> Vec<Node> {
     nodes
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Run {
     pub request: u64,
     pub attempt: u32,
@@ -127,12 +189,54 @@ pub struct Run {
     pub units: u64,
     pub since: u64,
     pub ended: Option<u64>,
+    pub rule: String,
+    pub class: String,
+    pub group: String,
+    pub node: Option<String>,
+    pub load: Option<Load>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Load {
+    pub cpu_used_m: u64,
+    pub memory_used: u64,
+    pub disk_used: u64,
+}
+
+pub fn loads_of(readings: &[(String, u64)]) -> HashMap<(u64, u32), (Option<String>, Load)> {
+    let mut loads: HashMap<(u64, u32), (Option<String>, Load)> = HashMap::new();
+    for (key, value) in readings {
+        let Some(rest) = key.strip_prefix("run.") else {
+            continue;
+        };
+        let mut parts = rest.splitn(3, '.');
+        let (Some(request), Some(attempt), Some(tail)) = (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        let (Ok(request), Ok(attempt)) = (request.parse::<u64>(), attempt.parse::<u32>()) else {
+            continue;
+        };
+        let entry = loads.entry((request, attempt)).or_default();
+        match tail {
+            "cpu_used_m" => entry.1.cpu_used_m = *value,
+            "memory_used" => entry.1.memory_used = *value,
+            "disk_used" => entry.1.disk_used = *value,
+            _ => {
+                if let Some(node) = tail.strip_prefix("node.") {
+                    entry.0 = Some(node.to_owned());
+                }
+            }
+        }
+    }
+    loads
 }
 
 impl View for Compute {
     const NAME: &'static str = "Compute";
-    const DESCRIPTION: &'static str = "Each compute offer still offered: its slots, beat and counts, how busy it has been, and its runs.";
-    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Program];
+    const DESCRIPTION: &'static str = "Each compute offer still offered: its nodes' load split by the runs on them, and its runs with what each runs and who asked.";
+    const CAPABILITIES: &'static [Capability] =
+        &[Capability::Host, Capability::Program, Capability::Blob];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -147,29 +251,141 @@ impl View for Compute {
 
 impl Compute {
     fn reread(&mut self, cx: &mut Context<Self>) {
+        let mut live: Vec<(u64, u32)> = self.run.into_iter().collect();
+        if let Loadable::Ready(board) | Loadable::Reloading(board, _) = &*self.board {
+            for offer in board.kinds.iter().flat_map(|kind| &kind.offers) {
+                live.extend(offer.held.iter().map(|run| (run.request, run.attempt)));
+            }
+        }
+        let cards = self.cards.len();
+        self.cards
+            .retain(|key, carded| matches!(carded, Carded::Held(_)) || !live.contains(key));
+        if self.cards.len() < cards {
+            cx.notify();
+        }
         cx.reread(
             self,
             |view| &mut view.board,
-            |view, cx| read_board(cx.host(), view.shown, view.runs_shown),
+            |view, cx| read_board(cx.host(), view.wanted()),
             Self::reread,
         );
     }
 
+    fn wanted(&self) -> Wanted {
+        Wanted {
+            shown: self.shown,
+            table: self.selected.clone(),
+            after: self.paged.clone().zip(self.after.last().cloned()),
+        }
+    }
+
+    fn page(&self, offer: &Offer) -> usize {
+        match self.paged.as_ref() == Some(&(offer.provider, offer.name.clone())) {
+            true => self.after.len(),
+            false => 0,
+        }
+    }
+
     fn show_more(&mut self, cx: &mut Context<Self>) {
         self.shown += PAGE;
-        self.runs_shown += RUNS_PAGE;
         cx.notify();
         self.reread(cx);
     }
 
     fn select(&mut self, offer: (u64, String), cx: &mut Context<Self>) {
         self.selected = Some(offer);
+        self.opened = true;
+        self.run = None;
+        self.after.clear();
+        self.paged = None;
         cx.notify();
+        self.reread(cx);
     }
 
     fn filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
         self.filter = filter;
         cx.notify();
+        if !self.after.is_empty() {
+            self.after.clear();
+            self.reread(cx);
+        }
+    }
+
+    fn card(&mut self, key: (u64, u32), cx: &mut Context<Self>) -> Option<Carded> {
+        if let Some(carded) = self.cards.get(&key) {
+            return Some(carded.clone());
+        }
+        if self.reading.contains_key(&key) {
+            return None;
+        }
+        let host = cx.host();
+        let task = cx.spawn(async move |this, cx| {
+            let carded = read_card(host, key).await;
+            let _ = this.update(cx, |view, cx| {
+                view.reading.remove(&key);
+                view.cards.insert(key, carded);
+                cx.notify();
+            });
+        });
+        self.reading.insert(key, task);
+        None
+    }
+
+    fn close_offer(&mut self, cx: &mut Context<Self>) {
+        self.opened = false;
+        self.run = None;
+        cx.notify();
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        match self.run {
+            Some(_) => self.pick_run(None, cx),
+            None => self.close_offer(cx),
+        }
+    }
+
+    fn pick_run(&mut self, run: Option<(u64, u32)>, cx: &mut Context<Self>) {
+        self.run = run;
+        cx.notify();
+    }
+
+    fn next_page(&mut self, offer: (u64, String), after: Vec<u8>, cx: &mut Context<Self>) {
+        if self.paged.as_ref() != Some(&offer) {
+            self.after.clear();
+            self.paged = Some(offer);
+        }
+        self.after.push(after);
+        cx.notify();
+        self.reread(cx);
+    }
+
+    fn previous_page(&mut self, cx: &mut Context<Self>) {
+        self.after.pop();
+        cx.notify();
+        self.reread(cx);
+    }
+}
+
+struct Wanted {
+    shown: u64,
+    table: Option<(u64, String)>,
+    after: Option<((u64, String), Vec<u8>)>,
+}
+
+async fn read_card(host: Host, (request, attempt): (u64, u32)) -> Carded {
+    let asked = resources::ask::Card { request, attempt };
+    let blob = match host.query(asked).await {
+        Ok(Some(blob)) => blob,
+        Ok(None) => return Carded::Missing,
+        Err(error) => return Carded::Unread(error.message),
+    };
+    match host.ask::<BlobGet>(blob_get_id(&blob)).await {
+        Ok(Some(body)) => match serde_json::from_slice::<Card>(&body) {
+            Ok(card) => Carded::Held(card),
+            Err(error) => Carded::Unread(error.to_string()),
+        },
+        Ok(None) => Carded::Unread("its card's blob is not held".to_owned()),
+        Err(error) => Carded::Unread(error.message),
     }
 }
 
@@ -180,10 +396,10 @@ fn first(limit: u64) -> PageRequest {
     }
 }
 
-async fn read_board(host: Host, limit: u64, runs: u64) -> Result<Board, Error> {
+async fn read_board(host: Host, wanted: Wanted) -> Result<Board, Error> {
     let asked = resources::ask::Offers {
         kind: KIND.to_owned(),
-        page: first(limit),
+        page: first(wanted.shown),
     };
     let offers = host.query(asked).await?;
     let mut board = Board {
@@ -191,20 +407,39 @@ async fn read_board(host: Host, limit: u64, runs: u64) -> Result<Board, Error> {
         more: offers.next.is_some(),
         ..Board::default()
     };
+    let seen: Vec<OfferView> = offers
+        .items
+        .into_iter()
+        .filter(|seen| !matches!(seen.offer.state, OfferState::Gone))
+        .collect();
+    let table = seen
+        .iter()
+        .position(|seen| chosen(seen, wanted.table.as_ref()))
+        .unwrap_or(0);
     let mut shown = Kind {
         name: KIND.to_owned(),
         offers: Vec::new(),
     };
-    for seen in offers.items {
-        if matches!(seen.offer.state, OfferState::Gone) {
-            continue;
-        }
-        shown.offers.push(read_offer(&host, seen, runs).await?);
+    for (at, seen) in seen.into_iter().enumerate() {
+        let page = (at == table).then(|| {
+            wanted
+                .after
+                .as_ref()
+                .filter(|(offer, _)| chosen(&seen, Some(offer)))
+                .map(|(_, after)| after.clone())
+        });
+        shown.offers.push(read_offer(&host, seen, page).await?);
     }
     if !shown.offers.is_empty() {
         board.kinds.push(shown);
     }
     Ok(board)
+}
+
+fn chosen(seen: &OfferView, table: Option<&(u64, String)>) -> bool {
+    table.is_some_and(|(provider, name)| {
+        seen.offer.provider == *provider && seen.offer.offer.name == *name
+    })
 }
 
 fn offer_state(state: OfferState) -> &'static str {
@@ -232,6 +467,16 @@ fn run_state(state: AssignState) -> &'static str {
     }
 }
 
+fn rule_of(rule: OfferRule) -> &'static str {
+    match rule {
+        OfferRule::Only => "only",
+        OfferRule::Preferred => "preferred",
+        OfferRule::FreeLongest => "free longest",
+        OfferRule::MostRoom => "most room",
+        OfferRule::Took => "took",
+    }
+}
+
 fn reached(reach: &Reach) -> String {
     match reach {
         Reach::Egress { service, .. } => service.clone(),
@@ -239,7 +484,82 @@ fn reached(reach: &Reach) -> String {
     }
 }
 
-async fn read_offer(host: &Host, seen: OfferView, limit: u64) -> Result<Offer, Error> {
+fn run_of(assignment: resources::Assignment, by: u64, units: u64, ended: Option<u64>) -> Run {
+    Run {
+        request: assignment.request,
+        attempt: assignment.attempt,
+        state: run_state(assignment.state).to_owned(),
+        by,
+        units,
+        since: assignment.height,
+        ended,
+        rule: rule_of(assignment.reason.rule).to_owned(),
+        class: assignment.reason.class,
+        group: assignment.reason.group,
+        ..Run::default()
+    }
+}
+
+fn loaded(mut run: Run, loads: &HashMap<(u64, u32), (Option<String>, Load)>) -> Run {
+    if let Some((node, load)) = loads.get(&(run.request, run.attempt)) {
+        run.node = node.clone();
+        run.load = Some(*load);
+    }
+    run
+}
+
+async fn read_holds(
+    host: &Host,
+    offer: &OfferId,
+    busy: u64,
+) -> Result<Vec<resources::Assignment>, Error> {
+    let mut held = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = resources::ask::Holds {
+            offer: offer.clone(),
+            page: PageRequest {
+                after,
+                limit: Some(busy.max(1)),
+            },
+        };
+        let page = host.query(asked).await?;
+        held.extend(page.items);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(held),
+        }
+    }
+}
+
+async fn runs_of(
+    host: &Host,
+    holds: Vec<resources::Assignment>,
+    page: &[Run],
+) -> Result<Vec<Run>, Error> {
+    let mut held = Vec::new();
+    for assignment in holds {
+        let key = (assignment.request, assignment.attempt);
+        if let Some(run) = page.iter().find(|run| (run.request, run.attempt) == key) {
+            held.push(run.clone());
+            continue;
+        }
+        let asked = resources::ask::Request {
+            id: assignment.request,
+        };
+        let request = host.query(asked).await?;
+        let by = request.as_ref().map_or(0, |view| view.request.by);
+        let units = request.map_or(0, |view| view.request.spec.needs.units);
+        held.push(run_of(assignment, by, units, None));
+    }
+    Ok(held)
+}
+
+async fn read_offer(
+    host: &Host,
+    seen: OfferView,
+    page: Option<Option<Vec<u8>>>,
+) -> Result<Offer, Error> {
     let row = seen.offer;
     let id = OfferId {
         provider: row.provider,
@@ -249,28 +569,37 @@ async fn read_offer(host: &Host, seen: OfferView, limit: u64) -> Result<Offer, E
         .query(resources::ask::Record { offer: id.clone() })
         .await?
         .unwrap_or_default();
-    let asked = resources::ask::Runs {
-        offer: id,
-        page: first(limit),
+    let holds = read_holds(host, &id, row.busy).await?;
+    let running = holds.len() as u64;
+    let (runs, held, next_runs) = match page {
+        Some(after) => {
+            let asked = resources::ask::Runs {
+                offer: id,
+                page: PageRequest {
+                    after,
+                    limit: Some(TABLE_PAGE),
+                },
+            };
+            let ran = host.query(asked).await?;
+            let runs: Vec<Run> = ran
+                .items
+                .into_iter()
+                .map(|run| run_of(run.assignment, run.by, run.units, run.ended))
+                .collect();
+            let held = runs_of(host, holds, &runs).await?;
+            (runs, held, ran.next)
+        }
+        None => (Vec::new(), Vec::new(), None),
     };
-    let ran = host.query(asked).await?;
-    let runs = ran
-        .items
-        .into_iter()
-        .map(|run| Run {
-            request: run.assignment.request,
-            attempt: run.assignment.attempt,
-            state: run_state(run.assignment.state).to_owned(),
-            by: run.by,
-            units: run.units,
-            since: run.assignment.height,
-            ended: run.ended,
-        })
-        .collect();
+    let loads = seen
+        .beat
+        .as_ref()
+        .map_or_else(HashMap::new, |beat| loads_of(&beat.readings));
     Ok(Offer {
         provider: row.provider,
         tag: resources::tag_of(row.provider, &row.offer.name),
         reach: reached(&row.offer.reach),
+        direct: matches!(row.offer.reach, Reach::Direct),
         name: row.offer.name,
         slots: row.offer.capacity,
         busy: row.busy,
@@ -285,145 +614,17 @@ async fn read_offer(host: &Host, seen: OfferView, limit: u64) -> Result<Offer, E
         assigned: record.assigned,
         ended: record.ended,
         unrun: record.declined + record.missed + record.lost,
-        runs,
-        more_runs: ran.next.is_some(),
+        running,
+        held: held.into_iter().map(|run| loaded(run, &loads)).collect(),
+        runs: runs.into_iter().map(|run| loaded(run, &loads)).collect(),
+        next_runs,
     })
 }
-
-pub const SPARK_BUCKETS: usize = 24;
 
 pub fn running(run: &Run) -> bool {
     run.ended.is_none()
 }
 
-pub fn failed(run: &Run) -> bool {
-    matches!(
-        run.state.as_str(),
-        "failed" | "errored" | "declined" | "missed" | "lost"
-    )
-}
-
 pub fn took(run: &Run, height: u64) -> u64 {
     run.ended.unwrap_or(height).saturating_sub(run.since)
 }
-
-pub fn busy_at<'a>(runs: impl IntoIterator<Item = &'a Run>, at: u64) -> u128 {
-    let holding = |run: &&Run| run.since <= at && run.ended.is_none_or(|ended| ended > at);
-    let held = runs.into_iter().filter(holding);
-    held.map(|run| u128::from(run.units)).sum()
-}
-
-pub fn since(board: &Board) -> u64 {
-    let starts = board.kinds.iter().flat_map(|kind| &kind.offers);
-    let starts = starts.flat_map(|offer| &offer.runs).map(|run| run.since);
-    starts.min().unwrap_or(board.height)
-}
-
-pub fn stretch(runs: &[Run], height: u64) -> u64 {
-    let mut spans: Vec<(u64, u64)> = runs
-        .iter()
-        .map(|run| (run.since, run.ended.unwrap_or(height)))
-        .collect();
-    spans.sort_unstable();
-    let mut from = height;
-    let mut reach = 0;
-    for (since, until) in spans {
-        if since > reach {
-            from = since;
-        }
-        reach = reach.max(until);
-    }
-    from
-}
-
-pub fn series(runs: &[Run], from: u64, to: u64) -> Vec<u128> {
-    let span = to.saturating_sub(from).max(1);
-    (0..SPARK_BUCKETS)
-        .map(|bucket| {
-            let at = from + span * bucket as u64 / (SPARK_BUCKETS as u64 - 1);
-            busy_at(runs, at)
-        })
-        .collect()
-}
-
-pub struct Lane<'a> {
-    pub slots: u64,
-    pub runs: Vec<&'a Run>,
-}
-
-pub fn lanes(runs: &[Run], height: u64) -> Vec<Lane<'_>> {
-    let mut ordered: Vec<&Run> = runs.iter().collect();
-    ordered.sort_by_key(|run| (run.since, run.request));
-    let mut lanes: Vec<Lane> = Vec::new();
-    for run in ordered {
-        let mut wanted = run.units.max(1);
-        let mut index = 0;
-        while wanted > 0 && index < lanes.len() {
-            let lane = &mut lanes[index];
-            let last = lane
-                .runs
-                .last()
-                .map_or(0, |last| last.ended.unwrap_or(height + 1));
-            let free = last <= run.since;
-            if free && lane.slots > wanted {
-                let rest = Lane {
-                    slots: lane.slots - wanted,
-                    runs: lane.runs.clone(),
-                };
-                lane.slots = wanted;
-                lane.runs.push(run);
-                wanted = 0;
-                lanes.insert(index + 1, rest);
-            } else if free {
-                wanted -= lane.slots;
-                lane.runs.push(run);
-            }
-            index += 1;
-        }
-        if wanted > 0 {
-            lanes.push(Lane {
-                slots: wanted,
-                runs: vec![run],
-            });
-        }
-    }
-    lanes
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Totals {
-    pub busy: u128,
-    pub slots: u128,
-    pub peak: u128,
-    pub runs: u64,
-    pub running: u64,
-    pub failed: u64,
-    pub median: Option<u64>,
-}
-
-pub fn totals(board: &Board) -> Totals {
-    let offers: Vec<&Offer> = board.kinds.iter().flat_map(|kind| &kind.offers).collect();
-    let runs: Vec<&Run> = offers.iter().flat_map(|offer| &offer.runs).collect();
-    let peak = runs
-        .iter()
-        .map(|run| busy_at(runs.iter().copied(), run.since))
-        .max()
-        .unwrap_or(0);
-    let mut took_each: Vec<u64> = runs
-        .iter()
-        .filter(|run| !running(run))
-        .map(|run| took(run, board.height))
-        .collect();
-    took_each.sort_unstable();
-    Totals {
-        busy: offers.iter().map(|offer| u128::from(offer.busy)).sum(),
-        slots: offers.iter().map(|offer| u128::from(offer.slots)).sum(),
-        peak,
-        runs: runs.len() as u64,
-        running: runs.iter().filter(|run| running(run)).count() as u64,
-        failed: runs.iter().filter(|run| failed(run)).count() as u64,
-        median: took_each.get(took_each.len() / 2).copied(),
-    }
-}
-
-export_view!(Compute);

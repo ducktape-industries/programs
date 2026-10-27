@@ -1284,6 +1284,7 @@ version = "0.1.0"
 dependencies = [
  "resources",
  "serde",
+ "serde_json",
  "view",
 ]
 
