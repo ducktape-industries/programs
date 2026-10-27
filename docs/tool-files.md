@@ -80,6 +80,12 @@ as = "read"
   `image_view` shows a file. `as` holds `{path, snapshot, media_type, size, width, height}`. The
   path is the call's own, so a call run again (a relay rerun after a harness update) finds it: the
   same bytes keep the file already there, other bytes are written over it.
+- `keep = "<files path>"`, on a step answered whole (a service step, or an op step whose op
+  answers an HTTP response, as an egress request with whole delivery does): the answer's body is
+  written whole at that path in files as the agent, whatever its status, and `as` holds
+  `{path, snapshot, status, headers, size}` in its place, so the body never comes into the
+  conversation and a failed status is kept, not refused. The path takes `$` references as a body
+  does. A file there already holding those bytes is kept; other bytes are written over it.
 - `stream = true`, on the last step only: the call answers at once that it streams, and the
   conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
   call's result) or `refused` (its failure). A `note` event before then is told to the

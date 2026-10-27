@@ -59,6 +59,7 @@ struct Step {
     target: Option<String>,
     stream: Option<bool>,
     body: Option<Value>,
+    keep: Option<String>,
     #[serde(rename = "as")]
     bind: Option<String>,
 }
@@ -99,6 +100,7 @@ struct Checked {
     sends: Sends,
     program: String,
     body: Option<Value>,
+    keep: Option<String>,
     bind: Option<String>,
 }
 
@@ -568,9 +570,18 @@ fn step_checked(
         sends,
         program,
         body: step.body,
+        keep: step.keep,
         bind: step.bind,
     };
     let label = checked.label(n);
+    if let Some(keep) = &checked.keep {
+        if matches!(checked.sends, Sends::Query(_)) || checked.streams() {
+            return Err(format!(
+                "{label}: keep holds an HTTP answer, so it belongs to an op step or a service step answered whole"
+            ));
+        }
+        references(&Value::String(keep.clone()), known).map_err(|why| format!("{label}: {why}"))?;
+    }
     if let Some(body) = &checked.body {
         references(body, known).map_err(|why| format!("{label}: {why}"))?;
     }
@@ -793,6 +804,13 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
             ),
             None => None,
         };
+        let keep = match &step.keep {
+            Some(keep) => Some(
+                kept_at(keep, &walk.bound, &walk.absent)
+                    .map_err(|why| invalid(format!("{label}: {why}")))?,
+            ),
+            None => None,
+        };
         match &step.sends {
             Sends::Query(interface) => {
                 let payload = interface
@@ -817,7 +835,12 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     payload: payload.clone(),
                 };
                 let interface = interface.clone();
+                let step = label.clone();
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
+                    if let Some(path) = keep {
+                        let response = answered(output).map_err(|error| labelled(&label, error))?;
+                        return kept(ctx, walk, index, label, path, response);
+                    }
                     let step = &walk.tool.steps[index];
                     let answer = interface.returned(&step.program, &payload, output);
                     let value = answer.get("returned").cloned().unwrap_or(Value::Null);
@@ -825,7 +848,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     self::walk(ctx, walk)
                 };
                 return Ok(Run::Step {
-                    step: label,
+                    step,
                     writes: vec![write],
                     then: Box::new(then),
                 });
@@ -870,6 +893,10 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let writes = super::service::whole(ctx, request)?;
                 let step = label.clone();
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
+                    if let Some(path) = keep {
+                        let response = answered(output).map_err(|error| labelled(&label, error))?;
+                        return kept(ctx, walk, index, label, path, response);
+                    }
                     let answer =
                         served(&service, output).map_err(|error| labelled(&label, error))?;
                     heard_back(ctx, walk, index, label, answer)
@@ -890,11 +917,15 @@ enum Served {
     Image(Vec<u8>, Format),
 }
 
-fn served(service: &str, output: &[u8]) -> Result<Served, Error> {
-    let response: http::Response = abi::decode(output).map_err(|fault| {
+fn answered(output: &[u8]) -> Result<http::Response, Error> {
+    abi::decode(output).map_err(|fault| {
         let why = format!("the answer is no HTTP response: {}", fault.sentence);
         Error::new(code::UNEXPECTED_REPLY, why)
-    })?;
+    })
+}
+
+fn served(service: &str, output: &[u8]) -> Result<Served, Error> {
+    let response = answered(output)?;
     let media = crate::resume::header(&response, "content-type")
         .map(|value| value.split(';').next().unwrap_or_default().trim())
         .unwrap_or_default()
@@ -959,27 +990,76 @@ fn heard_back(
         size: bytes.len() as u64,
         side: pictures::dimensions(&bytes, format),
     };
+    let path = seen.path.clone();
+    let program = walk.tool.steps[index].program.clone();
+    let then = move |ctx: &ExecCtx, snapshot| shown(ctx, walk, name, seen, snapshot);
+    stored(ctx, label, &program, path, &bytes, then)
+}
+
+fn kept_at(
+    keep: &str,
+    bound: &Map<String, Value>,
+    absent: &BTreeSet<String>,
+) -> Result<String, String> {
+    match filled(&Value::String(keep.to_owned()), bound, absent)? {
+        Value::String(path) if path.starts_with('/') => Ok(path),
+        other => Err(format!("keep is an absolute files path, not {other}")),
+    }
+}
+
+// an HTTP answer's body written whole at the step's keep path, whatever its status, and its
+// status, headers, path and snapshot bound in place of the answer
+fn kept(
+    ctx: &ExecCtx,
+    mut walk: Walk,
+    index: usize,
+    label: String,
+    path: String,
+    response: http::Response,
+) -> Result<Run, Error> {
+    let name = walk.tool.steps[index].bind.clone();
+    let program = walk.tool.steps[index].program.clone();
+    let mut said = json!({
+        "path": path,
+        "status": response.status,
+        "headers": response.headers,
+        "size": response.body.len(),
+    });
+    let then = move |ctx: &ExecCtx, snapshot: BlobId| {
+        said["snapshot"] = json!(super::blob(&snapshot));
+        bind(&mut walk.bound, name, said);
+        self::walk(ctx, walk)
+    };
+    stored(ctx, label, &program, path, &response.body, then)
+}
+
+// bytes at path as the agent, a file already holding them kept as it is
+fn stored(
+    ctx: &ExecCtx,
+    label: String,
+    program: &str,
+    path: String,
+    bytes: &[u8],
+    then: impl FnOnce(&ExecCtx, BlobId) -> Result<Run, Error> + 'static,
+) -> Result<Run, Error> {
     let head = super::files::resolved(ctx, None)?;
     let held = match head.as_ref() {
-        Some(at) => held_at(ctx, &seen.path, at)?,
+        Some(at) => held_at(ctx, &path, at)?,
         None => None,
     };
     if let (Some(at), Some(held)) = (head, &held)
         && *held == bytes
     {
-        return shown(ctx, walk, name, seen, at);
+        return then(ctx, at);
     }
     let base = head.filter(|_| held.is_some());
     let put = files::Change::Put {
-        path: seen.path.clone(),
+        path: path.clone(),
         exec: false,
         meta: BTreeMap::new(),
-        content: super::files::chunked(ctx, &bytes)?,
+        content: super::files::chunked(ctx, bytes)?,
     };
-    let message = format!(
-        "harness thread {} call {}: what {} answered",
-        walk.thread, walk.call, walk.tool.steps[index].program
-    );
+    let message = format!("harness: what {program} answered, kept at {path}");
     let commit = files::Op::Commit {
         base,
         message,
@@ -989,20 +1069,17 @@ fn heard_back(
         target: files::PROGRAM.into(),
         payload: abi::encode(&commit),
     };
-    let then = move |ctx: &ExecCtx, output: &[u8]| {
+    let committed = move |ctx: &ExecCtx, output: &[u8]| {
         let snapshot = abi::decode::<BlobId>(output).map_err(|fault| {
-            let why = format!(
-                "files named no snapshot for {}: {}",
-                seen.path, fault.sentence
-            );
+            let why = format!("files named no snapshot for {path}: {}", fault.sentence);
             Error::new(code::UNEXPECTED_REPLY, why)
         })?;
-        shown(ctx, walk, name, seen, snapshot)
+        then(ctx, snapshot)
     };
     Ok(Run::Step {
         step: label,
         writes: vec![write],
-        then: Box::new(then),
+        then: Box::new(committed),
     })
 }
 

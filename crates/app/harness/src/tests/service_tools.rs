@@ -4,6 +4,7 @@
 use base64::Engine;
 
 use super::*;
+use crate::schema::tests::code_with;
 
 const LOCAL: &str = "local-harness";
 
@@ -308,7 +309,11 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
         "target = \"/v1/read\"",
         "method = \"FETCH\"\ntarget = \"/v1/read\"",
     );
+    let streamed = BASH
+        .replace("name = \"bash\"", "name = \"streamed\"")
+        .replace("stream = true\n", "stream = true\nkeep = \"/tmp/kept\"\n");
     for (name, text) in [
+        ("streamed", streamed),
         ("early", early),
         ("aimless", aimless),
         ("reserved", reserved),
@@ -321,6 +326,7 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
         panic!("AgentTools answers AgentTools")
     };
     let said = [
+        "tool streamed: step 1 (service local-harness): keep holds an HTTP answer",
         "tool early: step 1: only the last step streams",
         "tool aimless: step 1: a service step names its target",
         "tool reserved: step 1: http is no egress service's name",
@@ -735,4 +741,81 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     let ended = "bash call b1 (local-harness /v1/bash) ended: ";
     assert!(woke[1].starts_with(ended), "{woke:?}");
     assert_eq!(on_its_line(chain, thread, "b1"), None);
+}
+
+const KEEP: &str = r#"name = "keep"
+description = "Ask and keep the answer."
+
+[input]
+to = { type = "string", description = "the folder" }
+
+[[step]]
+service = "local-harness"
+method = "GET"
+target = "/v1/raw"
+keep = "$to/answer"
+as = "got"
+"#;
+
+const ASK: &str = r#"name = "ask"
+description = "Ask through egress and keep the answer."
+
+[input]
+
+[[step]]
+op = "egress"
+body = { request = { request = { http = { service = "local-harness", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
+keep = "/home/Scout/kept/asked"
+as = "got"
+"#;
+
+fn read_bytes(chain: &MockChain, path: &str) -> Vec<u8> {
+    let asked = files::Query::Read {
+        path: path.into(),
+        at: None,
+        offset: 0,
+        len: u64::MAX,
+    };
+    let files::Reply::Contents(contents) = chain.query(files::PROGRAM, &asked).unwrap() else {
+        panic!("Read answers Contents")
+    };
+    contents.bytes
+}
+
+fn kept_whole(tool: &str, text: &str, input: Value, path: &str) {
+    let mut world = local(world());
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    let chain = &world.chain;
+    let egress = code_with(&::program::schema::interface::<Egress>());
+    crate::schema::tests::listed(chain, &[(egress::PROGRAM, egress)]);
+    commit(chain, ADA, &format!("/home/Scout/tools/{tool}.toml"), text);
+    let thread = world.opened("m1", "keep it", Some(WINDOW));
+    turn(chain, 3, &[("k1", tool, input)]);
+    chain.at(5, 0);
+    let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
+    assert_eq!(head_of(&row).method, http::Method::Get);
+    let bytes = b"no such file\0\xff".to_vec();
+    answer(chain, row.id, raw(404, "text/plain", &bytes));
+    let result = json_result(chain, thread, "k1");
+    let got = &result["got"];
+    let head = (&got["path"], &got["status"], &got["size"], &got["headers"]);
+    let media = json!([["content-type", "text/plain"]]);
+    assert_eq!(
+        head,
+        (&json!(path), &json!(404), &json!(14), &media),
+        "{result}"
+    );
+    assert!(got["snapshot"].is_string(), "{result}");
+    assert_eq!(read_bytes(chain, path), bytes);
+}
+
+#[test]
+fn a_service_steps_kept_answer_is_written_whole_whatever_its_status_and_its_head_bound() {
+    let input = json!({ "to": "/home/Scout/kept" });
+    kept_whole("keep", KEEP, input, "/home/Scout/kept/answer");
+}
+
+#[test]
+fn an_egress_op_steps_kept_answer_is_written_whole_whatever_its_status_and_its_head_bound() {
+    kept_whole("ask", ASK, json!({}), "/home/Scout/kept/asked");
 }
