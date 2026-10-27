@@ -381,6 +381,15 @@ fn rows_keep_their_height_say_which_is_picked_and_a_phone_fits_them() {
 }
 
 #[test]
+fn each_meter_fills_with_its_own_reading() {
+    let cx = opened(false);
+    let fill = |meter: &str| cx.style(&format!("offer-69-lat1-{meter}-fill")).flex_grow;
+    assert_eq!(fill("node-lat-build-1-cpu"), Some(12_500. / 64_000.));
+    assert_eq!(fill("node-lat-build-1-memory"), Some(32. / 256.));
+    assert_eq!(fill("busy"), Some(1.));
+}
+
+#[test]
 fn a_beats_node_readings_read_as_each_nodes_load_and_other_readings_are_left_out() {
     let readings: Vec<(String, u64)> = [
         ("node.b.cpu_m", 8),
