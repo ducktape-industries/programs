@@ -147,7 +147,10 @@ fn an_older_page_lands_only_in_the_room_it_was_read_for() {
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert_eq!(room.id, "dm-7-8");
-        assert_eq!(room.messages.ready().map(Vec::len), Some(ROOM_ROWS));
+        assert_eq!(
+            room.messages.ready().map(|rows| rows.len()),
+            Some(ROOM_ROWS)
+        );
     });
     assert_eq!(older.get(), 4, "the older page was read through");
 }

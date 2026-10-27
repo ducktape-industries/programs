@@ -74,7 +74,12 @@ pub(crate) fn listing(
         && messages.len() == 1
         && room
             .and_then(|room| room.thread.as_ref())
-            .is_some_and(|thread| thread.replies.ready().is_some_and(Vec::is_empty));
+            .is_some_and(|thread| {
+                thread
+                    .replies
+                    .ready()
+                    .is_some_and(|replies| replies.is_empty())
+            });
     let answering = chat.answering(pane);
     let activity = crate::activity::visible(chat, pane);
     let (held_draft, busy) = match chat.busy(pane) {

@@ -11,7 +11,7 @@ pub(crate) const FILTERS: &str = "filters";
 
 pub(crate) struct Filter {
     pub(crate) tag: String,
-    pub(crate) rows: Vec<MsgRow>,
+    pub(crate) rows: crate::stamped::Stamped<Vec<MsgRow>>,
     pub(crate) more: bool,
     pub(crate) more_out: bool,
     pub(crate) loading: bool,
@@ -74,7 +74,7 @@ impl Chat {
             let landed = cx.observe(&pages, |chat, _, cx| chat.filter_landed(cx));
             Filter {
                 tag,
-                rows: Vec::new(),
+                rows: Default::default(),
                 more: false,
                 more_out: false,
                 loading: true,
@@ -137,7 +137,7 @@ impl Chat {
             (rows, more, pages.is_loading(), pages.failed().cloned())
         });
         let marks = crate::room::marked(&rows);
-        filter.rows = rows;
+        filter.rows = rows.into();
         filter.more = more;
         filter.loading = loading;
         filter.failed = failed;

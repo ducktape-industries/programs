@@ -8,6 +8,8 @@ use crate::composer::Target;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
 use crate::notifier::Choice;
 use crate::room_list::{Chip, chip, chipped};
+use crate::stamped::Stamped;
+use crate::state::RowStamps;
 use crate::{Chat, Control, CopyRange, Folded, Menu, Mode, Pane, links};
 use chat::view::Names;
 use std::collections::BTreeMap;
@@ -244,18 +246,19 @@ impl Chat {
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let zone = zone();
         let rooms = self.rooms();
-        let rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
+        let stamps = self.row_stamps();
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
-            folded.boundary == boundary
+            folded.stamps == stamps
+                && folded.boundary == boundary
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
-                && folded.rows == rows
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
+        let rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn
@@ -277,6 +280,7 @@ impl Chat {
         mark_message_groups(&mut messages, boundary);
         let messages: Rc<[ChatMessage]> = messages.into();
         drawn.folded = Some(Folded {
+            stamps,
             rows,
             names: names.clone(),
             rooms,
@@ -285,6 +289,23 @@ impl Chat {
             messages: messages.clone(),
         });
         messages
+    }
+
+    fn row_stamps(&self) -> RowStamps {
+        let Some(room) = &self.room else {
+            return RowStamps::default();
+        };
+        let seal = self.seals.rooms.get(&room.id);
+        RowStamps {
+            messages: room.messages.ready().map(Stamped::stamp),
+            pending: Some(room.pending.stamp()),
+            filter: room.filter.as_ref().map(|filter| filter.rows.stamp()),
+            thread: room
+                .thread
+                .as_ref()
+                .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
+            opened: seal.map(|seal| seal.borrow().opened.stamp()),
+        }
     }
 
     /// Who wrote the message at `seq`.

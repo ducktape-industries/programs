@@ -8,6 +8,7 @@ use view::prelude::*;
 use crate::composer::Target;
 use crate::queries::{self, Side};
 use crate::questions::relied_on;
+use crate::stamped::Stamped;
 use crate::state::ThreadScroll;
 use crate::words;
 use crate::{Anchor, Chat, Drawn, KeptThread, Pane, Room, Thread, Visited};
@@ -267,7 +268,7 @@ impl Chat {
                     match joins_the_held_rows {
                         true => room.extend(Side::Newer, newer),
                         false => {
-                            room.messages = Loadable::Ready(newer);
+                            room.messages = Loadable::Ready(newer.into());
                             room.has_older = true;
                             room.settle();
                         }
@@ -336,7 +337,7 @@ impl Chat {
             *room = Room {
                 id: id.clone(),
                 at_tail: true,
-                pending,
+                pending: pending.into(),
                 seal: self.seals.rooms.get(&id).cloned(),
                 ..Room::default()
             };
@@ -398,7 +399,7 @@ impl Chat {
                         room.focused = Some((pane, land));
                     }
                 }
-                room.messages = result.into();
+                room.messages = result.map(Stamped::from).into();
                 room.settle();
                 room.read_marks(cx);
                 // the thread's root is its list's first row
@@ -415,7 +416,7 @@ impl Chat {
             }));
         } else if let Some(kept) = kept {
             room.has_older = kept.has_older;
-            room.messages = Loadable::Ready(kept.rows);
+            room.messages = Loadable::Ready(kept.rows.into());
             room.reactors = kept.reactors;
             room.settle();
             room.read_answers(cx);
@@ -486,7 +487,7 @@ impl Chat {
         match result {
             Ok((rows, has_older)) => {
                 room.has_older = has_older;
-                room.messages = Loadable::Ready(rows);
+                room.messages = Loadable::Ready(rows.into());
                 room.settle();
             }
             Err(refusal) => room.messages = Loadable::Failed(refusal),
@@ -765,9 +766,9 @@ impl Chat {
                 let room = room_of(chat);
                 match rows {
                     Ok(rows) => {
-                        let moved = room.messages.ready() != Some(&rows);
+                        let moved = room.messages.ready().map(|held| &**held) != Some(&rows);
                         if moved {
-                            room.messages = Loadable::Ready(rows);
+                            room.messages = Loadable::Ready(rows.into());
                         }
                         room.landed_rows(moved, cx);
                     }
@@ -784,10 +785,11 @@ impl Chat {
             room.rereading_all = false;
             match rows {
                 Ok((rows, has_older)) => {
-                    let moved = room.messages.ready() != Some(&rows) || room.has_older != has_older;
+                    let moved = room.messages.ready().map(|held| &**held) != Some(&rows)
+                        || room.has_older != has_older;
                     if moved {
                         room.has_older = has_older;
-                        room.messages = Loadable::Ready(rows);
+                        room.messages = Loadable::Ready(rows.into());
                     }
                     room.landed_rows(moved, cx);
                 }
@@ -826,9 +828,10 @@ impl Chat {
                             fresh
                         }
                     };
-                    let moved = thread.replies.ready() != Some(&replies) || thread.next != next;
+                    let moved = thread.replies.ready().map(|held| &**held) != Some(&replies)
+                        || thread.next != next;
                     if moved {
-                        thread.replies = Loadable::Ready(replies);
+                        thread.replies = Loadable::Ready(replies.into());
                         thread.has_more = next.is_some();
                         thread.next = next;
                     }
@@ -957,7 +960,7 @@ impl Chat {
             _ if room.rereading_all => return,
             Loadable::Ready(_) if room.landed && anchor.is_none() => return,
             Loadable::Ready(_) if room.landed => Vec::new(),
-            Loadable::Ready(rows) => rows,
+            Loadable::Ready(rows) => rows.into_inner(),
             _ => return,
         };
         let over = rows.len().saturating_sub(page);
@@ -1006,7 +1009,7 @@ impl Chat {
         replies.drain(..over);
         room.kept_thread = Some(KeptThread {
             root: thread.root,
-            replies,
+            replies: replies.into_inner(),
             earlier: thread.earlier || over > 0,
             has_more: thread.has_more,
             next: thread.next,
@@ -1086,7 +1089,7 @@ impl Chat {
                     if let Some(rows) = room.messages.ready_mut() {
                         let mut all = older;
                         all.append(rows);
-                        *rows = all;
+                        **rows = all;
                     }
                     room.settle();
                     room.rows_question = None;
@@ -1280,7 +1283,7 @@ impl Chat {
                 match result {
                     Ok((replies, next)) => {
                         let marks = marked(&replies);
-                        thread.replies = Loadable::Ready(replies);
+                        thread.replies = Loadable::Ready(replies.into());
                         thread.has_more = next.is_some();
                         thread.next = next;
                         room_of(chat).settle();
@@ -1318,7 +1321,7 @@ impl Chat {
         });
         room.thread = Some(Thread {
             root,
-            replies: Loadable::Ready(kept.replies),
+            replies: Loadable::Ready(kept.replies.into()),
             earlier: kept.earlier,
             has_more: kept.has_more,
             next: kept.next,
@@ -1388,7 +1391,7 @@ impl Chat {
                         let shown = thread.replies.ready().into_iter().flatten();
                         every.extend(shown.filter(|reply| reply.seq > newest).cloned());
                     }
-                    thread.replies = Loadable::Ready(every);
+                    thread.replies = Loadable::Ready(every.into());
                     thread.earlier = false;
                     thread.has_more = next.is_some();
                     thread.next = next;
@@ -1436,7 +1439,7 @@ impl Chat {
                     let marks = marked(&more);
                     thread.has_more = next.is_some();
                     thread.next = next;
-                    thread.replies = Loadable::Ready(thread.merged_replies(more));
+                    thread.replies = Loadable::Ready(thread.merged_replies(more).into());
                     match thread.scroll {
                         ThreadScroll::SeekingLatest => {
                             if !thread.has_more {
@@ -1742,7 +1745,7 @@ impl Room {
     /// Fresh rows landed or a send was held: a pending send the index
     /// serves leaves, so the room never lists a message twice.
     pub(crate) fn settle(&mut self) {
-        let shown = |id: &str, rows: Option<&Vec<MsgRow>>| {
+        let shown = |id: &str, rows: Option<&Stamped<Vec<MsgRow>>>| {
             rows.is_some_and(|rows| rows.iter().any(|row| row.message_id == id))
         };
         let replies = self.thread.as_ref().and_then(|t| t.replies.ready());
@@ -1826,9 +1829,9 @@ impl Room {
             false => Vec::new(),
         };
         merged.extend(fresh);
-        let moved = *rows != merged;
+        let moved = **rows != merged;
         if moved {
-            *rows = merged;
+            **rows = merged;
         }
         let older = match (reaches, has_older) {
             (true, true) => self.has_older,

@@ -83,7 +83,7 @@ fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(
 fn rows_are(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
     cx.update(view, |chat, _, cx| {
         let room = chat.room.as_mut().expect("a room is open");
-        room.messages = Loadable::Ready(rows);
+        room.messages = super::ready(rows);
         cx.notify();
     });
     cx.run_until_parked();
@@ -1655,7 +1655,7 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
         cx.update(&view, |chat, _, cx| {
             chat.room.as_mut().unwrap().thread = Some(crate::Thread {
                 root: 1,
-                replies: Loadable::Ready(vec![MsgRow {
+                replies: super::ready(vec![MsgRow {
                     thread: Some(1),
                     ..row(3, 8, "reply")
                 }]),

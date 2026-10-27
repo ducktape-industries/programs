@@ -115,7 +115,13 @@ impl ListState {
         } else if old_range.start <= held.start && held.end <= old_range.end {
             initial_range(inner.item_count, inner.alignment)
         } else {
-            held.start.min(old_range.start)..shifted(held.end.max(old_range.end))
+            let grown = held.start.min(old_range.start)..shifted(held.end.max(old_range.end));
+            let screenful_past_held = held.len() + INITIAL_ROWS;
+            match (grown.len() > screenful_past_held, inner.following_tail) {
+                (false, _) => grown,
+                (true, true) => grown.end - screenful_past_held..grown.end,
+                (true, false) => grown.start..grown.start + screenful_past_held,
+            }
         };
         inner.requested = bounded_range(edited, inner.item_count);
         inner.push(wire::ListCommand::Splice {
@@ -823,6 +829,26 @@ mod tests {
         let empty = ListState::new(0, ListAlignment::Bottom, px(0.));
         empty.splice(0..0, 100);
         assert_eq!(empty.0.inner.borrow().requested, 100 - INITIAL_ROWS..100);
+    }
+
+    #[test]
+    fn a_page_arriving_at_the_windows_end_grows_it_by_a_screenful_at_most() {
+        let reading = ListState::new(1, ListAlignment::Top, px(0.));
+        reading.splice(1..1, 2_000);
+        assert_eq!(
+            reading.0.inner.borrow().requested,
+            0..1 + INITIAL_ROWS,
+            "a reader at the top keeps the top"
+        );
+
+        let following = ListState::new(1, ListAlignment::Top, px(0.));
+        following.set_follow_mode(FollowMode::Tail);
+        following.splice(1..1, 2_000);
+        assert_eq!(
+            following.0.inner.borrow().requested,
+            2_001 - 1 - INITIAL_ROWS..2_001,
+            "a list following its end keeps the newest"
+        );
     }
 
     #[test]

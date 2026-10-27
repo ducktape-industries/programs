@@ -230,7 +230,7 @@ fn a_day_turns_at_the_readers_midnight_and_says_today_and_yesterday() {
     cx.simulate_offset(120);
     cx.update(&view, |chat, _, cx| {
         let messages = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
-        *messages = vec![
+        **messages = vec![
             MsgRow {
                 time: evening,
                 ..row(1, 7, "late")
@@ -445,7 +445,7 @@ fn export_markdown_screens() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
-        room.messages = Loadable::Ready(vec![parsed_row(1, 7, TYPED_TABLE)]);
+        room.messages = super::ready(vec![parsed_row(1, 7, TYPED_TABLE)]);
         cx.notify();
     });
     cx.run_until_parked();

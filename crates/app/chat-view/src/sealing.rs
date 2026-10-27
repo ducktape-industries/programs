@@ -37,7 +37,7 @@ pub(crate) struct RoomSeal {
     pub(crate) device: Device,
     pub(crate) epoch: u64,
     pub(crate) keys: BTreeMap<u64, [u8; 32]>,
-    pub(crate) opened: BTreeMap<u64, Vec<Block>>,
+    pub(crate) opened: crate::stamped::Stamped<BTreeMap<u64, Vec<Block>>>,
     pub(crate) asked: BTreeSet<u64>,
 }
 
@@ -370,7 +370,7 @@ async fn read_room(
         device,
         epoch,
         keys,
-        opened: BTreeMap::new(),
+        opened: BTreeMap::new().into(),
         asked: BTreeSet::new(),
     }))
 }

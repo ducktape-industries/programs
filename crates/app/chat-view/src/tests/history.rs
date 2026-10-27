@@ -234,7 +234,7 @@ fn a_thread_opened_again_shows_its_replies_at_once_and_reads_them_behind() {
     });
     view.read(|chat| {
         let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
-        let shown = thread.replies.ready().map(Vec::len);
+        let shown = thread.replies.ready().map(|replies| replies.len());
         assert_eq!(shown, Some(1), "shown before any read lands");
     });
     cx.run_until_parked();
@@ -271,7 +271,7 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
         chat.choose("random".into(), cx);
         chat.room.as_mut().unwrap().thread = Some(crate::Thread {
             root: 595,
-            replies: Loadable::Ready(Vec::new()),
+            replies: Loadable::Ready(Default::default()),
             earlier: true,
             ..Default::default()
         });
@@ -282,7 +282,10 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
         let room = chat.room.as_ref().unwrap();
         assert_eq!(room.id, "random");
         let thread = room.thread.as_ref().unwrap();
-        (thread.replies.ready().map_or(0, Vec::len), thread.earlier)
+        (
+            thread.replies.ready().map_or(0, |replies| replies.len()),
+            thread.earlier,
+        )
     })
 }
 
@@ -733,7 +736,7 @@ fn a_room_returned_to_opens_its_thread_where_it_stood() {
         let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
         assert_eq!(thread.root, 595);
         assert_eq!(
-            thread.replies.ready().map(Vec::len),
+            thread.replies.ready().map(|replies| replies.len()),
             Some(11),
             "its newest page"
         );

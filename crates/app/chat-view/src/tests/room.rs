@@ -182,7 +182,7 @@ fn unread_rooms_carry_a_dot_and_the_open_room_a_divider() {
         chat.reads.entering = true;
         chat.room = Some(Room {
             id: "general".into(),
-            messages: Loadable::Ready(vec![row(3, 7, "old"), row(9, 8, "new")]),
+            messages: super::ready(vec![row(3, 7, "old"), row(9, 8, "new")]),
             at_tail: true,
             ..Room::default()
         });
@@ -373,7 +373,7 @@ fn a_link_to_a_forge_room_lands_in_it() {
             ..chat::MsgRow::by(Principal::Account(9))
         };
         let room = chat.room.as_mut().unwrap();
-        room.messages = Loadable::Ready(vec![line]);
+        room.messages = super::ready(vec![line]);
         cx.notify();
     });
     cx.run_until_parked();
@@ -420,7 +420,7 @@ fn a_forge_line_in_a_job_room_names_its_change_and_opens_it_in_forge() {
             // forge's own account (9)
             ..chat::MsgRow::by(Principal::Account(9))
         };
-        room.messages = Loadable::Ready(vec![line]);
+        room.messages = super::ready(vec![line]);
         cx.notify();
     });
     cx.run_until_parked();
@@ -571,7 +571,7 @@ fn jump_to_latest_floats_over_the_list() {
     cx.update(&view, |chat, _, cx| {
         chat.room = Some(Room {
             id: "general".into(),
-            messages: Loadable::Ready(vec![row(1, 7, "old"), row(2, 8, "older")]),
+            messages: super::ready(vec![row(1, 7, "old"), row(2, 8, "older")]),
             at_tail: false,
             ..Room::default()
         });
@@ -646,7 +646,7 @@ fn an_arrow_in_the_thread_moves_in_the_thread_not_the_room() {
         room.messages.ready_mut().unwrap()[0].reply_count = 1;
         room.thread = Some(Thread {
             root: 1,
-            replies: Loadable::Ready(vec![MsgRow {
+            replies: super::ready(vec![MsgRow {
                 thread: Some(1),
                 ..row(3, 8, "a reply")
             }]),
@@ -722,7 +722,7 @@ fn every_message_row_says_its_place_in_its_set() {
         }
         room.thread = Some(Thread {
             root: 1,
-            replies: Loadable::Ready(vec![MsgRow {
+            replies: super::ready(vec![MsgRow {
                 thread: Some(1),
                 time: 1_000_000_000_002,
                 ..row(3, 8, "a reply")
@@ -839,7 +839,7 @@ fn opening_the_timeline_does_not_read_an_unopened_threads_reply() {
         root.last_reply_seq = Some(4);
         chat.room = Some(Room {
             id: "general".into(),
-            messages: Loadable::Ready(vec![root]),
+            messages: super::ready(vec![root]),
             at_tail: true,
             ..Room::default()
         });
@@ -883,7 +883,7 @@ fn pending_counts_do_not_clear_an_unopened_threads_unread() {
             .insert("general".into(), chat::ReadPosition::at(1));
         chat.room = Some(Room {
             id: "general".into(),
-            messages: Loadable::Ready(vec![root, row(4, 8, "new topic")]),
+            messages: super::ready(vec![root, row(4, 8, "new topic")]),
             at_tail: true,
             ..Room::default()
         });

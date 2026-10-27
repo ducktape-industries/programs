@@ -230,9 +230,9 @@ impl Chat {
             .into_iter()
             .filter(|row| (first..=last).contains(&row.seq));
         let rows = queries::sorted(in_span.collect());
-        let moved = room.messages.ready() != Some(&rows);
+        let moved = room.messages.ready().map(|held| &**held) != Some(&rows);
         if moved {
-            room.messages = Loadable::Ready(rows);
+            room.messages = Loadable::Ready(rows.into());
         }
         room.landed_rows(moved, cx);
     }
@@ -292,9 +292,10 @@ impl Chat {
         };
         let fresh = queries::sorted(replies.items);
         let marks = marked(&fresh);
-        let moved = thread.replies.ready() != Some(&fresh) || thread.next.is_some();
+        let moved =
+            thread.replies.ready().map(|held| &**held) != Some(&fresh) || thread.next.is_some();
         if moved {
-            thread.replies = Loadable::Ready(fresh);
+            thread.replies = Loadable::Ready(fresh.into());
             thread.has_more = false;
             thread.next = None;
             thread.earlier = false;

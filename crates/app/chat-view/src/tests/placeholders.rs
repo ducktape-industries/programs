@@ -86,7 +86,7 @@ fn a_rooms_messages_draw_placeholders_until_they_land() {
     busy(&cx, "chat-messages-loading", "Loading messages…");
     cx.update(&view, |chat, _, cx| {
         chat.room.as_mut().expect("a room is open").messages =
-            Loadable::Ready(vec![row(1, 7, "hello")]);
+            super::ready(vec![row(1, 7, "hello")]);
         cx.notify();
     });
     cx.run_until_parked();

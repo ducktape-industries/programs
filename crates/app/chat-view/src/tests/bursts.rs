@@ -25,7 +25,7 @@ fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
         ]));
         chat.reads.boundary = 0;
         let room = chat.room.as_mut().unwrap();
-        room.messages = Loadable::Ready(rows);
+        room.messages = super::ready(rows);
         room.has_older = false;
         cx.notify();
     });
@@ -50,7 +50,10 @@ fn a_burst_counts_failures_and_expands_original_rows() {
     assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
     assert!(cx.has_text("Hide messages"));
     view.read(|chat| {
-        assert_eq!(chat.room.as_ref().unwrap().messages.ready().unwrap(), &rows);
+        assert_eq!(
+            &**chat.room.as_ref().unwrap().messages.ready().unwrap(),
+            &rows
+        );
         assert_eq!(
             chat.messages(Pane::Timeline)
                 .iter()
@@ -192,7 +195,7 @@ fn the_thread_root_and_its_replies_are_not_one_burst() {
         replies[0].thread = Some(1);
         chat.room.as_mut().unwrap().thread = Some(crate::Thread {
             root: 1,
-            replies: Loadable::Ready(replies),
+            replies: super::ready(replies),
             ..Default::default()
         });
         cx.notify();

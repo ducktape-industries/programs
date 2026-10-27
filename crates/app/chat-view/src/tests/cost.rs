@@ -4,7 +4,7 @@
 use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ROOMS: usize = 30;
 
@@ -239,4 +239,105 @@ fn a_full_room_measured() {
     let mut out = Vec::new();
     regions(cx.root(), 0, &mut out);
     eprintln!("{}", out.join("\n"));
+}
+
+fn long_thread(replies: u64) -> (TestAppContext, Entity<Chat>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let reply = |seq: u64| {
+        let words = "a **bold** word, some `code` and a [link](https://x.example/). ".repeat(8);
+        let mut row = parsed_row(seq, 7 + seq % 2, &format!("reply {seq}: {words}"));
+        row.thread = (seq > 1).then_some(1);
+        row
+    };
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => {
+                    Reply::Channels(page(vec![channel("general", "General", replies + 1)]))
+                }
+                Query::Roots { channel_id, .. } if channel_id == "general" => {
+                    let mut root = reply(1);
+                    root.reply_count = replies;
+                    Reply::Roots(page(vec![root]))
+                }
+                Query::Thread { root_seq, .. } => Reply::Thread {
+                    root: Some(reply(root_seq)),
+                    replies: page((2..=replies + 1).map(reply).collect()),
+                },
+                query => chat_reply(query),
+            })
+        }));
+    cx.simulate_resize(1200., 800.);
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    thread(&mut cx, &view, 1);
+    (cx, view)
+}
+
+#[test]
+fn typing_beside_a_long_thread_folds_no_row_again_and_draws_a_screenful() {
+    let (mut cx, view) = long_thread(500);
+    let drawn = list_in(cx.node("chat-thread-messages"))
+        .expect("the thread's list")
+        .children()
+        .len();
+    assert!(drawn < 50, "a screenful of the 501 rows, not {drawn}");
+    let folded = view.read(|chat| chat.messages(Pane::Thread));
+    cx.simulate_input("draft-general/1/editor", "x");
+    let kept = view.read(|chat| Rc::ptr_eq(&folded, &chat.messages(Pane::Thread)));
+    assert!(kept, "typing folds no row again");
+    cx.update(&view, |chat, _, cx| {
+        let thread = chat.room.as_mut().and_then(|room| room.thread.as_mut());
+        let replies = thread.and_then(|thread| thread.replies.ready_mut());
+        replies.expect("the replies")[0].reply_count = 1;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let changed = view.read(|chat| !Rc::ptr_eq(&folded, &chat.messages(Pane::Thread)));
+    assert!(changed, "a reply reached mutably is folded again");
+}
+
+#[test]
+#[ignore = "measurement: prints what typing costs beside an open thread, asserts nothing of it"]
+fn a_long_thread_measured() {
+    const RUNS: u32 = 20;
+    let mut rows = vec![
+        "| input | ticks | renders | nodes in tree | nodes lowered | nodes changed | patches | bytes sent | render µs | lower µs | diff µs | encode µs |".to_owned(),
+        "|---|---|---|---|---|---|---|---|---|---|---|---|".to_owned(),
+    ];
+    let mut folds = Vec::new();
+    for replies in [50, 500, 2000] {
+        let (mut cx, view) = long_thread(replies);
+        cx.memo_checks(false);
+        let shown = view.read(|chat| chat.messages(Pane::Thread).len());
+        let cost = measure(&mut cx, RUNS, |cx, run| {
+            cx.simulate_input("draft-general/1/editor", &"x".repeat(run as usize + 1));
+        });
+        rows.push(cost.row(&format!("type in a thread of {replies} ({shown} shown)")));
+        let cost = measure(&mut cx, RUNS, |cx, run| {
+            cx.simulate_input("draft-general/editor", &"y".repeat(run as usize + 1));
+        });
+        rows.push(cost.row(&format!("type in the room beside it ({replies})")));
+        let (fold, project) = view.read(|chat| {
+            let start = Instant::now();
+            for _ in 0..RUNS {
+                chat.messages(Pane::Thread);
+            }
+            let fold = start.elapsed() / RUNS;
+            let start = Instant::now();
+            for _ in 0..RUNS {
+                chat.burst_projection(Pane::Thread);
+            }
+            (fold, start.elapsed() / RUNS)
+        });
+        folds.push(format!(
+            "thread of {replies}: messages() {} µs, burst_projection() {} µs (both unchanged rows)",
+            fold.as_micros(),
+            project.as_micros()
+        ));
+    }
+    eprintln!("{}\n{}", rows.join("\n"), folds.join("\n"));
 }

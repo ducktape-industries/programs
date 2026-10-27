@@ -8,6 +8,7 @@ use view::prelude::*;
 
 use crate::composer::{Draft, Place};
 use crate::message::ChatMessage;
+use crate::stamped::Stamped;
 use chat::view::Names;
 use view::design::Pages;
 
@@ -367,6 +368,7 @@ pub struct Drawn {
     pub(crate) reveal: Option<String>,
     pub(crate) keys: Vec<String>,
     pub(crate) folded: Option<Folded>,
+    pub(crate) projected: Option<crate::bursts::Projected>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -377,7 +379,17 @@ pub enum Shape {
     Tagged,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct RowStamps {
+    pub(crate) messages: Option<u64>,
+    pub(crate) pending: Option<u64>,
+    pub(crate) filter: Option<u64>,
+    pub(crate) thread: Option<(u64, Option<u64>)>,
+    pub(crate) opened: Option<u64>,
+}
+
 pub struct Folded {
+    pub(crate) stamps: RowStamps,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
@@ -397,11 +409,11 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) thread_activity_limit: Option<u64>,
     pub(crate) id: String,
-    pub(crate) messages: Loadable<Vec<MsgRow>>,
+    pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) members: Loadable<Vec<MemberRow>>,
     pub(crate) thread: Option<Thread>,
     #[serde(skip)]
-    pub(crate) pending: Vec<MsgRow>,
+    pub(crate) pending: Stamped<Vec<MsgRow>>,
     pub(crate) has_older: bool,
     #[serde(skip)]
     pub(crate) older_loading: bool,
@@ -526,7 +538,7 @@ pub struct Thread {
     // until it is in, and the list opens on it
     #[serde(skip)]
     pub(crate) target: u64,
-    pub(crate) replies: Loadable<Vec<MsgRow>>,
+    pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,
     #[serde(skip)]

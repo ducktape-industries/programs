@@ -358,7 +358,7 @@ fn thread_root_uses_reply_count_as_a_separator() {
         room.messages.ready_mut().unwrap()[0].reply_count = 2;
         room.thread = Some(Thread {
             root: 1,
-            replies: Loadable::Ready(Vec::new()),
+            replies: Loadable::Ready(Default::default()),
             ..Thread::default()
         });
         cx.notify();
@@ -582,7 +582,7 @@ fn a_reaction_chip_is_its_own_cell_of_the_row() {
         rows[0].reply_count = 1;
         room.thread = Some(Thread {
             root: 1,
-            replies: Loadable::Ready(vec![MsgRow {
+            replies: super::ready(vec![MsgRow {
                 thread: Some(1),
                 reactions: vec![fire()],
                 ..row(3, 8, "a reply")

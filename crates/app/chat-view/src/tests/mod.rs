@@ -777,3 +777,7 @@ The fix is one line, `#[cfg(all(test, target_os = \"linux\"))]`:
 #[cfg(all(test, target_os = \"linux\"))]
 fn with_center(x: u32) -> u32 { x * 2 } // dead on macOS
 ```";
+
+pub(crate) fn ready<T>(value: T) -> Loadable<crate::stamped::Stamped<T>> {
+    Loadable::Ready(value.into())
+}
