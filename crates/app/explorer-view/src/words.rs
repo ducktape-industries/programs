@@ -336,5 +336,8 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Key => {
             "signs what it asks in your name, apart from any operation, when you press for it"
         }
+        Capability::Voice => {
+            "makes voice calls with your microphone and speakers: the app records and plays, the view never hears it"
+        }
     }
 }
