@@ -156,7 +156,12 @@ fn mentions(
     ladder: &Ladder,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(draft.placed?, chat.layout.pane?, chat.layout.rem)?;
+    let opening = opening(
+        draft.placed?,
+        chat.layout.pane?,
+        chat.layout.rem,
+        ladder.row,
+    )?;
     let names = chat.names.ready();
     let matches: Rc<[(MentionChoice, bool)]> = matching_choices(choices, sigil, &partial)
         .into_iter()

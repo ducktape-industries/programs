@@ -71,12 +71,12 @@ fn the_composer_hears_where_it_is() {
 }
 
 #[test]
-fn many_accounts_scroll_inside_eight_rows_above_the_composer() {
+fn many_accounts_scroll_inside_twelve_rows_above_the_composer() {
     let choices = roster_of(2_000);
     let (root, styles) = lowered_in(&typed_at(COMPOSER), &choices, PANE);
     let room = COMPOSER.y - PANE.y - margin();
     let row = f32::from(design::size::ROW.to_pixels(px(view::design::ROOT as f32)));
-    let rows = row * super::super::MENU_ROWS;
+    let rows = row * super::super::MENU_ROWS + 2.;
     assert!(
         rows < room,
         "the pane has room for more than the menu shows"

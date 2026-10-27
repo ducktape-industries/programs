@@ -1471,7 +1471,7 @@ fn at_lists_every_match_in_the_room_above_the_band() {
     };
     assert_eq!(*count, 40, "every match, not the first six");
     let room = 700. - f32::from(design::space::SM.to_pixels(cx.rem_size()));
-    let rows = f32::from(design::size::ROW.to_pixels(cx.rem_size())) * 8.;
+    let rows = f32::from(design::TOUCH.row.to_pixels(cx.rem_size())) * 12. + 2.;
     assert!(
         rows < room,
         "the screen has room for more than the menu shows"

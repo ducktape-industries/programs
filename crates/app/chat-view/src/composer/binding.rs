@@ -292,7 +292,7 @@ pub(crate) fn editor<V: 'static>(
     area.w_full().whitespace_normal()
 }
 
-const MENU_ROWS: f32 = 8.;
+const MENU_ROWS: f32 = 12.;
 
 pub(crate) struct Opening {
     at: Point<Pixels>,
@@ -301,7 +301,7 @@ pub(crate) struct Opening {
     room: Pixels,
 }
 
-pub(crate) fn opening(composer: Place, pane: Place, rem: f32) -> Option<Opening> {
+pub(crate) fn opening(composer: Place, pane: Place, rem: f32, row: view::Rems) -> Option<Opening> {
     let margin = f32::from(design::space::SM.to_pixels(px(rem)));
     let above = composer.y - pane.y - margin;
     let below = pane.y + pane.height - (composer.y + composer.height) - margin;
@@ -311,7 +311,7 @@ pub(crate) fn opening(composer: Place, pane: Place, rem: f32) -> Option<Opening>
         false => (Anchor::TopLeft, composer.y + composer.height, below),
     };
     let fits = room > 0.;
-    let most = f32::from(design::size::ROW.to_pixels(px(rem))) * MENU_ROWS;
+    let most = f32::from(row.to_pixels(px(rem))) * MENU_ROWS + 2.;
     fits.then(|| Opening {
         at: Point {
             x: px(composer.x),
@@ -336,7 +336,7 @@ fn mention_menu<V: 'static>(
     cx: &Context<V>,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(draft.placed?, pane?, rem)?;
+    let opening = opening(draft.placed?, pane?, rem, design::size::ROW)?;
     let matches: Rc<[MentionChoice]> = matching_choices(choices, sigil, &partial)
         .into_iter()
         .cloned()
