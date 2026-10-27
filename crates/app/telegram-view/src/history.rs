@@ -1,19 +1,97 @@
 use crate::{
     Telegram,
     auth::decode,
-    chats::{LOCAL_FIRST_PAGE_SIZE, Peer, message_date, message_peer, message_text},
+    chats::{LOCAL_FIRST_PAGE_SIZE, Peer, input_channel, message_peer},
     rpc::Rpc,
+    words,
 };
 use grammers_tl_types::{self as tl, Serializable};
 use std::collections::BTreeMap;
 use view::prelude::*;
 
+/// One message as the chat draws it: who sent it, its words, and what rides with them.
+#[derive(Clone)]
 pub(crate) struct Message {
     pub(crate) id: i32,
     pub(crate) sender: Peer,
     pub(crate) author: Option<String>,
     pub(crate) date: i32,
     pub(crate) text: String,
+    pub(crate) out: bool,
+    pub(crate) edited: bool,
+    pub(crate) reply_to: Option<Reply>,
+    pub(crate) reactions: Vec<Reaction>,
+    pub(crate) media: Option<Media>,
+    pub(crate) service: Option<Service>,
+}
+
+/// The message a reply quotes: its id, and the quoted words when Telegram sends them.
+#[derive(Clone)]
+pub(crate) struct Reply {
+    pub(crate) id: i32,
+    pub(crate) quote: Option<String>,
+}
+
+/// One reaction under a message: the emoji, how many chose it, and whether you did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Reaction {
+    pub(crate) emoji: String,
+    pub(crate) count: i32,
+    pub(crate) mine: bool,
+}
+
+/// What a message carries besides its words.
+#[derive(Clone)]
+pub(crate) enum Media {
+    Photo(Picture),
+    File {
+        name: String,
+        size: i64,
+    },
+    Voice {
+        seconds: i32,
+        wave: Vec<u8>,
+        unplayed: bool,
+    },
+    Link {
+        site: String,
+        title: String,
+        description: String,
+    },
+    Other(&'static str),
+}
+
+/// A mark-read Telegram has not answered yet: the chat, how far it reads, and what it cleared on this device.
+#[derive(Clone)]
+pub(crate) struct ReadAck {
+    peer: Peer,
+    read_inbox_sent: i32,
+    read_inbox_before: i32,
+    unread_cleared: i32,
+    mentions_cleared: i32,
+}
+
+/// A photo message's picture: where to read it and its shape.
+#[derive(Clone)]
+pub(crate) struct Picture {
+    pub(crate) id: i64,
+    pub(crate) access_hash: i64,
+    pub(crate) file_reference: Vec<u8>,
+    pub(crate) size: String,
+    pub(crate) width: i32,
+    pub(crate) height: i32,
+}
+
+/// A service line: who did what to the chat.
+#[derive(Clone)]
+pub(crate) enum Service {
+    Added(Vec<Peer>),
+    Removed(Peer),
+    Joined,
+    Created(String),
+    Renamed(String),
+    Pinned,
+    Other,
 }
 
 pub(crate) struct History {
@@ -22,7 +100,238 @@ pub(crate) struct History {
     pub(crate) before: Option<i32>,
     pub(crate) more: bool,
     pub(crate) loaded: bool,
+    pub(crate) unread_after: Option<i32>,
     pub(crate) scroll: ScrollHandle,
+}
+
+const PICTURE_SIZES: [&str; 4] = ["x", "m", "y", "s"];
+
+impl Message {
+    pub(crate) fn parse(message: &tl::enums::Message, me: Option<i64>, chat: Peer) -> Self {
+        let mine = me.map(Peer::User);
+        match message {
+            tl::enums::Message::Message(message) => {
+                let sender = message
+                    .from_id
+                    .as_ref()
+                    .map(Peer::from_tl)
+                    .unwrap_or_else(|| match message.out {
+                        true => mine.unwrap_or(chat),
+                        false => chat,
+                    });
+                let shown_edit = message.edit_date.is_some() && !message.edit_hide;
+                Self {
+                    id: message.id,
+                    sender,
+                    author: message.post_author.clone(),
+                    date: message.date,
+                    text: message.message.clone(),
+                    out: message.out,
+                    edited: shown_edit,
+                    reply_to: message.reply_to.as_ref().and_then(reply),
+                    reactions: message
+                        .reactions
+                        .as_ref()
+                        .map(reactions)
+                        .unwrap_or_default(),
+                    media: message
+                        .media
+                        .as_ref()
+                        .and_then(|media| self::media(media, message.media_unread)),
+                    service: None,
+                }
+            }
+            tl::enums::Message::Service(message) => Self {
+                id: message.id,
+                sender: message.from_id.as_ref().map_or(chat, Peer::from_tl),
+                author: None,
+                date: message.date,
+                text: String::new(),
+                out: message.out,
+                edited: false,
+                reply_to: None,
+                reactions: message
+                    .reactions
+                    .as_ref()
+                    .map(reactions)
+                    .unwrap_or_default(),
+                media: None,
+                service: Some(service(&message.action)),
+            },
+            tl::enums::Message::Empty(message) => Self {
+                id: message.id,
+                sender: chat,
+                author: None,
+                date: 0,
+                text: words::UNAVAILABLE.into(),
+                out: false,
+                edited: false,
+                reply_to: None,
+                reactions: Vec::new(),
+                media: None,
+                service: None,
+            },
+        }
+    }
+
+    pub(crate) fn plain(id: i32, sender: Peer, date: i32, text: String, out: bool) -> Self {
+        Self {
+            id,
+            sender,
+            author: None,
+            date,
+            text,
+            out,
+            edited: false,
+            reply_to: None,
+            reactions: Vec::new(),
+            media: None,
+            service: None,
+        }
+    }
+}
+
+pub(crate) fn reply(header: &tl::enums::MessageReplyHeader) -> Option<Reply> {
+    let tl::enums::MessageReplyHeader::Header(header) = header else {
+        return None;
+    };
+    Some(Reply {
+        id: header.reply_to_msg_id?,
+        quote: header.quote_text.clone(),
+    })
+}
+
+pub(crate) fn reactions(reactions: &tl::enums::MessageReactions) -> Vec<Reaction> {
+    let tl::enums::MessageReactions::Reactions(reactions) = reactions;
+    reactions
+        .results
+        .iter()
+        .filter_map(|result| {
+            let tl::enums::ReactionCount::Count(result) = result;
+            let tl::enums::Reaction::Emoji(emoji) = &result.reaction else {
+                return None;
+            };
+            Some(Reaction {
+                emoji: emoji.emoticon.clone(),
+                count: result.count,
+                mine: result.chosen_order.is_some(),
+            })
+        })
+        .collect()
+}
+
+fn media(media: &tl::enums::MessageMedia, unplayed: bool) -> Option<Media> {
+    use tl::enums::MessageMedia as Kind;
+    Some(match media {
+        Kind::Empty => return None,
+        Kind::Photo(photo) => match &photo.photo {
+            Some(tl::enums::Photo::Photo(photo)) => match picture(photo) {
+                Some(picture) => Media::Photo(picture),
+                None => Media::Other(words::PHOTO),
+            },
+            _ => Media::Other(words::PHOTO),
+        },
+        Kind::Document(media) => {
+            let Some(tl::enums::Document::Document(document)) = &media.document else {
+                return Some(Media::Other(words::FILE));
+            };
+            let voice = document
+                .attributes
+                .iter()
+                .find_map(|attribute| match attribute {
+                    tl::enums::DocumentAttribute::Audio(audio) if audio.voice => {
+                        Some(Media::Voice {
+                            seconds: audio.duration,
+                            wave: audio.waveform.clone().unwrap_or_default(),
+                            unplayed,
+                        })
+                    }
+                    _ => None,
+                });
+            if let Some(voice) = voice {
+                return Some(voice);
+            }
+            let moving_picture = media.video || media.round;
+            if moving_picture {
+                return Some(Media::Other(words::VIDEO));
+            }
+            let sticker = document
+                .attributes
+                .iter()
+                .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Sticker(_)));
+            if sticker {
+                return Some(Media::Other(words::STICKER));
+            }
+            document
+                .attributes
+                .iter()
+                .find_map(|attribute| match attribute {
+                    tl::enums::DocumentAttribute::Filename(file) => Some(Media::File {
+                        name: file.file_name.clone(),
+                        size: document.size,
+                    }),
+                    _ => None,
+                })
+                .unwrap_or(Media::Other(words::FILE))
+        }
+        Kind::WebPage(page) => match &page.webpage {
+            tl::enums::WebPage::Page(page) => Media::Link {
+                site: page
+                    .site_name
+                    .clone()
+                    .unwrap_or_else(|| page.display_url.clone()),
+                title: page.title.clone().unwrap_or_default(),
+                description: page.description.clone().unwrap_or_default(),
+            },
+            _ => return None,
+        },
+        Kind::Geo(_) | Kind::GeoLive(_) | Kind::Venue(_) => Media::Other(words::LOCATION),
+        Kind::Contact(_) => Media::Other(words::CONTACT),
+        Kind::Poll(_) => Media::Other(words::POLL),
+        Kind::Story(_) => Media::Other(words::STORY),
+        Kind::Dice(_) => Media::Other(words::DICE),
+        _ => Media::Other(words::MEDIA),
+    })
+}
+
+fn picture(photo: &tl::types::Photo) -> Option<Picture> {
+    let sizes: Vec<(&str, i32, i32)> = photo
+        .sizes
+        .iter()
+        .filter_map(|size| match size {
+            tl::enums::PhotoSize::Size(size) => Some((size.r#type.as_str(), size.w, size.h)),
+            tl::enums::PhotoSize::Progressive(size) => Some((size.r#type.as_str(), size.w, size.h)),
+            _ => None,
+        })
+        .collect();
+    let (size, width, height) = PICTURE_SIZES
+        .iter()
+        .find_map(|wanted| sizes.iter().find(|(kind, _, _)| kind == wanted))
+        .copied()?;
+    Some(Picture {
+        id: photo.id,
+        access_hash: photo.access_hash,
+        file_reference: photo.file_reference.clone(),
+        size: size.to_owned(),
+        width,
+        height,
+    })
+}
+
+fn service(action: &tl::enums::MessageAction) -> Service {
+    use tl::enums::MessageAction as Action;
+    match action {
+        Action::ChatAddUser(added) => {
+            Service::Added(added.users.iter().map(|id| Peer::User(*id)).collect())
+        }
+        Action::ChatDeleteUser(removed) => Service::Removed(Peer::User(removed.user_id)),
+        Action::ChatJoinedByLink(_) | Action::ChatJoinedByRequest => Service::Joined,
+        Action::ChatCreate(created) => Service::Created(created.title.clone()),
+        Action::ChannelCreate(created) => Service::Created(created.title.clone()),
+        Action::ChatEditTitle(renamed) => Service::Renamed(renamed.title.clone()),
+        Action::PinMessage => Service::Pinned,
+        _ => Service::Other,
+    }
 }
 
 impl Telegram {
@@ -32,17 +341,26 @@ impl Telegram {
     }
 
     pub(crate) fn open_chat(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        let unread_after = self
+            .chats
+            .dialogs
+            .iter()
+            .find(|dialog| dialog.peer == peer)
+            .filter(|dialog| dialog.state.unread > 0)
+            .map(|dialog| dialog.state.read_inbox);
         self.history = Some(History {
             peer,
             messages: BTreeMap::new(),
             before: None,
             more: false,
             loaded: false,
+            unread_after,
             scroll: ScrollHandle::new(),
         });
         self.failed = None;
         self.compose.reset("");
         self.read_history(false, cx);
+        self.read_details(peer, cx);
         cx.notify();
     }
 
@@ -126,8 +444,9 @@ impl Telegram {
         }
         let count = messages.len();
         let before = messages.iter().map(tl::enums::Message::id).min();
+        let newest = messages.iter().map(tl::enums::Message::id).max();
         for message in messages {
-            self.cache_message(message);
+            self.cache_message(message, cx);
         }
         let history = self.history.as_mut().unwrap();
         let more = before.is_some()
@@ -139,49 +458,200 @@ impl Telegram {
             more && before != history.before
         };
         history.before = history.messages.keys().next().copied();
-        if !history.loaded {
+        let first_page = !history.loaded;
+        if first_page {
             history.scroll.scroll_to_bottom();
         }
         history.loaded = true;
+        if let (true, Some(newest)) = (first_page, newest) {
+            self.mark_read(peer, newest, cx);
+        }
         cx.notify();
         Ok(())
     }
 
-    pub(crate) fn cache_message(&mut self, message: tl::enums::Message) {
+    pub(crate) fn cache_message(&mut self, message: tl::enums::Message, cx: &mut Context<Self>) {
         let Some(history) = &mut self.history else {
             return;
         };
         if message_peer(&message, self.live.session.user) != Some(history.peer) {
             return;
         }
-        let (sender, author) = match &message {
-            tl::enums::Message::Message(message) => (
-                message
-                    .from_id
-                    .as_ref()
-                    .map(Peer::from_tl)
-                    .unwrap_or_else(|| {
-                        if message.out {
-                            self.live.session.user.map_or(history.peer, Peer::User)
-                        } else {
-                            history.peer
-                        }
-                    }),
-                message.post_author.clone(),
-            ),
-            tl::enums::Message::Service(message) => (
-                message.from_id.as_ref().map_or(history.peer, Peer::from_tl),
-                None,
-            ),
-            _ => (history.peer, None),
-        };
-        let row = Message {
-            id: message.id(),
-            sender,
-            author,
-            date: message_date(&message),
-            text: message_text(&message),
+        let row = Message::parse(&message, self.live.session.user, history.peer);
+        let shown_picture = match &row.media {
+            Some(Media::Photo(picture)) => Some(picture.clone()),
+            _ => None,
         };
         history.messages.insert(row.id, row);
+        if let Some(picture) = shown_picture {
+            self.want_picture(picture, cx);
+        }
+    }
+
+    pub(crate) fn mark_read(&mut self, peer: Peer, newest: i32, cx: &mut Context<Self>) {
+        let Some(dialog) = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == peer)
+        else {
+            return;
+        };
+        let nothing_unread = dialog.state.unread == 0;
+        if nothing_unread {
+            return;
+        }
+        let ack = ReadAck {
+            peer,
+            read_inbox_sent: dialog.state.read_inbox.max(newest),
+            read_inbox_before: dialog.state.read_inbox,
+            unread_cleared: dialog.state.unread,
+            mentions_cleared: dialog.state.mentions,
+        };
+        let body = match self.input_peer(peer) {
+            Ok(tl::enums::InputPeer::Channel(channel)) => tl::functions::channels::ReadHistory {
+                channel: input_channel(&channel),
+                max_id: newest,
+            }
+            .to_bytes(),
+            Ok(input) => tl::functions::messages::ReadHistory {
+                peer: input,
+                max_id: newest,
+            }
+            .to_bytes(),
+            Err(_) => return,
+        };
+        let Some(dialog) = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == peer)
+        else {
+            return;
+        };
+        dialog.state.unread = 0;
+        dialog.state.mentions = 0;
+        dialog.state.read_inbox = ack.read_inbox_sent;
+        self.call(Rpc::Read(ack), body, cx);
+    }
+
+    pub(crate) fn read_refused(&mut self, refused: ReadAck) {
+        let newer_pending_read = self
+            .live
+            .calls
+            .values_mut()
+            .filter_map(|call| match &mut call.kind {
+                Rpc::Read(pending) => Some(pending),
+                _ => None,
+            })
+            .filter(|pending| {
+                pending.peer == refused.peer && pending.read_inbox_sent >= refused.read_inbox_sent
+            })
+            .min_by_key(|pending| pending.read_inbox_sent);
+        if let Some(newer) = newer_pending_read {
+            newer.unread_cleared += refused.unread_cleared;
+            newer.mentions_cleared += refused.mentions_cleared;
+            newer.read_inbox_before = newer.read_inbox_before.min(refused.read_inbox_before);
+            return;
+        }
+        let Some(dialog) = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == refused.peer)
+        else {
+            return;
+        };
+        let read_mark_is_still_this_reads = dialog.state.read_inbox == refused.read_inbox_sent;
+        if read_mark_is_still_this_reads {
+            dialog.state.unread += refused.unread_cleared;
+            dialog.state.mentions += refused.mentions_cleared;
+            dialog.state.read_inbox = refused.read_inbox_before;
+            self.failed = Some(words::READ_REFUSED.into());
+        }
+    }
+
+    pub(crate) fn read_accepted(
+        &mut self,
+        accepted: ReadAck,
+        body: &[u8],
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        self.settle_pending_reads(accepted.peer, accepted.read_inbox_sent);
+        let channel_reads_answer_with_a_bool = matches!(accepted.peer, Peer::Channel(_));
+        if channel_reads_answer_with_a_bool {
+            return Ok(());
+        }
+        let tl::enums::messages::AffectedMessages::Messages(affected) = decode(body)?;
+        self.advance_past_my_own_change(affected.pts, affected.pts_count, cx);
+        Ok(())
+    }
+
+    pub(crate) fn telegram_reported_read_state(
+        &mut self,
+        peer: Peer,
+        read_inbox: i32,
+        unread: i32,
+        mentions: Option<i32>,
+    ) {
+        self.settle_pending_reads(peer, read_inbox);
+        let Some(dialog) = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == peer)
+        else {
+            return;
+        };
+        let reported_state_counts_every_read_shown = read_inbox >= dialog.state.read_inbox;
+        if reported_state_counts_every_read_shown {
+            dialog.state.read_inbox = read_inbox;
+            dialog.state.unread = unread;
+            if let Some(mentions) = mentions {
+                dialog.state.mentions = mentions;
+            }
+            return;
+        }
+        let shown_unread = dialog.state.unread;
+        let shown_mentions = dialog.state.mentions;
+        let mut pending_reads_telegram_had_not_taken: Vec<&mut ReadAck> = self
+            .live
+            .calls
+            .values_mut()
+            .filter_map(|call| match &mut call.kind {
+                Rpc::Read(pending) => Some(pending),
+                _ => None,
+            })
+            .filter(|pending| pending.peer == peer && pending.read_inbox_sent > read_inbox)
+            .collect();
+        pending_reads_telegram_had_not_taken.sort_by_key(|pending| pending.read_inbox_sent);
+        let Some((lowest, higher)) = pending_reads_telegram_had_not_taken.split_first_mut() else {
+            return;
+        };
+        let unread_cleared_higher: i32 = higher.iter().map(|pending| pending.unread_cleared).sum();
+        lowest.unread_cleared = (unread - shown_unread - unread_cleared_higher).max(0);
+        if let Some(mentions) = mentions {
+            let mentions_cleared_higher: i32 =
+                higher.iter().map(|pending| pending.mentions_cleared).sum();
+            lowest.mentions_cleared = (mentions - shown_mentions - mentions_cleared_higher).max(0);
+        }
+    }
+
+    fn settle_pending_reads(&mut self, peer: Peer, read_inbox_telegram_holds: i32) {
+        for call in self.live.calls.values_mut() {
+            let Rpc::Read(pending) = &mut call.kind else {
+                continue;
+            };
+            if pending.peer != peer {
+                continue;
+            }
+            let telegram_already_holds_this_read =
+                pending.read_inbox_sent <= read_inbox_telegram_holds;
+            if telegram_already_holds_this_read {
+                pending.unread_cleared = 0;
+                pending.mentions_cleared = 0;
+            }
+            pending.read_inbox_before = pending.read_inbox_before.max(read_inbox_telegram_holds);
+        }
     }
 }

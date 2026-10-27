@@ -21,6 +21,12 @@ pub(crate) enum Rpc {
         peer: crate::chats::Peer,
         text: String,
     },
+    Read(crate::history::ReadAck),
+    Details(crate::chats::Peer),
+    Onlines(crate::chats::Peer),
+    Pinned(crate::chats::Peer),
+    File(crate::files::FileKey, i64),
+    Resend,
 }
 
 #[derive(Clone)]
@@ -109,6 +115,22 @@ impl Telegram {
         };
         match result {
             Err(error) => {
+                match call.kind {
+                    Rpc::File(key, _) => {
+                        self.file_failed(key, &error.error_message, cx);
+                        return;
+                    }
+                    Rpc::Read(ack) => {
+                        self.read_refused(ack);
+                        cx.notify();
+                        return;
+                    }
+                    Rpc::Details(_) | Rpc::Onlines(_) | Rpc::Pinned(_) => {
+                        cx.notify();
+                        return;
+                    }
+                    _ => {}
+                }
                 if matches!(call.kind, Rpc::Import) {
                     self.import_failed();
                     self.failed = Some(error.error_message);
@@ -222,11 +244,37 @@ impl Telegram {
 
     fn reply(&mut self, kind: Rpc, body: &[u8], cx: &mut Context<Self>) -> Result<(), String> {
         match kind {
-            Rpc::SendCode => match decode::<tl::enums::auth::SentCode>(body)? {
+            Rpc::SendCode | Rpc::Resend => match decode::<tl::enums::auth::SentCode>(body)? {
                 tl::enums::auth::SentCode::Code(code) => {
+                    use tl::enums::auth::SentCodeType as Sent;
+                    let (length, by_sms) = match &code.r#type {
+                        Sent::App(sent) => (sent.length, false),
+                        Sent::Sms(sent) => (sent.length, true),
+                        Sent::Call(sent) => (sent.length, false),
+                        Sent::MissedCall(sent) => (sent.length, false),
+                        Sent::EmailCode(sent) => (sent.length, false),
+                        Sent::FragmentSms(sent) => (sent.length, true),
+                        _ => (5, false),
+                    };
+                    self.live.code_length = length.clamp(1, 12) as usize;
+                    self.live.code_by_sms = by_sms;
+                    self.live.sms_next =
+                        matches!(code.next_type, Some(tl::enums::auth::CodeType::Sms));
+                    let email = match code.r#type {
+                        tl::enums::auth::SentCodeType::EmailCode(_) => true,
+                        tl::enums::auth::SentCodeType::SetUpEmailRequired(_) => {
+                            return Err(words::EMAIL_SETUP.into());
+                        }
+                        _ => false,
+                    };
                     self.live.code_hash = code.phone_code_hash;
-                    self.screen = Screen::Code;
-                    self.status = words::CODE_SENT.into();
+                    self.screen = Screen::Code { email };
+                    self.status = if email {
+                        words::EMAIL_CODE_SENT
+                    } else {
+                        words::CODE_SENT
+                    }
+                    .into();
                 }
                 tl::enums::auth::SentCode::Success(success) => {
                     self.authorized(success.authorization, cx)?
@@ -246,6 +294,11 @@ impl Telegram {
             Rpc::Dialogs => self.dialogs_reply(body, cx)?,
             Rpc::History(peer, offset) => self.history_reply(peer, offset, body, cx)?,
             Rpc::Send { peer, text } => self.sent(peer, text, body, cx)?,
+            Rpc::Read(ack) => self.read_accepted(ack, body, cx)?,
+            Rpc::Details(peer) => self.details_reply(peer, body, cx)?,
+            Rpc::Onlines(peer) => self.onlines_reply(peer, body)?,
+            Rpc::Pinned(peer) => self.pinned_reply(peer, body, cx)?,
+            Rpc::File(key, offset) => self.file_reply(key, offset, body, cx)?,
             Rpc::Logout => {
                 let _: tl::enums::auth::LoggedOut = decode(body)?;
                 self.forget(Some(words::SIGNED_OUT), cx);

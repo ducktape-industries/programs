@@ -1,11 +1,12 @@
 # Telegram view
 
 A personal Telegram client running on the device, as a view on the view SDK.
-It connects directly to Telegram's test WebSocket servers. It does not send
-Telegram keys, phone numbers, login codes or messages through ducktape's network.
+It connects directly to Telegram's production WebSocket servers. It does not send
+Telegram session keys, phone numbers, login codes or messages through ducktape's network.
 
-The login page asks for a phone number, then its Telegram code, then a two-step
-verification password if Telegram requires one. The chats page shows names and
+The login page asks for a phone number, then its Telegram or email code, then a
+two-step verification password if Telegram requires one. A request to set up a
+new sign-in email is explained as unsupported. The chats page shows names and
 last-message previews, newest first, with More chats and Refresh chats. Opening
 a chat reads its history; scrolling up or pressing Older messages reads older
 pages. Text can be sent from the message field. Media appears as a short label.
@@ -26,13 +27,18 @@ the SRP proof; snapshots contain no session or message content. Log out calls
 `auth.logOut` and removes the secret keys and all four plain store keys.
 During reconnection it removes them locally; Connect can also retry immediately.
 
-This is a test-server build. The single API credential pair in `src/config.rs`
-awaits eddy's ducktape registration at my.telegram.org. Host names and the
-`/apiws_test` path follow J-133's ruled design §1, citing TDLib's
-`ConnectionCreator.cpp` (1245–1256). Production routing, QR login, sign-up,
-secret chats, media downloads, mirroring and a notifier are
-outside this build. It connects from an app release that carries the socket host
-(app #104).
+The app registration is read at compile time from `TELEGRAM_API_ID` and
+`TELEGRAM_API_HASH`. Without those environment variables the values remain
+0 and empty, so a public build needs no registration and cannot log in a real
+account. Set both in the build environment for a deployable client; the values
+become part of its WASM, not a private runtime setting. Keep actual values out
+of source and shared build logs or caches.
+
+Connections use `/apiws` and Telegram's production RSA key, matching the
+[official desktop client's key](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp)
+and grammers-mtproto 0.11.0. QR login, sign-up, secret chats, media downloads,
+mirroring and a notifier are outside this build. It connects from an app release
+that carries the socket host (app #104).
 
 Build the deployable module with `make wasm-telegram-view CARGO='cargo --locked'`.
 It uses the same release profile, path remapping, optimization and ABI gate as

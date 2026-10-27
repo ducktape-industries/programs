@@ -2,6 +2,8 @@
 mod auth;
 mod chats;
 mod config;
+mod countries;
+mod files;
 mod history;
 mod login;
 mod protocol;
@@ -94,6 +96,9 @@ struct Live {
     phone: String,
     code_hash: String,
     password: Option<grammers_tl_types::types::account::Password>,
+    code_length: usize,
+    code_by_sms: bool,
+    sms_next: bool,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -107,6 +112,8 @@ pub struct Telegram {
     #[serde(skip)]
     history: Option<history::History>,
     #[serde(skip)]
+    files: files::Files,
+    #[serde(skip)]
     status: String,
     #[serde(skip)]
     screen: login::Screen,
@@ -118,6 +125,14 @@ pub struct Telegram {
     password: TextField,
     #[serde(skip)]
     compose: TextField,
+    #[serde(skip)]
+    search: TextField,
+    #[serde(skip)]
+    width: f32,
+    #[serde(skip)]
+    account_menu: Option<view::Point<Pixels>>,
+    #[serde(skip)]
+    show_password: bool,
     #[serde(skip)]
     failed: Option<String>,
     #[serde(skip)]
@@ -303,6 +318,7 @@ impl Telegram {
         self.chats = Default::default();
         self.sync = Default::default();
         self.history = None;
+        self.files = Default::default();
         self.screen = Default::default();
         self.phone.reset("");
         self.code.reset("");
@@ -348,7 +364,7 @@ impl Telegram {
         self.live.subscription = Some(cx.follow::<SocketConnect>(
             SocketOpen {
                 socket,
-                url: format!("wss://{host}/apiws_test"),
+                url: format!("wss://{host}/apiws"),
                 protocols: vec!["binary".into()],
             },
             move |view, item, cx| {
@@ -502,6 +518,7 @@ impl Telegram {
                         self.resume(cx);
                         if self.live.session.user.is_some() {
                             self.start_updates(cx);
+                            self.read_files(cx);
                         }
                     }
                     cx.notify();
@@ -523,6 +540,7 @@ impl Telegram {
 
 impl Render for Telegram {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.width = window.viewport_size().width.into();
         ui::render(self, window, cx)
     }
 }

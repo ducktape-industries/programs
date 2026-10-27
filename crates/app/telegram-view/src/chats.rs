@@ -1,7 +1,8 @@
+use crate::history::Message;
 use crate::words;
 use crate::{Telegram, auth::decode, rpc::Rpc};
 use grammers_tl_types::{self as tl, Serializable};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use view::prelude::*;
 
 pub(crate) const LOCAL_FIRST_PAGE_SIZE: i32 = 50;
@@ -45,12 +46,61 @@ pub(crate) struct PeerInfo {
     hash: Option<i64>,
 }
 
+/// A chat in the list: its last message and what the row shows beside it.
 pub(crate) struct Dialog {
     pub(crate) peer: Peer,
     pub(crate) id: i32,
     pub(crate) date: i32,
-    pub(crate) text: String,
+    pub(crate) last: Option<Message>,
+    pub(crate) state: DialogState,
 }
+
+/// What Telegram keeps per chat for this account: pinned, unread, muted, the draft, how far each side read.
+#[derive(Clone, Default)]
+pub(crate) struct DialogState {
+    pub(crate) pinned: bool,
+    pub(crate) unread: i32,
+    pub(crate) mentions: i32,
+    pub(crate) muted_until: i32,
+    pub(crate) draft: Option<String>,
+    pub(crate) read_inbox: i32,
+    pub(crate) read_outbox: i32,
+}
+
+/// What the view knows of a person or chat beyond its name: photo, presence, members.
+#[derive(Clone, Default)]
+pub(crate) struct Profile {
+    pub(crate) photo: Option<i64>,
+    pub(crate) seen: Option<Seen>,
+    pub(crate) verified: bool,
+    pub(crate) bot: bool,
+    pub(crate) members: Option<i32>,
+    pub(crate) online: Option<i32>,
+    pub(crate) pinned_message: Option<Message>,
+}
+
+/// When a person was last online, as Telegram tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Seen {
+    OnlineUntil(i32),
+    At(i32),
+    Recently,
+    LastWeek,
+    LastMonth,
+}
+
+impl Dialog {
+    pub(crate) fn of(peer: Peer, last: Message) -> Self {
+        Self {
+            peer,
+            id: last.id,
+            date: last.date,
+            last: Some(last),
+            state: DialogState::default(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Cursor {
     pub(crate) peer: Peer,
@@ -65,6 +115,8 @@ pub(crate) struct Chats {
     pub(crate) after: Option<Cursor>,
     pub(crate) more: bool,
     pub(crate) loaded: bool,
+    pub(crate) profiles: BTreeMap<Peer, Profile>,
+    pub(crate) typing: BTreeMap<Peer, BTreeSet<Peer>>,
 }
 
 impl Telegram {
@@ -129,15 +181,45 @@ impl Telegram {
                 } else {
                     name
                 };
+                let peer = Peer::User(user.id);
                 changed |= self.cache_peer(
-                    Peer::User(user.id),
+                    peer,
                     name,
                     if user.min { None } else { user.access_hash },
                     user.min,
                 );
+                let photo = match &user.photo {
+                    Some(tl::enums::UserProfilePhoto::Photo(photo)) => Some(photo.photo_id),
+                    _ => None,
+                };
+                let profile = self.chats.profiles.entry(peer).or_default();
+                if !user.min {
+                    profile.photo = photo;
+                    profile.verified = user.verified;
+                    profile.bot = user.bot;
+                }
+                if let Some(status) = &user.status {
+                    profile.seen = seen(status);
+                }
+                if let Some(photo) = profile.photo {
+                    self.want_face(peer, photo, cx);
+                }
             }
         }
         for chat in chats {
+            let (photo, verified, members) = match &chat {
+                tl::enums::Chat::Chat(chat) => (
+                    chat_photo(&chat.photo),
+                    false,
+                    Some(chat.participants_count),
+                ),
+                tl::enums::Chat::Channel(chat) => (
+                    chat_photo(&chat.photo),
+                    chat.verified,
+                    chat.participants_count,
+                ),
+                _ => (None, false, None),
+            };
             let (peer, name, hash, min) = match chat {
                 tl::enums::Chat::Chat(chat) => (Peer::Group(chat.id), chat.title, None, false),
                 tl::enums::Chat::Forbidden(chat) => (Peer::Group(chat.id), chat.title, None, false),
@@ -156,6 +238,15 @@ impl Telegram {
                 _ => continue,
             };
             changed |= self.cache_peer(peer, name, hash, min);
+            let profile = self.chats.profiles.entry(peer).or_default();
+            if !min {
+                profile.photo = photo;
+                profile.verified = verified;
+                profile.members = members.or(profile.members);
+            }
+            if let Some(photo) = profile.photo {
+                self.want_face(peer, photo, cx);
+            }
         }
         if changed {
             cx.store().set("peers", &self.chats.peers);
@@ -258,9 +349,8 @@ impl Telegram {
                 message.id() == dialog.top_message
                     && message_peer(message, self.live.session.user) == Some(peer)
             });
-            let (date, text) = message.map_or((0, String::new()), |message| {
-                (message_date(message), message_text(message))
-            });
+            let last = message.map(|message| Message::parse(message, self.live.session.user, peer));
+            let date = last.as_ref().map_or(0, |last| last.date);
             pinned |= dialog.pinned;
             if !dialog.pinned {
                 after = Some(Cursor {
@@ -269,13 +359,46 @@ impl Telegram {
                     date,
                 });
             }
+            let tl::enums::PeerNotifySettings::Settings(notify) = &dialog.notify_settings;
+            let draft = match &dialog.draft {
+                Some(tl::enums::DraftMessage::Message(draft)) => {
+                    Some(draft.message.clone()).filter(|text| !text.is_empty())
+                }
+                _ => None,
+            };
+            let state = DialogState {
+                pinned: dialog.pinned,
+                unread: dialog.unread_count,
+                mentions: dialog.unread_mentions_count,
+                muted_until: notify.mute_until.unwrap_or(0),
+                draft,
+                read_inbox: dialog.read_inbox_max_id,
+                read_outbox: dialog.read_outbox_max_id,
+            };
             self.upsert_dialog(Dialog {
                 peer,
                 id: dialog.top_message,
                 date,
-                text,
+                last,
+                state: state.clone(),
             });
+            let (read_inbox, unread, mentions) = (state.read_inbox, state.unread, state.mentions);
+            if let Some(listed) = self
+                .chats
+                .dialogs
+                .iter_mut()
+                .find(|listed| listed.peer == peer)
+            {
+                listed.state = DialogState {
+                    read_inbox: listed.state.read_inbox,
+                    unread: listed.state.unread,
+                    mentions: listed.state.mentions,
+                    ..state
+                };
+            }
+            self.telegram_reported_read_state(peer, read_inbox, unread, Some(mentions));
         }
+        self.sort_dialogs();
         self.chats.more = total.is_some_and(|total| (self.chats.dialogs.len() as i32) < total)
             && ((after.is_some() && after != self.chats.after) || (pinned && after.is_none()));
         self.chats.after = after;
@@ -292,18 +415,45 @@ impl Telegram {
             .find(|old| old.peer == dialog.peer)
         {
             if (dialog.date, dialog.id) >= (old.date, old.id) {
-                *old = dialog;
+                old.id = dialog.id;
+                old.date = dialog.date;
+                old.last = dialog.last;
             }
         } else {
             self.chats.dialogs.push(dialog);
         }
+        self.sort_dialogs();
+    }
+
+    fn sort_dialogs(&mut self) {
         self.chats.dialogs.sort_by(|a, b| {
-            b.date
-                .cmp(&a.date)
+            b.state
+                .pinned
+                .cmp(&a.state.pinned)
+                .then_with(|| b.date.cmp(&a.date))
                 .then_with(|| b.id.cmp(&a.id))
                 .then_with(|| a.peer.cmp(&b.peer))
         });
     }
+}
+
+fn chat_photo(photo: &tl::enums::ChatPhoto) -> Option<i64> {
+    match photo {
+        tl::enums::ChatPhoto::Photo(photo) => Some(photo.photo_id),
+        tl::enums::ChatPhoto::Empty => None,
+    }
+}
+
+pub(crate) fn seen(status: &tl::enums::UserStatus) -> Option<Seen> {
+    use tl::enums::UserStatus as Status;
+    Some(match status {
+        Status::Empty => return None,
+        Status::Online(online) => Seen::OnlineUntil(online.expires),
+        Status::Offline(offline) => Seen::At(offline.was_online),
+        Status::Recently(_) => Seen::Recently,
+        Status::LastWeek(_) => Seen::LastWeek,
+        Status::LastMonth(_) => Seen::LastMonth,
+    })
 }
 
 pub(crate) fn message_peer(message: &tl::enums::Message, me: Option<i64>) -> Option<Peer> {
@@ -324,52 +474,113 @@ pub(crate) fn message_peer(message: &tl::enums::Message, me: Option<i64>) -> Opt
         peer
     }
 }
-pub(crate) fn message_date(message: &tl::enums::Message) -> i32 {
-    match message {
-        tl::enums::Message::Message(message) => message.date,
-        tl::enums::Message::Service(message) => message.date,
-        _ => 0,
-    }
-}
-pub(crate) fn message_text(message: &tl::enums::Message) -> String {
-    match message {
-        tl::enums::Message::Empty(_) => words::UNAVAILABLE.into(),
-        tl::enums::Message::Service(_) => words::SERVICE.into(),
-        tl::enums::Message::Message(message) => {
-            let media = message.media.as_ref().and_then(media_text);
-            match (message.message.is_empty(), media) {
-                (true, Some(media)) => media,
-                (false, Some(media)) => words::caption(&message.message, &media),
-                (_, None) => message.message.clone(),
+
+impl Telegram {
+    pub(crate) fn read_details(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        let body = match (peer, self.input_peer(peer)) {
+            (Peer::User(_), _) => return,
+            (Peer::Group(chat_id), _) => {
+                tl::functions::messages::GetFullChat { chat_id }.to_bytes()
             }
+            (Peer::Channel(_), Ok(tl::enums::InputPeer::Channel(channel))) => {
+                tl::functions::channels::GetFullChannel {
+                    channel: input_channel(&channel),
+                }
+                .to_bytes()
+            }
+            (Peer::Channel(_), _) => return,
+        };
+        self.call(Rpc::Details(peer), body, cx);
+        if let Ok(input) = self.input_peer(peer) {
+            self.call(
+                Rpc::Onlines(peer),
+                tl::functions::messages::GetOnlines { peer: input }.to_bytes(),
+                cx,
+            );
         }
     }
-}
-fn media_text(media: &tl::enums::MessageMedia) -> Option<String> {
-    use tl::enums::MessageMedia as Media;
-    Some(match media {
-        Media::Empty | Media::WebPage(_) => return None,
-        Media::Photo(_) => words::PHOTO.into(),
-        Media::Document(media) => {
-            let Some(tl::enums::Document::Document(document)) = &media.document else {
-                return Some(words::FILE.into());
-            };
-            document
-                .attributes
-                .iter()
-                .find_map(|attribute| match attribute {
-                    tl::enums::DocumentAttribute::Filename(file) => {
-                        Some(words::file(&file.file_name))
+
+    pub(crate) fn details_reply(
+        &mut self,
+        peer: Peer,
+        body: &[u8],
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let tl::enums::messages::ChatFull::Full(full) =
+            decode::<tl::enums::messages::ChatFull>(body)?;
+        self.cache_peers(full.users, full.chats, cx);
+        let (members, pinned) = match full.full_chat {
+            tl::enums::ChatFull::Full(chat) => {
+                let members = match chat.participants {
+                    tl::enums::ChatParticipants::Participants(list) => {
+                        Some(list.participants.len() as i32)
                     }
                     _ => None,
-                })
-                .unwrap_or_else(|| words::FILE.into())
-        }
-        Media::Geo(_) | Media::GeoLive(_) | Media::Venue(_) => words::LOCATION.into(),
-        Media::Contact(_) => words::CONTACT.into(),
-        Media::Poll(_) => words::POLL.into(),
-        Media::Story(_) => words::STORY.into(),
-        Media::Dice(_) => words::DICE.into(),
-        _ => words::MEDIA.into(),
+                };
+                (members, chat.pinned_msg_id)
+            }
+            tl::enums::ChatFull::ChannelFull(channel) => {
+                (channel.participants_count, channel.pinned_msg_id)
+            }
+            tl::enums::ChatFull::CommunityFull(_) => (None, None),
+        };
+        let profile = self.chats.profiles.entry(peer).or_default();
+        profile.members = members.or(profile.members);
+        let Some(pinned) = pinned else {
+            profile.pinned_message = None;
+            return Ok(());
+        };
+        let id = vec![tl::enums::InputMessage::Id(tl::types::InputMessageId {
+            id: pinned,
+        })];
+        let body = match self.input_peer(peer) {
+            Ok(tl::enums::InputPeer::Channel(channel)) => tl::functions::channels::GetMessages {
+                channel: input_channel(&channel),
+                id,
+            }
+            .to_bytes(),
+            _ => tl::functions::messages::GetMessages { id }.to_bytes(),
+        };
+        self.call(Rpc::Pinned(peer), body, cx);
+        Ok(())
+    }
+
+    pub(crate) fn onlines_reply(&mut self, peer: Peer, body: &[u8]) -> Result<(), String> {
+        let tl::enums::ChatOnlines::Onlines(onlines) = decode::<tl::enums::ChatOnlines>(body)?;
+        self.chats.profiles.entry(peer).or_default().online = Some(onlines.onlines);
+        Ok(())
+    }
+
+    pub(crate) fn pinned_reply(
+        &mut self,
+        peer: Peer,
+        body: &[u8],
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let (messages, chats, users) = match decode::<tl::enums::messages::Messages>(body)? {
+            tl::enums::messages::Messages::Messages(page) => {
+                (page.messages, page.chats, page.users)
+            }
+            tl::enums::messages::Messages::Slice(page) => (page.messages, page.chats, page.users),
+            tl::enums::messages::Messages::ChannelMessages(page) => {
+                (page.messages, page.chats, page.users)
+            }
+            tl::enums::messages::Messages::NotModified(_) => return Ok(()),
+        };
+        self.cache_peers(users, chats, cx);
+        let me = self.live.session.user;
+        let pinned = messages
+            .iter()
+            .find(|message| !matches!(message, tl::enums::Message::Empty(_)))
+            .map(|message| Message::parse(message, me, peer));
+        self.chats.profiles.entry(peer).or_default().pinned_message = pinned;
+        Ok(())
+    }
+}
+
+pub(crate) fn input_channel(channel: &tl::types::InputPeerChannel) -> tl::enums::InputChannel {
+    tl::enums::InputChannel::Channel(tl::types::InputChannel {
+        channel_id: channel.channel_id,
+        access_hash: channel.access_hash,
     })
 }

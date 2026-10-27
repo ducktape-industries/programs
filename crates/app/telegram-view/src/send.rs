@@ -1,7 +1,7 @@
 use crate::{
     Telegram,
     auth::decode,
-    chats::{Dialog, Peer, message_date, message_peer, message_text},
+    chats::{Dialog, Peer, message_peer},
     history::Message,
     random,
     rpc::Rpc,
@@ -71,26 +71,14 @@ impl Telegram {
     ) -> Result<(), String> {
         let updates = decode::<tl::enums::Updates>(body)?;
         if let tl::enums::Updates::UpdateShortSentMessage(sent) = &updates {
-            self.upsert_dialog(Dialog {
-                peer,
-                id: sent.id,
-                date: sent.date,
-                text: text.clone(),
-            });
+            let me = Peer::User(self.live.session.user.unwrap());
+            let row = Message::plain(sent.id, me, sent.date, text.clone(), true);
+            self.upsert_dialog(Dialog::of(peer, row.clone()));
             if let Some(history) = &mut self.history {
                 let history_is_for_sent_peer = history.peer == peer;
                 if history_is_for_sent_peer {
                     history.scroll.scroll_to_bottom();
-                    history.messages.insert(
-                        sent.id,
-                        Message {
-                            id: sent.id,
-                            sender: Peer::User(self.live.session.user.unwrap()),
-                            author: None,
-                            date: sent.date,
-                            text: text.clone(),
-                        },
-                    );
+                    history.messages.insert(sent.id, row);
                 }
             }
         }
@@ -105,15 +93,44 @@ impl Telegram {
         Ok(())
     }
 
-    pub(crate) fn show_message(&mut self, message: tl::enums::Message) {
+    pub(crate) fn show_message(
+        &mut self,
+        message: tl::enums::Message,
+        new: bool,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(peer) = message_peer(&message, self.live.session.user) {
-            self.upsert_dialog(Dialog {
-                peer,
-                id: message.id(),
-                date: message_date(&message),
-                text: message_text(&message),
-            });
-            self.cache_message(message);
+            let row = Message::parse(&message, self.live.session.user, peer);
+            self.arrived(peer, row, new, cx);
+            self.cache_message(message, cx);
+        }
+    }
+
+    pub(crate) fn arrived(&mut self, peer: Peer, row: Message, new: bool, cx: &mut Context<Self>) {
+        self.stop_typing(peer, row.sender);
+        let id = row.id;
+        let incoming = new && !row.out;
+        self.upsert_dialog(Dialog::of(peer, row.clone()));
+        let unread_dialog = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == peer)
+            .filter(|_| incoming);
+        if let Some(dialog) = unread_dialog {
+            dialog.state.unread += 1;
+        }
+        let open = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == peer);
+        if open {
+            if let Some(history) = &mut self.history {
+                history.messages.insert(id, row);
+            }
+            if incoming {
+                self.mark_read(peer, id, cx);
+            }
         }
     }
 }

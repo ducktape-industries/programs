@@ -6,7 +6,7 @@ use super::{
 use crate::{Telegram, updates::Position};
 use grammers_tl_types::{self as tl, Identifiable, Serializable};
 
-fn state(pts: i32, seq: i32) -> tl::enums::updates::State {
+pub(super) fn state(pts: i32, seq: i32) -> tl::enums::updates::State {
     tl::enums::updates::State::State(tl::types::updates::State {
         pts,
         qts: 0,
@@ -191,8 +191,7 @@ fn a_seq_gap_and_updates_too_long_request_difference_without_repeating_the_marke
 fn a_channel_gap_fetches_its_own_difference_and_advances_its_own_pts() {
     let (mut cx, mut server) = opened();
     cx.simulate_click("back");
-    cx.simulate_click("refresh");
-    server.pump(&mut cx);
+    super::new_session(&mut cx, &mut server);
     let (id, _) = server.take::<tl::functions::updates::GetDifference>();
     server.reply(
         &mut cx,

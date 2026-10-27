@@ -123,7 +123,7 @@ fn signed_in_dc_migration_imports_authorization_and_retries_send_without_restori
     );
     assert_eq!(
         cx.host().requests::<SocketConnect>().last().unwrap().url,
-        "wss://vesta.web.telegram.org/apiws_test"
+        "wss://vesta.web.telegram.org/apiws"
     );
     server.opened(&mut cx);
     let (id, request) = server.take::<tl::functions::auth::ImportAuthorization>();
@@ -186,7 +186,7 @@ fn repeated_import_errors_fail_send_until_explicit_connect_opens_old_home_withou
     );
     assert_eq!(
         cx.host().requests::<SocketConnect>().last().unwrap().url,
-        "wss://vesta.web.telegram.org/apiws_test"
+        "wss://vesta.web.telegram.org/apiws"
     );
     server.opened(&mut cx);
     let (id, request) = server.take::<tl::functions::auth::ImportAuthorization>();

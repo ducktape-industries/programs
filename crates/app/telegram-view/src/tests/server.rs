@@ -1,5 +1,5 @@
 //! Test-only Telegram server. Its RSA private key is a public test fixture;
-//! production builds trust only Telegram's pinned test-server public key.
+//! production builds trust only Telegram's pinned production public key.
 use crate::auth::{decode, padded_key};
 use grammers_crypto::{AuthKey, ObfuscatedCipher, aes, generate_key_data_from_nonce};
 use grammers_tl_types::{self as tl, Deserializable, Identifiable, Serializable};
