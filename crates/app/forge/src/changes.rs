@@ -264,7 +264,7 @@ pub(crate) fn merge_heads(
         .change
         .map(|n| open_change_on_endpoints(ctx, repo, hash, n, ends))
         .transpose()?;
-    require_review(ctx, repo, change.as_ref(), expected_from, expected_into)?;
+    require_review(ctx, repo, change.as_ref(), expected_from)?;
     if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
@@ -285,7 +285,6 @@ fn require_review(
     repo: &str,
     change: Option<&Change>,
     source: Oid,
-    target: Oid,
 ) -> Result<(), Error> {
     use crate::state::{AUTHORED, REVIEW_REQUIRED, load_review};
     if !REVIEW_REQUIRED.has(ctx, &repo.to_owned()) {
@@ -293,7 +292,6 @@ fn require_review(
     }
     let change = change.ok_or_else(|| wrong_state("this repository requires a reviewed change"))?;
     let source = source.to_hex();
-    let target = target.to_hex();
     for reviewer in &change.reviewers {
         if reviewer == &change.author {
             continue;
@@ -308,17 +306,14 @@ fn require_review(
             if review.draft.verdict == Verdict::Comment {
                 continue;
             }
-            let approved_pair = review.draft.verdict == Verdict::Approve
-                && review.draft.commit_oid == source
-                && review.draft.base_oid.as_ref() == Some(&target);
-            if approved_pair {
+            if review.draft.verdict == Verdict::Approve && review.draft.commit_oid == source {
                 return Ok(());
             }
             break;
         }
     }
     Err(wrong_state(
-        "merge requires an Approve from a named reviewer other than the author at the exact source and target heads",
+        "merge requires an Approve from a named reviewer other than the author at the source head",
     ))
 }
 
@@ -430,7 +425,7 @@ pub(crate) fn squash(
         Some(n) => Some(open_change_on_endpoints(ctx, repo, hash, n, ends)?),
         None => None,
     };
-    require_review(ctx, repo, change.as_ref(), expected_from, expected_into)?;
+    require_review(ctx, repo, change.as_ref(), expected_from)?;
     let message = squash_message(squash.message, change.as_ref())?;
     let bounds = load_bounds(ctx)?;
     let objects = ObjectWriter::new(ctx, hash);

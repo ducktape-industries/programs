@@ -17,12 +17,12 @@ only.
   inspecting objects. `SquashMerge` builds the result itself in consensus: one
   squash commit on the target's head, under the same CAS. A repository can opt into `RequireReview`: both merge
   operations then require an open change and an `Approve` by a named reviewer
-  other than the author, with `commit_oid` equal to the source and `base_oid`
-  equal to the target. Each reviewer's latest non-comment decision controls;
+  other than the author, with `commit_oid` equal to the source; the target may
+  have moved since the review. Each reviewer's latest non-comment decision controls;
   a later comment does not revoke it. Repositories default to no review gate. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
-  number through a rebase. Callers review and test the exact source and target
-  heads they pass to a merge; statuses report evidence without moving a branch.
+  number through a rebase. Callers review and test the source they pass to a
+  merge; statuses report evidence without moving a branch.
 - Changes keep their title, body, author account, and lifecycle on the forge record.
   A change's authorship is its own owned row (`o/`, kind `forge.change`), its author's
   from `ChangeOpen`: `ChangeEdit`, `ChangeRepoint` and `Rebase` write it, so the change's
@@ -272,7 +272,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | Operation example | Effect/output |
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
-| `RequireReview { repo: r, required: true }` | repository settings writers opt into exact-pair independent approval for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
+| `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
@@ -318,18 +318,20 @@ the target ref when the repository does not require review.
 
 With `RequireReview { required: true }`, both merge APIs require `change: Some(n)`
 and an open change whose endpoints match. A current named reviewer other than
-its author must have an `Approve` at `commit_oid = expected_from` and
-`base_oid = Some(expected_into)`. Each reviewer's latest non-comment decision
-controls; neither a `Comment` saying PASS nor an approval of a different pair
-permits the merge. Moving either head retains the existing `stale` refusal.
+its author must have an `Approve` at `commit_oid = expected_from`; its
+`base_oid` records the target the reviewer saw and does not bind the merge.
+Each reviewer's latest non-comment decision controls; neither a `Comment`
+saying PASS nor an approval of a different source permits the merge. A head
+that moves between reading `expected_into`/`expected_from` and the merge
+retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
 
 An author opens with `reviewers` naming who should review; Forge sends those
 reviewers a notice directly. A passing reviewer submits `ReviewSubmit` with
 `verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
-to the reviewed target. The author then merges with those same expected heads;
-a moved head needs review of the new pair, not substitution of freshly read
-heads. A prose PASS submitted as `Comment` is discussion, not permission to
+to the reviewed target. The author then merges that source onto the target's
+current head; a moved source needs a new review, a moved target does not. A
+prose PASS submitted as `Comment` is discussion, not permission to
 merge. The author owns any subsequent deployment and live verification within
 their existing authority; repository opt-in changes no deployment authority.
 
