@@ -561,81 +561,34 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         }]);
         net.answer(asked.id, model_reply(write, "tool_use")).await;
         let frames = net.frames(thread.id).await;
-        assert_eq!(frames.len(), 3);
-        assert!(
-            matches!(&frames[1], Body::Turn { config, .. } if *config == snapshot),
-            "the turn names the configuration snapshot its call read"
-        );
-        assert!(
-            matches!(&frames[2], Body::Receipt { call, .. } if call == "toolu_1"),
-            "the call is acknowledged in the frame after its turn"
-        );
+        let [
+            Body::Post { .. },
+            Body::Turn { config, .. },
+            Body::Receipt { call, .. },
+            Body::Arrived {
+                call: arrived,
+                tool,
+                text: result,
+                failed: false,
+                ..
+            },
+        ] = frames.as_slice()
+        else {
+            panic!("the write completes after its turn and receipt: {frames:?}");
+        };
+        assert_eq!(*config, snapshot);
+        assert_eq!(call, "toolu_1");
+        assert_eq!(arrived, call);
+        assert_eq!(tool, "files_write");
         assert!(net.assigned(RELAY).await.is_empty());
         let [next] = net.assigned(SERVICE).await.try_into().unwrap();
-        assert_eq!(net.parked(), 1, "the thread's loop waits parked");
+        assert_eq!(net.parked(), 1, "the thread waits for its model reply");
         let rows = net
             .host
             .view(Layer::Confirmed)
             .scan(PARKED, &Scan::prefix(b"prepare/"))
             .unwrap();
-        let [row] = rows.as_slice() else {
-            panic!("one native preparation is pending");
-        };
-        let id = u64::from_be_bytes(row.key[b"prepare/".len()..].try_into().unwrap());
-        let open: abi::role::reads::PreparationRow = abi::decode(&row.value).unwrap();
-        assert_eq!(open.requester, harness::PROGRAM);
-        assert_eq!(open.preparation.body, b"up");
-        let chunk = net.stored(&open.preparation.kind, &open.preparation.body);
-        let chunk = abi::role::reads::Entry {
-            id: chunk.id,
-            len: chunk.len,
-            kind: chunk.kind,
-        };
-        let prepared = abi::role::reads::Prepared {
-            size: open.preparation.body.len() as u64,
-            chunks: vec![chunk.clone()],
-        };
-        let reply = net.stored(abi::role::reads::KIND, &abi::encode(&prepared));
-        let reply = abi::role::reads::Entry {
-            id: reply.id,
-            len: reply.len,
-            kind: reply.kind,
-        };
-        let mut members: Vec<_> = FOUNDERS.into_iter().map(public).collect();
-        members.sort();
-        let assigned = abi::role::reads::assigned(id, &members).unwrap().to_vec();
-        net.apply(
-            &assigned,
-            abi::role::reads::PROGRAM,
-            &abi::role::reads::Op::PreparedAnswer {
-                id,
-                at: net.height,
-                outcome: Ok(abi::role::reads::Product {
-                    reply,
-                    produced: vec![chunk],
-                }),
-            },
-        )
-        .await;
-        let rows = net
-            .host
-            .view(Layer::Confirmed)
-            .scan(PARKED, &Scan::prefix(b"prepare/"))
-            .unwrap();
-        let [row] = rows.as_slice() else {
-            panic!("preparation awaits custody");
-        };
-        let open: abi::role::reads::PreparationRow = abi::decode(&row.value).unwrap();
-        let abi::role::reads::PreparationState::Putting { bundle, .. } = open.state else {
-            panic!("preparation awaits custody");
-        };
-        net.receipted(bundle, &FOUNDERS).await;
-        net.apply(
-            &public(NODE),
-            abi::role::reads::PROGRAM,
-            &abi::role::reads::Op::Ready { id },
-        )
-        .await;
+        assert!(rows.is_empty(), "the write needs no native preparation");
         let asked = files::Query::Read {
             path: "/shared/status.md".into(),
             at: None,
@@ -657,7 +610,7 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         );
 
         let [asking] = net.assigned(SERVICE).await.try_into().unwrap();
-        assert_eq!(asking.id, next.id, "the result waits for the ask in flight");
+        assert_eq!(asking.id, next.id, "the write has one follow-up ask");
         let results = net.results(thread.id).await;
         assert!(
             matches!(&results[..], [(call, _, false)] if call == "toolu_1"),
@@ -675,6 +628,16 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         );
         let receipt = receipt["content"].as_str().unwrap();
         assert!(receipt.starts_with("Accepted as call toolu_1"), "{receipt}");
+        let content = messages[2]["content"].as_array().unwrap();
+        assert_eq!(content.len(), 2);
+        assert_eq!(content[1]["type"], json!("text"));
+        assert_eq!(
+            content[1]["text"],
+            json!(format!(
+                "Result of tool call toolu_1 (files_write):\n{result}"
+            )),
+            "the completed write accompanies its receipt"
+        );
         assert_eq!(
             next.delivery,
             egress::Delivery::Batches {
@@ -741,14 +704,7 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         assert_eq!(said, &[Said::Text("Noted.".into())]);
         assert_eq!((usage.input, usage.output), (1, 2));
 
-        let [last] = net.assigned(SERVICE).await.try_into().unwrap();
-        let asked = net.joined(&last).await.to_string();
-        assert!(
-            asked.contains("Result of tool call toolu_1"),
-            "the held result rides the next ask: {asked}"
-        );
-        net.stream(last.id, &events, 0..events.len()).await;
-        net.end_stream(last.id, events.len() as u64).await;
+        assert!(net.held(thread.id).await.is_empty());
         assert_eq!(net.partial(thread.id).await, None);
         assert!(net.assigned(SERVICE).await.is_empty());
         assert_eq!(net.parked(), 0, "the loop finished");
