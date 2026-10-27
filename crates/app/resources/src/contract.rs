@@ -1542,3 +1542,65 @@ fn an_offers_runs_list_each_assignment_it_took_with_who_asked_and_when_it_ended(
     assert_eq!(seen, [(first.request, true), (second.request, false)]);
     assert!(page.items.iter().all(|run| run.by != 0 && run.units == 1));
 }
+
+fn took(world: &World, key: &[u8], name: &str, by: u64) -> Result<Placement, ::program::Error> {
+    let op = Op::Took {
+        name: name.into(),
+        by,
+        spec: spec(),
+    };
+    world.act(key, &op).map(|made| abi::decode(&made).unwrap())
+}
+
+#[test]
+fn a_provider_records_a_run_it_took_itself_for_the_account_that_reached_it() {
+    let world = world();
+    world.build(1, 1);
+    let first = took(&world, P, "p", ADA_ACCOUNT).unwrap();
+    let past = took(&world, P, "p", BO_ACCOUNT).unwrap();
+    let p = id(P_ACCOUNT, "p");
+    assert_eq!(
+        (first.offer.clone(), past.offer.clone()),
+        (p.clone(), p.clone())
+    );
+    let claimed = world.assignment(first.request, first.attempt).unwrap();
+    assert_eq!(claimed.state, AssignState::Claimed);
+    assert_eq!(claimed.reason.rule, OfferRule::Took);
+    world.end(P, first.request);
+    let asked = Query::Runs {
+        offer: p,
+        page: PageRequest::default(),
+    };
+    let Reply::Runs(page) = world.ask(asked) else {
+        panic!("Runs answers runs");
+    };
+    let mut seen: Vec<(u64, u64, bool)> = page
+        .items
+        .iter()
+        .map(|run| (run.assignment.request, run.by, run.ended.is_some()))
+        .collect();
+    seen.sort();
+    let expected = [
+        (first.request, ADA_ACCOUNT, true),
+        (past.request, BO_ACCOUNT, false),
+    ];
+    assert_eq!(
+        seen, expected,
+        "each run names the account the provider attests"
+    );
+}
+
+#[test]
+fn only_an_admitted_provider_records_a_run_on_its_own_offer_of_the_kind() {
+    let world = world();
+    world.build(10, 1);
+    let theirs = took(&world, Q, "p", ADA_ACCOUNT).unwrap_err();
+    assert_eq!(
+        theirs.code,
+        code::NOT_FOUND,
+        "the offer is the sender's own"
+    );
+    world.offer(Q, offer_of("q", KIND, 3));
+    let unadmitted = took(&world, Q, "q", ADA_ACCOUNT).unwrap_err();
+    assert_eq!(unadmitted.code, code::UNAUTHORIZED);
+}

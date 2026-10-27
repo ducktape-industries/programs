@@ -67,10 +67,21 @@ fn sized(name: &str, state: OfferState, capacity: u64) -> OfferView {
         idle_since: None,
         since: 1,
     };
+    let gib = 1u64 << 30;
+    let readings = [
+        ("node.lat-build-1.cpu_used_m", 12_500),
+        ("node.lat-build-1.cpu_m", 64_000),
+        ("node.lat-build-1.memory_used", 32 * gib),
+        ("node.lat-build-1.memory", 256 * gib),
+        ("window_5h_used_ppm", 7),
+    ];
     let beat = BeatRow {
         height: 96,
         free: 0,
-        readings: Vec::new(),
+        readings: readings
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
     };
     OfferView {
         offer: row,
@@ -184,6 +195,9 @@ fn an_offer_shows_its_slots_beat_counts_and_runs_and_the_totals_over_its_runs() 
         "lat1",
         "account 69 · via pods-lat · beat 4 blocks ago · says 0 free",
         "3 assigned · 1 ended · 1 declined, missed or lost",
+        "lat-build-1",
+        "CPU 12.5 of 64.0 cores",
+        "memory 32.0 of 256.0 GiB",
         "Ready",
         "BUSY NOW",
         "2 / 1",
@@ -361,4 +375,25 @@ fn rows_keep_their_height_say_which_is_picked_and_a_phone_fits_them() {
     cx.run_until_parked();
     let dense = cx.dense().to_vec();
     view::testing::assert_fits(cx.root(), cx.styles(), &dense, 390., &design::TOUCH);
+}
+
+#[test]
+fn a_beats_node_readings_read_as_each_nodes_load_and_other_readings_are_left_out() {
+    let readings: Vec<(String, u64)> = [
+        ("node.b.cpu_m", 8),
+        ("node.a.memory", 4),
+        ("node.a.cpu_used_m", 2),
+        ("node.a.disk", 9),
+        ("node.c.disk", 9),
+        ("window_5h_used_ppm", 7),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_owned(), value))
+    .collect();
+    let nodes = crate::nodes_of(&readings);
+    let read: Vec<(&str, u64, u64, u64)> = nodes
+        .iter()
+        .map(|node| (node.name.as_str(), node.cpu_used_m, node.cpu_m, node.memory))
+        .collect();
+    assert_eq!(read, [("a", 2, 0, 4), ("b", 0, 8, 0)]);
 }

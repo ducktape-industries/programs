@@ -228,6 +228,7 @@ pub enum OfferRule {
     Preferred,
     FreeLongest,
     MostRoom,
+    Took,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -497,6 +498,12 @@ pub enum Op {
         provider: AccountNumber,
         tier: u32,
     },
+    #[tool_op(description = "As a provider, record a use of a kind you started yourself on your offer `name`, for the account `by` that reached you directly, as you attest it: it is kept as a request of `by` placed on that offer and claimed in this frame, its reason saying the provider took it, whatever the offer's free slots, and your Report with an outcome ends it. The offer is yours, of the spec's kind, and the kind admits you. Returns where it went.", returns = Placement, example = crate::examples::took)]
+    Took {
+        name: String,
+        by: AccountNumber,
+        spec: Spec,
+    },
 }
 
 #[derive(
@@ -717,6 +724,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Rank account {provider} of {name} in tier {tier}"),
             vec![kind(name)],
         ),
+        Op::Took { name, by, spec } => (
+            format!("Record {name}'s run for account {by}"),
+            vec![field("units", Value::count(spec.needs.units))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -753,7 +764,8 @@ mod tests {
                 "Lapse",
                 "Unclaimed",
                 "Place",
-                "Rank"
+                "Rank",
+                "Took"
             ]
         );
     }

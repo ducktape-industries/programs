@@ -67,12 +67,55 @@ pub struct Offer {
     pub state: String,
     pub beat: Option<u64>,
     pub free: Option<u64>,
+    pub nodes: Vec<Node>,
     pub admitted: bool,
     pub assigned: u64,
     pub ended: u64,
     pub unrun: u64,
     pub runs: Vec<Run>,
     pub more_runs: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Node {
+    pub name: String,
+    pub cpu_used_m: u64,
+    pub cpu_m: u64,
+    pub memory_used: u64,
+    pub memory: u64,
+}
+
+// a beat's per-node load readings, each `node.<name>.<measure>`
+pub fn nodes_of(readings: &[(String, u64)]) -> Vec<Node> {
+    let mut nodes: Vec<Node> = Vec::new();
+    for (key, value) in readings {
+        let Some((name, measure)) = key
+            .strip_prefix("node.")
+            .and_then(|key| key.rsplit_once('.'))
+        else {
+            continue;
+        };
+        let set: fn(&mut Node, u64) = match measure {
+            "cpu_used_m" => |node, value| node.cpu_used_m = value,
+            "cpu_m" => |node, value| node.cpu_m = value,
+            "memory_used" => |node, value| node.memory_used = value,
+            "memory" => |node, value| node.memory = value,
+            _ => continue,
+        };
+        let at = match nodes.iter().position(|node| node.name == name) {
+            Some(at) => at,
+            None => {
+                nodes.push(Node {
+                    name: name.to_owned(),
+                    ..Node::default()
+                });
+                nodes.len() - 1
+            }
+        };
+        set(&mut nodes[at], *value);
+    }
+    nodes.sort_by(|one, other| one.name.cmp(&other.name));
+    nodes
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -233,6 +276,10 @@ async fn read_offer(host: &Host, seen: OfferView, limit: u64) -> Result<Offer, E
         busy: row.busy,
         state: offer_state(row.state).to_owned(),
         beat: seen.beat.as_ref().map(|beat| beat.height),
+        nodes: seen
+            .beat
+            .as_ref()
+            .map_or_else(Vec::new, |beat| nodes_of(&beat.readings)),
         free: seen.beat.map(|beat| beat.free),
         admitted: seen.admitted,
         assigned: record.assigned,

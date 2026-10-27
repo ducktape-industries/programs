@@ -2,8 +2,8 @@
 //! in their own frame or queued, queue walks one bounded step per booked frame, and assignments
 //! that end, decline, miss or lapse, with each side's count and what it rests on.
 use ::program::{
-    Error, ExecCtx, MessageId, Origin, Outcome as Answered, QueryCtx, Reply as Wanted, code,
-    invalid, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, MessageId, Origin, Outcome as Answered, ProgramId, QueryCtx, Reply as Wanted,
+    code, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role::egress::DEFAULT_WAIT;
 
@@ -443,16 +443,24 @@ struct Asked {
     group: String,
 }
 
-fn asked(ctx: &ExecCtx, spec: Spec) -> Result<(Asked, KindRow), Error> {
-    let kind = kind_row(ctx, &spec.kind)?;
-    if spec.needs.units == 0 {
-        return Err(invalid("a request needs at least one unit"));
-    }
-    let by = ctx.sender_account()?;
+fn sent(ctx: &ExecCtx) -> Result<(AccountNumber, Option<ProgramId>), Error> {
     let via = match &ctx.env().origin {
         Origin::Program(program) => Some(program.clone()),
         _ => None,
     };
+    Ok((ctx.sender_account()?, via))
+}
+
+fn asked(
+    ctx: &ExecCtx,
+    spec: Spec,
+    by: AccountNumber,
+    via: Option<ProgramId>,
+) -> Result<(Asked, KindRow), Error> {
+    let kind = kind_row(ctx, &spec.kind)?;
+    if spec.needs.units == 0 {
+        return Err(invalid("a request needs at least one unit"));
+    }
     let height = now(ctx);
     let (policy, _) = effective(ctx, &kind.name, height)?;
     let class = classes(&policy)
@@ -507,15 +515,49 @@ fn keep(ctx: &ExecCtx, asked: &Asked) {
 }
 
 pub(crate) fn request(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
-    let (asked, _) = asked(ctx, spec)?;
+    let (by, via) = sent(ctx)?;
+    let (asked, _) = asked(ctx, spec, by, via)?;
     keep(ctx, &asked);
     try_place(ctx, asked.id)?;
     ctx.set_return_data(abi::encode(&asked.id));
     Ok(())
 }
 
+pub(crate) fn took(
+    ctx: &ExecCtx,
+    name: String,
+    by: AccountNumber,
+    spec: Spec,
+) -> Result<(), Error> {
+    let provider = ctx.sender_account()?;
+    let row = offer_row(ctx, &OfferId { provider, name })?;
+    if row.offer.kind != spec.kind {
+        return Err(invalid(format!(
+            "offer {} is of kind {}, not {}",
+            row.offer.name, row.offer.kind, spec.kind
+        )));
+    }
+    if !ADMITTED.has(ctx, &(spec.kind.clone(), provider)) {
+        return Err(unauthorized(format!(
+            "kind {} doesn't admit provider {provider}",
+            spec.kind
+        )));
+    }
+    let (asked, _) = asked(ctx, spec, by, None)?;
+    keep(ctx, &asked);
+    let taken = Taken {
+        offer: row,
+        notary: None,
+        rule: OfferRule::Took,
+    };
+    let placement = assign(ctx, asked.id, taken, true)?;
+    ctx.set_return_data(abi::encode(&placement));
+    Ok(())
+}
+
 pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
-    let (asked, kind) = asked(ctx, spec)?;
+    let (by, via) = sent(ctx)?;
+    let (asked, kind) = asked(ctx, spec, by, via)?;
     let state = StateRow {
         attempt: 0,
         state: RequestState::Queued,

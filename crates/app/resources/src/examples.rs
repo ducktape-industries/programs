@@ -172,6 +172,17 @@ pub(crate) fn pick() -> Op {
     }
 }
 
+pub(crate) fn took() -> Op {
+    Op::Took {
+        name: "lat1".into(),
+        by: 21,
+        spec: Spec {
+            notify: None,
+            ..spec()
+        },
+    }
+}
+
 pub(crate) fn cancel() -> Op {
     Op::Cancel { request: 7 }
 }

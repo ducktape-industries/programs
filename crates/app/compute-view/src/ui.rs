@@ -5,8 +5,8 @@ use view::prelude::*;
 use view::{Bounds, Div, FontWeight, Pixels, Point, Stateful, canvas};
 
 use crate::{
-    Board, Compute, Filter, Kind, Lane, Offer, Run, Totals, failed, lanes, running, series, since,
-    took, totals,
+    Board, Compute, Filter, Kind, Lane, Node, Offer, Run, Totals, failed, lanes, running, series,
+    since, took, totals,
 };
 
 fn said(state: &str) -> String {
@@ -108,6 +108,32 @@ fn meter(busy: u64, slots: u64, theme: &Theme) -> impl IntoElement {
         .flex_none()
         .rect(block(0., 0., wide, 6.), theme.border)
         .rect(block(0., 0., wide * share, 6.), fill)
+}
+
+fn node_load(node: &Node, theme: &Theme) -> Div {
+    let cores = |millis: u64| format!("{:.1}", millis as f64 / 1000.);
+    let gib = |bytes: u64| format!("{:.1}", bytes as f64 / (1u64 << 30) as f64);
+    let cpu = format!(
+        "CPU {} of {} cores",
+        cores(node.cpu_used_m),
+        cores(node.cpu_m)
+    );
+    let memory = format!(
+        "memory {} of {} GiB",
+        gib(node.memory_used),
+        gib(node.memory)
+    );
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(design::space::MD)
+        .pt(design::space::XXS)
+        .child(design::mono(node.name.clone()))
+        .child(design::mono(cpu))
+        .child(meter(node.cpu_used_m, node.cpu_m, theme))
+        .child(design::mono(memory))
+        .child(meter(node.memory_used, node.memory, theme))
 }
 
 fn stat(label: &str, value: String, note: String, ladder: &Ladder, theme: &Theme) -> Div {
@@ -224,6 +250,7 @@ fn offer_row(
         .child(design::mono(busy(offer.busy.into(), offer.slots.into())))
         .child(meter(offer.busy, offer.slots, theme))
         .child(spark(offer, since(board), height, theme));
+    let nodes = offer.nodes.iter().map(|node| node_load(node, theme));
     row.flex_none()
         .items_start()
         .child(design::lead(
@@ -234,7 +261,8 @@ fn offer_row(
                 .min_w(px(0.))
                 .child(design::row_caption(reached, ladder, theme))
                 .child(design::row_caption(counts, ladder, theme))
-                .child(load),
+                .child(load)
+                .children(nodes),
         )
         .child(
             div()

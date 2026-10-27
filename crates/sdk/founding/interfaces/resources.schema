@@ -807,6 +807,11 @@
               3,
               "MostRoom",
               "OfferRule__MostRoom"
+            ],
+            [
+              4,
+              "Took",
+              "OfferRule__Took"
             ]
           ]
         }
@@ -838,6 +843,14 @@
     ],
     [
       "OfferRule__Preferred",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OfferRule__Took",
       {
         "struct": {
           "fields": "empty"
@@ -1083,6 +1096,11 @@
               19,
               "Rank",
               "Op__Rank"
+            ],
+            [
+              20,
+              "Took",
+              "Op__Took"
             ]
           ]
         }
@@ -1436,6 +1454,29 @@
               [
                 "policy",
                 "Policy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Took",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "spec",
+                "Spec"
               ]
             ]
           }
@@ -3475,6 +3516,10 @@
               ],
               [
                 "Pick",
+                "Placement"
+              ],
+              [
+                "Took",
                 "Placement"
               ]
             ]
