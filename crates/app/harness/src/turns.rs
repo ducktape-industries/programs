@@ -76,6 +76,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if matches!(frame.body, Body::Turn { .. }) {
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
+    crate::usage::recorded(ctx, thread, &frame)?;
     FRAMES.put(ctx, &(thread.id, seq), &frame)?;
     Ok(())
 }
@@ -199,7 +200,8 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     routes::failed(ctx, thread.id, false)?;
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
-        append(ctx, thread, Body::Notice { text })?;
+        append(ctx, thread, Body::Notice { text: text.clone() })?;
+        crate::usage::model_failed(ctx, thread, &text)?;
         return Ok(());
     }
     if thread.paused() {
@@ -295,6 +297,7 @@ async fn call_model(
     head: http::Head,
     parts: Vec<BlobId>,
     delivery: egress::Delivery,
+    purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
     let prompted = !parts.is_empty();
     let request_ = egress::Request::Http {
@@ -302,7 +305,23 @@ async fn call_model(
         head,
         body: parts,
     };
-    let answer = request(ctx, request_, delivery, asked.wait).await;
+    let started = ctx.env().time;
+    let answer = request(ctx, request_.clone(), delivery, asked.wait).await;
+    if let Some(purpose) = purpose {
+        let execution = crate::usage::model_execution(ctx, asked.thread, purpose)
+            .map_err(|error| Failure::unreached(&error))?;
+        if let Some(execution) = execution {
+            crate::usage::egress::called(
+                ctx,
+                asked.thread,
+                &execution,
+                &request_,
+                started,
+                &answer,
+            )
+            .map_err(|error| Failure::unreached(&error))?;
+        }
+    }
     let bytes = answer.map_err(|error| Failure::unreached(&error))?;
     let response: http::Response = abi::decode(&bytes)
         .map_err(|_| Failure::last("the egress answer is not an HTTP response"))?;
@@ -1258,8 +1277,17 @@ fn crowded(context: Context, window: Option<u64>, max_tokens: u32, threshold: Op
 }
 
 async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Error> {
+    crate::usage::model_started(ctx, id, "metadata")?;
     let head = wire::model_head(asked.wire, &model.name);
-    let answer = call_model(ctx, &asked, head, Vec::new(), egress::Delivery::Whole).await;
+    let answer = call_model(
+        ctx,
+        &asked,
+        head,
+        Vec::new(),
+        egress::Delivery::Whole,
+        Some("metadata"),
+    )
+    .await;
     let mut thread = thread(ctx, id)?;
     let read = answer.and_then(|response| {
         let read = wire::learned(asked.wire, &response);
@@ -1310,11 +1338,12 @@ async fn compact(
     through: u64,
     parts: Vec<BlobId>,
 ) -> Result<(), Error> {
+    crate::usage::model_started(ctx, id, "summary")?;
     let head = wire::summary_head(asked.wire);
     let delivery = egress::Delivery::Events {
         deliver: streamed_as(id),
     };
-    let answer = call_model(ctx, &asked, head, parts, delivery).await;
+    let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
     let mut thread = thread(ctx, id)?;
     let read = answer.map(|response| {
         let read = crate::summaries::read(ctx, id, asked.wire, &response);
@@ -1375,6 +1404,14 @@ fn summarize(
     through: u64,
     summary: Summary,
 ) -> Result<(), Error> {
+    crate::usage::ended(ctx, thread.id, "summary");
+    crate::usage::summary(
+        ctx,
+        thread.id,
+        thread.frames + 1,
+        summary.model,
+        summary.usage,
+    );
     let block = summary.block;
     append(ctx, thread, Body::Compaction { wire, block })?;
     routes::answered(ctx, thread.id, thread.frames)?;
@@ -1395,11 +1432,12 @@ async fn ask(
     upto: u64,
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
+    crate::usage::model_started(ctx, id, "")?;
     let head = wire::turn_head(asked.wire);
     let delivery = egress::Delivery::Batches {
         deliver: crate::streamed_batch_as(id),
     };
-    let answer = call_model(ctx, &asked, head, parts, delivery).await;
+    let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;
     let wire = asked.wire;
     let read = |partial: Option<Partial>| {
         answer.and_then(|response| read_answer(wire, &response, partial))
@@ -1651,6 +1689,7 @@ fn record(
     thread.seen = upto;
     thread.last_stop = Some(reply.stop);
     crate::failures::cleared(ctx, thread)?;
+    crate::usage::ended(ctx, thread.id, "");
     let usage = reply.usage;
     let summed = usage.input + usage.cache_read + usage.cache_write + usage.output;
     let tokens = PASSES.get(ctx, &thread.id)?.unwrap_or(summed);

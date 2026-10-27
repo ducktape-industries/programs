@@ -49,6 +49,7 @@ edition = "2024"
 version = "0.1.0"
 
 [workspace.dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 gpui = { package = "gpui-pre", git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92", default-features = false }
 
 # ---- the kernel ABI a program and the host share: ducktape's own

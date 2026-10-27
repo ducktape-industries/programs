@@ -303,6 +303,7 @@ fn opened_item(item: &Value) -> Option<Block> {
 
 #[derive(Clone, Debug)]
 pub struct Fold {
+    reported_usage: Option<Usage>,
     asked: String,
     model: String,
     places: BTreeMap<u64, u64>,
@@ -317,6 +318,7 @@ pub struct Fold {
 impl Fold {
     pub fn new(asked: &str) -> Fold {
         Fold {
+            reported_usage: None,
             asked: asked.to_owned(),
             model: String::new(),
             places: BTreeMap::new(),
@@ -327,6 +329,10 @@ impl Fold {
             refused: false,
             ended: false,
         }
+    }
+
+    pub fn reported_usage(&self) -> Option<Usage> {
+        self.reported_usage
     }
 
     pub fn event(&mut self, data: &str) -> Vec<Event> {
@@ -447,6 +453,11 @@ impl Fold {
             model => model,
         };
         let (usage, prompt) = usage_of(&response["usage"]);
+        let complete = response["usage"]["input_tokens"]
+            .as_u64()
+            .zip(response["usage"]["output_tokens"].as_u64())
+            .is_some();
+        self.reported_usage = complete.then_some(usage);
         Event::Reply(Reply {
             model,
             lane: Lane::of(PROVIDER, &self.asked),

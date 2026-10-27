@@ -16,13 +16,13 @@ use super::{
     waiting,
 };
 use crate::policies::{CLAIM, CLAIM_HINT};
-use crate::read::{self, Detail, Roster};
+use crate::read::{Detail, Roster};
 use crate::setup::Press;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, ago, answers, compacts_words, context_short,
     conversation_label, file_link, full, may_change, model_more, no_sessions, prompt, prompt_words,
     quoted, reach, read_at, removes, renames, revokes, starts, thinking_words, thread_words,
-    threshold_source, tools_words, upper_first, usage_total, usage_words, wait_words, window_words,
+    threshold_source, tools_words, upper_first, wait_words, window_words,
 };
 use crate::words::{configured_words, listen_words, server_tools_words};
 use crate::{
@@ -151,6 +151,7 @@ fn detail(
         .flex_col()
         .gap(space::BLOCK)
         .child(head)
+        .child(crate::usage::render(view, agent, cx, theme, ladder))
         .children(removing(view, &name, agent, cx, theme, ladder))
         .children(renaming(view, &name, agent, cx, theme, ladder))
         .children(revoking(view, &name, agent, cx, theme, ladder))
@@ -169,7 +170,6 @@ fn detail(
             view, &setup, detail, roster, &name, cx, theme, ladder,
         ))
         .child(prompt_fold(view, &setup, cx, theme, ladder))
-        .child(usage_line(detail, theme))
         .into_any_element()
 }
 
@@ -352,22 +352,6 @@ fn prompt_fold(
                 .bg(theme.surface)
                 .child(prompt)
         }))
-}
-
-fn usage_line(detail: &Detail, theme: &Theme) -> impl IntoElement + use<> {
-    let total = read::sum(detail.threads.iter().map(|(_, usage)| usage));
-    div()
-        .id("agent-usage")
-        .flex()
-        .flex_wrap()
-        .gap(space::XS)
-        .text_size(text::CAPTION)
-        .child(
-            div()
-                .text_color(theme.muted)
-                .child(format!("Usage · {}", usage_total(detail))),
-        )
-        .child(div().text_color(theme.faint).child(usage_words(&total)))
 }
 
 fn removing(

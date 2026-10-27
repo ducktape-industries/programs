@@ -749,6 +749,8 @@ pub fn summarized(
         .filter_map(|iteration| iteration["output_tokens"].as_u64())
         .sum();
     Ok(Summarized {
+        model: value["model"].as_str().map(str::to_owned),
+        usage: summary_usage(&value["usage"]),
         text: text_of(block, "content"),
         sealed: Some(Value::Object(present).to_string()),
         lane: Lane::of(PROVIDER, asked),
@@ -783,4 +785,34 @@ pub fn model(
             most_side: IMAGE_SIDE,
         }),
     })
+}
+
+pub fn summary_usage(value: &Value) -> Option<Usage> {
+    fn reported(value: &Value) -> Option<Usage> {
+        Some(Usage {
+            input: value["input_tokens"].as_u64()?,
+            output: value["output_tokens"].as_u64()?,
+            cache_read: value["cache_read_input_tokens"]
+                .as_u64()
+                .unwrap_or_default(),
+            cache_write: value["cache_creation_input_tokens"]
+                .as_u64()
+                .unwrap_or_default(),
+        })
+    }
+    if let Some(usage) = reported(value) {
+        return Some(usage);
+    }
+    let iterations = value["iterations"]
+        .as_array()
+        .filter(|items| !items.is_empty())?;
+    let mut usage = Usage::default();
+    for iteration in iterations {
+        let part = reported(iteration)?;
+        usage.input = usage.input.checked_add(part.input)?;
+        usage.output = usage.output.checked_add(part.output)?;
+        usage.cache_read = usage.cache_read.checked_add(part.cache_read)?;
+        usage.cache_write = usage.cache_write.checked_add(part.cache_write)?;
+    }
+    Some(usage)
 }

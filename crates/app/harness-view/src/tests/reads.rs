@@ -54,12 +54,12 @@ fn open_thread(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn the_agent_screen_adds_up_its_usage_from_tallies_and_reads_no_frames() {
+fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     assert!(
-        cx.has_text("Usage · 39,926 tokens over 1 conversation shown"),
+        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write"),
         "{:?}",
         cx.texts()
     );

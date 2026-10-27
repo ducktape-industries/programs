@@ -519,3 +519,44 @@ null before a post succeeds. The identity is kept by the writing conversation,
 not inferred from the author or message text. It clears with that turn's activity,
 including a terminal wait, close and new-turn boundary. No tool input or result is
 published. Existing Activity, ActivityTools and CurrentWork replies are unchanged.
+
+## Interval usage evidence
+
+`Usage { agent, from, to, page }` reads canonical lightweight evidence in the half-open
+`[from,to)` interval of Unix milliseconds. It pages with the store's normal default limit and
+scoped cursor. An agent view uses the same query for Monday-based UTC weeks or custom UTC dates;
+conversation, reported model and call-kind grouping never allocate a response's tokens among
+its generated tools. Generation counts distinguish provider-side tools from harness executions. Refused attempts are separate from executions and do not rewrite a reused call’s real outcome. Records retain the conversation, optional transcript frame, source block,
+time, stable event and execution identity. Full request bodies, tool arguments, model reasoning
+and output text are not copied into this index.
+
+Model records carry the actual reported model and four token counts once per response. Tool
+records exist at acceptance and update at completion, even when gather children or held output
+never enter model input; later result frames attach evidence without another execution count.
+New tool records belong to the start interval; historical result-only records have their
+result-frame time and no invented start or elapsed time. Summary records preserve optional
+reported model and billed usage, never compacted-context size. Retry attempts and final model
+failures retain their own execution clock where recorded. Their classification comes from
+the actual retry/failure decision, never notice wording. Historical notices without typed
+outcome evidence cannot reconstruct those counts. Unknown token usage or outcomes are
+not zero usage or success. Execution durations may overlap; they are not wall time or prices.
+
+Actual HTTP egress requests are separate events at answer time, including execution that never
+posts a message. `UsageEgress { conversation, call, page }` follows the record's execution
+identity to the same canonical request evidence: service, method, target, start/answer time,
+optional status and outcome. A stream-registration response without an HTTP status has an
+unknown outcome. Its round trip does not measure completion of the streamed work. Egress
+round trips are not added again to execution durations, and never carry extra model tokens.
+Only requests that pass through harness's egress boundary are measured, not unseen downstream
+requests within a remote service.
+
+`IndexUsage { limit }` is open, nonzero-limit, resumable and idempotent maintenance. It indexes
+one bounded transcript page, schedules the next block when a cursor remains, and eventually
+sets `history_complete`. This flag means traversal completed, not that historical providers
+reported every cost. Conversation creation/copy persists its inherited sequence cutoff so
+forked history is not new usage, including same-block forks. Historical conversations without
+that provenance exclude earlier-block history; equal-opening-block records remain inspectable
+with `attribution_known: false` and are excluded from additive totals. New own opening-block
+work remains countable. Old request clocks, egress, cleared final errors and unreported summary
+usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
+it never presents lifetime or loaded-conversation tallies as an interval total.

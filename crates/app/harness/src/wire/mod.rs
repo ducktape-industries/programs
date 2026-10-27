@@ -43,6 +43,8 @@ pub(crate) enum Answered {
 pub(crate) struct Summary {
     pub block: String,
     pub tokens: u64,
+    pub model: Option<String>,
+    pub usage: Option<crate::Usage>,
 }
 
 pub(crate) enum Summarized {

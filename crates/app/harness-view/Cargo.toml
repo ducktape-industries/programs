@@ -11,6 +11,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+chrono.workspace = true
 futures.workspace = true
 view = { path = "../../sdk/view" }
 # The programs with `program` off: their types and the programs this view

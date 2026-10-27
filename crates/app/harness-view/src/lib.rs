@@ -10,6 +10,7 @@ mod routes;
 mod setup;
 mod timeline;
 mod ui;
+mod usage;
 mod words;
 
 use std::cell::{Cell, RefCell};
@@ -55,6 +56,8 @@ pub struct Agents {
     budget: Reread<read::Budgeted>,
     #[serde(skip)]
     detail: Reread<Detail>,
+    #[serde(default)]
+    usage: usage::State,
     #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
@@ -454,6 +457,9 @@ impl Agents {
     // a new head: its time is now, which says how long ago each conversation moved
     fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
         self.now.set(time);
+        if self.usage.interval.is_none() {
+            self.read_usage(cx);
+        }
         if let Some(roster) = self.roster.ready_mut()
             && roster.now != time
         {
@@ -564,7 +570,10 @@ impl Agents {
                 cx.load(self, read::offers(host), |view| &mut view.offers);
             }
             Screen::SetRoute => cx.load(self, read::offers(host), |view| &mut view.offers),
-            Screen::Agent(agent) | Screen::Part(agent, _) => self.read_detail(agent, cx),
+            Screen::Agent(agent) | Screen::Part(agent, _) => {
+                self.read_detail(agent, cx);
+                self.read_usage(cx);
+            }
             Screen::Thread(thread) | Screen::Usage(thread) => self.open_transcript(thread, cx),
         }
     }
@@ -691,6 +700,7 @@ impl Agents {
         if screen.agent() != self.screen.agent() {
             *self.detail = Loadable::Idle;
             self.setup_draft = SetupDraft::default();
+            self.usage = usage::State::default();
         }
         if screen.thread() != self.screen.thread() {
             self.transcript = Loadable::Idle;

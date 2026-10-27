@@ -125,6 +125,7 @@ pub(crate) fn place(
         crate::public_activity::called(ctx, thread.id, call);
         return Ok(Placed::Refused(refused));
     }
+    crate::usage::tools::started(ctx, thread, call, tool)?;
     let row = match showing {
         Some(row) => CallRow {
             input: input.to_owned(),
@@ -170,11 +171,23 @@ fn shown(ctx: &ExecCtx, id: u64, call: &str) -> Result<Option<Value>, Error> {
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-async fn written(ctx: &Ctx, agent: u64, writes: Vec<Write>) -> Result<Vec<u8>, Error> {
+async fn written(
+    ctx: &Ctx,
+    agent: u64,
+    thread: u64,
+    call: &str,
+    writes: Vec<Write>,
+) -> Result<Vec<u8>, Error> {
     let mut output = Vec::new();
     for write in writes {
         relayable(ctx, &write.target, &write.payload)?;
-        output = ctx.call_raw_as(agent, write.target, write.payload).await?;
+        let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
+        let started = ctx.env().time;
+        let answer = ctx.call_raw_as(agent, write.target, write.payload).await;
+        if let Some(request) = request {
+            crate::usage::egress::called(ctx, thread, call, &request, started, &answer)?;
+        }
+        output = answer?;
     }
     Ok(output)
 }
@@ -285,10 +298,12 @@ async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<Taken
     let Undo::Writes(writes) = (entry.void)(ctx, &seat)? else {
         return Ok(TakenBack::Stays);
     };
-    Ok(match written(ctx, thread.agent, writes).await {
-        Ok(_) => TakenBack::Undone,
-        Err(error) => TakenBack::Refused(error),
-    })
+    Ok(
+        match written(ctx, thread.agent, thread.id, &row.id, writes).await {
+            Ok(_) => TakenBack::Undone,
+            Err(error) => TakenBack::Refused(error),
+        },
+    )
 }
 
 pub(crate) fn notice(ctx: &ExecCtx, id: u64, text: String) -> Result<(), Error> {
@@ -527,7 +542,7 @@ pub(crate) async fn show(
         opened_showing(ctx, id, index, &call, &tool, &input)?;
     }
     SHOWN.put(ctx, &(id, call.clone()), &shown.to_string());
-    match written(ctx, owner.agent, writes).await {
+    match written(ctx, owner.agent, id, &call, writes).await {
         Ok(_) => Ok(Settled::default()),
         Err(error) => finish(ctx, id, index, &call, refusal(&error), true).await,
     }
@@ -542,6 +557,7 @@ fn opened_showing(
     input: &str,
 ) -> Result<(), Error> {
     let mut owner = thread(ctx, id)?;
+    crate::usage::tools::started(ctx, &owner, call, tool)?;
     owner.open_calls += 1;
     THREADS.put(ctx, &id, &owner);
     let row = CallRow {
@@ -988,7 +1004,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         crate::woken::sending(ctx, &arm, &arming);
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(&writes);
-        let wrote = written(ctx, owner.agent, writes).await;
+        let wrote = written(ctx, owner.agent, id, call, writes).await;
         if wrote.is_ok() {
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
         }
@@ -1095,6 +1111,7 @@ async fn finished(
     ran(&mut row);
     CALLS.put(ctx, &key, &row);
     let mut owner = thread(ctx, id)?;
+    crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
     if let Some(settled) = Box::pin(crate::gather::finished(

@@ -70,6 +70,7 @@ mod tags;
 mod thinking;
 mod tool_continuation;
 mod unanswered;
+mod usage_index;
 mod wait;
 mod wait_file;
 mod wait_forge;

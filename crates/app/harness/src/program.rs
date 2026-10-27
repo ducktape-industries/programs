@@ -53,6 +53,24 @@ impl Program for Harness {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::UsageEgress {
+                conversation,
+                call,
+                page,
+            } => Ok(Reply::UsageEgress(crate::usage::egress::read(
+                ctx,
+                conversation,
+                call,
+                &page,
+            )?)),
+            Query::Usage {
+                agent,
+                from,
+                to,
+                page,
+            } => Ok(Reply::Usage(crate::usage::read(
+                ctx, agent, from, to, &page,
+            )?)),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),
@@ -163,6 +181,7 @@ impl Program for Harness {
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
+            Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
             }

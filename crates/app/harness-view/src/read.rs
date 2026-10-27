@@ -203,17 +203,6 @@ async fn tally(host: &Host, thread: u64) -> Result<Tally, Error> {
     host.query(harness::ask::Tally { thread }).await
 }
 
-pub(crate) fn sum<'a>(usages: impl IntoIterator<Item = &'a Usage>) -> Usage {
-    let mut total = Usage::default();
-    for usage in usages {
-        total.input += usage.input;
-        total.output += usage.output;
-        total.cache_read += usage.cache_read;
-        total.cache_write += usage.cache_write;
-    }
-    total
-}
-
 async fn owned_writers(
     host: &Host,
     program: &str,

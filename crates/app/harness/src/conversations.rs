@@ -192,6 +192,7 @@ fn open(
     opening: &Opening,
 ) -> Result<ThreadRow, Error> {
     let id = COUNT.get(ctx)?.unwrap_or(0) + 1;
+    crate::state::INHERITED_THROUGH.put(ctx, &id, &0);
     let title = match opening {
         Opening::Fresh => format!("conversation {id}"),
         Opening::Fork { from } => format!("conversation {id}, forked from conversation {from}"),
@@ -466,6 +467,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow) -> Result<(), Er
     let mut frames = whole(ctx, from.id)?;
     frames.truncate(answered(&frames));
     let cut = frames.last().map_or(0, |frame| frame.seq);
+    crate::state::INHERITED_THROUGH.put(ctx, &row.id, &cut);
     for frame in &frames {
         FRAMES.put(ctx, &(row.id, frame.seq), frame)?;
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {

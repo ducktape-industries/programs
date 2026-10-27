@@ -10,7 +10,7 @@ use identity::{Ownership, Party};
 use program::Writers;
 use view::prelude::*;
 
-use crate::read::{self, Card, Detail, Roster, Transcript, Wait};
+use crate::read::{Card, Detail, Roster, Transcript, Wait};
 use crate::ui::budget::{ended, shown_used};
 use crate::{Agents, State, agent_state, links, thread_state};
 
@@ -437,15 +437,6 @@ fn first_words(prompt: &str) -> String {
     let line = prompt.lines().next().unwrap_or_default();
     let sentence = line.find(['.', '!', '?']).map_or(line, |end| &line[..=end]);
     sentence.to_owned()
-}
-
-pub(crate) fn usage_total(detail: &Detail) -> String {
-    let total = read::sum(detail.threads.iter().map(|(_, usage)| usage));
-    format!(
-        "{} tokens over {} shown",
-        design::grouped(all_tokens(&total)),
-        design::plural(detail.threads.len() as u64, "conversation", "conversations")
-    )
 }
 
 pub(crate) fn no_sessions(closed: bool) -> &'static str {

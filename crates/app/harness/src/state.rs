@@ -451,3 +451,5 @@ pub fn written(key: &[u8]) -> Option<Written> {
     let route = routes.iter().any(|prefix| key.starts_with(prefix));
     route.then_some(Written::Route)
 }
+
+pub(crate) const INHERITED_THROUGH: Map<u64, u64> = Map::new("inherited-through/");

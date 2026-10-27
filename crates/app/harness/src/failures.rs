@@ -16,6 +16,7 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: &ThreadRow, text: String) -> Result<
     if first.is_some() {
         RETRY_SINCE.remove(ctx, &thread.id);
     }
+    crate::usage::model_failed(ctx, thread, &text)?;
     put(ctx, thread, text, first, 1)
 }
 
@@ -29,6 +30,7 @@ pub(crate) fn retrying(
     if thread.closed {
         return Ok(());
     }
+    crate::usage::model_retried(ctx, thread, &text)?;
     let first = match RETRY_SINCE.get(ctx, &thread.id)? {
         Some(first) => first,
         None => {

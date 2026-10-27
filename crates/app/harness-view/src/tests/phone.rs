@@ -108,7 +108,7 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
         "System prompt",
         "1 line · “You are Scout.”",
         "Usage",
-        "39,926 tokens over 1 conversation shown",
+        "Weekly and custom ranges",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -488,4 +488,18 @@ fn the_root_folds_a_revoked_agent_away_until_it_is_opened() {
 
     let (cx, _) = phone(Net::default(), EDDY);
     assert!(cx.find("agents-revoked").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_usage_page_reads_the_shared_interval_evidence_and_expands_a_call() {
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    tap(&mut cx, &["agent-12", "agent-part-usage"]);
+    assert!(
+        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write"),
+        "{:?}",
+        cx.texts()
+    );
+    tap(&mut cx, &["usage-event-1"]);
+    assert!(cx.has_text("Model reported-model · input 100 · output 10 · cache read 5 · cache write 2. Generated tools: network_call (first), network_query (second)"));
+    assert!(!cx.has_text("Usage · 39,926 tokens over 1 conversation shown"));
 }

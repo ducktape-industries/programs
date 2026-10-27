@@ -5,6 +5,7 @@ mod conversations;
 mod faces;
 mod failing;
 mod frame_capture;
+mod interval_usage;
 mod live_calls;
 mod model_labels;
 mod payload;
@@ -287,6 +288,7 @@ fn post(seq: u64, text: &str) -> Frame {
 /// The network the fake host answers from. A test changes it before it seats the view,
 /// or through its handle after.
 struct Net {
+    usage: Vec<harness::UsageRecord>,
     accounts: Vec<identity::Account>,
     setups: Vec<AgentSetup>,
     routes: Vec<ProviderRouteRow>,
@@ -365,6 +367,7 @@ impl Default for Net {
         let mut release = thread(3, SCOUT, EDDY, "chat/release");
         release.closed = true;
         Net {
+            usage: vec![interval_usage::sample()],
             accounts: vec![
                 person(EDDY, "Eddy"),
                 person(ADA, "Ada"),
@@ -647,6 +650,20 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .cloned()
                     .collect(),
             )),
+            harness::Query::Usage {
+                agent, from, to, ..
+            } => harness::Reply::Usage(harness::UsagePage {
+                records: page(
+                    net.usage
+                        .iter()
+                        .filter(|r| r.agent == agent)
+                        .filter(|r| r.time >= from)
+                        .filter(|r| r.time < to)
+                        .cloned()
+                        .collect(),
+                ),
+                history_complete: true,
+            }),
             harness::Query::Tally { thread } => {
                 let mut tally = harness::Tally::default();
                 for (_, frame) in net.frames.iter().filter(|(id, _)| *id == thread) {
@@ -1830,8 +1847,8 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
         " · only Eddy may change it",
         "2 · 1 write as Scout",
         "1 line · “You are Scout.”",
-        "Usage · 39,926 tokens over 1 conversation shown",
-        "input 1,204 · output 312 · cache read 38,410 · cache write 0 · all 39,926",
+        "Usage",
+        "100 input · 10 output · 5 cache read · 2 cache write",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }

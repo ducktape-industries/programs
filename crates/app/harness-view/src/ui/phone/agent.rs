@@ -8,7 +8,7 @@ use view::{FontWeight, Stateful};
 
 use super::parts::{actions, badged, fact, glyph, notice, opening_row, scroller, section};
 use crate::policies::{CLAIM, CLAIM_HINT};
-use crate::read::{self, Detail, Roster};
+use crate::read::{Detail, Roster};
 use crate::setup::Press;
 use crate::ui::agent_face;
 use crate::ui::setup::editor;
@@ -20,7 +20,7 @@ use crate::words::{
     PROBLEM_CAPTION, agent_sentence, answers, compacts_line, conversation_label, file_link, lower,
     may_change, model_more, no_node_words, no_sessions, prompt, prompt_words, quoted, reach,
     read_at, removes, renames, revokes, starts, thinking_words, thread_words, tools_words,
-    upper_first, usage_total, usage_words, wait_words, window_words,
+    upper_first, wait_words, window_words,
 };
 use crate::words::{configured_words, listen_words, server_tools_words};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle, thread_state};
@@ -350,7 +350,12 @@ fn setup_rows(
             "System prompt",
             prompt_words(&setup.configured),
         ))
-        .child(row(Part::Usage, "info", "Usage", usage_total(detail)))
+        .child(row(
+            Part::Usage,
+            "info",
+            "Usage",
+            "Weekly and custom ranges".into(),
+        ))
 }
 
 fn part_key(part: Part) -> &'static str {
@@ -391,7 +396,7 @@ pub(super) fn part(
                 Part::Model => model_part(view, setup, detail, roster, cx, theme, ladder),
                 Part::File => file_part(view, setup, detail, roster, theme, ladder),
                 Part::Prompt => prompt_part(setup, theme, ladder),
-                Part::Usage => usage_part(detail, roster, theme, ladder),
+                Part::Usage => crate::usage::render(view, agent, cx, theme, ladder),
             }
         });
     page.child(scroller("part-scroll").child(body))
@@ -596,50 +601,6 @@ fn prompt_part(setup: &AgentSetup, theme: &Theme, ladder: &Ladder) -> AnyElement
             .p(space::BLOCK)
             .into_any_element(),
     }
-}
-
-fn usage_part(detail: &Detail, roster: &Roster, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let total = read::sum(detail.threads.iter().map(|(_, usage)| usage));
-    div()
-        .flex()
-        .flex_col()
-        .child(fact(
-            "agent-usage",
-            "Usage",
-            usage_total(detail),
-            theme,
-            ladder,
-        ))
-        .child(fact(
-            "part-tokens",
-            "Tokens",
-            usage_words(&total),
-            theme,
-            ladder,
-        ))
-        .child(design::section_head(
-            "part-conversations",
-            "Conversations",
-            ladder,
-            theme,
-        ))
-        .children(detail.threads.iter().map(|(thread, usage)| {
-            design::row(format!("usage-{}", thread.id), ladder, theme)
-                .min_h(ladder.row_tall)
-                .child(
-                    design::row_words(design::row_title(
-                        conversation_label(thread, Some(roster)),
-                        ladder,
-                        theme,
-                    ))
-                    .child(design::row_caption(
-                        usage_words(usage),
-                        ladder,
-                        theme,
-                    )),
-                )
-        }))
-        .into_any_element()
 }
 
 pub(super) fn sheet(

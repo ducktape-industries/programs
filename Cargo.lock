@@ -3237,6 +3237,7 @@ dependencies = [
  "abi",
  "access",
  "chat",
+ "chrono",
  "ducklink",
  "egress",
  "files",

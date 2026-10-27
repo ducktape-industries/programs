@@ -703,7 +703,15 @@ fn summary(response: &Response) -> Result<Summary, String> {
         .filter(|iteration| iteration["type"] == "compaction")
         .filter_map(|iteration| iteration["output_tokens"].as_u64())
         .sum();
+    let usage = model_wire::anthropic::summary_usage(&value["usage"]).map(|usage| Usage {
+        input: usage.input,
+        output: usage.output,
+        cache_read: usage.cache_read,
+        cache_write: usage.cache_write,
+    });
     Ok(Summary {
+        model: value["model"].as_str().map(str::to_owned),
+        usage,
         block: Value::Object(present).to_string(),
         tokens,
     })

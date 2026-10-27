@@ -46,6 +46,8 @@ mod tallies;
 mod tests;
 mod tools;
 mod turns;
+mod usage;
+pub use usage::{UsageEgress, UsageKind, UsagePage, UsageRecord, UsageTool};
 mod unanswered;
 mod waits;
 mod wakes;
@@ -173,6 +175,10 @@ pub enum Op {
         description = "From the program bound to the egress role only: ordered ready events from one delivered frame of a model reply, preserving tool-action boundaries."
     )]
     StreamedBatch { thread: u64, events: Vec<Event> },
+    #[tool_op(
+        description = "Index historical timestamped usage evidence in resumable pages, continuing in later blocks until complete. Anyone may. Existing execution records are not counted twice."
+    )]
+    IndexUsage { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1326,6 +1332,27 @@ pub enum Query {
     },
     #[tool_query(description = "One read tool call of a conversation, run as a read: harness asks `$reads` for it, so the member the epoch assigns runs the tool off the block path. It answers the call's result text JSON-escaped (what goes between the quotes of a JSON string) as plain UTF-8 bytes, not as a Reply, so the blob the member puts of it is a request part as it stands; a read the tool refuses answers that refusal.", example = examples::tool)]
     Tool { thread: u64, call: String },
+    #[ask(Reply::Usage(UsagePage))]
+    #[reads(usage::RECORDS, usage::COMPLETE)]
+    #[tool_query(
+        description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch. Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may."
+    )]
+    Usage {
+        agent: u64,
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageEgress(PageResponse<UsageEgress>))]
+    #[reads(usage::egress::REQUESTS, usage::RECORDS)]
+    #[tool_query(
+        description = "A page of actual HTTP egress requests for the usage record execution identity. No request bodies or response payloads. Answer time measures the request round trip, not completion of work accepted by a streaming service. Unknown status/outcome stays unavailable. Anyone may."
+    )]
+    UsageEgress {
+        conversation: u64,
+        call: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1367,6 +1394,8 @@ pub enum Reply {
     ActivityTools(PageResponse<ActivityTool>),
     PostedWork(PageResponse<PostedWork>),
     PostFacts(PageResponse<PostFacts>),
+    Usage(UsagePage),
+    UsageEgress(PageResponse<UsageEgress>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1558,6 +1587,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Book the model retries no booking holds".to_owned(),
             Vec::new(),
         ),
+        Op::IndexUsage { limit } => (
+            "Index timestamped usage evidence".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::StoreTranscripts { limit, .. } => (
             format!("Store at most {limit} transcript payloads as blobs"),
             vec![field("limit", Value::count(*limit))],
@@ -1630,6 +1663,7 @@ fn op_variants_only_append() {
             "ChangeModel",
             "StoreTranscripts",
             "StreamedBatch",
+            "IndexUsage",
         ]
     );
 }
@@ -1691,7 +1725,9 @@ fn query_variants_only_append() {
             "CurrentWork",
             "PostedWork",
             "PostFacts",
-            "Tool"
+            "Tool",
+            "Usage",
+            "UsageEgress",
         ]
     );
 }

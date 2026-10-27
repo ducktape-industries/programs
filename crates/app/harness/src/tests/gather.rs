@@ -78,6 +78,42 @@ fn gather_returns_cross_block_results_together_in_input_order() {
             .contains("second")
     );
     assert_eq!(result["results"][0]["failed"], false);
+    let Reply::Usage(report) = chain
+        .query(
+            PROGRAM,
+            &Query::Usage {
+                agent: world.agent,
+                from: 0,
+                to: 1,
+                page: PageRequest::every(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let tools: Vec<_> = report
+        .records
+        .items
+        .iter()
+        .filter(|record| matches!(record.kind, UsageKind::Tool { .. }))
+        .collect();
+    assert_eq!(tools.len(), 3);
+    for child in tools
+        .iter()
+        .filter(|record| record.execution.as_deref() != Some("g"))
+    {
+        assert!(matches!(
+            child.kind,
+            UsageKind::Tool {
+                failed: Some(false),
+                ..
+            }
+        ));
+        assert_eq!(child.frame, None);
+        assert_eq!(child.started, Some(0));
+        assert_eq!(child.finished, Some(0));
+    }
     assert_eq!(thread_row(chain, thread).open_calls, 0);
     assert_eq!(assigned(chain, SERVICE).len(), 1);
 }

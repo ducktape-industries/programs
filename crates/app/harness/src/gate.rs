@@ -80,6 +80,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AdoptOwners { .. }
         | Op::SetRoute { .. }
         | Op::RemoveRoute { .. }
+        | Op::IndexUsage { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
         | Op::StoreTranscripts { .. }
