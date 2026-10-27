@@ -1,9 +1,4 @@
-//! harness on ducktape's host with the egress role bound: founding registers harness with
-//! attribution, an agent is a program account whose script calls harness and names its
-//! configuration file in files, which only its manager's account number writes, a founder node serves the model's service and the relay, and a
-//! mention in chat, the model's turn and the agent's write each land in their own block while
-//! the thread's loop waits parked; the next turn streams back through egress one event per
-//! block and grows in the thread's partial reply until the stream ends.
+//! Harness model turns, streamed replies and agent-authored tool writes over elected nodes.
 use super::*;
 
 use abi::role::reads;
@@ -682,8 +677,8 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         assert!(receipt.starts_with("Accepted as call toolu_1"), "{receipt}");
         assert_eq!(
             next.delivery,
-            egress::Delivery::Events {
-                deliver: harness::streamed_as(thread.id)
+            egress::Delivery::Batches {
+                deliver: harness::streamed_batch_as(thread.id)
             }
         );
         let start = json!({
