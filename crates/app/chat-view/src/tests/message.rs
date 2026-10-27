@@ -35,8 +35,8 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
     );
     let style = cx.style("chat-message-m1-actions");
     assert_eq!(
-        style.inset.top,
-        Some(design::rem(8. - 13.).into()),
+        view::testing::drawn_px(style.inset.top),
+        Some(8. - 13.),
         "half of its 26 over the card"
     );
     assert_eq!(

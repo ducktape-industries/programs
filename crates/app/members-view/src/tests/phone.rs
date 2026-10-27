@@ -514,13 +514,13 @@ fn presses_44(cx: &TestAppContext, key: &str, drawn: f32) {
         "{key}'s edge"
     );
     let reach = (drawn - 44.) / 2. - 1.;
-    let pinned = StyleRefinement::default()
-        .top(view::design::rem(f64::from(reach)))
-        .bottom(view::design::rem(f64::from(reach)));
     let press = style(cx, key);
     assert_eq!(
-        (press.inset.top, press.inset.bottom),
-        (pinned.inset.top, pinned.inset.bottom),
+        (
+            view::testing::drawn_px(press.inset.top),
+            view::testing::drawn_px(press.inset.bottom)
+        ),
+        (Some(reach), Some(reach)),
         "{key}"
     );
 }
@@ -545,13 +545,17 @@ fn every_chip_and_small_button_presses_44_tall_within_its_row() {
 
 fn small_presses_44(cx: &TestAppContext, key: &str) {
     let press = style(cx, key);
-    let kit = StyleRefinement::default()
-        .h(view::design::rem(44.))
-        .my(view::design::rem(-4.));
-    assert_eq!(press.size.height, kit.size.height, "{key}");
     assert_eq!(
-        (press.margin.top, press.margin.bottom),
-        (kit.margin.top, kit.margin.bottom),
+        view::testing::drawn_px(press.size.height),
+        Some(44.),
+        "{key}"
+    );
+    assert_eq!(
+        (
+            view::testing::drawn_px(press.margin.top),
+            view::testing::drawn_px(press.margin.bottom)
+        ),
+        (Some(-4.), Some(-4.)),
         "{key}"
     );
     let face = &cx.node(key).children()[0];

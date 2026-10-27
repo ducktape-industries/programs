@@ -306,6 +306,16 @@ enum Press {
 /// [`design::dense`](crate::design::dense) marked as `tree` lowered) may be
 /// under a finger's height: a dense list keeps its row's own press box, as
 /// the Expo app's does. A press inside it is held to the height as any.
+pub fn drawn_px(length: Option<gpui::Length>) -> Option<f32> {
+    let root = crate::design::at_root(crate::Rems(1.));
+    match length {
+        Some(gpui::Length::Definite(gpui::DefiniteLength::Absolute(length))) => {
+            Some((f32::from(length.to_pixels(root)) * 100.).round() / 100.)
+        }
+        _ => None,
+    }
+}
+
 pub fn assert_fits(
     tree: &Node,
     styles: &crate::wire::Styles,

@@ -42,7 +42,7 @@ use crate::{AnyElement, Div, FontWeight, Hsla, Pixels, Rems, Stateful, StyleRefi
 pub use gpui::Orientation;
 use gpui::{BoxShadow, ScrollStrategy};
 
-pub const ROOT: f64 = 16.;
+pub const ROOT: f64 = ::design::type_scale::BODY;
 
 pub const fn rem(px: f64) -> Rems {
     Rems((px / ROOT) as f32)
@@ -2664,6 +2664,7 @@ pub fn link(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::drawn_px;
     use crate::wire;
     use gpui::Toggled;
 
@@ -2915,10 +2916,10 @@ mod tests {
         crate::testing::assert_fits(&row, &styles, &[], 360., &TOUCH);
         let press = &row.children()[0];
         let reach = look(press, &styles);
-        assert_eq!(reach.size.height, Some(rem(44.).into()));
+        assert_eq!(drawn_px(reach.size.height), Some(44.));
         assert_eq!(
-            (reach.margin.top, reach.margin.bottom),
-            (Some(rem(-4.).into()), Some(rem(-4.).into()))
+            (drawn_px(reach.margin.top), drawn_px(reach.margin.bottom)),
+            (Some(-4.), Some(-4.))
         );
         let control = interactivity(press);
         assert_eq!(control.role, Some(Role::Button));
@@ -3217,10 +3218,10 @@ mod tests {
         let control = interactivity(retry);
         assert!(control.focusable && control.on_click.is_some());
         let reach = look(retry, &styles);
-        assert_eq!(reach.size.height, Some(rem(46.).into()));
+        assert_eq!(drawn_px(reach.size.height), Some(46.));
         assert_eq!(
-            (reach.margin.top, reach.margin.left),
-            (Some(rem(-8.).into()), Some(rem(-8.).into()))
+            (drawn_px(reach.margin.top), drawn_px(reach.margin.left)),
+            (Some(-8.), Some(-8.))
         );
         assert_eq!(reach.padding.left, Some(rem(16.).into()));
     }
@@ -3421,8 +3422,8 @@ mod tests {
             assert!(control.on_click.is_some() && !control.focusable);
             let inset = style(press).inset;
             assert_eq!(
-                (inset.top, inset.bottom),
-                (Some(rem(-5.).into()), Some(rem(-5.).into()))
+                (drawn_px(inset.top), drawn_px(inset.bottom)),
+                (Some(-5.), Some(-5.))
             );
             assert_eq!(
                 (inset.left, inset.right),

@@ -373,12 +373,12 @@ fn a_short_chip_fits_a_phone_through_a_hit() {
         assert_eq!(cx.style("chip").size.height, Some(px(30.).into()));
         let [top, bottom, left, right] = inset(cx);
         assert_eq!(
-            (top, bottom),
-            (Some(design::rem(-7.).into()), Some(design::rem(-7.).into()))
+            (testing::drawn_px(top), testing::drawn_px(bottom)),
+            (Some(-7.), Some(-7.))
         );
         assert_eq!(
-            (left, right),
-            (Some(design::rem(-2.).into()), Some(design::rem(-2.).into()))
+            (testing::drawn_px(left), testing::drawn_px(right)),
+            (Some(-2.), Some(-2.))
         );
     });
 }
@@ -598,8 +598,11 @@ fn a_bordered_chip_presses_at_44_through_a_hit_told_its_edge() {
     let hit = &tree.children()[0].children()[1];
     let inset = &styles[hit.style().expect("a styled hit")].inset;
     assert_eq!(
-        (inset.top, inset.bottom),
-        (Some(design::rem(-7.).into()), Some(design::rem(-7.).into()))
+        (
+            testing::drawn_px(inset.top),
+            testing::drawn_px(inset.bottom)
+        ),
+        (Some(-7.), Some(-7.))
     );
     testing::assert_fits(&tree, &styles, &dense, 390., &design::TOUCH);
 }
