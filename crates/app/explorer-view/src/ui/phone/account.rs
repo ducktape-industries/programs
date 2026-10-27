@@ -30,7 +30,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     let kind = view.kind_of(account);
     let copy = copy_link(view, &Route::Account(number), cx, k);
     let page = over("explorer-account", account.card.name.clone(), view, cx, k)
-        .caption(format!("account {number} · {kind}"));
+        .caption(format!("account {number}"));
     let page = match view.dm_link(account) {
         Some(link) => page.trailing(open_dm(link, k)),
         None => page,
@@ -111,6 +111,7 @@ fn head(
                 )
                 .child(
                     mono(about)
+                        .whitespace_normal()
                         .text_type(k.ladder.caption)
                         .text_color(k.theme.muted),
                 ),

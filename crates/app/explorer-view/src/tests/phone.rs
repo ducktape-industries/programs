@@ -452,7 +452,7 @@ fn an_account_page_shows_its_devices_the_programs_it_used_and_its_activity() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-accounts");
     click(&mut cx, "explorer-account-3");
-    shows(&cx, "account 3 · User");
+    shows(&cx, "account 3 · User · 1 device");
     shows(&cx, "laptop");
     shows(&cx, "Programs used");
     shows(&cx, "Activity");
