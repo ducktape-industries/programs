@@ -241,11 +241,7 @@ fn a_change_is_opened_commented_on_and_closed_by_its_number() {
 
     let comment = json!({ "repo": "notes", "number": 1, "body": "Replaced by #2." });
     turn(chain, 9, &[("o2", "forge_change_comment", comment)]);
-    let said = answered(chain, thread, "o2");
-    assert_eq!(
-        (said["number"].clone(), said["ok"].clone()),
-        (json!(1), json!(true))
-    );
+    super::schedule::quiet(chain, thread, "o2");
     turn(
         chain,
         11,
@@ -255,10 +251,7 @@ fn a_change_is_opened_commented_on_and_closed_by_its_number() {
             json!({ "repo": "notes", "number": 1 }),
         )],
     );
-    assert_eq!(
-        answered(chain, thread, "o3"),
-        json!({ "ok": true, "number": 1, "state": "closed" })
-    );
+    super::schedule::quiet(chain, thread, "o3");
 
     let asked = forge::Query::Change {
         repo: "notes".into(),

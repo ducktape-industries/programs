@@ -670,7 +670,7 @@ fn result_of(chain: &MockChain, thread: u64, call: &str) -> (String, bool) {
     frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
-        .find_map(|body| match body {
+        .filter_map(|body| match body {
             Body::Result {
                 call: done,
                 text,
@@ -688,6 +688,7 @@ fn result_of(chain: &MockChain, thread: u64, call: &str) -> (String, bool) {
             } if done == call => Some((read_text(chain, &blob), false)),
             _ => None,
         })
+        .last()
         .expect("the call has a result")
 }
 
@@ -949,12 +950,6 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
         json!([{ "type": "text", "text": "Posted." }]),
         "end_turn",
     );
-    chain.at(6, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "It landed." }]),
-        "end_turn",
-    );
     chain.at(7, 0);
     let follow_up = chat::Op::PostMessage {
         channel_id: "general".into(),
@@ -1154,10 +1149,15 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     let [receipt] = assigned(chain, SERVICE).try_into().unwrap();
     let sent = provider_body(chain, &receipt);
     let results = sent["messages"][2]["content"].as_array().unwrap();
-    for call in ["toolu_w", "toolu_l"] {
-        assert!(results.iter().any(|block| block["tool_use_id"] == call
-            && block["content"].to_string().contains("Accepted as call")));
-    }
+    let content = |call: &str| {
+        results
+            .iter()
+            .find(|block| block["tool_use_id"] == call)
+            .map(|block| block["content"].to_string())
+            .unwrap_or_default()
+    };
+    assert!(!content("toolu_w").contains("Accepted as call"));
+    assert!(content("toolu_l").contains("Accepted as call"));
     for call in ["toolu_x", "toolu_bad"] {
         assert!(
             results

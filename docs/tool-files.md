@@ -56,6 +56,10 @@ text = "Merged #$number → $merged.merged.oid"
   `network_call` reads its `returned` (null when it returns nothing). Nothing is unwrapped: the
   variant is part of the path (`$change.change.source_head`).
 - With no `[returns]`, the result is the top-level steps' `as` bindings as JSON.
+- `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
+  answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
+  as an input. A result tool's input also offers `detach: true`, which acknowledges that call at
+  once instead of waiting for its result.
 
 ## Scoped control
 

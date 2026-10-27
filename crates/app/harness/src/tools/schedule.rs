@@ -155,6 +155,7 @@ pub(crate) struct Cancel;
 
 impl Tool for Cancel {
     const NAME: &'static str = "schedule_cancel";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str =
         "Cancel a run you booked, by its entry number, before it runs.";
     const WRITES: bool = true;

@@ -69,7 +69,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
         json!({
             "name": entry.name,
             "description": entry.description,
-            "input_schema": (entry.schema)(),
+            "input_schema": crate::tools::offered((entry.schema)(), entry.answer),
             "eager_input_streaming": true,
         })
     });
@@ -77,7 +77,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
         json!({
             "name": tool.name,
             "description": format!("{} (tool file {})", tool.description, tool.path),
-            "input_schema": tool.schema(),
+            "input_schema": crate::tools::offered(tool.schema(), tool.answer),
             "eager_input_streaming": true,
         })
     });

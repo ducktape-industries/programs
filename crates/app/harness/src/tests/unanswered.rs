@@ -108,7 +108,6 @@ fn a_post_in_its_place_answers_it_and_one_elsewhere_does_not() {
     chain.at(6, 0);
     ends(chain, "Posted.");
     chain.at(7, 0);
-    ends(chain, "It landed.");
     assert!(assigned(chain, SERVICE).is_empty());
     let general = posts(chain, first)
         .into_iter()
@@ -234,7 +233,6 @@ fn a_reaction_on_its_message_answers_it() {
     chain.at(6, 0);
     ends(chain, "Seen.");
     chain.at(7, 0);
-    ends(chain, "It landed.");
     let general = posts(chain, first)
         .into_iter()
         .find(|text| text.ends_with("answer me in general"))
@@ -283,7 +281,6 @@ fn a_reaction_in_its_direct_room_answers_what_was_said_there() {
     chain.at(6, 0);
     ends(chain, "Seen.");
     chain.at(7, 0);
-    ends(chain, "It landed.");
     let heard = posts(chain, first);
     assert!(
         heard

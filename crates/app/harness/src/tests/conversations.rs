@@ -444,10 +444,7 @@ fn the_agent_says_in_one_line_what_its_conversation_is_about_and_the_manual_name
     }
     assert_eq!(
         result_of(chain, thread, "toolu_t"),
-        (
-            r#"{"topic":"Finding why payments is slow"}"#.to_owned(),
-            false
-        )
+        (crate::tools::NIL_ANSWER.to_owned(), false)
     );
     let (two, failed) = result_of(chain, thread, "toolu_two");
     assert!(failed && two.contains("a topic is one line"), "{two}");

@@ -159,7 +159,7 @@ fn a_removed_path_wakes_its_wait_and_a_cancelled_one_leaves_harness_hearing_file
         6,
         &[("c1", "wait_cancel", json!({ "wait": other }))],
     );
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert!(watching(chain), "the first wait still needs files");
 
     chain.at(8, 0);

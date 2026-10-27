@@ -102,6 +102,7 @@ pub(crate) struct ChangeComment;
 
 impl Tool for ChangeComment {
     const NAME: &'static str = "forge_change_comment";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Comment on a change of a forge repository, as your account: a review with the verdict Comment, pinned to the change's current head. A closed or merged change still takes one.";
     const WRITES: bool = true;
     type Args = CommentArgs;
@@ -172,6 +173,7 @@ pub(crate) struct ChangeClose;
 
 impl Tool for ChangeClose {
     const NAME: &'static str = "forge_change_close";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Close an open change of a forge repository without merging it, as your account; closing is final. Its author closes it, or anyone the repository's write list allows.";
     const WRITES: bool = true;
     type Args = CloseArgs;

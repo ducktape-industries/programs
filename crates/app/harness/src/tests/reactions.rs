@@ -80,7 +80,6 @@ fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
     chain.at(5, 0);
     model_says(chain, says("Asked."), "end_turn");
     chain.at(6, 0);
-    model_says(chain, says("It is posted."), "end_turn");
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
     assert_eq!(light(chain, thread), [reacted(&world, seq)]);
@@ -120,7 +119,7 @@ fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
 }
 
 #[test]
-fn a_reaction_heard_while_a_turn_runs_rides_it_and_asks_nothing_after() {
+fn a_reaction_heard_while_a_turn_runs_rides_the_next_turn_and_asks_nothing_after() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "ask Ada", Some(WINDOW));
@@ -137,17 +136,17 @@ fn a_reaction_heard_while_a_turn_runs_rides_it_and_asks_nothing_after() {
     assert_eq!(light(chain, thread).len(), 1, "held behind the turn");
     chain.at(5, 0);
     model_says(chain, says("Asked."), "end_turn");
-    let (request, _) = open_request(chain);
-    let sent = provider_body(chain, &request)["messages"].to_string();
-    assert!(sent.contains("reacted 👍 to your message"), "{sent}");
-    chain.at(6, 0);
-    model_says(chain, says("It is posted."), "end_turn");
     assert!(
         assigned(chain, SERVICE).is_empty(),
-        "the held reaction rides the result's ask and asks nothing after"
+        "the held reaction asks nothing after the turn"
     );
     assert!(!thread_row(chain, thread).due());
     assert_eq!(light(chain, thread).len(), 1);
+    chain.at(6, 0);
+    world.mention("m3", "well?");
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request)["messages"].to_string();
+    assert!(sent.contains("reacted 👍 to your message"), "{sent}");
 }
 
 #[test]

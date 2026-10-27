@@ -768,6 +768,7 @@ pub(crate) struct SetList;
 
 impl Tool for SetList {
     const NAME: &'static str = "files_set_list";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own, or clear it with no `write`. Only the path's owner sets it: the account that made it, or for /home/<name> the account named so. It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
     const WRITES: bool = true;
     type Args = SetListArgs;
@@ -874,6 +875,7 @@ pub(crate) struct Remove;
 
 impl Tool for Remove {
     const NAME: &'static str = "files_remove";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Remove a file or a whole directory from the network's filesystem, in one commit. Anyone removes a path that no write list covers; a write list on the path or a folder above it decides otherwise, the nearest list first.";
     const WRITES: bool = true;
     type Args = RemoveArgs;
@@ -912,6 +914,7 @@ pub(crate) struct Move;
 
 impl Tool for Move {
     const NAME: &'static str = "files_move";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Move or rename a file or directory of the network's filesystem, in one commit. The destination must not exist. Anyone writes a path that no write list covers; a write list on either path or a folder above it decides otherwise, the nearest list first. A moved path keeps its creator and its list.";
     const WRITES: bool = true;
     type Args = MoveArgs;

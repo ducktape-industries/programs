@@ -39,6 +39,39 @@ fn calls(chain: &MockChain, thread: u64) -> Vec<CallRow> {
     page.items
 }
 
+fn tool_results(chain: &MockChain, call: &str) -> Vec<Value> {
+    let (request, _) = open_request(chain);
+    let body = provider_body(chain, &request);
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|message| message["content"].as_array().cloned().unwrap_or_default())
+        .filter(|block| block["type"] == "tool_result" && block["tool_use_id"] == call)
+        .collect()
+}
+
+fn in_place(chain: &MockChain, call: &str) -> Value {
+    let messages = sent(chain);
+    let heading = format!("Result of tool call {call}");
+    assert!(!messages.contains(&heading), "{messages}");
+    let [block]: [Value; 1] = tool_results(chain, call).try_into().unwrap();
+    block
+}
+
+fn texts(chain: &MockChain) -> Vec<String> {
+    let (request, _) = open_request(chain);
+    let body = provider_body(chain, &request);
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|message| message["content"].as_array().cloned().unwrap_or_default())
+        .filter(|block| block["type"] == "text")
+        .filter_map(|block| block["text"].as_str().map(str::to_owned))
+        .collect()
+}
+
 #[test]
 fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
     let world = super::schedule::schemed();
@@ -77,14 +110,15 @@ fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
     );
     chain.at(7, 0);
     let messages = sent(chain);
-    for wanted in [
-        "Result of tool call slow",
-        "Result of tool call fast",
-        "finished",
-        "keep this correction",
-    ] {
+    for wanted in ["finished", "keep this correction"] {
         assert!(messages.contains(wanted), "{messages}");
     }
+    let (text, failed) = result_of(chain, thread, "slow");
+    assert_eq!(
+        in_place(chain, "slow"),
+        json!({"type":"tool_result","tool_use_id":"slow","is_error":failed,"content":text})
+    );
+    assert_eq!(in_place(chain, "fast")["is_error"], json!(false));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
@@ -123,7 +157,7 @@ fn an_unrelated_default_agent_progresses_while_sync_waits() {
     assert_waiting(chain, thread, 1);
     relay_back(chain, "pending");
     chain.at(7, 0);
-    assert!(sent(chain).contains("Result of tool call pending"));
+    assert_eq!(in_place(chain, "pending")["is_error"], json!(false));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
@@ -206,7 +240,7 @@ fn recovery_runs_cut_off_relays_before_releasing_sync() {
     relay_back(chain, "pending");
     chain.at(deadline + 5, 0);
     assert!(result_of(chain, thread, "pending").1);
-    assert!(sent(chain).contains("Result of tool call pending"));
+    assert_eq!(in_place(chain, "pending")["is_error"], json!(true));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
@@ -244,7 +278,7 @@ fn a_cut_off_whole_stream_records_its_calls_and_waits_for_their_results() {
     chain.at(deadline + 3, 0);
     relay_back(chain, "toolu_1");
     chain.at(deadline + 5, 0);
-    assert!(sent(chain).contains("Result of tool call toolu_1"));
+    assert_eq!(in_place(chain, "toolu_1")["tool_use_id"], json!("toolu_1"));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
@@ -298,4 +332,137 @@ fn cut_off_writes_finish_failed_once_and_do_not_orphan_the_sync_wait() {
         .filter(|body| matches!(body, Body::Arrived { call, .. } if call == "pending"))
         .count();
     assert_eq!(results, 1);
+}
+
+#[test]
+fn a_nil_tool_is_answered_at_once_and_says_nothing_more() {
+    let world = world();
+    let chain = &world.chain;
+    configure(chain, ToolContinuation::Sync);
+    let thread = world.opened("m1", "name it", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use("t", "thread_topic", json!({"topic":"naming"}))]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    assert_eq!(
+        in_place(chain, "t"),
+        json!({"type":"tool_result","tool_use_id":"t","is_error":false,"content":crate::tools::NIL_ANSWER,"cache_control":{"type":"ephemeral"}})
+    );
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Named." }]),
+        "end_turn",
+    );
+    relay_back(chain, "t");
+    chain.at(6, 0);
+    let arrived = frames(chain, thread)
+        .iter()
+        .any(|body| matches!(body, Body::Arrived { call, .. } if call == "t"));
+    assert!(!arrived);
+    assert!(held(chain, thread).is_empty());
+    assert_waiting(chain, thread, 0);
+}
+
+#[test]
+fn a_refused_nil_tool_arrives_as_an_input() {
+    let world = world();
+    let chain = &world.chain;
+    configure(chain, ToolContinuation::Sync);
+    let thread = world.opened("m1", "tidy up", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "p",
+            "chat_post",
+            json!({"channel":"general","text":"tidied"})
+        )]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    assert_eq!(
+        in_place(chain, "p")["content"],
+        json!(crate::tools::NIL_ANSWER)
+    );
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Removed." }]),
+        "end_turn",
+    );
+    let [relay]: [RequestRow; 1] = assigned(chain, RELAY).try_into().unwrap();
+    answer(chain, relay.id, Answer::Failed("relay refused".into()));
+    chain.at(6, 0);
+    let failed = frames(chain, thread)
+        .iter()
+        .any(|body| matches!(body, Body::Arrived { call, failed: true, .. } if call == "p"));
+    assert!(failed);
+    let (text, failed) = result_of(chain, thread, "p");
+    assert!(failed, "{text}");
+    assert!(texts(chain).contains(&Body::arrived("p", "chat_post", &text, true)));
+}
+
+#[test]
+fn a_detached_call_is_acknowledged_without_holding_a_sync_turn() {
+    let world = world();
+    let chain = &world.chain;
+    configure(chain, ToolContinuation::Sync);
+    let thread = world.opened("m1", "list", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use(
+            "d",
+            "files_list",
+            json!({"path":"/shared","detach":true})
+        )]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    assert_eq!(
+        tool_results(chain, "d"),
+        vec![
+            json!({"type":"tool_result","tool_use_id":"d","is_error":false,"content":Body::receipt("d"),"cache_control":{"type":"ephemeral"}})
+        ]
+    );
+    let input: Value = serde_json::from_str(&calls(chain, thread)[0].input).unwrap();
+    assert_eq!(input, json!({"path":"/shared"}));
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Waiting." }]),
+        "end_turn",
+    );
+    relay_back(chain, "d");
+    chain.at(7, 0);
+    let (text, failed) = result_of(chain, thread, "d");
+    assert!(!failed, "{text}");
+    let [receipt]: [Value; 1] = tool_results(chain, "d").try_into().unwrap();
+    assert_eq!(receipt["content"], json!(Body::receipt("d")));
+    assert!(texts(chain).contains(&Body::arrived("d", "files_list", &text, false)));
+}
+
+#[test]
+fn a_lost_result_leaves_its_receipt_and_nothing_more() {
+    let world = world();
+    let chain = &world.chain;
+    world.opened("m1", "list", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([tool_use("l", "files_list", json!({"path":"/shared"}))]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Waiting." }]),
+        "end_turn",
+    );
+    chain.at(5, 0);
+    world.mention("m2", "anything?");
+    let [receipt]: [Value; 1] = tool_results(chain, "l").try_into().unwrap();
+    assert_eq!(receipt["content"], json!(Body::receipt("l")));
+    assert!(!sent(chain).contains("Result of tool call l (files_list)"));
 }

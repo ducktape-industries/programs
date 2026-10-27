@@ -38,6 +38,8 @@ struct Written {
     step: Vec<flow::Step>,
     script: Option<String>,
     returns: Option<Returns>,
+    #[serde(default)]
+    answer: super::Answer,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +132,7 @@ pub(crate) struct FileTool {
     steps: Vec<Checked>,
     flow: flow::Block,
     returns: Option<String>,
+    pub answer: super::Answer,
 }
 
 impl FileTool {
@@ -483,6 +486,7 @@ fn checked(
         steps,
         flow,
         returns: written.returns.map(|returns| returns.text),
+        answer: written.answer,
     })
 }
 

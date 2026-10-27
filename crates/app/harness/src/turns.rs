@@ -1053,8 +1053,9 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     if crate::model_change::blocked(ctx, thread.id)? {
         return Ok(None);
     }
-    let awaiting_tools =
-        tool_continuation == crate::config::ToolContinuation::Sync && thread.open_calls > 0;
+    let awaiting_tools = tool_continuation == crate::config::ToolContinuation::Sync
+        && thread.open_calls > 0
+        && crate::calls::waited_open(ctx, thread.id)?;
     if awaiting_tools {
         return Ok(None);
     }
@@ -1661,22 +1662,36 @@ fn acknowledge(
     call: &str,
     tool: &str,
     input: &str,
-) -> Result<(), Error> {
-    append(
-        ctx,
-        thread,
-        Body::Receipt {
-            call: call.to_owned(),
-            tool: tool.to_owned(),
-        },
-    )?;
-    let ends_turn = serde_json::from_str(input)
-        .ok()
-        .is_some_and(|input| crate::tools::ends_turn(tool, &input));
+) -> Result<bool, Error> {
+    let input: Option<serde_json::Value> = serde_json::from_str(input).ok();
+    let key = (thread.id, call.to_owned());
+    let quiet = crate::tools::answer(ctx, thread.agent, tool) == crate::tools::Answer::Nil;
+    let body = match quiet {
+        true => {
+            crate::calls::QUIET.insert(ctx, &key);
+            Body::Result {
+                call: call.to_owned(),
+                tool: tool.to_owned(),
+                text: crate::tools::NIL_ANSWER.to_owned(),
+                failed: false,
+            }
+        }
+        false => {
+            if !input.as_ref().is_some_and(crate::tools::detached) {
+                crate::calls::WAITED.insert(ctx, &key);
+            }
+            Body::Receipt {
+                call: call.to_owned(),
+                tool: tool.to_owned(),
+            }
+        }
+    };
+    append(ctx, thread, body)?;
+    let ends_turn = input.is_some_and(|input| crate::tools::ends_turn(tool, &input));
     if ends_turn {
         ENDING.insert(ctx, &thread.id);
     }
-    Ok(())
+    Ok(quiet)
 }
 
 fn record(
@@ -1765,10 +1780,16 @@ fn record(
                 )?;
             }
             Some(Live { outcome, .. }) => {
-                acknowledge(ctx, thread, &call, &tool, &input)?;
+                let quiet = acknowledge(ctx, thread, &call, &tool, &input)?;
                 if let Some(body) = outcome {
+                    let key = (thread.id, call.clone());
+                    crate::calls::QUIET.remove(ctx, &key);
+                    crate::calls::WAITED.remove(ctx, &key);
                     let pictures = pictures::taken(ctx, thread.id, &call)?;
-                    say_with(ctx, thread, body, pictures)?;
+                    let settled = quiet && matches!(body, Body::Arrived { failed: false, .. });
+                    if !settled {
+                        say_with(ctx, thread, body, pictures)?;
+                    }
                 }
             }
             None => match place(ctx, thread, &call, &tool, &input, (turn_frame, index))? {

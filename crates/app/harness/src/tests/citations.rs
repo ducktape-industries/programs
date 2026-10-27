@@ -40,7 +40,7 @@ fn citation_gate_refuses_agent_posts_and_edits_but_not_humans() {
         assert!(refusal.contains("duck://"), "{refusal}");
         assert!(refusal.contains("no lookup"), "{refusal}");
     }
-    schedule::answered(&world.chain, thread, "good");
+    schedule::succeeded(&world.chain, thread, "good");
     let edit = json!({"edit_message": {"channel_id":"general", "seq":1,
         "blocks":chat::parse_message("message 224"), "base_rev":null}});
     schedule::turn(
@@ -119,7 +119,7 @@ fn citation_forms_are_checked_without_refusing_ordinary_numbers_or_literal_examp
         .collect();
     schedule::turn(&world, 6, &borrowed);
     for (id, _) in &calls {
-        schedule::answered(&world.chain, thread, id);
+        schedule::succeeded(&world.chain, thread, id);
     }
 }
 
@@ -204,7 +204,7 @@ fn linked_citations_span_paragraphs_and_quotes_but_keep_room_and_label_correspon
         if refuse {
             assert!(schedule::refused(&world.chain, thread, id).contains("citation"));
         } else {
-            schedule::answered(&world.chain, thread, id);
+            schedule::succeeded(&world.chain, thread, id);
         }
     }
 }
@@ -232,7 +232,7 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
             }),
         )],
     );
-    schedule::answered(&world.chain, thread, "sourced");
+    schedule::succeeded(&world.chain, thread, "sourced");
     let query = chat::Query::MessageById {
         message_id: format!("harness-{thread}-sourced"),
     };
@@ -263,7 +263,7 @@ fn a_chat_post_carries_explicit_source_data_into_the_message_block() {
                 json!({"program": chat::PROGRAM, "op": edit}),
             )],
         );
-        schedule::answered(&world.chain, thread, call);
+        schedule::succeeded(&world.chain, thread, call);
         let chat::Reply::Message(Some(edited)) = world.chain.query(chat::PROGRAM, &query).unwrap()
         else {
             panic!()

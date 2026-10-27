@@ -100,8 +100,9 @@ missing keeps the adapter's default; it is summary-only and refreshes for existi
 without changing their kept model; Codex appends it to the summary request and Claude
 sets it as native compaction.instructions on both supported wires),
 an optional `tool_continuation` (`async`, the default, or `sync`: before starting another
-model request, wait until all outstanding tool calls have terminal results; tools still run
-concurrently, and this setting refreshes for existing conversations),
+model request, wait until all outstanding tool calls have terminal results, except calls made
+with `detach: true` and nil tools; tools still run concurrently, and this setting refreshes
+for existing conversations),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
 beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). An
 optional `opens_with = [paths]` front-matter list (also in `Pin`) names files whose trimmed text
@@ -388,8 +389,15 @@ or a cursor that cannot fit yields a short refusal without advancing. These boun
 belong to the search tool, not to the underlying chat query. By default, once the turn is recorded, harness can
 ask the model again with call acknowledgements while results are still outstanding. With
 `tool_continuation = "sync"`, it waits for every outstanding call to finish, fail or be
-refused before another model request. Call acknowledgements remain in the transcript,
-and actual results follow as separate inputs. Input arriving during tool work never
+refused before another model request. A call whose result is in before the next model
+request is answered in place by that result, with no acknowledgement; a call still open is
+acknowledged and its result follows as a separate input. A result tool's schema offers
+`detach: true`, which acknowledges that call at once and leaves it out of the `sync` wait;
+under `async` every call is detached already. A nil tool (`chat_post`, `chat_react`,
+`thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
+`forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
+`answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
+and says nothing more unless it fails; its failure arrives as an input. Input arriving during tool work never
 bypasses that wait. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
 held and follows the results; behind a turn the model paused (`pause_turn`, mid server

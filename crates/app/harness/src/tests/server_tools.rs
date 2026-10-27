@@ -505,6 +505,12 @@ fn both_calls_arrive(chain: &MockChain, at: u64) {
     chain.at(at + 2, 0);
 }
 
+fn a_message_and_both_calls_arrive(world: &World, at: u64) {
+    world.chain.at(at, 0);
+    world.mention("m9", "and one more thing");
+    both_calls_arrive(&world.chain, at);
+}
+
 fn content(message: &Value) -> Vec<Value> {
     message["content"].as_array().cloned().unwrap_or_default()
 }
@@ -620,12 +626,11 @@ fn first_sealed_part_marked(chain: &MockChain, thread: u64) -> BlobId {
 }
 
 #[test]
-fn a_search_deferred_behind_calls_whose_results_arrive_as_text_is_left_out_and_every_call_is_answered()
- {
+fn a_search_deferred_behind_calls_and_a_message_is_left_out_and_every_call_is_answered() {
     let (world, thread) = deferred_world();
     let chain = &world.chain;
     refused_once(chain);
-    both_calls_arrive(chain, 5);
+    a_message_and_both_calls_arrive(&world, 5);
     let messages = sent_messages(chain);
     assert!(
         server_blocks(&messages, "server_tool_use", "id").is_empty(),
@@ -658,7 +663,7 @@ fn a_part_sealed_with_a_deferred_search_ahead_of_text_is_sealed_again_once_witho
     let chain = &world.chain;
     refused_once(chain);
     let old = as_sealed_before_a_deferred_search_was_held(chain, thread);
-    both_calls_arrive(chain, 5);
+    a_message_and_both_calls_arrive(&world, 5);
     let (request, _) = open_request(chain);
     let messages = sent_messages(chain);
     assert!(

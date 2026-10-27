@@ -129,7 +129,7 @@ fn only_a_turn_moves_last_turn_never_a_heard_post_a_result_a_notice_or_a_summary
     model_says(chain, json!([call]), "tool_use");
     let acked = frames(chain, thread);
     assert!(
-        matches!(&acked[..], [.., Body::Turn { .. }, Body::Receipt { .. }]),
+        matches!(&acked[..], [.., Body::Turn { .. }, Body::Result { .. }]),
         "{acked:?}"
     );
     assert_eq!(last_turn(chain, thread), Some(3));
@@ -140,7 +140,7 @@ fn only_a_turn_moves_last_turn_never_a_heard_post_a_result_a_notice_or_a_summary
         .chain(held(chain, thread))
         .collect();
     assert!(
-        landed
+        !landed
             .iter()
             .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_t")),
         "{landed:?}"

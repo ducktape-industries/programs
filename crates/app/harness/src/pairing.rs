@@ -1,6 +1,6 @@
-//! Every tool call a model request carries is answered: a call missing its Receipt, Result or Refused
-//! frame by its Arrived or Read result moved to the front, else by a Refused note; a server tool use
-//! goes only with its result, or while no turn and nothing but tool results follow it.
+//! Every tool call a model request carries is answered: a receipt by the result that arrived before
+//! the next turn, a call missing its answer by its result moved to the front, else by a Refused note;
+//! a server tool use goes only with its result, or while no turn and nothing but tool results follow.
 use std::collections::BTreeSet;
 
 use crate::{Body, Frame, Role, Said};
@@ -198,7 +198,25 @@ fn as_result(frame: Frame) -> Frame {
     Frame { body, ..frame }
 }
 
-fn answered(owed: Owed, mut after: Vec<Frame>) -> Vec<Frame> {
+fn settled(mut after: Vec<Frame>) -> Vec<Frame> {
+    let mut index = 0;
+    while index < after.len() {
+        if let Body::Receipt { call, .. } = &after[index].body {
+            let call = call.clone();
+            let arrived = after[index + 1..]
+                .iter()
+                .position(|frame| arrived_for(&frame.body, &call));
+            if let Some(at) = arrived {
+                after[index] = as_result(after.remove(index + 1 + at));
+            }
+        }
+        index += 1;
+    }
+    after
+}
+
+fn answered(owed: Owed, after: Vec<Frame>) -> Vec<Frame> {
+    let mut after = settled(after);
     let unanswered: Vec<(String, String)> = owed
         .uses
         .into_iter()

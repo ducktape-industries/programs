@@ -69,11 +69,8 @@ pub(crate) fn request(
     crate::state::RETRIES.remove(ctx, &id);
     crate::routes::released(ctx, id)?;
     let text = format!(
-        "Model change requested: {}/{} → {}/{}. The conversation and tool calls stay here; incompatible private reasoning is not transferred, and foreign hosted-tool/citation blocks are rendered as readable text.",
-        change.expected.provider,
-        change.expected.model,
-        change.destination.provider,
-        change.destination.model
+        "Model change requested: {}. The conversation and tool calls stay here; incompatible private reasoning is not transferred, and foreign hosted-tool/citation blocks are rendered as readable text.",
+        changes(&change.expected, &change.destination)
     );
     let author = crate::resume::own_account(ctx)?;
     crate::turns::say(ctx, &mut row, Body::Post { author, text })?;
@@ -218,12 +215,46 @@ pub(crate) fn answered(
         row,
         Body::Notice {
             text: format!(
-                "Model change applied: {}/{} → {}/{}; destination answered at frame {}. Same conversation, original history and tool-result delivery retained.",
-                change.expected.provider, change.expected.model, provider, model, row.frames
+                "Model change applied: {}; destination answered at frame {}. Same conversation, original history and tool-result delivery retained.",
+                changes(&change.expected, &change.destination),
+                row.frames
             ),
         },
     )?;
     Ok(())
+}
+
+pub(crate) fn changes(from: &ModelKept, to: &ModelKept) -> String {
+    let named = |kept: &ModelKept| format!("{}/{}", kept.provider, kept.model);
+    let mut parts = vec![match named(from) == named(to) {
+        true => format!("model unchanged ({})", named(to)),
+        false => format!("model {} → {}", named(from), named(to)),
+    }];
+    let settings = [
+        (
+            "max_tokens",
+            Some(from.max_tokens.to_string()),
+            Some(to.max_tokens.to_string()),
+        ),
+        (
+            "thinking",
+            from.thinking.map(|thinking| thinking.word().to_owned()),
+            to.thinking.map(|thinking| thinking.word().to_owned()),
+        ),
+        (
+            "compact_at",
+            from.compact_at.map(|tokens| tokens.to_string()),
+            to.compact_at.map(|tokens| tokens.to_string()),
+        ),
+        ("service", from.service.clone(), to.service.clone()),
+    ];
+    let shown = |value: Option<String>| value.unwrap_or_else(|| "default".to_owned());
+    for (name, before, after) in settings {
+        if before != after {
+            parts.push(format!("{name} {} → {}", shown(before), shown(after)));
+        }
+    }
+    parts.join(", ")
 }
 
 pub(crate) fn overflowed(ctx: &ExecCtx, id: u64) -> Result<(), Error> {

@@ -696,3 +696,24 @@ fn a_destination_refused_for_good_gives_its_account_back() {
     ));
     assert_eq!(super::accounts::offer_busy(chain, "a"), 0);
 }
+
+#[test]
+fn a_change_names_each_setting_it_moves() {
+    let provider = model_wire::anthropic::PROVIDER;
+    let compacting = ModelKept {
+        compact_at: Some(450_000),
+        ..settings(MODEL)
+    };
+    assert_eq!(
+        crate::model_change::changes(&settings(MODEL), &compacting),
+        format!("model unchanged ({provider}/{MODEL}), compact_at default → 450000")
+    );
+    let thinking = ModelKept {
+        thinking: Some(crate::config::Thinking::High),
+        ..settings("claude-next")
+    };
+    assert_eq!(
+        crate::model_change::changes(&settings(MODEL), &thinking),
+        format!("model {provider}/{MODEL} → {provider}/claude-next, thinking default → high")
+    );
+}

@@ -182,7 +182,7 @@ fn the_agent_lists_its_waits_and_cancels_one_which_then_never_wakes() {
     assert_eq!(rows[0]["wait"], first);
     assert_eq!(rows[0]["for"], "block 20");
     assert_eq!(rows[0]["ended"], Value::Null);
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert_eq!(wait_row(chain, first), None);
     assert!(armed(chain, thread).is_empty());
 
@@ -389,10 +389,9 @@ fn a_cancelled_message_wait_stops_watching_and_an_unknown_channel_is_refused() {
     chain.at(5, 0);
     world.mention("m2", "never mind");
     turn(&world, 6, &[("c1", "wait_cancel", json!({ "wait": wait }))]);
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert!(!watches(chain, world.agent, "random"));
     ended_turn(chain, 8);
-    ended_turn(chain, 9);
     chain.at(10, 0);
     world.post(BO, "random", "r1", "hello?");
     assert!(wakes(chain, thread).is_empty());

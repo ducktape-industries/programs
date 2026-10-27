@@ -65,6 +65,19 @@ pub(super) fn answered(chain: &MockChain, thread: u64, call: &str) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
+pub(super) fn succeeded(chain: &MockChain, thread: u64, call: &str) {
+    let (text, failed) = result_of(chain, thread, call);
+    assert!(!failed, "{call}: {text}");
+}
+
+pub(super) fn quiet(chain: &MockChain, thread: u64, call: &str) {
+    assert_eq!(
+        result_of(chain, thread, call),
+        (crate::tools::NIL_ANSWER.to_owned(), false),
+        "{call}"
+    );
+}
+
 pub(super) fn refused(chain: &MockChain, thread: u64, call: &str) -> String {
     let (text, failed) = result_of(chain, thread, call);
     assert!(failed, "{call}: {text}");
@@ -290,7 +303,7 @@ fn the_agent_lists_its_runs_and_cancels_one_before_it_runs() {
         7,
         &[("c1", "schedule_cancel", json!({ "entry": two }))],
     );
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    quiet(chain, thread, "c1");
     assert_eq!(booking(chain, two), None);
     assert_eq!(due(chain, 20), [one]);
     let asked = Query::Bookings {

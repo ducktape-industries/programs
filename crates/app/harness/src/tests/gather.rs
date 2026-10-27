@@ -234,7 +234,7 @@ fn nested_waits_end_the_turn_but_refusals_and_external_messages_resume_it() {
                 );
                 let (request, _) = open_request(chain);
                 let sent = serde_json::to_string(&provider_body(chain, &request)).unwrap();
-                assert!(sent.contains("Result of tool call g (gather)"));
+                assert!(!sent.contains("Result of tool call g (gather)"));
                 assert!(sent.contains("ends_turn"));
             }
         }

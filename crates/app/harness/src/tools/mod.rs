@@ -106,6 +106,7 @@ pub(crate) trait Tool {
     const DESCRIPTION: &'static str;
     const WRITES: bool = false;
     const READS_FORMING_INPUT: bool = false;
+    const ANSWER: Answer = Answer::Result;
     type Args: DeserializeOwned;
     fn schema() -> Value;
     fn run(ctx: &ExecCtx, seat: &Seat, args: Self::Args) -> Result<Run, Error>;
@@ -145,6 +146,7 @@ pub(crate) struct Entry {
     pub description: &'static str,
     pub writes: bool,
     pub reads_forming_input: bool,
+    pub answer: Answer,
     pub schema: fn() -> Value,
     pub check: fn(&Value) -> Result<(), String>,
     pub act: Act,
@@ -183,6 +185,7 @@ const fn entry<T: Tool>() -> Entry {
         description: T::DESCRIPTION,
         writes: T::WRITES,
         reads_forming_input: T::READS_FORMING_INPUT,
+        answer: T::ANSWER,
         schema: T::schema,
         check: check::<T>,
         act: Act::Run(run::<T>),
@@ -198,6 +201,7 @@ const fn read_entry<T: ReadTool>() -> Entry {
         description: T::DESCRIPTION,
         writes: false,
         reads_forming_input: false,
+        answer: Answer::Result,
         schema: T::schema,
         check: read_check::<T>,
         act: Act::Read(read_as::<T>),
@@ -267,6 +271,51 @@ pub(crate) const CATALOG: &[Entry] = &[
 
 pub(crate) fn find(name: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|entry| entry.name == name)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Answer {
+    #[default]
+    Result,
+    Nil,
+}
+
+pub(crate) const NIL_ANSWER: &str = "Sent. Nothing more comes back unless it is refused.";
+
+const DETACH: &str = "true to go on at once without waiting for this call: its result arrives later as a message of its own";
+
+pub(crate) fn answer(ctx: &dyn Keeps, agent: AccountNumber, name: &str) -> Answer {
+    match resolve(ctx, agent, name) {
+        Ok(Some(Resolved::Native(entry))) => entry.answer,
+        Ok(Some(Resolved::File(tool))) => tool.answer,
+        Ok(None) | Err(_) => Answer::Result,
+    }
+}
+
+pub(crate) fn offered(mut schema: Value, answer: Answer) -> Value {
+    let properties = schema.get_mut("properties").and_then(Value::as_object_mut);
+    if let (Answer::Result, Some(properties)) = (answer, properties) {
+        properties.insert(
+            "detach".into(),
+            json!({ "type": "boolean", "description": DETACH }),
+        );
+    }
+    schema
+}
+
+pub(crate) fn detached(input: &Value) -> bool {
+    input.get("detach").and_then(Value::as_bool) == Some(true)
+}
+
+pub(crate) fn undetached(input: &str) -> String {
+    let Ok(Value::Object(mut fields)) = serde_json::from_str::<Value>(input) else {
+        return input.to_owned();
+    };
+    match fields.remove("detach") {
+        Some(_) => Value::Object(fields).to_string(),
+        None => input.to_owned(),
+    }
 }
 
 // every tool `agent` gets and where it is read from, the shared tool files its own take the place
@@ -345,7 +394,7 @@ pub(crate) fn infos() -> Vec<ToolInfo> {
         .map(|entry| ToolInfo {
             name: entry.name.into(),
             description: entry.description.into(),
-            schema: (entry.schema)().to_string(),
+            schema: offered((entry.schema)(), entry.answer).to_string(),
             writes: entry.writes,
         })
         .collect()

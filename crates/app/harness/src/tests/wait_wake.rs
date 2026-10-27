@@ -78,7 +78,7 @@ fn cancelling_a_wait_cancels_its_wake() {
     chain.at(5, 0);
     world.mention("m2", "cancel it");
     turn(&world, 6, &[("c1", "wait_cancel", json!({ "wait": wait }))]);
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert!(
         wakes_of(chain, world.agent).is_empty(),
         "a cancelled wake is gone"
@@ -163,7 +163,7 @@ fn wait_cancel_after_wake_dropped_its_wake_drops_the_wait() {
     let world = waking();
     let chain = &world.chain;
     let (thread, wait) = cancelled_with(&world, |_| None);
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert_eq!(wait_row(chain, wait), None);
 }
 
@@ -181,7 +181,7 @@ fn wait_cancel_after_wake_ended_its_wake_untold_ends_the_wait_with_wakes_words()
         };
         Some(abi::encode(&ended))
     });
-    answered(chain, thread, "c1");
+    super::schedule::quiet(chain, thread, "c1");
     let over = wait_row(chain, wait)
         .and_then(|row| row.ended)
         .expect("the wait is over, not dropped");

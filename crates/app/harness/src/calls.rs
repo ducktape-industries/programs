@@ -1,6 +1,6 @@
-//! Tool calls run independently of the model. A reply acknowledges every accepted call;
-//! actual results enter as separate inputs, held only until their model reply is recorded.
-//! A tool may show partial input and take it back if the reply restarts.
+//! Tool calls run independently of the model. A reply acknowledges each accepted call (a nil tool
+//! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
+//! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, unauthorized, wrong_state};
 use abi::role::egress::{self, RELAY};
 use abi::role::reads;
@@ -18,6 +18,8 @@ pub(crate) fn refusal(error: &Error) -> String {
 }
 
 const TURN_ENDS: store::Set<(u64, String)> = store::Set::new("call-turn-end/");
+pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
+pub(crate) const WAITED: store::Set<(u64, String)> = store::Set::new("call-waited/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
 #[derive(Default)]
@@ -92,6 +94,7 @@ pub(crate) fn place(
     input: &str,
     position: (u64, u64),
 ) -> Result<Placed, Error> {
+    let input = &tools::undetached(input);
     let key = (thread.id, call.to_owned());
     let existing = CALLS.get(ctx, &key)?;
     let new_call = existing.is_none();
@@ -335,6 +338,9 @@ async fn taken_back(ctx: &Ctx, id: u64, call: &str, why: &str) -> Result<(), Err
 }
 
 fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
+    let key = (id, call.to_owned());
+    QUIET.remove(ctx, &key);
+    WAITED.remove(ctx, &key);
     crate::pictures::dropped(ctx, id, call);
     let height = ctx.env().height;
     mark(ctx, id, call, CallState::Voided { height })?;
@@ -346,6 +352,20 @@ pub(crate) fn release(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
     Ok(Settled::default())
+}
+
+pub(crate) fn waited_open(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
+    for (_, call) in WAITED.scan(ctx, WAITED.prefix_of(&id))? {
+        let key = (id, call);
+        let open = CALLS.get(ctx, &key)?.is_some_and(|row| {
+            !matches!(row.state, CallState::Done { .. } | CallState::Voided { .. })
+        });
+        if open {
+            return Ok(true);
+        }
+        WAITED.remove(ctx, &key);
+    }
+    Ok(false)
 }
 
 pub(crate) fn unrelayed(
@@ -1114,12 +1134,23 @@ async fn finished(
     crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
+    WAITED.remove(ctx, &key);
+    let quiet = QUIET.has(ctx, &key);
+    QUIET.remove(ctx, &key);
     if let Some(settled) = Box::pin(crate::gather::finished(
         ctx, id, call, &result, failed, ends_turn,
     ))
     .await?
     {
         return Ok(settled);
+    }
+    let succeeded_quietly = quiet && !failed;
+    if succeeded_quietly {
+        crate::gather::forget(ctx, id, call)?;
+        SHOWN.remove(ctx, &key);
+        crate::pictures::dropped(ctx, id, call);
+        let carry_on = owner.asking == Asking::Idle && owner.due();
+        return Ok(Settled { carry_on });
     }
     let live = LIVE.get(ctx, &(id, index))?;
     let unrecorded = live.is_some_and(|live| live.call == call);
