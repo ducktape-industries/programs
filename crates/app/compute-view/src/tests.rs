@@ -397,3 +397,28 @@ fn a_beats_node_readings_read_as_each_nodes_load_and_other_readings_are_left_out
         .collect();
     assert_eq!(read, [("a", 2, 0, 4), ("b", 0, 8, 0)]);
 }
+
+#[test]
+fn the_slots_show_the_stretch_of_work_since_the_offer_last_stood_idle() {
+    let run = |since: u64, ended: Option<u64>| Run {
+        request: since,
+        attempt: 1,
+        state: "passed".to_owned(),
+        by: 21,
+        units: 1,
+        since,
+        ended,
+    };
+    let runs = [
+        run(10, Some(137)),
+        run(900, Some(960)),
+        run(950, None),
+        run(955, Some(1000)),
+    ];
+    assert_eq!(crate::stretch(&runs, 1200), 900);
+    let idle = [run(10, Some(137)), run(900, Some(960))];
+    assert_eq!(crate::stretch(&idle, 1200), 900);
+    assert_eq!(crate::stretch(&[], 1200), 1200);
+    let touching = [run(100, Some(200)), run(200, Some(300))];
+    assert_eq!(crate::stretch(&touching, 400), 100);
+}

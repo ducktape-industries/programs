@@ -319,6 +319,23 @@ pub fn since(board: &Board) -> u64 {
     starts.min().unwrap_or(board.height)
 }
 
+pub fn stretch(runs: &[Run], height: u64) -> u64 {
+    let mut spans: Vec<(u64, u64)> = runs
+        .iter()
+        .map(|run| (run.since, run.ended.unwrap_or(height)))
+        .collect();
+    spans.sort_unstable();
+    let mut from = height;
+    let mut reach = 0;
+    for (since, until) in spans {
+        if since > reach {
+            from = since;
+        }
+        reach = reach.max(until);
+    }
+    from
+}
+
 pub fn series(runs: &[Run], from: u64, to: u64) -> Vec<u128> {
     let span = to.saturating_sub(from).max(1);
     (0..SPARK_BUCKETS)

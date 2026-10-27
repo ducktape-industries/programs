@@ -6,7 +6,7 @@ use view::{Bounds, Div, FontWeight, Pixels, Point, Stateful, canvas};
 
 use crate::{
     Board, Compute, Filter, Kind, Lane, Node, Offer, Run, Totals, failed, lanes, running, series,
-    since, took, totals,
+    since, stretch, took, totals,
 };
 
 fn said(state: &str) -> String {
@@ -123,17 +123,30 @@ fn node_load(node: &Node, theme: &Theme) -> Div {
         gib(node.memory_used),
         gib(node.memory)
     );
+    fn measure(said: String, meter: impl IntoElement) -> Div {
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(design::mono(said))
+            .child(meter)
+    }
     div()
         .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::MD)
+        .flex_col()
+        .gap(design::space::XXS)
         .pt(design::space::XXS)
         .child(design::mono(node.name.clone()))
-        .child(design::mono(cpu))
-        .child(meter(node.cpu_used_m, node.cpu_m, theme))
-        .child(design::mono(memory))
-        .child(meter(node.memory_used, node.memory, theme))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(design::space::LG)
+                .gap_y(design::space::XXS)
+                .child(measure(cpu, meter(node.cpu_used_m, node.cpu_m, theme)))
+                .child(measure(memory, meter(node.memory_used, node.memory, theme))),
+        )
 }
 
 fn stat(label: &str, value: String, note: String, ladder: &Ladder, theme: &Theme) -> Div {
@@ -249,7 +262,7 @@ fn offer_row(
         .pt(design::space::XXS)
         .child(design::mono(busy(offer.busy.into(), offer.slots.into())))
         .child(meter(offer.busy, offer.slots, theme))
-        .child(spark(offer, since(board), height, theme));
+        .child(spark(offer, stretch(&offer.runs, height), height, theme));
     let nodes = offer.nodes.iter().map(|node| node_load(node, theme));
     row.flex_none()
         .items_start()
@@ -307,6 +320,9 @@ fn track(lane: &Lane, from: u64, height: u64, theme: &Theme) -> Div {
         .bg(theme.surface_raised);
     let mut at = from;
     for run in &lane.runs {
+        if run.ended.is_some_and(|ended| ended <= from) {
+            continue;
+        }
         let start = run.since.max(at);
         let end = run.ended.unwrap_or(height).max(start + 1);
         if start > at {
@@ -325,7 +341,7 @@ fn track(lane: &Lane, from: u64, height: u64, theme: &Theme) -> Div {
 }
 
 fn timeline(offer: &Offer, board: &Board, theme: &Theme) -> Div {
-    let from = since(board);
+    let from = stretch(&offer.runs, board.height);
     let laid = lanes(&offer.runs, board.height);
     let mut lanes_shown = div()
         .flex_none()
