@@ -2663,6 +2663,106 @@
     }
   },
   {
+    "kind": "chain.storage",
+    "request": {
+      "namespace_after": null,
+      "namespace_limit": 0
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "tip_height": 9,
+      "disk": null,
+      "workspace": [
+        {
+          "name": "blobs",
+          "allocated_bytes": 120
+        },
+        {
+          "name": "state",
+          "allocated_bytes": null
+        }
+      ],
+      "blobs": {
+        "segments": 1,
+        "segment_bytes": 2,
+        "live_bytes": 3,
+        "dead_bytes": 4,
+        "records": 5,
+        "framed_files": 6,
+        "framed_bytes": 7
+      },
+      "namespaces": {
+        "total": 7,
+        "rows": [],
+        "next": null
+      }
+    }
+  },
+  {
+    "kind": "chain.storage",
+    "request": {
+      "namespace_after": "blobs",
+      "namespace_limit": 2
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "tip_height": 9,
+      "disk": {
+        "total_bytes": 900,
+        "free_bytes": 400,
+        "available_bytes": 300
+      },
+      "workspace": [
+        {
+          "name": "blobs",
+          "allocated_bytes": 120
+        },
+        {
+          "name": "state",
+          "allocated_bytes": 80
+        }
+      ],
+      "blobs": {
+        "segments": 1,
+        "segment_bytes": 2,
+        "live_bytes": 3,
+        "dead_bytes": 4,
+        "records": 5,
+        "framed_files": 6,
+        "framed_bytes": 7
+      },
+      "namespaces": {
+        "total": 7,
+        "rows": [
+          {
+            "namespace": "blobs",
+            "programs": [],
+            "keys": 3,
+            "key_bytes": 24,
+            "value_bytes": 120
+          },
+          {
+            "namespace": "chat",
+            "programs": [
+              "chat",
+              "chat-v2"
+            ],
+            "keys": 12,
+            "key_bytes": 96,
+            "value_bytes": 480
+          }
+        ],
+        "next": "chat"
+      }
+    }
+  },
+  {
     "kind": "chain.slow_blocks",
     "request": {
       "since": 0,

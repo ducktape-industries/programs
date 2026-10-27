@@ -41,6 +41,20 @@ processing as unavailable. Both reads belong to one completed range, finish
 before catching up to newer heads, and are cancelled together on explicit
 range/network changes or Refresh.
 
-All-block processing, transport traffic and storage history still require new
-telemetry. Validator signature lag remains a separate member-table observation,
-not transport health.
+All-block processing history still requires new telemetry.
+
+A picker beside Health opens Network and Storage, on phone and desktop alike;
+the members and voting stay below it. Network reads `chain.traffic` when it
+opens, at each new head while open and on Refresh: lane, peer and service rows
+each page on their own cursor, with blob transfer and HTTP outcome counts.
+Counts are cumulative since the node started. A peer's connection path is shown
+apart from its newest signed height, so signature lag is not read as lost
+connectivity. Storage reads `chain.storage`: the filesystem's total, free and
+available bytes and the workspace's allocated bytes (physical), the blob store's
+live, dead and large-blob bytes, and program state's logical keys and bytes per
+namespace, paged. At each new head while open it observes the physical figures
+only; namespace counts are read on open, Refresh and paging. Growth is the change
+between this session's first and newest observations of the same node, and the
+forecast is labelled as that observed rate; one observation shows no growth and
+none is invented. A host or node without either method shows it as unreported,
+not zero.

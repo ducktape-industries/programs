@@ -38,6 +38,8 @@ use view_wire::{
     keyboard, mouse,
 };
 
+#[path = "golden/storage.rs"]
+mod storage_fixture;
 #[path = "golden/traffic.rs"]
 mod traffic_fixture;
 
@@ -931,6 +933,17 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 egress_limit: 4,
             },
             traffic_fixture::page(true),
+        ),
+        exchange::<methods::ChainStorage>(
+            storage::StorageAsk::default(),
+            storage_fixture::page(false),
+        ),
+        exchange::<methods::ChainStorage>(
+            storage::StorageAsk {
+                namespace_after: Some("blobs".into()),
+                namespace_limit: 2,
+            },
+            storage_fixture::page(true),
         ),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),

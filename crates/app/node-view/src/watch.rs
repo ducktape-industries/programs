@@ -19,6 +19,7 @@ impl Nodes {
                                 view.heads_error = None;
                                 view.read_status(cx);
                                 view.read_network(cx);
+                                view.follow_section(cx);
                             }
                             Err(refusal) => view.heads_error = Some(refusal),
                         }
@@ -48,11 +49,14 @@ impl Nodes {
         self.network = Loadable::Idle;
         self.nodes = Default::default();
         self.asking = Default::default();
+        self.traffic = Default::default();
+        self.storage = Default::default();
         self.heads_error = None;
         self.watch_heads(cx);
         self.read(cx);
         self.read_status(cx);
         self.read_network(cx);
+        self.follow_section(cx);
         cx.notify();
     }
 }

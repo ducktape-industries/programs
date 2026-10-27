@@ -54,3 +54,14 @@ signed-height observations. Zero limits ask for totals only. Pages are current,
 non-atomic observations, not retained history. Payload bytes are not physical
 wire usage; blob traffic overlaps Halo. Missing support or failed observations
 remain unavailable, not zero traffic. No wire-level change is required.
+
+`chain.storage` is an optional Chain method, discoverable through `host.methods`.
+Its `methods::storage` request and page mirror the node's typed `/v1/storage`
+observation: the filesystem's total, free and available bytes and each workspace
+entry's allocated bytes (physical), the blob log's segment, live, dead and framed
+bytes (its own accounting), and per state namespace the keys and key and value
+bytes the confirmed view serves (logical), paged by an exclusive namespace
+cursor. A zero limit asks for physical figures and the namespace total only.
+Each page is one current observation with its time; the node keeps no history,
+so growth needs earlier observations of the same node. Unknown values stay
+unknown, not zero.

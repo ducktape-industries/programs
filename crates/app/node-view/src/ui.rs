@@ -11,6 +11,8 @@ use view::design::{Ladder, Tone};
 mod health;
 pub(crate) mod phone;
 mod processing;
+mod storage;
+mod traffic;
 
 pub(crate) fn render(view: &Nodes, cx: &mut Context<Nodes>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();

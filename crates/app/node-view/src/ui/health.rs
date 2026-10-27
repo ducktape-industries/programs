@@ -1,6 +1,7 @@
-//! Block-indexed health charts and one shared, accessible historical selection.
-use crate::Nodes;
+//! The node sections, Health, Network and Storage, under one picker; Health holds block-indexed
+//! charts and one shared, accessible historical selection.
 use crate::health::{Range, Sample};
+use crate::{Nodes, Section};
 use view::Div;
 use view::design::Ladder;
 use view::prelude::*;
@@ -11,6 +12,49 @@ pub(super) fn render(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let body = match view.section {
+        Section::Health => history(view, cx, theme, ladder),
+        Section::Network => super::traffic::render(view, cx, theme, ladder),
+        Section::Storage => super::storage::render(view, cx, theme, ladder),
+    };
+    div()
+        .id("nodes-sections")
+        .flex()
+        .flex_col()
+        .pt_3()
+        .child(picker(view, cx, theme, ladder))
+        .child(body)
+        .into_any_element()
+}
+
+fn picker(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let choices = Section::ALL.iter().map(|section| {
+        (
+            ElementId::from(section.id()),
+            SharedString::from(section.label()),
+        )
+    });
+    let picked = Section::ALL
+        .iter()
+        .position(|section| *section == view.section);
+    let pick = cx.processor(|view: &mut Nodes, index: usize, _window, cx| {
+        if let Some(section) = Section::ALL.get(index) {
+            view.pick_section(*section, cx);
+        }
+    });
+    design::segmented(
+        "nodes-section",
+        "Node section",
+        ladder,
+        theme,
+        picked,
+        choices,
+        pick,
+    )
+    .into_any_element()
+}
+
+fn history(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let Some(status) = view.status.ready() else {
         return design::quiet("Health history needs node status.", theme).into_any_element();
     };
@@ -76,14 +120,36 @@ pub(super) fn render(
         .into_any_element(),
         _ => design::quiet("Reading block history…", theme).into_any_element(),
     };
-    div().id("nodes-health").flex().flex_col().gap_3().py_3()
+    div()
+        .id("nodes-health")
+        .flex()
+        .flex_col()
+        .gap_3()
+        .py_3()
         .child(design::heading("nodes-health-title", "Health", 2, theme))
         .child(controls)
-        .child(design::quiet(format!("Blocks {}–{} · one epoch-sized window · gaps are unknown", range.first, range.last), theme))
+        .child(design::quiet(
+            format!(
+                "Blocks {}–{} · one epoch-sized window · gaps are unknown",
+                range.first, range.last
+            ),
+            theme,
+        ))
         .child(body)
-        .children(view.health.data.ready().map(|series| super::processing::render(view, series, cx, theme)))
-        .children(matches!(view.health.data, Loadable::Reloading(_, _)).then(|| design::quiet("Updating history…", theme)))
-        .child(design::quiet("All-block processing, transport traffic and storage history are not exposed by this node interface yet.", theme))
+        .children(
+            view.health
+                .data
+                .ready()
+                .map(|series| super::processing::render(view, series, cx, theme)),
+        )
+        .children(
+            matches!(view.health.data, Loadable::Reloading(_, _))
+                .then(|| design::quiet("Updating history…", theme)),
+        )
+        .child(design::quiet(
+            "All-block processing history is not exposed by this node interface yet.",
+            theme,
+        ))
         .into_any_element()
 }
 

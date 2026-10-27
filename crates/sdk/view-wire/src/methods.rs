@@ -26,6 +26,7 @@ pub use describe::{Description, Field, Value};
 pub use program::Program;
 
 mod slow_blocks;
+pub mod storage;
 pub mod traffic;
 pub use slow_blocks::*;
 
@@ -1559,6 +1560,7 @@ methods! {
     KeySign, "key.sign", Signing, Vec<u8>;
     ChainFacts, "chain.facts", FactsAsk, FactsPage;
     ChainSlowBlocks, "chain.slow_blocks", SlowBlocksAsk, SlowBlocksPage;
+    ChainStorage, "chain.storage", storage::StorageAsk, storage::StoragePage;
     ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;

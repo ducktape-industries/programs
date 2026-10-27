@@ -10,7 +10,9 @@ mod motions;
 mod queries;
 mod recent;
 mod row;
+mod storage;
 mod table;
+mod traffic;
 mod ui;
 mod voting;
 mod watch;
@@ -55,6 +57,40 @@ pub struct Nodes {
     pub(crate) reading_reader: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) voting: Voting,
+    #[serde(skip)]
+    pub(crate) section: Section,
+    #[serde(skip)]
+    pub(crate) traffic: traffic::Traffic,
+    #[serde(skip)]
+    pub(crate) storage: storage::Storage,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Section {
+    #[default]
+    Health,
+    Network,
+    Storage,
+}
+
+impl Section {
+    pub(crate) const ALL: [Section; 3] = [Section::Health, Section::Network, Section::Storage];
+
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Section::Health => "nodes-section-health",
+            Section::Network => "nodes-section-network",
+            Section::Storage => "nodes-section-storage",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Section::Health => "Health",
+            Section::Network => "Network",
+            Section::Storage => "Storage",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -315,6 +351,24 @@ impl Nodes {
         let tip = self.status.ready().map_or(0, |status| status.height);
         let ahead = schedule.changes.iter().filter(|change| change.height > tip);
         Some(ahead.collect())
+    }
+
+    pub(crate) fn pick_section(&mut self, section: Section, cx: &mut Context<Self>) {
+        self.section = section;
+        match section {
+            Section::Health => {}
+            Section::Network => self.read_traffic(cx),
+            Section::Storage => self.read_storage(true, cx),
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn follow_section(&mut self, cx: &mut Context<Self>) {
+        match self.section {
+            Section::Health => {}
+            Section::Network => self.read_traffic(cx),
+            Section::Storage => self.read_storage(false, cx),
+        }
     }
 
     pub(crate) fn retry_status(&mut self, cx: &mut Context<Self>) {

@@ -114,6 +114,42 @@ pub(crate) fn span(span: &std::ops::RangeInclusive<u64>) -> String {
     )
 }
 
+pub(crate) const NO_TRAFFIC: &str = "This node does not report its traffic.";
+pub(crate) const NO_STORAGE: &str = "This node does not report its storage.";
+
+pub(crate) fn bytes(bytes: u64) -> String {
+    const UNITS: [&str; 6] = ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64 / 1024.;
+    let mut unit = 0;
+    while value >= 1024. && unit + 1 < UNITS.len() {
+        value /= 1024.;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
+}
+
+pub(crate) fn change(bytes_changed: i128) -> String {
+    let size = bytes(u64::try_from(bytes_changed.unsigned_abs()).unwrap_or(u64::MAX));
+    match bytes_changed.signum() {
+        1 => format!("+{size}"),
+        -1 => format!("−{size}"),
+        _ => "no change".to_owned(),
+    }
+}
+
+pub(crate) fn duration(ms: u64) -> String {
+    let seconds = ms / 1000;
+    match seconds {
+        0..60 => design::plural(seconds, "second", "seconds"),
+        60..3600 => design::plural(seconds / 60, "minute", "minutes"),
+        3600..86_400 => design::plural(seconds / 3600, "hour", "hours"),
+        _ => design::plural(seconds / 86_400, "day", "days"),
+    }
+}
+
 pub(crate) fn network(chain_id: &str) -> &str {
     chain_id
         .split_once('#')
