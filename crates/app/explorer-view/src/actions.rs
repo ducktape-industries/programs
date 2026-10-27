@@ -180,6 +180,9 @@ impl Explorer {
         if me == account.number {
             return None;
         }
+        if !identity::view::listed(&account.kind()) {
+            return None;
+        }
         let room = chat::dm_channel_id(me, account.number);
         ducklink::mint(&self.session_chain, chat::PROGRAM, &[&room])
     }

@@ -484,6 +484,20 @@ fn open_dm_opens_the_readers_room_with_another_account() {
 }
 
 #[test]
+fn a_revoked_accounts_page_offers_no_dm() {
+    for (number, offered) in [(13, false), (5, true)] {
+        let mut cx = opened(&format!("account/{number}"));
+        on_named_chain(&cx, 3, ADA);
+        cx.run_until_parked();
+        let page = format!("account {number} ");
+        let opened = cx.texts().iter().any(|text| text.starts_with(&page));
+        assert!(opened, "{:?}", cx.texts());
+        let dm = cx.find("explorer-open-dm").is_some();
+        assert_eq!(dm, offered, "account {number}: {:?}", cx.texts());
+    }
+}
+
+#[test]
 fn an_account_with_no_activity_says_so() {
     let cx = opened("account/5");
     shows(&cx, "No activity recorded.");
