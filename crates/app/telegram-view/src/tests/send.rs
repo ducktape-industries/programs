@@ -3,13 +3,17 @@ use grammers_tl_types as tl;
 use view::methods::*;
 
 fn sent(id: i32) -> Vec<u8> {
+    sent_media(id, None)
+}
+
+fn sent_media(id: i32, media: Option<tl::enums::MessageMedia>) -> Vec<u8> {
     tl::types::UpdateShortSentMessage {
         out: true,
         id,
         pts: id,
         pts_count: 1,
         date: super::server::UNIX as i32,
-        media: None,
+        media,
         entities: None,
         ttl_period: None,
     }
@@ -43,6 +47,27 @@ fn sending_text_uses_random_ids_and_draws_the_confirmed_message() {
     assert_eq!(cx.host().requests::<HostRandom>(), [32]);
     cx.simulate_click("back");
     assert!(cx.has_text("Second message"));
+}
+
+#[test]
+fn a_short_send_reply_keeps_telegrams_confirmed_media() {
+    let (mut cx, mut server) = opened();
+    cx.simulate_input("compose", "Photo caption");
+    cx.simulate_click("send");
+    server.pump(&mut cx);
+    let (id, _) = server.take::<tl::functions::messages::SendMessage>();
+    let media = tl::enums::MessageMedia::Photo(tl::types::MessageMediaPhoto {
+        spoiler: false,
+        live_photo: false,
+        photo: None,
+        ttl_seconds: None,
+        video: None,
+    });
+    server.reply(&mut cx, id, sent_media(11, Some(media)));
+    assert!(cx.has_text(&format!(
+        "{}\nPhoto caption",
+        crate::words::capitalised(crate::words::PHOTO)
+    )));
 }
 
 #[test]

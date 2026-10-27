@@ -26,6 +26,8 @@ pub(crate) enum Rpc {
     Onlines(crate::chats::Peer),
     Pinned(crate::chats::Peer),
     File(crate::files::FileKey, i64),
+    UploadPart(i64, i32),
+    SendMedia(crate::chats::Peer, Option<i64>),
     Resend,
 }
 
@@ -168,6 +170,7 @@ impl Telegram {
                         return;
                     }
                 }
+                self.abandon_upload_call(&call.kind);
                 if let Rpc::Send { peer, text } = &call.kind
                     && self
                         .history
@@ -223,6 +226,7 @@ impl Telegram {
             let failed_transfer_call = self.live.calls.remove(&tag);
             if let Some(call) = failed_transfer_call {
                 let failed_transfer_call_kind = call.kind;
+                self.abandon_upload_call(&failed_transfer_call_kind);
                 if let Rpc::Send { peer, text } = failed_transfer_call_kind {
                     let failed_send_can_restore_empty_draft = self
                         .history
@@ -294,6 +298,13 @@ impl Telegram {
             Rpc::Dialogs => self.dialogs_reply(body, cx)?,
             Rpc::History(peer, offset) => self.history_reply(peer, offset, body, cx)?,
             Rpc::Send { peer, text } => self.sent(peer, text, body, cx)?,
+            Rpc::UploadPart(id, part) => self.upload_part_saved(id, part, body, cx)?,
+            Rpc::SendMedia(peer, upload) => {
+                if let Some(id) = upload {
+                    self.abandon_upload(id);
+                }
+                self.sent(peer, String::new(), body, cx)?;
+            }
             Rpc::Read(ack) => self.read_accepted(ack, body, cx)?,
             Rpc::Details(peer) => self.details_reply(peer, body, cx)?,
             Rpc::Onlines(peer) => self.onlines_reply(peer, body)?,

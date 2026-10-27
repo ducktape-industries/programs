@@ -220,7 +220,7 @@ pub(crate) fn reactions(reactions: &tl::enums::MessageReactions) -> Vec<Reaction
         .collect()
 }
 
-fn media(media: &tl::enums::MessageMedia, unplayed: bool) -> Option<Media> {
+pub(crate) fn media(media: &tl::enums::MessageMedia, unplayed: bool) -> Option<Media> {
     use tl::enums::MessageMedia as Kind;
     Some(match media {
         Kind::Empty => return None,

@@ -225,6 +225,7 @@ impl Telegram {
         self.chats = Default::default();
         self.sync = Default::default();
         self.files = Default::default();
+        self.uploads = Default::default();
         self.live.transfer = None;
         self.history = None;
         self.compose.reset("");

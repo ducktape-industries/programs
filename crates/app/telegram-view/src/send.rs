@@ -10,6 +10,40 @@ use grammers_tl_types::{self as tl, Serializable};
 use view::prelude::*;
 
 impl Telegram {
+    pub(crate) fn send_media(
+        &mut self,
+        peer: Peer,
+        media: tl::enums::InputMedia,
+        upload: Option<i64>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let body = tl::functions::messages::SendMedia {
+            silent: false,
+            background: false,
+            clear_draft: false,
+            noforwards: false,
+            update_stickersets_order: false,
+            invert_media: false,
+            allow_paid_floodskip: false,
+            peer: self.input_peer(peer)?,
+            reply_to: None,
+            media,
+            message: String::new(),
+            random_id: i64::from_le_bytes(random::bytes()),
+            reply_markup: None,
+            entities: None,
+            schedule_date: None,
+            schedule_repeat_period: None,
+            send_as: None,
+            quick_reply_shortcut: None,
+            effect: None,
+            allow_paid_stars: None,
+            suggested_post: None,
+        }
+        .to_bytes();
+        self.call(Rpc::SendMedia(peer, upload), body, cx);
+        Ok(())
+    }
     pub(crate) fn send_text(&mut self, cx: &mut Context<Self>) {
         let Some(history) = &self.history else {
             return;
@@ -72,7 +106,11 @@ impl Telegram {
         let updates = decode::<tl::enums::Updates>(body)?;
         if let tl::enums::Updates::UpdateShortSentMessage(sent) = &updates {
             let me = Peer::User(self.live.session.user.unwrap());
-            let row = Message::plain(sent.id, me, sent.date, text.clone(), true);
+            let mut row = Message::plain(sent.id, me, sent.date, text.clone(), true);
+            row.media = sent
+                .media
+                .as_ref()
+                .and_then(|media| crate::history::media(media, false));
             self.upsert_dialog(Dialog::of(peer, row.clone()));
             if let Some(history) = &mut self.history {
                 let history_is_for_sent_peer = history.peer == peer;

@@ -40,7 +40,14 @@ pub(super) fn pane(
             connect_button(view, ladder, theme, cx)
                 .map(|button| div().mx(px(16.)).mb(px(8.)).child(button)),
         )
-        .child(composer(view, alone || touch, theme, cx))
+        .child(composer(
+            view,
+            history.peer,
+            alone || touch,
+            ladder,
+            theme,
+            cx,
+        ))
 }
 
 fn head(
@@ -294,13 +301,55 @@ fn unread_divider(side: f32, theme: &Theme) -> Div {
         .child(words::UNREAD_MESSAGES)
 }
 
-fn composer(view: &Telegram, narrow: bool, theme: &Theme, cx: &mut Context<Telegram>) -> Div {
+fn composer(
+    view: &Telegram,
+    peer: Peer,
+    narrow: bool,
+    ladder: &design::Ladder,
+    theme: &Theme,
+    cx: &mut Context<Telegram>,
+) -> Div {
     let can_send = view.live.ready;
     let side = match narrow {
         true => 12.,
         false => 24.,
     };
-    div()
+    let pending: Vec<_> = view
+        .uploads
+        .progress(peer)
+        .map(|progress| {
+            let id = progress.id;
+            let label = if progress.sending {
+                format!("Sending {}…", progress.name)
+            } else {
+                format!(
+                    "{} · {} / {} bytes",
+                    progress.name, progress.sent, progress.total
+                )
+            };
+            div()
+                .id(format!("upload-{id}"))
+                .flex()
+                .items_center()
+                .px(px(side))
+                .text_size(ladder.secondary.size)
+                .text_color(theme.muted)
+                .child(div().flex_1().child(label))
+                .when(!progress.sending, |row| {
+                    row.child(design::icon_button(
+                        "cancel",
+                        design::icon("x", ladder.icon),
+                        "Cancel upload",
+                        ladder,
+                        theme,
+                        cx.listener(move |view: &mut Telegram, _, _, cx| {
+                            view.cancel_upload(id, cx)
+                        }),
+                    ))
+                })
+        })
+        .collect();
+    let row = div()
         .flex_none()
         .flex()
         .items_end()
@@ -308,6 +357,17 @@ fn composer(view: &Telegram, narrow: bool, theme: &Theme, cx: &mut Context<Teleg
         .px(px(side))
         .pt(px(8.))
         .pb(px(14.))
+        .child(
+            design::icon_button(
+                "attach",
+                design::icon("paperclip", ladder.icon),
+                "Attach file",
+                ladder,
+                theme,
+                cx.listener(|view: &mut Telegram, _, _, cx| view.pick_upload(cx)),
+            )
+            .enabled(can_send),
+        )
         .child(
             Input::new("compose", &view.compose, words::MESSAGE)
                 .placeholder(words::MESSAGE)
@@ -341,5 +401,11 @@ fn composer(view: &Telegram, narrow: bool, theme: &Theme, cx: &mut Context<Teleg
                 .focusable()
                 .on_click(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)))
                 .child(design::icon("arrow-up", design::rem(20.))),
-        )
+        );
+    div()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .children(pending)
+        .child(row)
 }

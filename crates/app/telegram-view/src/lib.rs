@@ -13,6 +13,7 @@ mod send;
 mod transport;
 mod ui;
 mod updates;
+mod upload;
 mod words;
 
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -114,6 +115,8 @@ pub struct Telegram {
     #[serde(skip)]
     files: files::Files,
     #[serde(skip)]
+    uploads: upload::Uploads,
+    #[serde(skip)]
     status: String,
     #[serde(skip)]
     screen: login::Screen,
@@ -148,6 +151,7 @@ impl View for Telegram {
         Capability::Clock,
         Capability::Store,
         Capability::Socket,
+        Capability::File,
     ];
     const HOSTS: &'static [&'static str] = HOSTS;
     const MIN_WINDOW_WIDTH: view::Rems = {
@@ -319,6 +323,7 @@ impl Telegram {
         self.sync = Default::default();
         self.history = None;
         self.files = Default::default();
+        self.uploads = Default::default();
         self.screen = Default::default();
         self.phone.reset("");
         self.code.reset("");
