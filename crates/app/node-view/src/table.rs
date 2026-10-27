@@ -10,7 +10,7 @@ use crate::queries::Node;
 use crate::recent::{Recent, WINDOW};
 use crate::row::{Row, Status};
 use crate::{Nodes, Unheard, ui, voting, words};
-use view::design::Ladder;
+use view::design::{Ladder, Tone};
 
 const KEY_W: Pixels = px(104.);
 const ADDRESS_W: Pixels = px(196.);
@@ -78,16 +78,8 @@ pub(crate) fn table(
             .map(move |(index, node)| {
                 let cells = view.cells(node);
                 let marks = strip(node, head, gap.unwrap_or(GAPS[0]), &view.recent, theme);
-                line(
-                    index,
-                    node,
-                    cells,
-                    place(marks, column),
-                    view,
-                    theme,
-                    ladder,
-                )
-                .children(under(index, node, view, cx, theme, ladder))
+                line(index, node, cells, place(marks, column), view, theme)
+                    .children(under(index, node, view, cx, theme, ladder))
             })
     };
     let residents = nodes.len() as u64 - validators;
@@ -211,7 +203,6 @@ fn line(
     (beside, below): (Option<(Pixels, Div)>, Option<Div>),
     view: &Nodes,
     theme: &Theme,
-    ladder: &Ladder,
 ) -> Stateful<Div> {
     let this = view.is_this(node);
     let muted = |text: String| div().text_color(theme.muted).child(text);
@@ -259,7 +250,6 @@ fn line(
             &cells.status,
             view.answering(),
             theme,
-            ladder,
         )));
     let id = ElementId::Name(format!("nodes-row-{index}").into());
     ruled(id, cells, below, theme).text_size(design::text::SECONDARY)
@@ -332,20 +322,14 @@ fn strip(node: &Node, head: u64, gap: f32, recent: &Recent, theme: &Theme) -> Di
     div().flex().items_center().gap(px(gap)).children(marks)
 }
 
-fn status(
-    index: usize,
-    status: &Status,
-    answering: bool,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> impl IntoElement {
+fn status(index: usize, status: &Status, answering: bool, theme: &Theme) -> impl IntoElement {
     let id = ElementId::named_usize("nodes-status-word", index);
-    let badge = |foreground, background| {
-        let (foreground, background) = match answering {
-            true => (foreground, background),
-            false => (theme.muted, theme.surface_raised),
+    let badge = |tone| {
+        let tone = match answering {
+            true => tone,
+            false => Tone::Quiet,
         };
-        design::badge(id.clone(), status.word(), ladder, foreground, background).into_any_element()
+        design::status(id.clone(), status.word(), tone, theme).into_any_element()
     };
     let caption = |text: String| {
         div()
@@ -355,8 +339,8 @@ fn status(
             .into_any_element()
     };
     let parts: Vec<AnyElement> = match status {
-        Status::InSync => vec![badge(theme.success, theme.success_soft)],
-        Status::Behind(_) => vec![badge(theme.warning, theme.warning_soft)],
+        Status::InSync => vec![badge(Tone::Good)],
+        Status::Behind(_) => vec![badge(Tone::Warning)],
         Status::Blank => vec![
             div()
                 .text_color(theme.muted)
@@ -365,10 +349,7 @@ fn status(
         ],
         Status::Quiet { since } => {
             let since = since.map(|since| caption(format!("since {}", design::grouped(since))));
-            [badge(theme.warning, theme.warning_soft)]
-                .into_iter()
-                .chain(since)
-                .collect()
+            [badge(Tone::Warning)].into_iter().chain(since).collect()
         }
     };
     div().flex().items_center().gap_1().children(parts)

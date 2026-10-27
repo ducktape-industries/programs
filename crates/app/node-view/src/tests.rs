@@ -287,7 +287,8 @@ fn the_head_names_the_network_and_this_node() {
         &design::clock(status().time),
         "Block time",
         "1.0 s",
-        "Epoch 42 · 1 / 100",
+        "Epoch 42",
+        "1 / 100",
         "Next epoch in 99 blocks",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());

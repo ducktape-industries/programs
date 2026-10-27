@@ -1,8 +1,8 @@
 //! How compute reads on screen: totals across offers, a row per offer with its slots, how busy it has
 //! been and its counts, the selected offer's runs laid out on its slots, and every run, filtered.
-use view::design::{Ladder, Nav};
+use view::design::{Ladder, Nav, Tone};
 use view::prelude::*;
-use view::{Bounds, Div, FontWeight, Pixels, Point, Stateful, canvas};
+use view::{Div, Pixels, Point, Stateful, canvas};
 
 use crate::{
     Board, Compute, Filter, Kind, Lane, Node, Offer, Run, Totals, failed, lanes, running, series,
@@ -17,20 +17,20 @@ fn said(state: &str) -> String {
     }
 }
 
-fn offer_tone(state: &str, theme: &Theme) -> (Hsla, Hsla) {
+fn offer_tone(state: &str) -> Tone {
     match state {
-        "ready" => (theme.success, theme.success_soft),
-        "missed" | "lapsed" => (theme.warning, theme.warning_soft),
-        _ => (theme.muted, theme.surface),
+        "ready" => Tone::Good,
+        "missed" | "lapsed" => Tone::Warning,
+        _ => Tone::Quiet,
     }
 }
 
-fn run_tone(state: &str, theme: &Theme) -> (Hsla, Hsla) {
+fn run_tone(state: &str) -> Tone {
     match state {
-        "claimed" | "passed" => (theme.success, theme.success_soft),
-        "stopping" => (theme.warning, theme.warning_soft),
-        "failed" | "errored" | "declined" | "missed" | "lost" => (theme.danger, theme.danger_soft),
-        _ => (theme.muted, theme.surface),
+        "claimed" | "passed" => Tone::Good,
+        "stopping" => Tone::Warning,
+        "failed" | "errored" | "declined" | "missed" | "lost" => Tone::Danger,
+        _ => Tone::Quiet,
     }
 }
 
@@ -62,10 +62,6 @@ fn at(x: f32, y: f32) -> Point<Pixels> {
     Point { x: px(x), y: px(y) }
 }
 
-fn block(x: f32, y: f32, wide: f32, tall: f32) -> Bounds<Pixels> {
-    Bounds::from_corners(at(x, y), at(x + wide, y + tall))
-}
-
 fn spark(offer: &Offer, from: u64, to: u64, theme: &Theme) -> impl IntoElement {
     let width = 120.;
     let tall = 24.;
@@ -92,126 +88,99 @@ fn spark(offer: &Offer, from: u64, to: u64, theme: &Theme) -> impl IntoElement {
     drawn
 }
 
-fn meter(busy: u64, slots: u64, theme: &Theme) -> impl IntoElement {
-    let wide = 96.;
-    let share = match slots {
+fn share(used: u64, limit: u64) -> f32 {
+    match limit {
         0 => 0.,
-        slots => (busy.min(slots) as f32 / slots as f32).clamp(0., 1.),
-    };
-    let fill = match busy > slots {
-        true => theme.danger,
-        false => theme.accent,
-    };
-    canvas()
-        .w(px(wide))
-        .h(px(6.))
-        .flex_none()
-        .rect(block(0., 0., wide, 6.), theme.border)
-        .rect(block(0., 0., wide * share, 6.), fill)
+        limit => used as f32 / limit as f32,
+    }
 }
 
-fn node_load(node: &Node, theme: &Theme) -> Div {
+fn column(part: impl IntoElement) -> Div {
+    div().flex_1().min_w(design::rem(120.)).child(part)
+}
+
+fn node_load(key: &str, node: &Node, ladder: &Ladder, theme: &Theme) -> Div {
     let cores = |millis: u64| format!("{:.1}", millis as f64 / 1000.);
     let gib = |bytes: u64| format!("{:.1}", bytes as f64 / (1u64 << 30) as f64);
-    let cpu = format!(
-        "CPU {} of {} cores",
-        cores(node.cpu_used_m),
-        cores(node.cpu_m)
+    let key = format!("{key}-node-{}", node.name);
+    let cpu = design::meter(
+        format!("{key}-cpu"),
+        "CPU",
+        format!("{} of {} cores", cores(node.cpu_used_m), cores(node.cpu_m)),
+        share(node.cpu_used_m, node.cpu_m),
+        ladder,
+        theme,
     );
-    let memory = format!(
-        "memory {} of {} GiB",
-        gib(node.memory_used),
-        gib(node.memory)
+    let memory = design::meter(
+        format!("{key}-memory"),
+        "Memory",
+        format!("{} of {} GiB", gib(node.memory_used), gib(node.memory)),
+        share(node.memory_used, node.memory),
+        ladder,
+        theme,
     );
-    fn measure(said: String, meter: impl IntoElement) -> Div {
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .child(design::mono(said))
-            .child(meter)
-    }
     div()
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .pt(design::space::XXS)
-        .child(design::mono(node.name.clone()))
+        .pt(design::space::XS)
+        .child(design::row_caption(node.name.clone(), ladder, theme))
         .child(
             div()
                 .flex()
                 .flex_wrap()
-                .gap_x(design::space::LG)
-                .gap_y(design::space::XXS)
-                .child(measure(cpu, meter(node.cpu_used_m, node.cpu_m, theme)))
-                .child(measure(memory, meter(node.memory_used, node.memory, theme))),
+                .gap(design::space::LG)
+                .child(column(cpu))
+                .child(column(memory)),
         )
-}
-
-fn stat(label: &str, value: String, note: String, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
-        .flex_1()
-        .min_w(px(140.))
-        .flex()
-        .flex_col()
-        .gap(design::space::XXS)
-        .p(design::space::MD)
-        .rounded_lg()
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .child(design::eyebrow(label.to_owned(), ladder, theme))
-        .child(
-            div()
-                .text_xl()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(value),
-        )
-        .child(div().text_sm().text_color(theme.muted).child(note))
 }
 
 fn stats(board: &Board, totals: &Totals, ladder: &Ladder, theme: &Theme) -> Div {
     let window = blocks(board.height.saturating_sub(since(board)));
     let median = totals.median.map_or("no run has ended".to_owned(), blocks);
+    let busy_now = design::figure(
+        "totals-busy-now",
+        "Busy now",
+        format!("{} / {}", count(totals.busy), count(totals.slots)),
+        ladder,
+        theme,
+    )
+    .note(format!("{} running", count(totals.running.into())));
+    let peak = design::figure(
+        "totals-peak",
+        "Peak",
+        format!("{} / {}", count(totals.peak), count(totals.slots)),
+        ladder,
+        theme,
+    )
+    .note(format!("over the last {window}"));
+    let runs = design::figure(
+        "totals-runs",
+        "Runs",
+        count(totals.runs.into()),
+        ladder,
+        theme,
+    )
+    .note(format!(
+        "{} failed, over the last {window}",
+        count(totals.failed.into())
+    ));
+    let median_run = design::figure("totals-median-run", "Median run", median, ladder, theme)
+        .note("from start to end");
     div()
         .flex_none()
         .flex()
         .flex_wrap()
-        .gap(design::space::SM)
+        .gap_x(design::space::XL)
+        .gap_y(design::space::LG)
         .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .child(stat(
-            "BUSY NOW",
-            format!("{} / {}", count(totals.busy), count(totals.slots)),
-            format!("{} running", count(totals.running.into())),
-            ladder,
-            theme,
-        ))
-        .child(stat(
-            "PEAK",
-            format!("{} / {}", count(totals.peak), count(totals.slots)),
-            format!("over the last {window}"),
-            ladder,
-            theme,
-        ))
-        .child(stat(
-            "RUNS",
-            count(totals.runs.into()),
-            format!(
-                "{} failed, over the last {window}",
-                count(totals.failed.into())
-            ),
-            ladder,
-            theme,
-        ))
-        .child(stat(
-            "MEDIAN RUN",
-            median,
-            "from start to end".to_owned(),
-            ladder,
-            theme,
-        ))
+        .py(design::space::LG)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(column(busy_now))
+        .child(column(peak))
+        .child(column(runs))
+        .child(column(median_run))
 }
 
 fn offer_row(
@@ -239,14 +208,12 @@ fn offer_row(
         count(offer.ended.into()),
         count(offer.unrun.into())
     );
-    let (fg, bg) = offer_tone(&offer.state, theme);
     let admitted = (!offer.admitted).then(|| {
-        design::badge(
+        design::status(
             format!("{key}-admitted"),
             "Not admitted",
-            ladder,
-            theme.warning,
-            theme.warning_soft,
+            Tone::Warning,
+            theme,
         )
     });
     let row = design::row(key.clone(), ladder, theme).min_h(ladder.row_tall);
@@ -254,16 +221,29 @@ fn offer_row(
         true => row.bg(theme.accent_soft),
         false => row,
     };
+    let slots_busy = design::meter(
+        format!("{key}-busy"),
+        "Slots busy",
+        format!(
+            "{} of {}",
+            count(offer.busy.into()),
+            count(offer.slots.into())
+        ),
+        share(offer.busy, offer.slots),
+        ladder,
+        theme,
+    );
     let load = div()
         .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(design::space::MD)
-        .pt(design::space::XXS)
-        .child(design::mono(busy(offer.busy.into(), offer.slots.into())))
-        .child(meter(offer.busy, offer.slots, theme))
+        .items_end()
+        .gap(design::space::LG)
+        .pt(design::space::XS)
+        .child(column(slots_busy))
         .child(spark(offer, stretch(&offer.runs, height), height, theme));
-    let nodes = offer.nodes.iter().map(|node| node_load(node, theme));
+    let nodes = offer
+        .nodes
+        .iter()
+        .map(|node| node_load(&key, node, ladder, theme));
     row.flex_none()
         .items_start()
         .child(design::lead(
@@ -282,14 +262,13 @@ fn offer_row(
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap(design::space::XS)
+                .gap(design::space::MD)
                 .children(admitted)
-                .child(design::badge(
+                .child(design::status(
                     format!("{key}-state"),
                     said(&offer.state),
-                    ladder,
-                    fg,
-                    bg,
+                    offer_tone(&offer.state),
+                    theme,
                 )),
         )
 }
@@ -314,9 +293,8 @@ fn track(lane: &Lane, from: u64, height: u64, theme: &Theme) -> Div {
     let mut drawn = div()
         .flex_1()
         .min_w(px(0.))
-        .h(px(14.))
+        .h(design::rem(14.))
         .flex()
-        .rounded_sm()
         .bg(theme.surface_raised);
     let mut at = from;
     for run in &lane.runs {
@@ -329,7 +307,7 @@ fn track(lane: &Lane, from: u64, height: u64, theme: &Theme) -> Div {
             drawn = drawn.child(grown(div(), (start - at) as f32));
         }
         drawn = drawn.child(grown(
-            div().rounded_sm().bg(run_tone_of(run, theme)),
+            div().bg(run_tone_of(run, theme)),
             (end - start) as f32,
         ));
         at = end;
@@ -340,7 +318,7 @@ fn track(lane: &Lane, from: u64, height: u64, theme: &Theme) -> Div {
     drawn
 }
 
-fn timeline(offer: &Offer, board: &Board, theme: &Theme) -> Div {
+fn timeline(offer: &Offer, board: &Board, ladder: &Ladder, theme: &Theme) -> Div {
     let from = stretch(&offer.runs, board.height);
     let laid = lanes(&offer.runs, board.height);
     let mut lanes_shown = div()
@@ -370,9 +348,9 @@ fn timeline(offer: &Offer, board: &Board, theme: &Theme) -> Div {
                 .gap(design::space::SM)
                 .child(
                     div()
-                        .w(px(72.))
+                        .w(design::rem(72.))
                         .flex_none()
-                        .text_sm()
+                        .text_type(ladder.caption)
                         .text_color(match over {
                             true => theme.danger,
                             false => theme.muted,
@@ -401,7 +379,6 @@ fn run_row(offer: &Offer, run: &Run, height: u64, ladder: &Ladder, theme: &Theme
         "account {} · {} · attempt {} · {lasted}",
         run.by, offer.name, run.attempt
     );
-    let (fg, bg) = run_tone(&run.state, theme);
     design::row(key.clone(), ladder, theme)
         .flex_none()
         .min_h(ladder.row_tall)
@@ -417,12 +394,11 @@ fn run_row(offer: &Offer, run: &Run, height: u64, ladder: &Ladder, theme: &Theme
             .min_w(px(0.))
             .child(design::row_caption(caption, ladder, theme)),
         )
-        .child(design::badge(
+        .child(design::status(
             format!("{key}-state"),
             said(&run.state),
-            ladder,
-            fg,
-            bg,
+            run_tone(&run.state),
+            theme,
         ))
 }
 
@@ -514,7 +490,7 @@ impl Compute {
                     )
                     .flex_none(),
                 )
-                .child(timeline(offer, board, theme));
+                .child(timeline(offer, board, ladder, theme));
         }
         let choices = [
             (

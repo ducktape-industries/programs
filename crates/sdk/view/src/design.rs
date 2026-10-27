@@ -29,11 +29,13 @@ pub use ::design::*;
 
 mod format;
 mod pages;
+mod parts;
 pub mod placeholder;
 mod words;
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, clock, date, day, grouped, initial, local, plural};
-pub use pages::{CAPSULE_CLEARANCE, Nav, Page, Pages, page};
+pub use pages::{CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, page, page_header};
+pub use parts::{Figure, Meter, Tone, figure, meter, status};
 pub use words::{failure, sentence};
 
 use crate::element::Capitals;
@@ -1024,21 +1026,26 @@ pub fn empty_state(
             ),
         false => div()
             .id(id)
+            .size_full()
             .flex()
             .flex_col()
-            .gap_1()
-            .p_6()
-            .max_w(rem(420.))
+            .items_center()
+            .justify_center()
+            .gap(space::XXS)
+            .p(space::XL)
             .child(
                 div()
                     .text_size(text::SECTION)
                     .font_weight(FontWeight::MEDIUM)
+                    .text_center()
                     .child(title),
             )
             .child(
                 div()
+                    .max_w(EMPTY_DETAIL)
                     .text_size(text::SECONDARY)
                     .text_color(theme.muted)
+                    .text_center()
                     .child(detail),
             ),
     }

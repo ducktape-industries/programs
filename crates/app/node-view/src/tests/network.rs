@@ -247,16 +247,20 @@ fn a_node_without_the_network_says_so_and_logs_once() {
     );
 }
 
-fn badge_inks(cx: &TestAppContext, node: &view::wire::Node, inks: &mut Vec<view::Hsla>) {
+fn quiet_status_dots(cx: &TestAppContext, node: &view::wire::Node, quiet: &mut Vec<bool>) {
     use view::wire::{ElementIdWire, Node};
     if let Node::Container(container) = node {
-        if let Some(ElementIdWire::NamedInteger(name, _)) = &container.id
-            && name == "nodes-status-word"
-        {
-            inks.extend(cx.styles()[container.style].text.color);
+        let is_status = matches!(
+            &container.id,
+            Some(ElementIdWire::NamedInteger(name, _)) if name == "nodes-status-word"
+        );
+        if is_status {
+            let dot = container.children[0].style().expect("a styled dot");
+            let faint = Some(view::Theme::light().faint.into());
+            quiet.push(cx.styles()[dot].background == faint);
         }
         for child in &container.children {
-            badge_inks(cx, child, inks);
+            quiet_status_dots(cx, child, quiet);
         }
     }
 }
@@ -270,7 +274,7 @@ fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
     assert!(
         cx.has_text("Live updates unavailable: The live block stream ended. Refresh to reconnect.")
     );
-    let mut inks = Vec::new();
-    badge_inks(&cx, cx.find("nodes-table").expect("the table"), &mut inks);
-    assert_eq!(inks, [view::Theme::light().muted; 3]);
+    let mut quiet = Vec::new();
+    quiet_status_dots(&cx, cx.find("nodes-table").expect("the table"), &mut quiet);
+    assert_eq!(quiet, [true; 3]);
 }

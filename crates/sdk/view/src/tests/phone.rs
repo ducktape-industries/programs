@@ -144,11 +144,21 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     );
     let row = cx.node("rooms-title").children();
     let keys: Vec<_> = row.iter().map(|node| node.key()).collect();
-    assert_eq!(keys[..2], [Some("rooms-back"), Some("avatar")]);
-    assert_eq!(keys.len(), 4);
-    assert!(keys[3].is_some_and(|key| key.ends_with("new")), "{keys:?}");
-    let words: Vec<_> = row[2].children().iter().map(|node| node.key()).collect();
-    assert_eq!(words, [Some("rooms-heading"), Some("rooms-caption")]);
+    assert_eq!(
+        keys[..4],
+        [
+            Some("rooms-back"),
+            Some("avatar"),
+            Some("rooms-heading"),
+            Some("rooms-caption")
+        ]
+    );
+    assert_eq!(keys.len(), 5);
+    let actions: Vec<_> = row[4].children().iter().map(|node| node.key()).collect();
+    assert!(
+        actions[0].is_some_and(|key| key.ends_with("new")),
+        "{actions:?}"
+    );
     assert!(cx.has_text("1 deep"));
     for key in ["rooms-heading", "rooms-caption"] {
         assert_eq!(
@@ -158,7 +168,7 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
         );
     }
     let height = |cx: &TestAppContext| cx.style("rooms-title").min_size.height;
-    assert_eq!(height(&cx), Some(design::POINTER.row.into()));
+    assert_eq!(height(&cx), Some(design::POINTER.control.into()));
     assert_ne!(
         cx.style("rooms-title").padding.right,
         Some(CAPSULE_CLEARANCE.into())
@@ -168,6 +178,13 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     assert_eq!(cx.renders(), renders + 1);
     assert_eq!(height(&cx), Some(design::TOUCH.header.into()));
     assert!(cx.find("rooms-back").is_some());
+    let row = cx.node("rooms-title").children();
+    let words: Vec<_> = row[1].children()[1]
+        .children()
+        .iter()
+        .map(|node| node.key())
+        .collect();
+    assert_eq!(words, [Some("rooms-heading"), Some("rooms-caption")]);
     assert_eq!(
         cx.style("rooms-title").padding.right,
         Some(CAPSULE_CLEARANCE.into())
