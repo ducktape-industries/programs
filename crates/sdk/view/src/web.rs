@@ -137,12 +137,6 @@ impl Styled for Web {
 
 impl gpui::prelude::FluentBuilder for Web {}
 
-// An artifact the app draws at `link` (`duck://<chain>/files/<path>`, which
-// it reloads when the file changes, or `duck://<chain>/blobs/<hex>`): the
-// page, as tall as its content, where the app has a web view; the link
-// alone where it has none. The app loads and reloads it, so the element
-// takes no listeners. Only a view whose manifest declares
-// `Capability::Artifact` may draw one: the host refuses any other's frame.
 pub struct Artifact {
     id: ElementId,
     link: String,
