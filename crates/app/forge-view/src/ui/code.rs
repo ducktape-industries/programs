@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::rc::Rc;
 
+use view::Rems;
 use view::design::{space, text};
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -45,8 +46,8 @@ pub(crate) fn render(
         .into_any_element()
 }
 
-const INDENT_STEP: f32 = 14.;
-const GLYPH: Pixels = px(12.);
+const INDENT_STEP: Rems = design::rem(14.);
+const GLYPH: Rems = design::rem(12.);
 
 fn tree(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let column = tree_column(forge, theme);
@@ -186,7 +187,7 @@ fn tree_row(
     press: Rc<impl Fn(&Row, &mut Window, &mut App) + 'static>,
     theme: &Theme,
 ) -> AnyElement {
-    let indent = space::SM + px(entry.depth as f32 * INDENT_STEP);
+    let indent = space::SM + INDENT_STEP * entry.depth as f32;
     let kind = match &entry.slot {
         Slot::Entry { kind, .. } => *kind,
         Slot::Loading | Slot::Failed(_) => {
@@ -452,7 +453,7 @@ const MONO_DIGIT_EM: f32 = 0.6;
 fn lines(lines: Rc<crate::blob::Lines>, theme: &Theme) -> AnyElement {
     let count = lines.rows.len();
     let digit = design::type_scale::SECONDARY as f32 * MONO_DIGIT_EM;
-    let gutter = px(count.to_string().len() as f32 * digit) + space::BLOCK;
+    let gutter = design::rem(f64::from(count.to_string().len() as f32 * digit)) + space::BLOCK;
     let theme = *theme;
     crate::ui::components::rows("forge-blob-lines", count, None, None, move |index| {
         div()

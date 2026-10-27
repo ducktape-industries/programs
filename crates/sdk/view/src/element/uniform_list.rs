@@ -419,7 +419,8 @@ impl UniformLists {
 }
 
 fn viewport_row_count(viewport: Pixels, item_height: Option<f32>) -> usize {
-    let item_height = item_height.unwrap_or(f32::from(crate::design::size::ROW));
+    let item_height =
+        item_height.unwrap_or(f32::from(crate::design::at_root(crate::design::size::ROW)));
     (f32::from(viewport) / item_height).ceil().max(1.) as usize
 }
 

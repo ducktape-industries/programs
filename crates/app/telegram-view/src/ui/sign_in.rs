@@ -61,7 +61,7 @@ pub(super) fn page(
                 .children(can_go_back.then(|| {
                     design::icon_button(
                         "sign-in-back",
-                        design::icon("chevron-left", px(22.)),
+                        design::icon("chevron-left", design::rem(22.)),
                         words::BACK,
                         ladder,
                         theme,
@@ -116,7 +116,7 @@ fn mark(icon: &str, theme: &Theme) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .child(design::icon(icon, px(36.)))
+        .child(design::icon(icon, design::rem(36.)))
 }
 
 fn title(text: String) -> Div {
@@ -340,7 +340,7 @@ fn code(
                     cx.notify();
                 }))
                 .child(title(view.live.phone.clone()))
-                .child(design::icon("pencil", px(15.)).text_color(theme.muted)),
+                .child(design::icon("pencil", design::rem(15.)).text_color(theme.muted)),
         )
         .child(lead(lead_text.into(), theme))
         .child(entry)
@@ -389,7 +389,7 @@ fn password(view: &Telegram, enabled: bool, theme: &Theme, cx: &mut Context<Tele
                         true => "eye-off",
                         false => "eye",
                     },
-                    px(17.),
+                    design::rem(17.),
                 )),
         );
     column()

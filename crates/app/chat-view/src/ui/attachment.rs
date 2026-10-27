@@ -212,7 +212,7 @@ fn whole(
     let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot))?;
     let picture = shown.picture.as_ref()?;
     let inset = 2. * f32::from(INSET);
-    let bar = f32::from(design::space::SM) + f32::from(ladder.hit);
+    let bar = f32::from(design::at_root(design::space::SM + ladder.hit));
     let (width, height) = chat.layout.viewport;
     let room = (width - inset, height - inset - bar);
     let save = {

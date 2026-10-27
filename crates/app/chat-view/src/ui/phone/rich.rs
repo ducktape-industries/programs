@@ -5,6 +5,7 @@
 //! soft ground, inline code in the data face on the raised ground. Reads
 //! the message and the roster; a press on a link or a mention opens it
 //! (the shared runs machinery, `ui::message::rich`).
+use view::Rems;
 use view::prelude::*;
 use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 
@@ -18,7 +19,7 @@ use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
 const MARKER: Pixels = px(16.);
-const CODE_LANG: Pixels = px(10.);
+const CODE_LANG: Rems = design::rem(10.);
 
 pub(super) fn blocks(
     chat: &Chat,

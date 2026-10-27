@@ -3,6 +3,7 @@
 //! `Button` with an icon): a person's face, the room's notice and
 //! write-gate strip. Reads the open room's notice and gate; writes
 //! only what their actions do (dismiss the notice, unarchive).
+use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -13,10 +14,10 @@ use view::FontWeight;
 use view::design::Ladder;
 
 pub(super) const HAIRLINE: Pixels = px(1.);
-const NOTICE_ICON: Pixels = px(18.);
-const NOTICE_ACTION_HEIGHT: Pixels = px(30.);
-const SMALL_BUTTON: Pixels = px(36.);
-const SMALL_BUTTON_ICON: Pixels = px(16.);
+const NOTICE_ICON: Rems = design::rem(18.);
+const NOTICE_ACTION_HEIGHT: Rems = design::rem(30.);
+const SMALL_BUTTON: Rems = design::rem(36.);
+const SMALL_BUTTON_ICON: Rems = design::rem(16.);
 
 pub(super) fn face(
     name: &str,

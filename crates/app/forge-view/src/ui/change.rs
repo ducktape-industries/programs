@@ -772,9 +772,9 @@ fn finish_panel(
             })
             .offset(Point {
                 x: px(0.),
-                y: design::size::CONTROL + design::space::XXS,
+                y: design::at_root(design::size::CONTROL + design::space::XXS),
             })
-            .snap_to_window_with_margin(view::Edges::all(design::space::SM))
+            .snap_to_window_with_margin(view::Edges::all(design::at_root(design::space::SM)))
             .child(panel),
     )
     .into_any_element()

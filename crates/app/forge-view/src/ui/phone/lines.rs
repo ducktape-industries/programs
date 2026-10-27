@@ -16,6 +16,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
 
+use view::Rems;
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, ListAlignment, ListOffset, ListState, Stateful};
@@ -32,12 +33,12 @@ use forge::{FileDiff, LineKind};
 use markdown::highlight::{self, Token};
 use markdown::phone as document;
 
-const GUTTER: Pixels = px(40.);
-const MARKER: Pixels = px(16.);
+const GUTTER: Rems = design::rem(40.);
+const MARKER: Rems = design::rem(16.);
 const ADVANCE: f32 = 0.6;
 const OVERDRAW: Pixels = px(400.);
-const BUTTONS_GAP: Pixels = design::space::XXS;
-const CARD_ICON: Pixels = px(16.);
+const BUTTONS_GAP: Rems = design::space::XXS;
+const CARD_ICON: Rems = design::rem(16.);
 
 #[derive(Clone, Copy, Hash)]
 pub(super) enum Ground {
@@ -334,7 +335,7 @@ pub(super) fn block(
     });
     let look = Look {
         key,
-        lead: GUTTER + if marked { MARKER } else { design::space::SM },
+        lead: design::at_root(GUTTER + if marked { MARKER } else { design::space::SM }),
         window: px(forge.layout.width),
         wrapped,
         ladder: *ladder,
@@ -344,7 +345,7 @@ pub(super) fn block(
         true => look.window,
         false => look
             .window
-            .max(look.lead + widest(&rows, ladder) + design::space::BLOCK),
+            .max(look.lead + widest(&rows, ladder) + design::at_root(design::space::BLOCK)),
     };
     let rows = Rc::new(rows);
     let paint = cx.processor(
@@ -375,7 +376,7 @@ fn widest(rows: &[Item], ladder: &Ladder) -> Pixels {
         })
         .max()
         .unwrap_or(0);
-    ladder.code.size * (most as f32 * ADVANCE)
+    design::at_root(ladder.code.size) * (most as f32 * ADVANCE)
 }
 
 fn draw(

@@ -15,6 +15,7 @@ pub(crate) mod refs;
 pub(crate) mod repos;
 pub(crate) mod settings;
 
+use view::Rems;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -27,7 +28,7 @@ use forge::Reply;
 use view::design::Ladder;
 
 const DOCK_W: Pixels = px(300.);
-pub(crate) const PAGE_X: Pixels = px(20.);
+pub(crate) const PAGE_X: Rems = design::rem(20.);
 pub(crate) const TAB_BAR_H: Pixels = px(38.);
 const FACT_LABEL_W: Pixels = px(120.);
 

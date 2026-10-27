@@ -38,7 +38,7 @@ const CELL_X: Pixels = px(12.);
 
 fn table_fits(width: f32) -> bool {
     let columns = NAME_MIN_W + OWNER_W + HEAD_W + REFS_W + ACTIVITY_W;
-    width >= f32::from(columns + design::space::SM * 2. + design::size::SCROLLBAR)
+    width >= f32::from(columns + design::at_root(design::space::SM * 2.) + design::size::SCROLLBAR)
 }
 
 fn table_header(theme: &Theme) -> Stateful<Div> {

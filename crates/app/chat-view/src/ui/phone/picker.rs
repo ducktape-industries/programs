@@ -146,7 +146,7 @@ fn grid(
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> Div {
-    let room = chat.layout.viewport.0 - 2. * f32::from(design::space::BLOCK);
+    let room = chat.layout.viewport.0 - 2. * f32::from(design::at_root(design::space::BLOCK));
     let fits = ((room / f32::from(CELL)).floor() as usize).max(2);
     let gap = px((room - fits as f32 * f32::from(CELL)) / (fits - 1) as f32);
     let cells: Vec<AnyElement> = emoji

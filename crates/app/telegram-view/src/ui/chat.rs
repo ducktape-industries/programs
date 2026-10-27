@@ -75,7 +75,7 @@ fn head(
         .children(alone.then(|| {
             design::icon_button(
                 "back",
-                design::icon("chevron-left", px(22.)),
+                design::icon("chevron-left", design::rem(22.)),
                 words::BACK,
                 ladder,
                 theme,
@@ -104,7 +104,7 @@ fn head(
                                 .child(view.peer_name(peer)),
                         )
                         .when(muted, |line| {
-                            line.child(design::icon("bell-off", px(14.)).text_color(quiet))
+                            line.child(design::icon("bell-off", design::rem(14.)).text_color(quiet))
                         }),
                 )
                 .children(status_line(view, peer).map(|status| {
@@ -155,7 +155,7 @@ fn pinned_bar(view: &Telegram, peer: Peer, theme: &Theme) -> Option<Div> {
                             .child(text),
                     ),
             )
-            .child(design::icon("pin", px(16.)).text_color(theme.muted)),
+            .child(design::icon("pin", design::rem(16.)).text_color(theme.muted)),
     )
 }
 
@@ -340,6 +340,6 @@ fn composer(view: &Telegram, narrow: bool, theme: &Theme, cx: &mut Context<Teleg
                 .aria_label(words::SEND)
                 .focusable()
                 .on_click(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)))
-                .child(design::icon("arrow-up", px(20.))),
+                .child(design::icon("arrow-up", design::rem(20.))),
         )
 }

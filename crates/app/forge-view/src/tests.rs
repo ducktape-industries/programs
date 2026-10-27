@@ -1929,7 +1929,11 @@ fn the_small_press_targets_are_at_least_24_px_each_way() {
 }
 
 pub(crate) fn pixels(length: Option<impl std::fmt::Display>) -> Option<f32> {
-    length?.to_string().strip_suffix("px")?.parse().ok()
+    let length = length?.to_string();
+    match length.strip_suffix("rem") {
+        Some(rems) => Some(rems.parse::<f32>().ok()? * view::design::ROOT as f32),
+        None => length.strip_suffix("px")?.parse().ok(),
+    }
 }
 
 pub(crate) fn control(cx: &TestAppContext, key: &str) -> wire::ContainerNode {

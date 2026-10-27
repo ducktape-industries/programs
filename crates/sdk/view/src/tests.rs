@@ -270,7 +270,7 @@ fn uniform_list_lowers_a_screenful_before_the_host_asks_and_grows_to_what_it_sho
     let (mut cx, _) = opened::<UniformProbe>();
     let (count, indices, children) = uniform_rows(&cx);
     assert_eq!(count, 2_000);
-    let row = f32::from(crate::design::size::ROW);
+    let row = f32::from(crate::design::at_root(crate::design::size::ROW));
     let rows = (crate::testing::VIEWPORT.1 / row).ceil() as usize;
     let margin = crate::list::MARGIN_ROWS as u32;
     let first: Vec<u32> = (0..rows as u32 + margin).collect();
@@ -535,7 +535,7 @@ fn a_uniform_window_grown_by_a_scroll_is_trimmed_by_the_hosts_range() {
 fn a_pane_resized_taller_lowers_the_rows_it_now_shows() {
     let (mut cx, _) = opened::<Scrolled>();
     cx.simulate_range("rows", 100..120);
-    let row = f32::from(crate::design::size::ROW);
+    let row = f32::from(crate::design::at_root(crate::design::size::ROW));
     cx.simulate_resize(766., 501. + 16. * row);
     let (_, rows, _) = uniform_rows(&cx);
     assert_eq!(missing(&rows, 100..136), [0u32; 0], "{rows:?}");

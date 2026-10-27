@@ -300,7 +300,7 @@ pub(crate) struct Opening {
 }
 
 pub(crate) fn opening(composer: Place, pane: Place) -> Option<Opening> {
-    let margin = f32::from(design::space::SM);
+    let margin = f32::from(design::at_root(design::space::SM));
     let above = composer.y - pane.y - margin;
     let below = pane.y + pane.height - (composer.y + composer.height) - margin;
     let upward = above >= below;
@@ -395,7 +395,7 @@ pub(crate) fn mention_popup(
             .position(opening.at)
             .anchor(opening.anchor)
             .position_mode(AnchoredPositionMode::Window)
-            .snap_to_window_with_margin(Edges::all(design::space::SM))
+            .snap_to_window_with_margin(Edges::all(design::at_root(design::space::SM)))
             .child(frame),
     )
 }

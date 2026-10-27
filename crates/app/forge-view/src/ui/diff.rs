@@ -12,6 +12,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use view::Rems;
 use view::prelude::*;
 
 use crate::Forge;
@@ -25,8 +26,8 @@ use view::design::Ladder;
 
 pub(crate) type Route<E> = Rc<dyn Fn(&E, &mut Window, &mut App)>;
 
-const GUTTER_W: Pixels = px(44.);
-const MARKER_W: Pixels = px(12.);
+const GUTTER_W: Rems = design::rem(44.);
+const MARKER_W: Rems = design::rem(12.);
 
 const ROW_H: Pixels = PRESS_TARGET;
 const BUTTON_LINE: Pixels = px(16.);

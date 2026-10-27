@@ -1,5 +1,6 @@
 //! Phone message rows: sender profile controls, blocks, reactions and threads.
 //! A body tap stays in the room; a long press opens message actions.
+use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle, UnderlineStyle};
@@ -14,12 +15,12 @@ use chat::Reaction;
 use view::design::Ladder;
 
 const FADED: f32 = 0.5;
-const CHIP_HEIGHT: Pixels = px(30.);
-const CHIP_WIDTH: Pixels = px(40.);
+const CHIP_HEIGHT: Rems = design::rem(30.);
+const CHIP_WIDTH: Rems = design::rem(40.);
 const CHIP_EMOJI: design::Type = design::Type::lined(14., 18.);
-const CHIP_PLUS: Pixels = px(14.);
-const THREAD_BUTTON: Pixels = px(32.);
-const THREAD_ICON: Pixels = px(16.);
+const CHIP_PLUS: Rems = design::rem(14.);
+const THREAD_BUTTON: Rems = design::rem(32.);
+const THREAD_ICON: Rems = design::rem(16.);
 const ACTIONS: i32 = 1;
 
 pub(super) fn row(

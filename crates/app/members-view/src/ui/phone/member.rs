@@ -9,7 +9,7 @@
 //! host's links.
 use view::design::{self, Ladder, Nav, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use super::parts::{face, name_line, quiet};
 use crate::activity::Signed;
@@ -418,7 +418,7 @@ fn inline_link(
         .whitespace_nowrap()
         .child(label.clone())
         .child(
-            design::hit(id, px(0.), line, px(0.), ladder)
+            design::hit(id, Rems(0.), line, px(0.), ladder)
                 .role(Role::Link)
                 .aria_label(label)
                 .focusable()

@@ -64,8 +64,10 @@ pub(crate) fn table(
     let answering = view.answering();
     let span = Recent::span(head);
     let label = format!("{} · {}", words::PROPOSED, words::span(&span));
-    let label_w =
-        (label.chars().count() as f32 * f32::from(design::text::CAPTION) * MONO_EM).ceil();
+    let label_w = (label.chars().count() as f32
+        * f32::from(design::at_root(design::text::CAPTION))
+        * MONO_EM)
+        .ceil();
     let (address, gap) = (address_fits(view), strip_gap_beside_columns(view, label_w));
     let column = gap.map(|gap| px(column_w(gap, label_w)));
     let rows = |validator: bool| {

@@ -48,7 +48,7 @@ pub(super) fn line(
             .text_color(theme.muted)
             .children(
                 matches!(service, Service::Added(_) | Service::Joined)
-                    .then(|| design::icon("user-plus", px(14.))),
+                    .then(|| design::icon("user-plus", design::rem(14.))),
             )
             .child(service_words(view, message.sender, service));
     }
@@ -191,7 +191,7 @@ fn bubble(
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .child(design::icon("file-text", px(20.))),
+                                .child(design::icon("file-text", design::rem(20.))),
                         )
                         .child(
                             div()
@@ -235,7 +235,7 @@ fn bubble(
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(design::icon("play", px(18.))),
+                            .child(design::icon("play", design::rem(18.))),
                     )
                     .child(
                         div()
@@ -353,7 +353,7 @@ fn stamp(view: &Telegram, history: &History, message: &Message, quiet: Hsla) -> 
         .text_color(quiet)
         .when(message.edited, |line| line.child(words::EDITED))
         .child(clock(message.date))
-        .children(ticks.map(|ticks| design::icon(ticks, px(13.))))
+        .children(ticks.map(|ticks| design::icon(ticks, design::rem(13.))))
 }
 
 fn quote(

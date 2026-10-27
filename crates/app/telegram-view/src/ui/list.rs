@@ -181,7 +181,7 @@ fn search_field(view: &Telegram, theme: &Theme) -> Div {
                 .left(px(14.))
                 .flex()
                 .items_center()
-                .child(design::icon("search", px(15.)).text_color(theme.muted)),
+                .child(design::icon("search", design::rem(15.)).text_color(theme.muted)),
         )
 }
 
@@ -218,7 +218,7 @@ fn section(label: &'static str, icon: Option<&str>, theme: &Theme) -> Div {
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.muted)
-        .children(icon.map(|icon| design::icon(icon, px(12.))))
+        .children(icon.map(|icon| design::icon(icon, design::rem(12.))))
         .child(label)
 }
 
@@ -295,11 +295,11 @@ fn row(
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(design::icon("check", px(10.)).text_color(ground)),
+                .child(design::icon("check", design::rem(10.)).text_color(ground)),
         );
     }
     if muted {
-        name_line = name_line.child(design::icon("bell-off", px(13.)).text_color(quiet));
+        name_line = name_line.child(design::icon("bell-off", design::rem(13.)).text_color(quiet));
     }
     let time = div()
         .flex_none()
@@ -308,7 +308,7 @@ fn row(
         .gap(px(4.))
         .text_size(px(12.))
         .text_color(quiet)
-        .children(ticks.map(|ticks| design::icon(ticks, px(14.))))
+        .children(ticks.map(|ticks| design::icon(ticks, design::rem(14.))))
         .child(when(view, dialog.date));
     let mut badges = div().flex_none().flex().items_center().gap(px(6.));
     if state.mentions > 0 {
@@ -441,7 +441,7 @@ fn preview(view: &Telegram, dialog: &Dialog, ink: Hsla, lines: usize) -> Div {
                 .h(px(19.))
                 .flex()
                 .items_center()
-                .child(design::icon(icon, px(14.)))
+                .child(design::icon(icon, design::rem(14.)))
         }))
         .child(clamped(words).when(unread, |text| text.text_color(ink)))
 }

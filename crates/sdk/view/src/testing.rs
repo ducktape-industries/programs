@@ -316,11 +316,12 @@ pub fn assert_fits(
     let mut faults = Vec::new();
     let mut sheet_open = false;
     let mut back_drawn = false;
-    let hit: f32 = ladder.hit.into();
+    let hit: f32 = crate::design::at_root(ladder.hit).into();
+    let root = crate::design::at_root(crate::Rems(1.));
     let px_of = |length: &Option<gpui::Length>| match length {
-        Some(gpui::Length::Definite(gpui::DefiniteLength::Absolute(
-            gpui::AbsoluteLength::Pixels(px),
-        ))) => Some(f32::from(*px)),
+        Some(gpui::Length::Definite(gpui::DefiniteLength::Absolute(length))) => {
+            Some(f32::from(length.to_pixels(root)))
+        }
         _ => None,
     };
     let declared = |id: Option<crate::wire::StyleId>| id.and_then(|id| styles.get(id));
@@ -329,9 +330,8 @@ pub fn assert_fits(
         px_of(&style.size.height).or_else(|| px_of(&style.min_size.height))
     };
     let border_of = |node: &Node| {
-        let edge = |width: Option<gpui::AbsoluteLength>| match width {
-            Some(gpui::AbsoluteLength::Pixels(px)) => f32::from(px),
-            _ => 0.,
+        let edge = |width: Option<gpui::AbsoluteLength>| {
+            width.map_or(0., |width| f32::from(width.to_pixels(root)))
         };
         declared(node.style()).map_or(0., |style| {
             edge(style.border_widths.top) + edge(style.border_widths.bottom)

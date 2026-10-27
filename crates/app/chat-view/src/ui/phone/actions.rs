@@ -1,6 +1,7 @@
 //! What a pressed message offers (Expo `src/chat/Actions.tsx`, design §4.4, boards 40/41/43): who
 //! wrote it, quick reactions, Reply in thread, Copy text and link, Who can edit, and Edit or Delete
 //! where the reader may; the kit `Dialog` a delete asks first; and who chose a reaction.
+use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -12,7 +13,7 @@ use view::FontWeight;
 use view::design::Ladder;
 
 const QUICK: usize = 6;
-const ALL_REACTIONS_ICON: Pixels = px(20.);
+const ALL_REACTIONS_ICON: Rems = design::rem(20.);
 const SCRIM_LIGHT: f32 = 0.4;
 const SCRIM_DARK: f32 = 0.55;
 

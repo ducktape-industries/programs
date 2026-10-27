@@ -8,13 +8,13 @@
 //! (`Members::open`).
 use view::design::{self, CAPSULE_CLEARANCE, Ladder, Nav, space};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use super::parts::{face, name_line, quiet};
 use crate::{Group, Members, Roster, Row, name_or_number, standing_badge, words};
 
 const FILTER_ID: &str = "members-filter";
-const CHIP: Pixels = px(32.);
+const CHIP: Rems = design::rem(32.);
 const COUNT_ON_INK: f32 = 0.7;
 
 pub(super) fn page(

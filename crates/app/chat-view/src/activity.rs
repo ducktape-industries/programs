@@ -28,11 +28,13 @@ fn ready(
 
 impl Chat {
     fn activity_rows(&self) -> u64 {
-        let line: f32 = design::POINTER
-            .body
-            .line
-            .unwrap_or(design::POINTER.body.size)
-            .into();
+        let line: f32 = design::at_root(
+            design::POINTER
+                .body
+                .line
+                .unwrap_or(design::POINTER.body.size),
+        )
+        .into();
         (self.layout.viewport.1 / line).ceil().max(1.) as u64
     }
 

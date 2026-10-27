@@ -284,7 +284,7 @@ fn rows(rows: impl Iterator<Item = usize>) -> Vec<String> {
 fn a_uniform_list_shows_the_rows_its_viewport_shows() {
     let mut cx = TestAppContext::new();
     cx.open::<Rows>();
-    let row = f32::from(crate::design::size::ROW);
+    let row = f32::from(crate::design::at_root(crate::design::size::ROW));
     let screen = (super::VIEWPORT.1 / row).ceil() as usize + crate::list::MARGIN_ROWS;
     assert_eq!(cx.texts(), rows(0..screen));
     cx.simulate_viewport(10);

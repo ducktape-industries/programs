@@ -1,5 +1,6 @@
 //! Message cards and their native GPUI actions.
 
+use view::Rems;
 use view::accesskit::Action;
 use view::prelude::*;
 use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle};
@@ -135,8 +136,8 @@ impl Shared {
         })
     }
 }
-const STRIP_OVERHANG: f32 = 13.;
-const RUN_GAP: Pixels = design::space::SM;
+const STRIP_OVERHANG: Rems = design::rem(13.);
+const RUN_GAP: Rems = design::space::SM;
 
 struct Cells {
     active: Option<usize>,
@@ -289,10 +290,10 @@ fn pointed(
         })
 }
 
-fn gap(message: &ChatMessage) -> Pixels {
+fn gap(message: &ChatMessage) -> Rems {
     match message.show_author {
         true => RUN_GAP,
-        false => px(0.),
+        false => Rems(0.),
     }
 }
 
@@ -476,7 +477,7 @@ fn action_strip(
         .id(format!("chat-message-{id}-actions"))
         .absolute()
         .right_2()
-        .top(gap(message) - px(STRIP_OVERHANG))
+        .top(gap(message) - STRIP_OVERHANG)
         .flex()
         .bg(theme.background)
         .border_1()

@@ -10,7 +10,7 @@ pub use gpui::{
     Hsla, Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment,
     ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Resource, Role,
+    MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,
     ScrollStrategy, ScrollWheelEvent, SharedString, StrikethroughStyle, StyleRefinement, Styled,
     Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px, rems, rgb,
 };

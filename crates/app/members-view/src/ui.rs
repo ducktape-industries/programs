@@ -9,7 +9,7 @@
 //! the chip and the list's dragged width.
 use view::design::{size, space, text};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::{
     Group, Members, Roster, Row, explorer_account, explorer_tx, name, name_or_number, opens,
@@ -358,7 +358,7 @@ fn member_row(
 fn avatar(
     row: &Row,
     picture: Option<std::sync::Arc<view::Image>>,
-    size: Pixels,
+    size: Rems,
     dim: bool,
     theme: &Theme,
 ) -> Div {
@@ -488,7 +488,7 @@ fn head(
         .child(avatar(
             row,
             view.picture(row, cx),
-            px(32.),
+            design::rem(32.),
             design::note(&row.kind).is_some(),
             theme,
         ))

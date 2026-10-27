@@ -237,7 +237,7 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
             ..
         }) if interactivity.role == Some(Role::Button) => {
             let style = &styles[*style];
-            let side = px(design::height::CONTROL as f32);
+            let side = view::design::rem(design::height::CONTROL);
             if style.size.width == Some(side.into()) && style.size.height == Some(side.into()) {
                 marks.push(interactivity.aria.label.clone());
             }
@@ -254,7 +254,10 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
         5,
         "attach, bold, italic, code and quote are control-high squares"
     );
-    assert_eq!(body_size, Some(px(design::type_scale::BODY as f32).into()));
+    assert_eq!(
+        body_size,
+        Some(view::design::rem(design::type_scale::BODY).into())
+    );
     // the field grows with what is written, between a floor and a ceiling
     assert!(
         matches!(editor_bounds, Some((Some(_), Some(_)))),

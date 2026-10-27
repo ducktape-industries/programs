@@ -1352,7 +1352,7 @@ fn range_events(node: &Node, range: std::ops::Range<usize>) -> Vec<Event> {
                 route: *route,
                 start: range.start as u32,
                 end: range.end as u32,
-                item_height: f32::from(crate::design::size::ROW),
+                item_height: f32::from(crate::design::at_root(crate::design::size::ROW)),
             },
             Event::UniformListState {
                 path: path.clone(),

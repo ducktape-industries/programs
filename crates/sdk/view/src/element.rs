@@ -439,14 +439,15 @@ impl Element for Div {
 }
 
 fn reserve_vertical_scrollbar_gutter(style: &mut StyleRefinement) {
-    use gpui::{AbsoluteLength, DefiniteLength};
+    use gpui::DefiniteLength;
     if style.overflow.y != Some(Overflow::Scroll) {
         return;
     }
     let bar = crate::design::size::SCROLLBAR;
+    let root = crate::design::at_root(crate::Rems(1.));
     let right = &mut style.padding.right;
     match right {
-        Some(DefiniteLength::Absolute(AbsoluteLength::Pixels(inset))) if *inset >= bar => {}
+        Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(root) >= bar => {}
         _ => *right = Some(bar.into()),
     }
 }

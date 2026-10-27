@@ -58,7 +58,7 @@ fn menu_style(root: &wire::Node, styles: &wire::Styles) -> StyleRefinement {
 }
 
 fn margin() -> f32 {
-    f32::from(design::space::SM)
+    f32::from(design::at_root(design::space::SM))
 }
 
 #[test]

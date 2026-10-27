@@ -3,6 +3,7 @@
 //! strip that says why the reader may not write. Every key and press goes through the draft.
 use std::rc::Rc;
 
+use view::Rems;
 use view::prelude::*;
 use view::{Deferred, Div, Stateful};
 
@@ -17,7 +18,7 @@ use view::FontWeight;
 use view::design::Ladder;
 
 const FIELD_LINES: f32 = 5.;
-const PENCIL: Pixels = px(18.);
+const PENCIL: Rems = design::rem(18.);
 
 pub(super) fn band(
     chat: &Chat,

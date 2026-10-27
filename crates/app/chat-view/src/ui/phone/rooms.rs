@@ -3,7 +3,7 @@
 //! rooms newest first; a long press lifts a channel or folder row to move it.
 use view::prelude::*;
 use view::wire::{Action, ActionData};
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use super::parts::{face, quiet};
 use crate::Chat;
@@ -238,7 +238,7 @@ fn channel_row(
         .into_any_element()
 }
 
-fn indent(depth: usize) -> Pixels {
+fn indent(depth: usize) -> Rems {
     design::space::BLOCK + design::space::XL * depth as f32
 }
 

@@ -173,8 +173,9 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
 }
 
 pub(crate) fn full(windows: f32) -> Pixels {
-    let bars = px(BAR) * windows + space::LG * (windows - 1.);
-    px(NAME + STATE) + space::LG * 2. + bars
+    let gap = design::at_root(space::LG);
+    let bars = px(BAR) * windows + gap * (windows - 1.);
+    px(NAME + STATE) + gap * 2. + bars
 }
 
 fn widest(rows: &[&AccountBudget]) -> Pixels {

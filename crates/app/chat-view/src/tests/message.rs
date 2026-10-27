@@ -5,7 +5,6 @@ use view::{StyleRefinement, Styled};
 
 #[test]
 fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
-    use view::px;
     let (mut cx, _view) = opened();
     assert!(
         cx.find("chat-message-m1-actions").is_none(),
@@ -23,13 +22,21 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
     );
     assert!(strip.group_hover.is_none());
     let row = cx.style("chat-message-m1-row");
-    assert_eq!(row.padding.top, Some(px(8.).into()), "the run's gap");
+    assert_eq!(
+        row.padding.top,
+        Some(design::rem(8.).into()),
+        "the run's gap"
+    );
     let card = cx.style("chat-message-m1-card");
-    assert_eq!(card.padding.top, Some(px(4.).into()), "the card hugs");
+    assert_eq!(
+        card.padding.top,
+        Some(design::rem(4.).into()),
+        "the card hugs"
+    );
     let style = cx.style("chat-message-m1-actions");
     assert_eq!(
         style.inset.top,
-        Some(px(8. - 13.).into()),
+        Some(design::rem(8. - 13.).into()),
         "half of its 26 over the card"
     );
     assert_eq!(
@@ -281,14 +288,18 @@ fn the_small_press_targets_are_at_least_24_px_each_way() {
     let (mut cx, view) = opened();
     fire(&mut cx, &view, true);
     let style = |key: &str| cx.style(key).clone();
-    for key in ["chat-message-m1-height", "chat-sidebar-new-channel"] {
+    let floor = |key: &str| {
         let style = style(key);
-        assert_eq!(
-            (style.min_size.width, style.min_size.height),
-            (Some(px(24.).into()), Some(px(24.).into())),
-            "{key}"
-        );
-    }
+        (style.min_size.width, style.min_size.height)
+    };
+    assert_eq!(
+        floor("chat-message-m1-height"),
+        (Some(design::rem(24.).into()), Some(design::rem(24.).into()))
+    );
+    assert_eq!(
+        floor("chat-sidebar-new-channel"),
+        (Some(px(24.).into()), Some(px(24.).into()))
+    );
     for key in [
         "chat-message-m1-reaction-🔥",
         "chat-message-m1-reaction-add",
@@ -317,7 +328,7 @@ fn the_strip_and_the_glyph_buttons_are_at_least_24_px_each_way() {
     });
     cx.run_until_parked();
     let style = |key: &str| cx.style(key).clone();
-    assert!(design::size::ROW >= px(24.));
+    assert!(design::at_root(design::size::ROW) >= px(24.));
     for key in ["thread", "thumbs-up", "react", "more"] {
         let style = style(&format!("chat-message-m1-{key}"));
         assert_eq!(
@@ -333,7 +344,7 @@ fn the_strip_and_the_glyph_buttons_are_at_least_24_px_each_way() {
         let style = style(key);
         assert_eq!(
             (style.min_size.width, style.min_size.height),
-            (Some(px(24.).into()), Some(px(24.).into())),
+            (Some(design::rem(24.).into()), Some(design::rem(24.).into())),
             "{key}"
         );
     }

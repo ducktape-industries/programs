@@ -5,7 +5,7 @@
 //! chip, a row).
 use view::design::{mono, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::decode::{grouped, plural, scheme, short};
 use crate::state::landed;
@@ -18,7 +18,7 @@ use super::parts::{
     scroller, section, tail, title_and_caption, tx_line,
 };
 
-const CHIP_H: Pixels = px(32.);
+const CHIP_H: Rems = design::rem(32.);
 const CHIP_COUNT_TEXT: Pixels = px(11.);
 
 pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {

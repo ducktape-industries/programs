@@ -11,8 +11,8 @@ use crate::state::Form;
 use crate::words;
 
 const SHEET: &str = "settings/photo";
-const THUMB: Pixels = design::space::BLOCK;
-const STEP: Pixels = design::space::SM;
+const THUMB: Pixels = design::at_root(design::space::BLOCK);
+const STEP: Pixels = design::at_root(design::space::SM);
 
 pub(crate) fn presses(
     view: &Settings,
@@ -261,7 +261,7 @@ fn zoom(
                     .absolute()
                     .left(px(half))
                     .right(px(half))
-                    .top(px(half) - design::space::HAIR / 2.)
+                    .top(px(half) - design::at_root(design::space::HAIR) / 2.)
                     .h(design::space::HAIR)
                     .bg(theme.border_strong),
             )
