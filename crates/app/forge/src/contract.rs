@@ -330,7 +330,7 @@ pub enum Query {
     /// None base means the empty tree, for a root commit's diff.
     #[reads(REFS)]
     #[ask(Reply::Diff { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileDiff> })]
-    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given.", example = crate::examples::diff)]
+    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A page holds limit files (with a path, limit lines of that file) and at most Bounds.blob_bytes of line bytes; a file cut short goes on in the next page, its header repeated.", example = crate::examples::diff)]
     Diff {
         repo: String,
         base: Option<String>,
@@ -383,7 +383,7 @@ pub enum Query {
     // what `Diff` answers less the hunks: each file's paths as text, kinds, sizes and line counts
     #[reads(REFS)]
     #[ask(Reply::DiffStat { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileStat> })]
-    #[tool_query(description = "What Diff answers less the hunks: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
+    #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
     DiffStat {
         repo: String,
         base: Option<String>,

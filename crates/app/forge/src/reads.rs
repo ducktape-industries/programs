@@ -295,6 +295,19 @@ pub fn diff(
     crate::diffs::query(&r, height, base, head, path, listing)
 }
 
+pub fn diff_stat(
+    ctx: &QueryCtx,
+    height: u64,
+    bounds: &Bounds,
+    name: &str,
+    base: &Option<String>,
+    head: &str,
+    listing: &Listing,
+) -> Result<Reply, Error> {
+    let r = reading(ctx, name, bounds, bounds.tree_walk)?;
+    crate::diffs::stat(&r, height, base, head, listing)
+}
+
 // The object reads one comparison takes.
 fn compare_reads(bounds: &Bounds) -> u64 {
     bounds

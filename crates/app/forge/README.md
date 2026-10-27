@@ -121,8 +121,8 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Log { repo: r, from: feature, cursor: None, limit: 20 }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
 | `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
 | `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |
-| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>` |
-| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
+| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes |
+| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref, each counted on a read budget of its own. A view's list of branches reads every standing in this one query |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
@@ -227,6 +227,16 @@ line, except a zero-length range names the preceding line (0 at file start).
 and exact bytes including the original newline, if any. Literal `++ x` is data,
 not a patch header. Use endpoint trees/blobs to expand context or comment on any
 line of a changed file. No text-patch parsing is needed in the view or host.
+
+A `Diff` page is bounded inside a file too. It holds at most `limit` files, or
+with a `path` at most `limit` lines of that file (a file without lines counts
+one), and stops before its lines pass `Bounds.blob_bytes` bytes; a page always
+holds at least one line. Its cursor names the file and the line to go on from.
+A file cut short comes again first on the next page, with the same header and
+whole-file counts and the hunks that follow; a hunk cut in two answers each piece
+with the line ranges of its own lines. `join_diff_pages` folds a page into the
+files before it, joining the file and the hunk a cut split, so the pages read in
+order rebuild the whole diff. `DiffStat` pages whole files.
 
 `Compare` reports ancestry facts only: `UpToDate`, `FastForward`, `Diverged`
 or `Unrelated`, with the merge base (the deterministic lowest-OID choice among

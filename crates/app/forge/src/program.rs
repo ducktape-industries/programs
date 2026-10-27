@@ -357,16 +357,7 @@ impl Program for Forge {
                 base,
                 head,
                 page,
-            } => crate::diffs::stat(diff(
-                ctx,
-                height,
-                &bounds,
-                repo,
-                base,
-                head,
-                None,
-                &listing(page)?,
-            )?)?,
+            } => crate::reads::diff_stat(ctx, height, &bounds, repo, base, head, &listing(page)?)?,
             Query::Statuses { repo, commit, page } => Reply::Statuses {
                 height,
                 page: statuses(ctx, repo, commit, &listing(page)?)?,

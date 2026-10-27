@@ -1,5 +1,5 @@
 //! Structured hunks are built from git::diff's edit ranges, never parsed
-//! from patch text.
+//! from patch text, and paged a slice of lines at a time.
 use crate::contract::*;
 use crate::ops::cap;
 use crate::reads::{Reading, entry_kind};
@@ -7,6 +7,8 @@ use ::program::Error;
 use ::program::invalid;
 use gitcore::{Mode, Oid, diff};
 use store::Listing;
+
+const MALFORMED_CURSOR: &str = "a diff cursor is a file offset, then a line within it";
 
 pub fn query(
     r: &Reading<'_>,
@@ -16,64 +18,242 @@ pub fn query(
     path: Option<&[u8]>,
     paging: &Listing,
 ) -> Result<Reply, Error> {
+    let changes = changes(r, base, head, path)?;
+    let lines_are_the_unit = path.is_some();
+    let page = page(r, &changes, lines_are_the_unit, paging)?;
+    let (base, head) = endpoints(r, base, head)?;
+    Ok(Reply::Diff {
+        height,
+        base,
+        head,
+        total_files: changes.len() as u64,
+        page,
+    })
+}
+
+pub fn stat(
+    r: &Reading<'_>,
+    height: u64,
+    base: &Option<String>,
+    head: &str,
+    paging: &Listing,
+) -> Result<Reply, Error> {
+    let changes = changes(r, base, head, None)?;
+    let page = paging
+        .slice(&changes)?
+        .try_map(|c| file(r, &c).map(file_stat))?;
+    let (base, head) = endpoints(r, base, head)?;
+    Ok(Reply::DiffStat {
+        height,
+        base,
+        head,
+        total_files: changes.len() as u64,
+        page,
+    })
+}
+
+fn changes(
+    r: &Reading<'_>,
+    base: &Option<String>,
+    head: &str,
+    path: Option<&[u8]>,
+) -> Result<Vec<diff::Change>, Error> {
     if let Some(path) = path {
         crate::changes::check_path(path, false)?;
     }
     let old = base.as_ref().map(|s| r.tree_id(s)).transpose()?;
     let new = r.tree_id(head)?;
     let changes = r.result(diff::tree_diff(&r.store, old.as_ref(), Some(&new)))?;
-    let changes: Vec<_> = changes
+    Ok(changes
         .into_iter()
         .filter(|c| path.is_none_or(|p| c.path == p))
-        .collect();
-    let page = paging.slice(&changes)?.try_map(|c| file(r, &c))?;
-    Ok(Reply::Diff {
-        height,
-        base: base
-            .as_ref()
-            .map(|s| r.oid(s).map(|o| o.to_hex()))
-            .transpose()?,
-        head: r.oid(head)?.to_hex(),
-        total_files: changes.len() as u64,
-        page,
-    })
+        .collect())
 }
 
-// A `Diff` reply as `DiffStat` answers it: each file's path as text and its counts, no hunks.
-pub fn stat(reply: Reply) -> Result<Reply, Error> {
-    let Reply::Diff {
-        height,
-        base,
-        head,
-        total_files,
-        page,
-    } = reply
-    else {
-        return Err(invalid("a diff answers Diff"));
+fn endpoints(
+    r: &Reading<'_>,
+    base: &Option<String>,
+    head: &str,
+) -> Result<(Option<String>, String), Error> {
+    let base = base
+        .as_ref()
+        .map(|s| r.oid(s).map(|o| o.to_hex()))
+        .transpose()?;
+    Ok((base, r.oid(head)?.to_hex()))
+}
+
+fn file_stat(file: FileDiff) -> FileStat {
+    let path = file.new_path.as_ref().or(file.old_path.as_ref());
+    FileStat {
+        path: path.map_or_else(String::new, |path| {
+            String::from_utf8_lossy(path).into_owned()
+        }),
+        status: file.status,
+        old_kind: file.old_kind,
+        new_kind: file.new_kind,
+        old_size: file.old_size,
+        new_size: file.new_size,
+        content: file.content,
+        additions: file.additions,
+        deletions: file.deletions,
+    }
+}
+
+fn position(paging: &Listing) -> Result<(usize, usize), Error> {
+    let Some(after) = paging.after() else {
+        return Ok((0, 0));
     };
-    let page = page.map(|file| {
-        let path = file.new_path.as_ref().or(file.old_path.as_ref());
-        FileStat {
-            path: path.map_or_else(String::new, |path| {
-                String::from_utf8_lossy(path).into_owned()
-            }),
-            status: file.status,
-            old_kind: file.old_kind,
-            new_kind: file.new_kind,
-            old_size: file.old_size,
-            new_size: file.new_size,
-            content: file.content,
-            additions: file.additions,
-            deletions: file.deletions,
+    let offset = |bytes: &[u8]| {
+        <[u8; 8]>::try_from(bytes)
+            .map(|bytes| u64::from_be_bytes(bytes) as usize)
+            .map_err(|_| invalid(MALFORMED_CURSOR))
+    };
+    match after.len() {
+        8 => Ok((offset(after)?, 0)),
+        16 => Ok((offset(&after[..8])?, offset(&after[8..])?)),
+        _ => Err(invalid(MALFORMED_CURSOR)),
+    }
+}
+
+fn resume_at(file: usize, line: usize) -> Vec<u8> {
+    let mut at = (file as u64).to_be_bytes().to_vec();
+    if line > 0 {
+        at.extend((line as u64).to_be_bytes());
+    }
+    at
+}
+
+fn page(
+    r: &Reading<'_>,
+    changes: &[diff::Change],
+    lines_are_the_unit: bool,
+    paging: &Listing,
+) -> Result<PageResponse<FileDiff>, Error> {
+    let (first_file, first_line) = position(paging)?;
+    if first_file > changes.len() {
+        return Err(invalid("cursor past the end of this listing"));
+    }
+    let unit_limit = paging.limit();
+    let byte_budget = r.bounds.blob_bytes;
+    let mut units = 0u64;
+    let mut bytes = 0u64;
+    let mut items: Vec<FileDiff> = Vec::new();
+    let mut from = first_line;
+    for (index, change) in changes.iter().enumerate().skip(first_file) {
+        let page_has_files = !items.is_empty();
+        let page_is_full = units >= unit_limit || bytes >= byte_budget;
+        let stop_before_this_file = page_has_files && page_is_full;
+        if stop_before_this_file {
+            return Ok(paging.page(items, Some(resume_at(index, 0))));
         }
-    });
-    Ok(Reply::DiffStat {
-        height,
-        base,
-        head,
-        total_files,
-        page,
-    })
+        let mut diffed = file(r, change)?;
+        let hunks = std::mem::take(&mut diffed.hunks);
+        let line_count: usize = hunks.iter().map(|h| h.lines.len()).sum();
+        let cursor_inside_file = from == 0 || from < line_count;
+        if !cursor_inside_file {
+            return Err(invalid(MALFORMED_CURSOR));
+        }
+        let line_room = if lines_are_the_unit {
+            unit_limit.saturating_sub(units)
+        } else {
+            u64::MAX
+        };
+        let window = window(
+            &hunks,
+            from,
+            line_room,
+            byte_budget.saturating_sub(bytes),
+            !page_has_files,
+        );
+        let lines_left_over = window.end < line_count;
+        let no_line_fits = window.end == from && lines_left_over;
+        if no_line_fits {
+            return Ok(paging.page(items, Some(resume_at(index, from))));
+        }
+        diffed.hunks = window.hunks;
+        units += if lines_are_the_unit {
+            ((window.end - from) as u64).max(1)
+        } else {
+            1
+        };
+        bytes += window.bytes;
+        items.push(diffed);
+        if lines_left_over {
+            return Ok(paging.page(items, Some(resume_at(index, window.end))));
+        }
+        from = 0;
+    }
+    Ok(paging.page(items, None))
+}
+
+struct Window {
+    hunks: Vec<DiffHunk>,
+    end: usize,
+    bytes: u64,
+}
+
+fn window(
+    hunks: &[DiffHunk],
+    from: usize,
+    line_room: u64,
+    byte_room: u64,
+    must_take_a_line: bool,
+) -> Window {
+    let mut window = Window {
+        hunks: Vec::new(),
+        end: from,
+        bytes: 0,
+    };
+    let mut hunk_start = 0;
+    for hunk in hunks {
+        let hunk_end = hunk_start + hunk.lines.len();
+        if hunk_end <= window.end {
+            hunk_start = hunk_end;
+            continue;
+        }
+        let skip = window.end - hunk_start;
+        let mut taken = 0;
+        for line in &hunk.lines[skip..] {
+            let size = line.bytes.len() as u64;
+            let lines_taken = (window.end - from) as u64;
+            let has_line_room = lines_taken < line_room;
+            let fits = window.bytes + size <= byte_room;
+            let first_line_of_page = must_take_a_line && lines_taken == 0;
+            let takes = has_line_room && (fits || first_line_of_page);
+            if !takes {
+                break;
+            }
+            taken += 1;
+            window.end += 1;
+            window.bytes += size;
+        }
+        if taken > 0 {
+            window.hunks.push(piece(hunk, skip, taken));
+        }
+        if skip + taken < hunk.lines.len() {
+            break;
+        }
+        hunk_start = hunk_end;
+    }
+    window
+}
+
+fn piece(hunk: &DiffHunk, skip: usize, taken: usize) -> DiffHunk {
+    let before = &hunk.lines[..skip];
+    let lines = &hunk.lines[skip..skip + taken];
+    DiffHunk {
+        old: hunk.old.piece(old_lines(before), old_lines(lines)),
+        new: hunk.new.piece(new_lines(before), new_lines(lines)),
+        lines: lines.to_vec(),
+    }
+}
+
+fn old_lines(lines: &[DiffLine]) -> u64 {
+    lines.iter().filter(|l| l.old_line.is_some()).count() as u64
+}
+
+fn new_lines(lines: &[DiffLine]) -> u64 {
+    lines.iter().filter(|l| l.new_line.is_some()).count() as u64
 }
 
 type Side = Option<(Mode, Oid)>;

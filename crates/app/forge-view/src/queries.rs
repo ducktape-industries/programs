@@ -111,7 +111,10 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
-        (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => absorb(page, more),
+        (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
+            forge::join_diff_pages(&mut page.items, more.items);
+            page.next = more.next;
+        }
         (Reply::Changes { page, .. }, Reply::Changes { page: more, .. }) => absorb(page, more),
         (Reply::Change { reviews, .. }, Reply::Change { reviews: more, .. }) => {
             absorb(reviews, more)
