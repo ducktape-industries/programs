@@ -59,10 +59,11 @@ pub struct KindRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reach {
-    Egress { service: String, node: Vec<u8> },
-    Fleet { machine: String },
-    Direct,
+    Egress { service: String, node: Vec<u8> } = 0,
+    Direct = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

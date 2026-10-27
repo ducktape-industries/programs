@@ -2896,11 +2896,6 @@
               "Reach__Egress"
             ],
             [
-              1,
-              "Fleet",
-              "Reach__Fleet"
-            ],
-            [
               2,
               "Direct",
               "Reach__Direct"
@@ -2930,21 +2925,6 @@
               [
                 "node",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reach__Fleet",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "machine",
-                "String"
               ]
             ]
           }

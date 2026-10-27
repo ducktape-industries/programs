@@ -2422,26 +2422,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fleet"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "awaits",
- "borsh",
- "chat",
- "describe",
- "ducklink",
- "egress",
- "ownership",
- "program",
- "resources",
- "scheduler",
- "store",
- "valset",
-]
-
-[[package]]
 name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2618,7 +2598,6 @@ dependencies = [
  "crosspond",
  "egress",
  "files",
- "fleet",
  "forge",
  "forge-reach",
  "forge-review-chat",
@@ -3208,7 +3187,6 @@ dependencies = [
  "ducklink",
  "egress",
  "files",
- "fleet",
  "forge",
  "forge-review-chat",
  "gitcore",

@@ -1,4 +1,4 @@
-//! A kind's policy as a placer reads it, shared by resources and fleet: classes in order, the group
+//! A kind's policy as a placer reads it: classes in order, the group
 //! an account files under, fair share and quotas over the placer's own ledger, and a queue walk.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
 use abi::role::identity;

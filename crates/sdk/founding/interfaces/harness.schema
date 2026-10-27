@@ -2349,11 +2349,6 @@
               "Op__HoldSealed"
             ],
             [
-              34,
-              "RunEnded",
-              "Op__RunEnded"
-            ],
-            [
               38,
               "Sweep",
               "Op__Sweep"
@@ -2705,25 +2700,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Op__RunEnded",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "thread",
-                "u64"
-              ],
-              [
-                "ended",
-                "RunEnd"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -5817,29 +5793,6 @@
       }
     ],
     [
-      "RunEnd",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "run",
-                "u64"
-              ],
-              [
-                "attempt",
-                "u32"
-              ],
-              [
-                "state",
-                "State"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Said",
       {
         "enum": {
@@ -6263,133 +6216,6 @@
     ],
     [
       "Standing__Suspended",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Queued",
-              "State__Queued"
-            ],
-            [
-              1,
-              "Assigned",
-              "State__Assigned"
-            ],
-            [
-              2,
-              "Running",
-              "State__Running"
-            ],
-            [
-              3,
-              "Stopping",
-              "State__Stopping"
-            ],
-            [
-              4,
-              "Lost",
-              "State__Lost"
-            ],
-            [
-              5,
-              "Passed",
-              "State__Passed"
-            ],
-            [
-              6,
-              "Failed",
-              "State__Failed"
-            ],
-            [
-              7,
-              "Errored",
-              "State__Errored"
-            ],
-            [
-              8,
-              "Cancelled",
-              "State__Cancelled"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "State__Assigned",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Cancelled",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Errored",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Failed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Lost",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Passed",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Queued",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Running",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "State__Stopping",
       {
         "struct": {
           "fields": "empty"
@@ -7628,11 +7454,6 @@
               9,
               "RetryAfter",
               "Wake__RetryAfter"
-            ],
-            [
-              10,
-              "Run",
-              "Wake__Run"
             ]
           ]
         }
@@ -7703,21 +7524,6 @@
               ],
               [
                 "until",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Wake__Run",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "run",
                 "u64"
               ]
             ]

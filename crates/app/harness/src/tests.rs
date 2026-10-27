@@ -23,7 +23,6 @@ mod file_tools;
 mod files_diff;
 mod files_prepare;
 mod final_errors;
-mod fleet_run;
 mod forge_commit;
 mod forge_copy;
 mod forge_merge;

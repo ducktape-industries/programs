@@ -192,7 +192,6 @@ fn run_state(state: AssignState) -> &'static str {
 fn reached(reach: &Reach) -> String {
     match reach {
         Reach::Egress { service, .. } => service.clone(),
-        Reach::Fleet { machine } => format!("fleet {machine}"),
         Reach::Direct => "direct".to_owned(),
     }
 }

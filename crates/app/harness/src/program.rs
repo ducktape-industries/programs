@@ -206,7 +206,6 @@ impl Awaiting for Harness {
             Op::RemoveRoute { provider } => crate::providers::remove_route(&ctx, provider),
             Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
             Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
-            Op::RunEnded { thread, ended } => crate::fleet_runs::ended(&ctx, thread, ended).await,
             Op::Sweep => crate::sweep::sweep(&ctx).await,
             Op::Renew { thread } => crate::agents::renew(&ctx, thread),
             Op::RetirePromises { after, limit } => {
