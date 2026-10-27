@@ -292,6 +292,8 @@ pub(crate) fn editor<V: 'static>(
     area.w_full().whitespace_normal()
 }
 
+const MENU_ROWS: f32 = 8.;
+
 pub(crate) struct Opening {
     at: Point<Pixels>,
     anchor: Anchor,
@@ -309,6 +311,7 @@ pub(crate) fn opening(composer: Place, pane: Place, rem: f32) -> Option<Opening>
         false => (Anchor::TopLeft, composer.y + composer.height, below),
     };
     let fits = room > 0.;
+    let most = f32::from(design::size::ROW.to_pixels(px(rem))) * MENU_ROWS;
     fits.then(|| Opening {
         at: Point {
             x: px(composer.x),
@@ -316,7 +319,7 @@ pub(crate) fn opening(composer: Place, pane: Place, rem: f32) -> Option<Opening>
         },
         anchor,
         width: px(composer.width),
-        room: px(room),
+        room: px(room.min(most)),
     })
 }
 

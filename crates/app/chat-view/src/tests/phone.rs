@@ -1471,8 +1471,13 @@ fn at_lists_every_match_in_the_room_above_the_band() {
     };
     assert_eq!(*count, 40, "every match, not the first six");
     let room = 700. - f32::from(design::space::SM.to_pixels(cx.rem_size()));
+    let rows = f32::from(design::size::ROW.to_pixels(cx.rem_size())) * 8.;
+    assert!(
+        rows < room,
+        "the screen has room for more than the menu shows"
+    );
     let frame = cx.style("draft-general/mention-menu");
-    assert_eq!(frame.max_size.height, Some(px(room).into()));
+    assert_eq!(frame.max_size.height, Some(px(rows).into()));
     let dense = cx.dense().to_vec();
     view::testing::assert_fits(cx.root(), cx.styles(), &dense, 390., &design::TOUCH);
 }
