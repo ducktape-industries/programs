@@ -392,6 +392,14 @@ impl Node {
         aimed(&row)
     }
 
+    fn kept_out_of(&mut self, pod: &str) {
+        let listed = json!({"exit_code": 0, "stdout": "/out/log\n", "stderr": ""});
+        self.answer_to(1_000, "POST", &format!("/v1/pods/{pod}/exec"), 200, listed);
+        let written = json!({"written": "/home/actions-pods/checks/…/log"});
+        self.answer_to(1_000, "POST", &format!("/v1/pods/{pod}/file"), 200, written);
+        self.after(1_000);
+    }
+
     fn answer_to(&mut self, ms: u64, method: &str, target: &str, status: u16, body: Value) {
         self.after(ms);
         let row = self.pending_to(method, target);
@@ -1156,6 +1164,7 @@ fn a_rerun_deletes_the_earlier_attempts_pod_and_reports_it_superseded() {
     node.after(1_000);
     node.after(0);
     let deleted = "/v1/pods/duckpond-7";
+    node.kept_out_of("duckpond-7");
     node.answer_to(
         1_000,
         "DELETE",
@@ -1165,7 +1174,12 @@ fn a_rerun_deletes_the_earlier_attempts_pod_and_reports_it_superseded() {
     );
     node.answer_to(500, "POST", "/v1/pods", 201, pod("duckpond-8"));
     let why = "superseded by check 3 (attempt 2)".to_owned();
-    assert_eq!(node.reports(), [(1, State::Superseded, why, None)]);
+    let log = format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1/log");
+    assert_eq!(
+        node.reports(),
+        [(1, State::Superseded, why, Some(log))],
+        "a superseded check keeps how far it got"
+    );
     assert_eq!(node.held(), [AGAIN]);
     node.pending_to("GET", "/v1/pods/duckpond-8/wait?every=32");
 }
@@ -1191,6 +1205,7 @@ fn a_sweep_deletes_the_pod_of_a_check_that_ended_and_leaves_a_live_run_alone() {
     node.chain.submit(owner, actions::PROGRAM, &report).unwrap();
     node.sweep();
     let deleted = "/v1/pods/duckpond-7";
+    node.kept_out_of("duckpond-7");
     node.answer_to(
         1_000,
         "DELETE",
@@ -1297,6 +1312,7 @@ fn a_superseded_checks_pod_is_deleted_by_the_next_run_which_takes_its_room() {
     node.after(1_000);
     node.after(0);
     let deleted = json!({"deleted": "duckpond-7"});
+    node.kept_out_of("duckpond-7");
     node.answer_to(1_000, "DELETE", "/v1/pods/duckpond-7", 200, deleted);
     node.answer_to(500, "POST", "/v1/pods", 201, pod("duckpond-8"));
     assert_eq!(node.held(), [2]);
@@ -1439,6 +1455,7 @@ fn a_newer_check_that_deferred_to_an_older_one_runs_once_that_one_drops_out_befo
     node.offer(8).unwrap();
     node.after(1_000);
     node.after(0);
+    node.kept_out_of("duckpond-7");
     let delete = node.pending_to("DELETE", "/v1/pods/duckpond-7");
     node.reply(&delete, 200, json!({"deleted": "duckpond-7"}));
     assert!(node.held().is_empty());
@@ -1861,6 +1878,7 @@ fn sweeping_a_finished_check_removes_its_start_progress_and_kept_end() {
         .submit(Origin::Signed(OWNER.to_vec()), actions::PROGRAM, &report)
         .unwrap();
     node.sweep();
+    node.kept_out_of("duckpond-7");
     node.answer_to(0, "DELETE", "/v1/pods/duckpond-7", 200, json!({}));
     assert_no_pod_rows(&node, 1);
 }
@@ -1880,6 +1898,7 @@ fn superseding_a_check_removes_its_start_progress_and_kept_end() {
     node.offer(AGAIN).unwrap();
     node.after(1_000);
     node.after(0);
+    node.kept_out_of("duckpond-7");
     node.answer_to(0, "DELETE", "/v1/pods/duckpond-7", 200, json!({}));
     assert_no_pod_rows(&node, 1);
     assert_eq!(node.reports()[0].1, State::Superseded);
@@ -2121,6 +2140,7 @@ fn retiring_an_earlier_attempt_does_not_move_the_new_attempts_claim_time() {
     node.after(500);
     node.reply(&later, 201, pod("duckpond-8"));
     node.after(120_000);
+    node.kept_out_of("duckpond-7");
     node.answer_to(0, "DELETE", "/v1/pods/duckpond-7", 200, json!({}));
     let wait = node.pending_to("GET", "/v1/pods/duckpond-8/wait?every=32");
     node.after(0);

@@ -41,6 +41,11 @@ leaves the pods service out refuses the copy, and the check's summary then says 
 kept. Every other file in `/out` is put as a blob of kind `output` and recorded with actions
 `Outputs`.
 
+A check whose pod this runner holds when it stops running some other way (superseded by a push
+or a rerun, or reported by anyone else) has its `/out` kept the same way before its pod is
+deleted, so the log of how far it got is at that path too; a check superseded by a rerun is
+reported with it. A check superseded before it ever had a pod has no log.
+
 ## How far a running check got
 
 The wait on a check's pod names its log, `/out/log`, in the wait's `log` header, so each alive beat

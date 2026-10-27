@@ -285,6 +285,7 @@ async fn swept(ctx: &Ctx, check: u64, held: &PodRow, now: Option<BlobId>) -> boo
     };
     if found.state != State::Running {
         FINISHING.put(ctx, &check, &now);
+        kept_out(ctx, &found, &held.pod).await;
         delete(ctx, &held.pod).await;
         let_go(ctx, check, &held.pod);
         ADOPTING.remove(ctx, &check);
@@ -371,6 +372,7 @@ async fn supersede_earlier_attempts(ctx: &Ctx, by: &CheckRow) -> bool {
 
 async fn retire_superseded_check(ctx: &Ctx, check: &CheckRow, held: &PodRow, by: &CheckRow) {
     FINISHING.put(ctx, &check.id, &code_at_current_height(ctx));
+    let (log, _) = kept_out(ctx, check, &held.pod).await;
     delete(ctx, &held.pod).await;
     let_go(ctx, check.id, &held.pod);
     ADOPTING.remove(ctx, &check.id);
@@ -379,7 +381,7 @@ async fn retire_superseded_check(ctx: &Ctx, check: &CheckRow, held: &PodRow, by:
         let superseded = Ending {
             state: State::Superseded,
             summary: why,
-            log: None,
+            log,
         };
         report(ctx, check.id, superseded).await;
     }
