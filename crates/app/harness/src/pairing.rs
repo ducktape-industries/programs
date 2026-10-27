@@ -1,6 +1,8 @@
-//! Every tool_use a model request carries is answered in the user message right after it: a call
-//! whose Receipt, Result or Refused frame is missing is answered there by its Arrived or Read result
-//! moved to the front as a tool_result, or by a Refused note that harness kept no result for it.
+//! Every tool call a model request carries is answered: a call missing its Receipt, Result or Refused
+//! frame by its Arrived or Read result moved to the front, else by a Refused note; a server tool use
+//! goes only with its result, or while no turn and nothing but tool results follow it.
+use std::collections::BTreeSet;
+
 use crate::{Body, Frame, Role, Said};
 
 pub(crate) const KEPT_NO_RESULT: &str = "harness kept no result for this call. It may have run: check, and run it again if it is still needed";
@@ -62,7 +64,89 @@ pub(crate) fn paired(before: Owed, frames: Vec<Frame>) -> Vec<Frame> {
     if !after.is_empty() {
         paired.extend(answered(owed, after));
     }
-    paired
+    without_server_uses_that_cannot_run(paired)
+}
+
+fn answered_server_uses(said: &[Said]) -> BTreeSet<String> {
+    said.iter()
+        .filter_map(|said| {
+            let Said::ServerToolResult(block) = said else {
+                return None;
+            };
+            crate::wire::answers(block)
+        })
+        .collect()
+}
+
+fn unanswered_server_uses(frame: &Frame) -> Vec<String> {
+    let Body::Turn { said, .. } = &frame.body else {
+        return Vec::new();
+    };
+    let answered = answered_server_uses(said);
+    said.iter()
+        .filter_map(|said| match said {
+            Said::ServerToolUse { id, .. } if !answered.contains(id) => Some(id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+pub(crate) fn awaits_server_result(frame: &Frame) -> bool {
+    !unanswered_server_uses(frame).is_empty()
+}
+
+fn only_tool_results(body: &Body) -> bool {
+    match body {
+        Body::Result { .. }
+        | Body::Refused { .. }
+        | Body::Receipt { .. }
+        | Body::Notice { .. }
+        | Body::Compaction { .. } => true,
+        Body::Post { .. }
+        | Body::Light { .. }
+        | Body::Arrived { .. }
+        | Body::Read { .. }
+        | Body::Turn { .. } => false,
+    }
+}
+
+fn server_use_runs(later: &[Frame], id: &str) -> bool {
+    let turns: Vec<&[Said]> = later
+        .iter()
+        .filter_map(|frame| match &frame.body {
+            Body::Turn { said, .. } => Some(said.as_slice()),
+            _ => None,
+        })
+        .collect();
+    if turns.is_empty() {
+        return later.iter().all(|frame| only_tool_results(&frame.body));
+    }
+    turns
+        .iter()
+        .any(|said| answered_server_uses(said).contains(id))
+}
+
+fn without_server_uses_that_cannot_run(mut frames: Vec<Frame>) -> Vec<Frame> {
+    let left_out: Vec<(usize, Vec<String>)> = frames
+        .iter()
+        .enumerate()
+        .map(|(index, frame)| {
+            let later = &frames[index + 1..];
+            let stuck = unanswered_server_uses(frame)
+                .into_iter()
+                .filter(|id| !server_use_runs(later, id))
+                .collect();
+            (index, stuck)
+        })
+        .filter(|(_, stuck): &(usize, Vec<String>)| !stuck.is_empty())
+        .collect();
+    for (index, stuck) in left_out {
+        let Body::Turn { said, .. } = &mut frames[index].body else {
+            continue;
+        };
+        said.retain(|said| !matches!(said, Said::ServerToolUse { id, .. } if stuck.contains(id)));
+    }
+    frames
 }
 
 fn answers(body: &Body, call: &str) -> bool {

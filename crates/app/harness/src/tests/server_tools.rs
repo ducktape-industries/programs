@@ -416,3 +416,310 @@ fn exhausted_paused_continuation_keeps_its_tool_use_and_held_input_for_explicit_
             .contains("and this too")
     );
 }
+
+fn deferred_behind_two_calls() -> Value {
+    json!([
+        { "type": "thinking", "thinking": "", "signature": "sig-deferred" },
+        tool_use("toolu_a", "files_list", json!({ "path": "/shared" })),
+        tool_use("toolu_b", "files_list", json!({ "path": "/home" })),
+        {
+            "type": "server_tool_use",
+            "id": "srvtoolu_deferred",
+            "name": "web_search",
+            "input": { "query": "ducktape" },
+        },
+    ])
+}
+
+fn deferred_search_result() -> Value {
+    json!({
+        "type": "web_search_tool_result",
+        "tool_use_id": "srvtoolu_deferred",
+        "content": [{
+            "type": "web_search_result",
+            "url": "https://ducktape.example",
+            "title": "Ducktape",
+            "encrypted_content": "EqgfCioIARgB",
+            "page_age": "April 30, 2025",
+        }],
+    })
+}
+
+fn deferred_world() -> (World, u64) {
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
+    commit(&world.chain, ADA, CONFIG, &md(&searcher()));
+    let thread = world.opened("m1", "look it up", Some(WINDOW));
+    world.chain.at(3, 0);
+    said_on_one_account(&world.chain, deferred_behind_two_calls(), "tool_use", 10);
+    world.chain.at(4, 0);
+    (world, thread)
+}
+
+fn refused_once(chain: &MockChain) {
+    let (request, _) = open_request(chain);
+    let refused = json!({
+        "type": "error",
+        "error": { "type": "invalid_request_error", "message": "refused" },
+    });
+    answer(chain, request.id, Answer::Output(response(400, refused)));
+}
+
+fn both_calls_arrive(chain: &MockChain, at: u64) {
+    chain.at(at, 0);
+    relay_back(chain, "toolu_a");
+    relay_back(chain, "toolu_b");
+    chain.at(at + 2, 0);
+}
+
+fn content(message: &Value) -> Vec<Value> {
+    message["content"].as_array().cloned().unwrap_or_default()
+}
+
+fn server_blocks(messages: &[Value], kind: &str, key: &str) -> Vec<String> {
+    messages
+        .iter()
+        .flat_map(content)
+        .filter(|block| block["type"] == kind)
+        .filter_map(|block| block[key].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn every_call_answered_first(messages: &[Value]) {
+    for (index, message) in messages.iter().enumerate() {
+        let mut calls: Vec<String> = content(message)
+            .iter()
+            .filter(|block| block["type"] == "tool_use")
+            .filter_map(|block| block["id"].as_str().map(str::to_owned))
+            .collect();
+        if calls.is_empty() {
+            continue;
+        }
+        let next = &messages[index + 1];
+        assert_eq!(next["role"], "user", "{messages:?}");
+        let mut answered: Vec<String> = content(next)
+            .iter()
+            .take_while(|block| block["type"] == "tool_result")
+            .filter_map(|block| block["tool_use_id"].as_str().map(str::to_owned))
+            .collect();
+        calls.sort();
+        answered.sort();
+        assert_eq!(answered, calls, "{next}");
+    }
+}
+
+fn deferred_turn_seq(chain: &MockChain, thread: u64) -> u64 {
+    let asked = Query::Frames {
+        thread,
+        page: PageRequest::every(),
+    };
+    let Reply::Frames(page) = chain.query(&harness(), &asked).unwrap() else {
+        panic!()
+    };
+    page.items
+        .into_iter()
+        .find(|frame| format!("{:?}", frame.body).contains("srvtoolu_deferred"))
+        .map(|frame| frame.seq)
+        .expect("the deferred turn is kept")
+}
+
+fn as_sealed_before_a_deferred_search_was_held(chain: &MockChain, thread: u64) -> Option<BlobId> {
+    use crate::state::{ANSWERED, FRAMES, LANES, SEALED, THREADS};
+    let seq = deferred_turn_seq(chain, thread);
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let mut row = THREADS.get(&ctx, &thread).unwrap().unwrap();
+    let sealed_already = row.tail_from > seq;
+    if sealed_already {
+        return None;
+    }
+    let turn = FRAMES.get(&ctx, &(thread, seq)).unwrap().unwrap();
+    let lane = LANES.get(&ctx, &(thread, seq)).unwrap().unwrap();
+    let by = ANSWERED.get(&ctx, &(thread, seq)).unwrap().unwrap();
+    let lanes = crate::wire::Lanes::from([(
+        seq,
+        model_wire::Lane {
+            provider: lane.provider,
+            model: lane.model,
+            service: Some(by.service),
+            account: by.account,
+        },
+    )]);
+    let looks = crate::pictures::Looks::new();
+    let foreign = crate::wire::Foreign::new();
+    let first = row.sealed == 0 && row.summary.is_none();
+    let text = crate::wire::message(
+        Wire::Harness,
+        Role::Assistant,
+        std::slice::from_ref(&turn),
+        (&looks, &foreign),
+        &lanes,
+        first,
+        false,
+    );
+    let part = chain.put_blob(PART, text.into_bytes()).unwrap();
+    let sealed = Sealed {
+        end: seq,
+        role: Role::Assistant,
+        wire: Wire::Harness,
+        part,
+    };
+    SEALED.put(&ctx, &(thread, row.sealed), &sealed);
+    row.sealed += 1;
+    row.tail_from = seq + 1;
+    THREADS.put(&ctx, &thread, &row);
+    Some(part)
+}
+
+fn first_sealed_part_marked(chain: &MockChain, thread: u64) -> BlobId {
+    use crate::state::SEALED;
+    let host = chain.host(PROGRAM);
+    let ctx = host.exec(chain.env(PROGRAM));
+    let mut sealed = SEALED
+        .get(&ctx, &(thread, 0))
+        .unwrap()
+        .expect("a part is sealed");
+    let mut text = host.borrow().blobs[&sealed.part].body.clone();
+    text.push(b' ');
+    sealed.part = chain.put_blob(PART, text).unwrap();
+    SEALED.put(&ctx, &(thread, 0), &sealed);
+    sealed.part
+}
+
+#[test]
+fn a_search_deferred_behind_calls_whose_results_arrive_as_text_is_left_out_and_every_call_is_answered()
+ {
+    let (world, thread) = deferred_world();
+    let chain = &world.chain;
+    refused_once(chain);
+    both_calls_arrive(chain, 5);
+    let messages = sent_messages(chain);
+    assert!(
+        server_blocks(&messages, "server_tool_use", "id").is_empty(),
+        "{messages:?}"
+    );
+    every_call_answered_first(&messages);
+    let turn = messages
+        .iter()
+        .find(|message| message.to_string().contains("toolu_a") && message["role"] == "assistant")
+        .expect("the turn with the calls is sent");
+    let kinds: Vec<Value> = content(turn)
+        .iter()
+        .map(|block| block["type"].clone())
+        .collect();
+    assert_eq!(
+        kinds.iter().filter(|kind| **kind == "tool_use").count(),
+        2,
+        "{turn}"
+    );
+    let stored = frames(chain, thread);
+    assert!(
+        stored.iter().any(|body| matches!(body, Body::Turn { said, .. } if said.iter().any(|said| matches!(said, Said::ServerToolUse { id, .. } if id == "srvtoolu_deferred")))),
+        "the stored turn keeps its use: {stored:?}"
+    );
+}
+
+#[test]
+fn a_part_sealed_with_a_deferred_search_ahead_of_text_is_sealed_again_once_without_it() {
+    let (world, thread) = deferred_world();
+    let chain = &world.chain;
+    refused_once(chain);
+    let old = as_sealed_before_a_deferred_search_was_held(chain, thread);
+    both_calls_arrive(chain, 5);
+    let (request, _) = open_request(chain);
+    let messages = sent_messages(chain);
+    assert!(
+        server_blocks(&messages, "server_tool_use", "id").is_empty(),
+        "{messages:?}"
+    );
+    every_call_answered_first(&messages);
+    let parts = request.request.parts();
+    assert!(
+        old.is_none_or(|old| !parts.contains(&old)),
+        "the old part is not sent"
+    );
+    assert_eq!(
+        thread_row(chain, thread).tail_from,
+        deferred_turn_seq(chain, thread),
+        "the deferred turn is held unsealed"
+    );
+    let marked = first_sealed_part_marked(chain, thread);
+    refused_once(chain);
+    world.mention("m2", "and now?");
+    let (request, _) = open_request(chain);
+    assert!(
+        request.request.parts().contains(&marked),
+        "a later ask seals nothing again"
+    );
+    let messages = sent_messages(chain);
+    assert!(
+        server_blocks(&messages, "server_tool_use", "id").is_empty(),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_with() {
+    let mut world = world();
+    super::accounts::offered(&mut world, &["a"]);
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &md(&searcher()));
+    world.opened("m1", "look it up", Some(WINDOW));
+    chain.at(3, 0);
+    let searched = searched_and_fetched();
+    let pair = searched.as_array().unwrap()[1..3].to_vec();
+    let mut said = vec![tool_use(
+        "toolu_a",
+        "files_list",
+        json!({ "path": "/shared" }),
+    )];
+    said.extend(pair.clone());
+    said_on_one_account(chain, json!(said), "tool_use", 10);
+    chain.at(4, 0);
+    refused_once(chain);
+    chain.at(5, 0);
+    relay_back(chain, "toolu_a");
+    chain.at(7, 0);
+    let messages = sent_messages(chain);
+    let turn = messages
+        .iter()
+        .find(|message| message.to_string().contains("toolu_a") && message["role"] == "assistant")
+        .expect("the turn with the call is sent");
+    let sent: Vec<Value> = content(turn)
+        .into_iter()
+        .filter(|block| block["type"] != "tool_use")
+        .collect();
+    assert_eq!(sent, pair, "{turn}");
+    every_call_answered_first(&messages);
+}
+
+#[test]
+fn a_search_deferred_behind_calls_goes_while_only_their_receipts_follow_and_keeps_the_result_the_next_turn_brings()
+ {
+    let (world, _) = deferred_world();
+    let chain = &world.chain;
+    let messages = sent_messages(chain);
+    assert_eq!(
+        server_blocks(&messages, "server_tool_use", "id"),
+        ["srvtoolu_deferred"]
+    );
+    every_call_answered_first(&messages);
+    let after = content(messages.last().unwrap());
+    assert!(
+        after.iter().all(|block| block["type"] == "tool_result"),
+        "{after:?}"
+    );
+    let found = json!([deferred_search_result(), { "type": "text", "text": "Found it." }]);
+    said_on_one_account(chain, found, "end_turn", 10);
+    both_calls_arrive(chain, 5);
+    let messages = sent_messages(chain);
+    assert_eq!(
+        server_blocks(&messages, "server_tool_use", "id"),
+        ["srvtoolu_deferred"]
+    );
+    assert_eq!(
+        server_blocks(&messages, "web_search_tool_result", "tool_use_id"),
+        ["srvtoolu_deferred"]
+    );
+    every_call_answered_first(&messages);
+}

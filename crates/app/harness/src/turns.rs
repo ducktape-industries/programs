@@ -354,8 +354,10 @@ pub(crate) fn held_on(thread: u64, line: &[u8]) -> Vec<u8> {
     [thread.to_be_bytes().as_slice(), b"/", line].concat()
 }
 
-fn grouped(frames: impl IntoIterator<Item = Frame>) -> Vec<(Role, Vec<Frame>)> {
-    let mut groups: Vec<(Role, Vec<Frame>)> = Vec::new();
+type Group = (Role, Vec<Frame>);
+
+fn grouped(frames: impl IntoIterator<Item = Frame>) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
     for frame in frames {
         let Some(role) = frame.body.role() else {
             continue;
@@ -525,20 +527,42 @@ fn foreign(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Resul
     Ok(found)
 }
 
-fn seal(
-    ctx: &ExecCtx,
-    thread: &mut ThreadRow,
-    asked: &Asked,
-) -> Result<Option<(Role, Vec<Frame>)>, Error> {
+fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<Vec<Group>>, Error> {
     let wire = asked.wire;
     sealed_paired(ctx, thread)?;
-    let owed = owed_before_tail(ctx, thread)?;
+    let newest_sealed = last_sealed_spoken(ctx, thread)?;
+    let sealed_before_its_server_result = newest_sealed
+        .as_ref()
+        .is_some_and(crate::pairing::awaits_server_result);
+    let owed = match sealed_before_its_server_result {
+        true => {
+            unseal(ctx, thread)?;
+            crate::pairing::Owed::default()
+        }
+        false => newest_sealed
+            .as_ref()
+            .map(crate::pairing::owed_by)
+            .unwrap_or_default(),
+    };
     let unpaired = tail(ctx, thread)?;
     let reads = read_marks(&unpaired);
+    let newest_turn_awaits_server_result = unpaired
+        .iter()
+        .rev()
+        .find(|frame| frame.body.role() == Some(Role::Assistant))
+        .is_some_and(crate::pairing::awaits_server_result);
     let mut groups = grouped(crate::pairing::paired(owed, unpaired));
-    let Some(last) = groups.pop() else {
+    let Some(last) = groups.len().checked_sub(1) else {
         return Ok(None);
     };
+    let newest_turn = groups
+        .iter()
+        .rposition(|(role, _)| *role == Role::Assistant);
+    let held_from = match newest_turn_awaits_server_result {
+        true => newest_turn.unwrap_or(last),
+        false => last,
+    };
+    let held = groups.split_off(held_from);
     for (role, frames) in groups {
         let end = frames
             .iter()
@@ -564,13 +588,12 @@ fn seal(
         SEALED.put(ctx, &(thread.id, thread.sealed), &sealed);
         thread.sealed += 1;
     }
-    thread.tail_from = last
-        .1
+    thread.tail_from = held
         .iter()
-        .map(|frame| frame.seq)
+        .flat_map(|(_, frames)| frames.iter().map(|frame| frame.seq))
         .min()
         .unwrap_or(thread.tail_from);
-    Ok(Some(last))
+    Ok(Some(held))
 }
 
 fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
@@ -593,17 +616,17 @@ fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-fn owed_before_tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<crate::pairing::Owed, Error> {
+fn last_sealed_spoken(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Error> {
     for seq in (thread.base..thread.tail_from).rev() {
         let Some(frame) = FRAMES.get(ctx, &(thread.id, seq))? else {
             continue;
         };
         let spoken = frame.body.role().is_some();
         if spoken {
-            return Ok(crate::pairing::owed_by(&frame));
+            return Ok(Some(frame));
         }
     }
-    Ok(crate::pairing::Owed::default())
+    Ok(None)
 }
 
 fn read_marks(frames: &[Frame]) -> Vec<(String, BlobId)> {
@@ -725,7 +748,7 @@ fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Er
 
 fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
     let wire = turn.asked.wire;
-    let Some((role, frames)) = seal(ctx, thread, &turn.asked)? else {
+    let Some(held) = seal(ctx, thread, &turn.asked)? else {
         return Err(wrong_state(
             "a thread with nothing said asks no model: send a message before asking the model",
         ));
@@ -733,11 +756,18 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     let mut parts = opening(ctx, thread, turn)?;
     let sealed = sealed_parts(ctx, thread.id)?;
     parts.extend(sealed_blobs(ctx, thread.id, &sealed)?);
-    let looks = pictures::looks(ctx, thread.id, wire, &frames)?;
-    let foreign = foreign(ctx, thread.id, &frames, &turn.asked)?;
-    let lanes = lanes(ctx, thread.id, wire, &frames)?;
-    let shown = (&looks, &foreign);
-    let last = wire::message(wire, role, &frames, shown, &lanes, opens(thread), true);
+    let mut last = String::new();
+    for (index, (role, frames)) in held.iter().enumerate() {
+        let looks = pictures::looks(ctx, thread.id, wire, frames)?;
+        let foreign = foreign(ctx, thread.id, frames, &turn.asked)?;
+        let lanes = lanes(ctx, thread.id, wire, frames)?;
+        let shown = (&looks, &foreign);
+        let first = index == 0 && opens(thread);
+        let closing = index + 1 == held.len();
+        last.push_str(&wire::message(
+            wire, *role, frames, shown, &lanes, first, closing,
+        ));
+    }
     ctx.blob_release_lines(held_on(thread.id, b"last/"));
     let reads = read_marks(&tail(ctx, thread)?);
     parts.extend(spliced(ctx, thread.id, b"last", last, &reads)?);
