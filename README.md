@@ -1,7 +1,8 @@
 # programs
 
 The ducktape program SDK, system programs and applications.
-The host and kernel ABI come from the revision pinned in `Cargo.toml`.
+The host and kernel ABI come from the revision pinned in `Cargo.toml`. Native consumers
+that link core alongside the SDK use that same revision so their ABI types agree.
 
 ## Guides
 
