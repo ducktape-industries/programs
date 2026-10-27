@@ -38,6 +38,9 @@ use view_wire::{
     keyboard, mouse,
 };
 
+#[path = "golden/traffic.rs"]
+mod traffic_fixture;
+
 const MESSAGE: &str =
     "the wire changed: if intended, regenerate with WIRE_GOLDEN_WRITE=1 (this changes WIRE_ID)";
 
@@ -914,6 +917,21 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         ),
         exchange::<Watch<Golden>>((7, "q".into()), Some(vec![1, 2, 3])),
         exchange::<Watch<Golden>>((7, "q".into()), None),
+        exchange::<methods::ChainTraffic>(traffic::Ask::default(), traffic_fixture::page(false)),
+        exchange::<methods::ChainTraffic>(
+            traffic::Ask {
+                halo_after: Some(traffic::HaloKey {
+                    lane: "blocks".into(),
+                    peer: vec![1],
+                }),
+                halo_limit: 2,
+                peer_after: Some(vec![1]),
+                peer_limit: 3,
+                egress_after: Some("alpha".into()),
+                egress_limit: 4,
+            },
+            traffic_fixture::page(true),
+        ),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),
             methods::SlowBlocksPage::default(),

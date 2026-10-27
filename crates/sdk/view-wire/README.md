@@ -45,3 +45,12 @@ height describe retention, not complete coverage. Absence never means zero
 processing or a fast block. Only slow blocks are retained. Pruned/future `since`
 heights and transport/JSON failures remain errors. Existing hosts may refuse
 this method without preventing facts-derived history.
+
+`chain.traffic` is an optional Chain method, discoverable through `host.methods`.
+Its `methods::traffic` request and page mirror the node's typed `/v1/traffic`
+observations: separate bounded lane, peer and service cursors; cumulative payload
+and outcome counts; node/start/time identity; connection paths separate from
+signed-height observations. Zero limits ask for totals only. Pages are current,
+non-atomic observations, not retained history. Payload bytes are not physical
+wire usage; blob traffic overlaps Halo. Missing support or failed observations
+remain unavailable, not zero traffic. No wire-level change is required.

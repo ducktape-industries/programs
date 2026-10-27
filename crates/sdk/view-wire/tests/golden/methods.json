@@ -2335,6 +2335,334 @@
     "reply": null
   },
   {
+    "kind": "chain.traffic",
+    "request": {
+      "halo_after": null,
+      "halo_limit": 0,
+      "peer_after": null,
+      "peer_limit": 0,
+      "egress_after": null,
+      "egress_limit": 0
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "node_started_at_ms": 100,
+      "node_started_at_height": 1,
+      "tip_height": 9,
+      "halo": {
+        "total": {
+          "bytes_received": 1,
+          "bytes_sent": 2,
+          "streams_opened": 3,
+          "streams_active": 4,
+          "datagrams_received": 5,
+          "datagrams_sent": 6,
+          "open_failures": 7,
+          "read_failures": 8,
+          "write_failures": 9,
+          "datagram_failures": 10,
+          "datagrams_dropped": 11
+        },
+        "rows": [],
+        "next": null
+      },
+      "peers": {
+        "total": 4,
+        "rows": [],
+        "next": null
+      },
+      "blobs": {
+        "fetching": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        },
+        "serving": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        }
+      },
+      "http": {
+        "requests": 1,
+        "in_flight": 2,
+        "response_heads": 3,
+        "client_errors": 4,
+        "server_errors": 5,
+        "completed": 6,
+        "body_errors": 7,
+        "cancelled": 8
+      },
+      "egress": {
+        "total": {
+          "requests": 1,
+          "in_flight": 2,
+          "response_heads": 3,
+          "completed": 4,
+          "failed": 5,
+          "cancelled": 6,
+          "client_errors": 7,
+          "server_errors": 8,
+          "bytes_sent": 9,
+          "bytes_received": 10
+        },
+        "rows": [],
+        "next": null
+      }
+    }
+  },
+  {
+    "kind": "chain.traffic",
+    "request": {
+      "halo_after": {
+        "lane": "blocks",
+        "peer": [
+          1
+        ]
+      },
+      "halo_limit": 2,
+      "peer_after": [
+        1
+      ],
+      "peer_limit": 3,
+      "egress_after": "alpha",
+      "egress_limit": 4
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "node_started_at_ms": 100,
+      "node_started_at_height": 1,
+      "tip_height": 9,
+      "halo": {
+        "total": {
+          "bytes_received": 1,
+          "bytes_sent": 2,
+          "streams_opened": 3,
+          "streams_active": 4,
+          "datagrams_received": 5,
+          "datagrams_sent": 6,
+          "open_failures": 7,
+          "read_failures": 8,
+          "write_failures": 9,
+          "datagram_failures": 10,
+          "datagrams_dropped": 11
+        },
+        "rows": [
+          {
+            "key": {
+              "lane": "blocks",
+              "peer": [
+                3
+              ]
+            },
+            "counts": {
+              "bytes_received": 1,
+              "bytes_sent": 2,
+              "streams_opened": 3,
+              "streams_active": 4,
+              "datagrams_received": 5,
+              "datagrams_sent": 6,
+              "open_failures": 7,
+              "read_failures": 8,
+              "write_failures": 9,
+              "datagram_failures": 10,
+              "datagrams_dropped": 11
+            }
+          },
+          {
+            "key": {
+              "lane": "blocks",
+              "peer": [
+                4
+              ]
+            },
+            "counts": {
+              "bytes_received": 1,
+              "bytes_sent": 2,
+              "streams_opened": 3,
+              "streams_active": 4,
+              "datagrams_received": 5,
+              "datagrams_sent": 6,
+              "open_failures": 7,
+              "read_failures": 8,
+              "write_failures": 9,
+              "datagram_failures": 10,
+              "datagrams_dropped": 11
+            }
+          }
+        ],
+        "next": {
+          "lane": "blocks",
+          "peer": [
+            4
+          ]
+        }
+      },
+      "peers": {
+        "total": 4,
+        "rows": [
+          {
+            "status": {
+              "key": [
+                2
+              ],
+              "signed": null
+            },
+            "local": true,
+            "paths": []
+          },
+          {
+            "status": {
+              "key": [
+                3
+              ],
+              "signed": 8
+            },
+            "local": false,
+            "paths": [
+              "Direct",
+              "Relayed"
+            ]
+          },
+          {
+            "status": {
+              "key": [
+                4
+              ],
+              "signed": null
+            },
+            "local": false,
+            "paths": null
+          }
+        ],
+        "next": [
+          4
+        ]
+      },
+      "blobs": {
+        "fetching": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        },
+        "serving": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        }
+      },
+      "http": {
+        "requests": 1,
+        "in_flight": 2,
+        "response_heads": 3,
+        "client_errors": 4,
+        "server_errors": 5,
+        "completed": 6,
+        "body_errors": 7,
+        "cancelled": 8
+      },
+      "egress": {
+        "total": {
+          "requests": 1,
+          "in_flight": 2,
+          "response_heads": 3,
+          "completed": 4,
+          "failed": 5,
+          "cancelled": 6,
+          "client_errors": 7,
+          "server_errors": 8,
+          "bytes_sent": 9,
+          "bytes_received": 10
+        },
+        "rows": [
+          {
+            "service": "beta",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          },
+          {
+            "service": "gamma",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          },
+          {
+            "service": "node",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          },
+          {
+            "service": "other",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          }
+        ],
+        "next": "other"
+      }
+    }
+  },
+  {
     "kind": "chain.slow_blocks",
     "request": {
       "since": 0,
