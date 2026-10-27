@@ -481,15 +481,13 @@ when more remain, otherwise null; continue from that cursor. Retirement makes no
 about the underlying work. Ordinary booked runs, event waits, note delivery, board state and
 per-agent summary directives are unchanged.
 
-Native `files_write` bypasses the empty Relay. It captures base, current mode and meta,
-then awaits pure chunk preparation through `$reads` as harness. The returned read blob
-contains ordered chunk entries; harness constructs `Content::Chunks` without hashing
-or putting those chunks again. A stopped, closed, voided or already-completed call
-cannot commit a late result. Commit still runs as the original agent, with captured
-base and metadata, followed by the optional write list. The continuation releases
-only its preparation ticket's reply hold after decoding or abandoning the reply,
-before any subsequent write awaits. A list refusal leaves the successful file write in place. This requires the node's reads worker to be activated;
-a source build alone does not activate it on a network.
+Native `files_write` writes in place, without a Relay or any node's preparation. In the
+block that runs the call, harness cuts the content the call carries into `files::CHUNK_SIZE`
+chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original
+agent with the base, mode and meta it read, followed by the optional write list. Every node
+applying the block makes the same chunks from the same bytes, so they need no delivery or
+custody wait; a refused commit leaves the file as it was. A list refusal leaves the successful
+file write in place. The chunk rule is the existing one, so this changes no consensus rule.
 
 ### Unresolved forge merges
 

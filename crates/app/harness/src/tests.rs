@@ -1,6 +1,6 @@
 //! The agents on a `MockChain` with identity, attribution, awaits, scheduler, chat, files, egress,
 //! wake and valset seated: what an agent hears reaches it, its model's node answers as the model
-//! would, whole or streamed; tools write as the agent after their relay or preparation.
+//! would, whole or streamed; tools write as the agent after their relay, or in place.
 mod accounts;
 mod adapted;
 mod blob_put;
@@ -21,7 +21,7 @@ mod deploy;
 mod depth;
 mod file_tools;
 mod files_diff;
-mod files_prepare;
+mod files_write;
 mod final_errors;
 mod forge_commit;
 mod forge_copy;
@@ -590,7 +590,6 @@ fn relay_back(chain: &MockChain, call: &str) {
         }
         return;
     }
-    let preparations = chain.preparations();
     let host = chain.host(&harness());
     let exec = host.exec(::program::MockHost::env(harness()));
     let completed = crate::state::CALLS
@@ -598,19 +597,10 @@ fn relay_back(chain: &MockChain, call: &str) {
         .unwrap()
         .into_iter()
         .any(|((_, id), row)| id == call && matches!(row.state, CallState::Done { .. }));
-    if completed {
-        return;
-    }
     assert!(
-        !preparations.is_empty(),
-        "the call has no relay or native preparation"
+        completed,
+        "the call has no relay or read and has not completed"
     );
-    for (id, open) in preparations {
-        if open.answered.is_none() {
-            chain.answer_preparation(id).unwrap();
-        }
-        chain.ready_preparation(id).unwrap();
-    }
 }
 
 fn holding(chain: &MockChain, blob: &BlobId) -> Vec<Vec<u8>> {
@@ -1145,9 +1135,21 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
             .iter()
             .any(|body| matches!(body, Body::Refused { problem, .. } if problem.contains("path")))
     );
-    assert_eq!(bodies.len(), 6);
+    assert_eq!(
+        bodies.len(),
+        7,
+        "files_write's result arrives in its own block"
+    );
+    assert!(
+        bodies
+            .iter()
+            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_w"))
+    );
     assert_eq!(assigned(chain, RELAY).len(), 1);
-    assert_eq!(chain.preparations().len(), 1);
+    assert!(
+        chain.preparations().is_empty(),
+        "files_write writes in place"
+    );
     let [receipt] = assigned(chain, SERVICE).try_into().unwrap();
     let sent = provider_body(chain, &receipt);
     let results = sent["messages"][2]["content"].as_array().unwrap();
@@ -1174,16 +1176,17 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     relay_back(chain, "toolu_l");
     let (listed, failed) = result_of(chain, thread, "toolu_l");
     assert!(!failed);
+    let entries = serde_json::from_str::<Value>(&listed).unwrap()["entries"].clone();
+    let [entry] = entries.as_array().unwrap().clone().try_into().unwrap();
     assert_eq!(
-        serde_json::from_str::<Value>(&listed).unwrap()["entries"],
-        json!([])
+        entry["path"], "/shared/note.md",
+        "files_write wrote in its own block, before the list ran"
     );
     assert_eq!(
         assigned(chain, SERVICE).len(),
         1,
         "its receipt ask is still open"
     );
-    relay_back(chain, "toolu_w");
     let (written, failed) = result_of(chain, thread, "toolu_w");
     assert!(!failed, "{written}");
     let asked = files::Query::Read {
@@ -1211,7 +1214,11 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     );
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 
-    assert_eq!(held(chain, thread).len(), 2);
+    assert_eq!(
+        held(chain, thread).len(),
+        1,
+        "files_write's result rode its receipt ask; only the list's waits"
+    );
     model_says(
         chain,
         json!([{ "type": "text", "text": "Continuing while tools run." }]),
@@ -1222,16 +1229,14 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     let messages = sent["messages"].as_array().unwrap();
     assert_eq!(messages[1]["content"][1]["type"], "tool_use");
     let results = messages.last().unwrap()["content"].as_array().unwrap();
-    assert_eq!(results.len(), 2);
-    let texts: Vec<_> = results
-        .iter()
-        .map(|block| {
-            assert_eq!(block["type"], "text");
-            block["text"].as_str().unwrap()
-        })
-        .collect();
-    assert!(texts[0].starts_with("Result of tool call toolu_l"));
-    assert!(texts[1].starts_with("Result of tool call toolu_w"));
+    let [result] = results.clone().try_into().unwrap();
+    assert_eq!(result["type"], "text");
+    assert!(
+        result["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Result of tool call toolu_l")
+    );
 }
 
 #[test]
@@ -1299,26 +1304,24 @@ fn a_call_whose_relay_fails_fails_once_and_the_model_hears_it() {
 fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
     let world = world();
     let chain = &world.chain;
+    commit(chain, ADA, "/shared/early.md", "x");
     let thread = world.opened("m1", "write", Some(WINDOW));
     chain.at(3, 0);
-    let write = tool_use(
-        "toolu_w",
-        "files_write",
-        json!({ "path": "/shared/late.md", "content": "x" }),
+    let moved = tool_use(
+        "toolu_m",
+        "files_move",
+        json!({ "from": "/shared/early.md", "to": "/shared/late.md" }),
     );
-    model_says(chain, json!([write]), "tool_use");
+    model_says(chain, json!([moved]), "tool_use");
     let taken_back = identity::Op::SetScript {
         account: world.agent,
         script: None,
     };
     identity_op(chain, ADA, taken_back).unwrap();
     chain.at(4, 0);
-    relay_back(chain, "toolu_w");
-    let (text, failed) = result_of(chain, thread, "toolu_w");
-    assert!(
-        failed && text.contains("stopped before preparation completed"),
-        "{text}"
-    );
+    relay_back(chain, "toolu_m");
+    let (text, failed) = result_of(chain, thread, "toolu_m");
+    assert!(failed && text.contains("stopped running here"), "{text}");
     let asked = files::Query::Stat {
         path: "/shared/late.md".into(),
         at: None,
@@ -1326,26 +1329,7 @@ fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
     let files::Reply::Stat { entry, .. } = chain.query(files::PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    assert_eq!(entry, None, "the agent taken back wrote nothing");
-    assert!(
-        !chain
-            .host(&harness())
-            .borrow()
-            .lines
-            .keys()
-            .any(|(program, line)| { program == &harness() && line.starts_with(b"read/") })
-    );
-    chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting." }]),
-        "end_turn",
-    );
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "its failed result asks nothing of an agent taken back"
-    );
-    assert_eq!(chain.frames(), 0);
+    assert_eq!(entry, None, "the agent taken back moved nothing");
 }
 
 #[test]

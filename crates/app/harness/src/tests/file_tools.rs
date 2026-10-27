@@ -294,8 +294,6 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
     assert!(listed.tools.contains(&read), "{listed:?}");
 
     chain.at(5, 0);
-    let words = json!([{ "type": "text", "text": "Written." }]);
-    model_says(chain, words, "end_turn");
     let (tools, _) = sent(chain);
     let [tool] = named(&tools, "channel_name").try_into().unwrap();
     assert_eq!(

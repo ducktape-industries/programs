@@ -65,8 +65,8 @@ fn planned(
         Resolved::Native(entry) => (entry.check)(&input)?,
         Resolved::File(file) => file.check(&input)?,
     }
-    let prepares = prepares_bytes(&resolved);
-    let relaying = reads || prepares || serves(ctx, RELAY).map_err(|error| error.message)?;
+    let writes_in_place = in_place(&resolved);
+    let relaying = reads || writes_in_place || serves(ctx, RELAY).map_err(|error| error.message)?;
     if !relaying {
         return Err(format!(
             "no member node serves {RELAY}, so no tool call can run"
@@ -674,8 +674,8 @@ async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settle
     let resolved = row
         .as_ref()
         .and_then(|row| tools::resolve(ctx, owner.agent, &row.tool).ok().flatten());
-    let prepares = resolved.as_ref().is_some_and(prepares_bytes);
-    let relayed = if prepares {
+    let writes_in_place = resolved.as_ref().is_some_and(in_place);
+    let relayed = if writes_in_place {
         Ok(Vec::new())
     } else {
         request(ctx, relay, egress::Delivery::Whole, None).await
@@ -858,7 +858,7 @@ pub(crate) async fn lost(ctx: &Ctx, id: u64, call: &str, why: String) -> Result<
     }
 }
 
-fn prepares_bytes(tool: &Resolved) -> bool {
+fn in_place(tool: &Resolved) -> bool {
     matches!(tool, Resolved::Native(entry) if entry.name == <tools::files::Write as tools::Tool>::NAME)
 }
 
@@ -959,40 +959,6 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
                 ));
             }
             Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
-            Ok(Run::Prepare { preparation, then }) => {
-                mark(ctx, id, call, CallState::Writing)?;
-                crate::resume::awaiting(ctx, id, call, &[]).await;
-                let op = abi::role::reads::Op::Prepare {
-                    body: preparation.body,
-                    hash: preparation.hash,
-                    kind: preparation.kind,
-                    chunk_bytes: preparation.chunk_bytes,
-                };
-                let mut preparation = ctx.call_raw(abi::role::reads::PROGRAM, abi::encode(&op));
-                let ticket = preparation.ticket()?;
-                let output = preparation.await;
-                next = (|| {
-                    let current_owner = thread(ctx, id)?;
-                    let current = CALLS.get(ctx, &(id, call.to_owned()))?;
-                    let same = current.is_some_and(|current| {
-                        current.state == CallState::Writing
-                            && current.tool == row.tool
-                            && current.input == row.input
-                    });
-                    let active = !current_owner.closed
-                        && current_owner.agent == owner.agent
-                        && running(ctx, owner.agent)?.is_some()
-                        && same;
-                    if !active {
-                        return Err(::program::wrong_state(
-                            "the call stopped before preparation completed",
-                        ));
-                    }
-                    then(ctx, &output?)
-                })();
-                ctx.blob_release_lines([b"read/".as_slice(), &ticket.to_be_bytes()].concat());
-                continue;
-            }
             Ok(Run::Paced {
                 request,
                 body,
