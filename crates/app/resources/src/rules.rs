@@ -10,15 +10,16 @@ use abi::role::egress::DEFAULT_WAIT;
 use crate::ordering::{self, UNITS, admits, classes, group_of, weight_of};
 use crate::state::{
     ADMITTED, ASSIGNED, BEATS, CARDS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
-    KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES, PolicyRow, QUEUE, RANKS,
-    RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS, WalkRow,
+    KEEPING, KEPT, KEPT_AT, KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES,
+    PolicyRow, QUEUE, RANKS, RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS,
+    WalkRow,
 };
 use crate::{
     AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Class,
-    Counter, Event, InForce, Isolation, KindRow, KindSpec, LedgerRow, Notify, Offer, OfferId,
-    OfferRow, OfferRule, OfferState, OfferView, Op, Outcome, PageRequest, PageResponse, Passed,
-    PassedOverRow, Pin, Placement, Policy, Reason, Record, RequestRow, RequestState, RequestView,
-    Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
+    Counter, Event, InForce, Isolation, Keeping, KindRow, KindSpec, LedgerRow, Logged, Notify,
+    Offer, OfferId, OfferRow, OfferRule, OfferState, OfferView, Op, Outcome, PageRequest,
+    PageResponse, Passed, PassedOverRow, Pin, Placement, Policy, Reason, Record, RequestRow,
+    RequestState, RequestView, Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
 };
 
 fn now(ctx: &QueryCtx) -> u64 {
@@ -426,6 +427,8 @@ pub(crate) fn beat(
     };
     BEATS.put(ctx, &at, &beat);
     let kind = kind_row(ctx, &row.offer.kind)?;
+    let keeping = KEEPING.get(ctx, &kind.name)?;
+    keep_beat(ctx, &kind.name, &at, &beat, keeping)?;
     let back = matches!(row.state, OfferState::Missed | OfferState::Lapsed);
     if back {
         row.state = OfferState::Ready;
@@ -1288,6 +1291,110 @@ pub(crate) fn report(
         Some(outcome) => finish(ctx, &row, assignment, outcome),
         None => Ok(()),
     }
+}
+
+const LET_GO: u64 = 2;
+pub(crate) const MOST_POINTS: u64 = 512;
+
+fn keep_beat(
+    ctx: &ExecCtx,
+    kind: &str,
+    at: &(AccountNumber, String),
+    beat: &BeatRow,
+    keeping: Option<Keeping>,
+) -> Result<(), Error> {
+    let kind = kind.to_owned();
+    let expired = match keeping {
+        Some(keeping) => {
+            keep_due(ctx, &kind, at, beat, keeping.every)?;
+            let cutoff = beat.height.saturating_sub(keeping.span);
+            ::program::Range::new(KEPT_AT.key(&kind), Some(KEPT_AT.key(&(kind, cutoff))))
+        }
+        None => KEPT_AT.prefix_of(&kind),
+    };
+    for (kind, height, provider, name) in KEPT_AT.scan(ctx, expired.limit(LET_GO))? {
+        KEPT.remove(ctx, &(provider, name.clone(), height));
+        KEPT_AT.remove(ctx, &(kind, height, provider, name));
+    }
+    Ok(())
+}
+
+fn keep_due(
+    ctx: &ExecCtx,
+    kind: &str,
+    at: &(AccountNumber, String),
+    beat: &BeatRow,
+    every: u64,
+) -> Result<(), Error> {
+    let newest = KEPT.scan(ctx, KEPT.prefix_of(at).reverse().limit(1))?;
+    let due = newest
+        .first()
+        .is_none_or(|((_, _, height), _)| height.saturating_add(every) <= beat.height);
+    if due {
+        let logged = Logged {
+            height: beat.height,
+            time: ctx.env().time,
+            free: beat.free,
+            readings: beat.readings.clone(),
+        };
+        KEPT.put(ctx, &(at.0, at.1.clone(), beat.height), &logged);
+        KEPT_AT.insert(ctx, &(kind.to_owned(), beat.height, at.0, at.1.clone()));
+    }
+    Ok(())
+}
+
+pub(crate) fn keep_beats(
+    ctx: &ExecCtx,
+    kind: String,
+    keeping: Option<Keeping>,
+) -> Result<(), Error> {
+    administer(ctx, &kind)?;
+    match keeping {
+        Some(keeping) if keeping.every == 0 || keeping.span == 0 => Err(invalid(
+            "a kind keeps a beat every block or more, for a block or more",
+        )),
+        Some(keeping) => {
+            KEEPING.put(ctx, &kind, &keeping);
+            Ok(())
+        }
+        None => {
+            KEEPING.remove(ctx, &kind);
+            Ok(())
+        }
+    }
+}
+
+pub(crate) fn beats(
+    ctx: &QueryCtx,
+    offer: OfferId,
+    from: u64,
+    to: u64,
+    points: u64,
+) -> Result<Vec<Logged>, Error> {
+    if points == 0 || points > MOST_POINTS || to <= from {
+        return Err(invalid(format!(
+            "beats are read over a span from below to, as 1 to {MOST_POINTS} points"
+        )));
+    }
+    let head = (offer.provider, offer.name);
+    let span = u128::from(to - from);
+    let edge = |i: u64| from + (span * u128::from(i) / u128::from(points)) as u64;
+    let mut kept = Vec::new();
+    for i in 0..points {
+        let (start, end) = (edge(i), edge(i + 1));
+        if start == end {
+            continue;
+        }
+        let stretch = ::program::Range::new(
+            KEPT.key(&(head.0, head.1.clone(), start)),
+            Some(KEPT.key(&(head.0, head.1.clone(), end))),
+        )
+        .limit(1);
+        if let Some((_, logged)) = KEPT.scan(ctx, stretch)?.into_iter().next() {
+            kept.push(logged);
+        }
+    }
+    Ok(kept)
 }
 
 pub(crate) fn describe(

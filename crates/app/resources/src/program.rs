@@ -4,10 +4,10 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    admission, admit, beat, cancel, claim, confirm, count, decline, describe, evict, holds,
-    in_force, lapse, ledger, missed, offer, offer_view, offers, passed_over, pick, place, queued,
-    rank, register_kind, replied, report, request, request_view, runs, set_policy, tagged, took,
-    unclaimed, why, withdraw,
+    admission, admit, beat, beats, cancel, claim, confirm, count, decline, describe, evict, holds,
+    in_force, keep_beats, lapse, ledger, missed, offer, offer_view, offers, passed_over, pick,
+    place, queued, rank, register_kind, replied, report, request, request_view, runs, set_policy,
+    tagged, took, unclaimed, why, withdraw,
 };
 use crate::state::{ADMITTED, ASSIGNED, CARDS, KINDS, POLICIES, RECORDS, USED};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -89,6 +89,7 @@ impl Program for Resources {
                 attempt,
                 card,
             } => describe(ctx, id, attempt, card),
+            Op::KeepBeats { kind, keeping } => keep_beats(ctx, kind, keeping),
         }
     }
 
@@ -120,6 +121,12 @@ impl Program for Resources {
                 request: id,
                 attempt,
             } => Reply::Card(CARDS.get(ctx, &(id, attempt))?),
+            Query::Beats {
+                offer: id,
+                from,
+                to,
+                points,
+            } => Reply::Beats(beats(ctx, id, from, to, points)?),
             Query::Usage {
                 request: id,
                 attempt,

@@ -1645,3 +1645,129 @@ fn a_provider_describes_its_own_run_and_the_card_reads_back() {
         "an ended run is still described"
     );
 }
+
+#[test]
+fn an_owner_keeps_a_kinds_beats_every_so_many_blocks_and_lets_go_of_those_past_the_span() {
+    let world = world();
+    world.build(1, 1);
+    let keep = |key: &[u8], keeping: Option<Keeping>| {
+        world.act(
+            key,
+            &Op::KeepBeats {
+                kind: KIND.into(),
+                keeping,
+            },
+        )
+    };
+    let keeping = Keeping { every: 3, span: 10 };
+    assert_eq!(
+        keep(ADA, Some(keeping)).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        keep(OWNER, Some(Keeping { every: 0, span: 10 }))
+            .unwrap_err()
+            .code,
+        code::INVALID_INPUT
+    );
+    keep(OWNER, Some(keeping)).unwrap();
+    for height in 20..=34 {
+        world.to(height);
+        let beat = Op::Beat {
+            name: "p".into(),
+            free: height,
+            readings: vec![("node.a.cpu_used_m".into(), height)],
+        };
+        world.act(P, &beat).unwrap();
+    }
+    let read = |offer: (u64, &str), from: u64, to: u64, points: u64| {
+        let asked = Query::Beats {
+            offer: id(offer.0, offer.1),
+            from,
+            to,
+            points,
+        };
+        let Reply::Beats(kept) = world.ask(asked) else {
+            panic!("Beats answers beats");
+        };
+        kept.into_iter()
+            .map(|logged| (logged.height, logged.time))
+            .collect::<Vec<(u64, u64)>>()
+    };
+    let p = (P_ACCOUNT, "p");
+    assert_eq!(
+        read(p, 0, 100, 100),
+        [(26, 26_000), (29, 29_000), (32, 32_000)],
+        "a beat every 3 blocks from 20 is kept, and those older than 10 blocks at 34 let go"
+    );
+    assert_eq!(
+        read(p, 26, 35, 1),
+        [(26, 26_000)],
+        "one stretch answers its first beat"
+    );
+    assert_eq!(
+        read(p, 26, 33, 2),
+        [(26, 26_000), (29, 29_000)],
+        "7 blocks in 2 points are the stretches [26, 29) and [29, 33), never a third"
+    );
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 1));
+    world.to(35);
+    let quiet = Op::Beat {
+        name: "q".into(),
+        free: 1,
+        readings: Vec::new(),
+    };
+    world.act(Q, &quiet).unwrap();
+    assert_eq!(read((Q_ACCOUNT, "q"), 0, 100, 100), [(35, 35_000)]);
+    world.act(Q, &Op::Withdraw { name: "q".into() }).unwrap();
+    let beat = |height: u64| {
+        world.to(height);
+        let beat = Op::Beat {
+            name: "p".into(),
+            free: 0,
+            readings: Vec::new(),
+        };
+        world.act(P, &beat).unwrap();
+    };
+    for height in 36..=46 {
+        beat(height);
+    }
+    assert_eq!(
+        read(p, 0, 100, 100),
+        [(36, 36_000), (39, 39_000), (42, 42_000), (45, 45_000)],
+        "older than 10 blocks at 46 is let go"
+    );
+    assert!(
+        read((Q_ACCOUNT, "q"), 0, 100, 100).is_empty(),
+        "a withdrawn offer's kept beats go by the kind's other beats"
+    );
+    keep(OWNER, None).unwrap();
+    beat(47);
+    assert_eq!(
+        read(p, 0, 100, 100),
+        [(42, 42_000), (45, 45_000)],
+        "a kind no longer kept keeps nothing new and lets go of 2 a beat"
+    );
+    beat(48);
+    assert!(
+        read(p, 0, 100, 100).is_empty(),
+        "and so lets go of all it kept"
+    );
+    let refused = |from: u64, to: u64, points: u64| {
+        let asked = Query::Beats {
+            offer: id(P_ACCOUNT, "p"),
+            from,
+            to,
+            points,
+        };
+        let refused: Result<Reply, ::program::Error> = world.chain.query(PROGRAM, &asked);
+        refused.unwrap_err().code
+    };
+    assert_eq!(refused(5, 5, 1), code::INVALID_INPUT);
+    assert_eq!(refused(0, 100, 0), code::INVALID_INPUT);
+    assert_eq!(
+        refused(0, 100_000, crate::rules::MOST_POINTS + 1),
+        code::INVALID_INPUT
+    );
+}

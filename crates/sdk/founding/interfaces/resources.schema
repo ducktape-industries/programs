@@ -497,6 +497,25 @@
       }
     ],
     [
+      "Keeping",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "every",
+                "u64"
+              ],
+              [
+                "span",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KindRow",
       {
         "struct": {
@@ -571,6 +590,33 @@
               [
                 "used",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Logged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "free",
+                "u64"
+              ],
+              [
+                "readings",
+                "Vec<(String, u64)>"
               ]
             ]
           }
@@ -1106,6 +1152,11 @@
               21,
               "Describe",
               "Op__Describe"
+            ],
+            [
+              22,
+              "KeepBeats",
+              "Op__KeepBeats"
             ]
           ]
         }
@@ -1296,6 +1347,25 @@
               [
                 "provider",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeepBeats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "keeping",
+                "Option<Keeping>"
               ]
             ]
           }
@@ -1660,6 +1730,26 @@
               1,
               "Some",
               "InForce"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Keeping>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Keeping"
             ]
           ]
         }
@@ -2597,6 +2687,11 @@
               19,
               "Card",
               "Query__Card"
+            ],
+            [
+              20,
+              "Beats",
+              "Query__Beats"
             ]
           ]
         }
@@ -2653,6 +2748,33 @@
               [
                 "attempt",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Beats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offer",
+                "OfferId"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "points",
+                "u64"
               ]
             ]
           }
@@ -3199,6 +3321,11 @@
               19,
               "Card",
               "Reply__Card"
+            ],
+            [
+              20,
+              "Beats",
+              "Reply__Beats"
             ]
           ]
         }
@@ -3247,6 +3374,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Assignment>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Beats",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Logged>"
             ]
           }
         }
@@ -3967,6 +4106,19 @@
       {
         "sequence": {
           "elements": "LedgerRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Logged>",
+      {
+        "sequence": {
+          "elements": "Logged",
           "length_range": {
             "end": 4294967295,
             "start": 0

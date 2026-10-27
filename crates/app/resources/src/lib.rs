@@ -117,6 +117,20 @@ pub struct BeatRow {
     pub readings: Vec<(String, u64)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Keeping {
+    pub every: u64,
+    pub span: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Logged {
+    pub height: u64,
+    pub time: u64,
+    pub free: u64,
+    pub readings: Vec<(String, u64)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OfferView {
     pub offer: OfferRow,
@@ -510,6 +524,11 @@ pub enum Op {
         attempt: u32,
         card: BlobId,
     },
+    #[tool_op(description = "Keep a kind's beats, or stop keeping them (none): from then on each offer of the kind keeps a beat whenever `every` blocks have passed since the last it kept, its readings and the block's time with it, and each beat of the kind lets go of up to 2 of the kind's kept beats older than `span` blocks, whichever offer kept them. With none, nothing new is kept and each beat of the kind lets go of up to 2 of what was kept. `Beats` reads them. The kind's owner, or whom the kind row's ownership policy lists.", example = crate::examples::keep_beats)]
+    KeepBeats {
+        kind: String,
+        keeping: Option<Keeping>,
+    },
 }
 
 #[derive(
@@ -592,6 +611,14 @@ pub enum Query {
     #[ask(Reply::Card(Option<BlobId>))]
     #[tool_query(description = "A run's description at one attempt, as its provider gave it with `Describe`: the blob, or none.", example = crate::examples::card)]
     Card { request: u64, attempt: u32 },
+    #[ask(Reply::Beats(Vec<Logged>))]
+    #[tool_query(description = "An offer's kept beats from block `from` up to `to`, as at most `points` of them (1 to 512): the span cut into `points` stretches, each from `from + (to - from) * i / points`, the first beat kept in each, a stretch with none left out.", example = crate::examples::beats)]
+    Beats {
+        offer: OfferId,
+        from: u64,
+        to: u64,
+        points: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -616,6 +643,7 @@ pub enum Reply {
     Tagged(Option<OfferView>),
     Runs(PageResponse<Run>),
     Card(Option<BlobId>),
+    Beats(Vec<Logged>),
 }
 
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -741,6 +769,19 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Describe { request: id, .. } => {
             (format!("Describe request {id}'s run"), vec![request(id)])
         }
+        Op::KeepBeats {
+            kind: name,
+            keeping,
+        } => (
+            match keeping {
+                Some(keeping) => format!(
+                    "Keep {name}'s beats every {} blocks for {} blocks",
+                    keeping.every, keeping.span
+                ),
+                None => format!("Stop keeping {name}'s beats"),
+            },
+            vec![kind(name)],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -779,7 +820,8 @@ mod tests {
                 "Place",
                 "Rank",
                 "Took",
-                "Describe"
+                "Describe",
+                "KeepBeats"
             ]
         );
     }
@@ -808,7 +850,8 @@ mod tests {
                 "Admission",
                 "Tagged",
                 "Runs",
-                "Card"
+                "Card",
+                "Beats"
             ]
         );
         assert_eq!(
@@ -833,7 +876,8 @@ mod tests {
                 "Admission",
                 "Tagged",
                 "Runs",
-                "Card"
+                "Card",
+                "Beats"
             ]
         );
     }
