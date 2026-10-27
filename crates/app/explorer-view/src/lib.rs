@@ -37,7 +37,7 @@ impl View for Explorer {
         Capability::Clipboard,
         Capability::Link,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 640;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.pictures.is_none() {
@@ -52,6 +52,7 @@ impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.shown.wanted.clear();
         self.width = window.viewport_size().width.into();
+        self.rem = window.rem_size().into();
         self.touch = window.touch();
         let tall: f32 = window.viewport_size().height.into();
         let row: f32 = ui::ROW_H.into();

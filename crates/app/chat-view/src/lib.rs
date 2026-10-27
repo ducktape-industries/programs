@@ -123,9 +123,9 @@ impl View for Chat {
         Capability::Key,
     ];
     // at 480 an agent message's head line is cut at the room's edge
-    const MIN_WINDOW_WIDTH: u32 = 560;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     // the room list, the room and a thread open beside it, none squeezed
-    const WINDOW_WIDTH: Option<u32> = Some(1200);
+    const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
 
     /// Follows the host and reads what the screen shows: on a first mount,
     /// and again after a snapshot, whose in-flight work it parks.
@@ -208,6 +208,7 @@ impl Chat {
     fn take_viewport(&mut self, window: &Window) {
         let size = window.viewport_size();
         self.layout.viewport = (size.width.into(), size.height.into());
+        self.layout.rem = window.rem_size().into();
     }
 }
 

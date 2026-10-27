@@ -479,7 +479,7 @@ pub(crate) fn menu(
     anchored()
         .position_mode(AnchoredPositionMode::Window)
         .position(Point { x: px(x), y: px(y) })
-        .snap_to_window_with_margin(Edges::all(design::at_root(design::space::SM)))
+        .snap_to_window_with_margin(Edges::all(design::space::SM))
         .child(frame)
         .into_any_element()
 }

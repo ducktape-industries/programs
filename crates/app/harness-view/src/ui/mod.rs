@@ -26,8 +26,8 @@ const LIST: f32 = 400.;
 
 pub(crate) fn docked(view: &Agents) -> bool {
     let opens = matches!(view.screen, Screen::List | Screen::Agent(_));
-    let keeps = LIST + f32::from(design::at_root(space::BLOCK)) * 3.;
-    let side = f32::from(budget::full(budget::SESSION_WEEKLY_SCOPED));
+    let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
+    let side = f32::from(budget::full(budget::SESSION_WEEKLY_SCOPED, view.rem));
     opens && design::docks(view.width, keeps, side)
 }
 

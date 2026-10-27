@@ -616,6 +616,7 @@ Event enum
   21 Viewport struct
     width: F32
     height: F32
+    rem: F32
   22 Offset struct
     minutes: I32
   23 Select struct
@@ -1846,3 +1847,4 @@ icon
 tint
 width
 hosts
+root

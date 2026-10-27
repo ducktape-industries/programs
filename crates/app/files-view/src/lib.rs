@@ -39,7 +39,7 @@ impl View for Files {
         Capability::File,
         Capability::Clipboard,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 480;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.watch(cx);

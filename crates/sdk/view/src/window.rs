@@ -20,6 +20,9 @@ impl Window {
     pub fn viewport_size(&self) -> Size<Pixels> {
         self.app.viewport.get()
     }
+    pub fn rem_size(&self) -> Pixels {
+        self.app.rem.get()
+    }
     /// The device's primary pointer is a finger (a phone), or not
     /// ([`Event::Pointer`](wire::Event::Pointer)): in hand on the first
     /// tick like the viewport, so `design::ladder(window.touch())` is right

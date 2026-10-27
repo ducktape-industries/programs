@@ -129,15 +129,12 @@ pub enum Event {
     Pointer {
         touch: bool,
     },
-    /// The view's viewport: the body its root is laid out in, in logical
-    /// pixels, as the host knows it before the frame is drawn. Delivered
-    /// ahead of the first tick, on every change ahead of the draw that
-    /// shows it, and to a replacement before its first tree. The view
-    /// reads it as `Window::viewport_size()`; a list sizes its first
-    /// window from it.
+    /// The pane body the view lays out in and its window's root size (one rem), in logical px.
     Viewport {
         width: f32,
         height: f32,
+        #[serde(default = "default_rem")]
+        rem: f32,
     },
     /// The reader's UTC offset in minutes (`540` in Seoul, `-300` in New
     /// York in winter): ahead of the first tick and on every change, so
@@ -295,6 +292,10 @@ impl<'de> Deserialize<'de> for Event {
             None => Err(error),
         })
     }
+}
+
+fn default_rem() -> f32 {
+    13.
 }
 
 impl Event {

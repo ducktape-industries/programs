@@ -300,6 +300,8 @@ pub struct Explorer {
     /// the pane's width, read from the window each render
     #[serde(skip)]
     pub(crate) width: f32,
+    #[serde(skip)]
+    pub(crate) rem: f32,
     /// the device's pointer is a finger, read from the window each render:
     /// the phone's pages stack under Back, the desktop's do not
     #[serde(skip)]

@@ -104,7 +104,7 @@ pub(super) fn reach(
     side: Pixels,
     k: &Look,
 ) -> Stateful<Div> {
-    let to_hit = (f32::from(design::at_root(k.ladder.hit)) - f32::from(height)) / 2.;
+    let to_hit = (f32::from(k.ladder.hit.to_pixels(k.rem)) - f32::from(height)) / 2.;
     let y = px(to_hit.max(f32::from(side)));
     div()
         .id(id)

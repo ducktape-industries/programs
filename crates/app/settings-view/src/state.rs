@@ -10,6 +10,8 @@ pub(crate) const TTL: [u64; 3] = [1, 7, 30];
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Settings {
+    #[serde(skip)]
+    pub(crate) rem: f32,
     pub(crate) session: Session,
     pub(crate) section: Section,
     pub(crate) sheet: Option<Sheet>,

@@ -168,31 +168,32 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
     let none = "No model answer has named its usage windows yet.";
     Some(match rows.is_empty() {
         true => strip.child(caption(none, theme)),
-        false => strip.children(groups(&rows, read, now, theme, ladder)),
+        false => strip.children(groups(&rows, read, now, view.rem, theme, ladder)),
     })
 }
 
-pub(crate) fn full(windows: f32) -> Pixels {
-    let gap = design::at_root(space::LG);
+pub(crate) fn full(windows: f32, rem: f32) -> Pixels {
+    let gap = space::LG.to_pixels(px(rem));
     let bars = px(BAR) * windows + gap * (windows - 1.);
     px(NAME + STATE) + gap * 2. + bars
 }
 
-fn widest(rows: &[&AccountBudget]) -> Pixels {
+fn widest(rows: &[&AccountBudget], rem: f32) -> Pixels {
     let windows = rows.iter().map(|row| row.windows.len()).max().unwrap_or(1);
-    full(windows.max(1) as f32)
+    full(windows.max(1) as f32, rem)
 }
 
 fn groups(
     rows: &[&AccountBudget],
     read: &crate::read::Budgeted,
     now: u64,
+    rem: f32,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<Div> {
     let facts = &read.report.facts;
     let active = answering(rows, now);
-    let widest = widest(rows);
+    let widest = widest(rows, rem);
     let found = grouped(rows, facts, &read.routes);
     let shown = found.into_iter().map(|(provider, members)| {
         let named = provider.as_deref().unwrap_or("other");

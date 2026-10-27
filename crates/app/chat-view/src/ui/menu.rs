@@ -98,7 +98,7 @@ pub fn floating(
             y: px(at.1),
         })
         .position_mode(AnchoredPositionMode::Window)
-        .snap_to_window_with_margin(Edges::all(design::at_root(design::space::SM)));
+        .snap_to_window_with_margin(Edges::all(design::space::SM));
     let popup = match menu.mode {
         Mode::More if !chat.menu_at_pointer => popup.anchor(Anchor::TopRight).offset(Point {
             x: px(0.),

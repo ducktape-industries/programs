@@ -80,7 +80,7 @@ impl View for Forge {
         // each card's picture (`blob.get`)
         Capability::Blob,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 640;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     /// Every stream this view follows, on a first mount and after a
     /// snapshot. A refused item says so in the notice.
@@ -144,6 +144,7 @@ impl Render for Forge {
         let viewport = window.viewport_size();
         self.layout.width = viewport.width.into();
         self.layout.height = viewport.height.into();
+        self.layout.rem = window.rem_size().into();
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);

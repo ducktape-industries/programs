@@ -44,6 +44,7 @@ impl Render for ComposerView {
             true,
             &choices,
             self.pane,
+            view::design::ROOT as f32,
             cx,
             |view, event, window, cx| {
                 view.events.push(match &event {
@@ -105,6 +106,7 @@ fn lowered_styled(
             true,
             choices,
             Some(PANE),
+            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -400,6 +402,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             false,
             &roster(),
             None,
+            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -596,6 +599,7 @@ impl Render for LazyDraft {
             true,
             &[],
             None,
+            view::design::ROOT as f32,
             cx,
             |view: &mut LazyDraft, event, window, cx| {
                 let draft = view.draft.get_or_insert_default();

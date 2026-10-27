@@ -489,7 +489,8 @@ fn the_latest_panels_stack_where_the_transactions_would_squeeze() {
     let (mut cx, _) = ready();
     let style = |cx: &TestAppContext, id: &str| -> StyleRefinement { cx.style(id).clone() };
     let column = StyleRefinement::default().flex_col().flex_direction;
-    let alone = px(<Explorer as View>::MIN_WINDOW_WIDTH as f32) - design::size::SCROLLBAR;
+    let alone =
+        <Explorer as View>::MIN_WINDOW_WIDTH.to_pixels(cx.rem_size()) - design::size::SCROLLBAR;
     let breakpoint = f32::from(px(320.) + alone + design::size::SCROLLBAR);
     assert_eq!(breakpoint, 960.);
     for width in [640., 900., breakpoint - 1.] {

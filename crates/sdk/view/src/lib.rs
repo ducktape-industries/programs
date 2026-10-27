@@ -138,10 +138,10 @@ pub struct Manifested {
     pub name: &'static str,
     pub description: &'static str,
     pub capabilities: &'static [crate::methods::Capability],
-    pub min_width: u32,
+    pub min_width: Rems,
     pub icon: &'static str,
     pub tint: Tint,
-    pub width: Option<u32>,
+    pub width: Option<Rems>,
     pub hosts: &'static [&'static str],
 }
 
@@ -164,7 +164,7 @@ impl Manifested {
             name: N::NAME,
             description: "",
             capabilities: N::CAPABILITIES,
-            min_width: 1,
+            min_width: crate::design::rem(1.),
             icon: "",
             tint: Tint::None,
             width: None,
@@ -180,7 +180,7 @@ impl Manifested {
             + self.description.len()
             + 1
             + 1
-            + digits(self.min_width)
+            + digits(px_at_root(self.min_width))
             + 1
             + digits(wire::WIRE_LEVEL);
         let mut i = 0;
@@ -191,17 +191,15 @@ impl Manifested {
         len += 1;
         len += 1 + self.icon.len() + 1 + self.tint.as_str().len() + 1;
         if let Some(width) = self.width {
-            len += digits(width);
+            len += digits(px_at_root(width));
         }
-        if !self.hosts.is_empty() {
-            len += 1;
-            let mut i = 0;
-            while i < self.hosts.len() {
-                len += self.hosts[i].len() + 1;
-                i += 1;
-            }
+        len += 1;
+        let mut i = 0;
+        while i < self.hosts.len() {
+            len += self.hosts[i].len() + 1;
+            i += 1;
         }
-        len
+        len + 1 + digits(crate::design::ROOT as u32)
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
@@ -210,9 +208,13 @@ impl Manifested {
     // or an icon that is not an asset path ([`wire::manifest::is_icon`]),
     // fails the build.
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
-        assert!(self.min_width >= 1, "MIN_WINDOW_WIDTH is at least 1");
+        let min_width = px_at_root(self.min_width);
         assert!(
-            !matches!(self.width, Some(width) if width < self.min_width),
+            min_width >= 1,
+            "MIN_WINDOW_WIDTH is at least 1 px at the root"
+        );
+        assert!(
+            !matches!(self.width, Some(width) if px_at_root(width) < min_width),
             "WINDOW_WIDTH is at least MIN_WINDOW_WIDTH"
         );
         assert!(
@@ -232,7 +234,7 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
-        at = put_number(&mut out, at, self.min_width);
+        at = put_number(&mut out, at, min_width);
         at = put(&mut out, at, b"\n");
         at = put_number(&mut out, at, wire::WIRE_LEVEL);
         at = put(&mut out, at, b"\n");
@@ -242,21 +244,21 @@ impl Manifested {
         at = put(&mut out, at, self.tint.as_str().as_bytes());
         at = put(&mut out, at, b"\n");
         if let Some(width) = self.width {
-            at = put_number(&mut out, at, width);
+            at = put_number(&mut out, at, px_at_root(width));
         }
-        if !self.hosts.is_empty() {
-            at = put(&mut out, at, b"\n");
-            let mut i = 0;
-            while i < self.hosts.len() {
-                assert!(
-                    wire::manifest::is_host(self.hosts[i]),
-                    "HOSTS lists host names in lowercase (venus.web.telegram.org)"
-                );
-                at = put(&mut out, at, self.hosts[i].as_bytes());
-                at = put(&mut out, at, b",");
-                i += 1;
-            }
+        at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.hosts.len() {
+            assert!(
+                wire::manifest::is_host(self.hosts[i]),
+                "HOSTS lists host names in lowercase (venus.web.telegram.org)"
+            );
+            at = put(&mut out, at, self.hosts[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
         }
+        at = put(&mut out, at, b"\n");
+        at = put_number(&mut out, at, crate::design::ROOT as u32);
         assert!(at == N);
         out
     }
@@ -267,7 +269,7 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 11);
+const _: () = assert!(wire::manifest::LINES.len() == 12);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
@@ -284,6 +286,17 @@ const fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> usize {
         i += 1;
     }
     at + bytes.len()
+}
+
+const fn px_at_root(size: Rems) -> u32 {
+    let px = size.0 * crate::design::ROOT as f32;
+    let whole = (px + 0.5) as u32;
+    let off_whole_px = (px - whole as f32).abs();
+    assert!(
+        off_whole_px < 0.01,
+        "a window width is a whole number of px at the root (design::rem(300.), not Rems(18.7))"
+    );
+    whole
 }
 
 const fn digits(number: u32) -> usize {

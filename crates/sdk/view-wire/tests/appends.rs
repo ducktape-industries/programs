@@ -169,3 +169,23 @@ fn an_unknown_value_is_stepped_over_without_recursion_or_trust() {
     let lying = [0x91, 0x81, 0x7f, 0xdd, 0xff, 0xff, 0xff, 0xff];
     assert!(decode::<Vec<Node>>(&lying).is_err());
 }
+
+#[test]
+fn a_viewport_from_a_host_before_rem_reads_the_13_px_root() {
+    let sent = Event::Viewport {
+        width: 900.,
+        height: 501.,
+        rem: 20.,
+    };
+    let mut bytes = encode(&sent);
+    assert_eq!(decode::<Event>(&bytes), Ok(sent));
+    let header = bytes.iter().position(|byte| *byte == 0x93).unwrap();
+    bytes[header] = 0x92;
+    bytes.truncate(bytes.len() - 5);
+    let earlier = Event::Viewport {
+        width: 900.,
+        height: 501.,
+        rem: 13.,
+    };
+    assert_eq!(decode::<Event>(&bytes), Ok(earlier));
+}

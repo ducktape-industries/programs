@@ -299,8 +299,8 @@ pub(crate) struct Opening {
     room: Pixels,
 }
 
-pub(crate) fn opening(composer: Place, pane: Place) -> Option<Opening> {
-    let margin = f32::from(design::at_root(design::space::SM));
+pub(crate) fn opening(composer: Place, pane: Place, rem: f32) -> Option<Opening> {
+    let margin = f32::from(design::space::SM.to_pixels(px(rem)));
     let above = composer.y - pane.y - margin;
     let below = pane.y + pane.height - (composer.y + composer.height) - margin;
     let upward = above >= below;
@@ -328,11 +328,12 @@ fn mention_menu<V: 'static>(
     editable: bool,
     choices: &[MentionChoice],
     pane: Option<Place>,
+    rem: f32,
     handle: &Handle<V>,
     cx: &Context<V>,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(draft.placed?, pane?)?;
+    let opening = opening(draft.placed?, pane?, rem)?;
     let matches: Rc<[MentionChoice]> = matching_choices(choices, sigil, &partial)
         .into_iter()
         .cloned()
@@ -395,7 +396,7 @@ pub(crate) fn mention_popup(
             .position(opening.at)
             .anchor(opening.anchor)
             .position_mode(AnchoredPositionMode::Window)
-            .snap_to_window_with_margin(Edges::all(design::at_root(design::space::SM)))
+            .snap_to_window_with_margin(Edges::all(design::space::SM))
             .child(frame),
     )
 }
@@ -417,6 +418,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     editable: bool,
     choices: &[MentionChoice],
     pane: Option<Place>,
+    rem: f32,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -432,7 +434,9 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let mut rows: Vec<AnyElement> = Vec::new();
     rows.extend(quote_preview(draft, key, &handle, cx));
 
-    let menu = mention_menu(draft, key, &editor_id, editable, choices, pane, &handle, cx);
+    let menu = mention_menu(
+        draft, key, &editor_id, editable, choices, pane, rem, &handle, cx,
+    );
     rows.extend(menu.map(IntoElement::into_any_element));
     rows.push(editor.into_any_element());
     let attaches = !super::Target::edits(key);

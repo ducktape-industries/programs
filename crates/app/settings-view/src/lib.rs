@@ -31,7 +31,7 @@ impl View for Settings {
         Capability::Blob,
         Capability::Link,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 560;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
 
     fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
         Self {
@@ -51,6 +51,7 @@ impl View for Settings {
 
 impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.rem = window.rem_size().into();
         if window.touch() {
             ui::phone::render(self, cx).into_any_element()
         } else {

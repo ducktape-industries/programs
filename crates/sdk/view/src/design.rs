@@ -42,7 +42,7 @@ use crate::{AnyElement, Div, FontWeight, Hsla, Pixels, Rems, Stateful, StyleRefi
 pub use gpui::Orientation;
 use gpui::{BoxShadow, ScrollStrategy};
 
-pub const ROOT: f64 = ::design::type_scale::BODY;
+pub const ROOT: f64 = ::design::ROOT;
 
 pub const fn rem(px: f64) -> Rems {
     Rems((px / ROOT) as f32)
@@ -50,10 +50,6 @@ pub const fn rem(px: f64) -> Rems {
 
 pub fn of_px(length: Pixels) -> Rems {
     Rems(f32::from(length) / ROOT as f32)
-}
-
-pub const fn at_root(size: Rems) -> Pixels {
-    px(size.0 * ROOT as f32)
 }
 
 /// [`type_scale`] as sizes an element takes.
@@ -103,7 +99,7 @@ pub mod space {
 /// ([`width::COMPACT_BELOW`], [`width::WIDE_FROM`]): a Compact body shows
 /// one page of the view's [`Pages`] at a time; Medium and Wide dock panes,
 /// by the view's own [`docks`] arithmetic. Read once per render from the
-/// viewport (`design::width_class(window.viewport_size().width.into())`)
+/// viewport (`design::width_class(window.viewport_size().width, window.rem_size())`)
 /// and matched visibly, never a view-private threshold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidthClass {
@@ -113,10 +109,11 @@ pub enum WidthClass {
 }
 
 /// The [`WidthClass`] of a body `width` logical px wide.
-pub fn width_class(width: f32) -> WidthClass {
-    if width < width::COMPACT_BELOW as f32 {
+pub fn width_class(width: Pixels, rem_size: Pixels) -> WidthClass {
+    let rems = width / rem_size;
+    if rems < rem(width::COMPACT_BELOW).0 {
         WidthClass::Compact
-    } else if width < width::WIDE_FROM as f32 {
+    } else if rems < rem(width::WIDE_FROM).0 {
         WidthClass::Medium
     } else {
         WidthClass::Wide
@@ -2139,7 +2136,7 @@ impl IntoElement for Menu {
             .occlude();
         crate::anchored()
             .position(at)
-            .snap_to_window_with_margin(gpui::Edges::all(at_root(space::SM)))
+            .snap_to_window_with_margin(gpui::Edges::all(space::SM))
             .child(focus_shown(frame, &theme, |style| style.shadow_lg()))
     }
 }

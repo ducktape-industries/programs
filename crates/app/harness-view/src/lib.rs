@@ -93,6 +93,8 @@ pub struct Agents {
     #[serde(skip)]
     width: f32,
     #[serde(skip)]
+    rem: f32,
+    #[serde(skip)]
     conversations_policy: policy_view::Editing,
     #[serde(skip)]
     route_policy: policy_view::Editing,
@@ -293,7 +295,7 @@ impl View for Agents {
         Capability::Clipboard,
         Capability::Blob,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 480;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.pictures.is_none() {
@@ -371,6 +373,7 @@ impl View for Agents {
 impl Render for Agents {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
+        self.rem = window.rem_size().into();
         self.settle_title(cx);
         self.settle_policies(cx);
         match window.touch() {

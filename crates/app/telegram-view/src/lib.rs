@@ -150,8 +150,8 @@ impl View for Telegram {
         Capability::Socket,
     ];
     const HOSTS: &'static [&'static str] = HOSTS;
-    const MIN_WINDOW_WIDTH: u32 = {
-        const SINGLE_COLUMN_SMALL_PHONE_WIDTH: u32 = 320;
+    const MIN_WINDOW_WIDTH: view::Rems = {
+        const SINGLE_COLUMN_SMALL_PHONE_WIDTH: view::Rems = view::design::rem(320.);
         SINGLE_COLUMN_SMALL_PHONE_WIDTH
     };
 

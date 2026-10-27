@@ -32,6 +32,7 @@ fn lowered_in(draft: &Draft, choices: &[MentionChoice], pane: Place) -> (wire::N
             true,
             choices,
             Some(pane),
+            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -58,7 +59,7 @@ fn menu_style(root: &wire::Node, styles: &wire::Styles) -> StyleRefinement {
 }
 
 fn margin() -> f32 {
-    f32::from(design::at_root(design::space::SM))
+    f32::from(design::space::SM.to_pixels(px(view::design::ROOT as f32)))
 }
 
 #[test]

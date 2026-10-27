@@ -130,6 +130,9 @@ pub(crate) fn wire_id(id: ElementId) -> wire::ElementIdWire {
 }
 
 impl<'a> Lowering<'a> {
+    pub(crate) fn rem_size(&self) -> gpui::Pixels {
+        self.window.rem_size()
+    }
     pub(crate) fn new(window: &'a mut Window, app: &'a mut App) -> Self {
         slots::begin_lowering(&app.inner.slots, None);
         app.inner.dense.borrow_mut().clear();
@@ -421,7 +424,7 @@ impl Element for Div {
         } = *self;
         let id = interactivity.id.as_ref().map(|_| lowering.own_id());
         if id.is_some() {
-            reserve_vertical_scrollbar_gutter(&mut interactivity.base_style);
+            reserve_vertical_scrollbar_gutter(&mut interactivity.base_style, lowering.rem_size());
         }
         let style = lowering.style(&interactivity.base_style);
         let wire_interactivity = interactivity.into_wire(lowering);
@@ -438,16 +441,15 @@ impl Element for Div {
     }
 }
 
-fn reserve_vertical_scrollbar_gutter(style: &mut StyleRefinement) {
+fn reserve_vertical_scrollbar_gutter(style: &mut StyleRefinement, rem: gpui::Pixels) {
     use gpui::DefiniteLength;
     if style.overflow.y != Some(Overflow::Scroll) {
         return;
     }
     let bar = crate::design::size::SCROLLBAR;
-    let root = crate::design::at_root(crate::Rems(1.));
     let right = &mut style.padding.right;
     match right {
-        Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(root) >= bar => {}
+        Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(rem) >= bar => {}
         _ => *right = Some(bar.into()),
     }
 }
@@ -930,7 +932,7 @@ mod bar_gutter_tests {
         let bar = crate::design::size::SCROLLBAR;
         let mut inset = crate::div().id("s").overflow_y_scroll().p(px(8.));
         let mut style = inset.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style);
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(bar.into()));
         assert_eq!(
             style.padding.left,
@@ -939,15 +941,31 @@ mod bar_gutter_tests {
         );
         let mut wide = crate::div().id("s").overflow_y_scroll().pr(px(24.));
         let mut style = wide.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style);
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(px(24.).into()));
         let mut still = crate::div().p(px(8.));
         let mut style = still.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style);
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
         assert_eq!(
             style.padding.right,
             Some(px(8.).into()),
             "no scroll, no bar"
+        );
+    }
+
+    #[test]
+    fn a_rem_inset_is_measured_at_the_windows_root() {
+        let bar = crate::design::size::SCROLLBAR;
+        let mut rem = crate::div().id("s").overflow_y_scroll().pr(crate::Rems(1.));
+        let mut style = rem.style().clone();
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
+        assert_eq!(style.padding.right, Some(crate::Rems(1.).into()));
+        let mut style = rem.style().clone();
+        reserve_vertical_scrollbar_gutter(&mut style, px(f32::from(bar) / 2.));
+        assert_eq!(
+            style.padding.right,
+            Some(bar.into()),
+            "half the bar at a small root"
         );
     }
 }

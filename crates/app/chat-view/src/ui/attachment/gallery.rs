@@ -114,7 +114,7 @@ pub(crate) fn whole(
     let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot));
     let picture = shown.and_then(|shown| shown.picture.as_ref());
     let inset = 2. * f32::from(super::INSET);
-    let bar = 2. * f32::from(design::at_root(ladder.hit + design::space::SM));
+    let bar = 2. * chat.layout.pixels(ladder.hit + design::space::SM);
     let (width, height) = chat.layout.viewport;
     let image = match picture {
         Some(picture) => super::drawn(

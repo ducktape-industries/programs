@@ -328,7 +328,7 @@ fn the_strip_and_the_glyph_buttons_are_at_least_24_px_each_way() {
     });
     cx.run_until_parked();
     let style = |key: &str| cx.style(key).clone();
-    assert!(design::at_root(design::size::ROW) >= px(24.));
+    assert!(design::size::ROW.to_pixels(cx.rem_size()) >= px(24.));
     for key in ["thread", "thumbs-up", "react", "more"] {
         let style = style(&format!("chat-message-m1-{key}"));
         assert_eq!(

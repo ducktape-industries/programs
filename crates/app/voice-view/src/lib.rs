@@ -70,7 +70,7 @@ impl View for Voice {
         Capability::Op,
         Capability::Voice,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 300;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(300.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<HostSession>((), |view, session, cx| match session {

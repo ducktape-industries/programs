@@ -154,6 +154,16 @@ colour, family, features, fallbacks, size, line height, weight, slant,
 background, underline, strikethrough, white space, overflow, alignment and
 line clamp. Letter spacing (`.letter_spacing(..)`) crosses too, but the app
 draws text at the font's own spacing whatever it says.
+Sizes are rems (`design::rem(px)`, the design tokens), resolved by the host
+at its window's root as gpui does. That root is `design::ROOT`, 13 px: the
+app's gpui-kit theme takes `design::type_scale::BODY` as its font size, and
+gpui-kit's `Root` makes it each window's rem size, so `design::rem(px)` draws
+at its px. Pixel math a view does itself, against
+`Window::viewport_size()`, converts its rems at that root,
+`size.to_pixels(window.rem_size())`, never at a fixed root; `anchored()`'s
+`snap_to_window_with_margin` and `offset` take rems as they are and resolve
+them as the frame lowers. A `host.float` request is in px: convert its rems
+the same way before asking.
 Ours, defined in this crate:
 
 - `App`, `AppContext`, `AsyncApp`, `Context`, `Entity`, `WeakEntity`
@@ -556,15 +566,20 @@ halves of the kinds it asks through, `&[]` by default: a method whose
 capability is not listed is refused `undeclared_capability`; a view lists no
 programs: it addresses any one by its `Program`'s `NAME` with `op.submit`,
 `program.query`, `program.watch` and `program.changes`, and each program decides what it
-answers and admits), `MIN_WINDOW_WIDTH` (the narrowest pointer window in px it works at,
-default 480, at least 1 or it does not compile: on a desk the app never
-lays it out narrower, and a narrower window scrolls it sideways; a touch
-screen seats the view at its own width whatever this says, so it is not
-lowered for phones), `WINDOW_WIDTH` (the width in px a desk window holding
-it opens at, for a view that wants more room than the app's share of the
-desk: `Some(1200)`, never past the desk, never under `MIN_WINDOW_WIDTH` or it
-does not compile; `None` by default, the app's share; a window the person
-moved or sized stays as they left it, and a phone ignores it),
+answers and admits), `MIN_WINDOW_WIDTH` (the narrowest pointer window, in
+rems, at which every essential element is visible and nothing is clipped,
+default `Rems(30.)`: on a desk the app never lays it out narrower, never
+sizes a window holding it narrower unless the desk or screen itself is, and
+a narrower window scrolls it sideways; a touch screen seats the view at its
+own width whatever this says, so it is not lowered for phones),
+`WINDOW_WIDTH` (the width, in rems, a desk window holding it opens at, for a
+view that wants more room than the app's share of the desk:
+`Some(design::rem(1200.))`, never past the desk; `None` by default, the app's share;
+a window the person moved or sized stays as they left it, and a phone
+ignores it). Both are a whole number of px at `design::ROOT`
+(`design::rem(300.)`, not `Rems(18.7)`), `MIN_WINDOW_WIDTH` is at least 1 px and `WINDOW_WIDTH` never under
+it, or the view does not compile (`Manifested::bytes`, and its tests in
+`src/tests.rs`),
 `new(window, cx)`, the state on
 first mount (`Default::default()` unless the view says otherwise), and
 `attach(window, cx)`, which runs on every mount, first or restored from a
@@ -623,13 +638,16 @@ the whole of it.
 `export_view!(View)` (`src/lib.rs`) writes the five wasm exports and the
 manifest section `ducktape.view.manifest` from the trait's consts
 (`view-wire/src/manifest.rs`: header, `NAME`, `DESCRIPTION`,
-`CAPABILITIES`, `MIN_WINDOW_WIDTH` in decimal, `WIRE_LEVEL` in decimal (a view
+`CAPABILITIES`, `MIN_WINDOW_WIDTH` in px at `design::ROOT`, in decimal, `WIRE_LEVEL` in decimal (a view
 built before J-085 wrote `WIRE_ID` there), an empty line (views
 built before J-054 listed their targets there; a host reads it past), `ICON`, `TINT`,
-`WINDOW_WIDTH` in decimal or empty for none, and, when `HOSTS` lists any,
-those host names, each followed by a comma (`manifest::hosts`: the hosts
-`socket.open` may reach; lowercase DNS names, no address, port or
-wildcard, or the build fails); the line list is
+`WINDOW_WIDTH` in px at `design::ROOT`, in decimal, or empty for none, the
+`HOSTS` names, each followed by a comma, or empty for none (`manifest::hosts`:
+the hosts `socket.open` may reach; lowercase DNS names, no address, port or
+wildcard, or the build fails), and `13`, the root those two widths were
+written at (`manifest::sizes_root`, since level 11): a host scales them by
+its own root over it, and reads a manifest without it, a view's before level
+11, as fixed px; the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or
@@ -689,7 +707,7 @@ under `host`), the manifest's hosts line, and `store.secret_get` and
 `program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens. What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above). What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before J-085 refuses `host.methods`, and `hosted()` answers `None`: ask the
@@ -767,7 +785,8 @@ view when what it took differs; `simulate_input` types into that text; a
 field drawn from a `TextField` made in `render` is a new generation every
 frame, and loses what is typed. The view opens in a pane the size the
 app gives a new window (`testing::VIEWPORT`; `simulate_resize` moves it,
-before or after the open), reads it as `Window::viewport_size()`, and a
+before or after the open), reads it as `Window::viewport_size()`, and its
+root as `Window::rem_size()` (13 until `simulate_rem_size(px)`), and a
 list's first frame holds the rows that fill it; `simulate_viewport(rows)`
 or `simulate_range(key, range)` then show it the rows the host shows.
 A sensor hears nothing until `simulate_bounds(name, origin, size)` lays

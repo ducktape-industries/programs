@@ -60,7 +60,7 @@ fn an_element_a_builder_method_moves_is_small() {
         crate::StyledText: 104,
         crate::InteractiveText: 216,
         crate::Canvas: 32,
-        crate::Anchored: 72,
+        crate::Anchored: 88,
         crate::Deferred: 24,
         AnyElement: 16,
     ];

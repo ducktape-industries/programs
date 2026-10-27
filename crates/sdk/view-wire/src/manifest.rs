@@ -10,7 +10,7 @@ pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 11] = [
+pub const LINES: [&str; 12] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -22,6 +22,7 @@ pub const LINES: [&str; 11] = [
     "tint",
     "width",
     "hosts",
+    "root",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -158,6 +159,10 @@ pub fn hosts(text: &str) -> Vec<String> {
     }
 }
 
+pub fn sizes_root(text: &str) -> Option<u32> {
+    text.split('\n').nth(11).and_then(canonical_positive_pixels)
+}
+
 pub const fn is_icon(icon: &str) -> bool {
     icon.is_empty() || (crate::safe_asset_path(icon) && !has_control(icon))
 }
@@ -193,6 +198,11 @@ pub fn read_manifest_noting(bytes: &[u8]) -> Option<(Manifest, Vec<String>)> {
 #[cfg(feature = "manifest")]
 pub fn read_hosts(bytes: &[u8]) -> Vec<String> {
     manifest_section_text(bytes).map(hosts).unwrap_or_default()
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_sizes_root(bytes: &[u8]) -> Option<u32> {
+    manifest_section_text(bytes).and_then(sizes_root)
 }
 
 #[cfg(feature = "manifest")]
@@ -536,6 +546,27 @@ mod tests {
         for before in ["cd5911c62028048f", "ce6c54ef404b8852", "01", "0123abcd"] {
             assert_eq!(level(before), 0, "{before}");
         }
+    }
+
+    #[test]
+    fn a_manifest_says_the_root_its_window_sizes_were_written_at() {
+        let base = "ducktape.view.manifest\nApp\n\n\n480\n10\n\n\nnone\n1200\n";
+        assert_eq!(sizes_root(&format!("{base}\n16")), Some(16));
+        assert_eq!(
+            sizes_root(&format!("{base}venus.web.telegram.org,\n16")),
+            Some(16)
+        );
+        assert_eq!(sizes_root(base), None);
+        assert_eq!(sizes_root(&format!("{base}venus.web.telegram.org,")), None);
+        for unreadable in ["0", "16.0", "016", "-16", " 16"] {
+            assert_eq!(
+                sizes_root(&format!("{base}\n{unreadable}")),
+                None,
+                "{unreadable}"
+            );
+        }
+        let manifest = Manifest::parse(&format!("{base}\n16")).unwrap();
+        assert_eq!((manifest.min_width, manifest.width), (480, Some(1200)));
     }
 
     #[test]

@@ -133,7 +133,7 @@ impl View for Compute {
     const NAME: &'static str = "Compute";
     const DESCRIPTION: &'static str = "Each compute offer still offered: its slots, beat and counts, how busy it has been, and its runs.";
     const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Program];
-    const MIN_WINDOW_WIDTH: u32 = 320;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<Changes<Resources>>((), |view, change, cx| match change {

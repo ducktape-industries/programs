@@ -33,6 +33,7 @@ struct Look {
     theme: Theme,
     ladder: Ladder,
     depth: usize,
+    rem: Pixels,
 }
 
 pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
@@ -40,6 +41,7 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::TOUCH,
         depth: view.pages.depth(),
+        rem: px(view.rem),
     };
     let gone = match &view.note {
         Some(note @ Note::Unlinked(_)) => Some(unlinked::unlinked(note, cx, k)),

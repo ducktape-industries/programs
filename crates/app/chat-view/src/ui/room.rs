@@ -592,6 +592,7 @@ pub fn composer(
         editable,
         &choices,
         chat.layout.pane,
+        chat.layout.rem,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

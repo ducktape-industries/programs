@@ -44,6 +44,8 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) width: f32,
     #[serde(skip)]
+    pub(crate) rem: f32,
+    #[serde(skip)]
     pub(crate) asking: Asking,
     #[serde(skip)]
     pub(crate) reader: String,
@@ -93,7 +95,7 @@ impl View for Nodes {
         Capability::Op,
         Capability::Host,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 480;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<Changes<Valset>>((), |view, head, cx| match head {
@@ -124,6 +126,7 @@ impl View for Nodes {
 impl Render for Nodes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
+        self.rem = window.rem_size().into();
         if window.touch() {
             ui::phone::render(self, cx).into_any_element()
         } else {

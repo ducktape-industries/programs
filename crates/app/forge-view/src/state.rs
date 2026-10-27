@@ -574,6 +574,8 @@ pub(crate) struct Layout {
     pub width: f32,
     #[serde(skip)]
     pub height: f32,
+    #[serde(skip, default = "root_size")]
+    pub rem: f32,
     /// the repositories rail
     pub tree: f32,
     /// the Code tab's file tree
@@ -587,11 +589,22 @@ impl Default for Layout {
         Self {
             width: 0.,
             height: 0.,
+            rem: root_size(),
             tree: 220.,
             files: 300.,
             tree_open: false,
             dock_open: false,
         }
+    }
+}
+
+fn root_size() -> f32 {
+    view::design::ROOT as f32
+}
+
+impl Layout {
+    pub(crate) fn pixels(&self, size: view::Rems) -> Pixels {
+        size.to_pixels(px(self.rem))
     }
 }
 

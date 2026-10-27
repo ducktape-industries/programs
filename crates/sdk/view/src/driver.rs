@@ -271,10 +271,19 @@ impl<V: View> Driver<V> {
                 }
                 None
             }
-            wire::Event::Viewport { width, height } => {
+            wire::Event::Viewport { width, height, rem } => {
                 let side = |v: f32| px(if v.is_finite() { v.max(0.) } else { 0. });
                 let viewport = gpui::size(side(width), side(height));
-                if self.app.inner.viewport.replace(viewport) != viewport {
+                let rem_is_a_size = rem.is_finite() && rem > 0.;
+                let rem = px(if rem_is_a_size {
+                    rem
+                } else {
+                    crate::design::ROOT as f32
+                });
+                let viewport_moved = self.app.inner.viewport.replace(viewport) != viewport;
+                let rem_moved = self.app.inner.rem.replace(rem) != rem;
+                let layout_moved = viewport_moved || rem_moved;
+                if layout_moved {
                     self.app.inner.memos.borrow_mut().forget();
                     self.app.notify();
                 }

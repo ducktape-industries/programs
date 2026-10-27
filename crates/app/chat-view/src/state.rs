@@ -619,6 +619,8 @@ pub struct Layout {
     /// the pane's size, read from the window each render
     #[serde(skip)]
     pub(crate) viewport: (f32, f32),
+    #[serde(skip, default = "root_size")]
+    pub(crate) rem: f32,
     pub(crate) sidebar: f32,
     pub(crate) details: f32,
     pub(crate) thread: f32,
@@ -634,6 +636,7 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             viewport: (0., 0.),
+            rem: root_size(),
             sidebar: 236.,
             details: 320.,
             thread: 330.,
@@ -652,7 +655,14 @@ const THREAD_MIN_W: f32 = 280.;
 /// What a side pane leaves the room: its narrowest column and the dividers.
 const ROOM_KEEPS_W: f32 = 320. + 20.;
 
+fn root_size() -> f32 {
+    view::design::ROOT as f32
+}
+
 impl Layout {
+    pub(crate) fn pixels(&self, size: view::Rems) -> f32 {
+        f32::from(size.to_pixels(px(self.rem)))
+    }
     /// The panes' widths as this viewport allows them: the person's
     /// settings clamped at read, never written back, so a narrow window
     /// leaves no mark on a wide one after it (rule 12).

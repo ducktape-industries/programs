@@ -34,7 +34,7 @@ impl View for Agents {
     const DESCRIPTION: &'static str = "The agents your account manages.";
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Host, Capability::Program, Capability::Op];
-    const MIN_WINDOW_WIDTH: u32 = 320;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     // Runs on every mount, first or restored. What the view follows starts
     // here; `detach` keeps it running as long as the view does.

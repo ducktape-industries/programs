@@ -90,6 +90,7 @@ pub struct TestAppContext {
     text_revision: u64,
     edits: Vec<(u64, wire::Edit)>,
     viewport: Option<(f32, f32)>,
+    rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
     touch: bool,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
@@ -142,8 +143,9 @@ impl TestAppContext {
         self.styles = wire::Styles::default();
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
+        let rem = f32::from(self.rem_size());
         self.run(vec![
-            Event::Viewport { width, height },
+            Event::Viewport { width, height, rem },
             Event::Pointer { touch: self.touch },
             Event::Offset { minutes: 0 },
         ]);
@@ -1124,7 +1126,18 @@ impl TestAppContext {
     pub fn simulate_resize(&mut self, width: f32, height: f32) {
         self.viewport = Some((width, height));
         if self.driver.is_some() {
-            self.run(vec![Event::Viewport { width, height }]);
+            let rem = f32::from(self.rem_size());
+            self.run(vec![Event::Viewport { width, height, rem }]);
+        }
+    }
+    pub fn rem_size(&self) -> gpui::Pixels {
+        gpui::px(self.rem.unwrap_or(crate::design::ROOT as f32))
+    }
+    pub fn simulate_rem_size(&mut self, rem: f32) {
+        self.rem = Some(rem);
+        if self.driver.is_some() {
+            let (width, height) = self.viewport();
+            self.run(vec![Event::Viewport { width, height, rem }]);
         }
     }
     /// The reader's UTC offset is `minutes` now: the dates the view writes
@@ -1146,10 +1159,11 @@ impl TestAppContext {
     /// the host does; rows the window holds change nothing.
     pub fn simulate_viewport(&mut self, rows: usize) {
         let mut events = Vec::new();
+        let row = crate::design::size::ROW.to_pixels(self.rem_size());
         super::chain(self.root(), &mut |chain| {
             let node = chain.last().unwrap();
             if let Some(range) = shown(node, rows) {
-                events.extend(range_events(node, range));
+                events.extend(range_events(node, range, row));
             }
             false
         });
@@ -1159,10 +1173,11 @@ impl TestAppContext {
     /// The list at or inside `key` scrolled to show `range`.
     pub fn simulate_range(&mut self, key: &str, range: std::ops::Range<usize>) {
         let mut events = None;
+        let row = crate::design::size::ROW.to_pixels(self.rem_size());
         super::chain(self.node(key), &mut |chain| {
             let node = chain.last().unwrap();
             if matches!(node, Node::UniformList { .. } | Node::List { .. }) {
-                events = Some(range_events(node, range.clone()));
+                events = Some(range_events(node, range.clone(), row));
             }
             events.is_some()
         });
@@ -1342,7 +1357,7 @@ fn shown(node: &Node, rows: usize) -> Option<std::ops::Range<usize>> {
     Some(start..(start + rows).min(count))
 }
 
-fn range_events(node: &Node, range: std::ops::Range<usize>) -> Vec<Event> {
+fn range_events(node: &Node, range: std::ops::Range<usize>, row: gpui::Pixels) -> Vec<Event> {
     match node {
         Node::UniformList {
             path, route, count, ..
@@ -1352,7 +1367,7 @@ fn range_events(node: &Node, range: std::ops::Range<usize>) -> Vec<Event> {
                 route: *route,
                 start: range.start as u32,
                 end: range.end as u32,
-                item_height: f32::from(crate::design::at_root(crate::design::size::ROW)),
+                item_height: f32::from(row),
             },
             Event::UniformListState {
                 path: path.clone(),

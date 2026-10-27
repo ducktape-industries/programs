@@ -134,6 +134,8 @@ pub mod type_scale {
     }
 }
 
+pub const ROOT: f64 = type_scale::BODY;
+
 /// Where a layout changes shape, in logical px of the body a view is laid
 /// out in: below [`COMPACT_BELOW`] one pane at a time (a phone, 360-430),
 /// from [`WIDE_FROM`] every pane docks (explorer's stack point today);

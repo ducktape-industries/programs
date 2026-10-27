@@ -36,9 +36,10 @@ const ROW_H: Pixels = px(48.);
 const HEADER_H: Pixels = px(30.);
 const CELL_X: Pixels = px(12.);
 
-fn table_fits(width: f32) -> bool {
+fn table_fits(layout: &crate::state::Layout) -> bool {
     let columns = NAME_MIN_W + OWNER_W + HEAD_W + REFS_W + ACTIVITY_W;
-    width >= f32::from(columns + design::at_root(design::space::SM * 2.) + design::size::SCROLLBAR)
+    let gutters = layout.pixels(design::space::SM * 2.);
+    layout.width >= f32::from(columns + gutters + design::size::SCROLLBAR)
 }
 
 fn table_header(theme: &Theme) -> Stateful<Div> {
@@ -400,7 +401,7 @@ pub(crate) fn overview(
         .overflow_y_scroll()
         .flex()
         .flex_col();
-    let table = table_fits(forge.layout.width);
+    let table = table_fits(&forge.layout);
     if table {
         list = list.child(table_header(theme));
     }

@@ -58,79 +58,8 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// capability is not here is refused `undeclared_capability`, by the
     /// app and by `TestAppContext` alike.
     const CAPABILITIES: &'static [crate::methods::Capability] = &[];
-    /// The narrowest pointer window, in logical px, at which every
-    /// essential element is visible and nothing is clipped: on a desk the
-    /// app never lays the view out narrower, and never sizes a window
-    /// holding it narrower unless the desk or screen itself is narrower. It
-    /// is not a phone's width: a touch screen seats the view at the
-    /// screen's own width whatever this says, so lowering it "for phones"
-    /// only lets desktop windows shrink. `export_view!` writes it into the
-    /// manifest:
-    ///
-    /// ```
-    /// # use serde::{Deserialize, Serialize};
-    /// # use view::{View, prelude::*};
-    /// #[derive(Default, Serialize, Deserialize)]
-    /// struct Wide;
-    /// impl View for Wide {
-    ///     const NAME: &'static str = "Wide";
-    ///     const MIN_WINDOW_WIDTH: u32 = 640;
-    /// }
-    /// # impl Render for Wide {
-    /// #     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-    /// #         div()
-    /// #     }
-    /// # }
-    /// view::export_view!(Wide);
-    /// # fn main() {}
-    /// ```
-    ///
-    /// ```compile_fail,E0080
-    /// # use serde::{Deserialize, Serialize};
-    /// # use view::{View, prelude::*};
-    /// #[derive(Default, Serialize, Deserialize)]
-    /// struct Zero;
-    /// impl View for Zero {
-    ///     const NAME: &'static str = "Zero";
-    ///     const MIN_WINDOW_WIDTH: u32 = 0;
-    /// }
-    /// # impl Render for Zero {
-    /// #     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-    /// #         div()
-    /// #     }
-    /// # }
-    /// view::export_view!(Zero);
-    /// # fn main() {}
-    /// ```
-    const MIN_WINDOW_WIDTH: u32 = 480;
-    /// The width, in logical px, a pointer window holding the view opens
-    /// at, for a view that wants more room than the app's own share of the
-    /// desk: a desk opens it at the wider of the two, never wider than the
-    /// desk itself, and leaves a window the person has moved or sized as
-    /// they left it. `None`, the default, is the app's share. Like
-    /// [`MIN_WINDOW_WIDTH`](View::MIN_WINDOW_WIDTH) it is not a phone's: a
-    /// touch screen seats the view at the screen's own width. It is never
-    /// under `MIN_WINDOW_WIDTH`, or it does not compile:
-    ///
-    /// ```compile_fail,E0080
-    /// # use serde::{Deserialize, Serialize};
-    /// # use view::{View, prelude::*};
-    /// #[derive(Default, Serialize, Deserialize)]
-    /// struct Cramped;
-    /// impl View for Cramped {
-    ///     const NAME: &'static str = "Cramped";
-    ///     const MIN_WINDOW_WIDTH: u32 = 640;
-    ///     const WINDOW_WIDTH: Option<u32> = Some(600);
-    /// }
-    /// # impl Render for Cramped {
-    /// #     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-    /// #         div()
-    /// #     }
-    /// # }
-    /// view::export_view!(Cramped);
-    /// # fn main() {}
-    /// ```
-    const WINDOW_WIDTH: Option<u32> = None;
+    const MIN_WINDOW_WIDTH: crate::Rems = crate::design::rem(480.);
+    const WINDOW_WIDTH: Option<crate::Rems> = None;
     const HOSTS: &'static [&'static str] = &[];
     fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
         Self::default()

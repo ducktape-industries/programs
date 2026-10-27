@@ -222,6 +222,7 @@ pub fn every_event() -> Vec<Event> {
         Event::Viewport {
             width: 900.0,
             height: 501.0,
+            rem: 20.0,
         },
         Event::Offset { minutes: 540 },
         Event::Select {

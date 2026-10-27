@@ -307,7 +307,7 @@ enum Press {
 /// under a finger's height: a dense list keeps its row's own press box, as
 /// the Expo app's does. A press inside it is held to the height as any.
 pub fn drawn_px(length: Option<gpui::Length>) -> Option<f32> {
-    let root = crate::design::at_root(crate::Rems(1.));
+    let root = gpui::px(crate::design::ROOT as f32);
     match length {
         Some(gpui::Length::Definite(gpui::DefiniteLength::Absolute(length))) => {
             Some((f32::from(length.to_pixels(root)) * 100.).round() / 100.)
@@ -326,8 +326,8 @@ pub fn assert_fits(
     let mut faults = Vec::new();
     let mut sheet_open = false;
     let mut back_drawn = false;
-    let hit: f32 = crate::design::at_root(ladder.hit).into();
-    let root = crate::design::at_root(crate::Rems(1.));
+    let root = gpui::px(crate::design::ROOT as f32);
+    let hit = f32::from(ladder.hit.to_pixels(root));
     let px_of = |length: &Option<gpui::Length>| match length {
         Some(gpui::Length::Definite(gpui::DefiniteLength::Absolute(length))) => {
             Some(f32::from(length.to_pixels(root)))

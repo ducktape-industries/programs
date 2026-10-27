@@ -65,7 +65,7 @@ pub(crate) fn table(
     let span = Recent::span(head);
     let label = format!("{} · {}", words::PROPOSED, words::span(&span));
     let label_w = (label.chars().count() as f32
-        * f32::from(design::at_root(design::text::CAPTION))
+        * f32::from(design::text::CAPTION.to_pixels(px(view.rem)))
         * MONO_EM)
         .ceil();
     let (address, gap) = (address_fits(view), strip_gap_beside_columns(view, label_w));
