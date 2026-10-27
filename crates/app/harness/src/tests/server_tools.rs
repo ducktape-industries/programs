@@ -360,6 +360,39 @@ fn a_summary_never_ends_between_a_server_tools_use_and_its_result() {
 }
 
 #[test]
+fn a_server_tools_use_no_turn_answers_does_not_hold_later_inputs_out_of_a_summary() {
+    let world = world();
+    let chain = &world.chain;
+    let config = Config {
+        compact_at: Some(1000),
+        ..searcher()
+    };
+    commit(chain, ADA, CONFIG, &md(&config));
+    world.opened("m1", "look it up", Some(WINDOW));
+    chain.at(3, 0);
+    let all = searched_and_fetched();
+    let blocks = all.as_array().unwrap();
+    model_says(chain, json!([blocks[0], blocks[3]]), "end_turn");
+    chain.at(4, 0);
+    world.mention("m2", "and this too");
+    chain.at(5, 0);
+    let done = json!({ "type": "text", "text": "Done." });
+    model_says_after(chain, json!([done]), "end_turn", 2000);
+    chain.at(6, 0);
+    world.mention("m3", "once more");
+    chain.at(7, 0);
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    assert_eq!(sent["compaction"], json!({ "type": "summarize" }));
+    let messages = sent["messages"].to_string();
+    assert!(
+        messages.contains("and this too"),
+        "the summary reaches past the unanswered fetch: {messages}"
+    );
+    assert!(!messages.contains("srvtoolu_2"), "{messages}");
+}
+
+#[test]
 fn exhausted_paused_continuation_keeps_its_tool_use_and_held_input_for_explicit_pickup() {
     let world = world();
     let chain = &world.chain;

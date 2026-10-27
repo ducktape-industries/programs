@@ -852,30 +852,30 @@ fn settled(
     let from = FRAMES.key(&(thread.id, thread.base));
     let range = Range::new(from, Some(FRAMES.key(&(thread.id, through + 1))));
     let mut open = std::collections::BTreeSet::new();
+    let mut waiting = std::collections::BTreeSet::new();
     let mut settled = std::collections::BTreeSet::new();
     for (_, frame) in FRAMES.scan(ctx, range)? {
-        if let Body::Turn { said, .. } = &frame.body {
-            for said in said {
-                match said {
-                    Said::ToolUse { id, .. } | Said::ServerToolUse { id, .. } => {
-                        open.insert(id.clone());
-                    }
-                    Said::ServerToolResult(block) => {
-                        if let Some(id) = wire::answers(block) {
-                            open.remove(&id);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
         match &frame.body {
-            Body::Result { call, .. } | Body::Refused { call, .. } | Body::Arrived { call, .. } => {
+            Body::Turn { said, .. } => {
+                waiting = crate::pairing::unanswered_server_uses(&frame)
+                    .into_iter()
+                    .collect();
+                open.extend(said.iter().filter_map(|said| match said {
+                    Said::ToolUse { id, .. } => Some(id.clone()),
+                    _ => None,
+                }));
+            }
+            Body::Result { call, .. } | Body::Refused { call, .. } => {
                 open.remove(call);
             }
-            _ => {}
+            Body::Arrived { call, .. } => {
+                open.remove(call);
+                waiting.clear();
+            }
+            body if crate::pairing::only_tool_results(body) => {}
+            _ => waiting.clear(),
         }
-        if open.is_empty() {
+        if open.len() + waiting.len() == 0 {
             settled.insert(frame.seq);
         }
     }

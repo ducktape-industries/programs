@@ -78,7 +78,7 @@ fn answered_server_uses(said: &[Said]) -> BTreeSet<String> {
         .collect()
 }
 
-fn unanswered_server_uses(frame: &Frame) -> Vec<String> {
+pub(crate) fn unanswered_server_uses(frame: &Frame) -> Vec<String> {
     let Body::Turn { said, .. } = &frame.body else {
         return Vec::new();
     };
@@ -95,7 +95,7 @@ pub(crate) fn awaits_server_result(frame: &Frame) -> bool {
     !unanswered_server_uses(frame).is_empty()
 }
 
-fn only_tool_results(body: &Body) -> bool {
+pub(crate) fn only_tool_results(body: &Body) -> bool {
     match body {
         Body::Result { .. }
         | Body::Refused { .. }

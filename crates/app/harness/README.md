@@ -412,7 +412,8 @@ is not treated as a context overflow. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
 retries a smaller settled prefix, and exhausting those prefixes reports a final error.
 A summary ends after an input, never between a tool call and its result, nor between a server tool's
-use and a result the API sends in a later turn; if the API finds the summary request
+use and a result the API sends in a later turn. A server tool use that a later turn or input
+leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
 itself too long, the next one covers less. When nothing the model already answered is
 left to summarize and the request is still too long, harness leaves the largest new
 input out of the model's view, one at a time, and puts a note in its place naming its
