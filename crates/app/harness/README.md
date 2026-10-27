@@ -467,7 +467,8 @@ one input ahead of the first message it hears from the room, and again once they
 file change, or once the conversation is summarized; a message the agent's choice for
 the room drops brings none. Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
-naming its input and the queries and ops it sends as the agent in their programs' own
+naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
+it sends as the agent in their programs' own
 shapes, checked against the live schemas before each model call; a file that fails is
 left out and the system prompt says why, and `Query::AgentTools { agent }` lists every
 tool an agent gets with its source

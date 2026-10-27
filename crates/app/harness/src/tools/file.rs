@@ -19,6 +19,8 @@ use crate::calls::refusal;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{Interface, Keeps, schema_of};
 
+mod flow;
+
 pub(crate) const SHARED: &str = "/shared/tools";
 
 pub(crate) fn home(agent: &str) -> String {
@@ -33,7 +35,7 @@ struct Written {
     #[serde(default)]
     input: BTreeMap<String, Field>,
     #[serde(default)]
-    step: Vec<Step>,
+    step: Vec<flow::Step>,
     script: Option<String>,
     returns: Option<Returns>,
 }
@@ -126,6 +128,7 @@ pub(crate) struct FileTool {
     pub snapshot: BlobId,
     input: BTreeMap<String, Field>,
     steps: Vec<Checked>,
+    flow: flow::Block,
     returns: Option<String>,
 }
 
@@ -458,15 +461,11 @@ fn checked(
     if written.step.is_empty() {
         return Err("it has no [[step]]".to_owned());
     }
-    let last = written.step.len();
     let mut known: BTreeSet<String> = written.input.keys().cloned().collect();
     let mut steps = Vec::new();
-    for (index, step) in written.step.into_iter().enumerate() {
-        let n = index + 1;
-        steps.push(step_checked(ctx, n, n == last, step, &mut known, schemas)?);
-    }
+    let flow = flow::checked(ctx, written.step, &mut known, schemas, &mut steps, true)?;
     if let Some(returns) = &written.returns {
-        if steps.last().is_some_and(Checked::streams) {
+        if steps.iter().any(Checked::streams) {
             return Err(
                 "its last step streams, and a stream's end is the call's result: there is no [returns]"
                     .to_owned(),
@@ -482,6 +481,7 @@ fn checked(
         snapshot,
         input: written.input,
         steps,
+        flow,
         returns: written.returns.map(|returns| returns.text),
     })
 }
@@ -739,7 +739,7 @@ pub(crate) fn resolve(
 
 struct Walk {
     tool: FileTool,
-    next: usize,
+    cursor: flow::Cursor,
     bound: Map<String, Value>,
     absent: BTreeSet<String>,
     thread: u64,
@@ -765,8 +765,8 @@ pub(crate) fn run(ctx: &ExecCtx, seat: &Seat, tool: FileTool, input: Value) -> R
     walk(
         ctx,
         Walk {
+            cursor: flow::Cursor::new(tool.flow.clone()),
             tool,
-            next: 0,
             bound,
             absent,
             thread: seat.thread,
@@ -793,10 +793,13 @@ fn headed(method: http::Method, target: String, body: bool) -> http::Head {
 }
 
 fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
-    while let Some(step) = walk.tool.steps.get(walk.next) {
-        let index = walk.next;
-        walk.next += 1;
-        let label = step.label(walk.next);
+    while let Some(index) = walk
+        .cursor
+        .next(&mut walk.bound, &walk.absent)
+        .map_err(invalid)?
+    {
+        let step = &walk.tool.steps[index];
+        let label = step.label(index + 1);
         let body = match &step.body {
             Some(body) => Some(
                 filled(body, &walk.bound, &walk.absent)

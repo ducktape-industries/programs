@@ -819,3 +819,58 @@ fn a_service_steps_kept_answer_is_written_whole_whatever_its_status_and_its_head
 fn an_egress_op_steps_kept_answer_is_written_whole_whatever_its_status_and_its_head_bound() {
     kept_whole("ask", ASK, json!({}), "/home/Scout/kept/asked");
 }
+
+#[test]
+fn control_iteration_waits_for_each_service_completion_and_binds_its_reply() {
+    let world = local(world());
+    let chain = &world.chain;
+    let text = r#"name = "composed"
+description = "Compose service calls without exposing intermediate replies."
+[[step]]
+each = ["a", "b"]
+as = "item"
+[[step.do]]
+service = "local-harness"
+target = "/first"
+body = { item = "$item" }
+as = "reply"
+[[step.do]]
+service = "local-harness"
+target = "/second"
+body = { item = "$item", token = "$reply.token" }
+[returns]
+text = "done"
+"#;
+    commit(chain, ADA, "/home/Scout/tools/composed.toml", text);
+    let thread = world.opened("m1", "compose it", Some(WINDOW));
+    turn(chain, 3, &[("c1", "composed", json!({}))]);
+    for (height, item, path) in [
+        (5, "a", "/first"),
+        (6, "a", "/second"),
+        (7, "b", "/first"),
+        (8, "b", "/second"),
+    ] {
+        chain.at(height, 0);
+        let rows = asked(chain);
+        let [row] = rows.as_slice() else {
+            panic!("one pending send: {rows:?}")
+        };
+        assert_eq!(target(row), path);
+        assert_eq!(sender(chain, row.id), Some(world.agent));
+        let expected = match path {
+            "/first" => json!({ "item": item }),
+            _ => json!({ "item": item, "token": format!("{item}-token") }),
+        };
+        assert_eq!(body(chain, row), expected);
+        answer(
+            chain,
+            row.id,
+            Answer::Output(response(200, json!({ "token": format!("{item}-token") }))),
+        );
+    }
+    assert!(asked(chain).is_empty());
+    assert_eq!(
+        json_result(chain, thread, "c1"),
+        json!({ "ok": true, "text": "done" })
+    );
+}

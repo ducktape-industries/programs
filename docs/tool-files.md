@@ -55,7 +55,42 @@ text = "Merged #$number → $merged.merged.oid"
 - A step's `as` holds a query's reply as `network_query` reads it, or what an op returns as
   `network_call` reads its `returned` (null when it returns nothing). Nothing is unwrapped: the
   variant is part of the path (`$change.change.source_head`).
-- With no `[returns]`, the result is every step's `as` as JSON.
+- With no `[returns]`, the result is the top-level steps' `as` bindings as JSON.
+
+## Scoped control
+
+A step can instead select a boolean branch or iterate an array.
+Operands use the same `$` substitution as send bodies: a whole reference preserves its JSON type.
+There is no truthiness, arithmetic, general script body or unbounded loop.
+
+```toml
+[[step]]
+each = "$items"
+as = "item"
+
+[[step.do]]
+if = "$item.enabled"
+
+[[step.do.then]]
+query = "chat"
+body = { channel = { channel_id = "$item.channel" } }
+as = "found"
+
+[[step.do.else]]
+query = "chat"
+body = { channel = { channel_id = "general" } }
+as = "fallback"
+```
+
+`if` requires a boolean and `each` requires an array after substitution.
+`then`, optional `else`, and `do` hold ordinary steps, including nested control.
+Only the selected branch runs; array items run in order, each body finishing before the next begins.
+`as` on `each` names the current item and must be a fresh binding.
+Bindings created inside a branch or iteration are local: they may feed later sends in that body, but do not escape it or leak into the next iteration.
+Use `[returns]` to expose only the final summary rather than intermediate top-level bindings.
+All sends still use the original agent's authority and existing continuation/completion path.
+This adds no transaction boundary: existing kernel atomic units remain unchanged, including effects already completed before a later failure.
+A stream ends the tool call, so it can only occur at a terminal position, never inside an iteration or before another step, and cannot be combined with `[returns]`.
 
 ## A step that calls an egress service
 
