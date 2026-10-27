@@ -157,7 +157,7 @@ fn scout() -> Config {
     Config {
         model: MODEL.into(),
         max_tokens: 1024,
-        wait: None,
+        wait: Some(egress::DEFAULT_WAIT),
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
@@ -1633,6 +1633,33 @@ fn a_failed_model_call_is_noticed_once_and_the_next_input_asks_again() {
     world.mention("m2", "again");
     let (_, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
+}
+
+#[test]
+fn a_model_turn_whose_configuration_names_no_wait_waits_a_whole_turn() {
+    let world = world();
+    let chain = &world.chain;
+    let unnamed = Config {
+        wait: None,
+        ..scout()
+    };
+    commit(chain, ADA, CONFIG, &md(&unnamed));
+    world.opened("m1", "hello", Some(WINDOW));
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
+    let held: Vec<u64> = assigned(chain, SERVICE).iter().map(|row| row.id).collect();
+    assert_eq!(
+        held,
+        [request.id],
+        "a silent turn outlives egress's default wait"
+    );
+    chain.at(request.made + crate::turns::TURN_WAIT + 1, 0);
+    let held: Vec<u64> = assigned(chain, SERVICE).iter().map(|row| row.id).collect();
+    assert!(
+        !held.contains(&request.id),
+        "and ends after a whole turn's wait"
+    );
 }
 
 #[test]

@@ -87,7 +87,9 @@ agents that consensus runs, nothing outside it driving. An agent is a program ac
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
 matter, between `+++` lines, names the model as its vendor names it and its `provider`
-(both required), `max_tokens`, an optional `wait` (the blocks egress waits) and an
+(both required), `max_tokens`, an optional `wait` (the blocks egress waits for a model
+call; absent, harness asks with 720 blocks, long enough for a whole turn that is silent
+before its first event or between events) and an
 optional `thinking` (`off`, `low`, `medium`, `high` or `max`; absent leaves the model's
 default, and the Anthropic wire sends `off` as thinking disabled and a level as adaptive
 thinking at that effort), and an optional `compact_at` (tokens: once a thread's measured

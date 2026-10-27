@@ -287,6 +287,8 @@ pub(crate) async fn request(
     ctx.call_raw(bound(ctx)?, abi::encode(&op)).await
 }
 
+pub(crate) const TURN_WAIT: u64 = 720;
+
 async fn call_model(
     ctx: &Ctx,
     asked: &Asked,
@@ -1084,7 +1086,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         service: pick.service,
         account: pick.account,
         thread: thread.id,
-        wait: config.wait,
+        wait: Some(config.wait.unwrap_or(TURN_WAIT)),
         config: snapshot,
     };
     let learnt = (model.window != Window::Unasked).then(|| model.provider.clone());
