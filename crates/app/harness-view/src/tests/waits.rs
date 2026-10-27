@@ -15,12 +15,6 @@ fn opened(net: Net) -> (TestAppContext, Shared) {
     (cx, shared)
 }
 
-fn relay(id: u64, call: &str, made: u64) -> egress::RequestRow {
-    let note = call.as_bytes().to_vec();
-    let request = egress::Request::Relay { note };
-    requested(id, request, egress::Delivery::Whole, made)
-}
-
 #[test]
 fn a_turn_says_which_egress_request_it_waits_on() {
     let (cx, _) = opened(Net::default());
@@ -84,11 +78,9 @@ fn learning_the_window_says_its_request() {
 fn a_later_relay_state_does_not_rewrite_a_recorded_frame() {
     let mut net = Net::default();
     net.calls[0].state = CallState::Relaying;
-    net.requests.push(relay(42, "toolu_01", 9002));
     let (cx, _) = opened(net);
     assert!(cx.has_text("Tool call · forge_log · toolu_01"));
     assert!(cx.find("call-toolu_01").is_none());
-    assert!(!cx.has_text("relaying on egress request 42 since block 9,002 at node abababab"));
 }
 
 #[test]

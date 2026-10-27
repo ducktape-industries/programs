@@ -368,12 +368,11 @@ pub(crate) fn no_node(
     id: &'static str,
     service: &str,
     serving: usize,
-    relaying: usize,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let shown = panel(id, theme.danger_soft, theme);
-    let shown = match (serving, relaying) {
-        (0, _) => shown
+    let shown = match serving {
+        0 => shown
                 .child(div().font_weight(FontWeight::MEDIUM).child(format!(
                     "No member node serves {service}. The model is not asked, and the agent stays silent in chat."
                 )))
@@ -382,16 +381,8 @@ pub(crate) fn no_node(
                     "1. The service owner registers {service} and assigns node keys to it."
                 ))
                 .child(format!(
-                    "2. Each assigned node’s operator writes egress.toml with {service} and relay = true, then restarts the node."
+                    "2. Each assigned node’s operator writes egress.toml with {service}, then restarts the node."
                 )),
-        (_, 0) => shown
-            .child(div().font_weight(FontWeight::MEDIUM).child(
-                "No member node serves relay, so no tool call can run, chat_post included.",
-            ))
-            .child(caption("What an operator does:", theme))
-            .child(
-                "A member node’s operator writes relay = true in egress.toml, then restarts the node.",
-            ),
         _ => return None,
     };
     Some(shown)

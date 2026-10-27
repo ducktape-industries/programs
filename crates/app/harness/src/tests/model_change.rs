@@ -373,8 +373,6 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         )]),
         "tool_use",
     );
-    let before = assigned(chain, RELAY);
-    assert_eq!(before.len(), 1);
     change(&world, thread, false);
     chain.at(4, 0);
     super::kept::done(chain);
@@ -384,14 +382,8 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         provider_body(chain, &open_request(chain).0)["model"],
         "claude-next"
     );
-    assert_eq!(
-        assigned(chain, RELAY)
-            .iter()
-            .map(|row| row.id)
-            .collect::<Vec<_>>(),
-        before.iter().map(|row| row.id).collect::<Vec<_>>()
-    );
-    relay_back(chain, "toolu_once");
+    assert!(assigned(chain, RELAY).is_empty());
+    let_call_run(chain, "toolu_once");
     let Reply::Call(Some(call)) = chain
         .query(
             PROGRAM,

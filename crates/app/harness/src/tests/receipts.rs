@@ -29,7 +29,7 @@ fn tool_results(message: &Value) -> Vec<(String, String)> {
 }
 
 #[test]
-fn all_calls_are_acked_before_any_relay_and_every_result_arrives_as_new_input() {
+fn all_calls_are_acked_before_any_runs_and_every_result_arrives_as_new_input() {
     let world = super::schedule::schemed();
     let chain = &world.chain;
     served(chain);
@@ -46,8 +46,8 @@ fn all_calls_are_acked_before_any_relay_and_every_result_arrives_as_new_input() 
         assert!(result.1.contains(&format!("Accepted as call {call}")));
     }
     chain.at(4, 0);
-    relay_back(chain, "n1");
-    relay_back(chain, "l1");
+    let_call_run(chain, "n1");
+    let_call_run(chain, "l1");
     let request = pods_request(chain);
     assert_eq!(assigned(chain, SERVICE).len(), 1);
     let landed = held(chain, thread);
@@ -139,7 +139,7 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
     assert_eq!(open_calls(chain, thread), 1);
 
     chain.at(4, 0);
-    relay_back(chain, "n1");
+    let_call_run(chain, "n1");
     let request = pods_request(chain);
     model_says(
         chain,
@@ -154,7 +154,7 @@ fn another_reply_can_start_calls_while_an_earlier_result_is_still_pending() {
     assert_eq!(open_calls(chain, thread), 2);
 
     chain.at(5, 0);
-    relay_back(chain, "l2");
+    let_call_run(chain, "l2");
     assert_eq!(open_calls(chain, thread), 1);
     model_says(
         chain,
@@ -224,7 +224,7 @@ fn a_wait_ends_on_its_acknowledgement_without_waiting_for_its_own_result() {
     assert_eq!(open_calls(chain, thread), 1);
 
     chain.at(4, 0);
-    relay_back(chain, "w1");
+    let_call_run(chain, "w1");
     assert!(!result_of(chain, thread, "w1").1);
     assert!(assigned(chain, SERVICE).is_empty());
     assert_eq!(open_calls(chain, thread), 0);
@@ -249,8 +249,8 @@ fn ordinary_results_resume_immediately_and_hold_only_behind_a_model_reply() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "p1");
-    relay_back(chain, "p2");
+    let_call_run(chain, "p1");
+    let_call_run(chain, "p2");
     model_says(
         chain,
         json!([{"type":"text","text":"Waiting."}]),

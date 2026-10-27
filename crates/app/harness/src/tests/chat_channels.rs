@@ -35,7 +35,7 @@ fn chat_channels_with_a_name_lists_only_the_channels_whose_name_or_id_holds_it_i
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_id", "toolu_name", "toolu_none", "toolu_all"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let answer = |call| {
         let (text, failed) = result_of(chain, thread, call);

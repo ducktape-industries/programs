@@ -89,15 +89,15 @@ fn sync_waits_for_every_result_without_serializing_calls_or_steering() {
         "tool_use",
     );
     assert_waiting(chain, thread, 2);
-    assert_eq!(assigned(chain, RELAY).len(), 2);
+    assert!(assigned(chain, RELAY).is_empty());
     world.mention("steer", "keep this correction");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Resume { thread })
         .unwrap();
     assert_waiting(chain, thread, 2);
     chain.at(4, 0);
-    relay_back(chain, "slow");
-    relay_back(chain, "fast");
+    let_call_run(chain, "slow");
+    let_call_run(chain, "fast");
     let [request]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
     assert_waiting(chain, thread, 1);
     assert!(!result_of(chain, thread, "fast").1);
@@ -151,18 +151,18 @@ fn an_unrelated_default_agent_progresses_while_sync_waits() {
         model_wire::Usage::default(),
         Vec::new(),
     );
+    assert_waiting(chain, thread, 1);
     chain.at(5, 0);
     assert_eq!(thread_row(chain, second_thread).asking, Asking::Idle);
     assert!(thread_row(chain, second_thread).last_stop.is_some());
-    assert_waiting(chain, thread, 1);
-    relay_back(chain, "pending");
+    let_call_run(chain, "pending");
     chain.at(7, 0);
     assert_eq!(in_place(chain, "pending")["is_error"], json!(false));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
 #[test]
-fn sync_releases_after_refusals_and_terminal_relay_failures() {
+fn sync_releases_after_refusals_and_terminal_call_failures() {
     let world = world();
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
@@ -172,7 +172,11 @@ fn sync_releases_after_refusals_and_terminal_relay_failures() {
         chain,
         json!([
             tool_use("refused", "not_a_tool", json!({})),
-            tool_use("failed", "files_list", json!({"path":"/shared"}))
+            tool_use(
+                "failed",
+                "blob_put",
+                json!({"kind":"part","source":"/missing.md"})
+            )
         ]),
         "tool_use",
     );
@@ -182,12 +186,10 @@ fn sync_releases_after_refusals_and_terminal_relay_failures() {
             .iter()
             .any(|body| matches!(body, Body::Refused { call, .. } if call == "refused"))
     );
-    chain.at(4, 0);
-    let [relay]: [RequestRow; 1] = assigned(chain, RELAY).try_into().unwrap();
-    answer(chain, relay.id, Answer::Failed("relay refused".into()));
     chain.at(6, 0);
     assert!(result_of(chain, thread, "failed").1);
-    assert!(sent(chain).contains("relay failed"));
+    let [answered]: [Value; 1] = tool_results(chain, "failed").try_into().unwrap();
+    assert_eq!(answered["is_error"], true, "{answered}");
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
 
@@ -213,7 +215,7 @@ fn changing_continuation_refreshes_an_existing_kept_conversation() {
 }
 
 #[test]
-fn recovery_runs_cut_off_relays_before_releasing_sync() {
+fn recovery_runs_cut_off_calls_before_releasing_sync() {
     let world = world();
     let chain = &world.chain;
     configure(chain, ToolContinuation::Sync);
@@ -237,7 +239,7 @@ fn recovery_runs_cut_off_relays_before_releasing_sync() {
         .unwrap();
     assert_waiting(chain, thread, 1);
     chain.at(deadline + 3, 0);
-    relay_back(chain, "pending");
+    let_call_run(chain, "pending");
     chain.at(deadline + 5, 0);
     assert!(result_of(chain, thread, "pending").1);
     assert_eq!(in_place(chain, "pending")["is_error"], json!(true));
@@ -276,7 +278,7 @@ fn a_cut_off_whole_stream_records_its_calls_and_waits_for_their_results() {
     assert_waiting(chain, thread, 1);
     assert_eq!(calls(chain, thread).len(), 1);
     chain.at(deadline + 3, 0);
-    relay_back(chain, "toolu_1");
+    let_call_run(chain, "toolu_1");
     chain.at(deadline + 5, 0);
     assert_eq!(in_place(chain, "toolu_1")["tool_use_id"], json!("toolu_1"));
     assert_eq!(thread_row(chain, thread).open_calls, 0);
@@ -308,7 +310,7 @@ fn cut_off_writes_finish_failed_once_and_do_not_orphan_the_sync_wait() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "pending");
+    let_call_run(chain, "pending");
     let [request]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
     assert_waiting(chain, thread, 1);
     chain.at(5, 0);
@@ -356,7 +358,7 @@ fn a_nil_tool_is_answered_at_once_and_says_nothing_more() {
         json!([{ "type": "text", "text": "Named." }]),
         "end_turn",
     );
-    relay_back(chain, "t");
+    let_call_run(chain, "t");
     chain.at(6, 0);
     let arrived = frames(chain, thread)
         .iter()
@@ -378,7 +380,7 @@ fn a_refused_nil_tool_arrives_as_an_input() {
         json!([tool_use(
             "p",
             "chat_post",
-            json!({"channel":"general","text":"tidied"})
+            json!({"channel":"nowhere","text":"tidied"})
         )]),
         "tool_use",
     );
@@ -392,8 +394,6 @@ fn a_refused_nil_tool_arrives_as_an_input() {
         json!([{ "type": "text", "text": "Removed." }]),
         "end_turn",
     );
-    let [relay]: [RequestRow; 1] = assigned(chain, RELAY).try_into().unwrap();
-    answer(chain, relay.id, Answer::Failed("relay refused".into()));
     chain.at(6, 0);
     let failed = frames(chain, thread)
         .iter()
@@ -434,7 +434,7 @@ fn a_detached_call_is_acknowledged_without_holding_a_sync_turn() {
         json!([{ "type": "text", "text": "Waiting." }]),
         "end_turn",
     );
-    relay_back(chain, "d");
+    let_call_run(chain, "d");
     chain.at(7, 0);
     let (text, failed) = result_of(chain, thread, "d");
     assert!(!failed, "{text}");
@@ -445,13 +445,14 @@ fn a_detached_call_is_acknowledged_without_holding_a_sync_turn() {
 
 #[test]
 fn a_lost_result_leaves_its_receipt_and_nothing_more() {
-    let world = world();
+    let world = super::schedule::schemed();
     let chain = &world.chain;
+    served(chain);
     world.opened("m1", "list", Some(WINDOW));
     chain.at(3, 0);
     model_says(
         chain,
-        json!([tool_use("l", "files_list", json!({"path":"/shared"}))]),
+        json!([tool_use("l", "network_call", pods_get("/v1/pods"))]),
         "tool_use",
     );
     chain.at(4, 0);
@@ -464,5 +465,5 @@ fn a_lost_result_leaves_its_receipt_and_nothing_more() {
     world.mention("m2", "anything?");
     let [receipt]: [Value; 1] = tool_results(chain, "l").try_into().unwrap();
     assert_eq!(receipt["content"], json!(Body::receipt("l")));
-    assert!(!sent(chain).contains("Result of tool call l (files_list)"));
+    assert!(!sent(chain).contains("Result of tool call l (network_call)"));
 }

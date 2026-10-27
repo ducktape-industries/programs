@@ -40,7 +40,6 @@ fn called(world: &World, calls: &[(&str, &str, Value)]) -> u64 {
     thread
 }
 
-// One model turn of `calls` at `height`, each run once its relay comes back, a block later.
 fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     chain.at(height, 0);
     let uses: Vec<Value> = calls
@@ -50,7 +49,7 @@ fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, 0);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 

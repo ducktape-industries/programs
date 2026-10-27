@@ -216,11 +216,11 @@ pub(crate) fn thread_state(thread: &ThreadRow) -> State {
     }
 }
 
-pub(crate) fn agent_state(card: &read::Card, roster: &Roster) -> State {
+pub(crate) fn agent_state(card: &read::Card) -> State {
     let Some(serving) = card.serving else {
         return State::Unconfigured;
     };
-    if serving == 0 || roster.relaying == 0 {
+    if serving == 0 {
         return State::NoNode;
     }
     let states = card.asking.iter().map(|said| thread_state(&said.thread));

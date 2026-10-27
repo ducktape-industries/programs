@@ -403,7 +403,7 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
     let events = events(&fixture);
     stream(&world.chain, &request, &events, &[0, 1, 2, 3, 4]);
     world.chain.at(4, 0);
-    relay_back(&world.chain, "toolu_1");
+    let_call_run(&world.chain, "toolu_1");
     let read = || {
         let Reply::PostFacts(page) = world
             .chain

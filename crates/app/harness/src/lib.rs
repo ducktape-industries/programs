@@ -179,6 +179,14 @@ pub enum Op {
         description = "Index historical timestamped usage evidence in resumable pages, continuing in later blocks until complete. Anyone may. Existing execution records are not counted twice."
     )]
     IndexUsage { limit: u64 },
+    #[tool_op(
+        description = "Harness's own scheduled run only: runs a tool call in the block after the one that accepted it, while the call is still the one booked (its made height unchanged)."
+    )]
+    RunCall {
+        thread: u64,
+        call: String,
+        made: u64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1425,13 +1433,12 @@ pub fn heard_as(watch: u64) -> Vec<u8> {
 }
 
 // what one of harness's own egress requests waits for, read back from the request alone: a
-// turn's streamed reply, a model's window, a thread's summary, a tool call's relay
+// turn's streamed reply, a model's window, a thread's summary
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Awaited {
     Reply { thread: u64 },
     Window { name: String },
     Summary,
-    Relay { call: String },
 }
 
 pub fn awaited(
@@ -1440,10 +1447,6 @@ pub fn awaited(
 ) -> Option<Awaited> {
     use abi::role::egress::{Delivery, Request};
     match (request, delivery) {
-        (Request::Relay { note }, _) => {
-            let call = String::from_utf8(note.clone()).ok()?;
-            Some(Awaited::Relay { call })
-        }
         (
             Request::Http { head, .. },
             Delivery::Events { deliver } | Delivery::Batches { deliver },
@@ -1460,7 +1463,7 @@ pub fn awaited(
             wire::harness::awaited(head).or(Some(Awaited::Reply { thread }))
         }
         (Request::Http { head, .. }, Delivery::Whole) => wire::awaited(head),
-        (Request::Crosspond { .. }, _) => None,
+        (Request::Relay { .. } | Request::Crosspond { .. }, _) => None,
     }
 }
 
@@ -1591,6 +1594,13 @@ pub fn describe(op: &Op) -> describe::Description {
             "Index timestamped usage evidence".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RunCall { thread, call, .. } => (
+            format!("Run tool call {call} of thread {thread}"),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("call", Value::text(call.as_str())),
+            ],
+        ),
         Op::StoreTranscripts { limit, .. } => (
             format!("Store at most {limit} transcript payloads as blobs"),
             vec![field("limit", Value::count(*limit))],
@@ -1664,6 +1674,7 @@ fn op_variants_only_append() {
             "StoreTranscripts",
             "StreamedBatch",
             "IndexUsage",
+            "RunCall",
         ]
     );
 }

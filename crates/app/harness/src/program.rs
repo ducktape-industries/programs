@@ -230,6 +230,9 @@ impl Awaiting for Harness {
             Op::RetirePromises { after, limit } => {
                 crate::promises::retire(&ctx, after, limit).await
             }
+            Op::RunCall { thread, call, made } => {
+                crate::calls::run_booked_call(&ctx, thread, call, made).await
+            }
         }
     }
 }

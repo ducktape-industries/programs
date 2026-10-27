@@ -330,12 +330,12 @@ fn a_summary_never_ends_between_a_server_tools_use_and_its_result() {
     let listing = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([listing, blocks[1]]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     chain.at(5, 0);
     let more = tool_use("toolu_m", "files_list", json!({ "path": "/shared" }));
     model_says_after(chain, json!([blocks[2], more]), "tool_use", 2000);
     chain.at(6, 0);
-    relay_back(chain, "toolu_m");
+    let_call_run(chain, "toolu_m");
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
     assert_eq!(sent["compaction"], json!({ "type": "summarize" }));
@@ -500,13 +500,12 @@ fn refused_once(chain: &MockChain) {
 
 fn both_calls_arrive(chain: &MockChain, at: u64) {
     chain.at(at, 0);
-    relay_back(chain, "toolu_a");
-    relay_back(chain, "toolu_b");
+    let_call_run(chain, "toolu_a");
+    let_call_run(chain, "toolu_b");
     chain.at(at + 2, 0);
 }
 
 fn a_message_and_both_calls_arrive(world: &World, at: u64) {
-    world.chain.at(at, 0);
     world.mention("m9", "and one more thing");
     both_calls_arrive(&world.chain, at);
 }
@@ -716,7 +715,7 @@ fn a_search_answered_in_its_own_turn_goes_back_unchanged_beside_the_call_it_ran_
     chain.at(4, 0);
     refused_once(chain);
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let messages = sent_messages(chain);
     let turn = messages

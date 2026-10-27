@@ -45,7 +45,7 @@ fn the_root_lists_the_agents_with_their_state_then_what_else_the_view_holds() {
     let (cx, _) = phone(Net::default(), EDDY);
     for text in [
         "Agents",
-        "garage · 1 relay node",
+        "garage",
         "My agents",
         "Scout",
         "Working",
@@ -352,14 +352,14 @@ fn a_stuck_conversation_says_nothing_recovers_it_and_what_waits() {
 #[test]
 fn no_node_and_a_refused_read_say_so_on_a_phone() {
     let net = Net {
-        serving: vec![(egress::RELAY.into(), 1)],
+        serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = phone(net, EDDY);
     tap(&mut cx, &["agent-12"]);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("The model is not asked; the agent stays silent in chat. An operator assigns a node to the service and turns relay on."),
+        cx.has_text("The model is not asked; the agent stays silent in chat. An operator assigns a node to the service."),
         "{:?}",
         cx.texts()
     );

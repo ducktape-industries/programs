@@ -1,15 +1,17 @@
 //! Tool calls run independently of the model. A reply acknowledges each accepted call (a nil tool
 //! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
-use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, unauthorized, wrong_state};
-use abi::role::egress::{self, RELAY};
+use ::program::{
+    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, unauthorized, wrong_state,
+};
+use abi::role::egress;
 use abi::role::reads;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
-use crate::turns::{append, request, say_with, serves};
+use crate::turns::{append, converse, say_with};
 use crate::watches;
 use crate::{Asking, Body, CallRow, CallState, Op, Said, ThreadRow};
 
@@ -61,18 +63,9 @@ fn planned(
     let resolved = tools::resolve(ctx, thread.agent, tool)?
         .ok_or_else(|| format!("there is no tool named {tool}"))?;
     let input: Value = serde_json::from_str(input).map_err(|_| invalid_json(input))?;
-    let reads =
-        matches!(&resolved, Resolved::Native(entry) if matches!(entry.act, tools::Act::Read(_)));
     match &resolved {
         Resolved::Native(entry) => (entry.check)(&input)?,
         Resolved::File(file) => file.check(&input)?,
-    }
-    let writes_in_place = in_place(&resolved);
-    let relaying = reads || writes_in_place || serves(ctx, RELAY).map_err(|error| error.message)?;
-    if !relaying {
-        return Err(format!(
-            "no member node serves {RELAY}, so no tool call can run"
-        ));
     }
     Ok(())
 }
@@ -234,6 +227,7 @@ fn harness_own(payload: &[u8]) -> bool {
             | Op::Streamed { .. }
             | Op::StreamedBatch { .. }
             | Op::RunBooked
+            | Op::RunCall { .. }
             | Op::Watch { .. }
             | Op::Heard { .. })
     )
@@ -392,15 +386,19 @@ pub(crate) fn unrelayed(
                     ..row
                 },
             );
-            let index = LIVE
-                .scan(ctx, LIVE.prefix_of(&id))?
-                .into_iter()
-                .find(|(_, live)| live.call == call)
-                .map_or(0, |((_, index), _)| index);
+            let index = live_index(ctx, id, &call)?;
             cut.push((index, call));
         }
     }
     Ok(cut)
+}
+
+fn live_index(ctx: &ExecCtx, id: u64, call: &str) -> Result<u64, Error> {
+    Ok(LIVE
+        .scan(ctx, LIVE.prefix_of(&id))?
+        .into_iter()
+        .find(|(_, live)| live.call == call)
+        .map_or(0, |((_, index), _)| index))
 }
 
 fn arrived(
@@ -680,7 +678,7 @@ pub(crate) async fn run_call(
     }
     match is_read(ctx, id, &call)? {
         true => run_read(ctx, id, index, call).await,
-        false => relay_call(ctx, id, index, &call).await,
+        false => book_call(ctx, id, index, &call).await,
     }
 }
 
@@ -702,32 +700,75 @@ async fn cancelled_child(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<S
     .await
 }
 
-async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
-    let note = call.as_bytes().to_vec();
-    let relay = egress::Request::Relay { note };
+async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
     let owner = thread(ctx, id)?;
     let row = CALLS.get(ctx, &(id, call.to_owned()))?;
     let resolved = row
         .as_ref()
         .and_then(|row| tools::resolve(ctx, owner.agent, &row.tool).ok().flatten());
     let writes_in_place = resolved.as_ref().is_some_and(in_place);
-    let relayed = if writes_in_place {
-        Ok(Vec::new())
-    } else {
-        request(ctx, relay, egress::Delivery::Whole, None).await
-    };
+    if let Some(row) = row.filter(|_| !writes_in_place) {
+        let later = Op::RunCall {
+            thread: id,
+            call: call.to_owned(),
+            made: row.made,
+        };
+        let env = ctx.env();
+        let next = env.height.saturating_add(1);
+        if ctx
+            .schedule(next, env.program.clone(), &later)
+            .await
+            .is_ok()
+        {
+            return Ok(Settled::default());
+        }
+    }
+    run_now(ctx, id, index, call).await
+}
+
+pub(crate) async fn run_booked_call(
+    ctx: &Ctx,
+    id: u64,
+    call: String,
+    made: u64,
+) -> Result<(), Error> {
+    let env = ctx.env();
+    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
+    let by_harness = env
+        .sending_program()
+        .is_ok_and(|program| program == env.program);
+    let booked_by_harness = scheduled && by_harness;
+    if !booked_by_harness {
+        return Err(unauthorized(
+            "a tool call runs only as harness's own scheduled run",
+        ));
+    }
+    let still_booked = CALLS.get(ctx, &(id, call.clone()))?.is_some_and(|row| {
+        let waiting = matches!(row.state, CallState::Relaying | CallState::Voided { .. });
+        waiting && row.made == made
+    });
+    if !still_booked {
+        return Ok(());
+    }
+    let index = live_index(ctx, id, &call)?;
+    let settled = run_now(ctx, id, index, &call).await?;
+    match settled.carry_on {
+        true => converse(ctx, id).await,
+        false => crate::conversations::retire(ctx, id)?,
+    }
+    Ok(())
+}
+
+async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
     if is_voided(ctx, id, call)? {
         return release(ctx, id);
     }
     if crate::gather::cancelled(ctx, id, call)? {
         return cancelled_child(ctx, id, index, call).await;
     }
-    let (text, failed) = match relayed {
-        Ok(_) => match perform(ctx, id, call).await? {
-            Performed::Result(result) => result,
-            Performed::Gather(settled) => return Ok(settled),
-        },
-        Err(error) => (format!("the relay failed: {}", refusal(&error)), true),
+    let (text, failed) = match perform(ctx, id, call).await? {
+        Performed::Result(result) => result,
+        Performed::Gather(settled) => return Ok(settled),
     };
     if reported_lost(ctx, id, call)? {
         let text = format!(
@@ -878,11 +919,7 @@ pub(crate) async fn lost(ctx: &Ctx, id: u64, call: &str, why: String) -> Result<
     };
     match row.state {
         CallState::Writing => {
-            let index = LIVE
-                .scan(ctx, LIVE.prefix_of(&id))?
-                .into_iter()
-                .find(|(_, live)| live.call == call)
-                .map_or(0, |((_, index), _)| index);
+            let index = live_index(ctx, id, call)?;
             finish(ctx, id, index, call, why, true).await?;
             Ok(true)
         }

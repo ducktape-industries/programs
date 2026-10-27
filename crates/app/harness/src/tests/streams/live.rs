@@ -65,7 +65,7 @@ fn from(chain: &MockChain, request: &RequestRow, events: &[Vec<u8>], start: usiz
 
 fn ran(chain: &MockChain, call: &str) {
     chain.at(4, 0);
-    relay_back(chain, call);
+    let_call_run(chain, call);
 }
 
 fn message(chain: &MockChain, message_id: &str) -> Option<chat::MsgRow> {
@@ -397,16 +397,12 @@ fn a_post_whose_call_fails_takes_its_draft_down() {
         [writing("Hi")],
         "the draft stays while its post is on its way"
     );
-    chain.at(4, 0);
-    let rows = assigned(chain, RELAY);
-    let relaying = Request::Relay {
-        note: b"toolu_p".to_vec(),
+    let taken_back = identity::Op::SetScript {
+        account: world.agent,
+        script: None,
     };
-    let row = rows
-        .iter()
-        .find(|row| row.request == relaying)
-        .expect("the call is relaying");
-    answer(chain, row.id, Answer::Failed("the node restarted".into()));
+    identity_op(chain, ADA, taken_back).unwrap();
+    ran(chain, "toolu_p");
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(failed, "{text}");
     assert!(posts_by(chain, world.agent).is_empty());
@@ -693,7 +689,7 @@ fn a_stream_the_node_starts_again_mid_commit_places_its_call_once() {
         call_state(chain, thread, "toolu_1"),
         Some(CallState::Relaying)
     );
-    assert_eq!(assigned(chain, RELAY).len(), 1, "one relay, once");
+    assert!(assigned(chain, RELAY).is_empty(), "no relay");
     let [Body::Turn { said, .. }] = &turns(chain, thread)[..] else {
         panic!("one turn");
     };
@@ -986,9 +982,9 @@ fn newer_public_post_keeps_its_text_while_an_older_post_is_still_running() {
     end(chain, &next, second.len() as u64);
     assert_eq!(drafts(chain), [writing("Second")]);
     chain.at(5, 0);
-    relay_back(chain, "a_second");
+    let_call_run(chain, "a_second");
     assert!(drafts(chain).is_empty());
-    relay_back(chain, "z_first");
+    let_call_run(chain, "z_first");
     assert!(drafts(chain).is_empty());
 }
 
@@ -1010,12 +1006,12 @@ fn completed_newer_post_does_not_revive_an_older_post_before_its_turn_ends() {
     stream(chain, &next, &second, &[5]);
     assert_eq!(drafts(chain), [writing("Second")]);
     chain.at(5, 0);
-    relay_back(chain, "a_second");
+    let_call_run(chain, "a_second");
     assert!(drafts(chain).is_empty());
     from(chain, &next, &second, 6);
     end(chain, &next, second.len() as u64);
     assert!(drafts(chain).is_empty());
-    relay_back(chain, "z_first");
+    let_call_run(chain, "z_first");
     assert!(drafts(chain).is_empty());
 }
 

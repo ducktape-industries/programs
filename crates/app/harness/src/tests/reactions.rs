@@ -76,7 +76,7 @@ fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(5, 0);
     model_says(chain, says("Asked."), "end_turn");
     chain.at(6, 0);
@@ -130,7 +130,7 @@ fn a_reaction_heard_while_a_turn_runs_rides_the_next_turn_and_asks_nothing_after
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     assert_eq!(assigned(chain, SERVICE).len(), 1, "the turn goes on");
     react(&world, ADA, own_post(&world), true);
     assert_eq!(light(chain, thread).len(), 1, "held behind the turn");

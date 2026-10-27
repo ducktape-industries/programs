@@ -75,7 +75,7 @@ fn detail(
     let name = roster.name(agent);
     let manages = view.me == Some(setup.manager);
     let card = roster.card(agent);
-    let state = card.map_or(State::Idle, |card| agent_state(card, roster));
+    let state = card.map_or(State::Idle, |card| agent_state(card));
     let sentence = card.map(|card| upper_first(&agent_sentence(card, roster)));
     let reach = reach(view, detail, agent);
     let edit_name = name.clone();
@@ -161,7 +161,6 @@ fn detail(
                 "agent-no-node",
                 reached.service,
                 card.and_then(|card| card.serving).unwrap_or_default(),
-                roster.relaying,
                 theme,
             )
         }))

@@ -25,9 +25,9 @@ fn measure(separate: bool, sync: bool, single: bool) {
     }
     model_says(chain, json!(uses), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "a");
+    let_call_run(chain, "a");
     if !single {
-        relay_back(chain, "b");
+        let_call_run(chain, "b");
     }
     chain.at(5, 0);
     if !sync {

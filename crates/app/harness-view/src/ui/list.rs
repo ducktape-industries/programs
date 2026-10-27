@@ -97,12 +97,6 @@ fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder)
                 .flex()
                 .items_center()
                 .gap(space::LG)
-                .children(view.roster.ready().map(|roster| {
-                    caption(
-                        design::plural(roster.relaying as u64, "relay node", "relay nodes"),
-                        theme,
-                    )
-                }))
                 .child(
                     design::button("agents-routes", "Routes", ladder, theme, routes)
                         .kind(design::Kind::Outline),
@@ -309,7 +303,7 @@ fn docked_row(
         )
         .child(state_badge(
             format!("agent-{agent}-state"),
-            agent_state(card, roster),
+            agent_state(card),
             theme,
             ladder,
         ));
@@ -377,7 +371,7 @@ fn row(
                 .gap(space::SM)
                 .child(state_badge(
                     format!("agent-{agent}-state"),
-                    agent_state(card, roster),
+                    agent_state(card),
                     theme,
                     ladder,
                 ))

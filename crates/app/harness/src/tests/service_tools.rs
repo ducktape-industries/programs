@@ -459,7 +459,7 @@ fn second_stream(world: &World, measured_at: u64) -> Vec<(String, String)> {
     let uses = json!([tool_use("b2", "bash", json!({ "command": "cargo build" }))]);
     model_says(chain, uses, "tool_use");
     chain.at(77, 73_000);
-    relay_back(chain, "b2");
+    let_call_run(chain, "b2");
     chain.at(78, measured_at);
     chain.at(79, measured_at + 1000);
     let rows: Vec<RequestRow> = asked(chain)
@@ -605,7 +605,7 @@ fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, 0);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 

@@ -1,6 +1,6 @@
 //! Turns and tool calls a node restart or a harness update cut off. A model call, a tool call's
 //! write and a watched stream keep egress's deadline, and new code's first run wakes each turn
-//! under way before it: harness records what streamed whole, relays, fails or asks again.
+//! under way before it: harness records what streamed whole, reruns, fails or asks again.
 use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{Range, unexpected_reply, wrong_state};
 use abi::role::egress::{self, DEFAULT_WAIT, http};

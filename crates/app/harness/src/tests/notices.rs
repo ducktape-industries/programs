@@ -62,7 +62,7 @@ fn talk(world: &World, choice: Choice) {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(5, 0);
     let done = json!([{ "type": "text", "text": "Posted." }]);
     model_says(chain, done, "end_turn");

@@ -85,7 +85,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::HoldSealed
         | Op::StoreTranscripts { .. }
         | Op::RetirePromises { .. }
-        | Op::Sweep => Vec::new(),
+        | Op::Sweep
+        | Op::RunCall { .. } => Vec::new(),
     })
 }
 

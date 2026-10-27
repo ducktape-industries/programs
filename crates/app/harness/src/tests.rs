@@ -1,6 +1,6 @@
 //! The agents on a `MockChain` with identity, attribution, awaits, scheduler, chat, files, egress,
 //! wake and valset seated: what an agent hears reaches it, its model's node answers as the model
-//! would, whole or streamed; tools write as the agent after their relay, or in place.
+//! would, whole or streamed; tools write as the agent from their booked run, or in place.
 mod accounts;
 mod adapted;
 mod blob_put;
@@ -567,18 +567,18 @@ fn model_says_after(chain: &MockChain, content: Value, stop: &str, input_tokens:
     answer(chain, request.id, Answer::Output(said));
 }
 
-fn relay_back(chain: &MockChain, call: &str) {
-    let rows = assigned(chain, RELAY);
-    let relaying = rows.iter().find(|row| {
-        row.request
-            == Request::Relay {
-                note: call.as_bytes().to_vec(),
-            }
-    });
-    if let Some(row) = relaying {
-        answer(chain, row.id, Answer::Output(Vec::new()));
-        return;
-    }
+fn placed_state(chain: &MockChain, call: &str) -> Option<CallState> {
+    let host = chain.host(&harness());
+    let exec = host.exec(::program::MockHost::env(harness()));
+    crate::state::CALLS
+        .all(&exec)
+        .unwrap()
+        .into_iter()
+        .find(|((_, id), _)| id == call)
+        .map(|(_, row)| row.state)
+}
+
+fn let_call_run(chain: &MockChain, call: &str) {
     let reading = chain
         .reads()
         .into_iter()
@@ -591,16 +591,14 @@ fn relay_back(chain: &MockChain, call: &str) {
         }
         return;
     }
-    let host = chain.host(&harness());
-    let exec = host.exec(::program::MockHost::env(harness()));
-    let completed = crate::state::CALLS
-        .all(&exec)
-        .unwrap()
-        .into_iter()
-        .any(|((_, id), row)| id == call && matches!(row.state, CallState::Done { .. }));
+    if placed_state(chain, call) == Some(CallState::Relaying) {
+        let env = chain.env(harness());
+        chain.at(env.height + 1, env.time);
+        chain.at(env.height, env.time);
+    }
     assert!(
-        completed,
-        "the call has no relay or read and has not completed"
+        placed_state(chain, call).is_some(),
+        "no call {call} was placed"
     );
 }
 
@@ -943,7 +941,7 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
     chain.at(3, 0);
     model_says(chain, json!([in_thread("toolu_a", "on it")]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(5, 0);
     model_says(
         chain,
@@ -991,7 +989,7 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
         "tool_use",
     );
     chain.at(9, 0);
-    relay_back(chain, "toolu_b");
+    let_call_run(chain, "toolu_b");
     let asked = chat::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_b"),
     };
@@ -1141,7 +1139,12 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
             .iter()
             .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_w"))
     );
-    assert_eq!(assigned(chain, RELAY).len(), 1);
+    assert!(assigned(chain, RELAY).is_empty(), "no call asks egress");
+    assert_eq!(
+        placed_state(chain, "toolu_l"),
+        Some(CallState::Relaying),
+        "files_list runs from its booked run in a later block"
+    );
     assert!(
         chain.preparations().is_empty(),
         "files_write writes in place"
@@ -1166,15 +1169,8 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
         );
     }
 
-    let same_block = egress::Op::Answer {
-        id: assigned(chain, RELAY)[0].id,
-        answer: Answer::Output(Vec::new()),
-    };
-    let refused = chain.submit(signed(&NODE), egress::PROGRAM, &same_block);
-    assert_eq!(refused.unwrap_err().code, code::WRONG_STATE);
-
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     let (listed, failed) = result_of(chain, thread, "toolu_l");
     assert!(!failed);
     let entries = serde_json::from_str::<Value>(&listed).unwrap()["entries"].clone();
@@ -1251,7 +1247,7 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
     world.mention("m2", "and also");
     assert_eq!(held(chain, thread).len(), 1);
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     assert_eq!(held(chain, thread).len(), 2);
     model_says(
         chain,
@@ -1284,21 +1280,40 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
 }
 
 #[test]
-fn a_call_whose_relay_fails_fails_once_and_the_model_hears_it() {
+fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_nothing() {
     let world = world();
     let chain = &world.chain;
-    let thread = world.opened("m1", "look", Some(WINDOW));
+    let thread = world.opened("m1", "post and list", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
-    model_says(chain, json!([call]), "tool_use");
-    chain.at(4, 0);
-    let [row] = assigned(chain, RELAY).try_into().unwrap();
-    answer(chain, row.id, Answer::Failed("no route".into()));
-    assert!(assigned(chain, RELAY).is_empty(), "a relay is not repeated");
-    let (text, failed) = result_of(chain, thread, "toolu_l");
-    assert!(failed && text.contains("the relay failed"), "{text}");
-    assert!(text.contains("no route"), "{text}");
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    let calls = json!([
+        tool_use(
+            "toolu_p",
+            "chat_post",
+            json!({ "channel": "general", "text": "posted" })
+        ),
+        tool_use("toolu_l", "files_list", json!({ "path": "/" })),
+    ]);
+    model_says(chain, calls, "tool_use");
+    for call in ["toolu_p", "toolu_l"] {
+        assert_eq!(
+            placed_state(chain, call),
+            Some(CallState::Relaying),
+            "{call}"
+        );
+    }
+    chain.at(5, 0);
+    for call in ["toolu_p", "toolu_l"] {
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{call}: {text}");
+    }
+    assert!(assigned(chain, RELAY).is_empty(), "no call asked egress");
+    let run_by_hand = Op::RunCall {
+        thread,
+        call: "toolu_p".into(),
+        made: 3,
+    };
+    let refused = chain.submit(signed(ADA), PROGRAM, &run_by_hand);
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
 }
 
 #[test]
@@ -1320,7 +1335,7 @@ fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
     };
     identity_op(chain, ADA, taken_back).unwrap();
     chain.at(4, 0);
-    relay_back(chain, "toolu_m");
+    let_call_run(chain, "toolu_m");
     let (text, failed) = result_of(chain, thread, "toolu_m");
     assert!(failed && text.contains("stopped running here"), "{text}");
     let asked = files::Query::Stat {
@@ -1382,7 +1397,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     for call in [
         "toolu_p", "toolu_c", "toolu_e", "toolu_h", "toolu_m", "toolu_r",
     ] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     assert!(!result_of(chain, thread, "toolu_p").1);
     let (closed, failed) = result_of(chain, thread, "toolu_c");
@@ -1420,7 +1435,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     );
     model_says(chain, json!([again]), "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_q");
+    let_call_run(chain, "toolu_q");
     let (taken, failed) = result_of(chain, thread, "toolu_q");
     assert!(failed && taken.contains("stopped running here"), "{taken}");
 }
@@ -1465,7 +1480,7 @@ fn an_agent_writes_a_file_and_lists_who_else_writes_it() {
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_o", "toolu_p", "toolu_h", "toolu_i", "toolu_m"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     for call in ["toolu_o", "toolu_p", "toolu_h", "toolu_i"] {
         let (text, failed) = result_of(chain, thread, call);
@@ -1550,7 +1565,7 @@ fn an_agent_guards_a_file_in_one_write_where_no_program_fills_the_access_role() 
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_o", "toolu_p"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     for call in ["toolu_o", "toolu_p"] {
         let (text, failed) = result_of(chain, thread, call);
@@ -2016,7 +2031,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     chain.at(5, 0);
     model_says(
         chain,
@@ -2083,7 +2098,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     model_says(chain, calls, "tool_use");
     chain.at(10, 0);
     for call in ["toolu_s", "toolu_r", "toolu_n"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let (searched, failed) = result_of(chain, thread, "toolu_s");
     assert!(!failed, "{searched}");
@@ -2144,8 +2159,8 @@ fn a_thread_search_finds_what_a_summary_covers_and_reads_whole_lines_on_a_char_b
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_s");
-    relay_back(chain, "toolu_r");
+    let_call_run(chain, "toolu_s");
+    let_call_run(chain, "toolu_r");
     let (searched, _) = result_of(chain, thread, "toolu_s");
     let searched: Value = serde_json::from_str(&searched).unwrap();
     let hits = searched["hits"].as_array().unwrap();
@@ -2177,7 +2192,7 @@ fn a_thread_search_finds_what_a_summary_covers_and_reads_whole_lines_on_a_char_b
         );
         model_says(chain, json!([call]), "tool_use");
         chain.at(8, 0);
-        relay_back(chain, "toolu_m");
+        let_call_run(chain, "toolu_m");
         result_of(chain, thread, "toolu_m")
     };
     let got: Value = serde_json::from_str(&got).unwrap();

@@ -77,7 +77,7 @@ fn detail(
     };
     let name = roster.name(agent);
     let card = roster.card(agent);
-    let state = card.map_or(State::Idle, |card| agent_state(card, roster));
+    let state = card.map_or(State::Idle, |card| agent_state(card));
     let sentence = card.map(|card| upper_first(&agent_sentence(card, roster)));
     let mut about = Vec::new();
     if let Some((_, config)) = setup.configured.config() {
@@ -132,7 +132,7 @@ fn detail(
     let stopped = setup
         .configured
         .reached()
-        .and_then(|_| no_node_words(serving, roster.relaying));
+        .and_then(|_| no_node_words(serving));
     div()
         .flex()
         .flex_col()

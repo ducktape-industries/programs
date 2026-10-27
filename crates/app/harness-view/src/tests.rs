@@ -359,7 +359,7 @@ fn turn_request(id: u64, thread: u64, made: u64) -> egress::RequestRow {
 impl Default for Net {
     // Eddy manages Scout (working in #general, a closed thread in #release) and Pager
     // (no script hands it to harness yet); Ada manages Atlas (idle) and the route
-    // anthropic. One node serves anthropic and relay.
+    // anthropic. One node serves anthropic.
     fn default() -> Self {
         let mut general = thread(7, SCOUT, EDDY, "chat/general");
         general.asking = Asking::Asked { upto: 3 };
@@ -447,7 +447,7 @@ impl Default for Net {
             held: Vec::new(),
             withheld: Vec::new(),
             partials: Vec::new(),
-            serving: vec![("anthropic".into(), 1), (egress::RELAY.into(), 1)],
+            serving: vec![("anthropic".into(), 1)],
             services: vec![egress::ServiceRow {
                 name: "anthropic".into(),
                 owner: ADA,
@@ -889,7 +889,7 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
             egress::Query::Services { .. } => egress::Reply::Services(page(net.services.clone())),
             egress::Query::Nodes { .. } => egress::Reply::Nodes(page(vec![egress::NodeRow {
                 key: NODE_KEY.to_vec(),
-                services: vec!["anthropic".into(), egress::RELAY.into()],
+                services: vec!["anthropic".into()],
                 since: 1,
             }])),
             egress::Query::Assigned { key } => egress::Reply::Requests(
@@ -982,7 +982,6 @@ fn the_list_shows_each_agent_with_its_state() {
         "Atlas",
         "Idle",
         "last in #deploys",
-        "1 relay node",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -994,7 +993,7 @@ fn the_list_shows_each_agent_with_its_state() {
 #[test]
 fn no_node_shows_on_the_agent_and_in_the_thread() {
     let net = Net {
-        serving: vec![(egress::RELAY.into(), 1)],
+        serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
@@ -1017,29 +1016,6 @@ fn no_node_shows_on_the_agent_and_in_the_thread() {
     cx.run_until_parked();
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
-}
-
-#[test]
-fn no_relay_shows_what_an_operator_turns_on() {
-    let net = Net {
-        serving: vec![("anthropic".into(), 1)],
-        ..Net::default()
-    };
-    let (mut cx, _) = seated(net, EDDY);
-    assert!(
-        cx.has_text("No member node serves relay"),
-        "{:?}",
-        cx.texts()
-    );
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text(
-            "A member node’s operator writes relay = true in egress.toml, then restarts the node."
-        ),
-        "{:?}",
-        cx.texts()
-    );
 }
 
 #[test]
@@ -2285,7 +2261,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         stuck
     };
     let unserved = || Net {
-        serving: vec![(egress::RELAY.into(), 1)],
+        serving: Vec::new(),
         ..Net::default()
     };
     let withheld = || Net {

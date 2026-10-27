@@ -104,7 +104,7 @@ fn one_frame_dispatches_each_completed_tool_before_the_reply_ends() {
     );
     for (height, call) in [(4, "toolu_first"), (5, "toolu_second")] {
         chain.at(height, 0);
-        relay_back(chain, call);
+        let_call_run(chain, call);
         assert!(matches!(
             call_state(chain, thread, call),
             Some(CallState::Done { failed: false, .. })
@@ -169,7 +169,7 @@ fn a_restart_inside_one_frame_voids_the_pending_old_tool_and_starts_the_new_one(
     );
     for (height, call) in [(4, "toolu_old"), (5, "toolu_new")] {
         chain.at(height, 0);
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     assert!(matches!(
         call_state(chain, thread, "toolu_old"),

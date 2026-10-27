@@ -89,7 +89,7 @@ fn network_activity_reads_the_nodes_index_and_says_why_a_frame_was_refused() {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(4, 0);
     for (id, _) in &calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
     chain.at(5, 0);
     let rows = assigned(chain, NODED);
@@ -172,7 +172,7 @@ fn network_activity_sends_explicit_limits_and_preserves_page_continuations() {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(4, 0);
     for (id, _) in &calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
     chain.at(5, 0);
     let rows = assigned(chain, NODED);

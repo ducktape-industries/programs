@@ -18,13 +18,7 @@ pub(super) fn page(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let mut caption = network(&view.chain).to_owned();
-    if let Some(roster) = view.roster.ready() {
-        caption.push_str(&format!(
-            " · {}",
-            design::plural(roster.relaying as u64, "relay node", "relay nodes")
-        ));
-    }
+    let caption = network(&view.chain).to_owned();
     let body = match waiting("agents", &view.roster, cx, theme, ladder) {
         Some(shown) => shown,
         None => rows(view, cx, theme, ladder),
@@ -154,7 +148,7 @@ fn row(
     });
     let badge = state_badge(
         format!("agent-{agent}-state"),
-        agent_state(card, roster),
+        agent_state(card),
         theme,
         ladder,
     );

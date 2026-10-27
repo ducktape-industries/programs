@@ -21,7 +21,7 @@ fn turn(chain: &MockChain, height: u64, calls: &[(&str, Value)]) {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, TIME_MS);
     for (id, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 

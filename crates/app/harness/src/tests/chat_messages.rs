@@ -50,7 +50,7 @@ fn chat_messages_with_a_limit_reads_the_newest_that_many_and_its_cursor_reads_on
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_tail", "toolu_on", "toolu_all"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let answer = |call| {
         let (text, failed) = result_of(chain, thread, call);
@@ -95,7 +95,7 @@ fn chat_messages_without_a_limit_reads_the_newest_twenty_and_its_cursor_reads_th
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_newest", "toolu_none"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let (text, failed) = result_of(chain, thread, "toolu_newest");
     assert!(!failed, "{text}");
@@ -115,7 +115,7 @@ fn chat_messages_without_a_limit_reads_the_newest_twenty_and_its_cursor_reads_th
     chain.at(5, 0);
     model_says(chain, calls, "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_older");
+    let_call_run(chain, "toolu_older");
     let (text, failed) = result_of(chain, thread, "toolu_older");
     assert!(!failed, "{text}");
     let older = vec!["post 2".to_owned(), "post 1".to_owned()];

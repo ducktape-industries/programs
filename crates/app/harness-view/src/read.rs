@@ -1,11 +1,11 @@
-//! Every read the screens make: the roster (harness's cards, the accounts, the relay nodes, the
-//! rooms its conversations sit in), one agent in full (who writes, topics, tallies, bound
+//! Every read the screens make: the roster (harness's cards, the accounts, the rooms
+//! its conversations sit in), one agent in full (who writes, topics, tallies, bound
 //! conversations), one transcript as far as its list shows it, the models and services.
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
-use egress::{RELAY, ServiceRow};
+use egress::ServiceRow;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
     Partial, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow, ToolInfo, Usage,
@@ -31,8 +31,6 @@ pub(crate) struct Roster {
     pub avatars: HashMap<u64, BlobId>,
     // the rooms the session has named, by channel id, which a thread's place holds
     pub rooms: Rooms,
-    /// member nodes that serve relay: no tool call runs without one
-    pub relaying: usize,
     // the newest head's time, in milliseconds: now, as the chain tells it
     pub now: u64,
 }
@@ -128,7 +126,6 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     let cards = host
         .query_all(|after| harness::ask::Cards { page: page(after) })
         .await?;
-    let relaying = served(&host, RELAY).await?;
     let spoken = cards
         .iter()
         .flat_map(|card| card.newest.iter().chain(&card.asking));
@@ -166,7 +163,6 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
             .map(|account| (account.number, account.card.name))
             .collect(),
         rooms,
-        relaying,
         now: now.get(),
     })
 }
@@ -920,7 +916,7 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
             };
             let theirs = match &on {
                 Awaited::Reply { thread: id } => *id == thread.id,
-                Awaited::Window { .. } | Awaited::Summary | Awaited::Relay { .. } => true,
+                Awaited::Window { .. } | Awaited::Summary => true,
             };
             if theirs {
                 waits.push(Wait {

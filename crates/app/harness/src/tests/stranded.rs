@@ -35,7 +35,7 @@ fn turn(chain: &MockChain, height: u64, call: &str, tool: &str, input: Value) {
     chain.at(height, 0);
     model_says(chain, json!([tool_use(call, tool, input)]), "tool_use");
     chain.at(height + 1, 0);
-    relay_back(chain, call);
+    let_call_run(chain, call);
 }
 
 fn state(chain: &MockChain, thread: u64, call: &str) -> CallState {
@@ -567,10 +567,10 @@ fn gathered_lost_writes_complete_one_parent_without_replaying_children() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-0");
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
     model_says(
         chain,
@@ -645,7 +645,7 @@ fn a_lost_gather_projection_preserves_completed_outcomes_and_ignores_its_late_re
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
     model_says(
         chain,

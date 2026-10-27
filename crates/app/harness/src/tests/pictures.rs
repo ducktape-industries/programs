@@ -333,8 +333,8 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "v1");
-    relay_back(chain, "v2");
+    let_call_run(chain, "v1");
+    let_call_run(chain, "v2");
 
     let (text, failed) = result_of(chain, thread, "v1");
     assert!(!failed, "{text}");
@@ -411,10 +411,10 @@ fn gathered_images_stay_with_the_parent_result_held_behind_the_reply() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-0");
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
     assert_eq!(thread_row(chain, thread).open_calls, 0);
     chain.at(6, 0);
     model_says(

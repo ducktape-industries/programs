@@ -90,7 +90,7 @@ pub(crate) fn place_label(agent: u64, place: &str, roster: Option<&Roster>) -> S
 }
 
 pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
-    let state = agent_state(card, roster);
+    let state = agent_state(card);
     let busiest = busiest(card).map(|said| &said.thread);
     let model = card.setup.configured.reached();
     match (state, busiest, model) {
@@ -99,10 +99,8 @@ pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
             .configured
             .problem(&card.setup.path)
             .unwrap_or_default(),
-        (State::NoNode, _, Some(model)) if card.serving == Some(0) => {
-            format!("No member node serves {}", model.service)
-        }
-        (State::NoNode, _, _) => "No member node serves relay".to_owned(),
+        (State::NoNode, _, Some(model)) => format!("No member node serves {}", model.service),
+        (State::NoNode, _, None) => "No member node serves its model".to_owned(),
         (_, Some(thread), _) => format!(
             "in {} · {}",
             conversation_place(thread, roster),
@@ -134,7 +132,7 @@ fn spoken_of(card: &Card) -> Option<&Spoken> {
 pub(crate) fn agent_sentence_topic(card: &Card, roster: &Roster) -> String {
     let sentence = agent_sentence(card, roster);
     let names = matches!(
-        agent_state(card, roster),
+        agent_state(card),
         State::Idle | State::Working | State::Stuck
     );
     let topic = spoken_of(card).and_then(|said| said.topic.as_ref());
@@ -542,15 +540,15 @@ pub(crate) struct Status {
     pub caption: String,
 }
 
-pub(crate) fn conversation_state(shown: &Transcript, relaying: usize) -> State {
-    match (shown.serving, relaying) {
-        (None, _) => State::Unconfigured,
-        (Some(0), _) | (_, 0) => State::NoNode,
-        _ => thread_state(&shown.thread),
+pub(crate) fn conversation_state(shown: &Transcript) -> State {
+    match shown.serving {
+        None => State::Unconfigured,
+        Some(0) => State::NoNode,
+        Some(_) => thread_state(&shown.thread),
     }
 }
 
-pub(crate) fn status(shown: &Transcript, relaying: usize) -> Status {
+pub(crate) fn status(shown: &Transcript) -> Status {
     let row = &shown.thread;
     let frames = design::plural(row.frames, "frame", "frames");
     let turns = shown
@@ -570,7 +568,7 @@ pub(crate) fn status(shown: &Transcript, relaying: usize) -> Status {
             ),
         };
     }
-    let state = conversation_state(shown, relaying);
+    let state = conversation_state(shown);
     let (words, caption) = match thread_state(row) {
         State::Stuck => (
             format!(
@@ -739,16 +737,10 @@ pub(crate) fn network(chain: &str) -> &str {
     chain.split_once('#').map_or(chain, |(label, _)| label)
 }
 
-pub(crate) fn no_node_words(serving: usize, relaying: usize) -> Option<&'static str> {
-    match (serving, relaying) {
-        (0, _) => Some(
-            "The model is not asked; the agent stays silent in chat. An operator assigns a node to the service and turns relay on.",
-        ),
-        (_, 0) => Some(
-            "No member node serves relay, so no tool call can run, chat_post included. An operator turns relay on in a member node’s egress.toml.",
-        ),
-        _ => None,
-    }
+pub(crate) fn no_node_words(serving: usize) -> Option<&'static str> {
+    (serving == 0).then_some(
+        "The model is not asked; the agent stays silent in chat. An operator assigns a node to the service.",
+    )
 }
 
 fn request_words(wait: &Wait) -> String {

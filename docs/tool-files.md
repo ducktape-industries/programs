@@ -117,7 +117,7 @@ as = "read"
 - An image: a 2xx answer whose `content-type` is png, jpeg, gif or webp is written into files as
   the agent, at `/home/<agent>/seen/<thread>-<call>-<step>.<ext>`, and shown to the model as
   `image_view` shows a file. `as` holds `{path, snapshot, media_type, size, width, height}`. The
-  path is the call's own, so a call run again (a relay rerun after a harness update) finds it: the
+  path is the call's own, so a call run again (a rerun after a harness update) finds it: the
   same bytes keep the file already there, other bytes are written over it.
 - `keep = "<files path>"`, on a step answered whole (a service step, or an op step whose op
   answers an HTTP response, as an egress request with whole delivery does): the answer's body is

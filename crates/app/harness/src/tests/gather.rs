@@ -35,10 +35,10 @@ fn gather_returns_cross_block_results_together_in_input_order() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-0");
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
     model_says(
         chain,
         json!([{"type":"text","text":"Waiting."}]),
@@ -129,7 +129,7 @@ fn empty_and_refused_batches_each_complete_once() {
         chain.at(3, 0);
         model_says(chain, json!([gather(calls)]), "tool_use");
         chain.at(4, 0);
-        relay_back(chain, "g");
+        let_call_run(chain, "g");
         model_says(
             chain,
             json!([{"type":"text","text":"Waiting."}]),
@@ -162,10 +162,10 @@ fn child_refusal_and_execution_failure_do_not_skip_other_outcomes() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-1");
-    relay_back(chain, "g-gather-2");
+    let_call_run(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-2");
     model_says(
         chain,
         json!([{"type":"text","text":"Waiting."}]),
@@ -214,12 +214,12 @@ fn nested_waits_end_the_turn_but_refusals_and_external_messages_resume_it() {
                 "the accepted wait intent ends the reply"
             );
             chain.at(4, 0);
-            relay_back(chain, "g");
+            let_call_run(chain, "g");
             chain.at(5, 0);
-            relay_back(chain, "g-gather-0");
+            let_call_run(chain, "g-gather-0");
             if nested {
                 chain.at(6, 0);
-                relay_back(chain, "g-gather-0-gather-0");
+                let_call_run(chain, "g-gather-0-gather-0");
             }
             assert_eq!(thread_row(chain, thread).open_calls, 0);
             assert_eq!(results(chain, thread)["ends_turn"], valid);
@@ -259,12 +259,12 @@ fn direct_and_nested_posts_use_normal_unique_call_identities() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-0-1");
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-0-1");
+    let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
-    relay_back(chain, "g-gather-1-gather-0");
+    let_call_run(chain, "g-gather-1-gather-0");
     chain.at(7, 0);
     model_says(
         chain,
@@ -330,9 +330,9 @@ fn read_and_write_outcomes_are_one_blob_backed_aggregate_not_child_inputs() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
     model_says(
         chain,
@@ -415,7 +415,7 @@ fn a_failed_aggregate_read_keeps_each_completed_outcome_and_its_read_reference()
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
     model_says(
         chain,
@@ -476,11 +476,11 @@ fn a_blob_backed_nested_wait_stops_the_turn_but_keeps_all_results_for_fresh_inpu
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-1");
     chain.at(6, 0);
-    relay_back(chain, "g-gather-1-gather-0");
+    let_call_run(chain, "g-gather-1-gather-0");
     let (read, _) = chain
         .reads()
         .into_iter()

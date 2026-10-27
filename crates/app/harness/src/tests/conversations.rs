@@ -440,7 +440,7 @@ fn the_agent_says_in_one_line_what_its_conversation_is_about_and_the_manual_name
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_t", "toolu_two", "toolu_blank", "toolu_long"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     assert_eq!(
         result_of(chain, thread, "toolu_t"),
@@ -538,7 +538,7 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
     assert_eq!((idle.asking, idle.closed), (Asking::Idle, false));
 
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     let again = asked_for(chain, a);
     let said = texts(provider_body(chain, &again)["messages"].as_array().unwrap());
     assert!(said[0].ends_with("list the root"), "{said:?}");
@@ -983,7 +983,7 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     let handing = reply(json!([note]), "tool_use", 10);
     answer(chain, asked_for(chain, a).id, Answer::Output(handing));
     chain.at(5, 0);
-    relay_back(chain, "toolu_h");
+    let_call_run(chain, "toolu_h");
     assert!(!result_of(chain, a, "toolu_h").1);
     let [heard] = &posts(chain, b)[..] else {
         panic!("{:?}", posts(chain, b));
@@ -1029,8 +1029,8 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     let both = reply(json!([mine, general]), "tool_use", 10);
     answer(chain, asked_for(chain, a).id, Answer::Output(both));
     chain.at(7, 0);
-    relay_back(chain, "toolu_m");
-    relay_back(chain, "toolu_g");
+    let_call_run(chain, "toolu_m");
+    let_call_run(chain, "toolu_g");
     assert!(!result_of(chain, a, "toolu_m").1);
     assert!(!result_of(chain, a, "toolu_g").1);
     assert_eq!(

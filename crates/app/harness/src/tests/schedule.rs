@@ -55,7 +55,7 @@ pub(super) fn turn_timed(world: &World, at: u64, time: u64, calls: &[(&str, &str
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(at + 1, time);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 

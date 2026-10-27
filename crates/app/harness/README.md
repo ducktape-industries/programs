@@ -355,9 +355,14 @@ provisional or final, is the call's failed result. A reply the service sends who
 refusal such as a 429) is read whole. Only the program bound to the egress role may send
 `Streamed`, and only for a thread waiting on its model. While no member node serves any
 service the call may go to, a thread tells itself so and does not ask the model. Each
-tool call other than native `files_write` is relayed through egress's `relay` service
-as it starts (a call of a reply read whole starts when the reply is recorded); when
-its relay comes back, in a later block, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
+tool call other than native `files_write` and the reads books harness's own `RunCall`
+with the scheduler for the block after the one it starts in (a call of a reply read
+whole starts when the reply is recorded); no egress request and no member node is
+involved, so egress carries only real external I/O (model calls and HTTP services). The
+run performs the call only while the call is still the one booked (in flight or voided,
+with the same `made` height), so a run a recovery's rerun left behind does nothing; a
+booking the scheduler refuses runs the call in the block that started it. When
+it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
 `activity` as a query, a search or read of the thread's own transcript, a write to
 `files` or `chat` as a call made as the agent, or any program's own op or query through
 three tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
@@ -491,7 +496,7 @@ when more remain, otherwise null; continue from that cursor. Retirement makes no
 about the underlying work. Ordinary booked runs, event waits, note delivery, board state and
 per-agent summary directives are unchanged.
 
-Native `files_write` writes in place, without a Relay or any node's preparation. In the
+Native `files_write` writes in place, without a booked run or any node's preparation. In the
 block that runs the call, harness cuts the content the call carries into `files::CHUNK_SIZE`
 chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original
 agent with the base, mode and meta it read, followed by the optional write list. Every node

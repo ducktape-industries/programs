@@ -190,8 +190,8 @@ impl Kind for ProviderRouteRow {
     const KIND: &'static str = "harness.route";
 }
 
-// a model call in flight, or a turn's relays: egress answers it by its deadline, and `watch` is
-// the run harness scheduled past that
+// a model call in flight: egress answers it by its deadline, and `watch` is the run harness
+// scheduled past that
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub struct Flight {
     pub made: u64,

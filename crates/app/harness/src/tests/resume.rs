@@ -217,7 +217,7 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
         "end_turn",
     );
     chain.at(deadline + 4, 0);
-    relay_back(chain, "toolu_1");
+    let_call_run(chain, "toolu_1");
     chain.at(deadline + 6, 0);
     let results = frames(chain, thread)
         .into_iter()

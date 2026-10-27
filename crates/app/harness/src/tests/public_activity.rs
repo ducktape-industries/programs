@@ -236,7 +236,7 @@ fn a_duplicate_call_does_not_replace_the_running_call() {
     assert_eq!(activity[0].tools.items.len(), 1);
     assert_eq!(activity[0].tools.items[0].state, CallState::Relaying);
     world.chain.at(4, 0);
-    relay_back(&world.chain, "read");
+    let_call_run(&world.chain, "read");
     assert_eq!(thread_row(&world.chain, thread).open_calls, 0);
 }
 
@@ -688,7 +688,7 @@ fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
     );
     assert_eq!(thread_row(&world.chain, thread).asking, Asking::Idle);
     world.chain.at(4, 0);
-    relay_back(&world.chain, "read");
+    let_call_run(&world.chain, "read");
     assert_eq!(shown(&world.chain).len(), 1);
     assert!(
         shown(&world.chain)[0]
@@ -1029,7 +1029,7 @@ fn successful_post_tracks_same_turn_then_clears_before_next_turn() {
     assert!(work.items[0].message.is_some());
     assert_eq!(work.items[0].activity.tools.items[0].name, "chat_channels");
     world.chain.at(6, 0);
-    relay_back(&world.chain, "read");
+    let_call_run(&world.chain, "read");
     world.chain.at(7, 0);
     model_says(
         &world.chain,
@@ -1354,7 +1354,7 @@ fn held_private_input_cannot_retarget_or_keep_public_tool_activity() {
     assert!(posted_work(&world.chain).items.is_empty());
     assert!(work_in(&world.chain, &room, None).items.is_empty());
     world.chain.at(4, 0);
-    relay_back(&world.chain, "read");
+    let_call_run(&world.chain, "read");
     assert!(posted_work(&world.chain).items.is_empty());
     assert!(work_in(&world.chain, &room, None).items.is_empty());
 }
