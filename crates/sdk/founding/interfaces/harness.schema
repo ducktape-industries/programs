@@ -2382,6 +2382,11 @@
               44,
               "StreamedBatch",
               "Op__StreamedBatch"
+            ],
+            [
+              45,
+              "IndexUsage",
+              "Op__IndexUsage"
             ]
           ]
         }
@@ -2564,6 +2569,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__IndexUsage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3212,6 +3232,26 @@
       }
     ],
     [
+      "Option<Usage>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Usage"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -3246,6 +3286,46 @@
               1,
               "Some",
               "WaitRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u16>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u16"
             ]
           ]
         }
@@ -3695,6 +3775,52 @@
               [
                 "items",
                 "Vec<ThreadRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<UsageEgress>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UsageEgress>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<UsageRecord>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UsageRecord>"
               ],
               [
                 "next",
@@ -4194,6 +4320,16 @@
               52,
               "Tool",
               "Query__Tool"
+            ],
+            [
+              53,
+              "Usage",
+              "Query__Usage"
+            ],
+            [
+              54,
+              "UsageEgress",
+              "Query__UsageEgress"
             ]
           ]
         }
@@ -4871,6 +5007,56 @@
       }
     ],
     [
+      "Query__Usage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__UsageEgress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Wait",
       {
         "struct": {
@@ -5255,6 +5441,16 @@
               43,
               "PostFacts",
               "Reply__PostFacts"
+            ],
+            [
+              44,
+              "Usage",
+              "Reply__Usage"
+            ],
+            [
+              45,
+              "UsageEgress",
+              "Reply__UsageEgress"
             ]
           ]
         }
@@ -5627,6 +5823,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Usage",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "UsagePage"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageEgress",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<UsageEgress>"
             ]
           }
         }
@@ -6754,6 +6974,320 @@
       }
     ],
     [
+      "UsageEgress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "method",
+                "String"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "started",
+                "u64"
+              ],
+              [
+                "answered",
+                "u64"
+              ],
+              [
+                "failed",
+                "Option<bool>"
+              ],
+              [
+                "status",
+                "Option<u16>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Model",
+              "UsageKind__Model"
+            ],
+            [
+              1,
+              "Tool",
+              "UsageKind__Tool"
+            ],
+            [
+              2,
+              "Summary",
+              "UsageKind__Summary"
+            ],
+            [
+              3,
+              "Retry",
+              "UsageKind__Retry"
+            ],
+            [
+              4,
+              "ModelFailure",
+              "UsageKind__ModelFailure"
+            ],
+            [
+              5,
+              "Egress",
+              "UsageKind__Egress"
+            ],
+            [
+              6,
+              "ToolRefusal",
+              "UsageKind__ToolRefusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "UsageKind__Egress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "request",
+                "UsageEgress"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind__Model",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "String"
+              ],
+              [
+                "usage",
+                "Usage"
+              ],
+              [
+                "tools",
+                "Vec<UsageTool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind__ModelFailure",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind__Retry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind__Summary",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "Option<String>"
+              ],
+              [
+                "usage",
+                "Option<Usage>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "failed",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageKind__ToolRefusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsagePage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "records",
+                "PageResponse<UsageRecord>"
+              ],
+              [
+                "history_complete",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageRecord",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "frame",
+                "Option<u64>"
+              ],
+              [
+                "event",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "started",
+                "Option<u64>"
+              ],
+              [
+                "finished",
+                "Option<u64>"
+              ],
+              [
+                "kind",
+                "UsageKind"
+              ],
+              [
+                "execution",
+                "Option<String>"
+              ],
+              [
+                "attribution_known",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageTool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "server",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<AccountBudget>",
       {
         "sequence": {
@@ -7122,6 +7656,45 @@
       {
         "sequence": {
           "elements": "ToolInfo",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageEgress>",
+      {
+        "sequence": {
+          "elements": "UsageEgress",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageRecord>",
+      {
+        "sequence": {
+          "elements": "UsageRecord",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageTool>",
+      {
+        "sequence": {
+          "elements": "UsageTool",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7754,6 +8327,12 @@
       "bool",
       {
         "primitive": 1
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
       }
     ],
     [
