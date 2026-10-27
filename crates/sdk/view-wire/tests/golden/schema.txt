@@ -677,6 +677,10 @@ Event enum
   38 FileDrop struct
     handler: U32
     files: Seq(TypeName("Picked"))
+  39 WebSocket struct
+    handler: U32
+    socket: U32
+    event: TypeName("SocketEvent")
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -1110,6 +1114,8 @@ Node enum
     revision: U64
     commands: Seq(TypeName("WebCommand"))
     on_state: Option(U32)
+    serves: Seq(Str)
+    on_socket: Option(U32)
   17 Camera struct
     id: TypeName("WireRepr")
     style: U32
@@ -1415,6 +1421,11 @@ ScrollWheel struct
 Size struct
   width: TypeName("Pixels")
   height: TypeName("Pixels")
+SocketEvent enum
+  0 Opened struct
+    url: Str
+  1 Text: NewType(Str)
+  2 Closed: Unit
 StrikethroughStyle struct
   thickness: TypeName("Pixels")
   color: Option(Str)
@@ -1540,6 +1551,11 @@ WebCommand enum
   2 Forward: Unit
   3 Reload: Unit
   4 Stop: Unit
+  5 SocketAccept: NewType(U32)
+  6 SocketSend struct
+    socket: U32
+    text: Str
+  7 SocketClose: NewType(U32)
 WebState struct
   url: Str
   title: Str

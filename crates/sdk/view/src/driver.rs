@@ -1,4 +1,5 @@
 use crate::context::Callback;
+use crate::web::PageSocket;
 use crate::{
     App, Context, Entity, Host, IntoElement, Lowering, Theme, View, executor, px, slots, wire,
 };
@@ -299,6 +300,11 @@ impl<V: View> Driver<V> {
             }
             wire::Event::A11yAction { handler, data } => self.route(handler, &data),
             wire::Event::Web { handler, state } => self.route(handler, &state),
+            wire::Event::WebSocket {
+                handler,
+                socket,
+                event,
+            } => self.route(handler, &PageSocket { socket, event }),
             wire::Event::Media { handler, state } => self.route(handler, &state),
             wire::Event::Unknown { .. } => None,
         }

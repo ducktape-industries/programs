@@ -333,6 +333,10 @@ pub enum Node {
         revision: u64,
         commands: Vec<crate::web::WebCommand>,
         on_state: Option<u32>,
+        #[serde(default)]
+        serves: Vec<String>,
+        #[serde(default)]
+        on_socket: Option<u32>,
     },
     /// A camera's picture, drawn by the host in the node's box as an
     /// image's is by `object_fit` (`Contain`: the whole picture, centred,

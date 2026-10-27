@@ -689,7 +689,7 @@ under `host`), the manifest's hosts line, and `store.secret_get` and
 `program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README). What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before J-085 refuses `host.methods`, and `hosted()` answers `None`: ask the

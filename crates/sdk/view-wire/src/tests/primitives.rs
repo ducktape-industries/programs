@@ -134,6 +134,8 @@ fn an_undeclared_piece_is_found_in_the_tree_a_patch_and_a_tooltip() {
         revision: 0,
         commands: Vec::new(),
         on_state: None,
+        serves: Vec::new(),
+        on_socket: None,
     };
     let microphone = Node::Microphone {
         id: ElementIdWire::Name("mic".into()),

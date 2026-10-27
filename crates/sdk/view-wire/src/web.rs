@@ -17,6 +17,19 @@ pub enum WebCommand {
     Forward,
     Reload,
     Stop,
+    SocketAccept(u32),
+    SocketSend {
+        socket: u32,
+        text: String,
+    },
+    SocketClose(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SocketEvent {
+    Opened { url: String },
+    Text(String),
+    Closed,
 }
 
 /// The page as the host's browser holds it: what an address bar, a title

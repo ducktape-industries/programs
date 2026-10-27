@@ -7,9 +7,16 @@ use crate::revised::Revised;
 use crate::{App, Element, ElementId, IntoElement, Lowering, Window, wire};
 use gpui::{StyleRefinement, Styled};
 
+pub use wire::SocketEvent;
 /// What a [`web`] page tells its view: its address now, its title,
 /// whether it loads, whether it can go back or forward.
 pub use wire::WebState;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageSocket {
+    pub socket: u32,
+    pub event: SocketEvent,
+}
 
 /// The navigations a view asks of a [`web`] page, kept until the frame
 /// that carries them: give it to the piece with [`Web::track`], call
@@ -45,6 +52,18 @@ impl WebHandle {
     pub fn stop(&self) {
         self.push(wire::WebCommand::Stop);
     }
+    pub fn accept(&self, socket: u32) {
+        self.push(wire::WebCommand::SocketAccept(socket));
+    }
+    pub fn send(&self, socket: u32, text: impl Into<String>) {
+        self.push(wire::WebCommand::SocketSend {
+            socket,
+            text: text.into(),
+        });
+    }
+    pub fn close(&self, socket: u32) {
+        self.push(wire::WebCommand::SocketClose(socket));
+    }
 }
 
 /// A web page the host draws in this element's box, opened on `url` the
@@ -68,6 +87,8 @@ pub struct Web {
     url: String,
     handle: Option<WebHandle>,
     on_state: Option<EventListener<WebState>>,
+    serves: Vec<String>,
+    on_socket: Option<EventListener<PageSocket>>,
     style: Box<StyleRefinement>,
 }
 
@@ -77,6 +98,8 @@ pub fn web(id: impl Into<ElementId>, url: impl Into<String>) -> Web {
         url: url.into(),
         handle: None,
         on_state: None,
+        serves: Vec::new(),
+        on_socket: None,
         style: Box::default(),
     }
 }
@@ -95,6 +118,16 @@ impl Web {
         listener: impl Fn(&WebState, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_state = Some(Box::new(listener));
+        self
+    }
+
+    pub fn serves(
+        mut self,
+        prefixes: impl IntoIterator<Item = impl Into<String>>,
+        listener: impl Fn(&PageSocket, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.serves = prefixes.into_iter().map(Into::into).collect();
+        self.on_socket = Some(Box::new(listener));
         self
     }
 }
@@ -125,6 +158,10 @@ impl Element for Web {
             on_state: self
                 .on_state
                 .map(|listener| lowering.route(crate::slots::Kind::WebState, listener)),
+            serves: self.serves,
+            on_socket: self
+                .on_socket
+                .map(|listener| lowering.route(crate::slots::Kind::WebSocket, listener)),
         }
     }
 }

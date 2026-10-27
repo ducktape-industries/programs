@@ -64,6 +64,7 @@ pub(crate) enum Kind {
     Submit,
     Bounds,
     WebState,
+    WebSocket,
     MediaState,
     Drag,
     Dismiss,

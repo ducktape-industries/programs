@@ -544,9 +544,25 @@
                 {
                   "Load": "https://example.org/"
                 },
-                "Back"
+                "Back",
+                {
+                  "SocketAccept": 1
+                },
+                {
+                  "SocketSend": {
+                    "socket": 1,
+                    "text": "{}"
+                  }
+                },
+                {
+                  "SocketClose": 1
+                }
               ],
-              "on_state": 17
+              "on_state": 17,
+              "serves": [
+                "wss://example.com/room/"
+              ],
+              "on_socket": 18
             }
           },
           {
@@ -2719,6 +2735,33 @@
             "file": 1
           }
         ]
+      }
+    },
+    {
+      "WebSocket": {
+        "handler": 22,
+        "socket": 1,
+        "event": {
+          "Opened": {
+            "url": "wss://example.com/room/a"
+          }
+        }
+      }
+    },
+    {
+      "WebSocket": {
+        "handler": 22,
+        "socket": 1,
+        "event": {
+          "Text": "{}"
+        }
+      }
+    },
+    {
+      "WebSocket": {
+        "handler": 22,
+        "socket": 1,
+        "event": "Closed"
       }
     }
   ],

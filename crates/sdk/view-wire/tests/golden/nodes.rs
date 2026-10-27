@@ -340,8 +340,16 @@ fn first_nodes() -> Vec<Node> {
             commands: vec![
                 WebCommand::Load("https://example.org/".into()),
                 WebCommand::Back,
+                WebCommand::SocketAccept(1),
+                WebCommand::SocketSend {
+                    socket: 1,
+                    text: "{}".into(),
+                },
+                WebCommand::SocketClose(1),
             ],
             on_state: Some(17),
+            serves: vec!["wss://example.com/room/".into()],
+            on_socket: Some(18),
         },
         Node::Camera {
             id: id("camera"),

@@ -28,6 +28,7 @@ activity = { path = "../../app/activity" }
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
+canvas = { path = "../../app/canvas" }
 chat = { path = "../../app/chat" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }

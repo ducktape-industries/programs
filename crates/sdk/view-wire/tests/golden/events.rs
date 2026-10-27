@@ -394,6 +394,23 @@ pub fn every_event() -> Vec<Event> {
                 file: 1,
             }],
         },
+        Event::WebSocket {
+            handler: 22,
+            socket: 1,
+            event: view_wire::SocketEvent::Opened {
+                url: "wss://example.com/room/a".into(),
+            },
+        },
+        Event::WebSocket {
+            handler: 22,
+            socket: 1,
+            event: view_wire::SocketEvent::Text("{}".into()),
+        },
+        Event::WebSocket {
+            handler: 22,
+            socket: 1,
+            event: view_wire::SocketEvent::Closed,
+        },
     ]
 }
 
@@ -482,6 +499,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::Web { .. } => "Web",
         Event::Media { .. } => "Media",
         Event::FileDrop { .. } => "FileDrop",
+        Event::WebSocket { .. } => "WebSocket",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

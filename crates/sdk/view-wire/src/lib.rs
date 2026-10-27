@@ -50,8 +50,10 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // keeps each level's frame, and every one must still read. Level 2:
 // `op.put` takes a blob of any size. Level 3: `file.read`. Level 4:
 // `Node::Artifact` and the `artifact` capability; `socket.open`,
-// `socket.send`, `host.random` and the manifest's `hosts` line.
-pub const WIRE_LEVEL: u32 = 9;
+// `socket.send`, `host.random` and the manifest's `hosts` line. Level 10:
+// `Event::WebSocket` and `WebCommand::SocketAccept`, `SocketSend` and
+// `SocketClose`: a view serves a socket the page in its web pane opens.
+pub const WIRE_LEVEL: u32 = 10;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -101,7 +103,7 @@ pub use list::{
 mod widget;
 pub use widget::{WidgetCommand, WidgetTarget};
 pub mod web;
-pub use web::{WebCommand, WebState};
+pub use web::{SocketEvent, WebCommand, WebState};
 pub mod media;
 pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState};
 

@@ -268,6 +268,11 @@ pub enum Event {
         handler: u32,
         files: Vec<crate::methods::Picked>,
     },
+    WebSocket {
+        handler: u32,
+        socket: u32,
+        event: crate::web::SocketEvent,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -339,6 +344,7 @@ impl Event {
             | Self::Web { .. }
             | Self::Media { .. }
             | Self::FileDrop { .. } => 0,
+            Self::WebSocket { .. } => 10,
             Self::Unknown { .. } => u32::MAX,
         }
     }
