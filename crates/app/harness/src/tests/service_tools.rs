@@ -454,6 +454,7 @@ fn second_stream(world: &World, measured_at: u64) -> Vec<(String, String)> {
         "end_turn",
     );
     chain.at(75, 71_000);
+    serves_again(chain, &[SERVICE, RELAY, LOCAL]);
     world.mention("m2", "again");
     chain.at(76, 72_000);
     let uses = json!([tool_use("b2", "bash", json!({ "command": "cargo build" }))]);

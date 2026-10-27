@@ -556,6 +556,14 @@ fn answer_raw(chain: &MockChain, id: u64, answer: Answer) {
         .unwrap();
 }
 
+fn serves_again(chain: &MockChain, services: &[&str]) {
+    let services = services.iter().map(|&service| service.into()).collect();
+    let serve = egress::Op::Serve { services };
+    chain
+        .submit(signed(&NODE), egress::PROGRAM, &serve)
+        .unwrap();
+}
+
 fn model_says(chain: &MockChain, content: Value, stop: &str) {
     model_says_after(chain, content, stop, 10);
 }
