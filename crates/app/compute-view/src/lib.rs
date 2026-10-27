@@ -628,3 +628,5 @@ pub fn running(run: &Run) -> bool {
 pub fn took(run: &Run, height: u64) -> u64 {
     run.ended.unwrap_or(height).saturating_sub(run.since)
 }
+
+export_view!(Compute);
