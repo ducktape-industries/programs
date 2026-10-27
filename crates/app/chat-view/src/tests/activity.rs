@@ -184,21 +184,66 @@ fn activity_in_shell(phone: bool, distinct_agents: bool) {
 }
 
 #[test]
-fn activity_failure_is_visible_without_claiming_preparation() {
-    let mut cx = TestAppContext::new();
-    configure(&mut cx);
-    cx.host()
-        .refuse::<Ask<harness::Harness>>("offline", "activity read failed");
-    let _view = cx.open::<Chat>();
-    seat(&mut cx);
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.contains("activity read failed"))
-    );
-    assert!(!cx.texts().iter().any(|text| text.contains("Preparing")));
+fn activity_failure_stays_out_of_the_conversation_in_both_shells() {
+    for phone in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        let _standing = cx.host().stand::<harness::Harness>();
+        let changed = cx.host().stream::<Changes<harness::Harness>>();
+        cx.host().refuse::<Ask<harness::Harness>>(
+            "offline",
+            "rpc_client: error sending request for url (https://duckpond.ducktape.industries/v1/query)",
+        );
+        let _view = cx.open::<Chat>();
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        cx.simulate_click(if phone {
+            "chat-rooms-channel-general"
+        } else {
+            "chat-sidebar-channel-general"
+        });
+        cx.run_until_parked();
+        for text in [
+            "Activity unavailable",
+            "rpc_client",
+            "/v1/query",
+            "Preparing",
+            "thinking…",
+        ] {
+            assert!(!cx.texts().iter().any(|shown| shown.contains(text)));
+        }
+        assert!(cx.find("activity-unavailable-Timeline").is_none());
+        cx.host().handle::<Ask<harness::Harness>>(|_| {
+            Ok(harness::Reply::PostedWork(harness::PageResponse {
+                height: 2,
+                next: None,
+                items: vec![harness::PostedWork {
+                    message: None,
+                    activity: harness::Activity {
+                        conversation: 41,
+                        agent: 8,
+                        place: harness::Place::Channel {
+                            channel: "general".into(),
+                        },
+                        state: harness::ActivityState::Preparing,
+                        text: String::new(),
+                        tools: harness::PageResponse {
+                            height: 2,
+                            next: None,
+                            items: vec![],
+                        },
+                    },
+                }],
+            }))
+        });
+        changed.send(block(4, vec![]));
+        cx.run_until_parked();
+        assert!(cx.find("chat-activity-41").is_some());
+        assert!(cx.has_text("thinking…"));
+    }
 }
 
 #[test]

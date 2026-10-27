@@ -193,14 +193,6 @@ pub(crate) fn draw(
     let Some(activity) = ready(chat, pane) else {
         return div().into_any_element();
     };
-    if let Some(error) = activity.failed() {
-        return div()
-            .id(format!("activity-unavailable-{pane:?}"))
-            .role(Role::Status)
-            .aria_live(view::accesskit::Live::Polite)
-            .child(format!("Activity unavailable: {error}"))
-            .into_any_element();
-    }
     let activities = activity.ready();
     let rows: Vec<_> = activities
         .into_iter()

@@ -290,7 +290,8 @@ gap between entries, with tight spacing inside each entry; updates preserve conv
 identity and order, and each completed conversation disappears independently. A quiet thinking… nudge becomes one current tool call on that same line, then
 the next running call. Completed, failed and voided tools disappear immediately. Public answer text uses Markdown.
 Only public chat-post text is rendered. Hosts without standing questions reread on
-harness change events. Read failure is visible; a continuation offers
+harness change events. Failed activity reads show no error row or diagnostic text;
+normal activity resumes on successful event-driven reads. A continuation offers
 Show more activity only when a page of working conversations has a continuation.
 No working conversations means no nudge or continuation-only control.
 
