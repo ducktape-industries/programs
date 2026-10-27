@@ -401,8 +401,9 @@ again.
 status. Status reports do not schedule checks or move refs.
 
 Merge queues, trains and Preview execution are retired. Their old operation tags
-refuse without writes. Merge the exact tested and reviewed source and target heads
-with `SquashMerge`; a moved head is refused, not silently refreshed or carried.
+refuse without writes. Merge the reviewed source onto the target's current head
+with `SquashMerge`; only a head that moves between reading it and the merge is
+refused, not silently refreshed or carried.
 Watchers receive ref moves, changes opening, reviews, closing, merging and dispatch;
 retired Preview and queue-exit event tags are not accepted as other events.
 

@@ -75,7 +75,8 @@ pub(crate) fn request(
         change.destination.provider,
         change.destination.model
     );
-    crate::turns::say(ctx, &mut row, Body::Notice { text })?;
+    let author = crate::resume::own_account(ctx)?;
+    crate::turns::say(ctx, &mut row, Body::Post { author, text })?;
     THREADS.put(ctx, &id, &row);
     let next = Op::Resume { thread: id };
     ctx.emit(&ctx.env().program, &next, ::program::Reply::None);

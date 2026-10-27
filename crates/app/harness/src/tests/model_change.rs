@@ -91,6 +91,9 @@ fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     assert_eq!(sent["model"], "claude-next");
     assert!(sent.to_string().contains("Keep this decision"));
     assert_eq!(sent["system"][0]["text"], "Keep this opening.");
+    let last = &sent["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert!(last.to_string().contains("Model change requested"));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     chain.at(5, 0);
     answer(
@@ -152,10 +155,11 @@ fn request_during_active_model_waits_for_that_actual_answer() {
     super::kept::done(chain);
     chain.at(4, 0);
     destination_window(chain, WINDOW);
-    assert_eq!(
-        provider_body(chain, &open_request(chain).0)["model"],
-        "claude-next"
-    );
+    let sent = provider_body(chain, &open_request(chain).0);
+    assert_eq!(sent["model"], "claude-next");
+    let last = &sent["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert!(last.to_string().contains("Model change requested"));
 }
 
 #[test]

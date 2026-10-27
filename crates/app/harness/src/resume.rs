@@ -1044,7 +1044,7 @@ async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Resu
     Ok(())
 }
 
-fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {
+pub(crate) fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {
     use abi::role::identity::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = Query::OfProgram(ctx.env().program.clone());
