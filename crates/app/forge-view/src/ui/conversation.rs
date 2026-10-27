@@ -128,7 +128,12 @@ fn review_card(
         .gap(design::space::XS)
         .child(head);
     if !review.draft.body.trim().is_empty() {
-        card = card.child(div().pl(UNDER_NAME).child(review.draft.body.clone()));
+        card = card.child(div().pl(UNDER_NAME).child(markdown::desktop::render(
+            &format!("forge-review-body-{}", review.id),
+            &review.draft.body,
+            theme,
+            &crate::markdown::links(Vec::new(), cx),
+        )));
     }
     for comment in &review.draft.comments {
         card = card.child(
@@ -291,7 +296,12 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                             message.height,
                             theme,
                         ))
-                        .child(div().pl(UNDER_NAME).child(message.text.clone())),
+                        .child(div().pl(UNDER_NAME).child(markdown::desktop::render(
+                            &format!("forge-message-body-{}", message.message_id),
+                            &message.text,
+                            theme,
+                            &crate::markdown::links(Vec::new(), cx),
+                        ))),
                 );
             }
             column.into_any_element()

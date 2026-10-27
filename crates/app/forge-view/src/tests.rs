@@ -3134,3 +3134,94 @@ fn a_hidden_pane_reads_nothing_until_it_shows_again() {
     cx.run_until_parked();
     assert!(cx.host().requests::<Ask>().len() > asked);
 }
+
+#[test]
+fn review_bodies_and_replies_render_markdown_on_both_designs() {
+    const TEXT: &str = "**Review finding** with `inline`\n\n```rust\nlet fixed = true;\n```\n\n| Result | State |\n| --- | --- |\n| Check | Good |";
+    for phone in [false, true] {
+        let (mut cx, view) = booted("reviewed");
+        cx.host().handle::<Ask>(|query| {
+            let mut reply = answer(&query, "reviewed");
+            if let Reply::Change { reviews, .. } = &mut reply {
+                for review in &mut reviews.items {
+                    review.draft.body = TEXT.into();
+                }
+            }
+            Ok(reply)
+        });
+        cx.host().handle::<ProgramQuery<chat::Chat>>(|query| {
+            let mut reply = chat_answer(query);
+            if let chat::Reply::Roots(page) = &mut reply {
+                for row in &mut page.items {
+                    if row.text == "Reading it now" {
+                        row.text = TEXT.into();
+                    }
+                }
+            }
+            Ok(reply)
+        });
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+        }
+        let repo = if phone {
+            "forge-repo-project"
+        } else {
+            "forge-repo-project-open"
+        };
+        cx.simulate_click(repo);
+        cx.run_until_parked();
+        cx.simulate_click("forge-tab-changes");
+        cx.run_until_parked();
+        let change = if phone {
+            "forge-change-project-1"
+        } else {
+            "forge-change-1"
+        };
+        cx.simulate_click(change);
+        cx.run_until_parked();
+        let ids = view.read(|forge| {
+            let (_, _, _, reviews) = forge.change().expect("loaded change");
+            let mut ids: Vec<_> = reviews
+                .items
+                .iter()
+                .map(|review| format!("forge-review-body-{}", review.id))
+                .collect();
+            let rows = forge.conversation().expect("loaded replies");
+            let reply = rows
+                .iter()
+                .find(|row| row.text == TEXT)
+                .expect("reply fixture");
+            ids.push(format!("forge-message-body-{}", reply.message_id));
+            ids
+        });
+        assert!(ids.len() > 1);
+        for id in ids {
+            assert!(
+                cx.find(&format!("{id}-1-code")).is_some(),
+                "{id} code, phone={phone}"
+            );
+            assert!(
+                cx.find(&format!("{id}-2-table")).is_some(),
+                "{id} table, phone={phone}"
+            );
+        }
+        assert!(
+            cx.has_text("Review finding with inline"),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(
+            !cx.texts()
+                .iter()
+                .any(|text| text.contains("**Review finding**"))
+        );
+        let verdict = if phone {
+            crate::state::verdict_label(forge::Verdict::RequestChanges)
+        } else {
+            "requested changes"
+        };
+        assert!(cx.has_text(verdict));
+    }
+}

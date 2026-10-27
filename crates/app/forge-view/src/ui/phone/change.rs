@@ -477,8 +477,15 @@ fn review_line(
             theme,
         ))
         .children(outdated);
-    let body = (!review.draft.body.trim().is_empty())
-        .then(|| div().child(review.draft.body.clone()).into_any_element());
+    let body = (!review.draft.body.trim().is_empty()).then(|| {
+        document::markdown(
+            &format!("forge-review-body-{}", review.id),
+            &::markdown::parse(&review.draft.body),
+            &markdown::links(Vec::new(), cx),
+            ladder,
+            theme,
+        )
+    });
     let comments = review.draft.comments.iter().map(|comment| {
         div()
             .font_family(design::fonts::FAMILY_MONO)
@@ -590,7 +597,14 @@ fn reply_line(
         agent: forge.is_agent(&row.author),
         meta,
     };
-    line.draw(vec![div().child(said).into_any_element()], ladder, theme)
+    let body = document::markdown(
+        &format!("forge-message-body-{}", row.message_id),
+        &::markdown::parse(&said),
+        &markdown::links(Vec::new(), cx),
+        ladder,
+        theme,
+    );
+    line.draw(vec![body], ladder, theme)
 }
 
 /// Why Merge is off, on the warning strip over the bar, once the change

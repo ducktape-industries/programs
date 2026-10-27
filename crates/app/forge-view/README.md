@@ -21,6 +21,13 @@ wire and the rules), and `ownership` and `policy-view` for who can edit.
   settings have a record of their own (`SETTINGS_CUSTODY`, kind `forge.settings`)
   also carries a "Who can change settings" row for it on the Settings tab.
 
+## Conversation documents
+Review bodies and discussion replies use the shared Markdown renderer on desktop
+and phone, just like the change description. Formatting, fenced code, tables and
+links retain the original text; relative links open in the repository, while web
+and duck links use the host. Reviewer/verdict headers, outdated status and code-line
+comment anchors remain separate from the document body.
+
 ## State
 - `state.rs`: `Forge`, what the screen shows and what the reader typed; a
   snapshot keeps navigation and drafts, never wire records. `select.rs` reads
