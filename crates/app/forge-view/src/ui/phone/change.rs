@@ -587,8 +587,8 @@ fn reply_line(
         time => design::clock(time),
     };
     let said = match row.deleted {
-        true => "Message deleted".to_owned(),
-        false => row.text.clone(),
+        true => ::markdown::parse("Message deleted"),
+        false => forge.said(row),
     };
     let line = TimelineLine {
         key: format!("forge-message-{}", row.message_id),
@@ -599,7 +599,7 @@ fn reply_line(
     };
     let body = document::markdown(
         &format!("forge-message-body-{}", row.message_id),
-        &::markdown::parse(&said),
+        &said,
         &markdown::links(Vec::new(), cx),
         ladder,
         theme,

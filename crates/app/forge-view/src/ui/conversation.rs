@@ -296,9 +296,9 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                             message.height,
                             theme,
                         ))
-                        .child(div().pl(UNDER_NAME).child(markdown::desktop::render(
+                        .child(div().pl(UNDER_NAME).child(markdown::desktop::render_blocks(
                             &format!("forge-message-body-{}", message.message_id),
-                            &message.text,
+                            &forge.said(message),
                             theme,
                             &crate::markdown::links(Vec::new(), cx),
                         ))),

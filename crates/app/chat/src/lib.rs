@@ -28,6 +28,8 @@ pub mod asking;
 pub mod attributed;
 pub mod citations;
 mod description;
+#[cfg(feature = "document")]
+pub mod document;
 mod emoji;
 mod examples;
 mod gate;

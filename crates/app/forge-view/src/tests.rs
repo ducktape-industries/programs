@@ -3138,6 +3138,7 @@ fn a_hidden_pane_reads_nothing_until_it_shows_again() {
 #[test]
 fn review_bodies_and_replies_render_markdown_on_both_designs() {
     const TEXT: &str = "**Review finding** with `inline`\n\n```rust\nlet fixed = true;\n```\n\n| Result | State |\n| --- | --- |\n| Check | Good |";
+    const REPLY: &str = "**Review finding** with `inline`, cc <@4>\n```rust\nlet fixed = true;\n```\n| Result | State |\n| --- | --- |\n| Check | Good |";
     for phone in [false, true] {
         let (mut cx, view) = booted("reviewed");
         cx.host().handle::<Ask>(|query| {
@@ -3154,7 +3155,8 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
             if let chat::Reply::Roots(page) = &mut reply {
                 for row in &mut page.items {
                     if row.text == "Reading it now" {
-                        row.text = TEXT.into();
+                        row.blocks = chat::parse_message(REPLY);
+                        row.text = chat::plain_text(&row.blocks);
                     }
                 }
             }
@@ -3181,9 +3183,9 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
         };
         cx.simulate_click(change);
         cx.run_until_parked();
-        let ids = view.read(|forge| {
+        let (reviews, reply) = view.read(|forge| {
             let (_, _, _, reviews) = forge.change().expect("loaded change");
-            let mut ids: Vec<_> = reviews
+            let reviews: Vec<_> = reviews
                 .items
                 .iter()
                 .map(|review| format!("forge-review-body-{}", review.id))
@@ -3191,13 +3193,12 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
             let rows = forge.conversation().expect("loaded replies");
             let reply = rows
                 .iter()
-                .find(|row| row.text == TEXT)
+                .find(|row| row.blocks == chat::parse_message(REPLY))
                 .expect("reply fixture");
-            ids.push(format!("forge-message-body-{}", reply.message_id));
-            ids
+            (reviews, format!("forge-message-body-{}", reply.message_id))
         });
-        assert!(ids.len() > 1);
-        for id in ids {
+        assert!(!reviews.is_empty());
+        for id in reviews.iter().chain([&reply]) {
             assert!(
                 cx.find(&format!("{id}-1-code")).is_some(),
                 "{id} code, phone={phone}"
@@ -3207,6 +3208,12 @@ fn review_bodies_and_replies_render_markdown_on_both_designs() {
                 "{id} table, phone={phone}"
             );
         }
+        assert!(
+            cx.has_text("Review finding with inline, cc @Tal"),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(!cx.texts().iter().any(|text| text.contains("<@4>")));
         assert!(
             cx.has_text("Review finding with inline"),
             "{:?}",

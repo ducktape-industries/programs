@@ -1,0 +1,278 @@
+//! Chat's blocks read into the SDK's markdown document, as a view draws them: a mention by its
+//! roster name, a `- ` or `1. ` line an item, quote lines one quote, and the paragraphs that spell
+//! a GFM table or a `# ` heading read as one. A view's build turns it on (feature `document`).
+use markdown::{Marks, Text};
+
+use crate::view::Names;
+use crate::{Block, ListMarker, Mark, Principal, Span, list_item};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mentions {
+    PressThroughToAccount,
+    NameOnly,
+}
+
+pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown::Block> {
+    let mut document: Vec<markdown::Block> = Vec::new();
+    let mut at = 0;
+    while at < blocks.len() {
+        if let Some((rows, taken)) = table(&blocks[at..], names, mentions) {
+            document.push(markdown::Block::Table(rows));
+            at += taken;
+            continue;
+        }
+        let block = &blocks[at];
+        at += 1;
+        if let Some((level, title)) = heading(block, names, mentions) {
+            document.push(markdown::Block::Heading(level, title));
+            continue;
+        }
+        let drawn = match block {
+            Block::Paragraph(spans) => match list_item(spans) {
+                Some((marker, item)) => markdown::Block::Item(
+                    list_marker(marker),
+                    vec![markdown::Block::Paragraph(text(&item, names, mentions))],
+                ),
+                None => markdown::Block::Paragraph(text(spans, names, mentions)),
+            },
+            Block::Quote(spans) => {
+                let line = markdown::Block::Paragraph(text(spans, names, mentions));
+                if let Some(markdown::Block::Quote(lines)) = document.last_mut() {
+                    lines.push(line);
+                    continue;
+                }
+                markdown::Block::Quote(vec![line])
+            }
+            Block::Code { lang, text: code } => {
+                markdown::Block::Code(lang.clone().unwrap_or_default(), code.clone())
+            }
+            Block::Divider => markdown::Block::Rule,
+            Block::Attachment(file) => plain(&file.name),
+            Block::Notice(notice) => plain(&crate::notice_text(notice)),
+            Block::Citations(citations) => plain(&crate::citations::text(citations)),
+        };
+        document.push(drawn);
+    }
+    document
+}
+
+pub fn table(
+    blocks: &[Block],
+    names: &Names,
+    mentions: Mentions,
+) -> Option<(Vec<Vec<Text>>, usize)> {
+    let [Block::Paragraph(head), Block::Paragraph(rule), rest @ ..] = blocks else {
+        return None;
+    };
+    let head = row(head, names, mentions)?;
+    let rule = row(rule, names, mentions)?;
+    let rule_fits_head = rule.len() == head.len() && rule.iter().all(|cell| is_rule(&cell.text));
+    if !rule_fits_head {
+        return None;
+    }
+    let width = head.len();
+    let mut rows = vec![head];
+    for block in rest {
+        let Block::Paragraph(spans) = block else {
+            break;
+        };
+        let Some(mut cells) = row(spans, names, mentions) else {
+            break;
+        };
+        cells.resize(width, Text::default());
+        rows.push(cells);
+    }
+    let taken = rows.len() + 1;
+    Some((rows, taken))
+}
+
+fn row(spans: &[Span], names: &Names, mentions: Mentions) -> Option<Vec<Text>> {
+    if !spans.first()?.text.trim_start().starts_with('|') {
+        return None;
+    }
+    let mut cells = vec![Text::default()];
+    for span in spans {
+        let (words, marks) = run(span, names, mentions);
+        let mut rest = words.as_str();
+        while let Some(at) = cell_end(rest) {
+            push(&mut cells, &rest[..at], &marks);
+            cells.push(Text::default());
+            rest = &rest[at + 1..];
+        }
+        push(&mut cells, rest, &marks);
+    }
+    cells.remove(0);
+    if cells.last().is_some_and(|cell| cell.text.trim().is_empty()) {
+        cells.pop();
+    }
+    let cells: Vec<Text> = cells.iter().map(Text::trimmed).collect();
+    (!cells.is_empty()).then_some(cells)
+}
+
+fn push(cells: &mut [Text], words: &str, marks: &Marks) {
+    if let Some(cell) = cells.last_mut() {
+        cell.push(&words.replace("\\|", "|"), marks.clone());
+    }
+}
+
+fn cell_end(text: &str) -> Option<usize> {
+    let mut escaped = false;
+    for (at, c) in text.char_indices() {
+        match c {
+            '|' if !escaped => return Some(at),
+            '\\' => escaped = !escaped,
+            _ => escaped = false,
+        }
+    }
+    None
+}
+
+fn is_rule(cell: &str) -> bool {
+    let cell = cell.strip_prefix(':').unwrap_or(cell);
+    let cell = cell.strip_suffix(':').unwrap_or(cell);
+    !cell.is_empty() && cell.bytes().all(|byte| byte == b'-')
+}
+
+pub fn heading(block: &Block, names: &Names, mentions: Mentions) -> Option<(usize, Text)> {
+    let Block::Paragraph(spans) = block else {
+        return None;
+    };
+    let first = spans.first().filter(|span| span.marks.is_empty())?;
+    let level = first.text.bytes().take_while(|byte| *byte == b'#').count();
+    let rest = first.text[level..].strip_prefix(' ')?;
+    if !(1..=6).contains(&level) {
+        return None;
+    }
+    let mut title = Text::default();
+    title.push(rest, Marks::default());
+    for span in &spans[1..] {
+        let (words, marks) = run(span, names, mentions);
+        title.push(&words, marks);
+    }
+    let title = title.trimmed();
+    (!title.text.is_empty()).then_some((level, title))
+}
+
+fn text(spans: &[Span], names: &Names, mentions: Mentions) -> Text {
+    let mut text = Text::default();
+    for span in spans {
+        let (words, marks) = run(span, names, mentions);
+        text.push(&words, marks);
+    }
+    text
+}
+
+fn run(span: &Span, names: &Names, mentions: Mentions) -> (String, Marks) {
+    let mut words = span.text.clone();
+    let mut marks = Marks::default();
+    let mut mention = None;
+    for mark in &span.marks {
+        match mark {
+            Mark::Bold => marks.bold = true,
+            Mark::Italic => marks.italic = true,
+            Mark::Code => marks.code = true,
+            Mark::Citation(_) => {}
+            Mark::Link(url) => marks.link = Some(url.clone()),
+            Mark::Mention(principal) => {
+                words = names.mention(principal);
+                mention = match (mentions, principal) {
+                    (Mentions::PressThroughToAccount, Principal::Account(account)) => {
+                        Some(account.to_string())
+                    }
+                    _ => None,
+                };
+            }
+        }
+    }
+    marks.link = marks.link.or(mention);
+    (words, marks)
+}
+
+fn list_marker(marker: ListMarker) -> String {
+    match marker {
+        ListMarker::Bullet => "•".into(),
+        ListMarker::Ordered(number) => format!("{number}."),
+    }
+}
+
+fn plain(words: &str) -> markdown::Block {
+    let mut text = Text::default();
+    text.push(words, Marks::default());
+    markdown::Block::Paragraph(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Kind, Profile};
+
+    fn roster() -> Names {
+        Names::from_roster([Profile {
+            number: 56,
+            name: "crosshash".into(),
+            kind: Kind::User,
+        }])
+    }
+
+    fn paragraph(block: &markdown::Block) -> &Text {
+        match block {
+            markdown::Block::Paragraph(text) => text,
+            other => panic!("not a paragraph: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_mention_reads_as_its_name_and_the_marks_chat_parsed_stay() {
+        let blocks = crate::parse_message("**Looks** good, `ok` <@56> and <@7>\n- one\n> a\n> b");
+        let document = read(&blocks, &roster(), Mentions::NameOnly);
+        let line = paragraph(&document[0]);
+        assert_eq!(line.text, "Looks good, ok @crosshash and @account-7");
+        let bold = Marks {
+            bold: true,
+            ..Marks::default()
+        };
+        let code = Marks {
+            code: true,
+            ..Marks::default()
+        };
+        assert_eq!(line.runs, vec![(0..5, bold), (12..14, code)]);
+        let markdown::Block::Item(marker, item) = &document[1] else {
+            panic!("not an item: {:?}", document[1]);
+        };
+        assert_eq!(marker, "•");
+        assert_eq!(paragraph(&item[0]).text, "one");
+        let markdown::Block::Quote(lines) = &document[2] else {
+            panic!("not a quote: {:?}", document[2]);
+        };
+        let quoted: Vec<_> = lines
+            .iter()
+            .map(|line| paragraph(line).text.as_str())
+            .collect();
+        assert_eq!(quoted, ["a", "b"]);
+        assert_eq!(document.len(), 3);
+    }
+
+    #[test]
+    fn a_table_and_a_heading_read_as_one_and_a_mention_presses_through_only_when_asked() {
+        let blocks =
+            crate::parse_message("## Results\n| who | verdict |\n| --- | --- |\n| <@56> | clean |");
+        let pressed = read(&blocks, &roster(), Mentions::PressThroughToAccount);
+        let [
+            markdown::Block::Heading(2, title),
+            markdown::Block::Table(rows),
+        ] = pressed.as_slice()
+        else {
+            panic!("a heading and a table: {pressed:?}");
+        };
+        assert_eq!(title.text, "Results");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1][0].text, "@crosshash");
+        assert_eq!(rows[1][0].runs[0].1.link.as_deref(), Some("56"));
+        let named = read(&blocks, &roster(), Mentions::NameOnly);
+        let [_, markdown::Block::Table(rows)] = named.as_slice() else {
+            panic!("a heading and a table: {named:?}");
+        };
+        assert_eq!(rows[1][0].text, "@crosshash");
+        assert!(rows[1][0].runs.is_empty());
+    }
+}

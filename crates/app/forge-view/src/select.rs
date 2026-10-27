@@ -609,6 +609,14 @@ impl Forge {
         }
     }
 
+    pub(crate) fn said(&self, row: &chat::MsgRow) -> Vec<::markdown::Block> {
+        let mentions = chat::document::Mentions::NameOnly;
+        match self.names.ready() {
+            Some(names) => chat::document::read(&row.blocks, names, mentions),
+            None => chat::document::read(&row.blocks, &chat::view::Names::empty(), mentions),
+        }
+    }
+
     // `who`'s picture, once read: their card's; its first ask reads it.
     pub(crate) fn picture(&self, who: &Principal, cx: &mut Context<Self>) -> Picture {
         let blob = self.avatars.get(&who.account()?)?;

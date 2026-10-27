@@ -22,7 +22,7 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ducklink = { path = "../../sdk/ducklink" }
-chat = { path = "../chat" }
+chat = { path = "../chat", features = ["document"] }
 files = { path = "../files" }
 unicode-normalization.workspace = true
 identity = { path = "../../system/identity" }

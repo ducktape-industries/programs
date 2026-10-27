@@ -749,6 +749,7 @@ dependencies = [
  "design",
  "ducklink",
  "identity",
+ "markdown",
  "ownership",
  "program",
  "programs",
