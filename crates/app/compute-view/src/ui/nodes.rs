@@ -7,6 +7,8 @@ use view::{Div, FontWeight, Stateful};
 use super::parts::{cores, gib, lasted, run_word};
 use crate::{Compute, Node, Offer, Run};
 
+pub(super) type Asked = (Option<String>, String);
+
 fn grown(element: Stateful<Div>, weight: f32) -> Stateful<Div> {
     let mut element = element.min_w(px(0.)).h_full();
     element.style().flex_grow = Some(weight);
@@ -87,17 +89,14 @@ fn segment(
     run: &Run,
     id: String,
     weight: f32,
-    asked: Option<String>,
+    (asked, who): Asked,
     height: u64,
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
     let key = (run.request, run.attempt);
     let theme_tip = *theme;
-    let mut rows = vec![(
-        SharedString::from("Requester"),
-        SharedString::from(format!("account {}", run.by)),
-    )];
+    let mut rows = vec![(SharedString::from("Requester"), SharedString::from(who))];
     rows.extend(asked.map(|asked| (SharedString::from("Asked from"), SharedString::from(asked))));
     rows.push(("Using".into(), using(run).into()));
     rows.push((
@@ -122,7 +121,15 @@ fn segment(
         .text_type(design::ladder(false).caption)
         .text_color(theme.foreground)
         .px(design::space::XXS)
-        .child(format!("#{}", run.request))
+        .child(
+            div()
+                .size_full()
+                .flex()
+                .flex_wrap()
+                .overflow_hidden()
+                .child(div().w(px(0.)).h_full())
+                .child(div().flex_none().child(format!("#{}", run.request))),
+        )
         .on_click(pressed)
         .tooltip(move |_, cx| {
             let (title, word, rows) = (title.clone(), word.clone(), rows.clone());
@@ -139,7 +146,7 @@ fn segment(
 fn bar(
     key: &str,
     (measure, label, used, total, reading): (&str, &str, u64, u64, String),
-    runs: &[(&Run, u64, Option<String>)],
+    runs: &[(&Run, u64, Asked)],
     height: u64,
     ladder: &Ladder,
     theme: &Theme,
@@ -211,7 +218,7 @@ pub(super) fn node(
     offer: &Offer,
     node: &Node,
     height: u64,
-    asked: &dyn Fn(&Run) -> Option<String>,
+    asked: &dyn Fn(&Run) -> Asked,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
@@ -222,7 +229,7 @@ pub(super) fn node(
         .iter()
         .filter(|run| run.node.as_deref() == Some(node.name.as_str()) && run.load.is_some())
         .collect();
-    let parts = |pick: fn(&Run) -> u64| -> Vec<(&Run, u64, Option<String>)> {
+    let parts = |pick: fn(&Run) -> u64| -> Vec<(&Run, u64, Asked)> {
         on.iter().map(|run| (*run, pick(run), asked(run))).collect()
     };
     let cpu = parts(|run| run.load.map_or(0, |load| load.cpu_used_m));

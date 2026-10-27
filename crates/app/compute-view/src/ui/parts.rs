@@ -130,19 +130,26 @@ pub(super) fn measures(used: &Use) -> [(&'static str, &'static str, u64, u64, St
 }
 
 pub(super) fn load_meters(key: &str, used: &Use, ladder: &Ladder, theme: &Theme) -> Div {
-    let mut row = div().flex().gap(design::space::LG).pt(design::space::XS);
+    let mut column = div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .pt(design::space::XS);
     for (id, label, part, whole, _, _) in measures(used) {
-        let meter = design::meter(
+        let reading = match level(share(part, whole)) {
+            Some(word) => format!("{} · {word}", percent(part, whole)),
+            None => percent(part, whole),
+        };
+        column = column.child(design::meter(
             format!("{key}-{id}"),
             label,
-            percent(part, whole),
+            reading,
             share(part, whole),
             ladder,
             theme,
-        );
-        row = row.child(div().flex_1().min_w(px(0.)).child(meter));
+        ));
     }
-    row
+    column
 }
 
 pub(super) fn provider_row(

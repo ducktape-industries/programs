@@ -196,8 +196,23 @@ fn opened_with(more: bool, runs: Vec<Ran>, touch: bool) -> TestAppContext {
     opened_holding(more, runs, held, touch)
 }
 
+fn named(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Asked<identity::Identity>>(|query| match query {
+            identity::Query::Profile { number: 21 } => {
+                Ok(identity::Reply::Profile(Some(identity::Profile {
+                    number: 21,
+                    name: "tech".into(),
+                    kind: identity::Kind::User,
+                })))
+            }
+            _ => Ok(identity::Reply::Profile(None)),
+        });
+}
+
 fn opened_holding(more: bool, runs: Vec<Ran>, held: Vec<Ran>, touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
+    named(&cx);
     cx.host()
         .handle::<Asked<Resources>>(move |query| answer(query, more, &runs, &held));
     cx.host()
@@ -205,6 +220,10 @@ fn opened_holding(more: bool, runs: Vec<Ran>, held: Vec<Ran>, touch: bool) -> Te
     cx.open::<Compute>();
     cx.simulate_touch(touch);
     cx.run_until_parked();
+    if !touch {
+        cx.simulate_click("runs-all");
+        cx.run_until_parked();
+    }
     cx
 }
 
@@ -288,12 +307,45 @@ fn a_desktop_shows_providers_beside_the_chosen_ones_load_nodes_and_runs() {
             "j-566 · thread 736",
             "no notice",
             "5.6 cores",
-            "running for 37 blocks",
-            "took 10 blocks",
+            "tech · account 21",
+            "37 blocks",
+            "10 blocks",
             "Failed",
         ],
     );
     lacks(&cx, &["old", "Gone", "slot 1", "Show more", "Next"]);
+}
+
+#[test]
+fn the_view_opens_on_running_with_each_requester_by_name() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    cx.host()
+        .handle::<Asked<Resources>>(|query| answer(query, false, &three(), &three()[..2]));
+    cx.host()
+        .handle::<BlobGet>(|_| Ok(Some(CARD.as_bytes().to_vec())));
+    cx.open::<Compute>();
+    cx.run_until_parked();
+    has(&cx, &["#42", "#41", "tech · account 21", "account 17"]);
+    lacks(&cx, &["#40", "Page 1"]);
+}
+
+#[test]
+fn a_name_identity_refused_is_asked_again_on_the_next_change() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<Asked<identity::Identity>>("unavailable", "identity is away");
+    cx.host()
+        .handle::<Asked<Resources>>(|query| answer(query, false, &three(), &three()[..2]));
+    cx.host()
+        .handle::<BlobGet>(|_| Ok(Some(CARD.as_bytes().to_vec())));
+    cx.open::<Compute>();
+    cx.run_until_parked();
+    has(&cx, &["account 21"]);
+    named(&cx);
+    cx.host().stream::<Changes<Resources>>().send(None);
+    cx.run_until_parked();
+    has(&cx, &["tech · account 21"]);
 }
 
 #[test]
@@ -310,12 +362,12 @@ fn the_runs_filter_shows_the_running_or_the_ended_alone() {
     let mut cx = opened(false);
     cx.simulate_click("runs-ended");
     cx.run_until_parked();
-    has(&cx, &["took 10 blocks"]);
-    lacks(&cx, &["running for 37 blocks"]);
+    has(&cx, &["10 blocks"]);
+    lacks(&cx, &["37 blocks"]);
     cx.simulate_click("runs-running");
     cx.run_until_parked();
-    has(&cx, &["running for 37 blocks"]);
-    lacks(&cx, &["took 10 blocks", "Page 1"]);
+    has(&cx, &["37 blocks"]);
+    lacks(&cx, &["10 blocks", "Page 1"]);
 }
 
 #[test]
@@ -330,7 +382,7 @@ fn pressing_a_run_opens_what_it_uses_who_asked_and_what_it_runs_and_close_puts_i
             "Using now",
             "5.6 cores",
             "Who asked",
-            "account 21",
+            "tech · account 21",
             "j-566 · thread 736",
             "Took · the provider started it and told resources",
             "What it runs",
@@ -456,6 +508,7 @@ fn a_card_not_read_is_read_again_on_the_next_change() {
     let mut cx = TestAppContext::new();
     cx.host()
         .handle::<Asked<Resources>>(|query| answer(query, false, &three(), &three()[..2]));
+    named(&cx);
     cx.host().handle::<BlobGet>(|_| Ok(None));
     cx.open::<Compute>();
     cx.run_until_parked();
@@ -481,6 +534,7 @@ fn more_reads_a_page_longer_by_twenty() {
 #[test]
 fn a_refusal_is_shown_and_retried() {
     let mut cx = TestAppContext::new();
+    named(&cx);
     cx.host()
         .refuse::<Asked<Resources>>("unavailable", "The node is away.");
     cx.open::<Compute>();
@@ -492,7 +546,7 @@ fn a_refusal_is_shown_and_retried() {
         .handle::<BlobGet>(|_| Ok(Some(CARD.as_bytes().to_vec())));
     cx.simulate_click("compute-retry");
     cx.run_until_parked();
-    has(&cx, &["running for 37 blocks"]);
+    has(&cx, &["37 blocks"]);
 }
 
 #[test]
@@ -525,7 +579,7 @@ fn a_phone_goes_from_compute_to_a_provider_to_a_run_and_every_page_fits() {
         &[
             "Nodes",
             "Tap a run in a bar to open it.",
-            "#41 · account 21",
+            "#41 · tech · account 21",
         ],
     );
     fits(&cx);

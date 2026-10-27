@@ -119,21 +119,22 @@ fn node_section(
         .py(design::space::SM)
         .border_b_1()
         .border_color(theme.border);
-    let asked: Vec<((u64, u32), Option<String>)> = offer
+    let asked: Vec<((u64, u32), nodes::Asked)> = offer
         .held
         .iter()
         .map(|run| {
-            (
-                (run.request, run.attempt),
-                runs::asked_from(view.card((run.request, run.attempt), cx).as_ref()),
-            )
+            let key = (run.request, run.attempt);
+            let from = runs::asked_from(view.card(key, cx).as_ref());
+            (key, (from, view.who(run.by, cx)))
         })
         .collect();
     let asked_of = |run: &Run| {
         asked
             .iter()
             .find(|(key, _)| *key == (run.request, run.attempt))
-            .and_then(|(_, asked)| asked.clone())
+            .map_or((None, format!("account {}", run.by)), |(_, asked)| {
+                asked.clone()
+            })
     };
     let hint = match ladder.touch {
         true => "Tap a run in a bar to open it.",
@@ -144,8 +145,12 @@ fn node_section(
             .flex()
             .justify_between()
             .gap(design::space::MD)
-            .child(design::row_title("Nodes", ladder, theme))
-            .child(design::row_caption(hint, ladder, theme)),
+            .child(design::row_title("Nodes", ladder, theme).flex_none())
+            .child(
+                design::row_caption(hint, ladder, theme)
+                    .min_w(px(0.))
+                    .truncate(),
+            ),
     );
     if offer.nodes.is_empty() {
         return shown.child(design::quiet(
@@ -231,6 +236,7 @@ fn picked_run<'a>(view: &Compute, offer: &'a Offer) -> Option<&'a Run> {
 fn providers(
     board: &Board,
     picked: Option<&Offer>,
+    lead: Option<Div>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
@@ -241,6 +247,7 @@ fn providers(
         .flex()
         .flex_col()
         .overflow_y_scroll()
+        .children(lead)
         .child(
             div()
                 .flex()
@@ -299,7 +306,7 @@ fn desktop(
 ) -> Div {
     let height = board.height;
     let chosen = picked(view, board).cloned();
-    let left = providers(board, chosen.as_ref(), ladder, theme, cx)
+    let left = providers(board, chosen.as_ref(), None, ladder, theme, cx)
         .w(design::rem(300.))
         .flex_none()
         .border_r_1()
@@ -327,6 +334,7 @@ fn desktop(
     if let Some(run) = run {
         let key = (run.request, run.attempt);
         let carded = view.card(key, cx);
+        let who = view.who(run.by, cx);
         let close =
             cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(None, cx));
         let head = div()
@@ -366,6 +374,7 @@ fn desktop(
                     &offer,
                     &run,
                     carded.as_ref(),
+                    who,
                     height,
                     ladder,
                     theme,
@@ -392,16 +401,21 @@ fn phone_home(
         .border_color(theme.border)
         .child(design::row_caption("Load, all providers", ladder, theme));
     for (id, label, part, whole, value, of) in measures(&used) {
+        let fraction = share(part, whole);
+        let reading = match level(fraction) {
+            Some(word) => format!("{value} {of} · {word}"),
+            None => format!("{value} {of}"),
+        };
         load = load.child(design::meter(
             format!("all-{id}"),
             label,
-            format!("{value} {of}"),
-            share(part, whole),
+            reading,
+            fraction,
             ladder,
             theme,
         ));
     }
-    providers(board, None, ladder, theme, cx).child(load)
+    providers(board, None, Some(load), ladder, theme, cx)
 }
 
 fn phone_offer(
@@ -428,7 +442,8 @@ fn phone_offer(
     );
     for run in listed(view, offer) {
         let asked = runs::asked_from(view.card((run.request, run.attempt), cx).as_ref());
-        list = list.child(runs::phone_row(run, asked, height, ladder, theme, cx));
+        let who = view.who(run.by, cx);
+        list = list.child(runs::phone_row(run, asked, who, height, ladder, theme, cx));
     }
     if view.filter != Filter::Running {
         let page = view.page(offer);
@@ -467,6 +482,11 @@ impl Render for Compute {
                     (Some(offer), true) => match picked_run(self, &offer).cloned() {
                         Some(run) => {
                             let carded = self.card((run.request, run.attempt), cx);
+                            let who = self.who(run.by, cx);
+                            let on = run
+                                .node
+                                .as_ref()
+                                .map_or(String::new(), |node| format!(" · {node}"));
                             design::page(
                                 "compute-run-page",
                                 format!("Request {}", run.request),
@@ -474,7 +494,12 @@ impl Render for Compute {
                                 ladder,
                                 &theme,
                             )
-                            .caption(format!("attempt {} · {}", run.attempt, offer.name))
+                            .caption(format!(
+                                "attempt {} · {}{on} · {}",
+                                run.attempt,
+                                offer.name,
+                                parts::run_word(&run)
+                            ))
                             .child(
                                 div()
                                     .id("compute-run")
@@ -485,6 +510,7 @@ impl Render for Compute {
                                         &offer,
                                         &run,
                                         carded.as_ref(),
+                                        who,
                                         board.height,
                                         ladder,
                                         &theme,

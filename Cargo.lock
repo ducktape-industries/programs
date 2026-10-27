@@ -1282,6 +1282,7 @@ dependencies = [
 name = "compute-view"
 version = "0.1.0"
 dependencies = [
+ "identity",
  "resources",
  "serde",
  "serde_json",

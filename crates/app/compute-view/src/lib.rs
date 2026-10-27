@@ -21,9 +21,9 @@ pub const TABLE_PAGE: u64 = 25;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Filter {
+    #[default]
     Running,
     Ended,
-    #[default]
     All,
 }
 
@@ -43,6 +43,12 @@ pub struct Compute {
     cards: HashMap<(u64, u32), Carded>,
     #[serde(skip)]
     reading: HashMap<(u64, u32), Task<()>>,
+    #[serde(skip)]
+    names: HashMap<u64, Option<String>>,
+    #[serde(skip)]
+    naming: HashMap<u64, Task<()>>,
+    #[serde(skip)]
+    unnamed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,13 +94,16 @@ impl Default for Compute {
             board: Reread::default(),
             shown: PAGE,
             selected: None,
-            filter: Filter::All,
+            filter: Filter::Running,
             run: None,
             after: Vec::new(),
             paged: None,
             opened: false,
             cards: HashMap::new(),
             reading: HashMap::new(),
+            names: HashMap::new(),
+            naming: HashMap::new(),
+            unnamed: false,
         }
     }
 }
@@ -260,7 +269,7 @@ impl Compute {
         let cards = self.cards.len();
         self.cards
             .retain(|key, carded| matches!(carded, Carded::Held(_)) || !live.contains(key));
-        if self.cards.len() < cards {
+        if self.cards.len() < cards || std::mem::take(&mut self.unnamed) {
             cx.notify();
         }
         cx.reread(
@@ -329,6 +338,34 @@ impl Compute {
         });
         self.reading.insert(key, task);
         None
+    }
+
+    fn who(&mut self, account: u64, cx: &mut Context<Self>) -> String {
+        let number = format!("account {account}");
+        match self.names.get(&account) {
+            Some(Some(name)) => return format!("{name} · {number}"),
+            Some(None) => return number,
+            None => {}
+        }
+        if let std::collections::hash_map::Entry::Vacant(slot) = self.naming.entry(account) {
+            let host = cx.host();
+            slot.insert(cx.spawn(async move |this, cx| {
+                let asked = identity::ask::Profile { number: account };
+                let read = host.query(asked).await;
+                let _ = this.update(cx, |view, cx| {
+                    view.naming.remove(&account);
+                    match read {
+                        Ok(profile) => {
+                            view.names
+                                .insert(account, profile.map(|profile| profile.name));
+                            cx.notify();
+                        }
+                        Err(_) => view.unnamed = true,
+                    }
+                });
+            }));
+        }
+        number
     }
 
     fn close_offer(&mut self, cx: &mut Context<Self>) {

@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, ElementId, Stateful};
 
 use super::nodes::using;
-use super::parts::{cores, gib, lasted, run_tone, run_word};
+use super::parts::{blocks, cores, gib, lasted, run_tone, run_word};
 use crate::{Carded, Compute, Filter, Offer, Run, running};
 
 pub(super) fn asked_from(carded: Option<&Carded>) -> Option<String> {
@@ -122,7 +122,7 @@ pub(super) fn head(narrow: bool, ladder: &Ladder, theme: &Theme) -> Div {
             .child(cell(80., "Memory"))
             .child(cell(80., "Storage"));
     }
-    row.child(cell(120., "Running for"))
+    row.child(cell(120., "Time"))
 }
 
 pub(super) fn row(
@@ -161,7 +161,7 @@ pub(super) fn row(
                 theme,
             ),
         ))
-        .child(cell(96., format!("account {}", run.by)))
+        .child(cell(96., view.who(run.by, cx)))
         .child(grow(design::mono(
             asked.unwrap_or_else(|| "no notice".to_owned()),
         )));
@@ -180,7 +180,7 @@ pub(super) fn row(
             .child(cell(80., memory))
             .child(cell(80., disk));
     }
-    let line = line.child(cell(120., lasted(run, height)));
+    let line = line.child(cell(120., blocks(crate::took(run, height))));
     let line = match picked {
         true => line.bg(theme.accent_soft),
         false => line,
@@ -195,6 +195,7 @@ pub(super) fn row(
 pub(super) fn phone_row(
     run: &Run,
     asked: Option<String>,
+    who: String,
     height: u64,
     ladder: &Ladder,
     theme: &Theme,
@@ -204,10 +205,8 @@ pub(super) fn phone_row(
     let id = format!("run-{}-{}", run.request, run.attempt);
     let pressed =
         cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(Some(key), cx));
-    let mut caption = vec![
-        asked.unwrap_or_else(|| format!("account {}", run.by)),
-        lasted(run, height),
-    ];
+    let mut caption: Vec<String> = asked.into_iter().collect();
+    caption.push(lasted(run, height));
     if running(run) && run.load.is_some() {
         caption.push(using(run));
     }
@@ -216,7 +215,7 @@ pub(super) fn phone_row(
         .min_h(ladder.row_tall)
         .child(
             design::row_words(design::row_title(
-                format!("#{} · account {}", run.request, run.by),
+                format!("#{} · {who}", run.request),
                 ladder,
                 theme,
             ))

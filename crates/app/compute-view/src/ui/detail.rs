@@ -23,6 +23,10 @@ fn line(label: &str, value: impl IntoElement, ladder: &Ladder, theme: &Theme) ->
         .child(div().flex_1().min_w(px(0.)).child(value))
 }
 
+fn wrapped(text: impl Into<SharedString>) -> Div {
+    design::mono(text).whitespace_normal()
+}
+
 fn section(title: &str, ladder: &Ladder, theme: &Theme) -> Div {
     div()
         .flex()
@@ -131,7 +135,7 @@ fn runs(card: &Card, ladder: &Ladder, theme: &Theme) -> Div {
         .filter(|container| container.name.as_deref() != Some("out"))
     {
         if let Some(image) = &container.image {
-            shown = shown.child(line("Image", design::mono(image.clone()), ladder, theme));
+            shown = shown.child(line("Image", wrapped(image.clone()), ladder, theme));
         }
         let command: Vec<String> = container
             .command
@@ -145,7 +149,7 @@ fn runs(card: &Card, ladder: &Ladder, theme: &Theme) -> Div {
                 .bg(theme.surface_raised)
                 .border_1()
                 .border_color(theme.border)
-                .child(design::mono(command.join(" ")));
+                .child(wrapped(command.join(" ")));
             shown = shown.child(line("Command", block, ladder, theme));
         }
         if let Some(workdir) = &container.workdir {
@@ -194,7 +198,7 @@ fn runs(card: &Card, ladder: &Ladder, theme: &Theme) -> Div {
         };
         shown = shown.child(line(
             "Input",
-            design::mono(format!("{from} → {path}")),
+            wrapped(format!("{from} → {path}")),
             ladder,
             theme,
         ));
@@ -206,6 +210,7 @@ pub(super) fn panel(
     offer: &Offer,
     run: &Run,
     carded: Option<&Carded>,
+    who: String,
     height: u64,
     ladder: &Ladder,
     theme: &Theme,
@@ -264,12 +269,7 @@ pub(super) fn panel(
     };
     let asked = asked_from(carded).unwrap_or_else(|| "no notice".to_owned());
     let who = section("Who asked", ladder, theme)
-        .child(line(
-            "Requester",
-            format!("account {}", run.by),
-            ladder,
-            theme,
-        ))
+        .child(line("Requester", who, ladder, theme))
         .child(line("Asked from", design::mono(asked), ladder, theme))
         .child(line("Came through", came_through(offer), ladder, theme))
         .child(line("Placed", placed(run), ladder, theme))
