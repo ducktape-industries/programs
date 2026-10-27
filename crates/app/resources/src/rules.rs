@@ -9,7 +9,7 @@ use abi::role::egress::DEFAULT_WAIT;
 
 use crate::ordering::{self, UNITS, admits, classes, group_of, weight_of};
 use crate::state::{
-    ADMITTED, ASSIGNED, BEATS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
+    ADMITTED, ASSIGNED, BEATS, CARDS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
     KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES, PolicyRow, QUEUE, RANKS,
     RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS, WalkRow,
 };
@@ -1288,6 +1288,18 @@ pub(crate) fn report(
         Some(outcome) => finish(ctx, &row, assignment, outcome),
         None => Ok(()),
     }
+}
+
+pub(crate) fn describe(
+    ctx: &ExecCtx,
+    request: u64,
+    attempt: u32,
+    card: BlobId,
+) -> Result<(), Error> {
+    let assignment = assignment_at(ctx, request, attempt)?;
+    provider_of(ctx, &assignment)?;
+    CARDS.put(ctx, &(request, attempt), &card);
+    Ok(())
 }
 
 pub(crate) fn count(

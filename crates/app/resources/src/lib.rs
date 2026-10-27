@@ -504,6 +504,12 @@ pub enum Op {
         by: AccountNumber,
         spec: Spec,
     },
+    #[tool_op(description = "As the provider of the offer a request was placed on, describe that run at that attempt with a blob of your own (what runs, from what, where), replacing any description before. `Card` reads it.", example = crate::examples::describe)]
+    Describe {
+        request: u64,
+        attempt: u32,
+        card: BlobId,
+    },
 }
 
 #[derive(
@@ -583,6 +589,9 @@ pub enum Query {
     #[ask(Reply::Runs(PageResponse<Run>))]
     #[tool_query(description = "An offer's runs, newest first: each assignment it took, who asked, how many slots it takes, and the block it ended at once it has.", example = crate::examples::runs)]
     Runs { offer: OfferId, page: PageRequest },
+    #[ask(Reply::Card(Option<BlobId>))]
+    #[tool_query(description = "A run's description at one attempt, as its provider gave it with `Describe`: the blob, or none.", example = crate::examples::card)]
+    Card { request: u64, attempt: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -606,6 +615,7 @@ pub enum Reply {
     Admission(Option<Admission>),
     Tagged(Option<OfferView>),
     Runs(PageResponse<Run>),
+    Card(Option<BlobId>),
 }
 
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -728,6 +738,9 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Record {name}'s run for account {by}"),
             vec![field("units", Value::count(spec.needs.units))],
         ),
+        Op::Describe { request: id, .. } => {
+            (format!("Describe request {id}'s run"), vec![request(id)])
+        }
     };
     describe::Description { title, fields }
 }
@@ -765,7 +778,8 @@ mod tests {
                 "Unclaimed",
                 "Place",
                 "Rank",
-                "Took"
+                "Took",
+                "Describe"
             ]
         );
     }
@@ -793,7 +807,8 @@ mod tests {
                 "InForce",
                 "Admission",
                 "Tagged",
-                "Runs"
+                "Runs",
+                "Card"
             ]
         );
         assert_eq!(
@@ -817,7 +832,8 @@ mod tests {
                 "InForce",
                 "Admission",
                 "Tagged",
-                "Runs"
+                "Runs",
+                "Card"
             ]
         );
     }

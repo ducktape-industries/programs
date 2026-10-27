@@ -1,8 +1,8 @@
 //! A working value of each resources op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{
-    Class, Counter, Group, Isolation, KindSpec, Meter, Needs, Notify, Offer, OfferId, OnLoss, Op,
-    Outcome, PageRequest, Pin, Policy, Query, Reach, Selector, Share, Spec, Terms,
+    BlobId, Class, Counter, Group, Isolation, KindSpec, Meter, Needs, Notify, Offer, OfferId,
+    OnLoss, Op, Outcome, PageRequest, Pin, Policy, Query, Reach, Selector, Share, Spec, Terms,
 };
 
 fn page() -> PageRequest {
@@ -310,6 +310,21 @@ pub(crate) fn runs() -> Query {
     Query::Runs {
         offer: account(),
         page: page(),
+    }
+}
+
+pub(crate) fn describe() -> Op {
+    Op::Describe {
+        request: 7,
+        attempt: 1,
+        card: BlobId::Sha256([0x2a; 32]),
+    }
+}
+
+pub(crate) fn card() -> Query {
+    Query::Card {
+        request: 7,
+        attempt: 1,
     }
 }
 

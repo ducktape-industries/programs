@@ -4,12 +4,12 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    admission, admit, beat, cancel, claim, confirm, count, decline, evict, holds, in_force, lapse,
-    ledger, missed, offer, offer_view, offers, passed_over, pick, place, queued, rank,
-    register_kind, replied, report, request, request_view, runs, set_policy, tagged, took,
+    admission, admit, beat, cancel, claim, confirm, count, decline, describe, evict, holds,
+    in_force, lapse, ledger, missed, offer, offer_view, offers, passed_over, pick, place, queued,
+    rank, register_kind, replied, report, request, request_view, runs, set_policy, tagged, took,
     unclaimed, why, withdraw,
 };
-use crate::state::{ADMITTED, ASSIGNED, KINDS, POLICIES, RECORDS, USED};
+use crate::state::{ADMITTED, ASSIGNED, CARDS, KINDS, POLICIES, RECORDS, USED};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Resources;
@@ -84,6 +84,11 @@ impl Program for Resources {
                 tier,
             } => rank(ctx, kind, provider, tier),
             Op::Took { name, by, spec } => took(ctx, name, by, spec),
+            Op::Describe {
+                request: id,
+                attempt,
+                card,
+            } => describe(ctx, id, attempt, card),
         }
     }
 
@@ -111,6 +116,10 @@ impl Program for Resources {
             } => Reply::Assignment(ASSIGNED.get(ctx, &(id, attempt))?),
             Query::Holds { offer: id, page } => Reply::Assignments(holds(ctx, id, &page)?),
             Query::Runs { offer: id, page } => Reply::Runs(runs(ctx, id, &page)?),
+            Query::Card {
+                request: id,
+                attempt,
+            } => Reply::Card(CARDS.get(ctx, &(id, attempt))?),
             Query::Usage {
                 request: id,
                 attempt,

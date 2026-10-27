@@ -1604,3 +1604,44 @@ fn only_an_admitted_provider_records_a_run_on_its_own_offer_of_the_kind() {
     let unadmitted = took(&world, Q, "q", ADA_ACCOUNT).unwrap_err();
     assert_eq!(unadmitted.code, code::UNAUTHORIZED);
 }
+
+#[test]
+fn a_provider_describes_its_own_run_and_the_card_reads_back() {
+    let world = world();
+    world.build(1, 1);
+    let placed = took(&world, P, "p", ADA_ACCOUNT).unwrap();
+    let describe = |key: &[u8], fill: u8| {
+        let op = Op::Describe {
+            request: placed.request,
+            attempt: placed.attempt,
+            card: BlobId::Sha256([fill; 32]),
+        };
+        world.act(key, &op)
+    };
+    let card = || {
+        let asked = Query::Card {
+            request: placed.request,
+            attempt: placed.attempt,
+        };
+        let Reply::Card(card) = world.ask(asked) else {
+            panic!("Card answers a card");
+        };
+        card
+    };
+    assert_eq!(card(), None);
+    assert_eq!(describe(Q, 1).unwrap_err().code, code::WRONG_STATE);
+    describe(P, 1).unwrap();
+    describe(P, 2).unwrap();
+    assert_eq!(
+        card(),
+        Some(BlobId::Sha256([2; 32])),
+        "the newest card replaces the one before"
+    );
+    world.end(P, placed.request);
+    describe(P, 3).unwrap();
+    assert_eq!(
+        card(),
+        Some(BlobId::Sha256([3; 32])),
+        "an ended run is still described"
+    );
+}

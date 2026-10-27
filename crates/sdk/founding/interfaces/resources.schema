@@ -1101,6 +1101,11 @@
               20,
               "Took",
               "Op__Took"
+            ],
+            [
+              21,
+              "Describe",
+              "Op__Describe"
             ]
           ]
         }
@@ -1249,6 +1254,29 @@
               [
                 "why",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Describe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "card",
+                "BlobId"
               ]
             ]
           }
@@ -2564,6 +2592,11 @@
               18,
               "Runs",
               "Query__Runs"
+            ],
+            [
+              19,
+              "Card",
+              "Query__Card"
             ]
           ]
         }
@@ -2609,6 +2642,25 @@
     ],
     [
       "Query__Assignment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "attempt",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Card",
       {
         "struct": {
           "fields": {
@@ -3142,6 +3194,11 @@
               18,
               "Runs",
               "Reply__Runs"
+            ],
+            [
+              19,
+              "Card",
+              "Reply__Card"
             ]
           ]
         }
@@ -3190,6 +3247,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Assignment>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Card",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<BlobId>"
             ]
           }
         }
