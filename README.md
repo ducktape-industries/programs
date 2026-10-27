@@ -6,6 +6,7 @@ The host and kernel ABI come from the revision pinned in `Cargo.toml`.
 ## Guides
 
 - [Development and builds](docs/development.md)
+- [Opt-in agent-ready founding and default agents](crates/sdk/founding/agents/README.md)
 - [Writing a program](docs/programs.md)
 - [Roles and accounts](docs/roles.md)
 - [SDK](docs/sdk.md)

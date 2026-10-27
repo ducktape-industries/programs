@@ -2,6 +2,8 @@
 //! its schema, any view and any notifier embedded, forge's, halo's and files' params, and a
 //! founding file `ducktape init` reads.
 
+pub mod agents;
+
 #[cfg(test)]
 mod derive;
 mod diff;
@@ -114,6 +116,7 @@ pub fn bundle(release: &Path, out: &Path, source: Option<&Source>) -> Result<()>
     fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
+    agents::bundle(out)?;
     Ok(())
 }
 

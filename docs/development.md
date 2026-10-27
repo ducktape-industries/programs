@@ -187,6 +187,17 @@ too: `make wasm-publish` and `.github/workflows/release.yml`, which published
 the GitHub release `wasm-<commit>`, are still in the tree, but the workflow
 is disabled.
 
+The bundle also carries `default-agents/` and an explicitly selected
+`agent-ready.toml`. The latter differs from ordinary `founding.toml` only by
+chat's params naming the installed harness as its trusted reader proxy; ordinary
+founding gains no proxy rights. Both create zero agents. After starting an
+agent-ready network, optionally run the setup with its own model settings to
+create self-managed chief and worker templates, not worker accounts. The installer
+never changes chat permissions.
+Read [the setup contract](../crates/sdk/founding/agents/README.md), including
+validator-only changes to chief's standing and manager, before opting in.
+`SHA256SUMS` covers these assets recursively as well as the founding programs.
+
 A program built outside this repository packs to code the same way:
 `tools/pack.sh [--view VIEW_CRATE [--notifier]] PROGRAM_CRATE OUT`, run from a
 checkout of the program's own repository, builds the program (`program`), its

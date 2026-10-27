@@ -133,7 +133,7 @@ fn schema(program: &str) -> Vec<u8> {
 }
 
 #[test]
-fn the_bundle_names_every_file_it_holds_and_packs_each_program_with_its_own_view() {
+fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
@@ -205,6 +205,8 @@ fn the_bundle_names_every_file_it_holds_and_packs_each_program_with_its_own_view
         .map(|path| path.as_str().unwrap().to_string())
         .collect();
     named.push("founding.toml".into());
+    named.push("agent-ready.toml".into());
+    named.push("default-agents".into());
     let founded: Vec<&str> = file["programs"]
         .as_array()
         .unwrap()
