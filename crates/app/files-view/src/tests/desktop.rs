@@ -87,15 +87,40 @@ fn a_file_that_is_not_text_says_how_big_it_is() {
 }
 
 #[test]
-fn a_link_says_where_it_points() {
+fn a_link_opens_the_file_it_points_at() {
     let net = seeded();
     let mut cx = desktop(&net);
     cx.simulate_click("files/place/shared");
     cx.run_until_parked();
     cx.simulate_click("files/entry/latest");
     cx.run_until_parked();
-    assert!(cx.has_text(words::TARGET));
-    assert!(cx.has_text("/shared/readme.txt"), "{:?}", cx.texts());
+    assert!(cx.has_text("read me"), "{:?}", cx.texts());
+    assert!(cx.has_text("readme.txt"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_to_a_folder_opens_the_folder_at_its_own_path() {
+    let net = seeded();
+    commit(
+        &net,
+        net.me(),
+        "Link my docs",
+        vec![Change::Symlink {
+            path: "/shared/dev-docs".into(),
+            target: "/home/dev/docs".into(),
+        }],
+    );
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/dev-docs");
+    cx.run_until_parked();
+    assert!(cx.has_text("plan.md"), "{:?}", cx.texts());
+    assert!(
+        cx.find("files/crumb:/home/dev").is_some(),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]

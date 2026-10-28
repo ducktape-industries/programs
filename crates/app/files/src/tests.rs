@@ -845,7 +845,7 @@ fn a_pin_names_a_minted_snapshot_and_its_unpin_needs_its_key() {
 }
 
 #[test]
-fn a_symlink_reads_as_its_target_and_a_commit_carries_a_change() {
+fn a_dangling_symlink_stats_as_itself_and_a_commit_carries_a_change() {
     let host = host();
     commit(
         &host,
@@ -857,9 +857,19 @@ fn a_symlink_reads_as_its_target_and_a_commit_carries_a_change() {
         }],
     )
     .unwrap();
+    let link = entry(&host, "/shared/link").unwrap().unwrap();
     assert_eq!(
-        text(&host, "/shared/link", None).unwrap(),
-        "/shared/elsewhere"
+        (link.path.as_str(), link.node),
+        (
+            "/shared/link",
+            Node::Symlink {
+                target: "/shared/elsewhere".into()
+            }
+        )
+    );
+    assert_eq!(
+        text(&host, "/shared/link", None).unwrap_err().code,
+        code::NOT_FOUND
     );
     let base = head(&host);
     let empty = Op::Commit {
@@ -868,6 +878,166 @@ fn a_symlink_reads_as_its_target_and_a_commit_carries_a_change() {
         changes: Vec::new(),
     };
     assert_eq!(refused(&host, ada(), empty).code, code::INVALID_INPUT);
+}
+
+fn entry(host: &MockHost, path: &str) -> Result<Option<EntryInfo>, Error> {
+    let Reply::Stat { entry, .. } = ask(
+        host,
+        Query::Stat {
+            path: path.into(),
+            at: None,
+        },
+    )?
+    else {
+        panic!("not a stat")
+    };
+    Ok(entry)
+}
+
+fn grepped(host: &MockHost, pattern: &str, prefix: &str) -> Vec<String> {
+    let Reply::Hits { hits, .. } = ask(
+        host,
+        Query::Grep {
+            pattern: pattern.into(),
+            prefix: prefix.into(),
+            at: None,
+            page: PageRequest::default(),
+        },
+    )
+    .unwrap() else {
+        panic!("not hits")
+    };
+    hits.items.into_iter().map(|hit| hit.path).collect()
+}
+
+fn found(host: &MockHost, prefix: &str) -> Vec<String> {
+    let Reply::Listing { entries, .. } = ask(
+        host,
+        Query::Find {
+            prefix: prefix.into(),
+            at: None,
+            page: PageRequest::default(),
+        },
+    )
+    .unwrap() else {
+        panic!("not a listing")
+    };
+    entries.items.into_iter().map(|entry| entry.path).collect()
+}
+
+#[test]
+fn a_folder_moved_with_a_symlink_left_behind_reads_lists_stats_and_greps_at_its_old_path() {
+    let host = host();
+    commit(
+        &host,
+        ada(),
+        None,
+        vec![
+            put(&host, "/shared/jobs/J-9/README.md", "an old link\n"),
+            Change::Mkdir {
+                path: "/shared/archive".into(),
+            },
+        ],
+    )
+    .unwrap();
+    commit(
+        &host,
+        ada(),
+        head(&host),
+        vec![Change::Move {
+            from: "/shared/jobs/J-9".into(),
+            to: "/shared/archive/J-9".into(),
+        }],
+    )
+    .unwrap();
+    commit(
+        &host,
+        ada(),
+        head(&host),
+        vec![Change::Symlink {
+            path: "/shared/jobs/J-9".into(),
+            target: "/shared/archive/J-9".into(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(
+        text(&host, "/shared/jobs/J-9/README.md", None).unwrap(),
+        "an old link\n"
+    );
+    assert_eq!(
+        names(&host, "/shared/jobs/J-9", None),
+        ["/shared/archive/J-9/README.md"]
+    );
+    let folder = entry(&host, "/shared/jobs/J-9").unwrap().unwrap();
+    assert_eq!(folder.path, "/shared/archive/J-9");
+    assert!(matches!(folder.node, Node::Dir { entries: 1, .. }));
+    let file = entry(&host, "/shared/jobs/J-9/README.md").unwrap().unwrap();
+    assert_eq!(file.path, "/shared/archive/J-9/README.md");
+    let moved = ["/shared/archive/J-9/README.md"];
+    assert_eq!(found(&host, "/shared/jobs/J-9"), ["/shared/jobs/J-9"]);
+    assert!(grepped(&host, "old link", "/shared/jobs/J-9").is_empty());
+    assert_eq!(grepped(&host, "old link", "/shared/jobs/J-9/"), moved);
+    assert_eq!(grepped(&host, "old link", "/shared/"), moved);
+    assert_eq!(found(&host, "/shared/jobs/J-9/"), moved);
+    assert_eq!(found(&host, "/shared/jobs/"), ["/shared/jobs/J-9"]);
+}
+
+#[test]
+fn a_symlink_resolves_relative_and_chained_targets_and_a_loop_is_refused() {
+    let host = host();
+    commit(
+        &host,
+        ada(),
+        None,
+        vec![
+            put(&host, "/shared/a/f.txt", "x"),
+            Change::Symlink {
+                path: "/shared/b".into(),
+                target: "a".into(),
+            },
+            Change::Symlink {
+                path: "/shared/c".into(),
+                target: "../shared/./b/f.txt".into(),
+            },
+            Change::Symlink {
+                path: "/shared/top".into(),
+                target: "/".into(),
+            },
+            Change::Symlink {
+                path: "/shared/loop".into(),
+                target: "/shared/loop/again".into(),
+            },
+        ],
+    )
+    .unwrap();
+    assert_eq!(text(&host, "/shared/c", None).unwrap(), "x");
+    assert_eq!(text(&host, "/shared/b/f.txt", None).unwrap(), "x");
+    assert_eq!(
+        entry(&host, "/shared/c").unwrap().unwrap().path,
+        "/shared/a/f.txt"
+    );
+    assert_eq!(names(&host, "/shared/top", None), names(&host, "/", None));
+    assert_eq!(
+        names(&host, "/shared", None),
+        [
+            "/shared/a",
+            "/shared/b",
+            "/shared/c",
+            "/shared/loop",
+            "/shared/top"
+        ]
+    );
+    assert_eq!(
+        text(&host, "/shared/a/f.txt/more", None).unwrap_err().code,
+        code::NOT_FOUND
+    );
+    for looping in ["/shared/loop", "/shared/loop/f.txt"] {
+        assert_eq!(
+            text(&host, looping, None).unwrap_err().code,
+            code::INVALID_INPUT
+        );
+        assert_eq!(entry(&host, looping).unwrap_err().code, code::INVALID_INPUT);
+    }
 }
 
 #[test]

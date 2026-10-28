@@ -47,7 +47,14 @@ older than the records, are refused naming no commit. `HoldHead { after }` puts 
 on their lines, then books the next call a block later, so the one-time step for objects
 put before files held them there runs as a chain of bounded calls. Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
-let go answers `not_found`, pruned on this node; a diff folds the recorded `diff/` rows,
+let go answers `not_found`, pruned on this node. A read follows symlinks: a target is
+absolute or relative to the link's folder, and a path follows at most 40 links, so a
+loop is refused. Stat, list and read answer what a path reaches, at its real path; a
+link that reaches nothing stats as itself and reads as `not_found`. A find or grep
+prefix whose folders run through a link is read where they lead, its last part kept as
+written (so a trailing `/` follows a link it names), and a walk lists a link it meets
+without following it, so a folder moved with a link left at its old
+path keeps its old links working; a diff folds the recorded `diff/` rows,
 where a removed or moved folder is one entry. `files-view` browses it: a folder at the
 head (a folder or file read again from the head when a later read of its snapshot
 answers pruned, as harness-view and chat-view read a file's chunks), a file's text (a

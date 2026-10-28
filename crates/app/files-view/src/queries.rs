@@ -143,7 +143,9 @@ async fn open_file(
         })
         .await?;
     let (bytes, whole, picture) = match entry.as_ref().map(|entry| &entry.node) {
-        None | Some(files::Node::Dir { .. }) => (Vec::new(), true, None),
+        None | Some(files::Node::Dir { .. } | files::Node::Symlink { .. }) => {
+            (Vec::new(), true, None)
+        }
         Some(node) => {
             let Ok(contents) = read_at(host, path, snapshot, 0, PREVIEW).await? else {
                 return Ok(Err(Pruned));

@@ -257,7 +257,10 @@ impl Files {
                 return Vec::new();
             }
             let mut writes = Vec::new();
-            if let (Node::File { exec, .. }, true) = (&entry.node, file.editable()) {
+            let opened_at_its_own_path = entry.path == path;
+            if let (Node::File { exec, .. }, true, true) =
+                (&entry.node, file.editable(), opened_at_its_own_path)
+            {
                 writes.push(Write::Edit {
                     path: path.to_owned(),
                     exec: *exec,
