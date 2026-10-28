@@ -279,7 +279,7 @@ fn run(span: &ChatSpan, theme: &Theme) -> Run {
             ..Run::of(
                 span,
                 HighlightStyle {
-                    background_color: Some(theme.surface_raised),
+                    background_color: Some(theme.code),
                     ..Default::default()
                 },
                 None,

@@ -5,7 +5,7 @@ use crate::find::Found;
 use crate::message::{Run, marked_line};
 
 // The desktop's runs: bold is bold, a link and a mention in the link
-// tone, inline code on the raised ground at the paragraph's size with a
+// tone, inline code on its own ground at the paragraph's size with a
 // space either side, as the phone pads it and forge-view grounds it.
 pub(crate) fn rich_line(
     id: ElementId,
@@ -42,7 +42,7 @@ pub(crate) fn rich_line(
                 return Run::of(span, style, Some(account));
             }
             SpanStyle::Code => {
-                style.background_color = Some(theme.surface_raised);
+                style.background_color = Some(theme.code);
                 return Run {
                     text: format!(" {} ", span.text),
                     mono: true,
