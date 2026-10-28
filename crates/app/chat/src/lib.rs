@@ -347,7 +347,7 @@ pub enum Op {
     },
     #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Opening it again does nothing.", example = examples::foreign_dm)]
     CreateForeignDm { counterpart: Foreign, name: String } = 47,
-    #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's, and chat holds its picture while it stands. A reaction or text naming it stays the text :name:.", example = examples::add_emoji)]
+    #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's. A reaction or text naming it stays the text :name:.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId },
     #[tool_op(description = "Remove a custom emoji: only whoever added it may. Reactions and text naming it read as :name: again.", example = examples::remove_emoji)]
     RemoveEmoji { name: String },

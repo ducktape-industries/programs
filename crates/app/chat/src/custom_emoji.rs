@@ -1,5 +1,5 @@
-//! The network's custom emoji: each `:name:` names a picture blob. Anyone adds one, the row is its
-//! adder's so only they remove it, and chat holds the picture on the row's line while it stands.
+//! The network's custom emoji: each `:name:` names a picture blob the network holds. Anyone adds
+//! one, and the row is its adder's so only they remove it.
 use ::program::{BlobId, Error, ExecCtx, QueryCtx, already_exists, not_found};
 
 use crate::rules;
@@ -16,7 +16,6 @@ pub(crate) fn add(
     if EMOJIS.has(ctx, &name) {
         return Err(already_exists(format!(":{name}: is already an emoji")));
     }
-    ctx.blob_hold_on(image, EMOJIS.key(&name))?;
     let emoji = Emoji {
         name: name.clone(),
         image,
@@ -33,7 +32,6 @@ pub(crate) fn remove(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     };
     EMOJIS.put(ctx, &name, &emoji);
     EMOJIS.remove(ctx, &name);
-    ctx.blob_release_lines(EMOJIS.key(&name));
     Ok(())
 }
 

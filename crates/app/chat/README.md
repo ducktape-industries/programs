@@ -139,8 +139,7 @@ harness's: every runtime and every person reads the same meta through `Query::Ch
 The network keeps one set of custom emoji: `:name:` names a picture blob. `AddEmoji { name,
 image }` adds one, for anyone: a name is lowercase letters, digits, `_` and `-`, and names one
 emoji, so a name already there is refused `already_exists`. `image` is a blob the network holds
-(a view puts it first); chat holds it on the emoji's line while the emoji stands and lets it go
-when it is removed. The emoji's row is its adder's, of the kind `chat.emoji`, so `RemoveEmoji {
+(a view puts it through blobs first, as an attachment is). The emoji's row is its adder's, of the kind `chat.emoji`, so `RemoveEmoji {
 name }` is whoever added it, or whom that row's ownership names. `Query::Emojis { page }` lists
 the set by name: name, image, added_by and added_at.
 

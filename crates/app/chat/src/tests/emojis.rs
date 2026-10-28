@@ -1,5 +1,5 @@
 //! Custom emoji: anyone adds a name once, only its adder removes it, a name is spelled from
-//! a-z, 0-9, _ and -, and chat holds each picture while its emoji stands.
+//! a-z, 0-9, _ and -.
 use ::program::{BlobId, HashKind, MockChain, MockHost, Origin, code};
 
 use crate::{Emoji, Op, PageRequest, Principal, Query, Reply};
@@ -109,27 +109,4 @@ fn a_name_is_lowercase_letters_digits_underscore_and_dash() {
         );
     }
     assert_eq!(run(&chain, ADA, add("party_duck-2", party)), Ok(()));
-}
-
-#[test]
-fn chat_holds_the_picture_while_its_emoji_stands() {
-    let chain = chain();
-    let nowhere = BlobId::Sha256([9; 32]);
-    assert_eq!(
-        run(&chain, ADA, add("nowhere", nowhere)),
-        Err(code::NOT_FOUND.to_string())
-    );
-    let party = picture(&chain, b"party");
-    run(&chain, ADA, add("partyduck", party)).unwrap();
-    run(&chain, ADA, add("partyduck2", party)).unwrap();
-    let host = chain.host(crate::PROGRAM);
-    host.exec(MockHost::env("upload")).blob_release(party);
-    assert!(host.borrow().blobs.contains_key(&party));
-    run(&chain, ADA, remove("partyduck")).unwrap();
-    assert!(
-        host.borrow().blobs.contains_key(&party),
-        "partyduck2 holds it"
-    );
-    run(&chain, ADA, remove("partyduck2")).unwrap();
-    assert!(!host.borrow().blobs.contains_key(&party));
 }
