@@ -28,7 +28,9 @@ view::export_notifier!(ForgeNotices);
 mod api;
 #[cfg(not(feature = "notifier"))]
 mod blob;
+#[cfg(not(feature = "notifier"))]
 mod commit;
+#[cfg(not(feature = "notifier"))]
 mod editor;
 #[cfg(not(feature = "notifier"))]
 mod list;
@@ -36,6 +38,7 @@ mod list;
 mod markdown;
 #[cfg(not(feature = "notifier"))]
 mod queries;
+#[cfg(not(feature = "notifier"))]
 mod resolve;
 #[cfg(not(feature = "notifier"))]
 mod select;
