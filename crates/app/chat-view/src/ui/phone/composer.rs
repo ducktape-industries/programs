@@ -317,7 +317,7 @@ fn field_row(
     let tallest = ladder
         .body
         .line
-        .map(|line| line * FIELD_LINES + design::space::MD * 2.);
+        .map(|line| line * FIELD_LINES + design::space::MD * 2. + design::space::HAIR);
     let field = field
         .flex_1()
         .min_h(ladder.control)
