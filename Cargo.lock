@@ -2291,8 +2291,10 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "activity",
+ "base64 0.22.1",
  "blobs",
  "borsh",
+ "borsh-json",
  "chat",
  "ducklink",
  "forge",
