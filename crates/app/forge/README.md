@@ -224,7 +224,8 @@ files have no hunks; line stats are zero and not applicable to those classificat
 Hunks have three context lines on each edge. A range starts at a **one-based**
 line, except a zero-length range names the preceding line (0 at file start).
 `DiffLine` is typed `Context | Added | Deleted`, with optional old/new line numbers
-and exact bytes including the original newline, if any. Literal `++ x` is data,
+and its exact text including the original newline, if any: `Utf8` with the line
+as text when it is valid UTF-8, else `Bytes`. Literal `++ x` is data,
 not a patch header. Use endpoint trees/blobs to expand context or comment on any
 line of a changed file. No text-patch parsing is needed in the view or host.
 
@@ -362,7 +363,11 @@ is refused `wrong_state` and writes nothing. The refusal message has one sentenc
 then a JSON object on the immediately following line, then one escaped plain line
 per conflict hunk or nontext conflict. The JSON object's `conflicts` list has
 string `path` values. Text entries have `kind` (`both-changed` or `add-add`) and
-`base`, `target`, `change` ranges, each `{ "start": N, "count": N }`. Ranges
+`base`, `target`, `change` ranges, each `{ "start": N, "count": N, "text": S }`,
+where `text` is that side's lines in the hunk, newlines included (lossy UTF-8).
+The texts of one refusal hold at most `Bounds.blob_bytes` together, cut at a line
+end; a side cut short carries `"truncated": true` and keeps its whole range, so
+the rest reads at that range. Ranges
 refer to the original files, never the transient marked merge. A nonempty range
 starts at a 1-based line; an empty range uses git's preceding-line position
 (`0,0` before the first line). An `add-add` hunk has an empty base range.

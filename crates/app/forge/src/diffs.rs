@@ -214,7 +214,7 @@ fn window(
         let skip = window.end - hunk_start;
         let mut taken = 0;
         for line in &hunk.lines[skip..] {
-            let size = line.bytes.len() as u64;
+            let size = line.text.bytes().len() as u64;
             let lines_taken = (window.end - from) as u64;
             let has_line_room = lines_taken < line_room;
             let fits = window.bytes + size <= byte_room;
@@ -379,7 +379,7 @@ fn rows(old: &[u8], new: &[u8], cost: usize) -> gitcore::Result<Vec<Row>> {
         kind,
         old_line: old.map(|i| i as u64 + 1),
         new_line: new.map(|j| j as u64 + 1),
-        bytes: bytes.to_vec(),
+        text: LineText::of(bytes),
     };
     let mut rows = Vec::new();
     for edit in diff::lines(old, new, cost)? {

@@ -111,7 +111,7 @@ fn pages_stop_at_blob_bytes_of_lines_and_join_back_into_the_whole_diff() {
     let pages = pages(&sandbox, (base, head), None, 128);
     assert!(pages.len() > 1);
     for page in &pages {
-        let line_bytes: usize = lines_of(page).map(|line| line.bytes.len()).sum();
+        let line_bytes: usize = lines_of(page).map(|line| line.text.bytes().len()).sum();
         assert!(line_bytes as u64 <= TIGHT);
     }
     let cut_inside_a_file = pages

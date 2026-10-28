@@ -721,8 +721,8 @@
                 "Option<u64>"
               ],
               [
-                "bytes",
-                "Vec<u8>"
+                "text",
+                "LineText"
               ]
             ]
           }
@@ -1188,6 +1188,50 @@
                 "count",
                 "u64"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LineText",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Utf8",
+              "LineText__Utf8"
+            ],
+            [
+              1,
+              "Bytes",
+              "LineText__Bytes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "LineText__Bytes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LineText__Utf8",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
             ]
           }
         }

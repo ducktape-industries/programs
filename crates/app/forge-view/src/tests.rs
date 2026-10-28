@@ -157,7 +157,9 @@ fn release_diff(files: u64, lines: u64) -> Reply {
                     kind: forge::LineKind::Added,
                     old_line: None,
                     new_line: Some(at + 1),
-                    bytes: format!("pub fn f{n}_{at}(x: u64) -> u64 {{ x ^ {at} }}\n").into_bytes(),
+                    text: forge::LineText::Utf8(format!(
+                        "pub fn f{n}_{at}(x: u64) -> u64 {{ x ^ {at} }}\n"
+                    )),
                 })
                 .collect();
             forge::FileDiff {

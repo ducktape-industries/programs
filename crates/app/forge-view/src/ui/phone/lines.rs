@@ -133,7 +133,7 @@ fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
         .iter()
         .flat_map(|hunk| &hunk.lines)
         .map(|line| {
-            String::from_utf8_lossy(&line.bytes)
+            String::from_utf8_lossy(line.text.bytes())
                 .trim_end_matches('\n')
                 .to_owned()
         })

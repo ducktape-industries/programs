@@ -492,6 +492,7 @@ fn write_squash(
         return Err(wrong_state(crate::merge_conflict_message(
             "the squash conflicts, so nothing was written",
             &merge.conflicts,
+            cap(bounds.blob_bytes),
         )));
     }
     let commit = Commit {

@@ -121,12 +121,32 @@ pub enum LineKind {
     Deleted,
 }
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum LineText {
+    Utf8(String),
+    Bytes(Vec<u8>),
+}
+
+impl LineText {
+    pub fn of(bytes: &[u8]) -> Self {
+        match core::str::from_utf8(bytes) {
+            Ok(text) => Self::Utf8(text.to_owned()),
+            Err(_) => Self::Bytes(bytes.to_vec()),
+        }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Utf8(text) => text.as_bytes(),
+            Self::Bytes(bytes) => bytes,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct DiffLine {
     pub kind: LineKind,
     pub old_line: Option<u64>,
     pub new_line: Option<u64>,
-    /// Includes the original newline, if any. No patch markers or escaping.
-    pub bytes: Vec<u8>,
+    pub text: LineText,
 }
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct DiffHunk {

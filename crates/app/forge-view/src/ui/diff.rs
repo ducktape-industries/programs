@@ -123,8 +123,8 @@ impl Rows {
             for hunk in &file.hunks {
                 laid.hunks.push((row, rows.lines));
                 for (at, line) in hunk.lines.iter().enumerate() {
-                    if line.bytes.len() > longest {
-                        longest = line.bytes.len();
+                    if line.text.bytes().len() > longest {
+                        longest = line.text.bytes().len();
                         rows.widest = Some(row + 1 + at);
                     }
                 }
@@ -170,7 +170,7 @@ impl Rows {
         };
         Painted {
             kind: Kind::Line,
-            text: String::from_utf8_lossy(&line.bytes)
+            text: String::from_utf8_lossy(line.text.bytes())
                 .trim_end_matches('\n')
                 .to_owned(),
             path,
@@ -994,7 +994,7 @@ mod tests {
                         kind: LineKind::Added,
                         old_line: None,
                         new_line: Some(i as u64 + 1),
-                        bytes: format!("{text}\n").into_bytes(),
+                        text: forge::LineText::Utf8(format!("{text}\n")),
                     })
                     .collect(),
             }],
@@ -1079,7 +1079,7 @@ mod tests {
             kind,
             old_line: old,
             new_line: new,
-            bytes: b"x\n".to_vec(),
+            text: forge::LineText::Utf8("x\n".into()),
         };
         let mut edited = file("a.rs", &[]);
         edited.hunks[0].lines = vec![

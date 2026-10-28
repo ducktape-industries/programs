@@ -73,9 +73,9 @@ fn a_merge_takes_the_other_branch_whole_and_the_given_files_resolve_its_conflict
         diagnostic,
         json!({ "conflicts": [{
         "path": "README.md", "kind": "both-changed",
-        "base": { "start": 2, "count": 1 },
-        "target": { "start": 2, "count": 1 },
-        "change": { "start": 2, "count": 1 }
+        "base": { "start": 2, "count": 1, "text": "first line\n" },
+        "target": { "start": 2, "count": 1, "text": "feature line\n" },
+        "change": { "start": 2, "count": 1, "text": "main line\n" }
     }] })
     );
     assert_eq!(head(chain, "notes", "feature"), feature);
@@ -188,9 +188,9 @@ fn a_merge_marks_each_line_clash_and_keeps_the_clean_rest_of_every_file() {
         diagnostic,
         json!({ "conflicts": [
         { "path": "Cargo.toml", "kind": "add-add",
-          "base": { "start": 6, "count": 0 },
-          "target": { "start": 7, "count": 1 },
-          "change": { "start": 8, "count": 1 } },
+          "base": { "start": 6, "count": 0, "text": "" },
+          "target": { "start": 7, "count": 1, "text": "  \"c\",\n" },
+          "change": { "start": 8, "count": 1, "text": "  \"b\",\n" } },
         { "path": "gone.md", "reason": "deleted" }
     ] })
     );
