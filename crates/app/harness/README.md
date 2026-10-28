@@ -233,10 +233,14 @@ otherwise reach its current thread opens a branch instead, unless the agent's fr
 says `branches = false`: a conversation bound to that
 thread (its root, or the message itself when it is a thread's first) that copies the
 current thread's frames from its last summary on, leaves the current thread current and
-keeps a tally of its own. Messages in a direct-message channel, notices, reactions, a channel's top-level
+keeps a tally of its own. Its requests open with every byte its current thread's last one
+sent: the same system prompt and cache key, the copied frames with the lane and answerer each
+turn had, and the account that thread last placed on preferred, so its first turn reads that
+thread's prompt cache. What it is for comes after them, as a light input opening its own, and again after each of
+its summaries, which leave out the frames that first said it. Messages in a direct-message channel, notices, reactions, a channel's top-level
 messages the agent only listens to, and the first input when no thread is current stay
 with the current thread. Each turn of a branch that finishes an answer (`end_turn` with no
-tool call) gives its closing text, the essentials its manual asks for, to the agent's
+tool call) gives its closing text, the essentials that input asks for, to the agent's
 current thread as one light input, which rides that thread's next turn.
 `Renew { thread }` closes a bound conversation and opens its heir at the same place in
 one op (the agent, its manager, or whom its claimed conversations row's policy lists, as

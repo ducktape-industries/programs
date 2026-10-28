@@ -1124,21 +1124,23 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     reseal(ctx, thread, &asked)?;
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());
-    let bound = binding(ctx, thread)?;
-    let also = crate::conversations::also(ctx, thread.id)?;
-    let branch_of = crate::branches::canonical_of(ctx, thread.id)?;
     let branches = crate::agents::opens_branches(ctx, &agent.path);
+    let speaks_as = match crate::branches::canonical_of(ctx, thread.id)? {
+        Some(canonical) => crate::agents::thread(ctx, canonical)?,
+        None => thread.clone(),
+    };
+    let bound = binding(ctx, &speaks_as)?;
+    let also = crate::conversations::also(ctx, speaks_as.id)?;
     system.push(manual(
         agent,
-        &thread.title,
+        &speaks_as.title,
         bound.as_ref(),
         &also,
-        branch_of,
         branches,
     ));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
-    let cache_key = thread.id.to_string();
+    let cache_key = speaks_as.id.to_string();
     let header = Header {
         name: &model.name,
         max_tokens: config.max_tokens,
@@ -1464,6 +1466,7 @@ fn summarize(
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
+    crate::branches::summarized(ctx, thread)?;
     unseal(ctx, thread)
 }
 

@@ -14,6 +14,7 @@ use crate::state::{
     ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
     OPENERS, PLACES, TALLIES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
 };
+use crate::state::{ANSWERED, LANES};
 use crate::{Asking, Body, Context, Frame, Place, Said, Tally, ThreadRow};
 
 pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
@@ -98,11 +99,13 @@ fn branch(
     let key = place.key();
     let opening = Opening::Branch {
         from: main.id,
-        place,
+        place: place.clone(),
     };
     let mut row = open(ctx, agent, key.clone(), &opening)?;
     let from_summary = main.summary.map_or(1, |_| main.base);
     copied(ctx, &main, &mut row, from_summary)?;
+    crate::routes::inherited(ctx, main.id, row.id)?;
+    crate::branches::begun(ctx, &mut row, main.id, &place)?;
     TALLIES.put(ctx, &row.id, &Tally::default());
     crate::branches::opened(ctx, row.id, main.id);
     THREADS.put(ctx, &row.id, &row);
@@ -582,6 +585,12 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         FRAMES.put(ctx, &(row.id, frame.seq), frame)?;
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {
             WITHHELD.insert(ctx, &(row.id, frame.seq));
+        }
+        if let Some(lane) = LANES.get(ctx, &(from.id, frame.seq))? {
+            LANES.put(ctx, &(row.id, frame.seq), &lane);
+        }
+        if let Some(answerer) = ANSWERED.get(ctx, &(from.id, frame.seq))? {
+            ANSWERED.put(ctx, &(row.id, frame.seq), &answerer);
         }
     }
     crate::pictures::forked(ctx, from.id, row.id, &frames)?;

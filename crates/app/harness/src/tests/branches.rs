@@ -136,20 +136,76 @@ fn two_new_threads_are_answered_at_once_by_branches_that_begin_from_the_canonica
         said.iter().all(|text| !text.contains("second question")),
         "{said:?}"
     );
-    let manual = manual_of(chain, &to_one);
+    let told =
+        format!("This conversation, {one}, is a branch of your canonical conversation {main}");
+    let note = said
+        .iter()
+        .find(|text| text.contains(&told))
+        .unwrap_or_else(|| panic!("{said:?}"));
     assert!(
-        !manual.contains("It is your canonical conversation"),
-        "{manual}"
+        note.contains("Answer there: chat_post to channel general, with reply_to 2"),
+        "{note}"
     );
-    assert!(
-        manual.contains(&format!(
-            "It is a branch of your canonical conversation {main}: it began from that conversation's context"
-        )),
-        "{manual}"
+}
+
+fn without_marks(value: &Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .filter(|(key, _)| key.as_str() != "cache_control")
+                .map(|(key, value)| (key.clone(), without_marks(value)))
+                .collect(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(without_marks).collect()),
+        other => other.clone(),
+    }
+}
+
+#[test]
+fn a_branchs_first_request_opens_with_every_byte_the_canonical_ones_last_request_sent() {
+    let world = world();
+    let chain = &world.chain;
+    commit(chain, ADA, CONFIG, &branching(&scout()));
+    let main = world.opened("m1", "hello from general", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Noted."), "end_turn");
+    let open = chat::Op::CreateDmChannel {
+        counterpart: world.agent,
+        name: "scout".into(),
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &open).unwrap();
+    let room = chat::dm_channel_id(world.ada, world.agent);
+    world.post(ADA, &room, "d1", "a word in private");
+    chain.at(4, 0);
+    let main_asked = without_marks(&body(chain, &asked_for(chain, main)));
+    let answered_turn = &main_asked["messages"][1];
+    assert_eq!(answered_turn["role"], "assistant", "{main_asked}");
+    assert_eq!(
+        answered_turn["lane"]["service"], SERVICE,
+        "the turn carries the lane that answered it: {answered_turn}"
     );
-    assert!(
-        manual.contains("Answer there: chat_post to channel general, with reply_to 2"),
-        "{manual}"
+    model_says(chain, says("Heard."), "end_turn");
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").expect("a branch");
+    let branch_asked = without_marks(&body(chain, &asked_for(chain, one)));
+
+    let head = |body: &Value| {
+        let mut head = body.clone();
+        head.as_object_mut().unwrap().remove("messages");
+        head
+    };
+    assert_eq!(
+        head(&branch_asked),
+        head(&main_asked),
+        "the same system prompt, tools and cache key"
+    );
+    let main_messages = main_asked["messages"].as_array().unwrap();
+    let branch_messages = branch_asked["messages"].as_array().unwrap();
+    assert!(branch_messages.len() > main_messages.len());
+    assert_eq!(
+        &branch_messages[..main_messages.len()],
+        &main_messages[..],
+        "the canonical one's messages open the branch's"
     );
 }
 
@@ -257,6 +313,43 @@ fn a_message_that_ends_the_canonical_ones_wait_wakes_it_and_opens_no_branch() {
         .chain(held(chain, main))
         .any(|body| body.text().starts_with(&over));
     assert!(woke, "{:?}", frames(chain, main));
+}
+
+#[test]
+fn a_branch_that_compacts_is_told_again_what_it_is_for() {
+    let world = world();
+    let chain = &world.chain;
+    let config = Config {
+        compact_at: Some(1000),
+        ..scout()
+    };
+    commit(chain, ADA, CONFIG, &branching(&config));
+    let main = world.opened("m1", "hello from general", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(chain, says("Noted."), "end_turn");
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").expect("a branch");
+    chain.at(4, 0);
+    let to_one = asked_for(chain, one);
+    answer(
+        chain,
+        to_one.id,
+        Answer::Output(reply(says("Answered."), "end_turn", 1000)),
+    );
+    reply_in(&world, "q2", 2, "and a follow-up");
+    chain.at(5, 0);
+    summarized(chain, "Ada asked a first question and it was answered.");
+    let row = thread_row(chain, one);
+    assert!(row.summary.is_some(), "the branch compacted");
+
+    let after = said_to(chain, &asked_for(chain, one));
+    let told =
+        format!("This conversation, {one}, is a branch of your canonical conversation {main}");
+    assert!(after.iter().any(|text| text.contains(&told)), "{after:?}");
+    assert!(
+        after.iter().all(|text| !text.ends_with("first question")),
+        "the summary covers the thread's first message: {after:?}"
+    );
 }
 
 #[test]

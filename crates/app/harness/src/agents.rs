@@ -379,7 +379,6 @@ fn conversation_words(
     title: &str,
     bound: Option<&Place>,
     also: &[Place],
-    branch_of: Option<u64>,
     branches: bool,
 ) -> String {
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
@@ -423,7 +422,7 @@ fn conversation_words(
             format!("chat_post to channel {channel}, with reply_to {root}")
         }
     };
-    let several = !others.is_empty() && branch_of.is_none();
+    let several = !others.is_empty();
     if several {
         let mut every = vec![place];
         every.extend(others);
@@ -435,19 +434,6 @@ fn conversation_words(
              too. Answer each where it came from: chat_post to its channel, with reply_to for a \
              message's thread.",
             places = listed(&every),
-        );
-    }
-    if let Some(canonical) = branch_of {
-        return format!(
-            "- Conversation: {title}. It is a branch of your canonical conversation {canonical}: \
-             it began from that conversation's context to answer {words} alone, so your other \
-             threads don't wait on it. Only messages from there arrive here, and a post of yours \
-             there from another of your conversations arrives here too. Answer there: {answer}. \
-             When you finish an answer, end your turn with its essentials for your canonical \
-             conversation, in a few lines: what was decided, what changed (with links), what is \
-             left, and who waits on what. harness gives that closing text to your canonical \
-             conversation as one input; end with no text when nothing changed for it.{also_words}",
-            words = place.words(),
         );
     }
     format!(
@@ -473,7 +459,6 @@ pub(crate) fn manual(
     title: &str,
     bound: Option<&Place>,
     also: &[Place],
-    branch_of: Option<u64>,
     branches: bool,
 ) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
@@ -511,7 +496,7 @@ pub(crate) fn manual(
         name = agent.name,
         number = agent.number,
         manager = agent.manager,
-        conversation = conversation_words(title, bound, also, branch_of, branches),
+        conversation = conversation_words(title, bound, also, branches),
     )
 }
 
