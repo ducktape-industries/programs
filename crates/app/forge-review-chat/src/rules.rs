@@ -164,7 +164,7 @@ fn post(
     POSTED.put(ctx, &posted);
     let notify = chat::Op::Notify {
         channel_id: room.to_owned(),
-        message_id: chat::namespace::id(crate::PROGRAM, &format!("{posted:016x}")),
+        message_id: chat::namespace::id(&ctx.env().program, &format!("{posted:016x}")),
         thread: None,
         notice: chat::Notice {
             kind: forge::NOTICE.into(),

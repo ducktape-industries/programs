@@ -11,7 +11,7 @@ pub use program::ForgeReviewChat;
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub const PROGRAM: &str = "forge-review-chat";
+pub const PROGRAM: &str = "ducktape-industries/forge-review-chat";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Rule {
