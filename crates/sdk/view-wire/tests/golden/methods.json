@@ -1652,6 +1652,49 @@
     "reply": true
   },
   {
+    "kind": "sound.play",
+    "request": {
+      "name": "quack.wav",
+      "blobs": [
+        [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17
+        ]
+      ]
+    },
+    "reply": null
+  },
+  {
     "kind": "file.save",
     "request": {
       "name": "tape.png",
@@ -3280,7 +3323,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3324,7 +3368,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3368,7 +3413,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3412,7 +3458,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3456,7 +3503,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3500,7 +3548,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3544,7 +3593,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3588,7 +3638,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3632,7 +3683,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3676,7 +3728,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [
@@ -3720,7 +3773,8 @@
             "Artifact",
             "Socket",
             "Key",
-            "Voice"
+            "Voice",
+            "Sound"
           ],
           "min_width": 480,
           "targets": [

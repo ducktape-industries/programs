@@ -1564,6 +1564,7 @@ methods! {
     ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
+    SoundPlay, "sound.play", SaveFile, ();
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
@@ -1633,10 +1634,12 @@ pub enum Capability {
     Key,
     /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).
     Voice,
+    /// The view plays sound files on the app's speaker (`sound.play`).
+    Sound,
 }
 
 impl Capability {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 21] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1657,6 +1660,7 @@ impl Capability {
         Self::Socket,
         Self::Key,
         Self::Voice,
+        Self::Sound,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1682,6 +1686,7 @@ impl Capability {
             Self::Socket => "socket",
             Self::Key => "key",
             Self::Voice => "voice",
+            Self::Sound => "sound",
         }
     }
 

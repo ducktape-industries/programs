@@ -209,6 +209,10 @@ pub struct Chat {
     pub(crate) enlarged: Option<crate::attach::Enlarged>,
     #[serde(skip)]
     pub(crate) opening: Option<crate::attach::Opening>,
+    #[serde(skip)]
+    pub(crate) playing: Option<crate::attach::Playing>,
+    #[serde(skip)]
+    pub(crate) sound_refused: Option<(crate::attach::FileKey, String)>,
     // the rooms opened this session and left, by id
     #[serde(skip)]
     pub(crate) visited: BTreeMap<String, Visited>,

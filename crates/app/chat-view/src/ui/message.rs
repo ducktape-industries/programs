@@ -56,6 +56,8 @@ struct FileSeen {
     shown: Option<(Option<crate::attach::Picture>, bool)>,
     unread: Option<crate::attach::Unread>,
     opening: bool,
+    playing: bool,
+    sound_refused: Option<String>,
 }
 
 impl Seen {
@@ -91,10 +93,21 @@ impl Seen {
                         .opening
                         .as_ref()
                         .is_some_and(|opening| opening.key == key);
+                    let playing = chat
+                        .playing
+                        .as_ref()
+                        .is_some_and(|playing| playing.key == key);
+                    let sound_refused = chat
+                        .sound_refused
+                        .as_ref()
+                        .filter(|(refused, _)| *refused == key)
+                        .map(|(_, sentence)| sentence.clone());
                     FileSeen {
                         shown,
                         unread,
                         opening,
+                        playing,
+                        sound_refused,
                     }
                 })
                 .collect(),

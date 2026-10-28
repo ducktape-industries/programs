@@ -253,6 +253,10 @@ pub fn content_type(name: &str) -> &'static str {
         Some("webp") => "image/webp",
         Some("bmp") => "image/bmp",
         Some("svg") => "image/svg+xml",
+        Some("wav") => "audio/wav",
+        Some("mp3") => "audio/mpeg",
+        Some("ogg" | "oga") => "audio/ogg",
+        Some("flac") => "audio/flac",
         Some("pdf") => "application/pdf",
         Some("txt" | "log") => "text/plain",
         Some("md" | "markdown") => "text/markdown",
@@ -346,6 +350,7 @@ mod tests {
     #[test]
     fn a_type_is_named_by_the_extension() {
         assert_eq!(content_type("A.PNG"), "image/png");
+        assert_eq!(content_type("quack.WAV"), "audio/wav");
         assert_eq!(content_type("notes.txt"), "text/plain");
         assert_eq!(content_type("Makefile"), "application/octet-stream");
     }

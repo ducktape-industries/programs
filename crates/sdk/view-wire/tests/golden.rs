@@ -676,6 +676,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             ),
             true,
         ),
+        exchange::<methods::SoundPlay>(
+            SaveFile {
+                name: "quack.wav".into(),
+                blobs: vec![[0x11; 32]],
+            },
+            (),
+        ),
         exchange::<FileSave>(
             SaveFile {
                 name: "tape.png".into(),

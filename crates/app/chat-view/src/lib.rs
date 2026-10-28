@@ -123,6 +123,7 @@ impl View for Chat {
         Capability::File,
         Capability::Artifact,
         Capability::Key,
+        Capability::Sound,
     ];
     // at 480 an agent message's head line is cut at the room's edge
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);

@@ -255,6 +255,9 @@ pub(crate) fn managed_notices(name: &str) -> String {
 
 pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const SAVE: &str = "Save";
+pub(crate) const PLAY: &str = "Play";
+pub(crate) const STOP: &str = "Stop";
+pub(crate) const PLAYING: &str = "Playing…";
 pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
 pub(crate) const UPLOADING: &str = "Uploading…";
 pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";

@@ -5,7 +5,7 @@ use super::*;
 use files::BlobId;
 use view::methods::{
     BlobGet, ClipboardFiles, FilePick, FileRelease, FileSave, OpPut, Pasted, Picked, Putting,
-    SaveFile,
+    SaveFile, SoundPlay,
 };
 
 const SNAPSHOT: [u8; 32] = [5; 32];
@@ -421,6 +421,116 @@ fn a_message_draws_its_picture_and_saves_its_other_files_through_the_host() {
         blobs: vec![CHUNK],
     };
     assert_eq!(cx.host().requests::<FileSave>(), [save]);
+}
+
+#[test]
+fn a_sound_plays_in_its_message_until_it_ends_or_is_stopped() {
+    const SOUND: &str = "chat-message-m3-block-0/sound";
+    let (mut cx, view) = opened();
+    files_host(&mut cx);
+    cx.host().never::<SoundPlay>();
+    let quack = chat::Block::Attachment(chat::message::Attachment {
+        path: "/chat/general/m3/quack.wav".into(),
+        snapshot: SNAPSHOT,
+        name: "quack.wav".into(),
+        size: 3,
+        content_type: "audio/wav".into(),
+    });
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
+                    blocks: vec![quack.clone()],
+                    ..row(3, 8, "")
+                }])),
+                query => chat_reply(query),
+            })
+        }));
+    cx.host()
+        .stream::<Changes<::chat::Chat>>()
+        .send(block(4, posted("general")));
+    cx.run_until_parked();
+    cx.simulate_click(SOUND);
+    cx.run_until_parked();
+    let sound = SaveFile {
+        name: "quack.wav".into(),
+        blobs: vec![CHUNK],
+    };
+    assert_eq!(
+        cx.host().requests::<SoundPlay>(),
+        std::slice::from_ref(&sound)
+    );
+    view.read(|chat| assert!(chat.playing.is_some(), "it plays until the host answers"));
+    cx.simulate_click(SOUND);
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.playing.is_none(), "Stop drops the play"));
+    cx.simulate_click(SOUND);
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<SoundPlay>(), [sound.clone(), sound]);
+    cx.host().handle::<SoundPlay>(|_| Ok(()));
+    cx.host().answer_held::<SoundPlay>();
+    cx.run_until_parked();
+    view.read(|chat| assert!(chat.playing.is_none(), "an answered play has ended"));
+}
+
+fn sound_room(touch: bool) -> (TestAppContext, Entity<Chat>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let view = cx.open::<Chat>();
+    cx.simulate_touch(touch);
+    match touch {
+        true => cx.simulate_resize(390., 844.),
+        false => cx.simulate_resize(1280., 800.),
+    }
+    cx.run_until_parked();
+    seat(&mut cx);
+    files_host(&mut cx);
+    cx.host().never::<SoundPlay>();
+    let quack = chat::Block::Attachment(chat::message::Attachment {
+        path: "/chat/general/m3/quack.wav".into(),
+        snapshot: SNAPSHOT,
+        name: "quack.wav".into(),
+        size: 19_448,
+        content_type: "audio/wav".into(),
+    });
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
+                    blocks: vec![quack.clone()],
+                    ..row(3, 8, "")
+                }])),
+                query => chat_reply(query),
+            })
+        }));
+    match touch {
+        true => cx.simulate_click("chat-rooms-channel-general"),
+        false => cx.simulate_click("chat-sidebar-channel-general"),
+    }
+    cx.run_until_parked();
+    (cx, view)
+}
+
+#[test]
+fn a_sound_row_exports_its_frames_idle_and_playing() {
+    let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
+        return;
+    };
+    for touch in [false, true] {
+        let (mut cx, _view) = sound_room(touch);
+        let device = if touch { "phone" } else { "desktop" };
+        for stage in ["idle", "playing"] {
+            if stage == "playing" {
+                cx.simulate_click("chat-message-m3-block-0/sound");
+                cx.run_until_parked();
+            }
+            std::fs::write(
+                out.join(format!("sound-{device}-{stage}.json")),
+                serde_json::to_vec(&cx.whole_frame()).unwrap(),
+            )
+            .unwrap();
+        }
+    }
 }
 
 #[test]

@@ -86,6 +86,11 @@ pub(crate) struct Opening {
 
 type Spot = (Page, Option<String>, Option<u64>);
 
+pub(crate) struct Playing {
+    pub(crate) key: FileKey,
+    _asked: view::Task<()>,
+}
+
 #[derive(Clone)]
 pub(crate) enum Enlarged {
     File(Attachment),
@@ -726,6 +731,38 @@ impl Chat {
         if let Some(saving) = self.saving(file, cx) {
             saving.detach();
         }
+    }
+
+    pub(crate) fn play_sound(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        let key = (file.path.clone(), file.snapshot);
+        let shown = self.shown_files.get(&key);
+        let Some(blobs) = shown.and_then(|shown| shown.chunks.clone()) else {
+            return;
+        };
+        let sound = SaveFile {
+            name: file.name.clone(),
+            blobs,
+        };
+        let ask = cx.host().ask::<SoundPlay>(sound);
+        let played = key.clone();
+        let asked = cx.spawn(async move |this, cx| {
+            let answer = ask.await;
+            let _ = this.update(cx, |chat, cx| {
+                chat.playing = None;
+                if let Err(refusal) = answer {
+                    chat.sound_refused = Some((played, design::sentence(&refusal)));
+                }
+                cx.notify();
+            });
+        });
+        self.sound_refused = None;
+        self.playing = Some(Playing { key, _asked: asked });
+        cx.notify();
+    }
+
+    pub(crate) fn stop_sound(&mut self, cx: &mut Context<Self>) {
+        self.playing = None;
+        cx.notify();
     }
 
     pub(crate) fn open_on_device(&mut self, file: &Attachment, cx: &mut Context<Self>) {
