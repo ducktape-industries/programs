@@ -12,6 +12,25 @@ impl Chat {
     // Every name a mention may carry, each marked whether the menu offers
     // it: after `@` the roster's and the room's members', after `#` the rooms.
     pub(crate) fn mention_choices(&self) -> Vec<MentionChoice> {
+        if self.names.ready().is_none() {
+            return Vec::new();
+        }
+        let mut choices = self.people_choices();
+        choices.extend(self.room_choices());
+        choices
+    }
+
+    // What the menu a name typed after `sigil` opens offers: the rooms after `#`, the people
+    // after `@`.
+    pub(crate) fn naming_choices(&self, sigil: char) -> Vec<MentionChoice> {
+        match (self.names.ready(), sigil) {
+            (None, _) => Vec::new(),
+            (Some(_), '#') => self.room_choices(),
+            (Some(_), _) => self.people_choices(),
+        }
+    }
+
+    fn people_choices(&self) -> Vec<MentionChoice> {
         let Some(names) = self.names.ready() else {
             return Vec::new();
         };
@@ -32,7 +51,6 @@ impl Chat {
                 sigil: '@',
                 typed: false,
             })
-            .chain(self.room_choices())
             .collect()
     }
 
@@ -43,7 +61,9 @@ impl Chat {
     // `#`; an archived one is named, never offered. The link's label leaves
     // out what would end it early.
     fn room_choices(&self) -> Vec<MentionChoice> {
-        let chain = &self.session.chain_id;
+        let Some(link) = crate::links::channel_links(&self.session.chain_id) else {
+            return Vec::new();
+        };
         let mut rooms: Vec<(Option<u64>, MentionChoice)> = self
             .channels
             .ready()
@@ -51,7 +71,7 @@ impl Chat {
             .flatten()
             .filter(|info| ::chat::dm_peers(&info.channel.id).is_none())
             .filter_map(|info| {
-                let link = crate::links::channel_link(chain, &info.channel.id, None)?;
+                let link = link(&info.channel.id)?;
                 let name = &info.channel.name;
                 let label: String = name
                     .chars()
@@ -68,7 +88,7 @@ impl Chat {
                 Some((self.active.get(&info.channel.id).copied(), room))
             })
             .collect();
-        rooms.sort_by_key(|(active, room)| (Reverse(*active), room.label.to_lowercase()));
+        rooms.sort_by_cached_key(|(active, room)| (Reverse(*active), room.label.to_lowercase()));
         rooms.into_iter().map(|(_, room)| room).collect()
     }
 
@@ -80,10 +100,10 @@ impl Chat {
         cx: &mut Context<Self>,
     ) {
         let key = target.key();
-        let naming = (self.drafts.get(&key)).is_some_and(|draft| draft.typed().is_some());
-        let choices = match &event {
-            Event::Action(_) => self.mention_choices(),
-            Event::Key(..) if naming => self.mention_choices(),
+        let naming = (self.drafts.get(&key)).and_then(|draft| draft.typed());
+        let choices = match (&event, naming) {
+            (Event::Action(_), _) => self.mention_choices(),
+            (Event::Key(..), Some((sigil, _))) => self.naming_choices(sigil),
             _ => Vec::new(),
         };
         // the draft the frame drew; none is an event that came the tick

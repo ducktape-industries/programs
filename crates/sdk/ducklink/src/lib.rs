@@ -178,6 +178,24 @@ pub fn mint(chain: &str, program: &str, tail: &[&str]) -> Option<String> {
         .map(|link| link.to_string())
 }
 
+/// [`mint`] for many links on one chain and program, the chain read and the program checked
+/// once: what a list of rooms mints its links with.
+pub fn minter(chain: &str, program: &str) -> Option<impl Fn(&[&str]) -> Option<String>> {
+    let root = mint(chain, program, &[])?;
+    Some(move |tail: &[&str]| {
+        let mut link = root.clone();
+        for segment in tail {
+            let encoded = encode(segment);
+            if segment.is_empty() || validate_segment_name(segment, &encoded).is_err() {
+                return None;
+            }
+            link.push('/');
+            link.push_str(&encoded);
+        }
+        Some(link)
+    })
+}
+
 pub fn path(program: &str, tail: &[&str]) -> Option<String> {
     program_segment(program).ok()?;
     let mut spelled = written(program);
@@ -654,6 +672,26 @@ mod tests {
         assert_eq!(Link::parse(&link).unwrap().tail, ["design", "7"]);
         assert_eq!(mint("", "chat", &["design"]), None, "no chain yet");
         assert_eq!(mint(&chain, "chat", &[""]), None, "an empty segment");
+    }
+
+    #[test]
+    fn a_minter_mints_what_mint_does() {
+        let chain = "net#0a1b2c3d";
+        let tails: [&[&str]; 6] = [
+            &["general"],
+            &["forge:web:3", "42"],
+            &["보고서 #1"],
+            &[],
+            &[""],
+            &[".."],
+        ];
+        for program in ["chat", "o/forge"] {
+            let minted = minter(chain, program).unwrap();
+            for tail in tails {
+                assert_eq!(minted(tail), mint(chain, program, tail), "{tail:?}");
+            }
+        }
+        assert!(minter("", "chat").is_none(), "no chain yet");
     }
 
     #[test]

@@ -118,6 +118,128 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
             theme,
         ));
     }
+    let (theme, ladder) = (*theme, *ladder);
+    let drawn = drawn(chat, cx);
+    list.child(
+        cx.memo("chat-sidebar-rooms-list", drawn, move |chat, _, cx| {
+            rooms_list(chat, cx, &theme, &ladder)
+        }),
+    )
+}
+
+// What the room list draws of each row: the list is lowered again only when it moves, so a
+// render for anything else costs it nothing however many rooms it holds.
+#[derive(PartialEq)]
+struct Drawn {
+    lines: Vec<DrawnLine>,
+    dms: Vec<DrawnDm>,
+    at: usize,
+}
+
+#[derive(PartialEq)]
+struct DrawnRoom {
+    id: String,
+    name: String,
+    members_only: bool,
+    unread: bool,
+    waits: bool,
+    selected: bool,
+}
+
+#[derive(PartialEq)]
+enum DrawnLine {
+    Room {
+        room: DrawnRoom,
+        depth: usize,
+        active: bool,
+        landing: Option<bool>,
+    },
+    Folder {
+        path: String,
+        name: String,
+        own: Option<DrawnRoom>,
+        depth: usize,
+        open: bool,
+        unread: usize,
+        active: bool,
+        landing: Option<bool>,
+    },
+}
+
+#[derive(PartialEq)]
+struct DrawnDm {
+    room: DrawnRoom,
+    peer: u64,
+    name: String,
+    agent: bool,
+    face: (Option<abi::BlobId>, bool),
+    active: bool,
+}
+
+fn drawn_room(chat: &Chat, info: &ChannelInfo, open: Option<&str>) -> DrawnRoom {
+    let id = &info.channel.id;
+    DrawnRoom {
+        id: id.clone(),
+        name: info.channel.name.clone(),
+        members_only: info.channel.members_only(),
+        unread: chat.unread(info),
+        waits: super::room_menu::waits(chat, id),
+        selected: open == Some(id.as_str()),
+    }
+}
+
+fn drawn(chat: &Chat, cx: &mut Context<Chat>) -> Drawn {
+    let open = chat.room.as_ref().map(|room| room.id.as_str());
+    let room_list = chat.room_list();
+    let plain = chat.lines(&room_list.channels);
+    let dms = room_list.dms.iter();
+    let dms = dms.map(|dm| Spot::Room(dm.info.channel.id.clone()));
+    let spots: Vec<Spot> = plain.iter().map(Line::spot).chain(dms).collect();
+    let at = chat.rooms_at(&spots);
+    let lines = plain.iter().enumerate().map(|(index, line)| {
+        let (active, landing) = (index == at, chat.landing(&line.entry()));
+        match line {
+            Line::Room { info, depth } => DrawnLine::Room {
+                room: drawn_room(chat, info, open),
+                depth: *depth,
+                active,
+                landing,
+            },
+            Line::Folder(folder) => DrawnLine::Folder {
+                path: folder.path.clone(),
+                name: folder.name.to_owned(),
+                own: folder.own.map(|own| drawn_room(chat, own, open)),
+                depth: folder.depth,
+                open: folder.open,
+                unread: folder.unread,
+                active,
+                landing,
+            },
+        }
+    });
+    let lines = lines.collect();
+    let names = chat.names.ready();
+    let mut dms = Vec::new();
+    for (index, dm) in room_list.dms.iter().enumerate() {
+        let peer = Principal::Account(dm.peer);
+        dms.push(DrawnDm {
+            room: drawn_room(chat, dm.info, open),
+            peer: dm.peer,
+            name: names.map_or_else(|| words::account(dm.peer), |n| n.member(&peer)),
+            agent: names.is_some_and(|n| crate::message::agent(n, &peer)),
+            face: chat.faces.dep(dm.peer, cx),
+            active: plain.len() + index == at,
+        });
+    }
+    Drawn { lines, dms, at }
+}
+
+fn rooms_list(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
     let open = chat.room.as_ref().map(|room| room.id.as_str());
     let room_list = chat.room_list();
     let plain = chat.lines(&room_list.channels);
@@ -235,7 +357,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         box_ = box_.child(row);
         index += 1;
     }
-    list.child(box_)
+    box_
 }
 
 /// "+ New channel", or "✕ Close" while the create dialog is open.

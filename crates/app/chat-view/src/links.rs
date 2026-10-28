@@ -15,6 +15,12 @@ pub fn channel_link(chain: &str, channel: &str, seq: Option<u64>) -> Option<Stri
     ducklink::mint(chain, ::chat::PROGRAM, &tail)
 }
 
+/// [`channel_link`] for many rooms of one chain: the chain read once.
+pub(crate) fn channel_links(chain: &str) -> Option<impl Fn(&str) -> Option<String>> {
+    let minted = ducklink::minter(chain, ::chat::PROGRAM)?;
+    Some(move |channel: &str| minted(&[channel]))
+}
+
 pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
     let tail: Vec<&str> = path
         .split('/')

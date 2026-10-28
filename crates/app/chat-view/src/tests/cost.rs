@@ -343,6 +343,10 @@ fn a_long_thread_measured() {
 }
 
 fn room_among(rooms: usize) -> TestAppContext {
+    room_and_view(rooms).0
+}
+
+fn room_and_view(rooms: usize) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host()
@@ -365,14 +369,104 @@ fn room_among(rooms: usize) -> TestAppContext {
             })
         }));
     cx.simulate_resize(1200., 800.);
-    let _view = cx.open::<Chat>();
+    let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
     cx.simulate_range("chat-message-list", ROOM_ROWS - 20..ROOM_ROWS);
     cx.simulate_focus("draft-general/editor");
     cx.run_until_parked();
-    cx
+    (cx, view)
+}
+
+// A name typed after `#` narrows the menu and leaves the room list kept.
+#[test]
+fn a_name_typed_keeps_the_room_list() {
+    let mut cx = room_among(30);
+    cx.memo_checks(false);
+    cx.simulate_input("draft-general/editor", "x #");
+    cx.simulate_input("draft-general/editor", "x #r");
+    assert!(drew(&cx), "the menu narrows");
+    let anew = cx.memos_lowered();
+    assert!(
+        !anew.iter().any(|memo| memo.starts_with("chat-sidebar")),
+        "{anew:?}"
+    );
+    let kept = cx.memos_kept();
+    assert!(
+        kept.iter().any(|memo| memo == "chat-sidebar-rooms-list"),
+        "the room list is kept whole: {kept:?}"
+    );
+}
+
+#[test]
+#[ignore = "measurement: prints what a name typed after # costs the view against the rooms listed"]
+fn a_name_typed_measured() {
+    for rooms in [30, 300, 900] {
+        let (mut cx, view) = room_and_view(rooms);
+        cx.simulate_input("draft-general/editor", "x");
+        let started = Instant::now();
+        for _ in 0..20 {
+            view.read(|chat| std::hint::black_box(chat.naming_choices('#').len()));
+        }
+        let choices = started.elapsed().as_secs_f64() * 1e6 / 20.;
+        let started = Instant::now();
+        for _ in 0..20 {
+            view.read(|chat| {
+                let list = chat.room_list();
+                std::hint::black_box(chat.lines(&list.channels).len())
+            });
+        }
+        let listed = started.elapsed().as_secs_f64() * 1e6 / 20.;
+        let started = Instant::now();
+        for _ in 0..20 {
+            view.read(|chat| {
+                let all = chat.naming_choices('#');
+                std::hint::black_box(crate::composer::matching_choices(&all, '#', "r").len())
+            });
+        }
+        let matched = started.elapsed().as_secs_f64() * 1e6 / 20. - choices;
+        let typed = [
+            "x #",
+            "x #r",
+            "x #ro",
+            "x #roo",
+            "x #room",
+            "x #room-",
+            "x #room-1",
+            "x #room-12",
+        ];
+        let (mut lowered, mut renders, mut whole, mut render, mut lower, mut diff) = (
+            0,
+            0,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+        );
+        for text in typed {
+            cx.simulate_input("draft-general/editor", text);
+            for tick in cx.reports() {
+                renders += usize::from(tick.rendered);
+                lowered += tick.lowered;
+                whole += tick.whole;
+                render += tick.render;
+                lower += tick.lower;
+                diff += tick.diff;
+            }
+        }
+        let keys = typed.len() as f64;
+        let each = |time: Duration| time.as_secs_f64() * 1e6 / keys;
+        eprintln!(
+            "{rooms} rooms, {} nodes: # choices {choices:.0} µs, matched {matched:.0} µs, room lines {listed:.0} µs; a # key {:.0} µs (render {:.0} lower {:.0} diff {:.0}), {:.0} nodes lowered, {renders} renders for {keys} keys",
+            cx.root().count(),
+            each(whole),
+            each(render),
+            each(lower),
+            each(diff),
+            lowered as f64 / keys,
+        );
+    }
 }
 
 fn drew(cx: &TestAppContext) -> bool {

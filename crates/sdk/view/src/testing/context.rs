@@ -177,6 +177,12 @@ impl TestAppContext {
         let memos = self.app_mut().inner.memos.borrow();
         memos.anew.iter().map(ToString::to_string).collect()
     }
+    // The memos the last frame the view rendered kept from the frame before, by id, in the
+    // order it reached them: a memo kept inside a kept one stands in it, unnamed here.
+    pub fn memos_kept(&mut self) -> Vec<String> {
+        let memos = self.app_mut().inner.memos.borrow();
+        memos.kept.iter().map(ToString::to_string).collect()
+    }
     /// The ticks the last `simulate_*`, `run_until_parked` or `tick` ran,
     /// in order.
     pub fn reports(&self) -> &[TickReport] {

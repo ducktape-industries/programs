@@ -564,7 +564,8 @@ pub fn composer(
         .drafts
         .get(&key)
         .expect("seated by `Chat::render` before the frame");
-    let choices = chat.mention_choices();
+    let naming = draft.typed().map(|(sigil, _)| sigil);
+    let choices = naming.map_or_else(Vec::new, |sigil| chat.naming_choices(sigil));
     let (commit, cancel) = match target {
         Target::Post { .. } => (words::SEND, None),
         Target::Edit { .. } => (

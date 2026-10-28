@@ -374,3 +374,80 @@ fn cached_views_pass_the_debug_check() {
     bump(&mut cx, &inner);
     assert!(cx.has_text("inner 2") && cx.has_text("left 0"));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Nested {
+    heading: String,
+    elsewhere: u32,
+}
+impl View for Nested {
+    const NAME: &'static str = "Nested";
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self::default()
+    }
+}
+impl Render for Nested {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let heading = self.heading.clone();
+        let list = memo("list", heading.clone(), move |_, _| {
+            let items = (0..5).map(|index| {
+                memo(format!("item-{index}"), index, move |_, _| {
+                    div()
+                        .id(format!("item-{index}"))
+                        .child(format!("item {index}"))
+                })
+            });
+            div().id("list").child(heading).children(items)
+        });
+        div()
+            .id("nested")
+            .child(self.elsewhere.to_string())
+            .child(list)
+    }
+}
+
+// A memo kept for a frame keeps the memos inside it: once what it reads moves, it alone is
+// lowered again.
+#[test]
+fn a_kept_memo_keeps_the_memos_inside_it() {
+    let mut cx = TestAppContext::new();
+    let nested = cx.open::<Nested>();
+    cx.memo_checks(false);
+    for _ in 0..2 {
+        cx.update(&nested, |nested, _, cx| {
+            nested.elsewhere += 1;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.memos_lowered().is_empty(), "the list was kept");
+        assert_eq!(cx.memos_kept(), ["list"], "its items stand inside it");
+    }
+    cx.update(&nested, |nested, _, cx| {
+        nested.heading = "rooms".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.memos_lowered(), ["list"]);
+    let items: Vec<String> = (0..5).map(|index| format!("item-{index}")).collect();
+    assert_eq!(
+        cx.memos_kept(),
+        items,
+        "the list lowered again keeps its items"
+    );
+    assert!(cx.has_text("rooms"));
+    assert!(cx.has_text("item 4"));
+}
+
+#[test]
+fn nested_memos_pass_the_debug_check() {
+    let mut cx = TestAppContext::new();
+    let nested = cx.open::<Nested>();
+    for _ in 0..2 {
+        cx.update(&nested, |nested, _, cx| {
+            nested.elsewhere += 1;
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+    assert!(cx.has_text("item 4") && cx.has_text("2"));
+}

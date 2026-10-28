@@ -121,6 +121,7 @@ pub struct Lowering<'a> {
     lowered: usize,
     opaque: Vec<bool>,
     entities: Vec<u64>,
+    within: Vec<Vec<crate::memo::Key>>,
     tooltip: bool,
 }
 
@@ -145,6 +146,7 @@ impl<'a> Lowering<'a> {
             lowered: 0,
             opaque: Vec::new(),
             entities: Vec::new(),
+            within: Vec::new(),
             tooltip: false,
         }
     }
@@ -160,6 +162,7 @@ impl<'a> Lowering<'a> {
             lowered: 0,
             opaque: Vec::new(),
             entities: Vec::new(),
+            within: Vec::new(),
             tooltip: true,
         }
     }
@@ -228,24 +231,39 @@ impl<'a> Lowering<'a> {
         let id = key.id.clone();
         let (shell, check) = match checks {
             true => {
+                let inside = !self.within.is_empty();
                 let node = self.lower_anew(key, deps, build, frame);
-                (entry.shell, Some(node))
+                match inside {
+                    true => (node.clone(), Some(node)),
+                    false => (entry.shell, Some(node)),
+                }
             }
             false => {
                 self.row.take();
                 let dense = entry.dense.iter().cloned();
                 self.app.inner.dense.borrow_mut().extend(dense);
                 let shell = entry.shell.clone();
+                if let Some(open) = self.within.last_mut() {
+                    open.push(key.clone());
+                    open.extend(entry.within.iter().cloned());
+                }
+                let mut memos = self.app.inner.memos.borrow_mut();
+                for inner in &entry.within {
+                    if let Some(kept) = memos.entries.get_mut(inner) {
+                        kept.seen = frame;
+                    }
+                }
                 let entry = crate::memo::Entry {
                     seen: frame,
                     ..entry
                 };
-                self.app.inner.memos.borrow_mut().entries.insert(key, entry);
+                memos.entries.insert(key, entry);
                 (shell, None)
             }
         };
-        let hit = crate::memo::Hit { path, id, check };
-        self.app.inner.memos.borrow_mut().hits.push(hit);
+        let mut memos = self.app.inner.memos.borrow_mut();
+        memos.kept.push(id.clone());
+        memos.hits.push(crate::memo::Hit { path, id, check });
         shell
     }
 
@@ -258,11 +276,17 @@ impl<'a> Lowering<'a> {
     ) -> wire::Node {
         let dense_from = self.app.inner.dense.borrow().len();
         self.opaque.push(false);
+        self.within.push(Vec::new());
         slots::begin_journal(self.slots());
         let element = build(self.window, self.app);
         let mut node = self.lower_element(element);
         let journal = slots::end_journal(self.slots());
         let opaque = self.opaque.pop().expect("its own mark");
+        let within = self.within.pop().expect("its own memos");
+        if let Some(open) = self.within.last_mut() {
+            open.push(key.clone());
+            open.extend(within.iter().cloned());
+        }
         assert!(
             node.identity().is_some() || key.row.is_some(),
             "memo {} lowers to a node with no id: give the element it builds one",
@@ -277,6 +301,7 @@ impl<'a> Lowering<'a> {
                 journal,
                 dense,
                 seen: frame,
+                within,
             };
             self.app.inner.memos.borrow_mut().entries.insert(key, entry);
         }

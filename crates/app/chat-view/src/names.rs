@@ -13,8 +13,9 @@ pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoic
     let accounts = names.people().map(Principal::Account);
     let members = members.iter().filter(|principal| names.pickable(principal));
     let mut choices: Vec<MentionChoice> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for principal in accounts.chain(members.cloned()) {
-        if !choices.iter().any(|choice| choice.principal == principal) {
+        if seen.insert(principal.clone()) {
             choices.push(MentionChoice {
                 label: names.mention(&principal)[1..].to_string(),
                 offered: offered(names, &principal),
@@ -22,7 +23,7 @@ pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoic
             });
         }
     }
-    choices.sort_by_key(|choice| choice.label.to_lowercase());
+    choices.sort_by_cached_key(|choice| choice.label.to_lowercase());
     choices
 }
 

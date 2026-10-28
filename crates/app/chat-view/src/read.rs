@@ -139,19 +139,16 @@ impl Chat {
         if !self.reads.places.loaded {
             return;
         }
+        let positions = &mut self.reads.places.positions;
         for (room, cursor) in &self.reads.cursors {
-            self.reads
-                .places
-                .positions
-                .entry(room.clone())
-                .or_insert_with(|| ReadPosition::at(*cursor));
+            if !positions.contains_key(room) {
+                positions.insert(room.clone(), ReadPosition::at(*cursor));
+            }
         }
-        let listed = self.channels.ready();
-        if let Some(listed) = listed {
-            self.reads
-                .places
-                .positions
-                .retain(|room, _| listed.iter().any(|info| &info.channel.id == room));
+        if let Some(listed) = self.channels.ready() {
+            let listed: std::collections::HashSet<&str> =
+                listed.iter().map(|info| info.channel.id.as_str()).collect();
+            positions.retain(|room, _| listed.contains(room.as_str()));
         }
         let mut seen = Vec::new();
         if let Some(room) = self
