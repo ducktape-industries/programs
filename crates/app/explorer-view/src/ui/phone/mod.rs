@@ -24,6 +24,7 @@ mod pages;
 mod parts;
 mod program;
 mod programs;
+mod send;
 mod tx;
 mod txs;
 mod unlinked;
@@ -71,6 +72,7 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
     let sheet = match &view.sheet {
         Some(Sheet::Add) => Some(programs::add_sheet(view, cx, k)),
         Some(Sheet::Program(name)) => programs::program_sheet(view, name, cx, k),
+        None if view.sending.is_some() => send::sheet(view, cx, k),
         None => form::sheet(view, cx, k),
     };
     let drawn = sheet.is_some();

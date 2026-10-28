@@ -250,6 +250,7 @@ pub(super) fn program(
             cx,
             theme,
         ))
+        .children((!listed).then(|| send::opener(name, cx, theme)))
         .children(presses(view, network, name, listed, cx, theme));
     let page_form = form(
         view,
@@ -347,6 +348,7 @@ pub(super) fn program(
         .flex_col()
         .child(title)
         .children(page_form)
+        .children(send::form(view, name, cx, theme, ladder))
         .child(heading(
             "explorer-capabilities-header",
             "Capabilities",

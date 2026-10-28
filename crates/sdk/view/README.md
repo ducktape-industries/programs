@@ -303,7 +303,9 @@ program's reply bytes as they are, and followed with `NamedChanges`, its
 name answered as `Changes<P>` is. They are the same two kinds and bytes on
 the wire, so the host answers them as it answers `Query<P>` and
 `Changes<P>`; the view writes and reads the bytes itself (chat-view does it
-by the program's schema, through `borsh-json`).
+by the program's schema, through `borsh-json`). An op to such a program
+goes with `NamedSubmit`, the same `Call` `Submit<P>` sends, answered with
+its `Submitted` (the explorer's Send an op writes the bytes the same way).
 
 A cursored listing is read one of two ways. `host.query_all(|after| ask)`
 follows it to its end: the closure is handed each page's cursor (`None`

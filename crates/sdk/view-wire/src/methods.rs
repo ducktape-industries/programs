@@ -308,6 +308,27 @@ impl Method for NamedQuery {
     }
 }
 
+/// `op.submit` to a program the view knows by name only when it runs: the `Call` `Submit<P>` sends, with bytes the view wrote.
+pub struct NamedSubmit;
+impl sealed::Sealed for NamedSubmit {}
+impl Method for NamedSubmit {
+    const KIND: &'static str = "op.submit";
+    type Request = Call;
+    type Reply = Submitted;
+    fn encode_request(request: &Call) -> Vec<u8> {
+        encode(request)
+    }
+    fn decode_request(bytes: &[u8]) -> Result<Call, String> {
+        decode(bytes)
+    }
+    fn encode_reply(reply: &Submitted) -> Vec<u8> {
+        encode(reply)
+    }
+    fn decode_reply(bytes: &[u8]) -> Result<Submitted, String> {
+        decode(bytes)
+    }
+}
+
 // `program.changes` of a program named when the view runs: the request is
 // its name, as `Changes<P>` sends it, and the items are `Changes<P>`'s.
 pub struct NamedChanges;

@@ -39,6 +39,7 @@ mod blocks;
 mod overview;
 pub(crate) mod phone;
 mod programs;
+mod send;
 mod transactions;
 use accounts::{account, accounts};
 use blocks::{block, blocks};

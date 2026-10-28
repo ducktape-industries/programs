@@ -31,6 +31,24 @@ pub fn read(ctx: &QueryCtx, code: BlobId, name: &str) -> Result<Option<Vec<u8>>,
     }
 }
 
+pub fn find<'m>(module: &'m [u8], name: &str) -> Option<&'m [u8]> {
+    let mut rest = module.strip_prefix(MODULE)?;
+    while let Some((&id, after)) = rest.split_first() {
+        let (size, used) = leb(after)?;
+        let after = after.get(used as usize..)?;
+        let body = after.get(..size as usize)?;
+        rest = &after[size as usize..];
+        if id == CUSTOM {
+            let (length, used) = leb(body)?;
+            let named = &body[used as usize..];
+            if named.get(..length as usize)? == name.as_bytes() {
+                return Some(&named[length as usize..]);
+            }
+        }
+    }
+    None
+}
+
 pub fn list(ctx: &QueryCtx, code: BlobId) -> Result<Option<Vec<Custom>>, Error> {
     let read = reader(ctx, code);
     let blob_len = code_len(ctx, code)?;

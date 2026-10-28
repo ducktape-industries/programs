@@ -342,3 +342,44 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Sound => "plays sound files on your speakers",
     }
 }
+
+pub(crate) const SEND_AN_OP: &str = "Send an op";
+pub(crate) const SEND: &str = "Send";
+pub(crate) const OP: &str = "Op";
+pub(crate) const OP_HINT: &str = "JSON as network_schema shows it, or hex, or base64";
+pub(crate) const READING_OP: &str = "Reading the op…";
+pub(crate) const NOT_AN_OP: &str = "This reads as neither JSON, hex nor base64.";
+
+pub(crate) fn send_to(program: &str) -> String {
+    format!("Send an op to {program}")
+}
+
+pub(crate) fn not_json(why: &str) -> String {
+    format!("This isn't JSON: {why}.")
+}
+
+pub(crate) fn nothing_runs_as(program: &str) -> String {
+    format!("Nothing runs as {program}.")
+}
+
+pub(crate) fn code_unread(program: &str, why: &str) -> String {
+    format!("{program}'s code didn't read: {why}")
+}
+
+pub(crate) fn code_not_held(program: &str) -> String {
+    format!(
+        "This node doesn't hold {program}'s code, so the op can't be read as JSON; send it as hex or base64."
+    )
+}
+
+pub(crate) fn no_schema(program: &str) -> String {
+    format!("{program}'s code carries no schema, so it takes an op as hex or base64.")
+}
+
+pub(crate) fn bad_schema(program: &str) -> String {
+    format!("{program}'s schema doesn't read, so it takes an op as hex or base64.")
+}
+
+pub(crate) fn sent(title: &str) -> String {
+    format!("Sent: {title}")
+}

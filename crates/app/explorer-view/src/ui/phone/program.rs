@@ -68,6 +68,7 @@ fn detail(
         .child(section("explorer-about-header", "About", None, k))
         .children(about(view, network, name, code, cx, k))
         .children(scheduled(view, network, name, k))
+        .children((!listed).then(|| super::send::row(name, cx, k)))
         .children((!listed).then(|| transactions(name, cx, k)))
         .into_any_element()
 }

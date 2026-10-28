@@ -310,7 +310,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
         .children(fields)
 }
 
-fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
+pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
     match shown {
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account(view, *number, at, cx, theme),

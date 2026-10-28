@@ -327,6 +327,12 @@ pub struct Explorer {
     /// the phone's sheet over the page, if one is open
     #[serde(skip)]
     pub(crate) sheet: Option<Sheet>,
+    #[serde(skip)]
+    pub(crate) sending: Option<crate::sending::Sending>,
+    #[serde(skip)]
+    pub(crate) schemas: crate::sending::Schemas,
+    #[serde(skip)]
+    pub(crate) sends: u64,
     // each account's picture, read by its blob id as a face first draws it
     #[serde(skip)]
     pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,

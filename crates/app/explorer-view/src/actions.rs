@@ -38,6 +38,7 @@ impl Explorer {
     pub(crate) fn close_sheet(&mut self, cx: &mut Context<Self>) {
         self.sheet = None;
         self.acting.form = None;
+        self.sending = None;
         cx.notify();
     }
 
@@ -57,6 +58,7 @@ impl Explorer {
         self.cursor = None;
         self.searching = false;
         self.sheet = None;
+        self.sending = None;
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         self.search.reset("");
         cx.notify();
@@ -151,6 +153,10 @@ impl Explorer {
     }
 
     pub(crate) fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
+        if let Some((program, op)) = crate::sending::linked(route) {
+            self.go(Route::Program(program.clone()), cx);
+            return self.open_send(program, &op, cx);
+        }
         if let Some(opened) = Route::from_path(route) {
             return self.go(opened, cx);
         }

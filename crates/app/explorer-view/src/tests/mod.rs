@@ -12,6 +12,7 @@ mod pages;
 mod phone;
 mod screens;
 mod search;
+mod sending;
 mod transactions;
 mod window;
 
@@ -537,6 +538,10 @@ pub(crate) fn programs_hooking(
                 (abi::role::EGRESS, "egress"),
                 (abi::role::HALO, "halo"),
             ])),
+            programs::Query::Program(name) => programs::Reply::Program {
+                height: 1,
+                entry: programs.iter().find(|entry| entry.program == name).cloned(),
+            },
             other => panic!("unexpected query: {other:?}"),
         })
     });

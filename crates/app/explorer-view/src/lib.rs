@@ -7,6 +7,7 @@ mod chain;
 mod decode;
 mod load;
 mod queries;
+mod sending;
 mod state;
 pub(crate) mod ui;
 mod watch;
