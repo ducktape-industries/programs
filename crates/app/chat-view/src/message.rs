@@ -65,7 +65,7 @@ pub struct SystemLine {
 // `<program>:<name>:<n>` and reads `<name> #<n> <event>`: `opened programs 213` is
 // `programs #213 opened`, about `forge:programs:213`.
 pub fn system_line(program: &str, code: &str, channel: &str) -> SystemLine {
-    let own = chat::namespace::program(channel) == Some(program);
+    let own = chat::namespace::is_of(channel, program);
     let about = || {
         let (rest, n) = code.rsplit_once(' ')?;
         let n: u64 = n.parse().ok()?;

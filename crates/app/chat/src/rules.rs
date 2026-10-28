@@ -20,7 +20,7 @@ pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
         return Ok(());
     };
     let allowed = match &env.origin {
-        Origin::Program(program) => prefix == program,
+        Origin::Program(program) => prefix == ::program::slug(program),
         Origin::Root => true,
         Origin::Signed(_) => false,
     };

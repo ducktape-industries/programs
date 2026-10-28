@@ -17,7 +17,7 @@ pub(crate) struct Talk {
 
 impl Talk {
     pub(crate) fn of(change: &forge::Change) -> Option<Self> {
-        let own = chat::namespace::program(&change.channel) == Some(forge::PROGRAM);
+        let own = chat::namespace::is_of(&change.channel, forge::PROGRAM);
         own.then(|| Talk {
             channel: change.channel.clone(),
         })

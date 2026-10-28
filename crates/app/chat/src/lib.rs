@@ -1229,12 +1229,16 @@ pub fn is_direct(channel_id: &str) -> bool {
 pub mod namespace {
     /// `program`'s id `name`: `forge:web:3`.
     pub fn id(program: &str, name: &str) -> String {
-        format!("{program}:{name}")
+        format!("{}:{name}", ::program::slug(program))
     }
 
     /// The program an id belongs to, or `None` for one people made.
     pub fn program(id: &str) -> Option<&str> {
         id.split_once(':').map(|(program, _)| program)
+    }
+
+    pub fn is_of(id: &str, program_id: &str) -> bool {
+        program(id) == Some(::program::slug(program_id).as_str())
     }
 }
 

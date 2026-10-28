@@ -38,12 +38,14 @@ const ADA: Principal = Principal::Account(1);
 const BO: Principal = Principal::Account(2);
 const CY: Principal = Principal::Account(3);
 const FORGE: Principal = Principal::Account(900);
+const VOICE: Principal = Principal::Account(903);
 
 fn program_of(who: &Principal) -> Option<&'static str> {
     match who {
         Principal::Account(900) => Some("forge"),
         Principal::Account(901) => Some("for"),
         Principal::Account(902) => Some("bot"),
+        Principal::Account(903) => Some("ducktape-industries/voice"),
         _ => None,
     }
 }
@@ -74,7 +76,7 @@ fn roster() -> Vec<crate::Profile> {
         profile(number, kind)
     };
     let people = (1..=7).map(|number| profile(number, Kind::User));
-    let programs = [900, 901, 902].map(|number| {
+    let programs = [900, 901, 902, 903].map(|number| {
         let program = program_of(&Principal::Account(number)).unwrap();
         profile(number, Kind::System(program.into()))
     });

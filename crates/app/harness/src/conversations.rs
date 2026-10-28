@@ -123,7 +123,7 @@ pub(crate) fn review_requested(
     let Some(notice) = row.notice() else {
         return Ok(None);
     };
-    let requested = chat::namespace::program(&row.message_id) == Some(forge::PROGRAM)
+    let requested = chat::namespace::is_of(&row.message_id, forge::PROGRAM)
         && notice.kind == forge::NOTICE
         && notice.concerns.contains(&agent.number)
         && (notice.group == format!("opened {repo} {n}")

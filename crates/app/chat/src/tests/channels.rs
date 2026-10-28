@@ -38,6 +38,30 @@ fn a_channel_id_is_well_formed_and_a_colon_id_is_its_programs_alone() {
 }
 
 #[test]
+fn a_program_under_an_owner_names_its_rooms_by_its_slug() {
+    let mut chat = Chat::default();
+    let room = crate::namespace::id("ducktape-industries/voice", "call");
+    assert_eq!(room, "ducktape-industries-voice:call");
+    for who in [ADA, FORGE] {
+        assert_eq!(
+            chat.refused(&who, create(&room, PostPolicy::Open)),
+            code::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        chat.refused(
+            &VOICE,
+            create("ducktape-industries/voice:call", PostPolicy::Open)
+        ),
+        code::INVALID_INPUT
+    );
+    chat.ok(&VOICE, create(&room, PostPolicy::Open));
+    assert!(crate::namespace::is_of(&room, "ducktape-industries/voice"));
+    assert!(!crate::namespace::is_of(&room, "ducktape-industries"));
+    assert!(crate::namespace::is_of("forge:repo:1", "forge"));
+}
+
+#[test]
 fn nobody_squats_a_dm_id_with_a_plain_create() {
     let dm = dm_channel_id(3, 5);
     for who in [7, 3, 5] {
