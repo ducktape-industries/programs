@@ -116,12 +116,15 @@ fn body_references_draw_as_raised_figures_in_both_shells() {
         show_cited_answer(
             &mut cx,
             &view,
-            "Answer [^first][^second] and [^first] `[^code]`.",
+            "Answer [^first][^second] and [^first] [^second] `[^code]`.",
         );
         let Some(wire::Node::RichText { text, .. }) = cx.find("chat-message-m3-block-0") else {
             panic!()
         };
-        assert!(text.contains("Answer¹\u{2009}² and¹ "), "{text}");
+        assert!(
+            text.contains("Answer¹\u{2009}² and¹\u{2009}² "),
+            "{text}"
+        );
         assert!(text.contains("[^code]"), "{text}");
         assert!(!text.contains("[1]"), "{text}");
     }

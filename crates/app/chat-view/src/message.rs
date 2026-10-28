@@ -377,7 +377,6 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
         return Vec::new();
     }
     let mut styled: Vec<ChatSpan> = Vec::new();
-    let mut follows_reference = false;
     for span in spans {
         let mut text = span_display(span, names);
         if text.is_empty() {
@@ -389,14 +388,16 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
             .any(|mark| matches!(mark, Mark::Citation(_)));
         let raised = is_reference.then(|| raised_figures(&text)).flatten();
         if let Some(figures) = raised {
-            text = if follows_reference {
+            hug_preceding_text(&mut styled);
+            let follows_raised_figures = styled
+                .last()
+                .is_some_and(|preceding| preceding.text.ends_with(SUPERSCRIPT_FIGURES));
+            text = if follows_raised_figures {
                 format!("\u{2009}{figures}")
             } else {
                 figures
             };
-            hug_preceding_text(&mut styled);
         }
-        follows_reference = is_reference;
         let link = span.marks.iter().find_map(|mark| match mark {
             Mark::Link(url) => Some(url.clone()),
             _ => None,
