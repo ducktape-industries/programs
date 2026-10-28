@@ -27,7 +27,7 @@ pub(super) fn account(
                     theme,
                 ))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
-                .child(key_row(0, "Host key", key, theme, ladder))
+                .child(key_row(0, "Host key", key, true, None, theme, ladder))
                 .child(create_account(view, cx, theme, ladder))
                 .into_any_element()
         }
@@ -37,7 +37,7 @@ pub(super) fn account(
                 .gap_0()
                 .child(who(name, words::AGENT_KEY, None, None, theme))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
-                .child(key_row(0, "Host key", key, theme, ladder))
+                .child(key_row(0, "Host key", key, true, None, theme, ladder))
                 .child(secondary("settings/account/note", note, theme).pt(design::space::MD))
                 .into_any_element()
         }
@@ -45,10 +45,13 @@ pub(super) fn account(
         | Loadable::Reloading(Some(Seat::Account(account)), _) => {
             let kind = identity::view::kind(&account.kind, |_| None);
             let about = format!("{} · {kind}", words::account(account.number));
+            let mine = design::unhex(&view.session.signer).unwrap_or_default();
             let keys = account.keys.iter().enumerate().map(|(i, key)| {
                 let hex = abi::hex(&key.key);
-                let row = key_row(i, key.label.as_deref().unwrap_or("Key"), key, theme, ladder)
-                    .children(key_removal(view, cx, key, theme));
+                let this = key.key == mine;
+                let label = key.label.as_deref().unwrap_or("Key");
+                let (said, press) = key_removal(view, cx, key, this, theme);
+                let row = key_row(i, label, key, this, said, theme, ladder).children(press);
                 let refused = view
                     .remove_key
                     .get(&key.key)
@@ -152,7 +155,15 @@ fn who(
         .children(presses)
 }
 
-fn key_row(i: usize, label: &str, key: &Key, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn key_row(
+    i: usize,
+    label: &str,
+    key: &Key,
+    this: bool,
+    said: Option<Stateful<Div>>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let hex = design::short_hex(&abi::hex(&key.key));
     div()
         .id(format!("settings/key/{i}"))
@@ -177,8 +188,18 @@ fn key_row(i: usize, label: &str, key: &Key, theme: &Theme, ladder: &Ladder) -> 
                     design::mono(hex)
                         .text_size(design::text::CAPTION)
                         .text_color(theme.muted),
-                ),
+                )
+                .children(said),
         )
+        .when(this, |row| {
+            row.child(design::badge(
+                format!("settings/key/{i}/this"),
+                words::THIS_DEVICE,
+                ladder,
+                theme.accent,
+                theme.accent_soft,
+            ))
+        })
         .when(key.validator, |row| {
             row.child(design::badge(
                 format!("settings/key/{i}/validator"),
@@ -194,10 +215,11 @@ fn key_removal(
     view: &Settings,
     cx: &mut Context<Settings>,
     key: &Key,
+    this: bool,
     theme: &Theme,
-) -> Vec<Stateful<Div>> {
+) -> (Option<Stateful<Div>>, Option<Stateful<Div>>) {
     let hex = abi::hex(&key.key);
-    let (verb, said) = words::removal(key.removal);
+    let (verb, said) = words::removal(key.removal, this);
     let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
     let said = said.map(|said| secondary(format!("settings/key/{hex}/agreed"), said, theme));
     let removed = key.key.clone();
@@ -215,7 +237,7 @@ fn key_removal(
             pressed,
         )
     });
-    said.into_iter().chain(press).collect()
+    (said, press)
 }
 
 fn create_account(

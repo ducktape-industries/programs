@@ -157,8 +157,8 @@ fn seat_pane(
             .child(keys_head(account.keys.len(), ladder, theme))
             .children(account.keys.iter().enumerate().map(|(i, key)| {
                 let label = words::key_label(key.label.as_deref(), i);
-                let row = key_row(i, &label, key, &mine, ladder, theme)
-                    .children(key_removal(view, cx, key, ladder, theme));
+                let below = key_removal(view, cx, key, key.key == mine, ladder, theme);
+                let row = key_row(i, &label, key, &mine, below, ladder, theme);
                 let refused = view
                     .remove_key
                     .get(&key.key)
@@ -178,7 +178,15 @@ fn seat_pane(
                 theme,
             ))
             .child(keys_head(1, ladder, theme))
-            .child(key_row(0, THIS_DEVICE, key, &mine, ladder, theme))
+            .child(key_row(
+                0,
+                THIS_DEVICE,
+                key,
+                &mine,
+                Vec::new(),
+                ladder,
+                theme,
+            ))
             .child(create_account(view, cx, ladder, theme)),
         Seat::Stopped { key, name, note } => pane
             .child(who(
@@ -190,7 +198,15 @@ fn seat_pane(
                 theme,
             ))
             .child(keys_head(1, ladder, theme))
-            .child(key_row(0, THIS_DEVICE, key, &mine, ladder, theme))
+            .child(key_row(
+                0,
+                THIS_DEVICE,
+                key,
+                &mine,
+                Vec::new(),
+                ladder,
+                theme,
+            ))
             .child(quiet("settings/account/note", note.clone(), ladder, theme)),
     }
 }
@@ -256,6 +272,7 @@ fn key_row(
     label: &str,
     key: &Key,
     mine: &[u8],
+    below: Vec<AnyElement>,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
@@ -265,12 +282,23 @@ fn key_row(
         caption.push_str(&format!(" · fingerprint {}", design::fingerprint(&key.key)));
     }
     let glyph = if this { "smartphone" } else { "key-round" };
+    let this_device = this.then(|| {
+        div().flex().child(design::badge(
+            format!("settings/key/{i}/this"),
+            words::THIS_DEVICE,
+            ladder,
+            theme.accent,
+            theme.accent_soft,
+        ))
+    });
     design::row(format!("settings/key/{i}"), ladder, theme)
         .min_h(ladder.row_tall)
         .child(design::lead(muted_icon(glyph, ladder, theme)))
         .child(
             design::row_words(design::row_title(label.to_owned(), ladder, theme))
-                .child(mono(caption, ladder, theme)),
+                .child(mono(caption, ladder, theme).truncate())
+                .children(this_device)
+                .children(below),
         )
         .when(key.validator, |row| {
             row.child(design::badge(
@@ -287,11 +315,12 @@ fn key_removal(
     view: &Settings,
     cx: &mut Context<Settings>,
     key: &Key,
+    this: bool,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
     let hex = abi::hex(&key.key);
-    let (verb, said) = words::removal(key.removal);
+    let (verb, said) = words::removal(key.removal, this);
     let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
     let said = said.map(|said| note(said, theme.muted, ladder).into_any_element());
     let removed = key.key.clone();
@@ -300,7 +329,7 @@ fn key_removal(
             v.remove_key(removed.clone(), cx)
         });
         let label = if busy { words::WORKING } else { verb };
-        design::button(
+        let button = design::button(
             format!("settings/key/{hex}/remove"),
             label,
             ladder,
@@ -308,8 +337,8 @@ fn key_removal(
             pressed,
         )
         .kind(ButtonKind::Outline)
-        .busy(busy)
-        .into_any_element()
+        .busy(busy);
+        div().flex().child(button).into_any_element()
     });
     said.into_iter().chain(press).collect()
 }

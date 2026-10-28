@@ -125,3 +125,31 @@ fn two_keys_remove_the_other_at_once_and_the_last_key_has_no_remove() {
     let cx = holding(vec![key(LAPTOP, "Laptop", 3)], Vec::new());
     assert!(cx.find("settings/key/abcd/remove").is_none());
 }
+
+#[test]
+fn this_devices_own_key_is_marked_and_its_remove_says_it_signs_out() {
+    for touch in [false, true] {
+        let mut cx = holding(three_keys(), Vec::new());
+        if touch {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+        }
+        let marked = cx
+            .texts()
+            .iter()
+            .filter(|text| text.as_str() == "This device")
+            .count();
+        assert_eq!(marked, 1, "only the laptop's row: {:?}", cx.texts());
+        assert!(cx.has_text("Remove and sign out"), "{:?}", cx.texts());
+        assert!(
+            cx.has_text(
+                "This device signs with this key. Removing it signs this device out of your account."
+            ),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(cx.find("settings/key/2/this").is_some(), "touch {touch}");
+        assert!(cx.find("settings/key/0/this").is_none(), "touch {touch}");
+    }
+}
