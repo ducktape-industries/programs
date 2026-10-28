@@ -202,3 +202,26 @@ fn successful_live_reads_progress_even_when_each_answer_arrives_after_the_next_h
         )));
     }
 }
+
+#[test]
+fn a_reread_after_a_head_keeps_the_history_without_a_passing_line() {
+    let (mut cx, heads) = ready();
+    cx.host().never::<ChainFacts>();
+    cx.host().handle::<ChainStatus>(|()| {
+        Ok(NodeStatus {
+            height: 4300,
+            ..status()
+        })
+    });
+    heads.send(head());
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<ChainFacts>().last().unwrap().before,
+        Some(4301)
+    );
+    assert!(
+        !cx.texts().iter().any(|text| text.contains("Updating")),
+        "{:?}",
+        cx.texts()
+    );
+}

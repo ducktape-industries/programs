@@ -142,10 +142,6 @@ fn history(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
                 .ready()
                 .map(|series| super::processing::render(view, series, cx, theme)),
         )
-        .children(
-            matches!(view.health.data, Loadable::Reloading(_, _))
-                .then(|| design::quiet("Updating history…", theme)),
-        )
         .child(design::quiet(
             "All-block processing history is not exposed by this node interface yet.",
             theme,
