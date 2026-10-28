@@ -30,6 +30,8 @@ pub enum Event {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     Updated,
+    /// Nothing the composer draws moved: the host already shows the text it changed.
+    Unchanged,
     Action(String),
 }
 
@@ -51,11 +53,14 @@ impl Draft {
         let tag = match event {
             Event::Changed(change) => {
                 self.changed(&change);
-                return Outcome::Updated;
+                return match self.drawn_as == Some(self.drawn()) {
+                    true => Outcome::Unchanged,
+                    false => Outcome::Updated,
+                };
             }
             Event::Key(key, repeat) => match self.key_tag(&key, repeat, choices) {
                 Some(tag) => tag,
-                None => return Outcome::Updated,
+                None => return Outcome::Unchanged,
             },
             Event::Action(tag) => tag,
             Event::Placed(place) => {
@@ -272,12 +277,12 @@ pub(crate) fn editor<V: 'static>(
     let changed = handle.clone();
     let keyed = handle.clone();
     let mut area = Textarea::new(ElementId::Name(key.to_owned().into()), &draft.field, label)
+        .quiet()
         .placeholder(placeholder)
         .read_only(!editable)
         .on_change(
             cx.listener(move |view, change: &wire::TextChange, window, cx| {
                 changed(view, Event::Changed(change.clone()), window, cx);
-                cx.notify();
             }),
         );
     if editable {
@@ -285,7 +290,6 @@ pub(crate) fn editor<V: 'static>(
             move |view, key: &KeyDownEvent, window, cx| {
                 let state = wire::keyboard::KeyState::from(&key.keystroke);
                 keyed(view, Event::Key(state, key.is_held), window, cx);
-                cx.notify();
             },
         ));
     }

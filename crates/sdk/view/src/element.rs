@@ -486,6 +486,7 @@ pub struct Input {
     on_change: Option<EventListener<wire::TextChange>>,
     on_key: Option<EventListener<gpui::KeyDownEvent>>,
     on_submit: Option<EventListener<()>>,
+    quiet: bool,
 }
 
 impl Input {
@@ -513,7 +514,16 @@ impl Input {
             on_change: None,
             on_key: None,
             on_submit: None,
+            quiet: false,
         }
+    }
+
+    /// For a view that draws nothing of the text but what the host shows:
+    /// a change lands in the field without rendering the view, which renders
+    /// only where its `on_change` listener notifies.
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
+        self
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
@@ -590,7 +600,8 @@ impl Input {
     /// Hears the host's text whenever it moves: typed, pasted, undone, or
     /// an asked-for edit landed. For a view that does more on a change than
     /// keep the text: the bound field already holds the change, and the
-    /// view already renders, when the listener runs.
+    /// view already renders unless the field is [`quiet`](Self::quiet),
+    /// when the listener runs.
     pub fn on_change(
         mut self,
         listener: impl Fn(&wire::TextChange, &mut Window, &mut App) + 'static,
@@ -644,12 +655,14 @@ impl Element for Input {
         let id = wire_id(this.id);
         let field = this.field.state().clone();
         crate::text::lowered_generation(field.generation);
-        let (bound, heard) = (this.field, this.on_change);
+        let (bound, heard, quiet) = (this.field, this.on_change, this.quiet);
         let on_change = Some(lowering.route(
             slots::Kind::Change,
             move |change: &wire::TextChange, window: &mut Window, app: &mut App| {
                 bound.apply(change);
-                app.notify();
+                if !quiet {
+                    app.notify();
+                }
                 if let Some(heard) = &heard {
                     heard(change, window, app);
                 }
@@ -718,6 +731,11 @@ impl Textarea {
 
     pub fn read_only(self, read_only: bool) -> Self {
         Self(self.0.read_only(read_only))
+    }
+
+    /// See [`Input::quiet`].
+    pub fn quiet(self) -> Self {
+        Self(self.0.quiet())
     }
 
     /// See [`Input::description`].

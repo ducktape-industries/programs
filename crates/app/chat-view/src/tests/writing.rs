@@ -463,13 +463,11 @@ fn a_first_post_to_a_dm_opens_it_and_a_listed_one_does_not() {
     });
 }
 
-/// What the composer of the draft `key` holds: the frame's text, which the
-/// host adopted or the view followed.
+/// What the composer of the draft `key` holds: the host's text, as the
+/// reader sees it.
 fn held(cx: &TestAppContext, key: &str) -> String {
-    let Some(wire::Node::Field { value, .. }) = cx.find(&format!("{key}/editor")) else {
-        panic!("no composer for {key}");
-    };
-    value.clone()
+    let held = cx.field_text(&format!("{key}/editor"));
+    held.unwrap_or_else(|| panic!("no composer for {key}"))
 }
 
 /// "a" then "b" as two keys, each at the end of what the field holds: what

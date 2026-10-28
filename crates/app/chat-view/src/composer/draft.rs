@@ -163,6 +163,19 @@ pub struct Draft {
     pub waiting: Vec<super::Waiting>,
     #[serde(skip)]
     pub minting: bool,
+    // what the last frame drew of it, which a change the host shows alone leaves standing
+    #[serde(skip)]
+    pub drawn_as: Option<Drawn>,
+}
+
+/// The part of a draft its composer draws, but for the text the host shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drawn {
+    sendable: bool,
+    words: bool,
+    typed: Option<(char, String)>,
+    menu_index: usize,
+    menu_dismissed: bool,
 }
 
 /// What a formatting mark wraps its selection in.
@@ -271,6 +284,17 @@ impl Draft {
             at = piece.end as usize;
         }
         body
+    }
+
+    /// What the composer draws of the draft besides the text the host holds.
+    pub(crate) fn drawn(&self) -> Drawn {
+        Drawn {
+            sendable: self.can_send(),
+            words: !self.body().is_empty(),
+            typed: self.typed(),
+            menu_index: self.menu_index,
+            menu_dismissed: self.menu_dismissed,
+        }
     }
 
     /// The host's word on the field. Typing closes a dismissed menu's

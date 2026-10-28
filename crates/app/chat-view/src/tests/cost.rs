@@ -341,3 +341,93 @@ fn a_long_thread_measured() {
     }
     eprintln!("{}\n{}", rows.join("\n"), folds.join("\n"));
 }
+
+fn room_among(rooms: usize) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => {
+                    let mut all = vec![channel("general", "General", ROOM_ROWS as u64)];
+                    let named = |n: usize| channel(&format!("room-{n}"), &format!("Room {n}"), 40);
+                    all.extend((0..rooms).map(named));
+                    Reply::Channels(page(all))
+                }
+                Query::Roots { channel_id, .. } if channel_id == "general" => {
+                    Reply::Roots(::chat::PageResponse {
+                        height: 1,
+                        items: (1..=ROOM_ROWS as u64).map(marked_row).collect(),
+                        next: Some(vec![1]),
+                    })
+                }
+                query => chat_reply(query),
+            })
+        }));
+    cx.simulate_resize(1200., 800.);
+    let _view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    cx.simulate_range("chat-message-list", ROOM_ROWS - 20..ROOM_ROWS);
+    cx.simulate_focus("draft-general/editor");
+    cx.run_until_parked();
+    cx
+}
+
+fn drew(cx: &TestAppContext) -> bool {
+    cx.reports().iter().any(|tick| tick.rendered)
+}
+
+// A letter the host shows leaves the room undrawn: only what the composer draws of its draft
+// (Send, a mention's menu) draws the view again.
+#[test]
+fn a_letter_that_moves_nothing_drawn_draws_nothing() {
+    let mut cx = room_among(30);
+    cx.simulate_input("draft-general/editor", "h");
+    assert!(drew(&cx), "the first letter turns Send on");
+    for text in ["hi", "hi ", "hi t"] {
+        cx.simulate_key_down("draft-general/editor", "x");
+        assert!(
+            !drew(&cx),
+            "a key the composer does not claim drew the room"
+        );
+        cx.simulate_input("draft-general/editor", text);
+        assert!(!drew(&cx), "{text:?} drew the room again");
+    }
+    cx.simulate_input("draft-general/editor", "hi t @");
+    assert!(drew(&cx), "a mention's sigil opens its menu");
+    cx.simulate_input("draft-general/editor", "");
+    assert!(drew(&cx), "the last letter gone turns Send off");
+}
+
+#[test]
+#[ignore = "measurement: prints what a keystroke costs the view against the rooms it lists"]
+fn a_keystroke_measured_whole() {
+    const KEYS: u32 = 40;
+    for rooms in [30, 300, 900] {
+        let mut cx = room_among(rooms);
+        let (mut ticks, mut renders, mut whole, mut parts) = (0, 0, Duration::ZERO, Duration::ZERO);
+        let mut count = |cx: &TestAppContext| {
+            for tick in cx.reports() {
+                ticks += 1;
+                renders += usize::from(tick.rendered);
+                whole += tick.whole;
+                parts += tick.render + tick.lower + tick.diff + tick.encode;
+            }
+        };
+        for key in 0..KEYS {
+            cx.simulate_key_down("draft-general/editor", "x");
+            count(&cx);
+            cx.simulate_input("draft-general/editor", &"x".repeat(key as usize + 1));
+            count(&cx);
+        }
+        let each = |time: Duration| time.as_secs_f64() * 1e6 / f64::from(KEYS);
+        eprintln!(
+            "{rooms} rooms, {} nodes: {:.0} µs a key in the view, {:.0} of it render+lower+diff+encode; {ticks} ticks, {renders} renders for {KEYS} keys",
+            cx.root().count(),
+            each(whole),
+            each(parts),
+        );
+    }
+}

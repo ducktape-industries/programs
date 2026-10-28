@@ -79,19 +79,27 @@ impl Chat {
         window: &mut view::Window,
         cx: &mut Context<Self>,
     ) {
-        let choices = self.mention_choices();
         let key = target.key();
+        let naming = (self.drafts.get(&key)).is_some_and(|draft| draft.typed().is_some());
+        let choices = match &event {
+            Event::Action(_) => self.mention_choices(),
+            Event::Key(..) if naming => self.mention_choices(),
+            _ => Vec::new(),
+        };
         // the draft the frame drew; none is an event that came the tick
         // after its composer left the screen
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
-        cx.notify();
         if let Event::Dropped(files) = event {
+            cx.notify();
             return self.attach(&target, files, cx);
         }
         let changed = matches!(event, Event::Changed(_));
         let outcome = draft.handle(event, &key, &choices, window);
+        if outcome != Outcome::Unchanged {
+            cx.notify();
+        }
         let words = !draft.body().is_empty();
         if let Target::Post { channel, thread } = &target {
             let had = self
@@ -145,7 +153,8 @@ impl Chat {
         self.drafts
             .retain(|key, draft| shown.contains(key) || !spent(key, draft));
         for key in shown {
-            self.drafts.entry(key).or_default();
+            let draft = self.drafts.entry(key).or_default();
+            draft.drawn_as = Some(draft.drawn());
         }
     }
 

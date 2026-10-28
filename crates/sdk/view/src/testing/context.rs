@@ -67,6 +67,7 @@ pub struct TickReport {
     pub lower: std::time::Duration,
     pub diff: std::time::Duration,
     pub encode: std::time::Duration,
+    pub whole: std::time::Duration,
 }
 
 /// One view and its [`FakeHost`], driven as the app drives it: every
@@ -245,7 +246,9 @@ impl TestAppContext {
         owed.extend(events);
         let driver = self.driver.as_mut().expect("open a view first");
         let (renders, spent) = (driver.renders(), driver.spent());
+        let ticked = std::time::Instant::now();
         let (frame, bytes, encode) = driver.tick(owed);
+        let whole = ticked.elapsed();
         let rendered = driver.renders() > renders;
         let now = driver.spent();
         self.dense = driver.app_mut().inner.dense.borrow().clone();
@@ -285,6 +288,7 @@ impl TestAppContext {
             lower: now.lower - spent.lower,
             diff: now.diff - spent.diff,
             encode,
+            whole,
         };
         self.move_focus(&frame, dialogs.unwrap_or_default());
         let mut told = self.adopt();
@@ -791,6 +795,14 @@ impl TestAppContext {
         if pressed.is_some() {
             self.focus = pressed;
         }
+    }
+
+    /// The text the host holds in the field with key or placeholder `name`:
+    /// what the reader sees, whether or not the view rendered since.
+    pub fn field_text(&self, name: &str) -> Option<String> {
+        let chain = input(self.root(), name)?;
+        let held = self.fields.get(&super::authored_path(&chain))?;
+        Some(held.text.clone())
     }
 
     /// The field with key or placeholder `name` now reads `text`: the

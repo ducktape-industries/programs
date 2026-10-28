@@ -227,7 +227,10 @@ existing access checks, and the view must declare `Capability::Artifact`.
   they show. The host owns the editing; what is typed lands in the field
   (read it with `self.name.text()`) and renders the view, with no listener
   written for it. `.on_change(cx.listener(..))` is for a view that does more
-  on a change, and runs after the field took it. A `TextField` is a handle,
+  on a change, and runs after the field took it. `.quiet()` is for a view
+  that draws nothing of the text but what the host shows (a composer): a
+  change lands in the field and renders the view only where `on_change`
+  calls `cx.notify()`. A `TextField` is a handle,
   as gpui's `Entity<Editor>` is: a `Clone` of it is the same field (so
   `vec![Form::default(); n]` is one field `n` times), while equality and the
   snapshot are by value. `reset(text)` starts a new document.
