@@ -877,6 +877,8 @@ pub(crate) struct GrepArgs {
     patterns: Option<Vec<String>>,
     ignore_case: Option<bool>,
     prefix: Option<String>,
+    glob: Option<String>,
+    exclude: Option<String>,
     cursor: Option<String>,
 }
 
@@ -933,7 +935,7 @@ fn cursor(commit: &str, path: &str, place: Place) -> Vec<u8> {
 
 impl ReadTool for Grep {
     const NAME: &'static str = "forge_grep";
-    const DESCRIPTION: &'static str = "Search the text files of a repository at a branch or commit for literal strings: each matching line with its path and line number, in path order. Give pattern, or patterns to find several in one read (each hit then names the ones its line holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A file larger than forge serves in one read is searched a range at a time. Binary files, and a big file's ranges that are binary in themselves, are counted in skipped; a hit after such a range gives its byte offset in place of a line number. It reads the blobs under the prefix, at most 1 MiB of them a page, so a page may hold few hits or none and still have next: go on with cursor while next is there, and every page reads the commit the first one named. A narrow prefix reads less; a prefix no path starts with is refused.";
+    const DESCRIPTION: &'static str = "Search the text files of a repository at a branch or commit for literal strings: each matching line with its path and line number, in path order. Give pattern, or patterns to find several in one read (each hit then names the ones its line holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A file larger than forge serves in one read is searched a range at a time. Binary files, and a big file's ranges that are binary in themselves, are counted in skipped; a hit after such a range gives its byte offset in place of a line number. It reads the blobs under the prefix, at most 1 MiB of them a page, so a page may hold few hits or none and still have next: go on with cursor while next is there, and every page reads the commit the first one named. A narrow prefix reads less; a prefix no path starts with is refused. glob and exclude narrow it by path: each is a pattern (`*` any run of characters but /, `**` any run of folders, `?` one character but /) matched against a path's last name when it holds no / and against its whole path in the repository when it does. glob names the files to read, exclude the files and folders to skip; a file either leaves out is not read and counts toward no page.";
     type Args = GrepArgs;
 
     fn schema() -> Value {
@@ -945,6 +947,8 @@ impl ReadTool for Grep {
                 "patterns": patterns_schema(),
                 "ignore_case": ignore_case_schema(),
                 "prefix": prefix_schema(),
+                "glob": { "type": "string", "description": "read only the files this path pattern names, like *.rs or crates/*/src/**" },
+                "exclude": { "type": "string", "description": "skip the files and folders this path pattern names, like *.json or examples" },
                 "cursor": cursor_schema(),
             }),
             &["repo"],
@@ -971,6 +975,8 @@ impl ReadTool for Grep {
             repo: &args.repo,
             at: &at,
             prefix,
+            glob: args.glob.as_deref(),
+            exclude: args.exclude.as_deref(),
             spans,
             kept,
             names: sought.named.then_some(sought.patterns.as_slice()),
@@ -1001,11 +1007,44 @@ impl ReadTool for Grep {
     }
 }
 
+fn globbed(pattern: &str, path: &str) -> bool {
+    let named = match pattern.contains('/') {
+        true => path,
+        false => path.rsplit('/').next().unwrap_or(path),
+    };
+    let pattern: Vec<char> = pattern.chars().collect();
+    let named: Vec<char> = named.chars().collect();
+    wild(&pattern, &named)
+}
+
+fn wild(pattern: &[char], text: &[char]) -> bool {
+    match pattern {
+        [] => text.is_empty(),
+        ['*', '*', rest @ ..] => {
+            let rest = rest.strip_prefix(&['/']).unwrap_or(rest);
+            let starts = |at: usize| at == 0 || text[at - 1] == '/';
+            rest.is_empty() || (0..=text.len()).any(|at| starts(at) && wild(rest, &text[at..]))
+        }
+        ['*', rest @ ..] => {
+            let run = text.iter().position(|&c| c == '/').unwrap_or(text.len());
+            (0..=run).any(|at| wild(rest, &text[at..]))
+        }
+        ['?', rest @ ..] => {
+            matches!(text.split_first(), Some((&c, tail)) if c != '/' && wild(rest, tail))
+        }
+        [c, rest @ ..] => {
+            matches!(text.split_first(), Some((first, tail)) if first == c && wild(rest, tail))
+        }
+    }
+}
+
 struct Search<'a> {
     ctx: &'a QueryCtx,
     repo: &'a str,
     at: &'a str,
     prefix: &'a str,
+    glob: Option<&'a str>,
+    exclude: Option<&'a str>,
     spans: ::files::grep::Spans<(Option<u64>, u64)>,
     kept: usize,
     names: Option<&'a [String]>,
@@ -1035,14 +1074,15 @@ impl Search<'_> {
             let matches = path.starts_with(self.prefix);
             self.named |= matches;
             match kind {
-                EntryKind::File | EntryKind::Executable if matches => {
+                EntryKind::File | EntryKind::Executable if matches && self.wanted(&path) => {
                     if let Some(from) = self.start_of(&path) {
                         self.file(&path, &id, from)?;
                     }
                 }
                 EntryKind::Directory => {
                     let inside = matches || self.prefix.starts_with(&format!("{path}/"));
-                    let descends = inside && self.reaches(&path);
+                    let skipped = matches && self.excluded(&path);
+                    let descends = inside && !skipped && self.reaches(&path);
                     if descends {
                         let below = listed(self.ctx, self.repo, self.at, &path)?;
                         self.entries(&path, below)?;
@@ -1052,6 +1092,14 @@ impl Search<'_> {
             }
         }
         Ok(())
+    }
+
+    fn wanted(&self, path: &str) -> bool {
+        self.glob.is_none_or(|glob| globbed(glob, path)) && !self.excluded(path)
+    }
+
+    fn excluded(&self, path: &str) -> bool {
+        self.exclude.is_some_and(|exclude| globbed(exclude, path))
     }
 
     fn start_of(&self, path: &str) -> Option<Place> {

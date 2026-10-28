@@ -597,6 +597,83 @@ fn a_grep_under_a_prefix_no_path_starts_with_is_refused_naming_the_rev() {
     );
 }
 
+#[test]
+fn a_forge_grep_reads_only_what_its_glob_names_and_skips_what_exclude_names_without_counting_it() {
+    let world = narrow(256 << 10);
+    let chain = &world.chain;
+    let thread = world.opened("m1", "filtered grep", Some(WINDOW));
+    let hay = "hay hay hay hay\n";
+    let fixture = hay.repeat(::files::CHUNK_SIZE as usize / hay.len() + 1);
+    let written = [
+        ("crates/a-story/examples/story.txt", fixture.as_str()),
+        ("crates/app/data.json", "{\"needle\": 1}\n"),
+        ("crates/app/src/lib.rs", "fn needle() {}\n"),
+        (
+            "crates/app/src/story/mod.rs",
+            "const NEEDLE: &str = \"needle\";\n",
+        ),
+    ];
+    let content: Vec<Value> = written
+        .iter()
+        .map(|(path, text)| json!({ "path": path, "content": text }))
+        .collect();
+    let start =
+        json!({ "repo": "filtered", "files": content, "message": "a fixture beside the code" });
+    turn(chain, 3, &[("c1", "forge_commit", start)]);
+    answered(chain, thread, "c1");
+    let asked = |extra: Value| {
+        let mut asked = json!({ "repo": "filtered", "pattern": "needle", "prefix": "crates/" });
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        asked
+    };
+    turn(
+        chain,
+        5,
+        &[
+            ("g1", "forge_grep", asked(json!({}))),
+            ("g2", "forge_grep", asked(json!({ "glob": "*.rs" }))),
+            (
+                "g3",
+                "forge_grep",
+                asked(json!({ "glob": "crates/*/src/*.rs" })),
+            ),
+            ("g4", "forge_grep", asked(json!({ "exclude": "examples" }))),
+            (
+                "g5",
+                "forge_grep",
+                asked(json!({ "glob": "**/src/**", "exclude": "story" })),
+            ),
+        ],
+    );
+    let paths = |call: &str| {
+        let said = answered(chain, thread, call);
+        let hits = said["hits"].as_array().unwrap().iter();
+        let paths: Vec<String> = hits
+            .map(|hit| hit["path"].as_str().unwrap().to_owned())
+            .collect();
+        (paths, said["next"].is_null())
+    };
+    let (lib, module, data) = (
+        "crates/app/src/lib.rs",
+        "crates/app/src/story/mod.rs",
+        "crates/app/data.json",
+    );
+    assert_eq!(paths("g1"), (Vec::new(), false));
+    assert_eq!(paths("g2"), (vec![lib.to_owned(), module.to_owned()], true));
+    assert_eq!(paths("g3"), (vec![lib.to_owned()], true));
+    assert_eq!(
+        paths("g4"),
+        (
+            vec![data.to_owned(), lib.to_owned(), module.to_owned()],
+            true
+        )
+    );
+    assert_eq!(paths("g5"), (vec![lib.to_owned()], true));
+}
+
 fn outlined_id(chain: &MockChain, thread: u64) -> String {
     answered(chain, thread, "r1")["id"]
         .as_str()

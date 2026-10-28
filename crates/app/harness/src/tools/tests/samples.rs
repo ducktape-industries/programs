@@ -187,6 +187,7 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             vec![
                 json!({ "repo": "programs", "rev": "dev", "pattern": "fn \"main\"('x')\\n", "prefix": null }),
                 json!({ "repo": "programs", "patterns": ["Spans", "fn \"main\""], "ignore_case": false, "cursor": null }),
+                json!({ "repo": "programs", "pattern": "Spans", "prefix": "crates/", "glob": "*.rs", "exclude": "tests" }),
             ],
         ),
         (
