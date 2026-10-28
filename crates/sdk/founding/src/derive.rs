@@ -98,6 +98,10 @@ impl Crates {
     }
 }
 
+pub fn crate_of(id: &str) -> &str {
+    id.rsplit_once('/').map_or(id, |(_, name)| name)
+}
+
 pub fn founded(founding: &str) -> Result<Vec<String>, String> {
     let table: Table = toml::from_str(founding).map_err(|why| format!("founding.toml: {why}"))?;
     let programs = table
@@ -108,7 +112,7 @@ pub fn founded(founding: &str) -> Result<Vec<String>, String> {
         .iter()
         .map(|program| {
             let id = program.get("id").and_then(Value::as_str);
-            id.map(str::to_owned)
+            id.map(|id| crate_of(id).to_owned())
                 .ok_or_else(|| "founding.toml: a [[programs]] entry has no id".to_owned())
         })
         .collect()
@@ -333,6 +337,16 @@ mod tests {
             refused.starts_with("gone-view rides gone, which is no program"),
             "{refused}"
         );
+    }
+
+    #[test]
+    fn a_program_founded_under_an_owner_is_its_name_s_crate() {
+        let root = tree();
+        let owned = FOUNDING.replace("\"chat\"", "\"ducktape-industries/chat\"");
+        assert_eq!(founded(&owned).unwrap(), ["base", "chat"]);
+        let lists = lists(&read(root.path()).unwrap(), &founded(&owned).unwrap()).unwrap();
+        assert_eq!(lists.viewed, [pair("chat", "chat_view")]);
+        assert_eq!(crate_of("base"), "base");
     }
 
     #[test]

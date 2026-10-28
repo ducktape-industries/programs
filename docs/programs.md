@@ -962,8 +962,9 @@ curl -fsS https://dl.ducktape.industries/programs/main/latest.json | jq '{displa
 To add poll to it:
 
 1. `crates/sdk/founding/founding.toml`: a `[[programs]]` entry,
-   `id = "poll"`, `code = "poll.wasm"` (and `params = …` if `init` takes
-   any). poll fills no role, so its entry names no `roles`; a program that
+   `id = "<publisher>/poll"` (the id it runs as, its crate's `PROGRAM`; founding finds
+   its crate, `poll`, by the name after the `/`), `code = "poll.wasm"` (and
+   `params = …` if `init` takes any). poll fills no role, so its entry names no `roles`; a program that
    fills one names it there (`roles = ["scheduler"]`). The founding packs
    into it the view that rides it, poll-view.
 2. qa's `founding.toml`: the same entry with `code = "@PROGRAMS@/poll.wasm"`.
