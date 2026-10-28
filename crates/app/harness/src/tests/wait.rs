@@ -600,6 +600,27 @@ fn a_wait_left_on_a_closed_bound_conversation_moves_to_the_one_opened_next_at_it
 }
 
 #[test]
+fn a_wait_left_on_a_closed_bound_conversation_moves_to_the_open_one_bound_there_next() {
+    let world = schemed();
+    let chain = &world.chain;
+    let (thread, wait) = closed_waiting_in_ops(&world);
+    channel(&world, "draft");
+    let draft = opened_at(&world, "draft");
+    let bind = Op::Bind {
+        thread: draft,
+        place: Place::Channel {
+            channel: "ops".into(),
+        },
+    };
+    chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
+    assert_eq!(armed(chain, draft), [wait]);
+    assert!(armed(chain, thread).is_empty());
+    chain.at(21, 0);
+    assert_eq!(over(chain, draft, wait), 1, "{:?}", wakes(chain, draft));
+    assert!(!undelivered(chain, thread), "{:?}", frames(chain, thread));
+}
+
+#[test]
 fn a_wait_whose_bound_conversation_closed_with_none_opened_at_its_place_ends_there_as_a_notice() {
     let world = schemed();
     let chain = &world.chain;

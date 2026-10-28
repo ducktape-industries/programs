@@ -235,6 +235,7 @@ impl Awaiting for Harness {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await
             }
             Op::RetireWaits { ids } => waits::retire_unreadable(&ctx, ids),
+            Op::Bind { thread, place } => crate::conversations::bind(&ctx, thread, place),
         }
     }
 }

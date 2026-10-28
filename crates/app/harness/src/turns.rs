@@ -1125,12 +1125,14 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());
     let bound = binding(ctx, thread)?;
+    let also = crate::conversations::also(ctx, thread.id)?;
     let branch_of = crate::branches::canonical_of(ctx, thread.id)?;
     let branches = crate::agents::opens_branches(ctx, &agent.path);
     system.push(manual(
         agent,
         &thread.title,
         bound.as_ref(),
+        &also,
         branch_of,
         branches,
     ));

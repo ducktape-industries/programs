@@ -17,6 +17,15 @@ pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
 }
 
+pub(crate) fn bind() -> Op {
+    Op::Bind {
+        thread: 144,
+        place: Place::Channel {
+            channel: "j-111".into(),
+        },
+    }
+}
+
 pub(crate) fn new_thread() -> Op {
     Op::NewThread { agent: 21 }
 }

@@ -1198,3 +1198,119 @@ fn a_renewed_conversation_is_no_longer_listed_as_open() {
         "the renewed conversation keeps no open-by-agent key"
     );
 }
+
+#[test]
+fn a_conversation_bound_to_two_places_hears_both_and_its_renew_and_close_take_both() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let also = Op::Bind {
+        thread: a,
+        place: in_room("j-b"),
+    };
+    let stranger = chain.submit(signed(BO), PROGRAM, &also).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED, "{}", stranger.message);
+    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
+    let again = chain.submit(signed(ADA), PROGRAM, &also).unwrap_err();
+    assert!(
+        again.message.contains("already has conversation"),
+        "{}",
+        again.message
+    );
+    assert!(
+        bind(&world, ADA, in_room("j-b")).is_err(),
+        "no second conversation opens where one is bound"
+    );
+
+    say_in(&world, "j-a", "a1", "from a");
+    say_in(&world, "j-b", "b1", "from b");
+    let heard = posts(chain, a);
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert!(heard[0].ends_with("from a"), "{heard:?}");
+    assert!(heard[1].ends_with("from b"), "{heard:?}");
+    assert_eq!(
+        current(chain, world.agent),
+        None,
+        "no canonical one heard either"
+    );
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(a));
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let told = manual(chain);
+    assert!(
+        told.contains(
+            "bound to chat channel j-a and chat channel j-b: only messages from these places"
+        ),
+        "{told}"
+    );
+
+    let heir = renew_of(&world, a).unwrap();
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(heir));
+    let mut listed = bound(chain, world.agent);
+    listed.sort();
+    assert_eq!(listed, [heir, heir], "both places move to the heir");
+    say_in(&world, "j-b", "b2", "after renew");
+    assert!(
+        posts(chain, heir)
+            .iter()
+            .any(|text| text.ends_with("after renew"))
+    );
+    assert_eq!(
+        posts(chain, a).len(),
+        2,
+        "the renewed one hears nothing more"
+    );
+
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: heir })
+        .unwrap();
+    assert!(bound(chain, world.agent).is_empty());
+    say_in(&world, "j-b", "b3", "after close");
+    let canonical = current(chain, world.agent).expect("the place's input opens the canonical one");
+    assert!(
+        posts(chain, canonical)
+            .iter()
+            .any(|text| text.ends_with("after close"))
+    );
+    let closed = chain
+        .submit(
+            signed(ADA),
+            PROGRAM,
+            &Op::Bind {
+                thread: heir,
+                place: in_room("j-b"),
+            },
+        )
+        .unwrap_err();
+    assert!(closed.message.contains("is closed"), "{}", closed.message);
+}
+
+#[test]
+fn a_bind_of_the_canonical_conversation_is_refused_and_leaves_it_canonical() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    for place in [in_room("general"), in_room("j-a")] {
+        let refused = chain
+            .submit(
+                signed(ADA),
+                PROGRAM,
+                &Op::Bind {
+                    thread: canonical,
+                    place,
+                },
+            )
+            .unwrap_err();
+        assert!(
+            refused.message.contains("bound to no place"),
+            "{}",
+            refused.message
+        );
+    }
+    assert!(bound(chain, world.agent).is_empty());
+    assert_eq!(current(chain, world.agent), Some(canonical));
+    assert!(renew_of(&world, canonical).is_err(), "still canonical");
+}

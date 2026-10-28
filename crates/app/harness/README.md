@@ -243,7 +243,16 @@ one op (the agent, its manager, or whom its claimed conversations row's policy l
 for `Close`, since the heir starts a model turn): the heir takes over its waits and
 unanswered messages and starts its turn with a post naming the one it renews. A
 conversation bound to no place, or closed already, is refused and stays as it is, so a
-renew never leaves its place without a conversation. An
+renew never leaves its place without a conversation.
+`Bind { thread, place }` binds an open conversation bound to a place to one more chat
+channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
+policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
+every place it is bound to, and it answers each input where it came from. It is refused
+for a conversation bound to no place (the canonical one already hears every place no
+other conversation is bound to) and while the agent has a conversation open there, and takes over the waits of the closed
+conversation last bound there, as an `OpenThread` there would. `Close` lets every place
+of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
+conversation once for each place it is bound to. An
 accepted Forge review request (`opened` or `requested`, from Forge's message namespace,
 concerning an account the change names as reviewer) opens or reuses that reviewer's
 conversation bound to the change's own room. Each change has its own conversation and
@@ -260,8 +269,8 @@ current thread's frames (its summary included) and leaves out a last turn whose 
 calls are not all back; either becomes current. Its manager may claim who starts its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`), and its policy decides each later
-`ForkThread`, and each `NewThread`, `Close` and `Renew` but the agent's own; until it
-claims, only the manager does these for the agent. A `Close` or `Renew` of a conversation,
+`ForkThread`, and each `NewThread`, `Close`, `Renew` and `Bind` but the agent's own; until it
+claims, only the manager does these for the agent. A `Close`, `Renew` or `Bind` of a conversation,
 canonical or bound to a place, is so the agent's own, its manager's, that policy's or a
 system frame's, whether or not a program fills the access role; a list at
 `harness::conversation_key(agent)` or `harness::thread_key(thread)` in a bound access
@@ -481,7 +490,7 @@ retired, each tag kept and refused, so a network takes this harness only after t
 before it ran `MoveWaits` until it answered null. A conversation that takes a closed one's
 place is its heir: for a canonical one, the next canonical (`NewThread`, `ForkThread`, or the
 fresh one an input opens after a `Close`); for a bound one, the one `Renew` opens there, else
-the next `OpenThread` at its place.
+the next `OpenThread` or `Bind` at its place.
 A wait, a wake or a booked run's report for a conversation that has closed reaches its heir,
 whose `Armed` lists the waits it took over. `Wakes` lists a pending booked run under the
 open conversation its report will reach, following closed predecessors through their heirs,

@@ -191,6 +191,8 @@ pub enum Op {
     },
     #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
     RetireWaits { ids: Vec<u64> },
+    #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists, as for Close. Refused for a conversation bound to no place, and while the agent has a conversation open there; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
+    Bind { thread: u64, place: Place },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1625,6 +1627,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Renew conversation {thread} at its place"),
             vec![field("thread", Value::count(*thread))],
         ),
+        Op::Bind { thread, place } => (
+            format!("Bind conversation {thread} to {} too", place.words()),
+            vec![field("thread", Value::count(*thread))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1684,6 +1690,7 @@ fn op_variants_only_append() {
             "IndexUsage",
             "RunCall",
             "RetireWaits",
+            "Bind",
         ]
     );
 }

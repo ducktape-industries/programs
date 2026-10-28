@@ -2339,6 +2339,29 @@
       }
     ],
     [
+      "IdleCheck",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "booked",
+                "u64"
+              ],
+              [
+                "booked_time",
+                "u64"
+              ],
+              [
+                "entry",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Kind",
       {
         "enum": {
@@ -2995,6 +3018,11 @@
               47,
               "RetireWaits",
               "Op__RetireWaits"
+            ],
+            [
+              48,
+              "Bind",
+              "Op__Bind"
             ]
           ]
         }
@@ -3049,6 +3077,25 @@
           "fields": {
             "unnamed_fields": [
               "Change"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Bind",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ]
             ]
           }
         }
@@ -8024,6 +8071,10 @@
                 "u64"
               ],
               [
+                "also/",
+                "Place"
+              ],
+              [
                 "opener/",
                 "u64"
               ],
@@ -8276,6 +8327,10 @@
                 "u64"
               ],
               [
+                "branches/",
+                "u64"
+              ],
+              [
                 "gather/",
                 "Group"
               ],
@@ -8286,6 +8341,10 @@
               [
                 "model-change/",
                 "ModelChange"
+              ],
+              [
+                "idle-check/",
+                "IdleCheck"
               ],
               [
                 "promise/",

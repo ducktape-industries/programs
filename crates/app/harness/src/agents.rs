@@ -14,7 +14,7 @@ use crate::conversations::{binding, bound_at, conversation, current, route};
 use crate::listening::chosen;
 use crate::pictures::{self, Picture};
 use crate::resume;
-use crate::state::{BOUND, LAST, PLACES, THREADS, VACATED};
+use crate::state::{LAST, PLACES, THREADS};
 use crate::turns::{converse, say};
 use crate::{AgentSetup, Body, Config, Configured, Op, Place, ThreadRow};
 
@@ -323,12 +323,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if !crate::gate::sent_by_agent(ctx, thread.agent) {
         crate::gate::stewarded(ctx, thread.agent, thread.manager)?;
     }
-    let bound = binding(ctx, &thread)?.is_some();
-    if bound {
-        let place = (thread.agent, thread.place.clone());
-        BOUND.remove(ctx, &place);
-        VACATED.put(ctx, &place, &id);
-    }
+    crate::conversations::vacate(ctx, &thread)?;
     thread.closed = true;
     crate::sessions::closed(ctx, &thread);
     crate::routes::released(ctx, thread.id)?;
@@ -383,9 +378,20 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 fn conversation_words(
     title: &str,
     bound: Option<&Place>,
+    also: &[Place],
     branch_of: Option<u64>,
     branches: bool,
 ) -> String {
+    let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
+    let also_words = if others.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " It is also bound to {}: every message from there arrives here too, and you answer \
+             it there.",
+            listed(&others)
+        )
+    };
     let canonical_alone = bound.is_none() && !branches;
     if canonical_alone {
         return format!(
@@ -393,7 +399,7 @@ fn conversation_words(
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. Answer each where it came from: chat_post to its \
-             channel, with reply_to for its thread."
+             channel, with reply_to for its thread.{also_words}"
         );
     }
     let Some(place) = bound else {
@@ -406,7 +412,7 @@ fn conversation_words(
              conversation's context and answers there, and each answer the branch finishes \
              comes back here as one input with its essentials. Each names who wrote it and \
              where. Answer each where it came from: chat_post to its channel, with reply_to \
-             for its thread."
+             for its thread.{also_words}"
         );
     };
     let answer = match place {
@@ -417,6 +423,20 @@ fn conversation_words(
             format!("chat_post to channel {channel}, with reply_to {root}")
         }
     };
+    let several = !others.is_empty() && branch_of.is_none();
+    if several {
+        let mut every = vec![place];
+        every.extend(others);
+        return format!(
+            "- Conversation: {title}. It is one of several conversations you hold at once, bound \
+             to {places}: only messages from these places arrive here, and messages from \
+             anywhere else go to your other conversations. Each names who wrote it and where, \
+             and a post of yours in one of them from another of your conversations arrives here \
+             too. Answer each where it came from: chat_post to its channel, with reply_to for a \
+             message's thread.",
+            places = listed(&every),
+        );
+    }
     if let Some(canonical) = branch_of {
         return format!(
             "- Conversation: {title}. It is a branch of your canonical conversation {canonical}: \
@@ -426,7 +446,7 @@ fn conversation_words(
              When you finish an answer, end your turn with its essentials for your canonical \
              conversation, in a few lines: what was decided, what changed (with links), what is \
              left, and who waits on what. harness gives that closing text to your canonical \
-             conversation as one input; end with no text when nothing changed for it.",
+             conversation as one input; end with no text when nothing changed for it.{also_words}",
             words = place.words(),
         );
     }
@@ -439,10 +459,20 @@ fn conversation_words(
     )
 }
 
+fn listed(places: &[&Place]) -> String {
+    let words: Vec<String> = places.iter().map(|place| place.words()).collect();
+    match words.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
 pub(crate) fn manual(
     agent: &Agent,
     title: &str,
     bound: Option<&Place>,
+    also: &[Place],
     branch_of: Option<u64>,
     branches: bool,
 ) -> String {
@@ -481,7 +511,7 @@ pub(crate) fn manual(
         name = agent.name,
         number = agent.number,
         manager = agent.manager,
-        conversation = conversation_words(title, bound, branch_of, branches),
+        conversation = conversation_words(title, bound, also, branch_of, branches),
     )
 }
 

@@ -40,6 +40,7 @@ pub const BOUND: Map<(AccountNumber, String), Binding> = Map::new("bound/");
 pub const CURRENT: Map<AccountNumber, u64> = Map::new("current/");
 pub const HEIRS: Map<u64, u64> = Map::new("heir/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
+pub const ALSO: Map<(u64, String), Place> = Map::new("also/");
 pub const OPENERS: Map<(AccountNumber, String), u64> = Map::new("opener/");
 pub const FRAMES: crate::payloads::Payloads<Frame> =
     crate::payloads::Payloads::new("frame-blob/", "frame/");
@@ -472,6 +473,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CURRENT.table(),
     HEIRS.table(),
     VACATED.table(),
+    ALSO.table(),
     OPENERS.table(),
     FRAMES.blob_ids_table(),
     FRAMES.inline_table(),

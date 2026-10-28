@@ -3,7 +3,7 @@
 //! the canonical one, its manager forks it, and it closes once idle and no longer current.
 use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, not_found, unauthorized,
-    unexpected_reply,
+    unexpected_reply, wrong_state,
 };
 use abi::role::identity::AccountNumber;
 use forge_review_chat::{Query as MirrorQuery, Reply as MirrorReply};
@@ -11,8 +11,8 @@ use store::PageRequest;
 
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::state::{
-    BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS, OPENERS,
-    PLACES, TALLIES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
+    ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
+    OPENERS, PLACES, TALLIES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
 };
 use crate::{Asking, Body, Context, Frame, Place, Said, Tally, ThreadRow};
 
@@ -323,7 +323,8 @@ pub(crate) fn carry_to_heir(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut row = thread(ctx, id)?;
-    if binding(ctx, &row)?.is_some() {
+    let bound_somewhere = binding(ctx, &row)?.is_some() || !also(ctx, id)?.is_empty();
+    if bound_somewhere {
         return Ok(());
     }
     let superseded = CURRENT.get(ctx, &row.agent)? != Some(id);
@@ -419,8 +420,77 @@ pub(crate) fn rebound(ctx: &ExecCtx, old: &ThreadRow, place: Place) -> Result<Th
     let row = open(ctx, &agent, place.key(), &Opening::Bound(place))?;
     THREADS.put(ctx, &row.id, &row);
     PLACES.put(ctx, &key, &row.id);
+    for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&old.id))? {
+        ALSO.remove(ctx, &(old.id, at.clone()));
+        ALSO.put(ctx, &(row.id, at.clone()), &place);
+        let at = (old.agent, at);
+        let binding = Binding {
+            thread: row.id,
+            place,
+        };
+        BOUND.put(ctx, &at, &binding);
+        PLACES.put(ctx, &at, &row.id);
+    }
     crate::unanswered::moved(ctx, old.id, row.id)?;
     Ok(row)
+}
+
+pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
+    let row = thread(ctx, id)?;
+    if row.closed {
+        return Err(wrong_state(format!(
+            "conversation {id} is closed: OpenThread opens a conversation in {}",
+            place.words()
+        )));
+    }
+    if binding(ctx, &row)?.is_none() {
+        return Err(wrong_state(format!(
+            "conversation {id} is bound to no place: a canonical conversation hears every place \
+             no other conversation is bound to already"
+        )));
+    }
+    if !crate::gate::sent_by_agent(ctx, row.agent) {
+        crate::gate::stewarded(ctx, row.agent, row.manager)?;
+    }
+    let agent = agent_named(ctx, row.agent)?;
+    located(ctx, &agent, &place)?;
+    let key = (row.agent, place.key());
+    if let Some(bound) = BOUND.get(ctx, &key)? {
+        return Err(already_exists(format!(
+            "agent {} already has conversation {} open in {}; close it first",
+            row.agent,
+            bound.thread,
+            place.words()
+        )));
+    }
+    ALSO.put(ctx, &(id, key.1.clone()), &place);
+    let binding = Binding { thread: id, place };
+    BOUND.put(ctx, &key, &binding);
+    PLACES.put(ctx, &key, &id);
+    if let Some(from) = VACATED.get(ctx, &key)? {
+        VACATED.remove(ctx, &key);
+        took_over(ctx, from, id)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn also(ctx: &QueryCtx, id: u64) -> Result<Vec<Place>, Error> {
+    let places = ALSO.scan(ctx, ALSO.prefix_of(&id))?;
+    Ok(places.into_iter().map(|(_, place)| place).collect())
+}
+
+pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
+    let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
+    for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&row.id))? {
+        ALSO.remove(ctx, &(row.id, at));
+        places.push(place);
+    }
+    for place in places {
+        let key = (row.agent, place.key());
+        BOUND.remove(ctx, &key);
+        VACATED.put(ctx, &key, &row.id);
+    }
+    Ok(())
 }
 
 fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {

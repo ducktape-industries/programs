@@ -1295,6 +1295,11 @@
               13,
               "Status",
               "Query__Status"
+            ],
+            [
+              14,
+              "RemovalAgreements",
+              "Query__RemovalAgreements"
             ]
           ]
         }
@@ -1478,6 +1483,21 @@
       }
     ],
     [
+      "Query__RemovalAgreements",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Resolve",
       {
         "struct": {
@@ -1571,6 +1591,25 @@
       }
     ],
     [
+      "RemovalAgreement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "removed",
+                "Vec<u8>"
+              ],
+              [
+                "agreeing",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1630,6 +1669,11 @@
               10,
               "Status",
               "Reply__Status"
+            ],
+            [
+              11,
+              "RemovalAgreements",
+              "Reply__RemovalAgreements"
             ]
           ]
         }
@@ -1745,6 +1789,18 @@
                 "next",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RemovalAgreements",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<RemovalAgreement>"
             ]
           }
         }
@@ -2038,6 +2094,19 @@
       {
         "sequence": {
           "elements": "Reference",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RemovalAgreement>",
+      {
+        "sequence": {
+          "elements": "RemovalAgreement",
           "length_range": {
             "end": 4294967295,
             "start": 0
