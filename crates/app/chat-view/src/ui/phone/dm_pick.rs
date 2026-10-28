@@ -75,7 +75,8 @@ fn choices_list(
         .flex()
         .flex_col()
         .children(choices.iter().map(|choice| {
-            let picture = chat.faces.of(choice.peer, cx);
+            let account = choice.peer.account();
+            let picture = account.and_then(|account| chat.faces.of(account, cx));
             choice_row(choice, picture, cx, theme, ladder)
         }))
         .into_any_element()
@@ -88,11 +89,12 @@ fn choice_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let peer = choice.peer;
-    let id = format!("chat-dm-pick-{peer}");
+    let peer = choice.peer.clone();
+    let id = format!("chat-dm-pick-{}", crate::names::peer_key(&peer));
+    let handle = crate::names::unnamed(&peer);
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.open_dm(peer, cx)
+        chat.open_dm(peer.clone(), cx)
     });
     let words_ = div()
         .flex_1()
@@ -110,7 +112,7 @@ fn choice_row(
                 .truncate()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(words::account(peer)),
+                .child(handle),
         );
     design::row(id.clone(), ladder, theme)
         .min_h(ladder.row_tall)

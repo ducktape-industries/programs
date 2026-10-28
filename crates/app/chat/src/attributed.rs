@@ -9,7 +9,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::listen::{listeners, watchers};
 use crate::state::{PARTICIPANTS, message};
-use crate::{AccountNumber, Block, Mark, MsgRow, Principal, dm_peers};
+use crate::{AccountNumber, Block, Mark, MsgRow, Principal, dm_peers, foreign_dm_peers};
 
 pub const MESSAGE: &str = "message";
 pub const DIRECT: &str = "direct";
@@ -89,6 +89,9 @@ pub fn relations(
                 for peer in [lo, hi] {
                     held.insert((peer, Reason::Defined(DIRECT.into())));
                 }
+            }
+            if let Some((account, _)) = foreign_dm_peers(&row.channel_id) {
+                held.insert((account, Reason::Defined(DIRECT.into())));
             }
             for number in listeners {
                 let related = held.iter().any(|(account, _)| account == number);

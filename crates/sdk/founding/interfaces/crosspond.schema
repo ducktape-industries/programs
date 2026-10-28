@@ -120,6 +120,63 @@
       }
     ],
     [
+      "Holder",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Vote",
+              "Holder__Vote"
+            ],
+            [
+              1,
+              "Account",
+              "Holder__Account"
+            ],
+            [
+              2,
+              "Accounts",
+              "Holder__Accounts"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Holder__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder__Vote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Interface<Op, Query, Reply, Returns<Op>>",
       {
         "struct": {
@@ -239,6 +296,11 @@
               9,
               "DeliverProven",
               "Op__DeliverProven"
+            ],
+            [
+              10,
+              "Hold",
+              "Op__Hold"
             ]
           ]
         }
@@ -299,6 +361,21 @@
               [
                 "header",
                 "Header"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Hold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "holder",
+                "Holder"
               ]
             ]
           }
@@ -718,8 +795,21 @@
               8,
               "Linked",
               "Query__Linked"
+            ],
+            [
+              9,
+              "Holder",
+              "Query__Holder"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Holder",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -945,8 +1035,25 @@
               8,
               "Linked",
               "Reply__Linked"
+            ],
+            [
+              9,
+              "Holder",
+              "Reply__Holder"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Holder",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Holder"
+            ]
+          }
         }
       }
     ],

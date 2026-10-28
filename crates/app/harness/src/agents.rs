@@ -928,7 +928,7 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         .as_ref()
         .filter(|_| woke.is_none())
         .filter(|row| why.opens_a_branch(row.thread.is_some()))
-        .filter(|row| chat::dm_peers(&row.channel_id).is_none())
+        .filter(|row| !chat::is_direct(&row.channel_id))
         .map(|row| Place::Thread {
             channel: row.channel_id.clone(),
             root: row.thread.unwrap_or(row.seq),
@@ -1006,7 +1006,7 @@ fn chooses(ctx: &QueryCtx, agent: &Agent, change: &Change, why: Heard) -> Result
     let Some(channel) = message_channel(ctx, change)? else {
         return Ok(true);
     };
-    if chat::dm_peers(&channel).is_some() {
+    if chat::is_direct(&channel) {
         return Ok(true);
     }
     Ok(match chosen(ctx, agent.number, &channel)? {

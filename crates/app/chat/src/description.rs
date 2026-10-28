@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use describe::{Description, Field, Value, field};
 
 use crate::{
-    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, hex, notice_text,
-    plain_text,
+    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, hex, is_direct,
+    notice_text, plain_text,
 };
 
 fn noticed(
@@ -49,6 +49,20 @@ pub fn describe(op: &Op) -> Description {
                 title: "Open a DM".into(),
                 fields: vec![
                     field("with", Value::Account(*counterpart)),
+                    field("name", Value::text(name)),
+                ],
+            };
+        }
+        Op::CreateForeignDm { counterpart, name } => {
+            let with = format!(
+                "account {} of network {}",
+                counterpart.account,
+                hex(&counterpart.network)
+            );
+            return Description {
+                title: "Open a DM with a user of another network".into(),
+                fields: vec![
+                    field("with", Value::text(with)),
                     field("name", Value::text(name)),
                 ],
             };
@@ -411,9 +425,9 @@ fn posted(channel_id: &str, message_id: &str, text: String, thread: &Option<u64>
         ),
     ]);
     Description {
-        title: match dm_peers(channel_id) {
-            Some(_) => "Direct message".into(),
-            None => format!("Post in #{channel_id}"),
+        title: match is_direct(channel_id) {
+            true => "Direct message".into(),
+            false => format!("Post in #{channel_id}"),
         },
         fields,
     }
@@ -442,9 +456,9 @@ fn entries(meta: &BTreeMap<String, String>) -> Value {
 }
 
 fn room_title(channel_id: &str) -> String {
-    match dm_peers(channel_id) {
-        Some(_) => "DM".into(),
-        None => format!("#{channel_id}"),
+    match is_direct(channel_id) {
+        true => "DM".into(),
+        false => format!("#{channel_id}"),
     }
 }
 

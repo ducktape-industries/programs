@@ -3,7 +3,7 @@
 use ::program::{Env, Error, Origin, QueryCtx, invalid, unauthorized, wrong_state};
 
 use crate::state::MEMBERS;
-use crate::{Block, ChannelRow, MsgRow, Notice, Principal, dm_peers};
+use crate::{Block, ChannelRow, MsgRow, Notice, Principal, is_direct};
 
 pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
     if id.is_empty() {
@@ -35,8 +35,10 @@ pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
 pub(crate) fn channel_id(channel_id: &str, env: &Env) -> Result<(), Error> {
     id("channel_id", channel_id)?;
     namespace(channel_id, env)?;
-    if dm_peers(channel_id).is_some() {
-        return Err(unauthorized("dm ids open only through CreateDmChannel"));
+    if is_direct(channel_id) {
+        return Err(unauthorized(
+            "dm ids open only through CreateDmChannel or CreateForeignDm",
+        ));
     }
     Ok(())
 }
@@ -75,7 +77,7 @@ pub(crate) fn writable(
 }
 
 pub(crate) fn not_dm(channel: &ChannelRow) -> Result<(), Error> {
-    if dm_peers(&channel.id).is_some() {
+    if is_direct(&channel.id) {
         return Err(unauthorized(format!(
             "{} is a dm; neither peer reshapes it: open a regular channel to change its shape",
             channel.id

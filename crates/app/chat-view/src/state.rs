@@ -598,6 +598,23 @@ pub struct ChannelCreate {
 pub struct DmPick {
     pub(crate) query: TextField,
     pub(crate) cursor: Option<u64>,
+    #[serde(default)]
+    pub(crate) cursor_afar: Option<chat::Foreign>,
+}
+
+impl DmPick {
+    pub(crate) fn cursor(&self) -> Option<chat::Principal> {
+        let here = self.cursor.map(chat::Principal::Account);
+        here.or(self.cursor_afar.map(chat::Principal::Foreign))
+    }
+
+    pub(crate) fn point(&mut self, peer: Option<&chat::Principal>) {
+        self.cursor = peer.and_then(chat::Principal::account);
+        self.cursor_afar = match peer {
+            Some(chat::Principal::Foreign(foreign)) => Some(*foreign),
+            _ => None,
+        };
+    }
 }
 
 #[derive(Default)]

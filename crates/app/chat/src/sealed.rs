@@ -70,6 +70,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
+        | Op::CreateForeignDm { .. }
         | Op::AdoptOwners { .. }
         | Op::WatchPlaces { .. }
         | Op::IndexText { .. }

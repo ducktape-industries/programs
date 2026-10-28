@@ -28,6 +28,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
+        | Op::CreateForeignDm { .. }
         | Op::PostMessage { .. }
         | Op::PostAlsoInChannel { .. }
         | Op::Post { .. }

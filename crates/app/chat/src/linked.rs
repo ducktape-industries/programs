@@ -27,7 +27,7 @@ pub fn copied(message_id: &str) -> Option<(NetworkId, &str)> {
     Some((network_id(network)?, id))
 }
 
-fn network_id(hex: &str) -> Option<NetworkId> {
+pub(crate) fn network_id(hex: &str) -> Option<NetworkId> {
     let mut id = [0u8; 32];
     let digits = hex.as_bytes();
     if digits.len() != 2 * id.len() {
@@ -206,24 +206,46 @@ fn confined(ctx: &QueryCtx, channel_id: &str) -> Result<(), Error> {
     }
 }
 
+fn open_link(ctx: &QueryCtx, crosspond: &ProgramId, network: NetworkId) -> Result<(), Error> {
+    let Some(link) = link_of(ctx, crosspond, network)? else {
+        return Err(not_found(format!(
+            "crosspond links no network {}: name a network crosspond is open to",
+            abi::hex(&network)
+        )));
+    };
+    if link.closed {
+        return Err(wrong_state(format!(
+            "crosspond's link to {} is closed: nothing more is sent there",
+            link.name
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn direct_peer(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    foreign: Foreign,
+) -> Result<Peer, Error> {
+    let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
+    open_link(ctx, &crosspond, foreign.network)?;
+    let here = Foreign {
+        network: home(ctx, &crosspond)?,
+        account,
+    };
+    Ok(Peer {
+        network: foreign.network,
+        channel_id: crate::foreign_dm_channel_id(foreign.account, here),
+    })
+}
+
 pub(crate) fn link(ctx: &ExecCtx, channel_id: &str, peer: Option<Peer>) -> Result<(), Error> {
     let room = channel(ctx, channel_id)?;
     rules::not_dm(&room)?;
     if let Some(peer) = &peer {
         rules::id("the peer's channel_id", &peer.channel_id)?;
         let crosspond = ctx.env().role(abi::role::CROSSPOND)?.clone();
-        let Some(link) = link_of(ctx, &crosspond, peer.network)? else {
-            return Err(not_found(format!(
-                "crosspond links no network {}: link the channel to a network crosspond is open to",
-                abi::hex(&peer.network)
-            )));
-        };
-        if link.closed {
-            return Err(wrong_state(format!(
-                "crosspond's link to {} is closed: nothing more is sent there",
-                link.name
-            )));
-        }
+        open_link(ctx, &crosspond, peer.network)?;
     }
     crate::ops::touch_channel_for_policy(ctx, &room);
     match peer {
@@ -417,6 +439,17 @@ fn sent_from(ctx: &QueryCtx, sender: &Principal, channel_id: &str) -> Result<Net
             ));
         }
     };
+    if let Some((_, foreign)) = crate::foreign_dm_peers(channel_id) {
+        let from_its_peer = *sender == Principal::Foreign(foreign);
+        return match from_its_peer {
+            true => Ok(network),
+            false => Err(unauthorized(format!(
+                "{channel_id} is a direct room with account {} of network {}: only that user writes there from another network",
+                foreign.account,
+                abi::hex(&foreign.network)
+            ))),
+        };
+    }
     let linked = PEERS.get(ctx, &channel_id.to_owned())?;
     match linked {
         Some(peer) if peer.network == network => Ok(network),
@@ -486,6 +519,9 @@ pub(crate) fn from_peer(
     write: PeerWrite,
 ) -> Result<(), Error> {
     let from = sent_from(ctx, sender, &channel_id)?;
+    if let Some((account, foreign)) = crate::foreign_dm_peers(&channel_id) {
+        crate::ops::open_from_afar(ctx, &channel_id, account, foreign)?;
+    }
     let thread_of = |thread: Option<PeerMessage>| {
         (thread.map(|root| found(ctx, &from, &channel_id, &root))).transpose()
     };

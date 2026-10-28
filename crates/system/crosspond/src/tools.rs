@@ -2,7 +2,7 @@
 //! defined in abi, so markers carry each variant's words and a working value of it.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{CertificateKind, Foreign, Header, NetworkId, Op, Query, StateProof};
+use crate::{CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, StateProof};
 
 pub(crate) struct Ops;
 
@@ -39,7 +39,7 @@ impl Described for Ops {
         vec![
             op(
                 "Open",
-                "Link this network to another, by its id (the digest of its genesis block), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on. The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. The validators' vote alone; refused already_exists for a network linked and open, and invalid_input for an empty or doubled validator set or an epoch of no blocks. On a closed link it opens the link again from the trust given, holding no header, and keeps its sequence numbers, the packets it owes and the receipts it holds.",
+                "Link this network to another, by its id (the digest of its genesis block), its name (the one its validators sign under), its epoch length in blocks, and the epoch, certificate kind and validator keys trusted from now on. The one kind is Ed25519SimplexFinalize: ed25519 signatures over `<name>_FINALIZE` in a simplex finalization certificate. The validators' vote, or the holder it named (Hold); refused already_exists for a network linked and open, and invalid_input for an empty or doubled validator set or an epoch of no blocks. On a closed link it opens the link again from the trust given, holding no header, and keeps its sequence numbers, the packets it owes and the receipts it holds.",
                 Op::Open {
                     network: NETWORK,
                     name: "othernet".into(),
@@ -51,7 +51,7 @@ impl Described for Ops {
             ),
             op(
                 "Repin",
-                "Trust this validator set, signing with this certificate kind, at this epoch of a linked network from now on, for a link whose headers stall because that network's set changed too much. The validators' vote alone.",
+                "Trust this validator set, signing with this certificate kind, at this epoch of a linked network from now on, for a link whose headers stall because that network's set changed too much. The validators' vote, or the holder it named.",
                 Op::Repin {
                     network: NETWORK,
                     epoch: 3,
@@ -61,12 +61,12 @@ impl Described for Ops {
             ),
             op(
                 "Close",
-                "Close a link: it takes no send, header or delivery until an Open opens it again. The validators' vote alone.",
+                "Close a link: it takes no send, header or delivery until an Open opens it again. The validators' vote, or the holder it named.",
                 Op::Close { network: NETWORK },
             ),
             op(
                 "Port",
-                "Set the networks whose packets may run on the program bound to role here, kept sorted and once each; an empty from closes the port. The validators' vote alone.",
+                "Set the networks whose packets may run on the program bound to role here, kept sorted and once each; an empty from closes the port. The validators' vote, or the holder it named.",
                 Op::Port {
                     role: "chat".into(),
                     from: vec![NETWORK],
@@ -124,6 +124,13 @@ impl Described for Ops {
                     epoch: 3,
                     low: None,
                     packets: Vec::new(),
+                },
+            ),
+            op(
+                "Hold",
+                "Name who, beside the validators' vote, sends Open, Repin, Close and Port: Vote (the vote alone), one Account, or any of several Accounts. The validators' vote alone, which can always name another holder; a list of no accounts is refused invalid_input.",
+                Op::Hold {
+                    holder: Holder::Account(17),
                 },
             ),
         ]
@@ -194,6 +201,11 @@ impl Described for Queries {
                 Query::Linked {
                     name: "othernet".into(),
                 },
+            ),
+            query(
+                "Holder",
+                "Who, beside the validators' vote, opens, repins and closes links and sets ports: Vote until a Hold names another.",
+                Query::Holder,
             ),
         ]
     }

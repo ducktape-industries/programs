@@ -88,7 +88,7 @@ impl Chat {
         }
         let rooms = self.channels.ready().into_iter().flatten();
         rooms
-            .filter(|info| !info.channel.archived && chat::dm_peers(&info.channel.id).is_none())
+            .filter(|info| !info.channel.archived && !chat::is_direct(&info.channel.id))
             .filter(|info| info.channel.name.to_lowercase().contains(&query))
             .collect()
     }

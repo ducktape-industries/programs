@@ -93,7 +93,7 @@ async fn name_rooms(host: &Host, rooms: &Rooms, channels: Vec<&str>) -> Result<(
         let named = rooms.borrow();
         let unnamed = channels
             .into_iter()
-            .filter(|id| chat::dm_peers(id).is_none() && !named.contains_key(*id));
+            .filter(|id| !chat::is_direct(id) && !named.contains_key(*id));
         unnamed.map(str::to_owned).collect()
     };
     if ids.is_empty() {

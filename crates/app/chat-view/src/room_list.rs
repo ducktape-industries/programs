@@ -11,7 +11,7 @@ use view::prelude::*;
 use view::wire;
 
 use crate::Chat;
-use crate::names::dm_peer_of;
+use crate::names::direct_peer_of;
 use crate::queries;
 
 #[derive(BorshSerialize, BorshDeserialize, Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -30,7 +30,7 @@ pub(crate) fn is_work(info: &ChannelInfo) -> bool {
 // A direct room in the list: the room and the other person.
 pub(crate) struct DmEntry<'a> {
     pub info: &'a ChannelInfo,
-    pub peer: u64,
+    pub peer: Principal,
 }
 
 pub(crate) struct RoomList<'a> {
@@ -394,7 +394,7 @@ pub(crate) struct Drag {
 }
 
 pub(crate) struct DmChoice {
-    pub peer: u64,
+    pub peer: Principal,
     pub name: String,
     pub agent: bool,
 }
@@ -403,7 +403,7 @@ impl DmChoice {
     fn matches(&self, query: &str) -> bool {
         query.is_empty()
             || self.name.to_lowercase().contains(query)
-            || self.peer.to_string().contains(query)
+            || crate::names::peer_key(&self.peer).contains(query)
     }
 }
 
@@ -636,7 +636,7 @@ impl Chat {
         };
         for info in self.channels.ready().into_iter().flatten() {
             let id = info.channel.id.as_str();
-            let direct = chat::dm_peers(id).is_some();
+            let direct = chat::is_direct(id);
             let listed = (direct || self.listed_for_me(info)) && !info.channel.archived;
             if !listed {
                 continue;
@@ -646,7 +646,7 @@ impl Chat {
                 continue;
             }
             list.dms.extend(
-                mine.and_then(|mine| dm_peer_of(mine, id))
+                mine.and_then(|mine| direct_peer_of(mine, id))
                     .map(|peer| DmEntry { info, peer }),
             );
         }
@@ -662,7 +662,7 @@ impl Chat {
             .ready()
             .into_iter()
             .flatten()
-            .filter(|info| dm_peer_of(mine, &info.channel.id).is_some())
+            .filter(|info| direct_peer_of(mine, &info.channel.id).is_some())
             .map(|info| (info.channel.id.clone(), info.head_seq))
             .collect();
         self.dm_heads
@@ -697,20 +697,23 @@ impl Chat {
             return Vec::new();
         };
         let query = query.trim().to_lowercase();
-        let mut choices: Vec<DmChoice> = names
-            .people()
+        let accounts = (names.people())
             .filter(|peer| *peer != mine)
-            .map(|peer| {
-                let principal = Principal::Account(peer);
-                DmChoice {
-                    peer,
-                    name: names.member(&principal),
-                    agent: crate::message::agent(names, &principal),
-                }
+            .map(Principal::Account);
+        let foreigners = names.foreigners().map(Principal::Foreign);
+        let mut choices: Vec<DmChoice> = accounts
+            .chain(foreigners)
+            .map(|peer| DmChoice {
+                name: names.member(&peer),
+                agent: crate::message::agent(names, &peer),
+                peer,
             })
             .filter(|choice| choice.matches(&query))
             .collect();
-        choices.sort_by_key(|choice| (choice.name.to_lowercase(), choice.peer));
+        choices.sort_by_key(|choice| {
+            let key = crate::names::peer_key(&choice.peer);
+            (choice.name.to_lowercase(), key)
+        });
         choices
     }
 
@@ -718,12 +721,14 @@ impl Chat {
         self.dm_pick.get_or_insert_default();
     }
 
-    pub(crate) fn open_dm(&mut self, peer: u64, cx: &mut Context<Self>) {
-        let Some(mine) = self.my_account() else {
+    pub(crate) fn open_dm(&mut self, peer: Principal, cx: &mut Context<Self>) {
+        let Some(room) =
+            (self.my_account()).and_then(|mine| crate::names::direct_room(mine, &peer))
+        else {
             return;
         };
         self.dm_pick = None;
-        self.choose(chat::dm_channel_id(mine, peer), cx);
+        self.choose(room, cx);
     }
 
     pub(crate) fn open_first_dm(&mut self, cx: &mut Context<Self>) {
@@ -731,7 +736,7 @@ impl Chat {
             .dm_pick
             .as_ref()
             .map(|pick| self.dm_choices(&pick.query.text()))
-            .and_then(|choices| choices.first().map(|choice| choice.peer));
+            .and_then(|choices| choices.first().map(|choice| choice.peer.clone()));
         let Some(peer) = first else {
             return;
         };
@@ -774,7 +779,7 @@ impl Chat {
             .ready()?
             .iter()
             .map(|info| info.channel.id.as_str())
-            .filter(|room| chat::dm_peers(room).is_none())
+            .filter(|room| !chat::is_direct(room))
             .collect();
         let place = channels.iter().position(|room| *room == id)?;
         let (before, after) = channels.split_at(place);

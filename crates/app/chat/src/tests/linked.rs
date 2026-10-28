@@ -511,3 +511,118 @@ fn a_write_from_another_network_lands_only_in_a_channel_linked_to_that_network()
         "hello from there"
     );
 }
+
+fn foreign_dm(counterpart: Foreign) -> Op {
+    Op::CreateForeignDm {
+        counterpart,
+        name: "chief".into(),
+    }
+}
+
+fn from_afar(room: &str, id: &str, text: &str) -> Op {
+    Op::FromPeer {
+        channel_id: room.into(),
+        write: PeerWrite::Post {
+            message_id: id.into(),
+            blocks: crate::parse_message(text),
+            thread: None,
+        },
+    }
+}
+
+#[test]
+fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other() {
+    let chain = chain();
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &foreign_dm(CHIEF))
+        .unwrap();
+    let room = crate::foreign_dm_channel_id(1, CHIEF);
+    assert_eq!(crate::foreign_dm_peers(&room), Some((1, CHIEF)));
+    assert_eq!(crate::dm_peers(&room), None);
+    assert!(crate::is_direct(&room));
+    chain
+        .submit(
+            signed(ADA),
+            crate::PROGRAM,
+            &post(&room, "d1", "hello there", None),
+        )
+        .unwrap();
+    let packets = outbound(&chain);
+    let [packet] = packets.as_slice() else {
+        panic!("one post sends one packet, not {}", packets.len());
+    };
+    let (channel, write) = sent(packet);
+    let ada_there = Foreign {
+        network: HERE,
+        account: 1,
+    };
+    assert_eq!(
+        channel,
+        crate::foreign_dm_channel_id(CHIEF.account, ada_there)
+    );
+    assert!(matches!(write, PeerWrite::Post { thread: None, .. }));
+
+    let by_bo = chain.submit(
+        signed(BO),
+        crate::PROGRAM,
+        &post(&room, "b1", "me too", None),
+    );
+    assert_eq!(code_of(by_bo), code::UNAUTHORIZED);
+    let linked = chain.submit(signed(ADA), crate::PROGRAM, &link(&room, THERE));
+    assert_eq!(code_of(linked), code::UNAUTHORIZED);
+    let from_dev = chain.submit_foreign(DEV, crate::PROGRAM, &from_afar(&room, "c0", "hi"));
+    assert_eq!(code_of(from_dev), code::UNAUTHORIZED);
+
+    let back = from_afar(&room, "c1", "hi Ada");
+    chain.submit_foreign(CHIEF, crate::PROGRAM, &back).unwrap();
+    assert_eq!(by_id(&chain, &copy_id(&THERE, "c1")).channel_id, room);
+    assert_eq!(
+        outbound(&chain).len(),
+        1,
+        "what came from there is not sent on"
+    );
+}
+
+#[test]
+fn the_first_write_from_another_network_opens_the_direct_room_here() {
+    let chain = chain();
+    let room = crate::foreign_dm_channel_id(2, CHIEF);
+    let first = from_afar(&room, "c1", "hi Bo");
+    chain.submit_foreign(CHIEF, crate::PROGRAM, &first).unwrap();
+    let row = by_id(&chain, &copy_id(&THERE, "c1"));
+    assert_eq!(
+        (row.channel_id.as_str(), &row.author),
+        (room.as_str(), &Principal::Foreign(CHIEF))
+    );
+    chain
+        .submit(
+            signed(BO),
+            crate::PROGRAM,
+            &post(&room, "b1", "hi chief", None),
+        )
+        .unwrap();
+    let packets = outbound(&chain);
+    let [packet] = packets.as_slice() else {
+        panic!("one post sends one packet, not {}", packets.len());
+    };
+    let bo_there = Foreign {
+        network: HERE,
+        account: 2,
+    };
+    let (channel, _) = sent(packet);
+    assert_eq!(
+        channel,
+        crate::foreign_dm_channel_id(CHIEF.account, bo_there)
+    );
+    let by_ada = chain.submit(signed(ADA), crate::PROGRAM, &post(&room, "a1", "hi", None));
+    assert_eq!(code_of(by_ada), code::UNAUTHORIZED);
+
+    let padded = format!("dm-02-{}@{}", CHIEF.account, crate::hex(&CHIEF.network));
+    assert_eq!(crate::foreign_dm_peers(&padded), None);
+    let second = chain.submit_foreign(CHIEF, crate::PROGRAM, &from_afar(&padded, "c3", "hi"));
+    assert_eq!(code_of(second), code::UNAUTHORIZED);
+
+    let nobody = crate::foreign_dm_channel_id(404, CHIEF);
+    let refused = chain.submit_foreign(CHIEF, crate::PROGRAM, &from_afar(&nobody, "c2", "hi"));
+    assert_eq!(code_of(refused), code::INVALID_INPUT);
+}

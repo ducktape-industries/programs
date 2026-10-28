@@ -10,8 +10,8 @@ use crate::listen::{
     watch, watched,
 };
 use crate::ops::{
-    create_channel, delete, edit, open_dm, post, react, remove_meta, rename, set_archived,
-    set_membership, set_meta,
+    create_channel, delete, edit, open_dm, open_foreign_dm, post, react, remove_meta, rename,
+    set_archived, set_membership, set_meta,
 };
 use crate::queries::{
     around, attention, by_id, channel, channels, names, quotes, reactors, roots, seen_by, tagged,
@@ -207,6 +207,9 @@ impl Program for Chat {
             } => crate::sealed::unopenable(ctx, &channel_id, epoch, device),
             Op::PrepareLive { channel_id } => crate::live::prepare(ctx, &channel_id),
             Op::IndexText { after, limit } => crate::index::index_text(ctx, after, limit),
+            Op::CreateForeignDm { counterpart, name } => {
+                open_foreign_dm(ctx, &sender, counterpart, name)
+            }
         }
     }
 

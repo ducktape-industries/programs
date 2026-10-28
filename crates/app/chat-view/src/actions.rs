@@ -686,7 +686,7 @@ impl Chat {
             .ready()
             .into_iter()
             .flatten()
-            .filter(|info| chat::dm_peers(&info.channel.id).is_none())
+            .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| (info.channel.id.clone(), info.channel.name.clone()));
         links::Rooms::new(&self.session.chain_id, listed)
             .with_quotes(self.quote_spans())

@@ -8,7 +8,7 @@ use ::program::{
 use abi::role::identity as role;
 
 use crate::state::{CHANNELS, MEMBERS};
-use crate::{ChannelRow, dm_peers};
+use crate::{ChannelRow, is_direct};
 
 pub(crate) struct Reader {
     asking: Asking,
@@ -76,8 +76,8 @@ impl Reader {
         if is_kernel {
             return Ok(true);
         }
-        let is_direct = dm_peers(&room.id).is_some();
-        if !is_direct {
+        let direct = is_direct(&room.id);
+        if !direct {
             return Ok(true);
         }
         let Some(account) = self.account(ctx)? else {

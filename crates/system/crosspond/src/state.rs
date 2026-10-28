@@ -7,7 +7,7 @@ use store::{Item, Map, Set};
 
 #[cfg(feature = "program")]
 use crate::Settled;
-use crate::{AccountNumber, CertificateKind, NetworkId, Packet, Status};
+use crate::{AccountNumber, CertificateKind, Holder, NetworkId, Packet, Status};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Trusted {
@@ -45,6 +45,7 @@ pub(crate) struct Parked {
 }
 
 pub(crate) const HOME: Item<NetworkId> = Item::new("home");
+pub(crate) const HOLDER: Item<Holder> = Item::new("holder");
 pub(crate) const LINKS: Map<NetworkId, LinkRow> = Map::new("link/");
 pub(crate) const LINKED: Set<(String, NetworkId)> = Set::new("linked/");
 pub(crate) const OUTBOX: Map<(NetworkId, u64), Packet> = Map::new("out/");

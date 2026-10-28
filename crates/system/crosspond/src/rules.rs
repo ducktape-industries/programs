@@ -1,4 +1,5 @@
 //! The rules: who may call each op, and what each op checks and writes.
+use ::program::Principal;
 use ::program::{
     Cause, Ctx, Env, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, code,
     invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
@@ -7,11 +8,12 @@ use abi::Refusal;
 use abi::role::egress::{self, DEFAULT_WAIT, Delivery, Request};
 use abi::role::identity;
 
+use crate::Holder;
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED, Parked, RECEIPTS,
-    REPLIES, SETTLED, STATUSES, Trusted,
+    HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED, Parked,
+    RECEIPTS, REPLIES, SETTLED, STATUSES, Trusted,
 };
 use crate::{
     AccountNumber, Acked, CertificateKind, Changed, Foreign, Header, NetworkId, Op, Packet, Proven,
@@ -60,6 +62,33 @@ fn link(ctx: &QueryCtx, network: &NetworkId) -> Result<LinkRow, Error> {
         .ok_or_else(|| not_found(format!("no link to network {}", hex(network))))
 }
 
+fn steward(ctx: &QueryCtx) -> Result<(), Error> {
+    let env = ctx.env();
+    if env.authority().is_ok() {
+        return Ok(());
+    }
+    let holder = HOLDER.get(ctx)?.unwrap_or(Holder::Vote);
+    let account = env.sender.as_ref().and_then(Principal::account);
+    let holds = account.is_some_and(|account| holder.lists(account));
+    match holds {
+        true => Ok(()),
+        false => Err(unauthorized(format!(
+            "only the validators' vote or the holder it named ({holder:?}) may do this"
+        ))),
+    }
+}
+
+pub(crate) fn hold(ctx: &ExecCtx, holder: Holder) -> Result<(), Error> {
+    ctx.env().authority()?;
+    if holder == Holder::Accounts(Vec::new()) {
+        return Err(invalid(
+            "a list of no accounts holds nothing: hand links back to the validators' vote instead",
+        ));
+    }
+    HOLDER.put(ctx, &holder);
+    Ok(())
+}
+
 fn open_link(ctx: &QueryCtx, network: &NetworkId) -> Result<LinkRow, Error> {
     let row = link(ctx, network)?;
     if row.closed {
@@ -77,7 +106,7 @@ pub(crate) fn open(
     kind: CertificateKind,
     validators: Vec<Vec<u8>>,
 ) -> Result<(), Error> {
-    ctx.env().authority()?;
+    steward(ctx)?;
     let before = LINKS.get(ctx, &network)?;
     if let Some(LinkRow { closed: false, .. }) = &before {
         return Err(::program::already_exists(format!(
@@ -129,7 +158,7 @@ pub(crate) fn repin(
     kind: CertificateKind,
     validators: Vec<Vec<u8>>,
 ) -> Result<(), Error> {
-    ctx.env().authority()?;
+    steward(ctx)?;
     let mut row = link(ctx, &network)?;
     let validators = light::seated(&validators)?;
     row.kind = kind;
@@ -139,7 +168,7 @@ pub(crate) fn repin(
 }
 
 pub(crate) fn close(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
-    ctx.env().authority()?;
+    steward(ctx)?;
     let mut row = link(ctx, &network)?;
     row.closed = true;
     LINKS.put(ctx, &network, &row);
@@ -147,7 +176,7 @@ pub(crate) fn close(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
 }
 
 pub(crate) fn port(ctx: &ExecCtx, role: String, mut from: Vec<NetworkId>) -> Result<(), Error> {
-    ctx.env().authority()?;
+    steward(ctx)?;
     from.sort();
     from.dedup();
     match from.is_empty() {

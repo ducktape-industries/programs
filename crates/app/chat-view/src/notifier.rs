@@ -12,7 +12,7 @@ use view::{Notifier, store};
 
 use crate::links;
 use crate::message::message_body;
-use crate::names::dm_peer_of;
+use crate::names::direct_peer_of;
 
 pub(crate) fn reads_key(signer: &str) -> String {
     format!("reads/{signer}")
@@ -621,8 +621,8 @@ fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Name
 }
 
 pub(crate) fn tag(me: u64, room: &str, name: &str, names: &Names) -> String {
-    match dm_peer_of(me, room) {
-        Some(peer) => format!("@{}", names.author(&Principal::Account(peer))),
+    match direct_peer_of(me, room) {
+        Some(peer) => format!("@{}", names.author(&peer)),
         None => format!("#{name}"),
     }
 }

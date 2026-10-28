@@ -1272,6 +1272,11 @@
               46,
               "PostSealedAlsoInChannel",
               "Op__PostSealedAlsoInChannel"
+            ],
+            [
+              47,
+              "CreateForeignDm",
+              "Op__CreateForeignDm"
             ]
           ]
         }
@@ -1428,6 +1433,25 @@
               [
                 "counterpart",
                 "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CreateForeignDm",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "counterpart",
+                "Foreign"
               ],
               [
                 "name",

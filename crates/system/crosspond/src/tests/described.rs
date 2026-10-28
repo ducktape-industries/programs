@@ -14,7 +14,8 @@ fn op_variants_keep_their_places_and_tag_8_stays_retired() {
             "Pump",
             "Header",
             "-",
-            "DeliverProven"
+            "DeliverProven",
+            "Hold"
         ]
     );
 }

@@ -13,8 +13,8 @@ mod tests;
 mod tools;
 
 pub use abi::role::crosspond::{
-    Ack, Acked, CertificateKind, Header, Link, Op, Packet, Proven, ProvenAck, ProvenLow, Query,
-    RELAY_FRAME_ROOM, Receipt, Reply, Settled, StateProof, Status, commitment_key, low_key,
+    Ack, Acked, CertificateKind, Header, Holder, Link, Op, Packet, Proven, ProvenAck, ProvenLow,
+    Query, RELAY_FRAME_ROOM, Receipt, Reply, Settled, StateProof, Status, commitment_key, low_key,
     max_packet, settled_key,
 };
 pub use abi::role::identity::AccountNumber;
@@ -71,6 +71,10 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Close { network: id } => ("Close a link".to_owned(), vec![network(id)]),
+        Op::Hold { holder } => (
+            "Hand links and ports to a holder".to_owned(),
+            vec![field("holder", Value::Text(format!("{holder:?}")))],
+        ),
         Op::Port { role, from } => {
             let networks = from.iter().map(|id| Value::Hash(id.to_vec())).collect();
             let title = match from.is_empty() {

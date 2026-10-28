@@ -195,7 +195,7 @@ fn header(
         chat.toggle_details(cx);
         cx.notify();
     });
-    let direct = chat::dm_peers(&room.id).is_some();
+    let direct = chat::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap_2();
     let picture = chat.dm_peer_picture(cx);
@@ -471,13 +471,13 @@ fn hit_list(
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names.ready();
-    let room = match chat::dm_peers(&row.channel_id) {
-        Some(_) => chat
+    let room = match chat::is_direct(&row.channel_id) {
+        true => chat
             .my_account()
-            .and_then(|me| crate::names::dm_peer_of(me, &row.channel_id))
+            .and_then(|me| crate::names::direct_peer_of(me, &row.channel_id))
             .zip(names)
-            .map(|(peer, names)| names.member(&chat::Principal::Account(peer))),
-        None => chat
+            .map(|(peer, names)| names.member(&peer)),
+        false => chat
             .info(&row.channel_id)
             .map(|info| format!("#{}", info.channel.name)),
     };

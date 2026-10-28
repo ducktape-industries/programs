@@ -222,7 +222,7 @@ impl Chat {
         };
         let asked: Vec<String> = (self.channels.ready().into_iter().flatten())
             .filter(|info| crate::room_list::seats_decide(info))
-            .filter(|info| chat::dm_peers(&info.channel.id).is_none())
+            .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| info.channel.id.clone())
             .collect();
         let settled = !again && asked == self.seated_asked;
@@ -331,7 +331,7 @@ async fn managed_choices(
     room: String,
     known: Option<Vec<u64>>,
 ) -> Result<Vec<(u64, Choice)>, Error> {
-    if room.is_empty() || chat::dm_peers(&room).is_some() {
+    if room.is_empty() || chat::is_direct(&room) {
         return Ok(Vec::new());
     }
     let accounts = match known {

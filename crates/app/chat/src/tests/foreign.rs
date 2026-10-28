@@ -86,7 +86,8 @@ impl Program for Heard {
             role::Query::Outbound { .. }
             | role::Query::Receipts { .. }
             | role::Query::Status { .. }
-            | role::Query::Ports => return Err(Error::new(code::UNSUPPORTED, "not here")),
+            | role::Query::Ports
+            | role::Query::Holder => return Err(Error::new(code::UNSUPPORTED, "not here")),
         })
     }
 }

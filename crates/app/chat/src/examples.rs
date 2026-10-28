@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::message::Status;
 use crate::{
-    Block, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy,
-    Principal, Query, Span,
+    Block, Foreign, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite,
+    PostPolicy, Principal, Query, Span,
 };
 use crate::{DeviceWrap, EpochWrap};
 
@@ -45,6 +45,16 @@ pub(crate) fn dm() -> Op {
     Op::CreateDmChannel {
         counterpart: 17,
         name: "chief".into(),
+    }
+}
+
+pub(crate) fn foreign_dm() -> Op {
+    Op::CreateForeignDm {
+        counterpart: Foreign {
+            network: [0x22; 32],
+            account: 22,
+        },
+        name: "chief@sealpond".into(),
     }
 }
 

@@ -9,13 +9,14 @@ use crate::attributed::report;
 use crate::listen::note;
 use crate::mentions::resolve_typed;
 use crate::rules;
+use crate::state::PEERS;
 use crate::state::{
     ANSWERED, CHANNEL_META, CHANNELS, HEADS, MEMBERS, MESSAGE_IDS, PARTICIPANTS, REACTIONS,
     REPLIES, ROOTS, channel, message, newest_first, put_message, rooted, toggle,
 };
 use crate::{
-    AccountNumber, Block, ChannelRow, MemberRow, MsgRow, Notice, PostPolicy, Principal, Reaction,
-    dm_channel_id,
+    AccountNumber, Block, ChannelRow, Foreign, MemberRow, MsgRow, Notice, Peer, PostPolicy,
+    Principal, Reaction, dm_channel_id, foreign_dm_channel_id,
 };
 
 pub(crate) fn create_channel(
@@ -78,6 +79,54 @@ pub(crate) fn open_dm(
     for peer in [me, counterpart] {
         seat(ctx, &id, Principal::Account(peer))?;
     }
+    Ok(())
+}
+
+pub(crate) fn open_foreign_dm(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    counterpart: Foreign,
+    name: String,
+) -> Result<(), Error> {
+    let me = ctx.sender_account()?;
+    let id = foreign_dm_channel_id(me, counterpart);
+    if CHANNELS.has(ctx, &id) {
+        return Ok(());
+    }
+    rules::name(&name)?;
+    let peer = crate::linked::direct_peer(ctx, me, counterpart)?;
+    let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
+    open_direct(ctx, channel, me, counterpart, peer)
+}
+
+pub(crate) fn open_from_afar(
+    ctx: &ExecCtx,
+    id: &str,
+    account: AccountNumber,
+    foreign: Foreign,
+) -> Result<(), Error> {
+    if CHANNELS.has(ctx, &id.to_owned()) {
+        return Ok(());
+    }
+    ctx.require_account(account)?;
+    let peer = crate::linked::direct_peer(ctx, account, foreign)?;
+    let name = crate::linked::foreign_name(ctx, foreign)?.handle();
+    let owner = Principal::Account(account);
+    let channel = room(ctx, &owner, id, name, PostPolicy::MembersOnly);
+    open_direct(ctx, channel, account, foreign, peer)
+}
+
+fn open_direct(
+    ctx: &ExecCtx,
+    channel: ChannelRow,
+    account: AccountNumber,
+    foreign: Foreign,
+    peer: Peer,
+) -> Result<(), Error> {
+    CHANNELS.put(ctx, &channel.id, &channel);
+    seat(ctx, &channel.id, Principal::Account(account))?;
+    seat(ctx, &channel.id, Principal::Foreign(foreign))?;
+    PEERS.put(ctx, &channel.id, &peer);
     Ok(())
 }
 

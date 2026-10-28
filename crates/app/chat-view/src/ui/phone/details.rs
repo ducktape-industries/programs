@@ -20,7 +20,7 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let dm = chat::dm_peers(&room.id).is_some();
+    let dm = chat::is_direct(&room.id);
     let title = match dm {
         true => words::CONVERSATION_DETAILS,
         false => words::CHANNEL_DETAILS,
@@ -314,7 +314,7 @@ fn owner_actions(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    if chat::dm_peers(&info.channel.id).is_some() || !chat.may_change_room() {
+    if chat::is_direct(&info.channel.id) || !chat.may_change_room() {
         return Vec::new();
     }
     let rename = cx.listener(|chat, _: &ClickEvent, _window, cx| {

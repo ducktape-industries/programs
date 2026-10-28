@@ -343,6 +343,8 @@ pub enum Op {
         nonce: [u8; 24],
         ct: Vec<u8>,
     },
+    #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Opening it again does nothing.", example = examples::foreign_dm)]
+    CreateForeignDm { counterpart: Foreign, name: String } = 47,
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1204,6 +1206,26 @@ pub fn dm_peers(channel_id: &str) -> Option<(AccountNumber, AccountNumber)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
+pub fn foreign_dm_channel_id(account: AccountNumber, foreign: Foreign) -> String {
+    format!("dm-{account}-{}@{}", foreign.account, hex(&foreign.network))
+}
+
+pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, Foreign)> {
+    let (account, there) = channel_id.strip_prefix("dm-")?.split_once('-')?;
+    let (theirs, network) = there.split_once('@')?;
+    let foreign = Foreign {
+        network: linked::network_id(network)?,
+        account: theirs.parse().ok()?,
+    };
+    let account = account.parse().ok()?;
+    let canonical = foreign_dm_channel_id(account, foreign) == channel_id;
+    canonical.then_some((account, foreign))
+}
+
+pub fn is_direct(channel_id: &str) -> bool {
+    dm_peers(channel_id).is_some() || foreign_dm_peers(channel_id).is_some()
+}
+
 pub mod namespace {
     /// `program`'s id `name`: `forge:web:3`.
     pub fn id(program: &str, name: &str) -> String {
@@ -1288,6 +1310,7 @@ fn op_variants_only_append() {
             "PrepareLive",
             "PostAlsoInChannel",
             "PostSealedAlsoInChannel",
+            "CreateForeignDm",
         ]
     );
 }

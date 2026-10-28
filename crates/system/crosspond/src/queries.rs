@@ -4,12 +4,16 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, wrong_state};
 
-use crate::state::{HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS, STATUSES};
-use crate::{AccountNumber, Foreign, Link, NetworkId, Packet, Receipt, Status};
+use crate::state::{HOLDER, HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS, STATUSES};
+use crate::{AccountNumber, Foreign, Holder, Link, NetworkId, Packet, Receipt, Status};
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
         .ok_or_else(|| wrong_state("crosspond holds no network id: its init did not run"))
+}
+
+pub(crate) fn holder(ctx: &QueryCtx) -> Result<Holder, Error> {
+    Ok(HOLDER.get(ctx)?.unwrap_or(Holder::Vote))
 }
 
 pub(crate) fn link_row(ctx: &QueryCtx, network: &NetworkId) -> Result<Option<Link>, Error> {

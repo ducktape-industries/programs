@@ -1687,9 +1687,7 @@ impl Chat {
     /// still out, never the room's id. Sent when it changes.
     pub(crate) fn settle_title(&mut self, cx: &mut Context<Self>) {
         let title = match &self.room {
-            Some(room) if chat::dm_peers(&room.id).is_some() => {
-                self.dm_peer().map(|(peer, _)| peer)
-            }
+            Some(room) if chat::is_direct(&room.id) => self.dm_peer().map(|(peer, _)| peer),
             Some(room) => self
                 .info(&room.id)
                 .map(|info| format!("#{}", info.channel.name)),

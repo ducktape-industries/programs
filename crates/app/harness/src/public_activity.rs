@@ -101,7 +101,7 @@ pub(crate) fn input(
     };
     let public = place
         .as_ref()
-        .filter(|place| chat::dm_peers(place.channel()).is_none());
+        .filter(|place| !chat::is_direct(place.channel()));
     let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
     let changed = origin.as_ref().is_some_and(|origin| Some(origin) != public);
     if changed {
