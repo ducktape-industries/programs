@@ -8,7 +8,7 @@
 #                   natively), `store` (optional typed tables and paging over
 #                   program's contexts), `ducklink` (the `duck://`
 #                   grammar), the view contract (`view-wire`,
-#                   `view`, `design`, `policy-view`, `markdown`), and `conformance` (the
+#                   `view`, `design`, `policy-view`, `markdown`, `json-render`), and `conformance` (the
 #                   role suite a program proves it fills a role with)
 #   crates/system/  the boot set: programs, valset, identity and blobs, one
 #                   crate each in the same shape as the app programs; the

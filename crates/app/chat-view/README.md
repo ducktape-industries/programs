@@ -73,7 +73,12 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   posted. A message from another network (a linked room's foreign author)
   draws none of these as a page: its link stays a link and its file its card;
   code blocks, tables and headings draw through the SDK's `markdown` crate,
-  coloured by a block's language, with no parser linked.
+  coloured by a block's language, with no parser linked. A code block whose
+  language is `spec` or `json-render` holds a json-render spec (a JSON spec or
+  SpecStream JSONL patches) and draws as live UI through the SDK's
+  `json-render` crate (`specs.rs`), filling in while the message streams; an
+  `op` action it asks for waits on an approval card in the message, and an
+  approved op is written by the program's schema and sent as the reader.
 - Multiple image attachments in one message form one compact, two-column gallery
   in their original order, at the first image's position. Thumbnails preserve
   full image proportions. Mobile selection opens an ordered native fullscreen

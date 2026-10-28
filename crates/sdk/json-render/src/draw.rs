@@ -1,0 +1,1889 @@
+//! The catalog drawn: each json-render component as the design kit draws it, under a pointer and
+//! under a finger alike, its events running the surface's actions, and an op held on an approval
+//! card until the reader approves it.
+use std::rc::Rc;
+
+use serde_json::{Map, Value, json};
+use view::design::{self, Kind, Ladder, space};
+use view::prelude::*;
+use view::{Div, FontWeight, Stateful, Textarea, wire};
+
+use crate::catalog;
+use crate::expr::{self, Scope};
+use crate::spec::{Element, Spec};
+use crate::surface::{Effect, Surface};
+
+/// What a hosting view lets a spec do beyond itself.
+#[derive(Clone, Default)]
+pub struct Hooks {
+    /// sends an op the reader approved; with none, the card says this view sends no ops
+    pub submit: Option<Submit>,
+}
+
+/// Sends an approved op as the reader.
+pub type Submit = Rc<dyn Fn(OpRequest, &mut Window, &mut App)>;
+
+/// An op a spec asks to send: the program's name and the op as JSON.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpRequest {
+    pub program: String,
+    pub op: Value,
+}
+
+type Refresh = Rc<dyn Fn(&mut App)>;
+type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+
+struct Draw {
+    surface: Surface,
+    key: String,
+    spec: Rc<Spec>,
+    state: Value,
+    ladder: Ladder,
+    theme: Theme,
+    hooks: Hooks,
+    refresh: Refresh,
+}
+
+pub fn render<V: 'static>(
+    surface: &Surface,
+    key: &str,
+    source: &str,
+    ladder: &Ladder,
+    theme: &Theme,
+    hooks: &Hooks,
+    cx: &mut Context<V>,
+) -> AnyElement {
+    let spec = surface.hydrate(source);
+    let host = cx.weak_entity();
+    let refresh: Refresh = Rc::new(move |app: &mut App| {
+        let _ = host.update(app, |_, cx| cx.notify());
+    });
+    let draw = Draw {
+        surface: surface.clone(),
+        key: key.to_owned(),
+        spec: spec.clone(),
+        state: surface.state(),
+        ladder: *ladder,
+        theme: *theme,
+        hooks: hooks.clone(),
+        refresh,
+    };
+    let body = spec
+        .root
+        .as_deref()
+        .and_then(|root| draw.element(root, &Scope::default(), &mut Vec::new()));
+    div()
+        .id(format!("{key}-spec"))
+        .w_full()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .child(body.unwrap_or_else(|| design::quiet("Drawing…", theme).into_any_element()))
+        .children(draw.approval())
+        .children(draw.notice())
+        .into_any_element()
+}
+
+fn send(
+    surface: &Surface,
+    hooks: &Hooks,
+    ops: Vec<crate::OpRequest>,
+    window: &mut Window,
+    app: &mut App,
+) {
+    for op in ops {
+        match &hooks.submit {
+            Some(submit) => submit(op, window, app),
+            None => surface.tell("This view sends no ops."),
+        }
+    }
+}
+
+fn text(props: &Map<String, Value>, name: &str) -> Option<String> {
+    props
+        .get(name)
+        .filter(|value| !value.is_null())
+        .map(expr::to_text)
+}
+
+fn number(props: &Map<String, Value>, name: &str) -> Option<f64> {
+    props.get(name).and_then(expr::number)
+}
+
+fn flag(props: &Map<String, Value>, name: &str) -> Option<bool> {
+    props.get(name).and_then(Value::as_bool)
+}
+
+fn texts(props: &Map<String, Value>, name: &str) -> Vec<String> {
+    props
+        .get(name)
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(expr::to_text).collect())
+        .unwrap_or_default()
+}
+
+fn records(props: &Map<String, Value>, name: &str) -> Vec<Map<String, Value>> {
+    props
+        .get(name)
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_object().cloned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn field_of(record: &Map<String, Value>, name: &str) -> String {
+    record.get(name).map(expr::to_text).unwrap_or_default()
+}
+
+fn length(spoken: &str) -> Option<gpui::Length> {
+    let spoken = spoken.trim();
+    if let Some(percent) = spoken.strip_suffix('%') {
+        let fraction = percent.trim().parse::<f32>().ok()? / 100.0;
+        return Some(gpui::relative(fraction).into());
+    }
+    if let Some(rem) = spoken.strip_suffix("rem") {
+        return Some(rems(rem.trim().parse::<f32>().ok()?).into());
+    }
+    let pixels = spoken.strip_suffix("px").unwrap_or(spoken);
+    Some(px(pixels.trim().parse::<f32>().ok()?).into())
+}
+
+fn grouped(whole: f64) -> String {
+    let digits = format!("{:.0}", whole.abs().trunc());
+    let mut out = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        let from_end = digits.len() - at;
+        if (at > 0) & (from_end % 3 == 0) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    let sign = if whole < 0.0 { "-" } else { "" };
+    format!("{sign}{out}")
+}
+
+fn formatted(value: &Value, format: Option<&str>) -> String {
+    let Some(figure) = expr::number(value) else {
+        return expr::to_text(value);
+    };
+    let fraction = (figure.fract() * 100.0).round().abs();
+    let cents = match fraction == 0.0 {
+        true => String::new(),
+        false => format!(".{fraction:02}"),
+    };
+    match format {
+        Some("currency") => format!("${}{cents}", grouped(figure)),
+        Some("percent") => format!("{}%", expr::to_text(value)),
+        Some("number") => format!("{}{cents}", grouped(figure)),
+        _ => expr::to_text(value),
+    }
+}
+
+impl Draw {
+    fn id(&self, key: &str, scope: &Scope) -> String {
+        let suffix = scope
+            .base
+            .as_deref()
+            .map(|base| base.replace('/', "-"))
+            .unwrap_or_default();
+        format!("{}-{key}{suffix}", self.key)
+    }
+
+    fn act(&self, effects: Vec<Effect>, bindings: Vec<Value>, scope: &Scope) -> Act {
+        let surface = self.surface.clone();
+        let hooks = self.hooks.clone();
+        let refresh = self.refresh.clone();
+        let scope = scope.clone();
+        Rc::new(move |window, app| {
+            let ops = surface.handle(&effects, &bindings, &scope);
+            send(&surface, &hooks, ops, window, app);
+            refresh(app);
+        })
+    }
+
+    fn click(
+        &self,
+        effects: Vec<Effect>,
+        bindings: Vec<Value>,
+        scope: &Scope,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        let act = self.act(effects, bindings, scope);
+        move |_, window, app| act(window, app)
+    }
+
+    fn on(element: &Element, event: &str) -> Vec<Value> {
+        element.on.get(event).cloned().unwrap_or_default()
+    }
+
+    fn bound(element: &Element, prop: &str, scope: &Scope) -> Option<String> {
+        expr::bindings(&element.props, scope)
+            .get(prop)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    }
+
+    fn current(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        prop: &str,
+        scope: &Scope,
+    ) -> Value {
+        let held = match Self::bound(element, prop, scope) {
+            Some(_) => None,
+            None => self.surface.local(id),
+        };
+        held.or_else(|| props.get(prop).cloned())
+            .unwrap_or(Value::Null)
+    }
+
+    fn write(id: &str, element: &Element, prop: &str, scope: &Scope, value: Value) -> Effect {
+        match Self::bound(element, prop, scope) {
+            Some(path) => Effect::State(path, value),
+            None => Effect::Local(id.to_owned(), value),
+        }
+    }
+
+    fn element(&self, key: &str, scope: &Scope, trail: &mut Vec<String>) -> Option<AnyElement> {
+        if trail.iter().any(|seen| seen == key) {
+            return None;
+        }
+        let element = self.spec.elements.get(key)?;
+        let filters_items =
+            element.repeat.is_some() & element.visible.as_ref().is_some_and(expr::uses_item);
+        let visible = element
+            .visible
+            .as_ref()
+            .filter(|_| !filters_items)
+            .is_none_or(|condition| expr::holds(condition, &self.state, scope));
+        if !visible {
+            return None;
+        }
+        let id = self.id(key, scope);
+        let issues = catalog::element_issues(key, element);
+        let known = catalog::component(&element.kind).is_some();
+        match (issues.is_empty(), self.spec.complete, known) {
+            (true, _, _) => {}
+            (false, true, _) => return Some(self.issue(&id, &issues)),
+            (false, false, false) => return None,
+            (false, false, true) => {}
+        }
+        trail.push(key.to_owned());
+        let children = self.children(element, scope, trail, filters_items);
+        trail.pop();
+        let props = match expr::resolve(&Value::Object(element.props.clone()), &self.state, scope) {
+            Value::Object(props) => props,
+            _ => Map::new(),
+        };
+        Some(self.component(&id, element, &props, scope, children))
+    }
+
+    fn children(
+        &self,
+        element: &Element,
+        scope: &Scope,
+        trail: &mut Vec<String>,
+        filters_items: bool,
+    ) -> Vec<AnyElement> {
+        let mut out = Vec::new();
+        let Some(repeat) = &element.repeat else {
+            for child in &element.children {
+                out.extend(self.element(child, scope, trail));
+            }
+            return out;
+        };
+        let path = match &repeat.state_path {
+            Value::String(path) => Some(path.clone()),
+            Value::Object(map) => map
+                .get("$item")
+                .and_then(Value::as_str)
+                .and_then(|field| expr::item_path(scope, field)),
+            _ => None,
+        };
+        let Some(path) = path else {
+            return out;
+        };
+        let items = expr::read(&self.state, &path);
+        for (index, item) in items.as_array().into_iter().flatten().enumerate() {
+            let inner = Scope {
+                item: Some(item.clone()),
+                index: Some(index),
+                base: Some(format!("{path}/{index}")),
+            };
+            let shown = match (filters_items, &element.visible) {
+                (true, Some(condition)) => expr::holds(condition, &self.state, &inner),
+                _ => true,
+            };
+            if !shown {
+                continue;
+            }
+            for child in &element.children {
+                out.extend(self.element(child, &inner, trail));
+            }
+        }
+        out
+    }
+
+    fn issue(&self, id: &str, issues: &[catalog::Issue]) -> AnyElement {
+        let said = issues
+            .iter()
+            .map(|issue| issue.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        div()
+            .id(format!("{id}-issue"))
+            .text_type(self.ladder.caption)
+            .text_color(self.theme.danger)
+            .child(said)
+            .into_any_element()
+    }
+
+    fn gap(word: Option<&str>) -> gpui::Rems {
+        match word {
+            Some("none") => rems(0.),
+            Some("sm") => space::XS,
+            Some("lg") => space::MD,
+            Some("xl") => space::LG,
+            _ => space::SM,
+        }
+    }
+
+    fn component(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+        children: Vec<AnyElement>,
+    ) -> AnyElement {
+        match element.kind.as_str() {
+            "Card" => self.card(id, props, children),
+            "Stack" => self.stack(id, props, children),
+            "Grid" => self.grid(id, props, children),
+            "Separator" => self.separator(props),
+            "Tabs" => self.tabs(id, element, props, scope, children),
+            "Accordion" => self.accordion(id, props, scope),
+            "Collapsible" => self.collapsible(id, props, scope, children),
+            "Dialog" | "Drawer" => self.dialog(id, element, props, scope, children),
+            "Carousel" => self.carousel(id, props),
+            "Table" => self.table(id, props),
+            "Heading" => self.heading(id, props),
+            "Text" => self.text(id, props),
+            "Image" => self.image(id, props),
+            "Avatar" => self.avatar(props),
+            "Badge" => self.badge(id, props),
+            "Alert" => self.alert(id, props),
+            "Progress" => self.progress(id, props),
+            "Skeleton" => self.skeleton(id, props),
+            "Spinner" => self.spinner(id, props),
+            "Tooltip" => self.tooltip(id, props, scope),
+            "Popover" => self.popover(id, props, scope),
+            "Input" => self.input(id, element, props, scope, false),
+            "Textarea" => self.input(id, element, props, scope, true),
+            "Select" => self.select(id, element, props, scope),
+            "Checkbox" | "Switch" => self.check(id, element, props, scope),
+            "Radio" => self.radio(id, element, props, scope),
+            "Slider" => self.slider(id, element, props, scope),
+            "Button" => self.button(id, element, props, scope),
+            "Link" => self.link(id, element, props, scope),
+            "DropdownMenu" => self.dropdown(id, element, props, scope),
+            "Toggle" => self.toggle(id, element, props, scope),
+            "ToggleGroup" => self.toggle_group(id, element, props, scope),
+            "ButtonGroup" => self.button_group(id, element, props, scope),
+            "Pagination" => self.pagination(id, element, props, scope),
+            "Metric" => self.metric(id, props),
+            _ => div().into_any_element(),
+        }
+    }
+
+    fn panel(&self, id: impl Into<ElementId>) -> Stateful<Div> {
+        div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .p(space::MD)
+            .rounded_lg()
+            .border_1()
+            .border_color(self.theme.border)
+            .bg(self.theme.surface)
+    }
+
+    fn title(&self, words: String) -> Div {
+        div()
+            .text_type(self.ladder.label)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(self.theme.foreground)
+            .child(words)
+    }
+
+    fn muted(&self, words: String) -> Div {
+        div()
+            .text_type(self.ladder.secondary)
+            .text_color(self.theme.muted)
+            .child(words)
+    }
+
+    fn card(&self, id: &str, props: &Map<String, Value>, children: Vec<AnyElement>) -> AnyElement {
+        let card = self.panel(id.to_owned());
+        let card = match text(props, "maxWidth").as_deref() {
+            Some("sm") => card.w_full().max_w(rems(20.)),
+            Some("md") => card.w_full().max_w(rems(24.)),
+            Some("lg") => card.w_full().max_w(rems(28.)),
+            _ => card.w_full(),
+        };
+        card.when(flag(props, "centered").unwrap_or(false), |card| {
+            card.mx_auto()
+        })
+        .children(text(props, "title").map(|title| self.title(title)))
+        .children(text(props, "description").map(|words| self.muted(words)))
+        .children(children)
+        .into_any_element()
+    }
+
+    fn stack(&self, id: &str, props: &Map<String, Value>, children: Vec<AnyElement>) -> AnyElement {
+        let horizontal = text(props, "direction").as_deref() == Some("horizontal");
+        let stack = div()
+            .id(id.to_owned())
+            .flex()
+            .gap(Self::gap(text(props, "gap").as_deref()));
+        let stack = match horizontal {
+            true => stack.flex_row().flex_wrap(),
+            false => stack.flex_col().w_full(),
+        };
+        let stack = match text(props, "align").as_deref() {
+            Some("center") => stack.items_center(),
+            Some("end") => stack.items_end(),
+            Some("stretch") => stack.items_stretch(),
+            _ => stack.items_start(),
+        };
+        let stack = match text(props, "justify").as_deref() {
+            Some("center") => stack.justify_center(),
+            Some("end") => stack.justify_end(),
+            Some("between") => stack.justify_between(),
+            Some("around") => stack.justify_around(),
+            _ => stack,
+        };
+        stack.children(children).into_any_element()
+    }
+
+    fn grid(&self, id: &str, props: &Map<String, Value>, children: Vec<AnyElement>) -> AnyElement {
+        let columns = number(props, "columns").unwrap_or(1.0).clamp(1.0, 6.0) as u16;
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .grid()
+            .grid_cols(columns)
+            .gap(Self::gap(text(props, "gap").as_deref()))
+            .children(children)
+            .into_any_element()
+    }
+
+    fn separator(&self, props: &Map<String, Value>) -> AnyElement {
+        match text(props, "orientation").as_deref() {
+            Some("vertical") => div()
+                .w(px(1.))
+                .self_stretch()
+                .mx(space::XS)
+                .bg(self.theme.border)
+                .into_any_element(),
+            _ => div()
+                .w_full()
+                .h(px(1.))
+                .my(space::XS)
+                .bg(self.theme.border)
+                .into_any_element(),
+        }
+    }
+
+    fn tabs(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+        children: Vec<AnyElement>,
+    ) -> AnyElement {
+        let tabs = records(props, "tabs");
+        let first = tabs
+            .first()
+            .map(|tab| field_of(tab, "value"))
+            .unwrap_or_default();
+        let current = match self.current(id, element, props, "value", scope) {
+            Value::Null => text(props, "defaultValue").unwrap_or(first),
+            value => expr::to_text(&value),
+        };
+        let row = tabs.iter().enumerate().map(|(at, tab)| {
+            let value = field_of(tab, "value");
+            let effect = Self::write(id, element, "value", scope, Value::String(value.clone()));
+            let click = self.click(vec![effect], Self::on(element, "change"), scope);
+            design::tab(
+                format!("{id}-tab-{at}"),
+                field_of(tab, "label"),
+                value == current,
+                &self.ladder,
+                &self.theme,
+                click,
+            )
+        });
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .child(
+                div()
+                    .id(format!("{id}-list"))
+                    .flex()
+                    .overflow_x_scroll()
+                    .border_b_1()
+                    .border_color(self.theme.border)
+                    .role(Role::TabList)
+                    .children(row),
+            )
+            .children(children)
+            .into_any_element()
+    }
+
+    fn opener(
+        &self,
+        id: String,
+        title: String,
+        open: bool,
+        click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Stateful<Div> {
+        let glyph = if open { "chevron-up" } else { "chevron-down" };
+        div()
+            .id(id)
+            .w_full()
+            .min_h(self.ladder.hit)
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(space::SM)
+            .cursor_pointer()
+            .role(Role::Button)
+            .aria_expanded(open)
+            .text_type(self.ladder.label)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(self.theme.foreground)
+            .on_click(click)
+            .child(title)
+            .child(design::icon(glyph, self.ladder.icon).text_color(self.theme.muted))
+    }
+
+    fn accordion(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
+        let items = records(props, "items");
+        let multiple = text(props, "type").as_deref() == Some("multiple");
+        let ids: Vec<String> = (0..items.len())
+            .map(|at| format!("{id}-item-{at}"))
+            .collect();
+        let sections = items.iter().zip(&ids).map(|(item, item_id)| {
+            let open = self.surface.is_open(item_id);
+            let effect = match multiple {
+                true => Effect::Toggle(item_id.clone()),
+                false => Effect::OpenOnly(item_id.clone(), ids.clone()),
+            };
+            let click = self.click(vec![effect], Vec::new(), scope);
+            div()
+                .flex()
+                .flex_col()
+                .border_b_1()
+                .border_color(self.theme.border)
+                .child(self.opener(
+                    format!("{item_id}-head"),
+                    field_of(item, "title"),
+                    open,
+                    click,
+                ))
+                .when(open, |section| {
+                    section.child(
+                        div()
+                            .pb(space::SM)
+                            .text_type(self.ladder.body)
+                            .text_color(self.theme.muted)
+                            .child(field_of(item, "content")),
+                    )
+                })
+        });
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .children(sections)
+            .into_any_element()
+    }
+
+    fn collapsible(
+        &self,
+        id: &str,
+        props: &Map<String, Value>,
+        scope: &Scope,
+        children: Vec<AnyElement>,
+    ) -> AnyElement {
+        let open = self
+            .surface
+            .open_by_default(id, flag(props, "defaultOpen").unwrap_or(false));
+        let click = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let head = self
+            .opener(
+                format!("{id}-head"),
+                text(props, "title").unwrap_or_default(),
+                open,
+                click,
+            )
+            .px(space::SM)
+            .rounded_md()
+            .border_1()
+            .border_color(self.theme.border);
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .child(head)
+            .when(open, |section| section.children(children))
+            .into_any_element()
+    }
+
+    fn dialog(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+        children: Vec<AnyElement>,
+    ) -> AnyElement {
+        let path = text(props, "openPath").unwrap_or_default();
+        let open = expr::truthy(&expr::read(&self.state, &path));
+        if !open {
+            return div().into_any_element();
+        }
+        let close = self.click(
+            vec![Effect::State(path, Value::Bool(false))],
+            Vec::new(),
+            scope,
+        );
+        let shut = design::icon_button(
+            format!("{id}-close"),
+            design::icon("x", self.ladder.icon),
+            "Close",
+            &self.ladder,
+            &self.theme,
+            close,
+        );
+        let drawer = element.kind == "Drawer";
+        let head = div()
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(space::SM)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(space::XXS)
+                    .child(self.title(text(props, "title").unwrap_or_default()))
+                    .children(text(props, "description").map(|words| self.muted(words))),
+            )
+            .child(shut);
+        self.panel(id.to_owned())
+            .w_full()
+            .bg(self.theme.surface_raised)
+            .border_color(self.theme.border_strong)
+            .role(Role::Dialog)
+            .aria_label(text(props, "title").unwrap_or_default())
+            .when(drawer, |panel| panel.rounded_b_none())
+            .child(head)
+            .children(children)
+            .into_any_element()
+    }
+
+    fn carousel(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let cards = records(props, "items")
+            .into_iter()
+            .enumerate()
+            .map(|(at, item)| {
+                self.panel(format!("{id}-{at}"))
+                    .flex_none()
+                    .w(rems(14.))
+                    .children(text(&item, "title").map(|title| self.title(title)))
+                    .children(text(&item, "description").map(|words| self.muted(words)))
+            });
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .gap(space::SM)
+            .overflow_x_scroll()
+            .children(cards)
+            .into_any_element()
+    }
+
+    fn table(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let columns = texts(props, "columns");
+        let rows: Vec<Vec<String>> = props
+            .get("rows")
+            .and_then(Value::as_array)
+            .map(|rows| {
+                rows.iter()
+                    .map(|row| {
+                        row.as_array()
+                            .map(|cells| cells.iter().map(expr::to_text).collect())
+                            .unwrap_or_default()
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let width = columns
+            .len()
+            .max(rows.iter().map(Vec::len).max().unwrap_or(0));
+        let theme = self.theme;
+        let ladder = self.ladder;
+        let header = std::iter::once(columns);
+        let cells = header.chain(rows).enumerate().flat_map(move |(r, row)| {
+            (0..width).map(move |c| {
+                div()
+                    .min_w(px(0.))
+                    .px(space::SM)
+                    .py(space::XS)
+                    .text_type(ladder.small)
+                    .text_color(theme.foreground)
+                    .when(r > 0, |cell| cell.border_t_1().border_color(theme.border))
+                    .when(r == 0, |cell| {
+                        cell.bg(theme.surface).font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .child(row.get(c).cloned().unwrap_or_default())
+            })
+        });
+        let grid = div()
+            .id(format!("{id}-grid"))
+            .min_w(px(0.))
+            .grid()
+            .grid_cols_max_content(width.max(1) as u16)
+            .rounded_md()
+            .border_1()
+            .border_color(self.theme.border)
+            .children(cells.collect::<Vec<_>>());
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .overflow_x_scroll()
+            .role(Role::Table)
+            .child(grid)
+            .children(text(props, "caption").map(|caption| self.muted(caption)))
+            .into_any_element()
+    }
+
+    fn heading(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let level = match text(props, "level").as_deref() {
+            Some("h1") => 1,
+            Some("h3") => 3,
+            Some("h4") => 4,
+            _ => 2,
+        };
+        design::heading(
+            id.to_owned(),
+            text(props, "text").unwrap_or_default(),
+            level,
+            &self.theme,
+        )
+        .into_any_element()
+    }
+
+    fn text(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let words = text(props, "text").unwrap_or_default();
+        let line = div().id(id.to_owned());
+        let line = match text(props, "variant").as_deref() {
+            Some("caption") => line
+                .text_type(self.ladder.caption)
+                .text_color(self.theme.muted),
+            Some("muted") => line
+                .text_type(self.ladder.secondary)
+                .text_color(self.theme.muted),
+            Some("lead") => line
+                .text_type(self.ladder.title)
+                .text_color(self.theme.muted),
+            Some("code") => line
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_type(self.ladder.code)
+                .px(space::XXS)
+                .rounded_sm()
+                .bg(self.theme.code)
+                .text_color(self.theme.foreground),
+            _ => line
+                .text_type(self.ladder.body)
+                .text_color(self.theme.foreground),
+        };
+        line.child(words).into_any_element()
+    }
+
+    fn image(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let width = number(props, "width").unwrap_or(240.0) as f32;
+        let height = number(props, "height").unwrap_or(160.0) as f32;
+        let alt = text(props, "alt").unwrap_or_default();
+        div()
+            .id(id.to_owned())
+            .w(px(width))
+            .max_w_full()
+            .h(px(height))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(space::XS)
+            .rounded_md()
+            .bg(self.theme.surface_raised)
+            .role(Role::Image)
+            .aria_label(alt.clone())
+            .child(design::icon("image", self.ladder.icon).text_color(self.theme.faint))
+            .child(design::quiet(alt, &self.theme))
+            .into_any_element()
+    }
+
+    fn avatar(&self, props: &Map<String, Value>) -> AnyElement {
+        let name = text(props, "name").unwrap_or_default();
+        let face = match text(props, "size").as_deref() {
+            Some("sm") => self.ladder.avatar_inline,
+            Some("lg") => self.ladder.avatar_sheet,
+            _ => self.ladder.avatar,
+        };
+        design::avatar(&name, face, &self.theme).into_any_element()
+    }
+
+    fn badge(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let theme = self.theme;
+        let variant = text(props, "variant");
+        let (foreground, background) = match variant.as_deref() {
+            Some("secondary") => (theme.foreground, theme.surface_raised),
+            Some("destructive") => (theme.danger, theme.danger_soft),
+            Some("outline") => (theme.foreground, theme.background),
+            _ => (theme.primary_foreground, theme.primary),
+        };
+        let outlined = variant.as_deref() == Some("outline");
+        design::badge(
+            id.to_owned(),
+            text(props, "text").unwrap_or_default(),
+            &self.ladder,
+            foreground,
+            background,
+        )
+        .rounded_md()
+        .when(outlined, |badge| {
+            badge.border_1().border_color(theme.border)
+        })
+        .into_any_element()
+    }
+
+    fn tone(&self, word: Option<&str>) -> (Hsla, Hsla, &'static str) {
+        let theme = self.theme;
+        match word {
+            Some("success") => (theme.success, theme.success_soft, "circle-check"),
+            Some("warning") => (theme.warning, theme.warning_soft, "triangle-alert"),
+            Some("error") => (theme.danger, theme.danger_soft, "circle-alert"),
+            _ => (theme.accent, theme.accent_soft, "info"),
+        }
+    }
+
+    fn alert(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let (ink, soft, glyph) = self.tone(text(props, "type").as_deref());
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .gap(space::SM)
+            .p(space::SM)
+            .rounded_md()
+            .border_1()
+            .border_color(ink)
+            .bg(soft)
+            .role(Role::Alert)
+            .child(design::icon(glyph, self.ladder.icon).text_color(ink))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(space::XXS)
+                    .child(
+                        div()
+                            .text_type(self.ladder.label)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(ink)
+                            .child(text(props, "title").unwrap_or_default()),
+                    )
+                    .children(text(props, "message").map(|message| {
+                        div()
+                            .text_type(self.ladder.body)
+                            .text_color(self.theme.foreground)
+                            .child(message)
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn bar(&self, id: String, fraction: f32) -> Stateful<Div> {
+        div()
+            .id(id)
+            .w_full()
+            .h(px(8.))
+            .rounded_full()
+            .bg(self.theme.border)
+            .child(
+                div()
+                    .h_full()
+                    .rounded_full()
+                    .bg(self.theme.primary)
+                    .w(gpui::relative(fraction.clamp(0.0, 1.0))),
+            )
+    }
+
+    fn progress(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let value = number(props, "value").unwrap_or(0.0);
+        let max = number(props, "max")
+            .filter(|max| *max > 0.0)
+            .unwrap_or(100.0);
+        let label = text(props, "label");
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .role(Role::ProgressIndicator)
+            .aria_label(label.clone().unwrap_or_else(|| "Progress".to_owned()))
+            .children(label.map(|label| self.muted(label)))
+            .child(self.bar(format!("{id}-bar"), (value / max) as f32))
+            .into_any_element()
+    }
+
+    fn skeleton(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let block = div().id(id.to_owned()).bg(self.theme.surface_raised);
+        let block = match text(props, "width").as_deref().and_then(length) {
+            Some(width) => block.w(width),
+            None => block.w_full(),
+        };
+        let block = match text(props, "height").as_deref().and_then(length) {
+            Some(height) => block.h(height),
+            None => block.h(rems(1.)),
+        };
+        match flag(props, "rounded").unwrap_or(false) {
+            true => block.rounded_full(),
+            false => block.rounded_md(),
+        }
+        .into_any_element()
+    }
+
+    fn spinner(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let size = match text(props, "size").as_deref() {
+            Some("sm") => self.ladder.icon_row,
+            Some("lg") => rems(2.),
+            _ => self.ladder.icon,
+        };
+        let label = text(props, "label");
+        div()
+            .id(id.to_owned())
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .aria_label(label.clone().unwrap_or_else(|| "Loading".to_owned()))
+            .aria_busy(true)
+            .child(design::icon("loader-circle", size).text_color(self.theme.muted))
+            .children(label.map(|label| self.muted(label)))
+            .into_any_element()
+    }
+
+    fn bubble(&self, words: String) -> Div {
+        div()
+            .px(space::SM)
+            .py(space::XS)
+            .rounded_md()
+            .border_1()
+            .border_color(self.theme.border)
+            .bg(self.theme.surface_raised)
+            .text_type(self.ladder.secondary)
+            .text_color(self.theme.foreground)
+            .child(words)
+    }
+
+    fn tooltip(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
+        let open = self.surface.is_open(id);
+        let content = text(props, "content").unwrap_or_default();
+        let hover = self.act(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let press = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let surface = self.surface.clone();
+        let held = id.to_owned();
+        let on_hover = move |inside: &bool, window: &mut Window, app: &mut App| {
+            let open = surface.is_open(&held);
+            if open != *inside {
+                hover(window, app);
+            }
+        };
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(space::XXS)
+            .child(
+                div()
+                    .id(format!("{id}-text"))
+                    .cursor_pointer()
+                    .text_type(self.ladder.body)
+                    .text_color(self.theme.foreground)
+                    .border_b_1()
+                    .border_color(self.theme.border_strong)
+                    .aria_description(content.clone())
+                    .on_hover(on_hover)
+                    .on_click(press)
+                    .child(text(props, "text").unwrap_or_default()),
+            )
+            .when(open, |tip| tip.child(self.bubble(content)))
+            .into_any_element()
+    }
+
+    fn popover(&self, id: &str, props: &Map<String, Value>, scope: &Scope) -> AnyElement {
+        let open = self.surface.is_open(id);
+        let press = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let trigger = design::button(
+            format!("{id}-trigger"),
+            text(props, "trigger").unwrap_or_default(),
+            &self.ladder,
+            &self.theme,
+            press,
+        )
+        .kind(Kind::Outline)
+        .selected(open);
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(space::XS)
+            .child(trigger)
+            .when(open, |pop| {
+                pop.child(self.bubble(text(props, "content").unwrap_or_default()))
+            })
+            .into_any_element()
+    }
+
+    fn touches(element: &Element, props: &Map<String, Value>, id: &str) -> Vec<Effect> {
+        let default = match element.kind.as_str() {
+            "Input" | "Textarea" => "blur",
+            _ => "change",
+        };
+        let timing = text(props, "validateOn").unwrap_or_else(|| default.to_owned());
+        match timing.as_str() {
+            "change" => vec![Effect::Touch(id.to_owned())],
+            _ => Vec::new(),
+        }
+    }
+
+    fn problem(&self, id: &str, element: &Element, scope: &Scope) -> Option<String> {
+        self.surface
+            .problems(id, &element.props, scope)
+            .into_iter()
+            .next()
+    }
+
+    fn labelled(
+        &self,
+        id: &str,
+        label: Option<String>,
+        control: impl IntoElement,
+        problem: Option<String>,
+    ) -> AnyElement {
+        div()
+            .id(format!("{id}-field"))
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .children(label.map(|label| {
+                div()
+                    .text_type(self.ladder.label)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(self.theme.foreground)
+                    .child(label)
+            }))
+            .child(control)
+            .children(problem.map(|problem| {
+                div()
+                    .text_type(self.ladder.caption)
+                    .text_color(self.theme.danger)
+                    .child(problem)
+            }))
+            .into_any_element()
+    }
+
+    fn input(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+        multiline: bool,
+    ) -> AnyElement {
+        let value = expr::to_text(&self.current(id, element, props, "value", scope));
+        let field = self.surface.field(id, &value);
+        let label = text(props, "label").unwrap_or_default();
+        let placeholder = text(props, "placeholder").unwrap_or_default();
+        let target = Self::bound(element, "value", scope);
+        let touches = Self::touches(element, props, id);
+        let changed = {
+            let surface = self.surface.clone();
+            let hooks = self.hooks.clone();
+            let refresh = self.refresh.clone();
+            let scope = scope.clone();
+            let field = field.clone();
+            let id = id.to_owned();
+            let bindings = Self::on(element, "change");
+            move |_: &wire::TextChange, window: &mut Window, app: &mut App| {
+                let typed = Value::String(field.text());
+                let write = match &target {
+                    Some(path) => Effect::State(path.clone(), typed),
+                    None => Effect::Local(id.clone(), typed),
+                };
+                let mut effects = vec![write];
+                effects.extend(touches.iter().cloned());
+                let ops = surface.handle(&effects, &bindings, &scope);
+                send(&surface, &hooks, ops, window, app);
+                refresh(app);
+            }
+        };
+        let submitted = self.act(
+            vec![Effect::Touch(id.to_owned())],
+            Self::on(element, "submit"),
+            scope,
+        );
+        let problem = self.problem(id, element, scope);
+        let control: AnyElement = match multiline {
+            true => {
+                let area = Textarea::new(format!("{id}-input"), &field, label.clone())
+                    .placeholder(placeholder)
+                    .quiet()
+                    .on_change(changed);
+                design::field(area, &self.ladder, &self.theme)
+                    .label(label)
+                    .when_some(problem, |field, problem| field.problem(problem))
+                    .into_any_element()
+            }
+            false => {
+                let secure = text(props, "type").as_deref() == Some("password");
+                let line = Input::new(format!("{id}-input"), &field, label.clone())
+                    .placeholder(placeholder)
+                    .secure(secure)
+                    .quiet()
+                    .on_change(changed)
+                    .on_submit(move |_, window, app| submitted(window, app));
+                design::field(line, &self.ladder, &self.theme)
+                    .label(label)
+                    .when_some(problem, |field, problem| field.problem(problem))
+                    .into_any_element()
+            }
+        };
+        div()
+            .id(id.to_owned())
+            .w_full()
+            .child(control)
+            .into_any_element()
+    }
+
+    fn choices(
+        &self,
+        id: &str,
+        options: &[(String, String)],
+        current: &str,
+        pick: impl Fn(&str) -> Act,
+    ) -> Stateful<Div> {
+        let rows = options.iter().enumerate().map(|(at, (label, value))| {
+            let act = pick(value);
+            design::button(
+                format!("{id}-option-{at}"),
+                label.clone(),
+                &self.ladder,
+                &self.theme,
+                move |_, window, app| act(window, app),
+            )
+            .kind(Kind::Quiet)
+            .selected(value == current)
+        });
+        div()
+            .id(format!("{id}-options"))
+            .flex()
+            .flex_col()
+            .p(space::XXS)
+            .rounded_md()
+            .border_1()
+            .border_color(self.theme.border)
+            .bg(self.theme.surface_raised)
+            .role(Role::ListBox)
+            .children(rows)
+    }
+
+    fn select(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let current = expr::to_text(&self.current(id, element, props, "value", scope));
+        let open = self.surface.is_open(id);
+        let shown = match current.is_empty() {
+            true => text(props, "placeholder").unwrap_or_else(|| "Choose…".to_owned()),
+            false => current.clone(),
+        };
+        let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let trigger = design::button(
+            format!("{id}-trigger"),
+            shown,
+            &self.ladder,
+            &self.theme,
+            toggle,
+        )
+        .kind(Kind::Outline)
+        .selected(open);
+        let options: Vec<(String, String)> = texts(props, "options")
+            .into_iter()
+            .map(|option| (option.clone(), option))
+            .collect();
+        let touches = Self::touches(element, props, id);
+        let pick = |value: &str| {
+            let mut effects = vec![
+                Self::write(id, element, "value", scope, Value::String(value.to_owned())),
+                Effect::Toggle(id.to_owned()),
+            ];
+            effects.extend(touches.iter().cloned());
+            self.act(effects, Self::on(element, "change"), scope)
+        };
+        let control = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(space::XXS)
+            .child(trigger)
+            .when(open, |control| {
+                control.child(self.choices(id, &options, &current, pick))
+            });
+        self.labelled(
+            id,
+            text(props, "label"),
+            control,
+            self.problem(id, element, scope),
+        )
+    }
+
+    fn check(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let on = expr::truthy(&self.current(id, element, props, "checked", scope));
+        let label = text(props, "label").unwrap_or_default();
+        let mut effects = vec![Self::write(id, element, "checked", scope, Value::Bool(!on))];
+        effects.extend(Self::touches(element, props, id));
+        let toggle = self.click(effects, Self::on(element, "change"), scope);
+        let control = match element.kind.as_str() {
+            "Switch" => design::switch(
+                format!("{id}-control"),
+                label.clone(),
+                on,
+                true,
+                &self.ladder,
+                &self.theme,
+                toggle,
+            ),
+            _ => design::checkbox(
+                format!("{id}-control"),
+                label.clone(),
+                on,
+                true,
+                &self.ladder,
+                &self.theme,
+                toggle,
+            ),
+        };
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .child(control)
+            .child(
+                div()
+                    .text_type(self.ladder.body)
+                    .text_color(self.theme.foreground)
+                    .child(label),
+            );
+        self.labelled(id, None, row, self.problem(id, element, scope))
+    }
+
+    fn radio(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let current = expr::to_text(&self.current(id, element, props, "value", scope));
+        let touches = Self::touches(element, props, id);
+        let rows = texts(props, "options")
+            .into_iter()
+            .enumerate()
+            .map(|(at, option)| {
+                let picked = option == current;
+                let mut effects = vec![Self::write(
+                    id,
+                    element,
+                    "value",
+                    scope,
+                    Value::String(option.clone()),
+                )];
+                effects.extend(touches.iter().cloned());
+                let click = self.click(effects, Self::on(element, "change"), scope);
+                let dot = div()
+                    .size(rems(1.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .border_1()
+                    .border_color(if picked {
+                        self.theme.primary
+                    } else {
+                        self.theme.border_strong
+                    })
+                    .when(picked, |dot| {
+                        dot.child(div().size(rems(0.5)).rounded_full().bg(self.theme.primary))
+                    });
+                design::focus_shown(
+                    div()
+                        .id(format!("{id}-option-{at}"))
+                        .min_h(self.ladder.hit)
+                        .flex()
+                        .items_center()
+                        .gap(space::SM)
+                        .cursor_pointer()
+                        .focusable()
+                        .role(Role::RadioButton)
+                        .aria_label(option.clone())
+                        .aria_toggled(picked.into())
+                        .on_click(click)
+                        .child(dot)
+                        .child(
+                            div()
+                                .text_type(self.ladder.body)
+                                .text_color(self.theme.foreground)
+                                .child(option),
+                        ),
+                    &self.theme,
+                    |style| style,
+                )
+            });
+        let group = div()
+            .id(format!("{id}-group"))
+            .flex()
+            .flex_col()
+            .role(Role::RadioGroup)
+            .children(rows);
+        self.labelled(
+            id,
+            text(props, "label"),
+            group,
+            self.problem(id, element, scope),
+        )
+    }
+
+    fn slider(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let min = number(props, "min").unwrap_or(0.0);
+        let max = number(props, "max").unwrap_or(100.0).max(min);
+        let step = number(props, "step")
+            .filter(|step| *step > 0.0)
+            .unwrap_or(1.0);
+        let value = expr::number(&self.current(id, element, props, "value", scope))
+            .unwrap_or(min)
+            .clamp(min, max);
+        let moved = |delta: f64| {
+            let next = (value + delta).clamp(min, max);
+            let effect = Self::write(id, element, "value", scope, json!(next));
+            self.click(vec![effect], Self::on(element, "change"), scope)
+        };
+        let less = design::icon_button(
+            format!("{id}-less"),
+            design::icon("minus", self.ladder.icon),
+            "Less",
+            &self.ladder,
+            &self.theme,
+            moved(-step),
+        )
+        .enabled(value > min);
+        let more = design::icon_button(
+            format!("{id}-more"),
+            design::icon("plus", self.ladder.icon),
+            "More",
+            &self.ladder,
+            &self.theme,
+            moved(step),
+        )
+        .enabled(value < max);
+        let span = max - min;
+        let fraction = if span > 0.0 {
+            (value - min) / span
+        } else {
+            0.0
+        };
+        let row = div()
+            .id(format!("{id}-slider"))
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .role(Role::Slider)
+            .aria_label(text(props, "label").unwrap_or_else(|| "Value".to_owned()))
+            .aria_numeric_value(value)
+            .child(less)
+            .child(
+                div()
+                    .flex_1()
+                    .child(self.bar(format!("{id}-track"), fraction as f32)),
+            )
+            .child(more)
+            .child(
+                div()
+                    .min_w(rems(2.5))
+                    .text_type(self.ladder.small)
+                    .text_color(self.theme.foreground)
+                    .child(expr::to_text(&json!(value))),
+            );
+        self.labelled(id, text(props, "label"), row, None)
+    }
+
+    fn button(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let kind = match text(props, "variant").as_deref() {
+            Some("secondary") => Kind::Outline,
+            Some("danger") => Kind::Plain,
+            _ => Kind::Primary,
+        };
+        let press = self.click(Vec::new(), Self::on(element, "press"), scope);
+        design::button(
+            id.to_owned(),
+            text(props, "label").unwrap_or_default(),
+            &self.ladder,
+            &self.theme,
+            press,
+        )
+        .kind(kind)
+        .enabled(!flag(props, "disabled").unwrap_or(false))
+        .into_any_element()
+    }
+
+    fn link(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let link = design::link(
+            id.to_owned(),
+            text(props, "label").unwrap_or_default(),
+            text(props, "href").unwrap_or_default(),
+            &self.ladder,
+            &self.theme,
+        );
+        let press = Self::on(element, "press");
+        match press.is_empty() {
+            true => link.into_any_element(),
+            false => link
+                .on_click(self.click(Vec::new(), press, scope))
+                .into_any_element(),
+        }
+    }
+
+    fn dropdown(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let current = expr::to_text(&self.current(id, element, props, "value", scope));
+        let open = self.surface.is_open(id);
+        let toggle = self.click(vec![Effect::Toggle(id.to_owned())], Vec::new(), scope);
+        let trigger = design::button(
+            format!("{id}-trigger"),
+            text(props, "label").unwrap_or_default(),
+            &self.ladder,
+            &self.theme,
+            toggle,
+        )
+        .kind(Kind::Outline)
+        .selected(open);
+        let options: Vec<(String, String)> = records(props, "items")
+            .iter()
+            .map(|item| (field_of(item, "label"), field_of(item, "value")))
+            .collect();
+        let pick = |value: &str| {
+            let effects = vec![
+                Self::write(id, element, "value", scope, Value::String(value.to_owned())),
+                Effect::Toggle(id.to_owned()),
+            ];
+            self.act(effects, Self::on(element, "select"), scope)
+        };
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(space::XXS)
+            .child(trigger)
+            .when(open, |menu| {
+                menu.child(self.choices(id, &options, &current, pick))
+            })
+            .into_any_element()
+    }
+
+    fn toggle(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let pressed = expr::truthy(&self.current(id, element, props, "pressed", scope));
+        let effect = Self::write(id, element, "pressed", scope, Value::Bool(!pressed));
+        let press = self.click(vec![effect], Self::on(element, "change"), scope);
+        let kind = match text(props, "variant").as_deref() {
+            Some("outline") => Kind::Outline,
+            _ => Kind::Quiet,
+        };
+        design::button(
+            id.to_owned(),
+            text(props, "label").unwrap_or_default(),
+            &self.ladder,
+            &self.theme,
+            press,
+        )
+        .kind(kind)
+        .selected(pressed)
+        .into_any_element()
+    }
+
+    fn toggle_group(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let multiple = text(props, "type").as_deref() == Some("multiple");
+        let current = self.current(id, element, props, "value", scope);
+        let held: Vec<String> = match &current {
+            Value::Array(values) => values.iter().map(expr::to_text).collect(),
+            Value::Null => Vec::new(),
+            one => vec![expr::to_text(one)],
+        };
+        let buttons = records(props, "items")
+            .into_iter()
+            .enumerate()
+            .map(|(at, item)| {
+                let value = field_of(&item, "value");
+                let on = held.contains(&value);
+                let next = match (multiple, on) {
+                    (true, true) => json!(
+                        held.iter()
+                            .filter(|held| **held != value)
+                            .collect::<Vec<_>>()
+                    ),
+                    (true, false) => json!(held.iter().chain([&value]).collect::<Vec<_>>()),
+                    (false, true) => Value::String(String::new()),
+                    (false, false) => Value::String(value.clone()),
+                };
+                let effect = Self::write(id, element, "value", scope, next);
+                let press = self.click(vec![effect], Self::on(element, "change"), scope);
+                design::button(
+                    format!("{id}-{at}"),
+                    field_of(&item, "label"),
+                    &self.ladder,
+                    &self.theme,
+                    press,
+                )
+                .kind(Kind::Quiet)
+                .selected(on)
+            });
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_wrap()
+            .gap(space::XXS)
+            .role(Role::Group)
+            .children(buttons)
+            .into_any_element()
+    }
+
+    fn button_group(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let current = expr::to_text(&self.current(id, element, props, "selected", scope));
+        let buttons = records(props, "buttons");
+        let picked = buttons
+            .iter()
+            .position(|button| field_of(button, "value") == current);
+        let acts: Vec<Act> = buttons
+            .iter()
+            .map(|button| {
+                let effect = Self::write(
+                    id,
+                    element,
+                    "selected",
+                    scope,
+                    Value::String(field_of(button, "value")),
+                );
+                self.act(vec![effect], Self::on(element, "change"), scope)
+            })
+            .collect();
+        let choices = buttons.iter().enumerate().map(|(at, button)| {
+            (
+                ElementId::from(format!("{id}-{at}")),
+                SharedString::from(field_of(button, "label")),
+            )
+        });
+        design::segmented(
+            id.to_owned(),
+            "Choices",
+            &self.ladder,
+            &self.theme,
+            picked,
+            choices,
+            move |index, window, app| {
+                if let Some(act) = acts.get(index) {
+                    act(window, app);
+                }
+            },
+        )
+        .into_any_element()
+    }
+
+    fn pagination(
+        &self,
+        id: &str,
+        element: &Element,
+        props: &Map<String, Value>,
+        scope: &Scope,
+    ) -> AnyElement {
+        let total = number(props, "totalPages").unwrap_or(1.0).max(1.0) as i64;
+        let page = expr::number(&self.current(id, element, props, "page", scope))
+            .unwrap_or(1.0)
+            .clamp(1.0, total as f64) as i64;
+        let go = |to: i64| {
+            let effect = Self::write(id, element, "page", scope, json!(to));
+            self.click(vec![effect], Self::on(element, "change"), scope)
+        };
+        let mut pages: Vec<Option<i64>> = Vec::new();
+        match total <= 7 {
+            true => pages.extend((1..=total).map(Some)),
+            false => {
+                pages.push(Some(1));
+                if page > 3 {
+                    pages.push(None);
+                }
+                pages.extend(((page - 1).max(2)..=(page + 1).min(total - 1)).map(Some));
+                if page < total - 2 {
+                    pages.push(None);
+                }
+                pages.push(Some(total));
+            }
+        }
+        let back = design::icon_button(
+            format!("{id}-back"),
+            design::icon("chevron-left", self.ladder.icon),
+            "Previous page",
+            &self.ladder,
+            &self.theme,
+            go(page - 1),
+        )
+        .enabled(page > 1);
+        let next = design::icon_button(
+            format!("{id}-next"),
+            design::icon("chevron-right", self.ladder.icon),
+            "Next page",
+            &self.ladder,
+            &self.theme,
+            go(page + 1),
+        )
+        .enabled(page < total);
+        let numbers = pages
+            .into_iter()
+            .enumerate()
+            .map(|(at, number)| match number {
+                Some(number) => design::button(
+                    format!("{id}-page-{number}"),
+                    number.to_string(),
+                    &self.ladder,
+                    &self.theme,
+                    go(number),
+                )
+                .kind(Kind::Quiet)
+                .small()
+                .selected(number == page)
+                .into_any_element(),
+                None => div()
+                    .id(format!("{id}-gap-{at}"))
+                    .px(space::XS)
+                    .text_color(self.theme.muted)
+                    .child("…")
+                    .into_any_element(),
+            });
+        div()
+            .id(id.to_owned())
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .role(Role::Navigation)
+            .aria_label("Pages")
+            .child(back)
+            .children(numbers)
+            .child(next)
+            .into_any_element()
+    }
+
+    fn metric(&self, id: &str, props: &Map<String, Value>) -> AnyElement {
+        let value = match props.get("value").filter(|value| !value.is_null()) {
+            Some(value) => value.clone(),
+            None => text(props, "statePath")
+                .map(|path| expr::read(&self.state, &path))
+                .unwrap_or(Value::Null),
+        };
+        div()
+            .id(id.to_owned())
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .child(design::eyebrow(
+                text(props, "label").unwrap_or_default(),
+                &self.ladder,
+                &self.theme,
+            ))
+            .child(
+                div()
+                    .text_type(self.ladder.big_title)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(self.theme.foreground)
+                    .child(formatted(&value, text(props, "format").as_deref())),
+            )
+            .children(text(props, "detail").map(|detail| self.muted(detail)))
+            .into_any_element()
+    }
+
+    fn approval(&self) -> Option<AnyElement> {
+        let pending = self.surface.pending()?;
+        let id = format!("{}-approval", self.key);
+        let approve = {
+            let surface = self.surface.clone();
+            let hooks = self.hooks.clone();
+            let refresh = self.refresh.clone();
+            move |_: &ClickEvent, window: &mut Window, app: &mut App| {
+                let ops = surface.approve();
+                send(&surface, &hooks, ops, window, app);
+                refresh(app);
+            }
+        };
+        let cancel = {
+            let surface = self.surface.clone();
+            let refresh = self.refresh.clone();
+            move |_: &ClickEvent, _: &mut Window, app: &mut App| {
+                surface.cancel();
+                refresh(app);
+            }
+        };
+        let verbs = design::form_verbs(
+            design::button(
+                format!("{id}-cancel"),
+                "Cancel",
+                &self.ladder,
+                &self.theme,
+                cancel,
+            )
+            .kind(Kind::Outline),
+            design::button(
+                format!("{id}-approve"),
+                pending.approve.clone(),
+                &self.ladder,
+                &self.theme,
+                approve,
+            )
+            .kind(Kind::Primary),
+        );
+        let sends = pending.sends.as_ref().map(|op| {
+            div()
+                .id(format!("{id}-sends"))
+                .text_type(self.ladder.label)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(self.theme.foreground)
+                .child(format!("Sends this op to {} as you.", op.program))
+        });
+        let detail = pending.sends.as_ref().map(|op| {
+            let detail = serde_json::to_string_pretty(&op.op).unwrap_or_default();
+            div()
+                .id(format!("{id}-detail"))
+                .w_full()
+                .p(space::SM)
+                .rounded_md()
+                .bg(self.theme.code)
+                .overflow_x_scroll()
+                .font_family(design::fonts::FAMILY_MONO)
+                .text_type(self.ladder.code)
+                .text_color(self.theme.foreground)
+                .child(detail)
+        });
+        let message = Some(pending.message).filter(|message| !message.is_empty());
+        Some(
+            self.panel(id.clone())
+                .w_full()
+                .border_color(self.theme.warning)
+                .bg(self.theme.warning_soft)
+                .role(Role::AlertDialog)
+                .aria_label(pending.title.clone())
+                .child(self.title(pending.title))
+                .children(message.map(|message| self.muted(message)))
+                .children(sends)
+                .children(detail)
+                .child(verbs)
+                .into_any_element(),
+        )
+    }
+
+    fn notice(&self) -> Option<AnyElement> {
+        let notice = self.surface.notice()?;
+        Some(design::quiet(notice, &self.theme).into_any_element())
+    }
+}

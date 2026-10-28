@@ -1,0 +1,618 @@
+//! The catalog: json-render 0.21.3's shadcn components (`@json-render/shadcn/catalog`), their
+//! props, events and children, plus `Metric`; and the check of a spec against it.
+use serde_json::Value;
+
+use crate::checks;
+use crate::spec::{Element, Spec};
+
+/// What a prop may hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropKind {
+    /// a string
+    Text,
+    /// a number
+    Number,
+    /// true or false
+    Flag,
+    /// one of these words
+    Choice(&'static [&'static str]),
+    /// a list of strings
+    Texts,
+    /// rows of strings
+    Rows,
+    /// a list of objects with these fields
+    Records(&'static [&'static str]),
+    /// a list of form checks
+    Checks,
+    /// a string or a number
+    Scalar,
+}
+
+/// A prop: its name, what it holds, and whether a spec must give it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prop {
+    pub name: &'static str,
+    pub kind: PropKind,
+    pub required: bool,
+}
+
+/// A component: its props, the events it emits, whether it draws children, and what it is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Component {
+    pub name: &'static str,
+    pub props: &'static [Prop],
+    pub events: &'static [&'static str],
+    pub children: bool,
+    pub description: &'static str,
+}
+
+const fn needs(name: &'static str, kind: PropKind) -> Prop {
+    Prop {
+        name,
+        kind,
+        required: true,
+    }
+}
+
+const fn may(name: &'static str, kind: PropKind) -> Prop {
+    Prop {
+        name,
+        kind,
+        required: false,
+    }
+}
+
+use PropKind::{Checks, Choice, Flag, Number, Records, Rows, Scalar, Text, Texts};
+
+const VALIDATE_ON: PropKind = Choice(&["change", "blur", "submit"]);
+const OPTIONS: PropKind = Records(&["label", "value"]);
+
+pub static CATALOG: &[Component] = &[
+    Component {
+        name: "Card",
+        props: &[
+            may("title", Text),
+            may("description", Text),
+            may("maxWidth", Choice(&["sm", "md", "lg", "full"])),
+            may("centered", Flag),
+            may("className", Text),
+        ],
+        events: &[],
+        children: true,
+        description: "Container card for content sections. Use for forms/content boxes, NOT for page headers.",
+    },
+    Component {
+        name: "Stack",
+        props: &[
+            may("direction", Choice(&["horizontal", "vertical"])),
+            may("gap", Choice(&["none", "sm", "md", "lg", "xl"])),
+            may("align", Choice(&["start", "center", "end", "stretch"])),
+            may(
+                "justify",
+                Choice(&["start", "center", "end", "between", "around"]),
+            ),
+            may("className", Text),
+        ],
+        events: &[],
+        children: true,
+        description: "Flex container for layouts",
+    },
+    Component {
+        name: "Grid",
+        props: &[
+            may("columns", Number),
+            may("gap", Choice(&["sm", "md", "lg", "xl"])),
+            may("className", Text),
+        ],
+        events: &[],
+        children: true,
+        description: "Grid layout (1-6 columns)",
+    },
+    Component {
+        name: "Separator",
+        props: &[may("orientation", Choice(&["horizontal", "vertical"]))],
+        events: &[],
+        children: false,
+        description: "Visual separator line",
+    },
+    Component {
+        name: "Tabs",
+        props: &[
+            needs("tabs", OPTIONS),
+            may("defaultValue", Text),
+            may("value", Text),
+        ],
+        events: &["change"],
+        children: true,
+        description: "Tab navigation. Use { $bindState } on value for active tab binding.",
+    },
+    Component {
+        name: "Accordion",
+        props: &[
+            needs("items", Records(&["title", "content"])),
+            may("type", Choice(&["single", "multiple"])),
+        ],
+        events: &[],
+        children: false,
+        description: "Collapsible sections. Items as [{title, content}]. Type 'single' (default) or 'multiple'.",
+    },
+    Component {
+        name: "Collapsible",
+        props: &[needs("title", Text), may("defaultOpen", Flag)],
+        events: &[],
+        children: true,
+        description: "Collapsible section with trigger. Children render inside.",
+    },
+    Component {
+        name: "Dialog",
+        props: &[
+            needs("title", Text),
+            may("description", Text),
+            needs("openPath", Text),
+        ],
+        events: &[],
+        children: true,
+        description: "Modal dialog. Set openPath to a boolean state path. Use setState to toggle.",
+    },
+    Component {
+        name: "Drawer",
+        props: &[
+            needs("title", Text),
+            may("description", Text),
+            needs("openPath", Text),
+        ],
+        events: &[],
+        children: true,
+        description: "Bottom sheet drawer. Set openPath to a boolean state path. Use setState to toggle.",
+    },
+    Component {
+        name: "Carousel",
+        props: &[needs("items", Records(&["title", "description"]))],
+        events: &[],
+        children: false,
+        description: "Horizontally scrollable carousel of cards.",
+    },
+    Component {
+        name: "Table",
+        props: &[
+            needs("columns", Texts),
+            needs("rows", Rows),
+            may("caption", Text),
+        ],
+        events: &[],
+        children: false,
+        description: "Data table. columns: header labels. rows: 2D array of cell strings, e.g. [[\"Alice\",\"admin\"],[\"Bob\",\"user\"]].",
+    },
+    Component {
+        name: "Heading",
+        props: &[
+            needs("text", Text),
+            may("level", Choice(&["h1", "h2", "h3", "h4"])),
+        ],
+        events: &[],
+        children: false,
+        description: "Heading text (h1-h4)",
+    },
+    Component {
+        name: "Text",
+        props: &[
+            needs("text", Text),
+            may(
+                "variant",
+                Choice(&["body", "caption", "muted", "lead", "code"]),
+            ),
+        ],
+        events: &[],
+        children: false,
+        description: "Paragraph text",
+    },
+    Component {
+        name: "Image",
+        props: &[
+            may("src", Text),
+            needs("alt", Text),
+            may("width", Number),
+            may("height", Number),
+        ],
+        events: &[],
+        children: false,
+        description: "Image component. Renders an img tag when src is provided, otherwise a placeholder.",
+    },
+    Component {
+        name: "Avatar",
+        props: &[
+            may("src", Text),
+            needs("name", Text),
+            may("size", Choice(&["sm", "md", "lg"])),
+        ],
+        events: &[],
+        children: false,
+        description: "User avatar with fallback initials",
+    },
+    Component {
+        name: "Badge",
+        props: &[
+            needs("text", Text),
+            may(
+                "variant",
+                Choice(&["default", "secondary", "destructive", "outline"]),
+            ),
+        ],
+        events: &[],
+        children: false,
+        description: "Status badge",
+    },
+    Component {
+        name: "Alert",
+        props: &[
+            needs("title", Text),
+            may("message", Text),
+            may("type", Choice(&["info", "success", "warning", "error"])),
+        ],
+        events: &[],
+        children: false,
+        description: "Alert banner",
+    },
+    Component {
+        name: "Progress",
+        props: &[
+            needs("value", Number),
+            may("max", Number),
+            may("label", Text),
+        ],
+        events: &[],
+        children: false,
+        description: "Progress bar (value 0-100)",
+    },
+    Component {
+        name: "Skeleton",
+        props: &[
+            may("width", Text),
+            may("height", Text),
+            may("rounded", Flag),
+        ],
+        events: &[],
+        children: false,
+        description: "Loading placeholder skeleton",
+    },
+    Component {
+        name: "Spinner",
+        props: &[may("size", Choice(&["sm", "md", "lg"])), may("label", Text)],
+        events: &[],
+        children: false,
+        description: "Loading spinner indicator",
+    },
+    Component {
+        name: "Tooltip",
+        props: &[needs("content", Text), needs("text", Text)],
+        events: &[],
+        children: false,
+        description: "Hover tooltip. Shows content on hover over text.",
+    },
+    Component {
+        name: "Popover",
+        props: &[needs("trigger", Text), needs("content", Text)],
+        events: &[],
+        children: false,
+        description: "Popover that appears on click of trigger.",
+    },
+    Component {
+        name: "Input",
+        props: &[
+            needs("label", Text),
+            needs("name", Text),
+            may("type", Choice(&["text", "email", "password", "number"])),
+            may("placeholder", Text),
+            may("value", Text),
+            may("checks", Checks),
+            may("validateOn", VALIDATE_ON),
+        ],
+        events: &["submit", "focus", "blur"],
+        children: false,
+        description: "Text input field. Use { $bindState } on value for two-way binding. Use checks for validation (e.g. required, email, minLength). validateOn controls timing (default: blur).",
+    },
+    Component {
+        name: "Textarea",
+        props: &[
+            needs("label", Text),
+            needs("name", Text),
+            may("placeholder", Text),
+            may("rows", Number),
+            may("value", Text),
+            may("checks", Checks),
+            may("validateOn", VALIDATE_ON),
+        ],
+        events: &[],
+        children: false,
+        description: "Multi-line text input. Use { $bindState } on value for binding. Use checks for validation. validateOn controls timing (default: blur).",
+    },
+    Component {
+        name: "Select",
+        props: &[
+            needs("label", Text),
+            needs("name", Text),
+            needs("options", Texts),
+            may("placeholder", Text),
+            may("value", Text),
+            may("checks", Checks),
+            may("validateOn", VALIDATE_ON),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Dropdown select input. Use { $bindState } on value for binding. Use checks for validation. validateOn controls timing (default: change).",
+    },
+    Component {
+        name: "Checkbox",
+        props: &[
+            needs("label", Text),
+            needs("name", Text),
+            may("checked", Flag),
+            may("checks", Checks),
+            may("validateOn", VALIDATE_ON),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Checkbox input. Use { $bindState } on checked for binding. Use checks for validation. validateOn controls timing (default: change).",
+    },
+    Component {
+        name: "Radio",
+        props: &[
+            needs("label", Text),
+            needs("name", Text),
+            needs("options", Texts),
+            may("value", Text),
+            may("checks", Checks),
+            may("validateOn", VALIDATE_ON),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Radio button group. Use { $bindState } on value for binding. Use checks for validation. validateOn controls timing (default: change).",
+    },
+    Component {
+        name: "Switch",
+        props: &[
+            needs("label", Text),
+            needs("name", Text),
+            may("checked", Flag),
+            may("checks", Checks),
+            may("validateOn", VALIDATE_ON),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Toggle switch. Use { $bindState } on checked for binding. Use checks for validation. validateOn controls timing (default: change).",
+    },
+    Component {
+        name: "Slider",
+        props: &[
+            may("label", Text),
+            may("min", Number),
+            may("max", Number),
+            may("step", Number),
+            may("value", Number),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Range slider input. Use { $bindState } on value for binding.",
+    },
+    Component {
+        name: "Button",
+        props: &[
+            needs("label", Text),
+            may("variant", Choice(&["primary", "secondary", "danger"])),
+            may("disabled", Flag),
+        ],
+        events: &["press"],
+        children: false,
+        description: "Clickable button. Bind on.press for handler.",
+    },
+    Component {
+        name: "Link",
+        props: &[needs("label", Text), needs("href", Text)],
+        events: &["press"],
+        children: false,
+        description: "Anchor link. Bind on.press for click handler.",
+    },
+    Component {
+        name: "DropdownMenu",
+        props: &[
+            needs("label", Text),
+            needs("items", OPTIONS),
+            may("value", Text),
+        ],
+        events: &["select"],
+        children: false,
+        description: "Dropdown menu with trigger button and selectable items. Use { $bindState } on value for selected item binding.",
+    },
+    Component {
+        name: "Toggle",
+        props: &[
+            needs("label", Text),
+            may("pressed", Flag),
+            may("variant", Choice(&["default", "outline"])),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Toggle button. Use { $bindState } on pressed for state binding.",
+    },
+    Component {
+        name: "ToggleGroup",
+        props: &[
+            needs("items", OPTIONS),
+            may("type", Choice(&["single", "multiple"])),
+            may("value", Text),
+        ],
+        events: &["change"],
+        children: false,
+        description: "Group of toggle buttons. Type 'single' (default) or 'multiple'. Use { $bindState } on value.",
+    },
+    Component {
+        name: "ButtonGroup",
+        props: &[needs("buttons", OPTIONS), may("selected", Text)],
+        events: &["change"],
+        children: false,
+        description: "Segmented button group. Use { $bindState } on selected for selected value.",
+    },
+    Component {
+        name: "Pagination",
+        props: &[needs("totalPages", Number), may("page", Number)],
+        events: &["change"],
+        children: false,
+        description: "Page navigation. Use { $bindState } on page for current page number.",
+    },
+    Component {
+        name: "Metric",
+        props: &[
+            needs("label", Text),
+            may("value", Scalar),
+            may("statePath", Text),
+            may("format", Choice(&["number", "currency", "percent"])),
+            may("detail", Text),
+        ],
+        events: &[],
+        children: false,
+        description: "A figure with its label: value, or the state at statePath, formatted as a number, currency or percent.",
+    },
+];
+
+pub const BUILT_IN_ACTIONS: [&str; 4] = ["setState", "pushState", "removeState", "validateForm"];
+
+pub const OP_ACTION: &str = "op";
+
+pub fn component(name: &str) -> Option<&'static Component> {
+    CATALOG.iter().find(|component| component.name == name)
+}
+
+/// A problem with a spec: the element it is in (empty for the spec itself) and what is wrong.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    pub element: String,
+    pub message: String,
+}
+
+fn is_expression(value: &Value) -> bool {
+    value
+        .as_object()
+        .is_some_and(|map| map.keys().any(|key| key.starts_with('$')))
+}
+
+fn fits(kind: PropKind, value: &Value) -> bool {
+    if is_expression(value) {
+        return true;
+    }
+    let strings = |items: &Vec<Value>| items.iter().all(Value::is_string);
+    match (kind, value) {
+        (_, Value::Null) => true,
+        (Text, Value::String(_)) => true,
+        (Number, Value::Number(_)) => true,
+        (Flag, Value::Bool(_)) => true,
+        (Scalar, Value::String(_) | Value::Number(_)) => true,
+        (Choice(words), Value::String(word)) => words.contains(&word.as_str()),
+        (Texts, Value::Array(items)) => strings(items),
+        (Rows, Value::Array(rows)) => rows.iter().all(|row| {
+            row.as_array()
+                .is_some_and(|cells| cells.iter().all(|cell| !cell.is_object()))
+        }),
+        (Records(_), Value::Array(items)) => items.iter().all(Value::is_object),
+        (Checks, Value::Array(items)) => items.iter().all(|check| {
+            let kind = check
+                .get("type")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            checks::KNOWN.contains(&kind)
+        }),
+        _ => false,
+    }
+}
+
+fn describe(kind: PropKind) -> String {
+    match kind {
+        Text => "a string".to_owned(),
+        Number => "a number".to_owned(),
+        Flag => "true or false".to_owned(),
+        Scalar => "a string or a number".to_owned(),
+        Choice(words) => format!("one of {}", words.join(", ")),
+        Texts => "a list of strings".to_owned(),
+        Rows => "a list of rows of strings".to_owned(),
+        Records(fields) => format!("a list of objects with {}", fields.join(", ")),
+        Checks => format!(
+            "a list of checks, each of type {}",
+            checks::KNOWN.join(", ")
+        ),
+    }
+}
+
+fn action_issues(key: &str, bindings: &[Value], out: &mut Vec<Issue>) {
+    for binding in bindings {
+        let action = binding
+            .get("action")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let known = BUILT_IN_ACTIONS.contains(&action) | (action == OP_ACTION);
+        if !known {
+            out.push(Issue {
+                element: key.to_owned(),
+                message: format!("action {action:?} is not in the catalog"),
+            });
+        }
+    }
+}
+
+pub fn element_issues(key: &str, element: &Element) -> Vec<Issue> {
+    let mut out = Vec::new();
+    let Some(component) = component(&element.kind) else {
+        out.push(Issue {
+            element: key.to_owned(),
+            message: format!("{} is not a component of the catalog", element.kind),
+        });
+        return out;
+    };
+    for prop in component.props {
+        match element.props.get(prop.name) {
+            None if prop.required => out.push(Issue {
+                element: key.to_owned(),
+                message: format!("{} needs {}", component.name, prop.name),
+            }),
+            Some(value) if !fits(prop.kind, value) => out.push(Issue {
+                element: key.to_owned(),
+                message: format!(
+                    "{}'s {} must be {}",
+                    component.name,
+                    prop.name,
+                    describe(prop.kind)
+                ),
+            }),
+            _ => {}
+        }
+    }
+    for bindings in element.on.values().chain(element.watch.values()) {
+        action_issues(key, bindings, &mut out);
+    }
+    out
+}
+
+pub fn validate(spec: &Spec) -> Vec<Issue> {
+    let mut out = Vec::new();
+    match spec.root.as_deref() {
+        None => out.push(Issue {
+            element: String::new(),
+            message: "the spec names no root".to_owned(),
+        }),
+        Some(root) if !spec.elements.contains_key(root) => out.push(Issue {
+            element: String::new(),
+            message: format!("the root {root} is not an element"),
+        }),
+        _ => {}
+    }
+    for (key, element) in &spec.elements {
+        out.extend(element_issues(key, element));
+        for child in &element.children {
+            if !spec.elements.contains_key(child) {
+                out.push(Issue {
+                    element: key.clone(),
+                    message: format!("child {child} is not an element"),
+                });
+            }
+        }
+    }
+    out
+}

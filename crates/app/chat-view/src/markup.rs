@@ -20,6 +20,7 @@ pub(crate) enum Piece<'a> {
     Markdown(markdown::Block),
     Artifact(String),
     Site(String),
+    Spec(&'a str),
 }
 
 pub(crate) fn pieces<'a>(
@@ -63,7 +64,10 @@ pub(crate) fn pieces<'a>(
             Some((level, text)) => Piece::Markdown(markdown::Block::Heading(level, text)),
             None => match artifact(&blocks[at], chain).filter(|_| pages) {
                 Some(link) => Piece::Artifact(link),
-                None => Piece::Chat(&blocks[at]),
+                None => match spec_source(&blocks[at]) {
+                    Some(source) => Piece::Spec(source),
+                    None => Piece::Chat(&blocks[at]),
+                },
             },
         };
         out.push((at, piece));
@@ -115,6 +119,16 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
         _ => false,
     };
     page.then(|| url.clone())
+}
+
+fn spec_source(block: &Block) -> Option<&str> {
+    match block {
+        Block::Code {
+            lang: Some(lang),
+            text,
+        } if json_render::is_spec_fence(lang) => Some(text),
+        _ => None,
+    }
 }
 
 fn site_page(block: &Block, chain: &str, sites: &dyn Fn(&Attachment) -> bool) -> Option<String> {

@@ -776,6 +776,7 @@ dependencies = [
  "futures",
  "harness",
  "identity",
+ "json-render",
  "markdown",
  "ownership",
  "policy-view",
@@ -3763,6 +3764,17 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "json-render"
+version = "0.1.0"
+dependencies = [
+ "gpui-pre",
+ "regex",
+ "serde",
+ "serde_json",
+ "view",
 ]
 
 [[package]]

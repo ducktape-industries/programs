@@ -77,6 +77,8 @@ mod search;
 #[cfg(not(feature = "notifier"))]
 mod session;
 #[cfg(not(feature = "notifier"))]
+mod specs;
+#[cfg(not(feature = "notifier"))]
 mod stamped;
 #[cfg(not(feature = "notifier"))]
 mod state;

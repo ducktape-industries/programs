@@ -49,6 +49,7 @@ pub(crate) struct Seen {
     current_find: bool,
     diagnostics: Option<String>,
     focused: bool,
+    specs: u64,
 }
 
 #[derive(PartialEq)]
@@ -117,6 +118,7 @@ impl Seen {
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
+            specs: crate::specs::revision(chat, &message.id),
         }
     }
 }
@@ -722,6 +724,14 @@ fn found_drawn(
             Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
                 .w_full()
                 .into_any_element(),
+            Piece::Spec(source) => crate::specs::draw(
+                chat,
+                &format!("{key}-block-{index}"),
+                source,
+                &design::POINTER,
+                theme,
+                cx,
+            ),
             Piece::Markdown(block) => {
                 let key = format!("{key}-block-{index}");
                 div()

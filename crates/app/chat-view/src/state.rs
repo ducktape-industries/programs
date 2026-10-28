@@ -53,6 +53,8 @@ pub struct Chat {
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
+    #[serde(skip)]
+    pub(crate) specs: crate::specs::Specs,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"

@@ -1,0 +1,28 @@
+//! json-render (0.21.3) in GPUI: a spec, or the SpecStream patches that build one, hydrated as
+//! it streams and drawn through the design kit, with its state model, conditions, checks and
+//! actions. Any view draws one with [`render`], keeping its [`Surfaces`].
+mod catalog;
+mod checks;
+mod draw;
+mod expr;
+mod partial;
+mod pointer;
+mod spec;
+mod surface;
+
+pub use catalog::{CATALOG, Component, Issue, Prop, PropKind, component, validate};
+pub use draw::{Hooks, OpRequest, Submit, render};
+pub use expr::Scope;
+pub use spec::{Element, Hydrator, Spec};
+pub use surface::{Effect, Pending, Surface, Surfaces};
+
+pub const VERSION: &str = "0.21.3";
+
+pub const FENCES: [&str; 2] = ["spec", "json-render"];
+
+pub fn is_spec_fence(lang: &str) -> bool {
+    FENCES.contains(&lang.trim())
+}
+
+#[cfg(test)]
+mod tests;

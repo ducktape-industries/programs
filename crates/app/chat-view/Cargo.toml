@@ -37,6 +37,8 @@ ownership = { path = "../../system/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
 # code blocks, tables and headings drawn as forge-view draws them, with no parser
 markdown = { path = "../../sdk/markdown" }
+# a `spec` or `json-render` block drawn natively as it streams
+json-render = { path = "../../sdk/json-render" }
 # widgets: a widget file's TOML, and any program's query and reply as JSON
 # by the schema its code carries
 toml.workspace = true
