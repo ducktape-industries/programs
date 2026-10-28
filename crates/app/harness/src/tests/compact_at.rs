@@ -101,3 +101,48 @@ fn a_thread_due_to_compact_with_nothing_settled_to_summarize_says_so_once_and_co
     ));
     assert_eq!(deferred(), 1, "it says so once");
 }
+
+fn deferral_notices(chain: &MockChain, thread: u64) -> usize {
+    frames(chain, thread)
+        .iter()
+        .filter(|body| matches!(body, Body::Notice { text } if text == crate::turns::COMPACTION_DEFERRED))
+        .count()
+}
+
+#[test]
+fn a_thread_an_open_call_keeps_from_compacting_says_so_only_once() {
+    let world = world();
+    let chain = &world.chain;
+    configured(chain, Some(200));
+    super::read_tools::stacked(chain, 3);
+    let thread = world.opened("m1", "find the needle", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "pattern": "needle", "prefix": "/shared/stack/" });
+    let grep = tool_use("toolu_g", "files_grep", input);
+    model_says(chain, json!([grep]), "tool_use");
+    chain.at(4, 0);
+    let said = json!([{ "type": "text", "text": "Waiting for the read." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m2", "and now?");
+    chain.at(5, 0);
+    summarized(chain, "Ada asked for the needle.");
+    assert_eq!(
+        deferral_notices(chain, thread),
+        1,
+        "the open read holds the cut"
+    );
+    chain.at(6, 0);
+    let said = json!([{ "type": "text", "text": "Still waiting." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m3", "anything?");
+    let asking = thread_row(chain, thread).asking;
+    assert!(
+        matches!(asking, Asking::Asked { .. }),
+        "the read is still open, so nothing is settled to cut at: {asking:?}"
+    );
+    assert_eq!(
+        deferral_notices(chain, thread),
+        1,
+        "a second deferral in a row says nothing new"
+    );
+}
