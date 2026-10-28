@@ -1522,6 +1522,7 @@ impl Chat {
             room.live();
             cx.notify();
         }
+        let fell_behind = self.window_fell_behind(&channels);
         let reading = self
             .room
             .as_ref()
@@ -1572,6 +1573,26 @@ impl Chat {
         for (room, from, head) in own {
             self.read_own(room, from, head, cx);
         }
+        if fell_behind {
+            self.page_landed(Side::Newer, cx);
+        }
+    }
+
+    fn window_fell_behind(&self, channels: &[ChannelInfo]) -> bool {
+        let Some(room) = self.room.as_ref().filter(|room| room.landed) else {
+            return false;
+        };
+        let Some(last) = room.messages.ready().and_then(|rows| rows.last()) else {
+            return false;
+        };
+        let head_in = |list: &[ChannelInfo]| {
+            list.iter()
+                .find(|info| info.channel.id == room.id)
+                .map(|info| info.head_seq)
+        };
+        let was = self.channels.ready().and_then(|list| head_in(list));
+        let now = head_in(channels);
+        was.is_some_and(|was| last.seq >= was) && now.is_some_and(|now| now > last.seq)
     }
 
     fn read_own(&mut self, room: String, from: u64, head: u64, cx: &mut Context<Self>) {

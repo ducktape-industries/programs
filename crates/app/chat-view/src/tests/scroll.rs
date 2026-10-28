@@ -309,6 +309,7 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| head),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -323,6 +324,36 @@ fn seqs(view: &Entity<Chat>) -> (u64, u64, usize) {
         let rows = chat.room.as_ref().unwrap().messages.ready().unwrap();
         (rows[0].seq, rows[rows.len() - 1].seq, rows.len())
     })
+}
+
+#[test]
+fn a_landed_window_at_the_head_takes_new_messages_without_a_send() {
+    let head = Rc::new(Cell::new(1_000));
+    let (mut cx, view) = long_room(head.clone());
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("general/990".into());
+    cx.run_until_parked();
+    assert_eq!(seqs(&view).1, 1_000, "the window holds the head");
+    view.read(|chat| assert!(chat.room.as_ref().unwrap().landed));
+    head.set(1_001);
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_arrived(vec![channel("general", "General", 1_001)], cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(seqs(&view).1, 1_001, "the new message shows");
+    view.read(|chat| assert!(chat.room.as_ref().unwrap().landed, "still where it landed"));
+
+    let head = Rc::new(Cell::new(1_000));
+    let (mut cx, view) = long_room(head.clone());
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("general/500".into());
+    cx.run_until_parked();
+    head.set(1_001);
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_arrived(vec![channel("general", "General", 1_001)], cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(seqs(&view), (436, 564, 129), "a window far back stays put");
 }
 
 #[test]
