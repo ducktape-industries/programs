@@ -4,7 +4,7 @@
 keys:
 
    publish-dl.py stage <channel> <profile> <stage> <file>...   (run by `make dl-stage`)
-   publish-dl.py upload <stage>          (the release workflow's upload job)
+   publish-dl.py upload <stage>          (with the R2 credentials)
 
 `stage` runs in the checkout that built the files. It copies them into <stage>, a fresh
 directory, writes <stage>/manifest.json, and prints the upload order; it needs no

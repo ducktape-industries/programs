@@ -129,9 +129,9 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    line per artifact: `name  1,181,498 B` or `unchanged`), gates the rebuilt
    views (ABI) and runs the native tests of the crates cargo rebuilt.
    `P=forge` / `V=forge-view` narrow it to one.
-3. Push the branch and `make wasm-publish` (below); then in qa,
-   `kit new NAME --modules <branch> && kit up NAME` downloads the
-   founding and founds it, and `kit app NAME` opens the app on them.
+3. Push the branch; then in qa,
+   `kit new NAME --programs <branch> && kit up NAME` builds the
+   founding at that commit and founds it, and `kit app NAME` opens the app on them.
 4. Where a view's bytes go: `make wasm-why V=members-view` (`twiggy top`, `cargo install twiggy`).
 5. Before an update lands, compare its interface with what runs:
    `cargo run -p founding --bin schema-diff OLD NEW`, each a program's code or
@@ -155,7 +155,8 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
 `make test` (`cargo test --workspace`; the founding suite runs `make
 wasm-programs` itself), clippy, `make program-wasm-check`,
 `make view-wasm-check`, `make wasm-views`, `make scaffold-check`,
-`make wasm-reproducible` and `make dl-publish-check` are what CI runs. The toolchain is pinned in `rust-toolchain.toml`.
+`make wasm-reproducible` and `make dl-publish-check` are the checks; no CI
+workflow runs them, so they run in pods before a change lands. The toolchain is pinned in `rust-toolchain.toml`.
 
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
@@ -183,9 +184,7 @@ git sees stamps none), `forge.params`, and a
 address are filled. A network is founded from one built at a commit on forge
 `dev`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network (qa's kit) builds its founding with `make wasm-founding`
-too: `make wasm-publish` and `.github/workflows/release.yml`, which published
-the GitHub release `wasm-<commit>`, are still in the tree, but the workflow
-is disabled.
+too, at the programs commit it pins.
 
 The bundle also carries `default-agents/` and an explicitly selected
 `agent-ready.toml`. The latter differs from ordinary `founding.toml` only by

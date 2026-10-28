@@ -935,9 +935,9 @@ nothing built is committed.
 ## 10. Founding
 
 `crates/sdk/founding` packs each program with its view, describe module and schema,
-and `make wasm-publish` releases the result as `founding.tar.gz`, which
-`ducktape init` founds once its `founding.toml` is filled. Each time `dev` or
-`main` moves, it is also published with every module unpacked at
+and `make wasm-founding` writes the result as `founding.tar.gz`, which
+`ducktape init` founds once its `founding.toml` is filled. `make dl-stage` and
+`tools/publish-dl.py upload`, run by hand, publish it with every module unpacked at
 `https://dl.ducktape.industries/programs/<channel>/<version>/`, where
 `dev` is the fast profile's build and `main` the release profile's, and
 `programs/<channel>/latest.json` names the newest version, its commit and each

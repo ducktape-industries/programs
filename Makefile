@@ -45,7 +45,7 @@ VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 # Cargo uses this directory for both workspaces.
 BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 # The Cargo.toml profile every wasm build below comes out of: `release`, the
-# bytes a release ships (`make wasm-publish`), or `fast`,
+# bytes a release ships (`make dl-stage CHANNEL=main`), or `fast`,
 # the edit loop's and garage's, the network that runs dev (`make dev` builds
 # with it; garage's code is `make wasm-modules WASM_PROFILE=fast`), whose
 # views wasm-opt skips. Each profile has its own output dir,
@@ -195,7 +195,7 @@ wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)
 
-.PHONY: wasm-modules wasm-reproducible wasm-founding wasm-publish wasm-publish-check dl-stage dl-publish-check
+.PHONY: wasm-modules wasm-reproducible wasm-founding dl-stage dl-publish-check
 
 # The commit a founding stamps into each program it packs (its `ducktape.source` section, which
 # the programs role's `Sources` reads back): HEAD while git sees no change in the checkout, else
@@ -254,20 +254,8 @@ $(error usage: make dl-stage CHANNEL=dev|main [WASM_PROFILE=fast] [DL_OUT=dir])
 endif
 endif
 
-# wasm-publish and dl-stage take what wasm-founding builds, their
-# prerequisite. A caller that has just built runs them with `-o wasm-founding`
-# (make builds nothing then): the release workflow builds main once for both.
-
-## builds and publishes this commit's release modules and founding as the
-## GitHub release wasm-<commit> (tools/publish-wasm.sh). Its refusals (not
-## the reference host, not the release profile, uncommitted changes, a commit
-## on no branch of origin, a commit published already) come before the build,
-## and again before the release.
-wasm-publish: wasm-publish-check wasm-founding
-	@tools/publish-wasm.sh $(ARTIFACTS)
-
-wasm-publish-check:
-	@tools/publish-wasm.sh check
+# dl-stage takes what wasm-founding builds, its prerequisite. A caller that
+# has just built runs it with `-o wasm-founding` (make builds nothing then).
 
 # Where dl-stage writes the stage.
 DL_OUT = $(BUILD_TARGET)/dl/$(CHANNEL)
@@ -276,8 +264,8 @@ DL_OUT = $(BUILD_TARGET)/dl/$(CHANNEL)
 ## https://dl.ducktape.industries/programs/$(CHANNEL)/ (tools/publish-dl.py
 ## stage): `make dl-stage CHANNEL=dev WASM_PROFILE=fast`, or `CHANNEL=main` for
 ## the release profile. $(DL_OUT) then holds each file and the manifest, and
-## the upload order is printed; this needs no credentials. The release
-## workflow's upload job uploads the stage (`tools/publish-dl.py upload`).
+## the upload order is printed; this needs no credentials.
+## `tools/publish-dl.py upload` uploads the stage.
 dl-stage: wasm-founding
 	@tools/publish-dl.py stage $(CHANNEL) $(WASM_PROFILE) $(DL_OUT) \
 	  $(addprefix $(WASM_OUT)/,$(ARTIFACTS)) $(WASM_OUT)/founding.tar.gz
