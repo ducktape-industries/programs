@@ -28,6 +28,11 @@ pub(crate) async fn channels(host: Host) -> Result<Vec<ChannelInfo>, Error> {
         .await
 }
 
+pub(crate) async fn emojis(host: Host) -> Result<Vec<chat::Emoji>, Error> {
+    host.query_all(|after| ask::Emojis { page: every(after) })
+        .await
+}
+
 pub(crate) async fn roots(
     host: Host,
     channel_id: String,

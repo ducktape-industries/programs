@@ -246,6 +246,10 @@ fn mention_row(
         .aria_label(name.clone())
         .focusable()
         .children(account.map(|_| face(&choice.label, agent, picture, ladder.avatar_inline, theme)))
+        .children(choice.picture.as_ref().map(|blob| {
+            let height = crate::custom::height(ladder.body);
+            crate::custom::picture(&choice.shown(), blob, height)
+        }))
         .child(
             div()
                 .flex_1()

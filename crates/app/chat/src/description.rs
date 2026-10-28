@@ -219,6 +219,18 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("channel", Value::text(channel_id))],
             };
         }
+        Op::AddEmoji { name, .. } => {
+            return Description {
+                title: format!("Add the custom emoji :{name}:"),
+                fields: vec![field("name", Value::text(name))],
+            };
+        }
+        Op::RemoveEmoji { name } => {
+            return Description {
+                title: format!("Remove the custom emoji :{name}:"),
+                fields: vec![field("name", Value::text(name))],
+            };
+        }
         Op::IndexText { .. } => {
             return Description {
                 title: "Index messages for search".to_owned(),

@@ -6,6 +6,7 @@ pub(crate) mod attachment;
 pub(crate) mod bursts;
 pub(crate) mod channel_meta;
 pub mod dialogs;
+pub(crate) mod emoji_add;
 pub(crate) mod filters;
 pub(crate) mod find;
 pub mod menu;
@@ -98,7 +99,30 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
     let screen = room_menu::over(chat, screen, cx, &theme, ladder);
     let screen = notices::over(chat, screen, cx, &theme, ladder);
     let screen = with_create(chat, screen, cx, &theme, ladder);
-    with_dm_pick(chat, screen, cx, &theme, ladder)
+    let screen = with_dm_pick(chat, screen, cx, &theme, ladder);
+    with_adding(chat, screen, cx, &theme, ladder)
+}
+
+fn with_adding(
+    chat: &Chat,
+    screen: AnyElement,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let dismiss = cx.listener(|chat, _: &(), _window, cx| {
+        chat.cancel_emoji();
+        cx.notify();
+    });
+    let card = emoji_add::dialog(chat, cx, theme, ladder);
+    modal_overlay("chat-emoji-overlay", words::ADD_EMOJI, screen, card)
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(dialogs::INSET)
+        .backdrop(hsla(0., 0., 0., 0.55))
+        .on_dismiss(dismiss)
+        .into_any_element()
 }
 
 fn with_menu(

@@ -57,6 +57,19 @@ pub(crate) fn emoji(emoji: &str) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn emoji_name(name: &str) -> Result<(), Error> {
+    if name.is_empty() {
+        return Err(invalid("an emoji's name is not empty"));
+    }
+    let spelled = name
+        .chars()
+        .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-'));
+    if !spelled {
+        return Err(invalid("an emoji's name holds only a-z, 0-9, _ and -"));
+    }
+    Ok(())
+}
+
 pub(crate) fn writable(
     ctx: &QueryCtx,
     channel: &ChannelRow,

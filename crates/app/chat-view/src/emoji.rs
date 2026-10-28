@@ -14,6 +14,9 @@ pub struct Category {
 /// anything, and fills with after.
 pub const USUAL: [&str; 8] = ["👍", "❤️", "😄", "🎉", "👀", "🙏", "🔥", "✅"];
 
+/// The picker's Custom tab's glyph.
+pub const CUSTOM_GLYPH: &str = "✨";
+
 /// How many reactions the "Frequently used" row keeps.
 pub const RECENT: usize = 8;
 

@@ -639,3 +639,20 @@ pub(crate) fn link_previews() -> Query {
         page: twenty(),
     }
 }
+
+pub(crate) fn add_emoji() -> Op {
+    Op::AddEmoji {
+        name: "partyduck".into(),
+        image: crate::BlobId::Sha256([0; 32]),
+    }
+}
+
+pub(crate) fn remove_emoji() -> Op {
+    Op::RemoveEmoji {
+        name: "partyduck".into(),
+    }
+}
+
+pub(crate) fn emojis() -> Query {
+    Query::Emojis { page: twenty() }
+}

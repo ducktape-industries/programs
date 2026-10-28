@@ -12,6 +12,7 @@ mod attachments;
 mod attributed;
 mod channels;
 mod confined;
+mod emojis;
 mod foreign;
 mod gate;
 mod in_channel;

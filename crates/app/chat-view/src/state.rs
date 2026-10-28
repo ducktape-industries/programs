@@ -98,6 +98,10 @@ pub struct Chat {
     /// The reader's reactions, newest first: the picker's frequent row.
     #[serde(default)]
     pub(crate) recent_emoji: Vec<String>,
+    #[serde(skip)]
+    pub(crate) custom: crate::custom::Custom,
+    #[serde(skip)]
+    pub(crate) adding: Option<crate::custom::Adding>,
     // the rooms the reader opened on this device (`kept.rs`) and the ones
     // they listen to: the phone lists both as theirs
     #[serde(skip)]
@@ -323,6 +327,9 @@ impl Chat {
     /// The phone's Back: a dialog closes first, then the top page.
     pub(crate) fn back(&mut self) {
         if self.enlarged.take().is_some() {
+            return;
+        }
+        if self.adding.take().is_some() {
             return;
         }
         if self.menu.take().is_some()

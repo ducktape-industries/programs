@@ -608,6 +608,12 @@ impl Chat {
                 self.load_seated(true, cx);
             }
         }
+        let emojis = ask::Emojis {
+            page: PageRequest::every(),
+        };
+        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&emojis)) {
+            self.load_emojis(cx);
+        }
         let foreigners = ask::Foreigners {
             page: PageRequest::every(),
         };

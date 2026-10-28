@@ -75,7 +75,9 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::WatchPlaces { .. }
         | Op::IndexText { .. }
         | Op::PublishDeviceKey { .. }
-        | Op::RetireDeviceKey { .. } => return None,
+        | Op::RetireDeviceKey { .. }
+        | Op::AddEmoji { .. }
+        | Op::RemoveEmoji { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }

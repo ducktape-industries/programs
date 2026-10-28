@@ -134,6 +134,21 @@ harness's: every runtime and every person reads the same meta through `Query::Ch
 - chat-view shows them in the room's details, where they are set and cleared, and says "This room
   has rules" over the composer.
 
+## Custom emoji
+
+The network keeps one set of custom emoji: `:name:` names a picture blob. `AddEmoji { name,
+image }` adds one, for anyone: a name is lowercase letters, digits, `_` and `-`, and names one
+emoji, so a name already there is refused `already_exists`. `image` is a blob the network holds
+(a view puts it first); chat holds it on the emoji's line while the emoji stands and lets it go
+when it is removed. The emoji's row is its adder's, of the kind `chat.emoji`, so `RemoveEmoji {
+name }` is whoever added it, or whom that row's ownership names. `Query::Emojis { page }` lists
+the set by name: name, image, added_by and added_at.
+
+Nothing else changes on the wire: a reaction with one is the text `:name:`, which `AddReaction`
+takes as it takes any emoji (a sealed room still takes only Unicode's), and so is message text.
+A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
+linked channel's peer on another network sees the text.
+
 ## Names
 
 `Query::Names { ids }` answers the name of each room `ids` names, as `(id, name)` in the order

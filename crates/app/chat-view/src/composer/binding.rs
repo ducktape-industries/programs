@@ -163,6 +163,7 @@ struct MentionItem {
     id: ElementId,
     label: SharedString,
     hint: Option<SharedString>,
+    picture: Option<String>,
     selected: bool,
     on_click: Option<Click>,
 }
@@ -170,6 +171,10 @@ struct MentionItem {
 impl RenderOnce for MentionItem {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
+        let picture = self.picture.as_ref().map(|blob| {
+            let text = design::Type::size(design::text::BODY);
+            crate::custom::picture(&self.label, blob, crate::custom::height(text))
+        });
         let name = match &self.hint {
             Some(hint) => format!("{}, {hint}", self.label).into(),
             None => self.label.clone(),
@@ -209,7 +214,14 @@ impl RenderOnce for MentionItem {
                 theme.foreground
             })
             .text_size(design::text::BODY)
-            .child(self.label)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .children(picture)
+                    .child(self.label),
+            )
             .children(hint);
         if let Some(on_click) = self.on_click {
             row = row.on_click(on_click);
@@ -388,6 +400,7 @@ fn mention_menu<V: 'static>(
                         id: ElementId::Name(format!("{menu_key}/mention/{}", choice.token).into()),
                         label: choice.shown().into(),
                         hint: choice.hint.clone().map(Into::into),
+                        picture: choice.picture.clone(),
                         selected: index == selected,
                         on_click,
                     }

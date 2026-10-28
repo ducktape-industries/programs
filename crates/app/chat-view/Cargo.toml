@@ -30,6 +30,8 @@ access = { path = "../../system/access" }
 harness = { path = "../harness" }
 program = { path = "../../sdk/program" }
 abi.workspace = true
+# a custom emoji's picture, decoded and shrunk before it is put
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 # sealed DMs: device keys, wraps and bodies (J-389)
 seal = { path = "../../lib/seal" }
 # who can edit a room or a message: ownership's answers, in policy-view's words

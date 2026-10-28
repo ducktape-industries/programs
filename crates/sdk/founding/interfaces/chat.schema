@@ -187,6 +187,50 @@
       }
     ],
     [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Block",
       {
         "enum": {
@@ -551,6 +595,33 @@
               [
                 "wrapped",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Emoji",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "image",
+                "BlobId"
+              ],
+              [
+                "added_by",
+                "Principal"
+              ],
+              [
+                "added_at",
+                "u64"
               ]
             ]
           }
@@ -1277,8 +1348,37 @@
               47,
               "CreateForeignDm",
               "Op__CreateForeignDm"
+            ],
+            [
+              48,
+              "AddEmoji",
+              "Op__AddEmoji"
+            ],
+            [
+              49,
+              "RemoveEmoji",
+              "Op__RemoveEmoji"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AddEmoji",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "image",
+                "BlobId"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1885,6 +1985,21 @@
               ],
               [
                 "key",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RemoveEmoji",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
                 "String"
               ]
             ]
@@ -2527,6 +2642,29 @@
               [
                 "items",
                 "Vec<ChannelInfo>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Emoji>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Emoji>"
               ],
               [
                 "next",
@@ -3186,6 +3324,11 @@
               40,
               "InTimeline",
               "Query__InTimeline"
+            ],
+            [
+              41,
+              "Emojis",
+              "Query__Emojis"
             ]
           ]
         }
@@ -3344,6 +3487,21 @@
               [
                 "accounts",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Emojis",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4187,6 +4345,11 @@
               39,
               "InTimeline",
               "Reply__InTimeline"
+            ],
+            [
+              40,
+              "Emojis",
+              "Reply__Emojis"
             ]
           ]
         }
@@ -4302,6 +4465,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<DeviceKey>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Emojis",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Emoji>"
             ]
           }
         }
@@ -5123,6 +5298,10 @@
               [
                 "sealed-body/",
                 "Body"
+              ],
+              [
+                "emoji/",
+                "Emoji"
               ]
             ]
           }
@@ -5339,6 +5518,19 @@
       {
         "sequence": {
           "elements": "DeviceWrap",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Emoji>",
+      {
+        "sequence": {
+          "elements": "Emoji",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5650,6 +5842,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
         }
       }
     ],

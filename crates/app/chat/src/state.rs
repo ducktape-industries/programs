@@ -11,8 +11,8 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
-    AccountNumber, Block, ChannelRow, MemberRow, MsgRow, NetworkId, Notices, Peer, Principal,
-    Reaction, plain_text, tags,
+    AccountNumber, Block, ChannelRow, Emoji, MemberRow, MsgRow, NetworkId, Notices, Peer,
+    Principal, Reaction, plain_text, tags,
 };
 
 type ChannelId = String;
@@ -79,6 +79,7 @@ pub const WRAPS: Map<(ChannelId, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
     Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
+pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -105,6 +106,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WRAPS.table(),
     WRAPS_BY_EPOCH.table(),
     SEALED_BODIES.table(),
+    EMOJIS.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a
@@ -284,6 +286,10 @@ impl Kind for Authored {
 
 impl Kind for ChannelRow {
     const KIND: &'static str = "chat.channel";
+}
+
+impl Kind for Emoji {
+    const KIND: &'static str = "chat.emoji";
 }
 
 // A draft as chat keeps it beside its pieces: the thread root it answers under, the block and time

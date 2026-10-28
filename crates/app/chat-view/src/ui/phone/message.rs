@@ -427,7 +427,8 @@ fn reactions(
             let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
             let who = chat.reactor_names(seq, &reaction.emoji).join(", ");
             let presses = Presses { react, held };
-            emoji_chip(id, reaction, &who, presses, theme, ladder)
+            let glyph = chat.custom.glyph(&reaction.emoji, CHIP_EMOJI);
+            emoji_chip(id, reaction, &who, glyph, presses, theme, ladder)
         })
         .collect();
     let add = reacts.then(|| {
@@ -475,6 +476,7 @@ fn emoji_chip<R, H>(
     id: String,
     reaction: &Reaction,
     who: &str,
+    glyph: AnyElement,
     presses: Presses<R, H>,
     theme: &Theme,
     ladder: &Ladder,
@@ -497,7 +499,7 @@ where
         })
         .on_aux_click(presses.held);
     chip(mine, theme)
-        .child(div().text_type(CHIP_EMOJI).child(reaction.emoji.clone()))
+        .child(glyph)
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)

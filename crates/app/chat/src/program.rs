@@ -207,6 +207,8 @@ impl Program for Chat {
             } => crate::sealed::unopenable(ctx, &channel_id, epoch, device),
             Op::PrepareLive { channel_id } => crate::live::prepare(ctx, &channel_id),
             Op::IndexText { after, limit } => crate::index::index_text(ctx, after, limit),
+            Op::AddEmoji { name, image } => crate::custom_emoji::add(ctx, &sender, name, image),
+            Op::RemoveEmoji { name } => crate::custom_emoji::remove(ctx, name),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
@@ -248,6 +250,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             vec![],
         ),
         Query::Channels { page } => (Reply::Channels(channels(ctx, &page)?), vec![]),
+        Query::Emojis { page } => (
+            Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),
+            vec![],
+        ),
         Query::Channel { channel_id } => (Reply::Channel(channel(ctx, &channel_id)?), vec![]),
         Query::MessageById { message_id } => {
             let row = by_id(ctx, &message_id)?;

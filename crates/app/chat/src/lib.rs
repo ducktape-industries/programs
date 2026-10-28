@@ -27,6 +27,7 @@ mod adopt;
 pub mod asking;
 pub mod attributed;
 pub mod citations;
+mod custom_emoji;
 mod description;
 #[cfg(feature = "document")]
 pub mod document;
@@ -64,7 +65,7 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-pub use ::program::{AccountNumber, Foreign, NetworkId, Principal};
+pub use ::program::{AccountNumber, BlobId, Foreign, NetworkId, Principal};
 pub use abi::hex;
 pub use abi::role::identity::{Category, Kind, Profile, Standing};
 pub use description::describe;
@@ -85,10 +86,11 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, FOREIGNERS,
-        HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED, MESSAGE_IDS,
-        MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS,
-        REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS, WRAPS_BY_EPOCH,
+        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, EMOJIS,
+        FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
+        MESSAGE_IDS, MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN,
+        REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS,
+        WRAPS_BY_EPOCH,
     };
 }
 
@@ -345,6 +347,10 @@ pub enum Op {
     },
     #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Opening it again does nothing.", example = examples::foreign_dm)]
     CreateForeignDm { counterpart: Foreign, name: String } = 47,
+    #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's, and chat holds its picture while it stands. A reaction or text naming it stays the text :name:.", example = examples::add_emoji)]
+    AddEmoji { name: String, image: BlobId },
+    #[tool_op(description = "Remove a custom emoji: only whoever added it may. Reactions and text naming it read as :name: again.", example = examples::remove_emoji)]
+    RemoveEmoji { name: String },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -658,6 +664,10 @@ pub enum Query {
     #[reads(state::ROOTS)]
     #[tool_query(description = "Which of seqs a channel's timeline shows, in the order asked: its roots, and the replies posted also in the channel.", example = examples::in_timeline)]
     InTimeline { channel_id: String, seqs: Vec<u64> },
+    #[ask(Reply::Emojis(PageResponse<Emoji>))]
+    #[reads(state::EMOJIS)]
+    #[tool_query(description = "The network's custom emoji a page at a time, by name: each one's name, picture blob, who added it and when.", example = examples::emojis)]
+    Emojis { page: PageRequest },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -706,6 +716,7 @@ pub enum Reply {
     LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
     ReadCounts(Vec<ReadCount>),
     InTimeline(Vec<u64>),
+    Emojis(PageResponse<Emoji>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -963,6 +974,15 @@ pub struct Reaction {
     pub count: u64,
     /// filled per reader from the query's `viewer`
     pub reacted_by_me: bool,
+}
+
+/// One custom emoji: `:name:` draws as the picture `image` holds.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub struct Emoji {
+    pub name: String,
+    pub image: BlobId,
+    pub added_by: Principal,
+    pub added_at: u64,
 }
 
 // Who chose one emoji on one message.
@@ -1315,6 +1335,8 @@ fn op_variants_only_append() {
             "PostAlsoInChannel",
             "PostSealedAlsoInChannel",
             "CreateForeignDm",
+            "AddEmoji",
+            "RemoveEmoji",
         ]
     );
 }
