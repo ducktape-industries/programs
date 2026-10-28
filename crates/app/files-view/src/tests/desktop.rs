@@ -9,7 +9,7 @@ use view::methods::{
     Query as Ask, Submit,
 };
 use view::prelude::{Error, MouseButton, MouseDownEvent, Role, px};
-use view::{Point, wire};
+use view::{Point, Styled, wire};
 
 use super::*;
 use crate::menu::MENU;
@@ -326,6 +326,46 @@ fn a_removed_file_leaves_its_folder_on_screen() {
 }
 
 #[test]
+fn delete_waits_for_confirmation_and_removes_only_the_chosen_path() {
+    let net = seeded();
+    let mut cx = desktop(&net);
+    let sent = sends(&cx, &net, |_, _| None);
+    open_notes(&mut cx);
+    assert!(cx.has_text(words::DELETE));
+    begin(&mut cx, "remove");
+    assert!(cx.has_text("Delete notes.txt"));
+    assert!(sent.ops.borrow().is_empty());
+    cx.simulate_click("files/write/cancel");
+    assert_eq!(held(&net, "/home/dev/notes.txt"), NOTES.as_bytes());
+    assert!(sent.ops.borrow().is_empty());
+    begin(&mut cx, "remove");
+    commit_form(&mut cx);
+    let ops = sent.ops.borrow();
+    assert_eq!(ops.len(), 1);
+    let files::Op::Commit { changes, .. } = &ops[0] else {
+        panic!("delete sends a commit");
+    };
+    assert_eq!(
+        changes,
+        &[Change::Remove {
+            path: "/home/dev/notes.txt".into()
+        }]
+    );
+    assert!(sent.puts.borrow().is_empty());
+    assert!(!held(&net, "/home/dev/docs/plan.md").is_empty());
+    assert!(matches!(
+        net.query(
+            files::PROGRAM,
+            &files::Query::Stat {
+                path: "/home/dev/notes.txt".into(),
+                at: None,
+            }
+        ),
+        Ok(files::Reply::Stat { entry: None, .. })
+    ));
+}
+
+#[test]
 fn a_name_files_would_refuse_is_said_on_its_field() {
     let net = seeded();
     let mut cx = desktop(&net);
@@ -524,6 +564,39 @@ fn a_wide_pane_lists_the_places_down_the_side_in_place_of_the_tabs() {
     );
 }
 
+fn width_is(cx: &TestAppContext, id: &str, width: f32) -> bool {
+    cx.style(id).size.width == view::StyleRefinement::default().w(px(width)).size.width
+}
+
+#[test]
+fn both_dividers_resize_and_keep_the_neighboring_panes_usable() {
+    let net = seeded();
+    let mut cx = desktop_at(&net, 1440.);
+    cx.simulate_click("files/side/home");
+    cx.run_until_parked();
+    assert!(width_is(&cx, "files-side", 220.));
+    cx.simulate_drag("files-side-resize", 60., 0.);
+    assert!(width_is(&cx, "files-side", 280.));
+    cx.simulate_drag("files-list-resize", 30., 0.);
+    assert!(width_is(&cx, "files-list", 609.));
+    cx.simulate_drag("files-list-resize", 1000., 0.);
+    assert!(width_is(&cx, "files-list", 638.));
+    cx.simulate_drag("files-side-resize", 1000., 0.);
+    assert!(width_is(&cx, "files-side", 458.));
+    assert!(width_is(&cx, "files-list", 460.));
+    cx.simulate_drag("files-side-resize", -1000., 0.);
+    assert!(width_is(&cx, "files-side", 180.));
+    cx.simulate_focus("files-side-resize");
+    cx.simulate_key_down("files-side-resize", "right");
+    assert!(width_is(&cx, "files-side", 188.));
+    cx.simulate_resize(1000., 900.);
+    assert!(cx.find("files-list-resize").is_none());
+    cx.simulate_drag("files-side-resize", 1000., 0.);
+    assert!(width_is(&cx, "files-side", 339.));
+    cx.simulate_resize(700., 900.);
+    assert!(cx.find("files-side-resize").is_none());
+}
+
 #[test]
 fn split_a_file_opens_beside_its_folder_and_a_folder_there_takes_its_place() {
     let net = seeded();
@@ -683,6 +756,29 @@ fn picture_page(size: usize) -> (TestAppContext, Network, Reads) {
     cx.simulate_click("files/entry/big.png");
     cx.run_until_parked();
     (cx, net, reads)
+}
+
+#[test]
+fn picture_zoom_uses_its_pane_width_and_resets_when_another_file_opens() {
+    let (mut cx, _, _) = picture_page(PNG.len());
+    cx.simulate_bounds("files-picture-width", (0., 0.), (400., 1.));
+    assert!(width_is(&cx, "files-picture", 400.));
+    cx.simulate_click("files-zoom-in");
+    assert!(width_is(&cx, "files-picture", 500.));
+    cx.simulate_bounds("files-picture-width", (0., 0.), (320., 1.));
+    assert!(width_is(&cx, "files-picture", 400.));
+    cx.simulate_click("files-zoom-out");
+    assert!(width_is(&cx, "files-picture", 320.));
+    cx.simulate_click("files-zoom-in");
+    cx.simulate_click("files-zoom-fit");
+    assert!(width_is(&cx, "files-picture", 320.));
+    cx.simulate_click("files-zoom-in");
+    cx.simulate_click("files/crumb:/shared");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/dot.png");
+    cx.run_until_parked();
+    cx.simulate_bounds("files-picture-width", (0., 0.), (400., 1.));
+    assert!(width_is(&cx, "files-picture", 400.));
 }
 
 #[test]

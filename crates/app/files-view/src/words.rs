@@ -10,6 +10,13 @@ use view::design::{date, grouped, plural};
 use crate::state::{Holds, Names, NoHome, Note, Opened, PREVIEW, Place, holds_by_name, name_of};
 use crate::write::{ListChoice, Naming, Write};
 
+pub const RESIZE_PLACES: &str = "Resize places";
+pub const RESIZE_LIST: &str = "Resize file list";
+pub const ZOOM_IN: &str = "Zoom in";
+pub const ZOOM_OUT: &str = "Zoom out";
+pub const FIT_WIDTH: &str = "Fit width";
+pub const DELETE: &str = "Delete";
+pub const DELETING: &str = "Deleting…";
 pub const TITLE: &str = "Files";
 pub const PLACES: &str = "Places";
 pub const HOME: &str = "Home";
@@ -258,7 +265,7 @@ pub fn verb(write: &Write) -> &'static str {
         Write::Upload { .. } => "Upload files",
         Write::Edit { .. } => "Edit text",
         Write::Rename { .. } => "Rename or move",
-        Write::Remove { .. } => "Remove",
+        Write::Remove { .. } => DELETE,
     }
 }
 
@@ -316,7 +323,7 @@ pub fn naming(naming: Naming) -> &'static str {
 pub fn removes(path: &str, folder: bool) -> String {
     match folder {
         true => format!("{path} and everything in it go from the next snapshot on."),
-        false => format!("{path} goes from the next snapshot on."),
+        false => format!("Delete {path}? Earlier snapshots keep this file."),
     }
 }
 

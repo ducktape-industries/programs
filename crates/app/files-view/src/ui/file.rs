@@ -6,7 +6,8 @@ use files::Node;
 use super::*;
 use crate::state::{Holds, Opened, name_of};
 
-const PICTURE_H: Pixels = px(560.);
+const ZOOM_MIN: f32 = 0.25;
+const ZOOM_MAX: f32 = 4.;
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     div()
@@ -47,11 +48,11 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     page.child(title("files-file-title", name_of(path), Some(under), k))
         .children(writes(view, cx, k))
         .children(crate::policies::row(view, cx, &k.ladder, &k.theme))
-        .child(body(file, &entry.node, cx, k))
+        .child(body(view, file, &entry.node, cx, k))
         .into_any_element()
 }
 
-fn body(file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement {
+fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement {
     let body = div().id("files-file-body").px_5().py_3();
     if let Node::Symlink { target } = node {
         return body
@@ -59,7 +60,7 @@ fn body(file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement {
             .into_any_element();
     }
     if file.holds() == Holds::Picture {
-        return body.child(picture(file, k)).into_any_element();
+        return body.child(picture(view, file, cx, k)).into_any_element();
     }
     let Some(text) = file.text() else {
         return body
@@ -102,7 +103,7 @@ fn body(file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-fn picture(file: &Opened, k: &Kit) -> AnyElement {
+fn picture(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
     let quiet = move |sentence: String| {
         design::quiet(sentence, &theme)
@@ -110,15 +111,78 @@ fn picture(file: &Opened, k: &Kit) -> AnyElement {
             .into_any_element()
     };
     match words::picture(file) {
-        Ok(picture) => img(picture.clone())
-            .id("files-picture")
-            .max_w_full()
-            .max_h(PICTURE_H)
-            .object_fit(ObjectFit::ScaleDown)
-            .role(Role::Image)
-            .aria_label(name_of(&file.path).to_owned())
-            .with_fallback(move || quiet(words::NOT_DRAWN.to_owned()))
-            .into_any_element(),
+        Ok(picture) => {
+            let measured = cx.listener(|view: &mut Files, bounds: &Bounds<Pixels>, _, cx| {
+                let width: f32 = bounds.size.width.into();
+                if view.picture_width != width {
+                    view.picture_width = width;
+                    cx.notify();
+                }
+            });
+            div()
+                .w_full()
+                .child(zoom(view, cx, k))
+                .child(
+                    div()
+                        .relative()
+                        .w_full()
+                        .child(
+                            img(picture.clone())
+                                .id("files-picture")
+                                .w(px(view.picture_width.max(1.) * view.picture_zoom))
+                                .object_fit(ObjectFit::Contain)
+                                .role(Role::Image)
+                                .aria_label(name_of(&file.path).to_owned())
+                                .with_fallback(move || quiet(words::NOT_DRAWN.to_owned())),
+                        )
+                        .child(
+                            sensor("files-picture-width", div().size_full())
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .w_full()
+                                .h(px(1.))
+                                .on_bounds(measured),
+                        ),
+                )
+                .into_any_element()
+        }
         Err(sentence) => quiet(sentence),
     }
+}
+
+fn zoom(view: &Files, cx: Cx, k: &Kit) -> Div {
+    let out = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
+        view.picture_zoom = (view.picture_zoom / 1.25).max(ZOOM_MIN);
+        cx.notify();
+    });
+    let inside = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
+        view.picture_zoom = (view.picture_zoom * 1.25).min(ZOOM_MAX);
+        cx.notify();
+    });
+    let fit = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
+        view.picture_zoom = 1.;
+        cx.notify();
+    });
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .pb_3()
+        .child(
+            design::button("files-zoom-out", words::ZOOM_OUT, &k.ladder, &k.theme, out)
+                .kind(design::Kind::Outline)
+                .enabled(view.picture_zoom > ZOOM_MIN),
+        )
+        .child(
+            design::button("files-zoom-in", words::ZOOM_IN, &k.ladder, &k.theme, inside)
+                .kind(design::Kind::Outline)
+                .enabled(view.picture_zoom < ZOOM_MAX),
+        )
+        .child(
+            design::button("files-zoom-fit", words::FIT_WIDTH, &k.ladder, &k.theme, fit)
+                .kind(design::Kind::Quiet),
+        )
+        .child(format!("{:.0}%", view.picture_zoom * 100.))
 }
