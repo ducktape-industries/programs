@@ -998,7 +998,7 @@ fn block_view(
             let copied = text.clone();
             let copy = design::icon_button(
                 format!("{key}-copy"),
-                design::icon("copy", design::POINTER.icon),
+                design::icon("copy", design::POINTER.caption.size),
                 words::COPY_CODE,
                 &design::POINTER,
                 theme,

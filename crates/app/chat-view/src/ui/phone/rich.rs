@@ -201,7 +201,7 @@ fn code(
     let copied = text.to_owned();
     let copy = design::icon_button(
         format!("{id}-copy"),
-        design::icon("copy", ladder.icon),
+        design::icon("copy", ladder.code.size),
         crate::words::COPY_CODE,
         ladder,
         theme,
