@@ -95,12 +95,21 @@ fn sheet_network(signed: [Option<u64>; VALIDATORS]) -> NetworkStatus {
     }
 }
 
+fn sheet_health(cx: &TestAppContext) {
+    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
+    cx.host().refuse::<methods::ChainSlowBlocks>(
+        "unknown_request",
+        "This host does not report slow blocks",
+    );
+}
+
 fn sheet(
     network: Option<NetworkStatus>,
     this: usize,
 ) -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     let heads = cx.host().stream::<ChainHeads>();
+    sheet_health(&cx);
     cx.host()
         .handle::<ChainStatus>(move |()| Ok(sheet_status(this)));
     cx.host()
@@ -162,6 +171,7 @@ fn screen(state: &str) -> TestAppContext {
             cx.host()
                 .refuse::<ChainStatus>("unavailable", "The node is unavailable. Try again.");
             cx.host().never::<ChainNetwork>();
+            sheet_health(&cx);
             sheet_valset(&cx);
             cx.open::<Nodes>();
             cx.run_until_parked();
@@ -174,6 +184,7 @@ fn screen(state: &str) -> TestAppContext {
                 .handle::<ChainBlocks>(|page| Ok(sheet_blocks(page)));
             cx.host()
                 .handle::<ChainNetwork>(|()| Ok(sheet_network(SYNCED)));
+            sheet_health(&cx);
             match state {
                 "members-refused" => cx
                     .host()

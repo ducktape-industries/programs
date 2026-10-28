@@ -25,3 +25,5 @@ flate2.workspace = true
 
 [dev-dependencies]
 grammers-tl-types = { workspace = true, features = ["deserializable-functions"] }
+# the screen export's frames
+serde_json.workspace = true

@@ -39,6 +39,8 @@ blobs = { path = "../../system/blobs" }
 borsh.workspace = true
 forge = { path = "../forge" }
 program = { path = "../../sdk/program" }
+# the screen export's frames
+serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

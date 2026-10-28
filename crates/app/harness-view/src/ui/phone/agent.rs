@@ -77,7 +77,7 @@ fn detail(
     };
     let name = roster.name(agent);
     let card = roster.card(agent);
-    let state = card.map_or(State::Idle, |card| agent_state(card));
+    let state = card.map_or(State::Idle, agent_state);
     let sentence = card.map(|card| upper_first(&agent_sentence(card, roster)));
     let mut about = Vec::new();
     if let Some((_, config)) = setup.configured.config() {

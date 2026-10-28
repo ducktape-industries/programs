@@ -3,6 +3,7 @@ mod config;
 mod history;
 mod login;
 mod protocol;
+mod screens;
 mod security;
 mod send;
 mod server;

@@ -9,6 +9,8 @@ use view::testing::TestAppContext;
 
 use super::*;
 
+mod screens;
+
 const CARD: &str = r#"{"pod":"lat1-cce2-41","node":"lat-build-1","requester":"21","notify":{"channel":"j-566","thread":"736"},"inputs":[{"path":"/work","forge":{"repo":"core","commit":"3f6bca3d99a360f1"}}],"containers":[{"name":"run","image":"img","command":["sleep","infinity"],"args":[],"workdir":null,"env":["TOKEN"]},{"name":"out","image":"pods","command":[],"args":[],"workdir":null,"env":[]}],"created":"2026-10-27T15:00:00Z"}"#;
 
 fn lat() -> OfferId {

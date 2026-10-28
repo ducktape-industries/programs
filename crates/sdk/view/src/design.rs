@@ -28,9 +28,13 @@
 pub use ::design::*;
 
 mod format;
+#[cfg(test)]
+mod gallery_tests;
 mod pages;
 mod parts;
 pub mod placeholder;
+#[cfg(test)]
+mod web_tests;
 mod words;
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, clock, date, day, grouped, initial, local, plural};

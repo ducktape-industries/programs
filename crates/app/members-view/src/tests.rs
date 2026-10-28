@@ -13,6 +13,7 @@ use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod faces;
 mod phone;
+mod screens;
 mod status;
 
 #[test]

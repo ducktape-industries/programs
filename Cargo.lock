@@ -2300,6 +2300,7 @@ dependencies = [
  "program",
  "programs",
  "serde",
+ "serde_json",
  "valset",
  "view",
 ]
@@ -4054,6 +4055,7 @@ dependencies = [
  "program",
  "programs",
  "serde",
+ "serde_json",
  "valset",
  "view",
 ]
@@ -6268,6 +6270,7 @@ dependencies = [
  "rand_chacha 0.10.0",
  "rand_core 0.10.1",
  "serde",
+ "serde_json",
  "sha1 0.11.0",
  "sha2 0.10.9",
  "view",

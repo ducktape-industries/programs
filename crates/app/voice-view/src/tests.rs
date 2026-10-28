@@ -12,6 +12,8 @@ use voice::{Answer, Listed, Ring, Session as Row, Standing};
 use super::*;
 use crate::notifier::VoiceNotices;
 
+mod screens;
+
 const ME: u64 = 18;
 const AGENT: u64 = 17;
 const ROOM: &str = "dm-17-18";

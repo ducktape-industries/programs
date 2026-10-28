@@ -835,9 +835,18 @@ the styles it names, `TestAppContext::whole_frame`) as JSON, with a
 manifest beside them (`*manifest.json`: each frame's `name`, `width`,
 `height` and `theme`; `cx.viewport()` is the pane's size). It asks
 `testing::screens(var, folder)` where to write: `$SHOTS/<folder>` in a
-build.sh `shot` run, which then draws every listed frame to a PNG with the
-app's renderer; else the view's own `*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
+run of the design canvas's publish (tools `design-canvas/publish.sh`),
+which then draws every listed frame to a PNG with the app's renderer; else the view's own `*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
 `crates/app/forge-view/src/screen_tests.rs`; `CHAT_SCREEN_EXPORT`,
 `crates/app/chat-view/src/tests/mod.rs`), an absolute path or `target/<folder>`;
 else the test does nothing. The app draws a frame with `dev/screens/png.sh`
 (headless) or `dev/screens/chat-screens.sh FIXTURES_DIR OUTPUT_DIR`.
+`testing::export_screens(var, folder, &[Screen], open, json)` is the whole
+export for a view whose screens are states: each `Screen` names a state,
+its size and its ladder, `open` makes the state, and every screen is written
+light and dark with the manifest.
+The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
+generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
+--lib design::web_tests`, and the test fails while it is stale), `kit.css`
+mirrors design.rs's components as `kit-*` classes under both ladders, and
+`kit.js` draws their icons.

@@ -2310,7 +2310,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             open(
                 withheld(),
                 false,
-                &["agent-12", "thread-7", "call-toolu_01"],
+                &["agent-12", "thread-7", "payload-call-2-1"],
             ),
             DESK,
         ),
@@ -2382,7 +2382,11 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ),
         (
             "P3-working",
-            open(withheld(), true, &["agent-12", "thread-7", "call-toolu_01"]),
+            open(
+                withheld(),
+                true,
+                &["agent-12", "thread-7", "payload-call-2-1"],
+            ),
             PHONE,
         ),
         (
