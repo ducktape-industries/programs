@@ -61,7 +61,7 @@ pub(crate) fn awaited(asked: &Head) -> Option<Awaited> {
 }
 
 fn cached() -> Value {
-    json!({ "type": "ephemeral" })
+    json!({ "type": "ephemeral", "ttl": "1h" })
 }
 
 fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {

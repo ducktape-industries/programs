@@ -754,7 +754,10 @@ pub(crate) async fn run_booked_call(
     let settled = run_now(ctx, id, index, &call).await?;
     match settled.carry_on {
         true => converse(ctx, id).await,
-        false => crate::conversations::retire(ctx, id)?,
+        false => {
+            crate::conversations::retire(ctx, id)?;
+            crate::idle_compaction::arm(ctx, id).await?;
+        }
     }
     Ok(())
 }

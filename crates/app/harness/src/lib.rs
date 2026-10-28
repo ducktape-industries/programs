@@ -16,6 +16,7 @@ mod examples;
 mod failures;
 mod gate;
 mod gather;
+mod idle_compaction;
 mod kept;
 mod listening;
 mod model_change;

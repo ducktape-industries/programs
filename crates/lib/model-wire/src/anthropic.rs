@@ -67,7 +67,7 @@ fn carries_compaction(request: &Request) -> bool {
 }
 
 fn cached() -> Value {
-    json!({ "type": "ephemeral" })
+    json!({ "type": "ephemeral", "ttl": "1h" })
 }
 
 fn mark(block: Option<&mut Value>) {

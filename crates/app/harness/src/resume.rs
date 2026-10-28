@@ -901,6 +901,7 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     adopt(&ctx, id)?;
     rewatch(&ctx, id).await;
     repace(&ctx, id).await;
+    crate::idle_compaction::checked(&ctx, id).await?;
     let_go(&ctx, id);
     reask(&ctx, id)?;
     converse(&ctx, id).await;

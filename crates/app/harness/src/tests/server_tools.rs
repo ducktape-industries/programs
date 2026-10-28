@@ -108,7 +108,7 @@ fn server_tools_are_offered_only_to_an_agent_that_lists_them() {
             json!({
                 "type": "web_fetch_20250910",
                 "name": "web_fetch",
-                "cache_control": { "type": "ephemeral" },
+                "cache_control": { "type": "ephemeral", "ttl": "1h" },
             }),
         ]
     );

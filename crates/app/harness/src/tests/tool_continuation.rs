@@ -351,7 +351,7 @@ fn a_nil_tool_is_answered_at_once_and_says_nothing_more() {
     chain.at(4, 0);
     assert_eq!(
         in_place(chain, "t"),
-        json!({"type":"tool_result","tool_use_id":"t","is_error":false,"content":crate::tools::NIL_ANSWER,"cache_control":{"type":"ephemeral"}})
+        json!({"type":"tool_result","tool_use_id":"t","is_error":false,"content":crate::tools::NIL_ANSWER,"cache_control":{"type":"ephemeral","ttl":"1h"}})
     );
     model_says(
         chain,
@@ -424,7 +424,7 @@ fn a_detached_call_is_acknowledged_without_holding_a_sync_turn() {
     assert_eq!(
         tool_results(chain, "d"),
         vec![
-            json!({"type":"tool_result","tool_use_id":"d","is_error":false,"content":Body::receipt("d"),"cache_control":{"type":"ephemeral"}})
+            json!({"type":"tool_result","tool_use_id":"d","is_error":false,"content":Body::receipt("d"),"cache_control":{"type":"ephemeral","ttl":"1h"}})
         ]
     );
     let input: Value = serde_json::from_str(&calls(chain, thread)[0].input).unwrap();

@@ -33,6 +33,7 @@ mod forge_tools;
 mod gather;
 mod gather_measure;
 mod held;
+mod idle_compaction;
 mod kept;
 mod line_slices;
 mod listen;

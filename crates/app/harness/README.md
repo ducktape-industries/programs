@@ -427,7 +427,13 @@ retries a smaller settled prefix, and exhausting those prefixes reports a final 
 A summary ends after an input, never between a tool call and its result, nor between a server tool's
 use and a result the API sends in a later turn; a read tool's result answers its call as any
 result does. A thread due to compact with nothing settled since its last summary says so
-once in a notice and compacts at the next settled input. A server tool use that a later turn or input
+once in a notice and compacts at the next settled input. Anthropic caches every
+breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
+conversation that ends a pass idle (no turn, open call, unseen or held input) with a wait armed
+or a stream watched and an Anthropic context of at least 100k tokens books a check that paces
+itself toward 55 minutes after its last model call; if it is still idle then, it compacts, so
+the wake that ends its wait caches the summary instead of rewriting the whole context. Any
+input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A server tool use that a later turn or input
 leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
 itself too long, the next one covers less. When nothing the model already answered is
 left to summarize and the request is still too long, harness leaves the largest new

@@ -927,6 +927,9 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
     if let Err(error) = retire(ctx, id) {
         stall(ctx, id, &error);
     }
+    if let Err(error) = crate::idle_compaction::arm(ctx, id).await {
+        stall(ctx, id, &error);
+    }
     let display = THREADS.get(ctx, &id).and_then(|row| match row {
         Some(row) => crate::public_activity::settled(ctx, &row),
         None => Ok(()),
@@ -1026,8 +1029,10 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
         return Ok(None);
     }
     let idle = !thread.closed && thread.asking == Asking::Idle;
-    let ready = idle && changing || may_ask(&thread);
-    let waiting = resume::waits(ctx, id)? || crate::calls::awaiting_turn_end(ctx, &thread)?;
+    let compacting_idle = crate::idle_compaction::due(ctx, id);
+    let ready = idle && (changing || compacting_idle) || may_ask(&thread);
+    let turn_ended_on_a_wait = !compacting_idle && crate::calls::awaiting_turn_end(ctx, &thread)?;
+    let waiting = resume::waits(ctx, id)? || turn_ended_on_a_wait;
     let stopped = !ready || waiting;
     if stopped {
         return Ok(None);
@@ -1147,7 +1152,9 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         compaction_instruction,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
+    let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     let compact = compact_source
+        || compacting_idle
         || (!changing && crowded(thread.context, window, turn.max_tokens, threshold));
     match compact {
         true => plan_summary(ctx, thread, turn),
@@ -1171,7 +1178,14 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
 }
 
 fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
-    let Some((through, parts)) = summarize_parts(ctx, thread, &turn)? else {
+    let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
+    crate::idle_compaction::taken(ctx, thread.id);
+    let summarized = summarize_parts(ctx, thread, &turn)?;
+    let nothing_settled_while_idle = compacting_idle && summarized.is_none();
+    if nothing_settled_while_idle {
+        return Ok(None);
+    }
+    let Some((through, parts)) = summarized else {
         if crate::model_change::active(ctx, thread.id)? {
             crate::model_change::failed(
                 ctx,
