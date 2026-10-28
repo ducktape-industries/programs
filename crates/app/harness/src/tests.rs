@@ -55,6 +55,7 @@ mod read_tools;
 mod reads;
 mod receipts;
 mod resume;
+mod retire_waits;
 mod retry_limit;
 mod routes;
 mod rules;

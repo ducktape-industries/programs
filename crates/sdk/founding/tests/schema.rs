@@ -61,6 +61,7 @@ fn every_founded_program_has_a_valid_schema_of_its_op_query_and_reply() {
             query,
             reply,
             returns: Some(returns),
+            ..
         }) = roots(&schema)
         else {
             panic!("{program}: the root names no op, query, reply and returns");

@@ -30,6 +30,8 @@ pub trait Program {
     // An op left out returns bytes no schema names.
     const RETURNS: &'static [crate::schema::Return] = &[];
 
+    const TABLES: &'static [crate::schema::Table] = &[];
+
     fn tools() -> crate::tools::Tools {
         crate::tools::Tools::default()
     }

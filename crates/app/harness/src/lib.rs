@@ -187,6 +187,8 @@ pub enum Op {
         call: String,
         made: u64,
     },
+    #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
+    RetireWaits { ids: Vec<u64> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -455,7 +457,7 @@ pub enum Body {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Role {
     User,
     Assistant,
@@ -773,7 +775,7 @@ pub struct FinalError {
     pub count: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Sealed {
     pub end: u64,
     pub role: Role,
@@ -1601,6 +1603,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("call", Value::text(call.as_str())),
             ],
         ),
+        Op::RetireWaits { ids } => (
+            format!("Remove {} wait rows that no longer read", ids.len()),
+            vec![field("ids", Value::count(ids.len() as u64))],
+        ),
         Op::StoreTranscripts { limit, .. } => (
             format!("Store at most {limit} transcript payloads as blobs"),
             vec![field("limit", Value::count(*limit))],
@@ -1675,6 +1681,7 @@ fn op_variants_only_append() {
             "StreamedBatch",
             "IndexUsage",
             "RunCall",
+            "RetireWaits",
         ]
     );
 }

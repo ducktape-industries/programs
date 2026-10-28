@@ -256,3 +256,51 @@ fn a_reader_of_replies_meets_nothing_of_ops_or_queries_alone() {
     let new = of::<appended::Op, before::Query, u8>();
     assert!(founding::decoded(&old, &new).unwrap().is_empty());
 }
+
+#[derive(BorshSchema)]
+struct Keeping<O, S> {
+    op: O,
+    query: before::Query,
+    reply: u8,
+    returns: returns::Nothing,
+    tables: S,
+}
+
+fn keeping<O: BorshSchema, S: BorshSchema>() -> BorshSchemaContainer {
+    BorshSchemaContainer::for_type::<Keeping<O, S>>()
+}
+
+mod rows {
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub struct Ops<O> {
+        pub ops: O,
+    }
+}
+
+#[test]
+fn a_variant_retired_from_a_type_a_program_keeps_rows_of_breaks_the_rows_written_with_it() {
+    let old = keeping::<appended::Op, rows::Ops<appended::Op>>();
+    let new = keeping::<retired::Op, rows::Ops<retired::Op>>();
+    assert_eq!(
+        diff(&old, &new),
+        [
+            "- op: variant 1 Delete retired, its tag kept",
+            "! tables::ops: variant 1 Delete is gone from a type the program keeps rows of, so a row written with it no longer reads",
+        ]
+    );
+}
+
+#[test]
+fn a_table_declared_or_no_longer_declared_reads_no_old_row_otherwise() {
+    let none = keeping::<before::Op, returns::Nothing>();
+    let ops = keeping::<before::Op, rows::Ops<before::Op>>();
+    assert_eq!(diff(&none, &ops), ["+ tables: table ops of Op declared"]);
+    assert_eq!(
+        diff(&ops, &none),
+        ["- tables: table ops is no longer declared, so nothing reads its rows"]
+    );
+    let untabled = returning::<before::Op, returns::Nothing>();
+    assert!(diff(&untabled, &ops).is_empty());
+}

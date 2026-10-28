@@ -16,7 +16,7 @@ pub struct UsageEgress {
 }
 
 pub(crate) const REQUESTS: Map<(u64, String, u64), super::UsageKey> = Map::new("usage-egress/");
-const COUNTS: Map<(u64, String), u64> = Map::new("usage-egress-count/");
+pub(crate) const COUNTS: Map<(u64, String), u64> = Map::new("usage-egress-count/");
 
 pub(crate) fn keep(
     ctx: &ExecCtx,

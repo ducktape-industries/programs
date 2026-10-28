@@ -213,6 +213,18 @@ interface's Borsh schema as JSON text, one item a line, so forge and git
 merge two changes that grow different parts of one interface. Two appends
 at one enum's end still conflict, since both take the same tag.
 
+A program's tables are part of its interface too. `impl Program` names each
+table it keeps (`const TABLES: &'static [Table] = &[THREADS.table(), …]`, from
+store's `Map::table` and `Item::table`), and its schema carries them under
+`tables`. A row the old code wrote must still read, so under `tables` a
+variant gone from a row's type is marked `!` even with its tag kept, and no
+line of interfaces-ruled.txt waives it: keep reading the old variant, or
+remove the rows that hold it before the code that drops it ships. founding's
+`every_table_a_program_keeps_is_declared_in_its_interface` finds each
+`Map::new`/`Item::new` in a program's source and fails on one its `TABLES`
+leaves out. The programs on its `NOT_YET_DECLARING_TABLES` list are not held
+to it yet; one leaves the list when a change next touches its tables.
+
 **Each query names its reply.** `#[derive(program::Ask)]` with
 `#[ask(Poll)]` (the program) and, on each variant, the reply that answers
 it writes one type per query into `poll::ask`, built like the variant. A

@@ -4,7 +4,7 @@
 use ::program::{BlobId, EntryId};
 use abi::role::identity::AccountNumber;
 use attribution::{Change, Source};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use resources::OfferId;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
@@ -135,7 +135,7 @@ pub const UNANSWERED_UNHEARD: Set<(AccountNumber, u64)> = Set::new("unanswered-u
 pub const UNANSWERED_CLOSED: Map<(AccountNumber, u64), Closing> = Map::new("unanswered-closed/");
 pub const MODEL_KEPT: Map<u64, crate::ModelKept> = Map::new("model-kept/");
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Unanswered {
     pub channel: String,
     pub thread: Option<u64>,
@@ -143,7 +143,7 @@ pub struct Unanswered {
     pub held_by: Option<u64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Closing {
     pub thread: u64,
     pub by: String,
@@ -151,31 +151,31 @@ pub struct Closing {
 }
 pub const SECTIONS: Map<(String, String), SectionRow> = Map::new("code-section/");
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct SectionRow {
     pub code: BlobId,
     pub section: Option<Vec<u8>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Lane {
     pub provider: String,
     pub model: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Live {
     pub call: String,
     pub outcome: Option<Body>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Binding {
     pub thread: u64,
     pub place: Place,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Conversations {
     pub manager: AccountNumber,
     // how many conversations were started or forked since it was claimed
@@ -192,7 +192,7 @@ impl Kind for ProviderRouteRow {
 
 // a model call in flight: egress answers it by its deadline, and `watch` is the run harness
 // scheduled past that
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Flight {
     pub made: u64,
     pub moved: u64,
@@ -204,7 +204,7 @@ pub struct Flight {
 // a tool call's write awaiting its answer since block `height`: harness's code then, as a code
 // change cancels the frame that awaits it, and the block egress answers by when each write asks
 // egress for an answer whole
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Awaited {
     pub height: u64,
     pub code: Option<BlobId>,
@@ -213,7 +213,7 @@ pub struct Awaited {
 
 // a failed model call asked again: not before block `at`, nor before time `until` when the model
 // named one, paced from block `since` at `since_time`
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Retry {
     pub attempt: u32,
     pub at: u64,
@@ -225,7 +225,7 @@ pub struct Retry {
 
 // a tool call whose stream harness opens and hears for its agent: the egress request, and
 // the call and conversation it wakes once the stream says its end
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Watching {
     pub thread: u64,
     pub agent: AccountNumber,
@@ -235,26 +235,26 @@ pub struct Watching {
     pub request: abi::role::egress::Request,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Heartbeat {
     pub height: u64,
     pub time: u64,
     pub body: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Clock {
     pub older: Tick,
     pub newer: Tick,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Tick {
     pub height: u64,
     pub time: u64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Budget {
     pub label: Option<String>,
     pub organization: Option<String>,
@@ -268,7 +268,7 @@ pub struct Budget {
 
 // a usage window: used as sent and in millionths, its reset in seconds since the epoch, and
 // where harness first saw it before that reset, which its pace is measured from
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct BudgetWindow {
     pub name: String,
     pub utilization: String,
@@ -278,7 +278,7 @@ pub struct BudgetWindow {
     pub since: Seen,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct BudgetFacts {
     pub provider: Option<String>,
     pub identity: Option<String>,
@@ -286,27 +286,27 @@ pub struct BudgetFacts {
     pub changed: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Seen {
     pub used: u64,
     pub time: u64,
 }
 
 // a service's answers in clock minute `minute` (block time / 60 s), and in the minute before it
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pace {
     pub minute: u64,
     pub calls: u64,
     pub before: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Placed {
     pub kind: String,
     pub seat: Seat,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Seat {
     Offer {
         request: u64,
@@ -317,7 +317,7 @@ pub enum Seat {
     Unplaced,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Pick {
     pub service: String,
     pub account: Option<String>,
@@ -453,3 +453,106 @@ pub fn written(key: &[u8]) -> Option<Written> {
 }
 
 pub(crate) const INHERITED_THROUGH: Map<u64, u64> = Map::new("inherited-through/");
+
+pub(crate) const TABLES: &[::program::schema::Table] = &[
+    POST_ORIGINS.table(),
+    POST_TURNS.table(),
+    ACTIVITY_POSTS.table(),
+    ACTIVITY_INPUTS.table(),
+    ACTIVITY_ORIGINS.table(),
+    ACTIVITY_PLACES.table(),
+    CONVERSATIONS.table(),
+    PROVIDER_ROUTES.table(),
+    PROVIDER_WINDOWS.table(),
+    LAST.table(),
+    THREADS.table(),
+    PLACES.table(),
+    BOUND.table(),
+    CURRENT.table(),
+    HEIRS.table(),
+    VACATED.table(),
+    OPENERS.table(),
+    FRAMES.blob_ids_table(),
+    FRAMES.inline_table(),
+    HELD.blob_ids_table(),
+    HELD.inline_table(),
+    HELD_ACTIVITY.table(),
+    SEALED.table(),
+    SEALED_PARTS.table(),
+    RELINED.table(),
+    LANES.table(),
+    ASKED.table(),
+    CALL_POSITIONS.table(),
+    CALLS.table(),
+    PARTIALS.table(),
+    PASSES.table(),
+    PIECES.table(),
+    LIVE.blob_ids_table(),
+    LIVE.inline_table(),
+    SHOWN.table(),
+    PICTURES.table(),
+    HELD_PICTURES.table(),
+    CALL_PICTURES.table(),
+    HIDDEN.table(),
+    TOPICS.table(),
+    LAST_TURNS.table(),
+    TALLIES.table(),
+    BOOKINGS.table(),
+    WAKE_THREADS.table(),
+    UNCLAIMED.table(),
+    WAIT_WAKES.table(),
+    WAKE_WAITS.table(),
+    FLIGHTS.table(),
+    RETRIES.table(),
+    MODEL_FAILURES.table(),
+    RETRY_SINCE.table(),
+    SWEEP_AT.table(),
+    REPORTS.table(),
+    BUDGETS.table(),
+    BUDGET_FACTS.table(),
+    PACES.table(),
+    COUNT.table(),
+    WATCHES.table(),
+    WATCH_COUNT.table(),
+    HEARTBEATS.table(),
+    CLOCK.table(),
+    WAITS.table(),
+    WAIT_COUNT.table(),
+    AWAITED.table(),
+    STREAMING.table(),
+    RUNNING.table(),
+    ROUTES.table(),
+    PICKS.table(),
+    PLACED.table(),
+    PREFERRED.table(),
+    ANSWERED.table(),
+    RULES_TOLD.table(),
+    SEALED_FOR.table(),
+    FINAL_ERRORS.table(),
+    UNANSWERED.table(),
+    UNANSWERED_CLOSED.table(),
+    MODEL_KEPT.table(),
+    SECTIONS.table(),
+    INHERITED_THROUGH.table(),
+    crate::gather::GROUPS_TABLE,
+    crate::gather::PARENTS_TABLE,
+    crate::model_change::CHANGES.table(),
+    crate::promises::PROMISES.table(),
+    crate::promises::ENTRIES.table(),
+    crate::promises::COUNT.table(),
+    crate::summaries::STREAMS_TABLE,
+    crate::usage::RECORDS.table(),
+    crate::usage::COMPLETE.table(),
+    crate::usage::ENDS.table(),
+    crate::usage::STARTS.table(),
+    crate::usage::CURSOR.table(),
+    crate::usage::ATTEMPTS.table(),
+    crate::usage::EXECUTIONS.table(),
+    crate::usage::PURPOSE.table(),
+    crate::usage::FRAME_KEYS.table(),
+    crate::usage::EVENTS.table(),
+    crate::usage::SUMMARIES.table(),
+    crate::usage::egress::REQUESTS.table(),
+    crate::usage::egress::COUNTS.table(),
+    crate::usage::tools::KEYS.table(),
+];

@@ -11,7 +11,7 @@ pub(crate) const PROMISES: Map<u64, PromiseRow> = Map::new("promise/");
 pub(crate) const PROMISING: Set<(AccountNumber, u64)> = Set::new("promising/");
 pub(crate) const ASKING: Set<(AccountNumber, u64)> = Set::new("asking/");
 pub(crate) const ENTRIES: Map<u64, u64> = Map::new("promise-entry/");
-const COUNT: Item<u64> = Item::new("promise-count");
+pub(crate) const COUNT: Item<u64> = Item::new("promise-count");
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub(crate) struct PromiseRow {

@@ -3,7 +3,7 @@
 
 use std::marker::PhantomData;
 
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::{Error, Range};
 use program::{ExecCtx, QueryCtx, corrupt};
 
@@ -58,6 +58,17 @@ impl<K: KeyCodec, V: Row> Map<K, V> {
     // The kind each put claims its row as: `Owned<T>`'s, none for a plain value.
     pub const fn kind(&self) -> Option<&'static str> {
         V::KIND
+    }
+
+    pub const fn table(&self) -> program::schema::Table
+    where
+        V::Value: BorshSchema,
+    {
+        program::schema::table::<V::Value>(self.prefix)
+    }
+
+    pub const fn table_of<T: BorshSchema>(&self) -> program::schema::Table {
+        program::schema::table::<T>(self.prefix)
     }
 
     /// The table's prefix followed by `head`: a full key, or the leading
@@ -287,6 +298,13 @@ impl<T: Row> Item<T> {
             key,
             _type: PhantomData,
         }
+    }
+
+    pub const fn table(&self) -> program::schema::Table
+    where
+        T::Value: BorshSchema,
+    {
+        program::schema::table::<T::Value>(self.key)
     }
 
     /// The value, if one was put.

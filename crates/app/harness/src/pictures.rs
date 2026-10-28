@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, code};
 use base64::Engine;
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files::{EntryInfo, Node};
 
 use crate::calls::refusal;
@@ -13,7 +13,7 @@ use crate::state::{CALL_PICTURES, HELD_PICTURES, HIDDEN, PICTURES, WITHHELD};
 use crate::tools::files::{read_all, resolved, stat};
 use crate::{Frame, Wire, wire};
 
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Picture {
     pub name: String,
     pub path: String,
@@ -28,7 +28,7 @@ impl Picture {
 }
 
 // the pictures up to frame `through` that the model refused a request over, in its words
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Hidden {
     pub through: u64,
     pub why: String,

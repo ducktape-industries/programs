@@ -2,14 +2,14 @@
 //! told to a conversation ahead of the first message it hears from the room, and again once they
 //! change or a summary may have left them out. Nothing enforces them: the agent reads them.
 use ::program::{BlobId, Error, ExecCtx, Principal, QueryCtx, code, unexpected_reply};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::RULES_TOLD;
 use crate::turns::continue_turn;
 use crate::{Body, ThreadRow};
 
 // what a conversation was last told of a room's rules: the meta's text, or the file its path named
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Told {
     Text(String),
     File { path: String, file: BlobId },

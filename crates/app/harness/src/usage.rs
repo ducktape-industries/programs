@@ -63,8 +63,8 @@ pub enum UsageKind {
 
 pub(crate) const RECORDS: Map<(u64, u64, u64, u64), UsageRecord> = Map::new("usage/");
 pub(crate) const COMPLETE: Item<bool> = Item::new("usage-complete");
-const ENDS: Map<(u64, String), u64> = Map::new("usage-end/");
-const STARTS: Map<(u64, String), u64> = Map::new("usage-start/");
+pub(crate) const ENDS: Map<(u64, String), u64> = Map::new("usage-end/");
+pub(crate) const STARTS: Map<(u64, String), u64> = Map::new("usage-start/");
 
 fn kind(ctx: &QueryCtx, row: &ThreadRow, frame: &Frame) -> Result<Option<UsageKind>, Error> {
     Ok(Some(match &frame.body {
@@ -239,7 +239,7 @@ pub(crate) fn read(
     })
 }
 
-const CURSOR: Item<Vec<u8>> = Item::new("usage-cursor");
+pub(crate) const CURSOR: Item<Vec<u8>> = Item::new("usage-cursor");
 
 pub(crate) async fn index(ctx: &program::Ctx, limit: u64) -> Result<(), Error> {
     if limit == 0 {
@@ -289,9 +289,9 @@ pub(crate) fn ended(ctx: &ExecCtx, thread: u64, call: &str) {
     ENDS.put(ctx, &(thread, call.to_owned()), &ctx.env().time);
 }
 
-const ATTEMPTS: Map<u64, u64> = Map::new("usage-attempt/");
-const EXECUTIONS: Map<(u64, String), String> = Map::new("usage-execution/");
-const PURPOSE: Map<u64, String> = Map::new("usage-purpose/");
+pub(crate) const ATTEMPTS: Map<u64, u64> = Map::new("usage-attempt/");
+pub(crate) const EXECUTIONS: Map<(u64, String), String> = Map::new("usage-execution/");
+pub(crate) const PURPOSE: Map<u64, String> = Map::new("usage-purpose/");
 
 pub(crate) fn model_started(ctx: &ExecCtx, thread: u64, purpose: &str) -> Result<(), Error> {
     let attempt = ATTEMPTS.get(ctx, &thread)?.unwrap_or_default() + 1;
@@ -343,8 +343,8 @@ fn model_outcome(ctx: &ExecCtx, row: &ThreadRow, kind: UsageKind) -> Result<(), 
 }
 
 type UsageKey = (u64, u64, u64, u64);
-const FRAME_KEYS: Map<(u64, u64), UsageKey> = Map::new("usage-frame/");
-const EVENTS: Item<u64> = Item::new("usage-events");
+pub(crate) const FRAME_KEYS: Map<(u64, u64), UsageKey> = Map::new("usage-frame/");
+pub(crate) const EVENTS: Item<u64> = Item::new("usage-events");
 
 pub(crate) fn insert(ctx: &ExecCtx, mut record: UsageRecord) -> Result<UsageKey, Error> {
     let event = EVENTS.get(ctx)?.unwrap_or_default() + 1;
@@ -365,7 +365,8 @@ pub(crate) fn model_ended(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
 #[cfg(test)]
 mod tests;
 
-const SUMMARIES: Map<(u64, u64), (Option<String>, Option<Usage>)> = Map::new("usage-summary/");
+pub(crate) const SUMMARIES: Map<(u64, u64), (Option<String>, Option<Usage>)> =
+    Map::new("usage-summary/");
 pub(crate) fn summary(
     ctx: &ExecCtx,
     thread: u64,

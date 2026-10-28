@@ -1,10 +1,122 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<harness>>",
   "definitions": [
     [
       "()",
       {
         "primitive": 0
+      }
+    ],
+    [
+      "(BlobId, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "BlobId",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(Option<String>, Option<Usage>)",
+      {
+        "tuple": {
+          "elements": [
+            "Option<String>",
+            "Option<Usage>"
+          ]
+        }
+      }
+    ],
+    [
+      "(Source, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "Source",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Place)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Place"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, u64, u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64",
+            "u64",
+            "u64"
+          ]
+        }
       }
     ],
     [
@@ -532,6 +644,48 @@
       }
     ],
     [
+      "Awaited",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "code",
+                "Option<BlobId>"
+              ],
+              [
+                "deadline",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Binding",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "place",
+                "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -909,6 +1063,49 @@
       }
     ],
     [
+      "Budget",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "organization",
+                "Option<String>"
+              ],
+              [
+                "status",
+                "Option<String>"
+              ],
+              [
+                "fallback",
+                "Option<String>"
+              ],
+              [
+                "error",
+                "Option<String>"
+              ],
+              [
+                "windows",
+                "Vec<BudgetWindow>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BudgetFact",
       {
         "struct": {
@@ -922,6 +1119,33 @@
                 "account",
                 "String"
               ],
+              [
+                "provider",
+                "Option<String>"
+              ],
+              [
+                "identity",
+                "Option<String>"
+              ],
+              [
+                "previous",
+                "Option<String>"
+              ],
+              [
+                "changed",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BudgetFacts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "provider",
                 "Option<String>"
@@ -987,6 +1211,41 @@
               [
                 "reads",
                 "Vec<StatusRead>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BudgetWindow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "utilization",
+                "String"
+              ],
+              [
+                "used",
+                "u64"
+              ],
+              [
+                "reset",
+                "u64"
+              ],
+              [
+                "status",
+                "Option<String>"
+              ],
+              [
+                "since",
+                "Seen"
               ]
             ]
           }
@@ -1277,6 +1536,98 @@
       }
     ],
     [
+      "Child",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "outcome",
+                "Option<ChildOutcome>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ChildOutcome",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "read",
+                "Option<(BlobId, u64)>"
+              ],
+              [
+                "failed",
+                "bool"
+              ],
+              [
+                "ends_turn",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Clock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "older",
+                "Tick"
+              ],
+              [
+                "newer",
+                "Tick"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Closing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "by",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Config",
       {
         "struct": {
@@ -1548,6 +1899,25 @@
       }
     ],
     [
+      "Conversations",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "manager",
+                "u64"
+              ],
+              [
+                "rev",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Ended",
       {
         "struct": {
@@ -1641,6 +2011,37 @@
               [
                 "count",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Flight",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "moved",
+                "u64"
+              ],
+              [
+                "wait",
+                "u64"
+              ],
+              [
+                "config",
+                "Option<BlobId>"
+              ],
+              [
+                "watch",
+                "Option<u64>"
               ]
             ]
           }
@@ -1846,26 +2247,91 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
+      "Group",
       {
         "struct": {
           "fields": {
             "named_fields": [
               [
-                "op",
-                "Op"
+                "index",
+                "u64"
               ],
               [
-                "query",
-                "Query"
+                "children",
+                "Vec<Child>"
               ],
               [
-                "reply",
-                "Reply"
+                "delivered",
+                "bool"
               ],
               [
-                "returns",
-                "Returns<Op>"
+                "undoing",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "method",
+                "Method"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "headers",
+                "Vec<(String, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Heartbeat",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "body",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Hidden",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
               ]
             ]
           }
@@ -1945,6 +2411,44 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lane",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "model",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Live",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "call",
+                "String"
+              ],
+              [
+                "outcome",
+                "Option<Body>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2069,6 +2573,81 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Method",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Get",
+              "Method__Get"
+            ],
+            [
+              1,
+              "Post",
+              "Method__Post"
+            ],
+            [
+              2,
+              "Put",
+              "Method__Put"
+            ],
+            [
+              3,
+              "Patch",
+              "Method__Patch"
+            ],
+            [
+              4,
+              "Delete",
+              "Method__Delete"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Method__Delete",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Get",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Patch",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Post",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Method__Put",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2238,6 +2817,25 @@
       }
     ],
     [
+      "OfferId",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -2387,6 +2985,16 @@
               45,
               "IndexUsage",
               "Op__IndexUsage"
+            ],
+            [
+              46,
+              "RunCall",
+              "Op__RunCall"
+            ],
+            [
+              47,
+              "RetireWaits",
+              "Op__RetireWaits"
             ]
           ]
         }
@@ -2701,6 +3309,21 @@
       }
     ],
     [
+      "Op__RetireWaits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ids",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Retry",
       {
         "struct": {
@@ -2720,6 +3343,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__RunCall",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "made",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2872,6 +3518,26 @@
       }
     ],
     [
+      "Option<(BlobId, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(BlobId, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<AgentSetup>",
       {
         "enum": {
@@ -2886,6 +3552,46 @@
               1,
               "Some",
               "AgentSetup"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Body>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Body"
             ]
           ]
         }
@@ -2926,6 +3632,26 @@
               1,
               "Some",
               "CallRow"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ChildOutcome>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ChildOutcome"
             ]
           ]
         }
@@ -3026,6 +3752,26 @@
               1,
               "Some",
               "PostTurn"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<PromiseClosed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "PromiseClosed"
             ]
           ]
         }
@@ -3393,6 +4139,29 @@
           "fields": {
             "unnamed_fields": [
               "Error"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Pace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "minute",
+                "u64"
+              ],
+              [
+                "calls",
+                "u64"
+              ],
+              [
+                "before",
+                "u64"
+              ]
             ]
           }
         }
@@ -3898,6 +4667,60 @@
       }
     ],
     [
+      "Pick",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "account",
+                "Option<String>"
+              ],
+              [
+                "summary",
+                "Option<u64>"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "organization",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Picture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "enum": {
@@ -3945,6 +4768,25 @@
               [
                 "root",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Placed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "seat",
+                "Seat"
               ]
             ]
           }
@@ -4074,6 +4916,84 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PromiseClosed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "kept",
+                "bool"
+              ],
+              [
+                "how",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PromiseRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "owed_by",
+                "u64"
+              ],
+              [
+                "asked_by",
+                "u64"
+              ],
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "made",
+                "u64"
+              ],
+              [
+                "due",
+                "u64"
+              ],
+              [
+                "next",
+                "u64"
+              ],
+              [
+                "closed",
+                "Option<PromiseClosed>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5901,6 +6821,119 @@
       }
     ],
     [
+      "Request",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Relay",
+              "Request__Relay"
+            ],
+            [
+              1,
+              "Http",
+              "Request__Http"
+            ],
+            [
+              2,
+              "Crosspond",
+              "Request__Crosspond"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Request__Crosspond",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Request__Http",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "head",
+                "Head"
+              ],
+              [
+                "body",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Request__Relay",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "note",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Retry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "at",
+                "u64"
+              ],
+              [
+                "until",
+                "Option<u64>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "since_time",
+                "u64"
+              ],
+              [
+                "entry",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -5941,9 +6974,49 @@
               [
                 "StoreTranscripts",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "RetireWaits",
+                "Vec<u64>"
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Role",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "User",
+              "Role__User"
+            ],
+            [
+              1,
+              "Assistant",
+              "Role__Assistant"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Role__Assistant",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Role__User",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -6171,6 +7244,126 @@
               [
                 "input",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sealed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "end",
+                "u64"
+              ],
+              [
+                "role",
+                "Role"
+              ],
+              [
+                "wire",
+                "Wire"
+              ],
+              [
+                "part",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seat",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Offer",
+              "Seat__Offer"
+            ],
+            [
+              1,
+              "Unplaced",
+              "Seat__Unplaced"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Seat__Offer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "offer",
+                "OfferId"
+              ],
+              [
+                "service",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seat__Unplaced",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SectionRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "section",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Seen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "used",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
               ]
             ]
           }
@@ -6443,6 +7636,37 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<harness>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<harness>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "StatusOutcome",
       {
         "enum": {
@@ -6627,6 +7851,516 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "SummaryAnswer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "headers",
+                "Vec<(String, String)>"
+              ],
+              [
+                "body",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SummaryFlow",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "SummaryFlow__Open"
+            ],
+            [
+              1,
+              "Answer",
+              "SummaryFlow__Answer"
+            ],
+            [
+              2,
+              "Broken",
+              "SummaryFlow__Broken"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SummaryFlow__Answer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "SummaryAnswer"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SummaryFlow__Broken",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SummaryFlow__Open",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SummaryStream",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next_seq",
+                "u64"
+              ],
+              [
+                "flow",
+                "SummaryFlow"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tables<harness>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "post-origin/",
+                "(u64, String)"
+              ],
+              [
+                "post-turn/",
+                "PostTurn"
+              ],
+              [
+                "activity-post/",
+                "String"
+              ],
+              [
+                "activity-input/",
+                "(u64, Place)"
+              ],
+              [
+                "activity-origin/",
+                "Place"
+              ],
+              [
+                "activity-place/",
+                "Place"
+              ],
+              [
+                "conversations/",
+                "Conversations"
+              ],
+              [
+                "provider-route/",
+                "ProviderRouteRow"
+              ],
+              [
+                "provider-window/",
+                "Window"
+              ],
+              [
+                "last/",
+                "(Source, u64)"
+              ],
+              [
+                "thread/",
+                "ThreadRow"
+              ],
+              [
+                "place/",
+                "u64"
+              ],
+              [
+                "bound/",
+                "Binding"
+              ],
+              [
+                "current/",
+                "u64"
+              ],
+              [
+                "heir/",
+                "u64"
+              ],
+              [
+                "vacated/",
+                "u64"
+              ],
+              [
+                "opener/",
+                "u64"
+              ],
+              [
+                "frame-blob/",
+                "BlobId"
+              ],
+              [
+                "frame/",
+                "Frame"
+              ],
+              [
+                "held-blob/",
+                "BlobId"
+              ],
+              [
+                "held/",
+                "Body"
+              ],
+              [
+                "held-activity/",
+                "String"
+              ],
+              [
+                "sealed/",
+                "Sealed"
+              ],
+              [
+                "sealed-parts/",
+                "Vec<BlobId>"
+              ],
+              [
+                "relined/next",
+                "u64"
+              ],
+              [
+                "lane/",
+                "Lane"
+              ],
+              [
+                "asked-lane/",
+                "Lane"
+              ],
+              [
+                "call-position/",
+                "(u64, u64)"
+              ],
+              [
+                "call/",
+                "CallRow"
+              ],
+              [
+                "partial/",
+                "Partial"
+              ],
+              [
+                "last-pass/",
+                "u64"
+              ],
+              [
+                "piece/",
+                "String"
+              ],
+              [
+                "live-blob/",
+                "BlobId"
+              ],
+              [
+                "live/",
+                "Live"
+              ],
+              [
+                "shown/",
+                "String"
+              ],
+              [
+                "picture/",
+                "Vec<Picture>"
+              ],
+              [
+                "held-picture/",
+                "Vec<Picture>"
+              ],
+              [
+                "call-picture/",
+                "Vec<Picture>"
+              ],
+              [
+                "hidden/",
+                "Hidden"
+              ],
+              [
+                "topic/",
+                "String"
+              ],
+              [
+                "last-turn/",
+                "u64"
+              ],
+              [
+                "tally/",
+                "Tally"
+              ],
+              [
+                "booking/",
+                "Booking"
+              ],
+              [
+                "wake-thread/",
+                "u64"
+              ],
+              [
+                "unclaimed/",
+                "Change"
+              ],
+              [
+                "wait-wake/",
+                "u64"
+              ],
+              [
+                "wake-wait/",
+                "u64"
+              ],
+              [
+                "flight/",
+                "Flight"
+              ],
+              [
+                "retry/",
+                "Retry"
+              ],
+              [
+                "model-failures/",
+                "u32"
+              ],
+              [
+                "retry-since/",
+                "u64"
+              ],
+              [
+                "sweep-at",
+                "u64"
+              ],
+              [
+                "report/",
+                "String"
+              ],
+              [
+                "budget/",
+                "Budget"
+              ],
+              [
+                "budget-facts/",
+                "BudgetFacts"
+              ],
+              [
+                "pace/",
+                "Pace"
+              ],
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "watch/",
+                "Watching"
+              ],
+              [
+                "watch-count",
+                "u64"
+              ],
+              [
+                "watch-heartbeat/",
+                "Heartbeat"
+              ],
+              [
+                "clock",
+                "Clock"
+              ],
+              [
+                "wait/",
+                "WaitRow"
+              ],
+              [
+                "wait-count",
+                "u64"
+              ],
+              [
+                "awaited/",
+                "Awaited"
+              ],
+              [
+                "streaming/",
+                "Flight"
+              ],
+              [
+                "running",
+                "(BlobId, u64)"
+              ],
+              [
+                "route/",
+                "Route"
+              ],
+              [
+                "picked/",
+                "Pick"
+              ],
+              [
+                "placed/",
+                "Placed"
+              ],
+              [
+                "preferred/",
+                "OfferId"
+              ],
+              [
+                "answered/",
+                "Answerer"
+              ],
+              [
+                "rules-told/",
+                "Told"
+              ],
+              [
+                "sealed-for/",
+                "(String, Option<String>)"
+              ],
+              [
+                "final-error/",
+                "FinalError"
+              ],
+              [
+                "unanswered/",
+                "Unanswered"
+              ],
+              [
+                "unanswered-closed/",
+                "Closing"
+              ],
+              [
+                "model-kept/",
+                "ModelKept"
+              ],
+              [
+                "code-section/",
+                "SectionRow"
+              ],
+              [
+                "inherited-through/",
+                "u64"
+              ],
+              [
+                "gather/",
+                "Group"
+              ],
+              [
+                "gather-parent/",
+                "(String, u64)"
+              ],
+              [
+                "model-change/",
+                "ModelChange"
+              ],
+              [
+                "promise/",
+                "PromiseRow"
+              ],
+              [
+                "promise-entry/",
+                "u64"
+              ],
+              [
+                "promise-count",
+                "u64"
+              ],
+              [
+                "summary-stream/",
+                "SummaryStream"
+              ],
+              [
+                "usage/",
+                "UsageRecord"
+              ],
+              [
+                "usage-complete",
+                "bool"
+              ],
+              [
+                "usage-end/",
+                "u64"
+              ],
+              [
+                "usage-start/",
+                "u64"
+              ],
+              [
+                "usage-cursor",
+                "Vec<u8>"
+              ],
+              [
+                "usage-attempt/",
+                "u64"
+              ],
+              [
+                "usage-execution/",
+                "String"
+              ],
+              [
+                "usage-purpose/",
+                "String"
+              ],
+              [
+                "usage-frame/",
+                "(u64, u64, u64, u64)"
+              ],
+              [
+                "usage-events",
+                "u64"
+              ],
+              [
+                "usage-summary/",
+                "(Option<String>, Option<Usage>)"
+              ],
+              [
+                "usage-egress/",
+                "(u64, u64, u64, u64)"
+              ],
+              [
+                "usage-egress-count/",
+                "u64"
+              ],
+              [
+                "usage-tool/",
+                "(u64, u64, u64, u64)"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -6824,6 +8558,76 @@
       }
     ],
     [
+      "Tick",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Text",
+              "Told__Text"
+            ],
+            [
+              1,
+              "File",
+              "Told__File"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Told__File",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "file",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Told__Text",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ToolInfo",
       {
         "struct": {
@@ -6894,6 +8698,33 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Unanswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "held_by",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -7288,6 +9119,19 @@
       }
     ],
     [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<AccountBudget>",
       {
         "sequence": {
@@ -7366,6 +9210,19 @@
       }
     ],
     [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Body>",
       {
         "sequence": {
@@ -7405,10 +9262,36 @@
       }
     ],
     [
+      "Vec<BudgetWindow>",
+      {
+        "sequence": {
+          "elements": "BudgetWindow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<CallRow>",
       {
         "sequence": {
           "elements": "CallRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Child>",
+      {
+        "sequence": {
+          "elements": "Child",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7474,6 +9357,19 @@
       {
         "sequence": {
           "elements": "Frame",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Picture>",
+      {
+        "sequence": {
+          "elements": "Picture",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7747,6 +9643,19 @@
       {
         "sequence": {
           "elements": "WithheldFrame",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -8144,6 +10053,41 @@
               [
                 "wait",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watching",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "about",
+                "String"
+              ],
+              [
+                "request",
+                "Request"
               ]
             ]
           }

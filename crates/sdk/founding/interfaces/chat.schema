@@ -1,5 +1,5 @@
 {
-  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "declaration": "Stateful<Op, Query, Reply, Returns<Op>, Tables<chat>>",
   "definitions": [
     [
       "((String, u64), Option<MsgRow>)",
@@ -319,6 +319,29 @@
       }
     ],
     [
+      "Body",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "nonce",
+                "[u8; 24]"
+              ],
+              [
+                "ct",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Category",
       {
         "enum": {
@@ -430,6 +453,45 @@
               ],
               [
                 "url",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Device",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "signer",
+                "Vec<u8>"
+              ],
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "sig",
+                "Vec<u8>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "retired",
+                "bool"
+              ],
+              [
+                "framed_under",
                 "String"
               ]
             ]
@@ -639,33 +701,6 @@
       }
     ],
     [
-      "Interface<Op, Query, Reply, Returns<Op>>",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "op",
-                "Op"
-              ],
-              [
-                "query",
-                "Query"
-              ],
-              [
-                "reply",
-                "Reply"
-              ],
-              [
-                "returns",
-                "Returns<Op>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Kind",
       {
         "enum": {
@@ -734,6 +769,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Lease",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "holder",
+                "Principal"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4651,6 +4705,37 @@
       }
     ],
     [
+      "Stateful<Op, Query, Reply, Returns<Op>, Tables<chat>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ],
+              [
+                "tables",
+                "Tables<chat>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Status",
       {
         "enum": {
@@ -4713,6 +4798,81 @@
       }
     ],
     [
+      "Stored",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "deleted",
+                "bool"
+              ],
+              [
+                "edited",
+                "bool"
+              ],
+              [
+                "rev",
+                "u32"
+              ],
+              [
+                "edited_at",
+                "Option<u64>"
+              ],
+              [
+                "base_rev",
+                "Option<u32>"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "reply_count",
+                "u64"
+              ],
+              [
+                "last_reply_seq",
+                "Option<u64>"
+              ],
+              [
+                "reactions",
+                "Vec<(String, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -4722,6 +4882,113 @@
             "start": 0
           },
           "length_width": 4
+        }
+      }
+    ],
+    [
+      "Tables<chat>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel/",
+                "ChannelRow"
+              ],
+              [
+                "channel-meta/",
+                "BTreeMap<String, String>"
+              ],
+              [
+                "head/",
+                "u64"
+              ],
+              [
+                "stored/",
+                "Stored"
+              ],
+              [
+                "message-id/",
+                "(String, u64)"
+              ],
+              [
+                "member/",
+                "MemberRow"
+              ],
+              [
+                "client/",
+                "String"
+              ],
+              [
+                "answered/",
+                "u64"
+              ],
+              [
+                "participant/",
+                "u64"
+              ],
+              [
+                "listener/",
+                "u64"
+              ],
+              [
+                "posted/",
+                "u64"
+              ],
+              [
+                "mentioned/",
+                "u64"
+              ],
+              [
+                "notices/",
+                "Notices"
+              ],
+              [
+                "watcher/",
+                "u64"
+              ],
+              [
+                "lease/",
+                "Lease"
+              ],
+              [
+                "place-watcher/",
+                "Vec<u8>"
+              ],
+              [
+                "peer/",
+                "Peer"
+              ],
+              [
+                "index-built",
+                "()"
+              ],
+              [
+                "device/",
+                "Device"
+              ],
+              [
+                "device-count/",
+                "u64"
+              ],
+              [
+                "room-epoch/",
+                "u64"
+              ],
+              [
+                "wrap/",
+                "Wrapping"
+              ],
+              [
+                "wrap-by-epoch/",
+                "u64"
+              ],
+              [
+                "sealed-body/",
+                "Body"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -5217,6 +5484,25 @@
                 "epoch",
                 "u64"
               ],
+              [
+                "wrapped",
+                "Vec<u8>"
+              ],
+              [
+                "unopenable",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Wrapping",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "wrapped",
                 "Vec<u8>"

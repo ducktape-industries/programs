@@ -23,6 +23,7 @@ impl Program for Harness {
     type Query = Query;
     type Reply = Reply;
     const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -233,6 +234,7 @@ impl Awaiting for Harness {
             Op::RunCall { thread, call, made } => {
                 crate::calls::run_booked_call(&ctx, thread, call, made).await
             }
+            Op::RetireWaits { ids } => waits::retire_unreadable(&ctx, ids),
         }
     }
 }

@@ -496,6 +496,12 @@ when more remain, otherwise null; continue from that cursor. Retirement makes no
 about the underlying work. Ordinary booked runs, event waits, note delivery, board state and
 per-agent summary directives are unchanged.
 
+`RetireWaits { ids }` (anyone) removes each named wait whose stored row this code can no longer
+read, as one written with a wait event since dropped, with its agent's (`waits`), thread's (`armed`)
+and wake's index entries, and answers the ids it removed. A row that still reads stays as it is.
+Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any
+kept row's type `!` before code that drops it ships.
+
 Native `files_write` writes in place, without a booked run or any node's preparation. In the
 block that runs the call, harness cuts the content the call carries into `files::CHUNK_SIZE`
 chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original

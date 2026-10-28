@@ -30,6 +30,7 @@ impl Program for Chat {
     type Reply = Reply;
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use ::program::Range;
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, not_found};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
@@ -80,11 +80,38 @@ pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
     Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 
+pub(crate) const TABLES: &[::program::schema::Table] = &[
+    CHANNELS.table(),
+    CHANNEL_META.table(),
+    HEADS.table(),
+    MESSAGES.table(),
+    MESSAGE_IDS.table(),
+    MEMBERS.table(),
+    CLIENTS.table(),
+    ANSWERED.table(),
+    PARTICIPANTS.table(),
+    LISTENERS.table(),
+    POSTED.table(),
+    MENTIONED.table(),
+    NOTICES.table(),
+    WATCHERS.table(),
+    LEASES.table(),
+    PLACE_WATCHERS.table(),
+    PEERS.table(),
+    INDEX_BUILT.table(),
+    DEVICES.table(),
+    DEVICE_COUNTS.table(),
+    ROOM_EPOCHS.table(),
+    WRAPS.table(),
+    WRAPS_BY_EPOCH.table(),
+    SEALED_BODIES.table(),
+];
+
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a
 // read derives (its flat text and `#tags`, from `blocks`; whether the
 // reader chose a reaction). [`put_message`] and [`Stored::row`] are the one
 // mapping between the two.
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stored {
     pub(crate) channel_id: ChannelId,
     pub(crate) seq: Seq,
@@ -262,13 +289,13 @@ impl Kind for ChannelRow {
 // A draft as chat keeps it beside its pieces: the thread root it answers under, the block and time
 // it opened, what its author says it is doing, and how many pieces its text has.
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Lease {
     pub(crate) holder: Principal,
     pub(crate) height: u64,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Device {
     pub(crate) account: AccountNumber,
     pub(crate) signer: Vec<u8>,
@@ -279,13 +306,13 @@ pub struct Device {
     pub(crate) framed_under: String,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Wrapping {
     pub(crate) wrapped: Vec<u8>,
     pub(crate) unopenable: bool,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Body {
     pub(crate) epoch: u64,
     pub(crate) nonce: [u8; 24],

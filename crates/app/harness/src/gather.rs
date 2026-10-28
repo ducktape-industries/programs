@@ -1,6 +1,6 @@
 //! A gather owns child results until every accepted call has an outcome.
 use ::program::{BlobId, Ctx, Error, ExecCtx, QueryCtx};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
 use crate::calls::{self, Placed, Settled};
@@ -9,23 +9,25 @@ use crate::{Body, CallState};
 
 const GROUPS: Map<(u64, String), Group> = Map::new("gather/");
 const PARENTS: Map<(u64, String), (String, u64)> = Map::new("gather-parent/");
+pub(crate) const GROUPS_TABLE: ::program::schema::Table = GROUPS.table();
+pub(crate) const PARENTS_TABLE: ::program::schema::Table = PARENTS.table();
 
-#[derive(BorshDeserialize, BorshSerialize)]
-struct Outcome {
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
+struct ChildOutcome {
     text: String,
     read: Option<(BlobId, u64)>,
     failed: bool,
     ends_turn: bool,
 }
 
-#[derive(BorshDeserialize, BorshSerialize)]
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
 struct Child {
     call: String,
     tool: String,
-    outcome: Option<Outcome>,
+    outcome: Option<ChildOutcome>,
 }
 
-#[derive(BorshDeserialize, BorshSerialize)]
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
 struct Group {
     index: u64,
     children: Vec<Child>,
@@ -99,7 +101,7 @@ pub(crate) async fn run(
                 accepted.push(child.clone());
                 None
             }
-            Placed::Refused(Body::Refused { problem, .. }) => Some(Outcome {
+            Placed::Refused(Body::Refused { problem, .. }) => Some(ChildOutcome {
                 text: problem,
                 read: None,
                 failed: true,
@@ -167,7 +169,7 @@ pub(crate) async fn finished(
         Body::Read { blob, at, .. } => (String::new(), Some((*blob, *at))),
         _ => return Err(::program::wrong_state("a gather child has no result")),
     };
-    child.outcome = Some(Outcome {
+    child.outcome = Some(ChildOutcome {
         text,
         read,
         failed,

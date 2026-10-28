@@ -279,6 +279,10 @@ pub(crate) fn retire_promises() -> Op {
     }
 }
 
+pub(crate) fn retire_waits() -> Op {
+    Op::RetireWaits { ids: vec![22903] }
+}
+
 pub(crate) fn thread_card() -> Query {
     Query::ThreadCard { thread: 144 }
 }
