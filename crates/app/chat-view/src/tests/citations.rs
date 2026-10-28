@@ -77,3 +77,40 @@ fn source_block_renders_and_opens_the_recorded_link_in_both_shells() {
         );
     }
 }
+
+#[test]
+fn body_references_draw_as_raised_figures_in_both_shells() {
+    for touch in [false, true] {
+        let (mut cx, view) = opened();
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        let supplied = ["first", "second"].map(|reference| chat::Citation {
+            reference: reference.into(),
+            source: Some(chat::CitationSource {
+                title: reference.into(),
+                url: format!("https://docs.example/{reference}"),
+            }),
+        });
+        let mut message = row(3, 7, "Answer [^first][^second] and [^first] `[^code]`.");
+        message.blocks = chat::citations::normalize(&chat::parse_message(&message.text), &supplied);
+        cx.update(&view, |chat, _, cx| {
+            chat.room
+                .as_mut()
+                .unwrap()
+                .messages
+                .ready_mut()
+                .unwrap()
+                .push(message);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let Some(wire::Node::RichText { text, .. }) = cx.find("chat-message-m3-block-0") else {
+            panic!()
+        };
+        assert!(text.contains("Answer¹\u{2009}² and ¹ "), "{text}");
+        assert!(text.contains("[^code]"), "{text}");
+        assert!(!text.contains("[1]"), "{text}");
+    }
+}

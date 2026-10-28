@@ -376,13 +376,22 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
     if spans.iter().all(|span| span.marks.is_empty()) {
         return Vec::new();
     }
+    let mut follows_reference = false;
     spans
         .iter()
         .filter_map(|span| {
-            let text = span_display(span, names);
+            let mut text = span_display(span, names);
             if text.is_empty() {
                 return None;
             }
+            let is_reference = span
+                .marks
+                .iter()
+                .any(|mark| matches!(mark, Mark::Citation(_)));
+            if is_reference {
+                text = raised_reference(&text, follows_reference);
+            }
+            follows_reference = is_reference;
             let link = span.marks.iter().find_map(|mark| match mark {
                 Mark::Link(url) => Some(url.clone()),
                 _ => None,
@@ -407,6 +416,22 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
             Some(ChatSpan { text, style })
         })
         .collect()
+}
+
+const SUPERSCRIPT_FIGURES: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+
+fn raised_reference(reference: &str, follows_reference: bool) -> String {
+    let figures: Option<String> = reference
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .chars()
+        .map(|figure| figure.to_digit(10).map(|digit| SUPERSCRIPT_FIGURES[digit as usize]))
+        .collect();
+    match figures {
+        Some(figures) if follows_reference => format!("\u{2009}{figures}"),
+        Some(figures) => figures,
+        None => reference.to_owned(),
+    }
 }
 
 /// Spans to text; a mention plate shows the account's current name.
