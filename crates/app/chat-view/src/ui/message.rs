@@ -991,23 +991,35 @@ fn block_view(
             .w_full()
             .bg(theme.border)
             .into_any_element(),
-        // its language over the shared code panel, coloured by it
+        // its language and Copy over the shared code panel, coloured by it
         Block::Code { lang, text } => {
             let lang = lang.as_deref().unwrap_or_default();
-            let caption = (!lang.is_empty()).then(|| {
-                div()
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.muted)
-                    .child(lang.to_owned())
-            });
             let key = format!("{key}-block-{index}");
+            let copied = text.clone();
+            let copy = design::icon_button(
+                format!("{key}-copy"),
+                design::icon("copy", design::POINTER.icon),
+                words::COPY_CODE,
+                &design::POINTER,
+                theme,
+                cx.listener(move |chat, _: &ClickEvent, _, cx| {
+                    chat.copy_text(copied.clone(), "code", cx)
+                }),
+            );
+            let header = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .child(lang.to_owned())
+                .child(copy);
             div()
                 .id(id)
                 .flex()
                 .flex_col()
-                .gap_1()
                 .cursor_text()
-                .children(caption)
+                .child(header)
                 .child(markdown::desktop::code(&key, lang, text, theme))
                 .into_any_element()
         }

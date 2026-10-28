@@ -434,6 +434,42 @@ fn a_forge_line_in_a_job_room_names_its_change_and_opens_it_in_forge() {
     );
 }
 
+#[test]
+fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        let line = chat::MsgRow {
+            channel_id: room.id.clone(),
+            seq: 1,
+            message_id: "snippet".into(),
+            height: 2,
+            blocks: vec![chat::Block::Code {
+                lang: Some("rust".into()),
+                text: "fn main() {}\nlet x = 1;".into(),
+            }],
+            ..chat::MsgRow::by(Principal::Account(7))
+        };
+        room.messages = super::ready(vec![line]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        cx.interactivity("chat-message-snippet-block-0-copy")
+            .aria
+            .label
+            .as_deref(),
+        Some("Copy code")
+    );
+    cx.simulate_click("chat-message-snippet-block-0-copy");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<view::methods::ClipboardWrite>();
+    assert_eq!(
+        copied.last().map(String::as_str),
+        Some("fn main() {}\nlet x = 1;")
+    );
+}
+
 /// A dm's sidebar row is called by its peer, not the avatar's initial drawn
 /// before the name; an agent's badge is its description.
 #[test]

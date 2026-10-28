@@ -958,6 +958,32 @@ fn copy_text_puts_the_words_on_the_clipboard() {
 }
 
 #[test]
+fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
+    let (mut cx, view) = in_general();
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        let line = chat::MsgRow {
+            channel_id: room.id.clone(),
+            seq: 1,
+            message_id: "snippet".into(),
+            height: 2,
+            blocks: vec![chat::Block::Code {
+                lang: None,
+                text: "cargo test".into(),
+            }],
+            ..chat::MsgRow::by(chat::Principal::Account(7))
+        };
+        room.messages = super::ready(vec![line]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-snippet-block-0-copy");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<view::methods::ClipboardWrite>();
+    assert_eq!(copied.last().map(String::as_str), Some("cargo test"));
+}
+
+#[test]
 fn edit_puts_the_message_in_the_composer_under_its_bar() {
     let (mut cx, view) = in_general();
     long_press(&mut cx, "chat-message-m1-row");

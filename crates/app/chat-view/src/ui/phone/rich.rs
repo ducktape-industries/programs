@@ -130,7 +130,7 @@ fn block_view(
             .w_full()
             .bg(theme.border_strong)
             .into_any_element(),
-        Block::Code { lang, text } => code(id, lang.as_deref(), text, theme, ladder),
+        Block::Code { lang, text } => code(id, lang.as_deref(), text, cx, theme, ladder),
         Block::Quote(spans) => div()
             .border_l_2()
             .border_color(theme.border_strong)
@@ -180,25 +180,45 @@ fn block_view(
     }
 }
 
-// A code block: its language over it, then the shared code panel, the
-// code in the data face on the raised ground in the colours of its
+// A code block: its language and Copy over it, then the shared code panel,
+// the code in the data face on the raised ground in the colours of its
 // language, scrolling sideways.
-fn code(id: String, lang: Option<&str>, text: &str, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn code(
+    id: String,
+    lang: Option<&str>,
+    text: &str,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let lang = lang.unwrap_or_default();
     let eyebrow = (!lang.is_empty()).then(|| {
-        design::eyebrow(lang.to_owned(), ladder, theme)
-            .text_type(design::Type {
-                size: CODE_LANG,
-                ..ladder.eyebrow
-            })
-            .mb(design::space::XXS)
+        design::eyebrow(lang.to_owned(), ladder, theme).text_type(design::Type {
+            size: CODE_LANG,
+            ..ladder.eyebrow
+        })
     });
+    let copied = text.to_owned();
+    let copy = design::icon_button(
+        format!("{id}-copy"),
+        design::icon("copy", ladder.icon),
+        crate::words::COPY_CODE,
+        ladder,
+        theme,
+        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_text(copied.clone(), "code", cx)),
+    );
+    let header = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(div().children(eyebrow))
+        .child(copy);
     div()
         .id(id.clone())
         .flex()
         .flex_col()
         .my(design::space::XXS)
-        .children(eyebrow)
+        .child(header)
         .child(markdown::phone::code_box(&id, lang, text, ladder, theme))
         .into_any_element()
 }
