@@ -251,7 +251,9 @@ renew never leaves its place without a conversation.
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
-every place it is bound to, and it answers each input where it came from. It is refused
+every place it is bound to (a branch, whose manual is its canonical conversation's, is
+told in a note instead, and again after each summary), and it answers each input where
+it came from. It is refused
 for a conversation bound to no place (the canonical one already hears every place no
 other conversation is bound to) and while the agent has a conversation open there, and takes over the waits of the closed
 conversation last bound there, as an `OpenThread` there would. `Close` lets every place

@@ -382,15 +382,6 @@ fn conversation_words(
     branches: bool,
 ) -> String {
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
-    let also_words = if others.is_empty() {
-        String::new()
-    } else {
-        format!(
-            " It is also bound to {}: every message from there arrives here too, and you answer \
-             it there.",
-            listed(&others)
-        )
-    };
     let canonical_alone = bound.is_none() && !branches;
     if canonical_alone {
         return format!(
@@ -398,7 +389,7 @@ fn conversation_words(
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. Answer each where it came from: chat_post to its \
-             channel, with reply_to for its thread.{also_words}"
+             channel, with reply_to for its thread."
         );
     }
     let Some(place) = bound else {
@@ -411,7 +402,7 @@ fn conversation_words(
              conversation's context and answers there, and each answer the branch finishes \
              comes back here as one input with its essentials. Each names who wrote it and \
              where. Answer each where it came from: chat_post to its channel, with reply_to \
-             for its thread.{also_words}"
+             for its thread."
         );
     };
     let answer = match place {

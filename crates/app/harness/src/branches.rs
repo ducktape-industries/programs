@@ -37,7 +37,39 @@ pub(crate) fn summarized(ctx: &ExecCtx, branch: &mut ThreadRow) -> Result<(), Er
         return Ok(());
     };
     let note = note(branch, canonical, &place);
-    crate::turns::append(ctx, branch, note)
+    crate::turns::append(ctx, branch, note)?;
+    for also in crate::conversations::also(ctx, branch.id)? {
+        crate::turns::append(ctx, branch, also_note(branch, &also))?;
+    }
+    Ok(())
+}
+
+pub(crate) fn also_bound(
+    ctx: &ExecCtx,
+    branch: &mut ThreadRow,
+    place: &Place,
+) -> Result<(), Error> {
+    let note = also_note(branch, place);
+    crate::turns::say(ctx, branch, note)
+}
+
+fn also_note(branch: &ThreadRow, place: &Place) -> Body {
+    let answer = match place {
+        Place::Thread { channel, root } => {
+            format!("chat_post to channel {channel}, with reply_to {root}")
+        }
+        Place::Channel { channel } => {
+            format!("chat_post to channel {channel}, with reply_to for a message's thread")
+        }
+    };
+    let text = format!(
+        "This conversation, {id}, is also bound to {words}: every message from there arrives \
+         here too. Answer it there: {answer}.",
+        id = branch.id,
+        words = place.words(),
+    );
+    let author = Principal::Account(branch.agent);
+    Body::Light { author, text }
 }
 
 fn note(branch: &ThreadRow, canonical: u64, place: &Place) -> Body {

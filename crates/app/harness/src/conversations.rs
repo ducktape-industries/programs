@@ -326,8 +326,7 @@ pub(crate) fn carry_to_heir(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 
 pub(crate) fn retire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let mut row = thread(ctx, id)?;
-    let bound_somewhere = binding(ctx, &row)?.is_some() || !also(ctx, id)?.is_empty();
-    if bound_somewhere {
+    if binding(ctx, &row)?.is_some() {
         return Ok(());
     }
     let superseded = CURRENT.get(ctx, &row.agent)? != Some(id);
@@ -467,6 +466,11 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         )));
     }
     ALSO.put(ctx, &(id, key.1.clone()), &place);
+    if crate::branches::canonical_of(ctx, id)?.is_some() {
+        let mut row = row;
+        crate::branches::also_bound(ctx, &mut row, &place)?;
+        THREADS.put(ctx, &id, &row);
+    }
     let binding = Binding { thread: id, place };
     BOUND.put(ctx, &key, &binding);
     PLACES.put(ctx, &key, &id);

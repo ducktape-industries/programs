@@ -394,3 +394,33 @@ fn a_direct_message_with_a_mention_and_a_listened_top_level_message_stay_with_th
         "{heard:?}"
     );
 }
+
+#[test]
+fn a_branch_bound_to_one_more_place_is_told_so_and_hears_it() {
+    let world = world();
+    let chain = &world.chain;
+    canonical(&world);
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").expect("the thread's branch");
+    let room = chat::Op::CreateChannel {
+        channel_id: "j-b".into(),
+        name: "j-b".into(),
+        post_policy: chat::PostPolicy::Open,
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &room).unwrap();
+    let bind = Op::Bind {
+        thread: one,
+        place: Place::Channel {
+            channel: "j-b".into(),
+        },
+    };
+    chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
+    let told = format!(
+        "This conversation, {one}, is also bound to chat channel j-b: every message from there \
+         arrives here too. Answer it there: chat_post to channel j-b, with reply_to for a \
+         message's thread."
+    );
+    let notes = merged_into(chain, one);
+    assert!(notes.contains(&told), "{notes:?}");
+    assert_eq!(at(chain, world.agent, "chat/j-b"), Some(one));
+}
