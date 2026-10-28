@@ -1,6 +1,7 @@
 //! Typed reads: who the seated key is and whom each of its agents answers (identity), the
 //! account a typed name or number is, and whether each of its keys validates (valset). Rows keep
 //! what the programs said; they are worded only when drawn.
+use identity::view::Removal;
 use identity::{Kind, Ownership, PageRequest, Party, Reference, Script, Standing};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -105,6 +106,8 @@ pub struct Key {
     pub label: Option<String>,
     pub key: Vec<u8>,
     pub validator: bool,
+    #[serde(default, with = "view::borsh_bytes")]
+    pub removal: Removal,
 }
 
 /// Who the seated `signer` (hex) is: its account as the host resolved it
@@ -123,7 +126,7 @@ pub(crate) async fn account(
         // the host resolves no account for a suspended agent's key, which
         // identity still holds (and so refuses to create an account with)
         let held = held_by(&host, &key).await?;
-        let key = key_of(&validators(&host).await?, key, None);
+        let key = key_of(&validators(&host).await?, key, None, Removal::Kept);
         return Ok(Some(match held {
             Some((name, note)) => Seat::Stopped {
                 key,
@@ -137,10 +140,26 @@ pub(crate) async fn account(
         return Ok(None);
     };
     let validators = validators(&host).await?;
-    let keys = account
-        .keys()
+    let held = account.keys();
+    let agreements_matter = identity::agreements_needed_to_remove_a_senior_key(held.len()) > 1;
+    let agreements = match agreements_matter {
+        true => {
+            host.query(identity::ask::RemovalAgreements { account: number })
+                .await?
+        }
+        false => Vec::new(),
+    };
+    let keys = held
         .iter()
-        .map(|key| key_of(&validators, key.key.clone(), key.label.clone()))
+        .map(|held_key| {
+            let removal = identity::view::removal(held, &agreements, &key, held_key);
+            key_of(
+                &validators,
+                held_key.key.clone(),
+                held_key.label.clone(),
+                removal,
+            )
+        })
         .collect();
     let agents = agents(&host, number).await?;
     Ok(Some(Seat::Account(Account {
@@ -302,10 +321,16 @@ async fn validators(host: &Host) -> Result<BTreeSet<Vec<u8>>, Error> {
         .collect())
 }
 
-fn key_of(validators: &BTreeSet<Vec<u8>>, key: Vec<u8>, label: Option<String>) -> Key {
+fn key_of(
+    validators: &BTreeSet<Vec<u8>>,
+    key: Vec<u8>,
+    label: Option<String>,
+    removal: Removal,
+) -> Key {
     Key {
         label,
         validator: validators.contains(&key),
         key,
+        removal,
     }
 }

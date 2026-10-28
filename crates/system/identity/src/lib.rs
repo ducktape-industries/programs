@@ -29,6 +29,13 @@ pub use store::{PageRequest, PageResponse};
 
 /// The name this program runs under.
 pub const PROGRAM: &str = "identity";
+pub const MOST_KEYS_AGREEING_TO_REMOVE_A_SENIOR_KEY: usize = 2;
+
+pub fn agreements_needed_to_remove_a_senior_key(keys_held: usize) -> usize {
+    keys_held
+        .saturating_sub(1)
+        .min(MOST_KEYS_AGREEING_TO_REMOVE_A_SENIOR_KEY)
+}
 /// What a key signs to consent to a key joining an account ([`Admission`]).
 pub const CONSENT_NAMESPACE: &[u8] = b"ducktape:identity:consent";
 

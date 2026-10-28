@@ -21,7 +21,6 @@ const NEXT: Item<AccountNumber> = Item::new("next");
 // whom a program account answers, where it narrowed it: no row answers anyone
 pub(crate) const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
 const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
-const MOST_KEYS_AGREEING_TO_REMOVE_A_SENIOR_KEY: usize = 2;
 
 pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
     ACCOUNTS
@@ -432,8 +431,7 @@ fn remove_own(
     REMOVAL_AGREEMENTS.insert(ctx, &(number, key.to_vec(), signer.to_vec()));
     let agreeing =
         REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&(number, key.to_vec())))?;
-    let other_keys = keys.len() - 1;
-    let agreements_needed = other_keys.min(MOST_KEYS_AGREEING_TO_REMOVE_A_SENIOR_KEY);
+    let agreements_needed = crate::agreements_needed_to_remove_a_senior_key(keys.len());
     match agreeing.len() >= agreements_needed {
         true => Ok(Removal::Now),
         false => Ok(Removal::AwaitingAgreement),

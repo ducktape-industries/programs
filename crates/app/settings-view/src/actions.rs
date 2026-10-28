@@ -123,6 +123,25 @@ impl Settings {
         .detach();
     }
 
+    pub(crate) fn remove_key(&mut self, key: Vec<u8>, cx: &mut Context<Self>) {
+        let Some(account) = self.session.account else {
+            return;
+        };
+        let op = identity::Op::RemoveKey {
+            account,
+            key: key.clone(),
+        };
+        let from = self.sheet;
+        self.land_agent_op(
+            move |host| host.ask::<Submit<Identity>>(op),
+            move |v| v.remove_key.entry(key.clone()).or_default(),
+            from,
+            None,
+            |_, _| {},
+            cx,
+        );
+    }
+
     pub(crate) fn begin_rename(&mut self, number: u64, cx: &mut Context<Self>) {
         let name = self.agent_name(number).unwrap_or_default();
         self.rename_agent.entry(number).or_insert_with(|| Form {

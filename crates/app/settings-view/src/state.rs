@@ -25,6 +25,8 @@ pub struct Settings {
     #[serde(default)]
     pub(crate) key_for: Option<(u64, bool)>,
     pub(crate) rename_agent: BTreeMap<u64, Form>,
+    #[serde(default)]
+    pub(crate) remove_key: BTreeMap<Vec<u8>, Form>,
     pub(crate) agent_standing: Form,
     pub(crate) answering: BTreeMap<u64, Answering>,
     pub(crate) holdings: Loadable<policy_view::Holdings>,
@@ -67,6 +69,7 @@ impl Settings {
         forms
             .into_iter()
             .chain(self.rename_agent.values())
+            .chain(self.remove_key.values())
             .any(|form| form.busy)
             || self.answering.values().any(Answering::busy)
     }

@@ -3,6 +3,7 @@
 //! an agent answers, an agent's standing, why a form did not go, the
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
+use identity::view::Removal;
 use identity::{Kind, Ownership, Party, Standing};
 use view::methods::Session;
 
@@ -89,6 +90,7 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const RENAME_AGENT: &str = "Rename";
 pub(crate) const REVOKE: &str = "Revoke";
 pub(crate) const REMOVE: &str = "Remove";
+pub(crate) const AGREE_TO_REMOVE: &str = "Agree to remove";
 pub(crate) const CHANGE_PHOTO: &str = "Change photo…";
 pub(crate) const OPENING: &str = "Opening…";
 pub(crate) const REMOVE_PHOTO: &str = "Remove photo";
@@ -166,6 +168,26 @@ pub(crate) fn what(kind: &Kind) -> String {
         Kind::User => "Person".into(),
         Kind::Program { .. } => "Agent".into(),
         Kind::System(program) => format!("Program · {program}"),
+    }
+}
+
+pub(crate) fn removal(removal: Removal) -> (Option<&'static str>, Option<String>) {
+    match removal {
+        Removal::Kept => (None, None),
+        Removal::Now => (Some(REMOVE), None),
+        Removal::Agrees { agreed, needed } => (
+            Some(AGREE_TO_REMOVE),
+            Some(format!(
+                "{} of {needed} of your devices agreed to remove it",
+                agreed - 1
+            )),
+        ),
+        Removal::Agreed { agreed, needed } => (
+            None,
+            Some(format!(
+                "This device agreed to remove it · {agreed} of {needed}"
+            )),
+        ),
     }
 }
 

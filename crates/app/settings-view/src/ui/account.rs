@@ -46,8 +46,19 @@ pub(super) fn account(
             let kind = identity::view::kind(&account.kind, |_| None);
             let about = format!("{} · {kind}", words::account(account.number));
             let keys = account.keys.iter().enumerate().map(|(i, key)| {
-                key_row(i, key.label.as_deref().unwrap_or("Key"), key, theme, ladder)
+                let hex = abi::hex(&key.key);
+                let row = key_row(i, key.label.as_deref().unwrap_or("Key"), key, theme, ladder)
+                    .children(key_removal(view, cx, key, theme));
+                let refused = view
+                    .remove_key
+                    .get(&key.key)
+                    .and_then(|form| problem(&format!("key/{hex}/remove"), form, "", theme));
+                column(format!("settings/key/{hex}/block"))
+                    .gap_0()
+                    .child(row)
+                    .children(refused)
             });
+            let keys: Vec<Stateful<Div>> = keys.collect();
             let picture = view.picture(account.avatar, cx);
             let has_picture = account.avatar.is_some();
             let presses =
@@ -177,6 +188,34 @@ fn key_row(i: usize, label: &str, key: &Key, theme: &Theme, ladder: &Ladder) -> 
                 theme.success_soft,
             ))
         })
+}
+
+fn key_removal(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    key: &Key,
+    theme: &Theme,
+) -> Vec<Stateful<Div>> {
+    let hex = abi::hex(&key.key);
+    let (verb, said) = words::removal(key.removal);
+    let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
+    let said = said.map(|said| secondary(format!("settings/key/{hex}/agreed"), said, theme));
+    let removed = key.key.clone();
+    let press = verb.map(|verb| {
+        let pressed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.remove_key(removed.clone(), cx)
+        });
+        submit(
+            &format!("settings/key/{hex}/remove"),
+            verb,
+            words::WORKING,
+            busy,
+            false,
+            theme,
+            pressed,
+        )
+    });
+    said.into_iter().chain(press).collect()
 }
 
 fn create_account(

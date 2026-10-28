@@ -6,6 +6,7 @@ use view::methods::{HostSession, Invite, InviteCreate, Session, Submit};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
+mod keys;
 mod phone;
 mod photo;
 mod policies;

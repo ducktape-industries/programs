@@ -157,7 +157,16 @@ fn seat_pane(
             .child(keys_head(account.keys.len(), ladder, theme))
             .children(account.keys.iter().enumerate().map(|(i, key)| {
                 let label = words::key_label(key.label.as_deref(), i);
-                key_row(i, &label, key, &mine, ladder, theme)
+                let row = key_row(i, &label, key, &mine, ladder, theme)
+                    .children(key_removal(view, cx, key, ladder, theme));
+                let refused = view
+                    .remove_key
+                    .get(&key.key)
+                    .and_then(|form| problem_of(form, ""))
+                    .map(|said| note(said, theme.danger, ladder).px(design::space::BLOCK));
+                column(format!("settings/key/{}/block", abi::hex(&key.key)))
+                    .child(row)
+                    .children(refused)
             })),
         Seat::Bare(key) => pane
             .child(who(
@@ -272,6 +281,37 @@ fn key_row(
                 theme.success_soft,
             ))
         })
+}
+
+fn key_removal(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    key: &Key,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Vec<AnyElement> {
+    let hex = abi::hex(&key.key);
+    let (verb, said) = words::removal(key.removal);
+    let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
+    let said = said.map(|said| note(said, theme.muted, ladder).into_any_element());
+    let removed = key.key.clone();
+    let press = verb.map(|verb| {
+        let pressed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.remove_key(removed.clone(), cx)
+        });
+        let label = if busy { words::WORKING } else { verb };
+        design::button(
+            format!("settings/key/{hex}/remove"),
+            label,
+            ladder,
+            theme,
+            pressed,
+        )
+        .kind(ButtonKind::Outline)
+        .busy(busy)
+        .into_any_element()
+    });
+    said.into_iter().chain(press).collect()
 }
 
 fn create_account(

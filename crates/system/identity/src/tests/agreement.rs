@@ -86,3 +86,53 @@ fn an_agreement_goes_with_the_key_that_gave_it() {
     run(&store, &at(&store, FOURTH, 173), remove(ALICE)).unwrap();
     assert_eq!(keys_of(&get(&store, 1)), [FOURTH.to_vec(), THIRD.to_vec()]);
 }
+
+#[test]
+fn a_view_reads_what_each_keys_remove_does() {
+    use crate::view::{Removal, removal};
+    let key = |key: &[u8], added_at: u64| crate::Key {
+        scheme: Scheme::Ed25519,
+        key: key.to_vec(),
+        label: None,
+        added_at,
+    };
+    let (old, second, third) = (key(ALICE, 1), key(SECOND, 2), key(THIRD, 3));
+    let agreed = |agreeing: &[u8]| crate::RemovalAgreement {
+        removed: ALICE.to_vec(),
+        agreeing: agreeing.to_vec(),
+    };
+    let three = [old.clone(), second.clone(), third.clone()];
+    assert_eq!(
+        removal(std::slice::from_ref(&old), &[], ALICE, &old),
+        Removal::Kept
+    );
+    assert_eq!(removal(&three, &[], ALICE, &third), Removal::Now);
+    assert_eq!(removal(&three, &[], THIRD, &third), Removal::Now);
+    assert_eq!(
+        removal(&[old.clone(), third.clone()], &[], THIRD, &old),
+        Removal::Now
+    );
+    assert_eq!(
+        removal(&three, &[], THIRD, &old),
+        Removal::Agrees {
+            agreed: 1,
+            needed: 2
+        }
+    );
+    assert_eq!(
+        removal(&three, &[agreed(SECOND)], THIRD, &old),
+        Removal::Now
+    );
+    assert_eq!(
+        removal(&three, &[agreed(THIRD)], THIRD, &old),
+        Removal::Agreed {
+            agreed: 1,
+            needed: 2
+        }
+    );
+    assert_eq!(removal(&three, &[], BOB, &old), Removal::Kept);
+    assert_eq!(
+        removal(&[old.clone(), third.clone()], &[agreed(THIRD)], THIRD, &old),
+        Removal::Now
+    );
+}
