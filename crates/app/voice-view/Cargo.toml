@@ -23,6 +23,10 @@ ducklink = { path = "../../sdk/ducklink" }
 # asks them by, no host import.
 voice = { path = "../voice" }
 chat = { path = "../chat" }
+# the agent's public work in the call's thread, live
+harness = { path = "../harness" }
+# the agent's name
+identity = { path = "../../system/identity" }
 serde.workspace = true
 serde_json.workspace = true
 

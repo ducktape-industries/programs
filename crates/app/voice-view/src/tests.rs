@@ -48,8 +48,15 @@ fn session() -> Session {
 }
 
 fn open_row(query: voice::Query) -> voice::Reply {
+    if let voice::Query::Spending = query {
+        return voice::Reply::Spending(voice::Spending {
+            owner: ME,
+            budget_cents: Some(1000),
+            billed_seconds: 600,
+        });
+    }
     let voice::Query::Session { .. } = query else {
-        panic!("the view reads its session alone: {query:?}");
+        panic!("the view reads its session and spending alone: {query:?}");
     };
     voice::Reply::Session(Some(Row {
         by: ME,
@@ -103,7 +110,27 @@ fn delegated(id: &str, offset_ms: u64) -> String {
     )
 }
 
+fn named(query: identity::Query) -> identity::Reply {
+    let identity::Query::Profile { number } = query else {
+        panic!("the view reads names one profile at a time");
+    };
+    let name = match number {
+        AGENT => "chief",
+        21 => "tech",
+        _ => return identity::Reply::Profile(None),
+    };
+    identity::Reply::Profile(Some(identity::Profile {
+        number,
+        name: name.into(),
+        kind: identity::Kind::User,
+    }))
+}
+
 fn rigged() -> TestAppContext {
+    rigged_view().0
+}
+
+fn rigged_view() -> (TestAppContext, Entity<Voice>) {
     let mut cx = TestAppContext::new();
     cx.host().handle::<HostRandom>(|_| Ok(vec![0xab, 0xcd]));
     cx.host().handle::<Submit<VoiceProgram>>(|_| Ok(applied()));
@@ -114,12 +141,16 @@ fn rigged() -> TestAppContext {
         .handle::<Asked<VoiceProgram>>(|query| Ok(open_row(query)));
     cx.host()
         .handle::<Asked<chat::Chat>>(|query| Ok(chat_reply(query)));
-    cx.open::<Voice>();
+    cx.host()
+        .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|_| Ok(working(None)));
+    let voice = cx.open::<Voice>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
     cx.host().stream::<HostRoute>().send(ROOM.into());
     cx.run_until_parked();
-    cx
+    (cx, voice)
 }
 
 fn live(cx: &mut TestAppContext) {
@@ -132,6 +163,47 @@ fn live(cx: &mut TestAppContext) {
     cx.run_until_parked();
     call.send(VoiceItem::Connected);
     cx.run_until_parked();
+}
+
+fn working(tool: Option<&str>) -> harness::Reply {
+    let items = tool
+        .map(|tool| harness::PostedWork {
+            activity: harness::Activity {
+                agent: AGENT,
+                conversation: 1,
+                place: harness::Place::Thread {
+                    channel: ROOM.into(),
+                    root: 5,
+                },
+                state: harness::ActivityState::Tools,
+                text: String::new(),
+                tools: harness::PageResponse {
+                    height: 9,
+                    items: vec![harness::ActivityTool {
+                        id: "t1".into(),
+                        name: tool.into(),
+                        state: harness::CallState::Writing,
+                    }],
+                    next: None,
+                },
+            },
+            message: None,
+        })
+        .into_iter()
+        .collect();
+    harness::Reply::PostedWork(harness::PageResponse {
+        height: 9,
+        items,
+        next: None,
+    })
+}
+
+fn sent(cx: &TestAppContext) -> Vec<serde_json::Value> {
+    cx.host()
+        .requests::<VoiceSendEvent>()
+        .into_iter()
+        .map(|send| serde_json::from_str(&send.event).unwrap())
+        .collect()
 }
 
 fn posts(cx: &TestAppContext) -> Vec<(String, Option<u64>)> {
@@ -179,12 +251,16 @@ fn with_no_route_the_view_offers_the_direct_rooms_the_person_writes_in_on_every_
         };
         Ok(chat::Reply::PostedIn(read))
     });
+    cx.host()
+        .handle::<Asked<VoiceProgram>>(|query| Ok(open_row(query)));
+    cx.host()
+        .handle::<Asked<identity::Identity>>(|_| Ok(identity::Reply::Profile(None)));
     cx.open::<Voice>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Asked<chat::Chat>>().len(), 2);
-    assert!(cx.has_text("Talk with account 17"), "{:?}", cx.texts());
-    assert!(cx.has_text("Talk with account 21"), "{:?}", cx.texts());
+    assert!(cx.has_text("Account 17"), "{:?}", cx.texts());
+    assert!(cx.has_text("Account 21"), "{:?}", cx.texts());
     assert!(!cx.has_text("general"), "{:?}", cx.texts());
 }
 
@@ -229,11 +305,9 @@ fn a_call_relays_its_offer_posts_the_ask_to_the_agent_and_speaks_its_first_parag
     cx.run_until_parked();
     let texts = posts(&cx);
     assert_eq!(texts[0], ("🎙️ Voice call `18.abcd`".to_owned(), None));
-    assert!(
-        texts[1]
-            .0
-            .starts_with("**Voice ask** (call `18.abcd`): Did the release ship?")
-    );
+    assert!(texts[1].0.starts_with(
+        "> Them: Did the release ship?\n\n**Voice ask** (call `18.abcd`): Did the release ship?"
+    ));
     assert_eq!(texts[1].1, Some(5));
     cx.host().stream::<Changes<chat::Chat>>().send(None);
     cx.run_until_parked();
@@ -266,7 +340,8 @@ fn a_session_opened_after_its_call_was_hung_up_is_closed_not_answered() {
     cx.host().handle::<Submit<VoiceProgram>>(|_| Ok(applied()));
     cx.host().answer_held::<Submit<VoiceProgram>>();
     cx.run_until_parked();
-    assert!(cx.has_text("Call ended: you hung up."), "{:?}", cx.texts());
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+    assert!(cx.has_text("You hung up"), "{:?}", cx.texts());
     assert!(cx.host().requests::<VoiceAnswerOffer>().is_empty());
     let ops = cx.host().requests::<Submit<VoiceProgram>>();
     let closed = matches!(ops.last(), Some(voice::Op::Close { session }) if session == "18.abcd");
@@ -282,6 +357,10 @@ fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
     cx.run_until_parked();
     cx.simulate_click("hang-up");
     cx.run_until_parked();
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
+        reason: "hung up".into(),
+    });
+    cx.run_until_parked();
     cx.simulate_click("talk");
     cx.run_until_parked();
     cx.host()
@@ -292,7 +371,11 @@ fn a_reply_read_for_a_call_that_ended_is_not_spoken_into_the_next() {
         .handle::<Asked<chat::Chat>>(|query| Ok(chat_reply(query)));
     cx.host().answer_held::<Asked<chat::Chat>>();
     cx.run_until_parked();
-    assert!(cx.host().requests::<VoiceSendEvent>().is_empty());
+    let spoken = sent(&cx)
+        .into_iter()
+        .filter(|event| event["type"] == "session.commentary.append")
+        .count();
+    assert_eq!(spoken, 0);
 }
 
 fn listed(n: u64, answer: Option<Answer>) -> Listed {
@@ -387,4 +470,227 @@ fn a_read_of_the_rings_that_lands_after_a_newer_one_changes_nothing() {
     cx.run_until_parked();
     assert!(cx.host().requests::<NotifySeen>().is_empty());
     assert_eq!(cx.host().requests::<NotifyPost>().len(), 2);
+}
+
+#[test]
+fn the_agents_live_work_shows_as_a_working_row_under_the_ask() {
+    let mut cx = rigged();
+    cx.host()
+        .handle::<Asked<harness::Harness>>(|_| Ok(working(Some("forge_log"))));
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(said(100, "Did the release ship?")));
+    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    cx.run_until_parked();
+    for line in [
+        "Asked",
+        "Did the release ship?",
+        "Working",
+        "forge_log",
+        "You",
+    ] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn hanging_up_asks_the_service_to_close_then_bills_its_final_seconds_and_closes() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(
+        r#"{"type":"session.usage.updated","usage":{"seconds":12.4}}"#.into(),
+    ));
+    cx.run_until_parked();
+    assert!(cx.has_text("Live · 0:12 billed"), "{:?}", cx.texts());
+    cx.simulate_click("hang-up");
+    cx.run_until_parked();
+    assert_eq!(sent(&cx).last().unwrap()["type"], "session.close");
+    assert!(cx.has_text("Hanging up"), "{:?}", cx.texts());
+    call.send(VoiceItem::Event(
+        r#"{"type":"session.closed","reason":"close_requested","usage":{"seconds":61.25}}"#.into(),
+    ));
+    cx.run_until_parked();
+    let ops = cx.host().requests::<Submit<VoiceProgram>>();
+    let billed = ops
+        .iter()
+        .any(|op| matches!(op, voice::Op::Bill { session, seconds: 62 } if session == "18.abcd"));
+    let closed = matches!(ops.last(), Some(voice::Op::Close { session }) if session == "18.abcd");
+    assert!(billed, "{ops:?}");
+    assert!(closed, "{ops:?}");
+    let ended = posts(&cx).into_iter().any(|(text, thread)| {
+        text.starts_with("**Voice call `18.abcd` ended:** You hung up.") && thread == Some(5)
+    });
+    assert!(ended, "{:?}", posts(&cx));
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_cost_line_shows_this_call_what_voice_spent_and_what_is_left_of_the_top_up() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Event(
+        r#"{"type":"session.usage.updated","usage":{"seconds":61.25}}"#.into(),
+    ));
+    cx.run_until_parked();
+    for line in [
+        "This call",
+        "$0.05",
+        "$0.55 of $10.00",
+        "≈ $9.45",
+        "Counts calls made in voice only, at $0.05 a minute of audio.",
+    ] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
+    assert!(
+        cx.has_text("Budget"),
+        "the owner sets the budget: {:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_reply_language_picked_during_the_call_is_told_to_the_model_as_silent_context() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.simulate_click("voice-language-Korean");
+    cx.run_until_parked();
+    let told = sent(&cx);
+    let told = told.last().unwrap();
+    assert_eq!(told["type"], "session.thinking.append");
+    assert_eq!(told["content"], "From now on, speak Korean.");
+    assert!(told["delegation_id"].is_null());
+}
+
+#[test]
+fn debug_shows_each_event_that_crossed_and_the_session_ids() {
+    let mut cx = rigged();
+    live(&mut cx);
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Event(
+        r#"{"type":"session.usage.updated","usage":{"seconds":1}}"#.into(),
+    ));
+    cx.run_until_parked();
+    assert!(!cx.has_text("received session.usage.updated"));
+    cx.simulate_click("voice-debug");
+    cx.run_until_parked();
+    for line in ["received session.usage.updated", "18.abcd", "sess_1"] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_top_up_is_read_in_dollars_and_nothing_clears_it() {
+    assert_eq!(budget_cents("10"), Ok(Some(1000)));
+    assert_eq!(budget_cents(" $12.50 "), Ok(Some(1250)));
+    assert_eq!(budget_cents(""), Ok(None));
+    assert!(budget_cents("ten").is_err());
+    assert!(budget_cents("-3").is_err());
+}
+
+#[test]
+fn a_call_that_ends_before_its_thread_exists_posts_its_asks_and_its_end_once_it_does() {
+    let mut cx = rigged();
+    cx.host().never::<Submit<chat::Chat>>();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(said(100, "Check the release.")));
+    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Event(said(1500, "Thanks, bye.")));
+    call.send(VoiceItem::Closed {
+        reason: "the other side hung up".into(),
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
+    cx.host().answer_held::<Submit<chat::Chat>>();
+    cx.run_until_parked();
+    let texts = posts(&cx);
+    let ask = texts.iter().any(|(text, thread)| {
+        text.contains("**Voice ask** (call `18.abcd`): Check the release.") && *thread == Some(5)
+    });
+    let end = texts.iter().any(|(text, thread)| {
+        text.starts_with("**Voice call `18.abcd` ended:** the other side hung up.")
+            && text.contains("> Them: Thanks, bye.")
+            && *thread == Some(5)
+    });
+    assert!(ask, "{texts:?}");
+    assert!(end, "{texts:?}");
+}
+
+#[test]
+fn a_call_ended_before_its_thread_landed_still_posts_there_after_the_next_call_starts() {
+    let mut cx = rigged();
+    cx.host().never::<Submit<chat::Chat>>();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(said(100, "Check the release.")));
+    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Closed {
+        reason: "the other side hung up".into(),
+    });
+    cx.run_until_parked();
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
+    cx.host().answer_held::<Submit<chat::Chat>>();
+    cx.run_until_parked();
+    let texts = posts(&cx);
+    let ask = texts.iter().any(|(text, thread)| {
+        text.contains("**Voice ask** (call `18.abcd`): Check the release.") && *thread == Some(5)
+    });
+    let end = texts.iter().any(|(text, thread)| {
+        text.starts_with("**Voice call `18.abcd` ended:** the other side hung up.")
+            && *thread == Some(5)
+    });
+    assert!(ask, "{texts:?}");
+    assert!(end, "{texts:?}");
+}
+
+#[test]
+fn a_call_hung_up_before_it_connects_owes_its_thread_nothing() {
+    let (mut cx, voice) = rigged_view();
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Offer {
+        sdp: "v=0 offer".into(),
+    });
+    cx.run_until_parked();
+    cx.simulate_click("hang-up");
+    cx.run_until_parked();
+    assert!(cx.has_text("You hung up"), "{:?}", cx.texts());
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    let left = cx.update(&voice, |voice, _, _| voice.left.len());
+    assert_eq!(left, 0);
+}
+
+#[test]
+fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
+    let (mut cx, voice) = rigged_view();
+    cx.host().never::<Submit<chat::Chat>>();
+    live(&mut cx);
+    let call = cx.host().stream::<VoiceConnect>();
+    call.send(VoiceItem::Event(delegated("d1", 1000)));
+    call.send(VoiceItem::Closed {
+        reason: "the other side hung up".into(),
+    });
+    cx.run_until_parked();
+    cx.simulate_click("talk");
+    cx.run_until_parked();
+    let owed = cx.update(&voice, |voice, _, _| voice.left.len());
+    assert_eq!(owed, 1);
+    cx.host().handle::<Asked<chat::Chat>>(|query| match query {
+        chat::Query::MessageById { .. } => Ok(chat::Reply::Message(None)),
+        query => Ok(chat_reply(query)),
+    });
+    cx.host().handle::<Submit<chat::Chat>>(|_| Ok(applied()));
+    cx.host().answer_held::<Submit<chat::Chat>>();
+    cx.run_until_parked();
+    let left = cx.update(&voice, |voice, _, _| voice.left.len());
+    assert_eq!(left, 0);
+    let threaded: Vec<_> = posts(&cx)
+        .into_iter()
+        .filter(|(_, thread)| thread.is_some())
+        .collect();
+    assert!(threaded.is_empty(), "{threaded:?}");
 }

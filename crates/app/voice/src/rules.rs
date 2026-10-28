@@ -10,14 +10,17 @@ use store::{Item, Map, Set};
 
 use crate::{
     Answer, CLIENT_EVENTS, CREATE_SESSION_PATH, Config, Listed, Op, PROGRAM, PageRequest,
-    PageResponse, RING_BLOCKS, Ring, SERVER_EVENTS, SESSIONS_KEY, SETUP_KEY, Session, Standing,
-    seconds,
+    PageResponse, RING_BLOCKS, Ring, SERVER_EVENTS, SESSIONS_KEY, SETUP_KEY, Session, Spending,
+    Standing, seconds,
 };
 
 pub(crate) const CONFIG: Item<Config> = Item::new("config");
 pub(crate) const SETUP: Item<String> = Item::new("setup");
 pub(crate) const SESSIONS: Map<String, Session> = Map::new("session/");
 pub(crate) const RINGS: Map<String, Ring> = Map::new("ring/");
+pub(crate) const BILLED: Map<String, u64> = Map::new("billed/");
+pub(crate) const BILLED_TOTAL: Item<u64> = Item::new("billed");
+pub(crate) const BUDGET: Item<Option<u64>> = Item::new("budget");
 pub(crate) const RUNG: Set<(AccountNumber, u64, String)> = Set::new("ringing/");
 
 pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {
@@ -30,8 +33,12 @@ pub(crate) fn init(ctx: &ExecCtx, config: Config) -> Result<(), Error> {
 pub(crate) fn needs(op: &Op) -> Vec<Need> {
     match op {
         Op::Open { .. } => vec![Need::write(SESSIONS_KEY.to_owned())],
-        Op::SetSetup { .. } => vec![Need::write(SETUP_KEY.to_owned())],
-        Op::Close { .. } | Op::Ring { .. } | Op::Decline { .. } | Op::Expire { .. } => Vec::new(),
+        Op::SetSetup { .. } | Op::SetBudget { .. } => vec![Need::write(SETUP_KEY.to_owned())],
+        Op::Close { .. }
+        | Op::Ring { .. }
+        | Op::Decline { .. }
+        | Op::Expire { .. }
+        | Op::Bill { .. } => Vec::new(),
     }
 }
 
@@ -286,6 +293,38 @@ pub(crate) fn expire(ctx: &Ctx, id: String) -> Result<(), Error> {
 pub(crate) fn decline(ctx: &Ctx, ring: String) -> Result<(), Error> {
     let by = ctx.sender_account()?;
     answer(ctx, &ring, by, Answer::Declined)
+}
+
+pub(crate) fn bill(ctx: &Ctx, session: String, seconds: u64) -> Result<(), Error> {
+    let by = ctx.sender_account()?;
+    let row = SESSIONS
+        .get(ctx, &session)?
+        .ok_or_else(|| not_found(format!("no session {session}")))?;
+    if row.by != by {
+        return Err(unauthorized(format!(
+            "session {session} was opened by account {}: only they bill it",
+            row.by
+        )));
+    }
+    let before = BILLED.get(ctx, &session)?.unwrap_or_default();
+    let total = BILLED_TOTAL.get(ctx)?.unwrap_or_default();
+    let total = total.saturating_sub(before).saturating_add(seconds);
+    BILLED.put(ctx, &session, &seconds);
+    BILLED_TOTAL.put(ctx, &total);
+    Ok(())
+}
+
+pub(crate) fn set_budget(ctx: &Ctx, cents: Option<u64>) -> Result<(), Error> {
+    BUDGET.put(ctx, &cents);
+    Ok(())
+}
+
+pub(crate) fn spending(ctx: &QueryCtx) -> Result<Spending, Error> {
+    Ok(Spending {
+        owner: config(ctx)?.owner,
+        budget_cents: BUDGET.get(ctx)?.flatten(),
+        billed_seconds: BILLED_TOTAL.get(ctx)?.unwrap_or_default(),
+    })
 }
 
 pub(crate) fn set_setup(ctx: &Ctx, setup: String) -> Result<(), Error> {

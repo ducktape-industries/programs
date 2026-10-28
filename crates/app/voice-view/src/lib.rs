@@ -1,6 +1,8 @@
 //! Voice: a person talks to an agent through the voice program's model, the app's own microphone
-//! and speaker on a WebRTC call (`voice.*`); each piece of work the model hands over goes to the
-//! agent in the call's chat thread, and the agent's reply comes back spoken.
+//! and speaker on a WebRTC call (`voice.*`). Each piece of work the model hands over goes to the
+//! agent in the call's chat thread, and the whole loop shows live, with what it costs.
+use std::collections::{BTreeMap, BTreeSet};
+
 use chat::{MsgRow, PageRequest, Principal};
 use serde::{Deserialize, Serialize};
 use view::methods::{
@@ -29,6 +31,8 @@ export_view!(Voice);
 pub const CHANNEL: &str = "oai-events";
 pub const REPLIES_PAGE: u64 = 50;
 pub const ROOMS_PAGE: u64 = 100;
+pub const WORK_PAGE: u64 = 4;
+pub const CENTS_PER_MINUTE: u64 = 5;
 
 /// Where the call stands, as the person sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,37 +42,108 @@ pub enum Stage {
     Offering,
     Connecting,
     Live,
+    Ending,
     Ended(String),
+}
+
+/// The language the voice model answers in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Language {
+    #[default]
+    Auto,
+    Korean,
+    English,
+}
+
+impl Language {
+    pub const ALL: [Language; 3] = [Language::Auto, Language::Korean, Language::English];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Language::Auto => "Auto",
+            Language::Korean => "한국어",
+            Language::English => "English",
+        }
+    }
+
+    fn told(self) -> &'static str {
+        match self {
+            Language::Auto => "From now on, answer in the language the person speaks.",
+            Language::Korean => "From now on, speak Korean.",
+            Language::English => "From now on, speak English.",
+        }
+    }
+}
+
+/// What the voice program has billed, as the view shows it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spent {
+    pub owner: u64,
+    pub budget_cents: Option<u64>,
+    pub billed_seconds: u64,
+}
+
+/// What an ended call still owes its thread when its root had not landed yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Left {
+    pub room: String,
+    pub session: String,
+    pub asks: Vec<talk::Delegation>,
+    pub end: Option<String>,
 }
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Voice {
     pub account: Option<u64>,
+    pub chain: String,
     pub room: Option<String>,
     pub rooms: Vec<String>,
+    pub names: BTreeMap<u64, String>,
     pub answers: Option<String>,
     pub stage: Stage,
     pub talk: Talk,
     pub muted: bool,
+    pub language: Language,
+    pub debug: bool,
     pub session: Option<String>,
-    pub microphone: Option<String>,
+    pub live: Option<String>,
+    pub spent: Option<Spent>,
+    pub unfolded: BTreeSet<usize>,
+    pub budgeting: bool,
+    pub budget_problem: Option<String>,
+    pub scrolled_up: bool,
+    #[serde(skip)]
+    touch: bool,
     call: u64,
+    billed: bool,
     answered: bool,
     root: Option<u64>,
     seen: u64,
     unposted: Vec<talk::Delegation>,
+    unposted_end: Option<String>,
+    #[serde(skip)]
+    rooting: bool,
+    #[serde(skip)]
+    left: BTreeMap<u64, Left>,
     #[serde(skip)]
     connection: Option<Task<()>>,
+    #[serde(skip)]
+    work: view::Live<harness::PageResponse<harness::PostedWork>>,
+    #[serde(skip)]
+    budget_field: Option<view::TextField>,
+    #[serde(skip)]
+    timeline: Option<(usize, view::ListState)>,
 }
 
 impl View for Voice {
     const NAME: &'static str = "Voice";
-    const DESCRIPTION: &'static str = "Talk to an agent by voice: the voice model answers what it can and hands the rest to the agent, whose reply it speaks.";
+    const DESCRIPTION: &'static str = "Talk to an agent by voice: the voice model answers what it can and hands the rest to the agent, whose reply it speaks. Every step shows live, with what the call costs.";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
         Capability::Op,
         Capability::Voice,
+        Capability::Link,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(300.);
 
@@ -84,7 +159,10 @@ impl View for Voice {
         })
         .detach();
         cx.follow::<Changes<VoiceProgram>>((), |view, change, cx| match change {
-            Ok(_) => view.read_session(cx),
+            Ok(_) => {
+                view.read_session(cx);
+                view.read_spent(cx);
+            }
             Err(refusal) => cx.log_refused("voice's changes", &refusal),
         })
         .detach();
@@ -100,6 +178,7 @@ impl View for Voice {
             Err(refusal) => cx.log_refused("chat's changes", &refusal),
         })
         .detach();
+        self.read_spent(cx);
     }
 }
 
@@ -119,11 +198,89 @@ pub fn agent_of(room: &str, me: u64) -> Option<u64> {
     mine.then_some(other)
 }
 
+pub fn cents(billed_ms: u64) -> f64 {
+    billed_ms as f64 * CENTS_PER_MINUTE as f64 / 60_000.
+}
+
+pub fn dollars(cents: f64) -> String {
+    format!("${:.2}", cents / 100.)
+}
+
+pub fn clock(billed_ms: u64) -> String {
+    let seconds = billed_ms / 1000;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
 impl Voice {
     fn signed_in(&mut self, session: HostSessionInfo, cx: &mut Context<Self>) {
         self.account = session.account;
+        self.chain = session.chain_id;
         self.read_rooms(cx);
+        self.read_name(cx);
         cx.notify();
+    }
+
+    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
+        let (room, ring) = route_parts(route);
+        if room.is_some() {
+            self.room = room;
+            self.answers = ring;
+            self.read_name(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn agent(&self) -> Option<u64> {
+        let me = self.account?;
+        agent_of(self.room.as_deref()?, me)
+    }
+
+    pub fn agent_name(&self) -> String {
+        let agent = self.agent();
+        let named = agent.and_then(|agent| self.names.get(&agent).cloned());
+        named.unwrap_or_else(|| match agent {
+            Some(agent) => format!("Account {agent}"),
+            None => "Agent".to_owned(),
+        })
+    }
+
+    fn read_name(&mut self, cx: &mut Context<Self>) {
+        let Some(agent) = self.agent() else {
+            return;
+        };
+        self.read_names(vec![agent], cx);
+    }
+
+    fn read_names(&mut self, accounts: Vec<u64>, cx: &mut Context<Self>) {
+        let wanted: Vec<u64> = accounts
+            .into_iter()
+            .filter(|account| !self.names.contains_key(account))
+            .collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let host = cx.host();
+        let reading = async move {
+            let mut named = Vec::new();
+            for number in wanted {
+                let profile = host.query(identity::ask::Profile { number }).await?;
+                if let Some(profile) = profile {
+                    named.push((number, profile.name));
+                }
+            }
+            Ok(named)
+        };
+        cx.land(
+            reading,
+            |view, named: Result<Vec<(u64, String)>, Error>, cx| match named {
+                Ok(named) => {
+                    view.names.extend(named);
+                    cx.notify();
+                }
+                Err(refusal) => cx.log_refused("names", &refusal),
+            },
+        )
+        .detach();
     }
 
     fn read_rooms(&mut self, cx: &mut Context<Self>) {
@@ -158,6 +315,12 @@ impl Voice {
                         .into_iter()
                         .filter(|room| agent_of(room, me).is_some())
                         .collect();
+                    let others = view
+                        .rooms
+                        .iter()
+                        .filter_map(|room| agent_of(room, me))
+                        .collect();
+                    view.read_names(others, cx);
                     cx.notify();
                 }
                 Err(refusal) => cx.log_refused("the rooms you write in", &refusal),
@@ -166,24 +329,46 @@ impl Voice {
         .detach();
     }
 
+    fn read_spent(&mut self, cx: &mut Context<Self>) {
+        let reading = cx.host().query(voice::ask::Spending);
+        cx.land(reading, |view, spent, cx| match spent {
+            Ok(spent) => {
+                view.spent = Some(Spent {
+                    owner: spent.owner,
+                    budget_cents: spent.budget_cents,
+                    billed_seconds: spent.billed_seconds,
+                });
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("voice's spending", &refusal),
+        })
+        .detach();
+    }
+
+    pub fn owns_budget(&self) -> bool {
+        let owner = self.spent.as_ref().map(|spent| spent.owner);
+        owner.is_some_and(|owner| self.account == Some(owner))
+    }
+
+    pub fn call_cents(&self) -> f64 {
+        cents(self.talk.billed_ms)
+    }
+
+    pub fn spent_cents(&self) -> Option<f64> {
+        let spent = self.spent.as_ref()?;
+        let recorded = spent.billed_seconds as f64 * CENTS_PER_MINUTE as f64 / 60.;
+        let unrecorded = match self.billed {
+            true => 0.,
+            false => self.call_cents(),
+        };
+        Some(recorded + unrecorded)
+    }
+
     pub(crate) fn choose(&mut self, room: String, cx: &mut Context<Self>) {
         self.room = Some(room);
         self.answers = None;
+        self.read_name(cx);
         cx.notify();
-    }
-
-    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
-        let (room, ring) = route_parts(route);
-        if room.is_some() {
-            self.room = room;
-            self.answers = ring;
-        }
-        cx.notify();
-    }
-
-    pub fn agent(&self) -> Option<u64> {
-        let me = self.account?;
-        agent_of(self.room.as_deref()?, me)
     }
 
     pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
@@ -191,15 +376,31 @@ impl Voice {
         if !ready {
             return;
         }
+        let owed = self.rooting && self.root.is_none();
+        if let (true, Some(room), Some(session)) = (owed, self.room.clone(), self.session.clone()) {
+            let left = Left {
+                room,
+                session,
+                asks: std::mem::take(&mut self.unposted),
+                end: self.unposted_end.take(),
+            };
+            self.left.insert(self.call, left);
+        }
         self.call += 1;
         self.talk = Talk::default();
         self.session = None;
-        self.microphone = None;
+        self.live = None;
         self.answered = false;
+        self.billed = false;
         self.root = None;
+        self.rooting = false;
         self.seen = 0;
         self.unposted.clear();
+        self.unposted_end = None;
+        self.unfolded.clear();
         self.muted = false;
+        self.scrolled_up = false;
+        self.timeline = None;
         self.stage = Stage::Offering;
         let call = self.call;
         let open = VoiceOpen {
@@ -222,11 +423,14 @@ impl Voice {
             Ok(VoiceItem::Connected) => {
                 self.stage = Stage::Live;
                 self.post_root(cx);
+                if self.language != Language::Auto {
+                    self.tell_language(cx);
+                }
             }
             Ok(VoiceItem::Event(event)) => self.event(&event, cx),
-            Ok(VoiceItem::Microphone { problem }) => self.microphone = Some(problem),
-            Ok(VoiceItem::Closed { reason }) => self.ended(reason, cx),
-            Err(refusal) => self.ended(sentence(&refusal), cx),
+            Ok(VoiceItem::Microphone { problem }) => self.talk.problem("Microphone", problem),
+            Ok(VoiceItem::Closed { reason }) => self.finish(reason, cx),
+            Err(refusal) => self.finish(sentence(&refusal), cx),
         }
         cx.notify();
     }
@@ -234,7 +438,7 @@ impl Voice {
     fn offered(&mut self, offer: String, cx: &mut Context<Self>) {
         let (Some(me), Some(room), Some(with)) = (self.account, self.room.clone(), self.agent())
         else {
-            return self.ended("there is no agent to call in this room".to_owned(), cx);
+            return self.finish("there is no agent to call in this room".to_owned(), cx);
         };
         let answers = self.answers.clone();
         let host = cx.host();
@@ -267,7 +471,7 @@ impl Voice {
             }
             Err(refusal) => {
                 if view.on(call) {
-                    view.ended(sentence(&refusal), cx);
+                    view.finish(sentence(&refusal), cx);
                 }
             }
         })
@@ -300,9 +504,12 @@ impl Voice {
     fn session_stands(&mut self, standing: Standing, cx: &mut Context<Self>) {
         match standing {
             Standing::Connecting => {}
-            Standing::Open { answer, .. } => self.answer(answer, cx),
-            Standing::Refused { reason } => self.ended(reason, cx),
-            Standing::Closed { .. } => self.ended("the call was closed".to_owned(), cx),
+            Standing::Open { live, answer } => {
+                self.live = Some(live);
+                self.answer(answer, cx);
+            }
+            Standing::Refused { reason } => self.finish(reason, cx),
+            Standing::Closed { .. } => self.finish("the call was closed".to_owned(), cx),
         }
     }
 
@@ -320,7 +527,7 @@ impl Voice {
         cx.land(answering, move |view, answered, cx| {
             let refused_on_this_call = answered.is_err() && view.on(call);
             if let (Err(refusal), true) = (answered, refused_on_this_call) {
-                view.ended(sentence(&refusal), cx);
+                view.finish(sentence(&refusal), cx);
             }
         })
         .detach();
@@ -333,17 +540,33 @@ impl Voice {
                 self.unposted.push(delegation);
                 self.post_delegations(cx);
             }
-            Heard::Closed(reason) => self.ended(reason, cx),
-            Heard::Refused(why) => cx
-                .host()
-                .log(format!("Voice: the voice model refused: {why}")),
+            Heard::Closed(code) => {
+                let reason = talk::closed_because(&code, &self.agent_name());
+                self.finish(reason, cx);
+            }
         }
+    }
+
+    fn send(&mut self, event: String, cx: &mut Context<Self>) {
+        self.talk.sent(&event);
+        let sending = cx.host().ask::<VoiceSendEvent>(VoiceSend {
+            call: self.call,
+            event,
+        });
+        cx.land(sending, |view, sent, cx| {
+            if let Err(refusal) = sent {
+                view.talk.problem("Sending", sentence(&refusal));
+                cx.notify();
+            }
+        })
+        .detach();
     }
 
     fn post_root(&mut self, cx: &mut Context<Self>) {
         let (Some(room), Some(session)) = (self.room.clone(), self.session.clone()) else {
             return;
         };
+        self.rooting = true;
         let message_id = format!("voice-{session}");
         let post = chat::Op::Post {
             channel_id: room,
@@ -359,17 +582,38 @@ impl Voice {
         };
         let call = self.call;
         cx.land(posting, move |view, root, cx| match root {
-            Ok(Some(_)) if !view.on(call) => {}
+            Ok(Some(root)) if view.call != call => {
+                view.post_left(call, root, cx);
+                cx.notify();
+            }
             Ok(Some(root)) => {
                 view.root = Some(root);
                 view.seen = root;
+                if view.on(call) {
+                    view.stand_work(cx);
+                }
                 view.post_delegations(cx);
+                if let Some(text) = view.unposted_end.take() {
+                    view.post_text(text, "end", cx);
+                }
                 cx.notify();
             }
-            Ok(None) => {}
-            Err(refusal) => cx.log_refused("the call's thread", &refusal),
+            Ok(None) => view.unrooted(call),
+            Err(refusal) => {
+                cx.log_refused("the call's thread", &refusal);
+                view.unrooted(call);
+            }
         })
         .detach();
+    }
+
+    fn unrooted(&mut self, call: u64) {
+        match self.call == call {
+            true => self.rooting = false,
+            false => {
+                self.left.remove(&call);
+            }
+        }
     }
 
     fn post_delegations(&mut self, cx: &mut Context<Self>) {
@@ -395,8 +639,54 @@ impl Voice {
         }
     }
 
+    pub fn work_ask(&self) -> Option<harness::ask::PostedWork> {
+        Some(harness::ask::PostedWork {
+            channel: self.room.clone()?,
+            thread: Some(self.root?),
+            page: harness::PageRequest::first(WORK_PAGE),
+        })
+    }
+
+    fn stand_work(&mut self, cx: &mut Context<Self>) {
+        let Some(question) = self.work_ask() else {
+            return;
+        };
+        cx.live(
+            self,
+            |view| &mut view.work,
+            question,
+            Some,
+            |view, cx| view.read_work(cx),
+        );
+    }
+
+    fn read_work(&mut self, cx: &mut Context<Self>) {
+        let Some(question) = self.work_ask() else {
+            return;
+        };
+        cx.reread(
+            self,
+            |view| &mut *view.work,
+            move |_, cx| cx.host().query(question),
+            |view, cx| view.read_work(cx),
+        );
+    }
+
+    pub fn working(&self) -> Option<&harness::Activity> {
+        let agent = self.agent()?;
+        let live = matches!(self.stage, Stage::Live | Stage::Ending);
+        let work = self.work.ready().filter(|_| live)?;
+        work.items
+            .iter()
+            .map(|posted| &posted.activity)
+            .find(|activity| {
+                let busy = !matches!(activity.state, harness::ActivityState::Stopped);
+                busy && activity.agent == agent
+            })
+    }
+
     fn thread_ask(&self) -> Option<chat::ask::Thread> {
-        let live = self.stage == Stage::Live;
+        let live = matches!(self.stage, Stage::Live | Stage::Ending);
         let (Some(room), Some(root), Some(me), true) =
             (self.room.clone(), self.root, self.account, live)
         else {
@@ -458,21 +748,32 @@ impl Voice {
             .collect();
         for row in from_the_agent {
             self.seen = row.seq;
-            let spoken = first_block(&row).unwrap_or_else(|| talk::first_paragraph(&row.text));
-            for event in self.talk.replied(&spoken) {
-                let sending = cx.host().ask::<VoiceSendEvent>(VoiceSend {
-                    call: self.call,
-                    event,
-                });
-                cx.land(sending, |_, sent, cx| {
-                    if let Err(refusal) = sent {
-                        cx.log_refused("speaking the reply", &refusal);
-                    }
-                })
-                .detach();
+            let (first, rest) = paragraphs(&row);
+            for event in self.talk.replied(&first, &rest) {
+                self.send(event, cx);
             }
         }
         cx.notify();
+    }
+
+    pub(crate) fn pick_language(&mut self, language: Language, cx: &mut Context<Self>) {
+        if self.language == language {
+            return;
+        }
+        self.language = language;
+        if self.stage == Stage::Live {
+            self.tell_language(cx);
+        }
+        cx.notify();
+    }
+
+    fn tell_language(&mut self, cx: &mut Context<Self>) {
+        let told = serde_json::json!({
+            "type": "session.thinking.append",
+            "delegation_id": null,
+            "content": self.language.told(),
+        });
+        self.send(told.to_string(), cx);
     }
 
     pub(crate) fn mute(&mut self, cx: &mut Context<Self>) {
@@ -485,35 +786,281 @@ impl Voice {
     }
 
     pub(crate) fn hang_up(&mut self, cx: &mut Context<Self>) {
-        self.ended("you hung up".to_owned(), cx);
+        match self.stage {
+            Stage::Live => {
+                self.stage = Stage::Ending;
+                let close = serde_json::json!({ "type": "session.close" });
+                self.talk.sent(&close.to_string());
+                let sending = cx.host().ask::<VoiceSendEvent>(VoiceSend {
+                    call: self.call,
+                    event: close.to_string(),
+                });
+                let call = self.call;
+                cx.land(sending, move |view, sent, cx| {
+                    let refused_on_this_call = sent.is_err() && view.on(call);
+                    if refused_on_this_call {
+                        view.finish("You hung up".to_owned(), cx);
+                    }
+                })
+                .detach();
+                cx.notify();
+            }
+            Stage::Offering | Stage::Connecting => self.finish("You hung up".to_owned(), cx),
+            Stage::Idle | Stage::Ending | Stage::Ended(_) => {}
+        }
     }
 
-    fn ended(&mut self, reason: String, cx: &mut Context<Self>) {
+    fn finish(&mut self, reason: String, cx: &mut Context<Self>) {
         let ending = !matches!(self.stage, Stage::Idle | Stage::Ended(_));
         if !ending {
             return;
         }
-        self.stage = Stage::Ended(reason);
+        self.stage = Stage::Ended(reason.clone());
+        self.talk.ended(&reason);
         self.connection = None;
+        match (self.root, self.session.clone()) {
+            (Some(_), _) => self.post_ending(&reason, cx),
+            (None, Some(session)) => {
+                let said = self.talk.unposted();
+                self.unposted_end = Some(talk::ending_post(&said, &session, &reason));
+            }
+            (None, None) => {}
+        }
         if let Some(session) = self.session.clone() {
-            let close = cx
-                .host()
-                .ask::<Submit<VoiceProgram>>(voice::Op::Close { session });
-            cx.land(close, |_, _, _| {}).detach();
+            let billed_seconds = self.talk.billed_ms.div_ceil(1000);
+            let host = cx.host();
+            let closing = async move {
+                if billed_seconds > 0 {
+                    let bill = voice::Op::Bill {
+                        session: session.clone(),
+                        seconds: billed_seconds,
+                    };
+                    applied(host.ask::<Submit<VoiceProgram>>(bill).await)?;
+                }
+                applied(
+                    host.ask::<Submit<VoiceProgram>>(voice::Op::Close { session })
+                        .await,
+                )
+            };
+            self.billed = true;
+            cx.land(closing, |view, closed, cx| {
+                if let Err(refusal) = closed {
+                    cx.log_refused("closing the session", &refusal);
+                }
+                view.read_spent(cx);
+            })
+            .detach();
         }
         cx.notify();
     }
+
+    fn post_ending(&mut self, reason: &str, cx: &mut Context<Self>) {
+        let Some(session) = self.session.clone() else {
+            return;
+        };
+        let said = self.talk.unposted();
+        self.post_text(talk::ending_post(&said, &session, reason), "end", cx);
+    }
+
+    fn post_left(&mut self, call: u64, root: u64, cx: &mut Context<Self>) {
+        let Some(left) = self.left.remove(&call) else {
+            return;
+        };
+        let mut posts: Vec<(String, String)> = left
+            .asks
+            .iter()
+            .map(|ask| (ask.id.clone(), talk::post(ask, &left.session)))
+            .collect();
+        posts.extend(left.end.map(|end| ("end".to_owned(), end)));
+        for (suffix, text) in posts {
+            let post = chat::Op::Post {
+                channel_id: left.room.clone(),
+                message_id: format!("voice-{}-{suffix}", left.session),
+                text,
+                thread: Some(root),
+            };
+            let posting = cx.host().ask::<Submit<chat::Chat>>(post);
+            cx.land(posting, |_, posted, cx| {
+                if let Err(refusal) = applied(posted) {
+                    cx.log_refused("posting what an ended call left", &refusal);
+                }
+            })
+            .detach();
+        }
+    }
+
+    fn post_text(&mut self, text: String, suffix: &str, cx: &mut Context<Self>) {
+        let (Some(room), Some(root), Some(session)) =
+            (self.room.clone(), self.root, self.session.clone())
+        else {
+            return;
+        };
+        let post = chat::Op::Post {
+            channel_id: room,
+            message_id: format!("voice-{session}-{suffix}"),
+            text,
+            thread: Some(root),
+        };
+        let posting = cx.host().ask::<Submit<chat::Chat>>(post);
+        cx.land(posting, |_, posted, cx| {
+            if let Err(refusal) = applied(posted) {
+                cx.log_refused("posting the end of the call", &refusal);
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_thread(&mut self, cx: &mut Context<Self>) {
+        let (Some(room), Some(root)) = (self.room.clone(), self.root) else {
+            return;
+        };
+        let root = root.to_string();
+        if let Some(link) = ducklink::mint(&self.chain, chat::PROGRAM, &[&room, &root]) {
+            cx.host().open_link(&link);
+        }
+    }
+
+    pub(crate) fn unfold(&mut self, at: usize, cx: &mut Context<Self>) {
+        if !self.unfolded.remove(&at) {
+            self.unfolded.insert(at);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_debug(&mut self, cx: &mut Context<Self>) {
+        self.debug = !self.debug;
+        self.timeline = None;
+        cx.notify();
+    }
+
+    pub(crate) fn open_budget(&mut self, cx: &mut Context<Self>) {
+        let now = self
+            .spent
+            .as_ref()
+            .and_then(|spent| spent.budget_cents)
+            .map(|cents| format!("{:.2}", cents as f64 / 100.))
+            .unwrap_or_default();
+        self.budget_field = Some(view::TextField::new(now));
+        self.budget_problem = None;
+        self.budgeting = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_budget(&mut self, cx: &mut Context<Self>) {
+        self.budgeting = false;
+        self.budget_problem = None;
+        cx.notify();
+    }
+
+    pub(crate) fn budget_field(&mut self) -> &view::TextField {
+        self.budget_field
+            .get_or_insert_with(|| view::TextField::new(""))
+    }
+
+    pub(crate) fn save_budget(&mut self, cx: &mut Context<Self>) {
+        let typed = self
+            .budget_field
+            .as_ref()
+            .map(|field| field.text())
+            .unwrap_or_default();
+        let cents = match budget_cents(&typed) {
+            Ok(cents) => cents,
+            Err(problem) => {
+                self.budget_problem = Some(problem);
+                return cx.notify();
+            }
+        };
+        let saving = cx
+            .host()
+            .ask::<Submit<VoiceProgram>>(voice::Op::SetBudget { cents });
+        cx.land(saving, |view, saved, cx| match applied(saved) {
+            Ok(()) => {
+                view.budgeting = false;
+                view.read_spent(cx);
+                cx.notify();
+            }
+            Err(refusal) => {
+                view.budget_problem = Some(sentence(&refusal));
+                cx.notify();
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn jump_to_live(&mut self, cx: &mut Context<Self>) {
+        if let Some((_, state)) = &self.timeline {
+            state.set_follow_mode(FollowMode::Tail);
+            state.scroll_to_end();
+        }
+        self.scrolled_up = false;
+        cx.notify();
+    }
+
+    pub(crate) fn timeline_scrolled(&mut self, at_live: bool, cx: &mut Context<Self>) {
+        let scrolled_up = !at_live;
+        if self.scrolled_up != scrolled_up {
+            self.scrolled_up = scrolled_up;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn timeline_state(&mut self, count: usize) -> view::ListState {
+        match &mut self.timeline {
+            Some((held, state)) => {
+                let before = *held;
+                match count.cmp(&before) {
+                    std::cmp::Ordering::Greater => state.splice(before..before, count - before),
+                    std::cmp::Ordering::Less => state.splice(count..before, 0),
+                    std::cmp::Ordering::Equal => {}
+                }
+                *held = count;
+                let last = count.saturating_sub(2)..count;
+                state.remeasure_items(last);
+                state.clone()
+            }
+            None => {
+                let state = view::ListState::new(count, ListAlignment::Top, px(400.));
+                state.set_follow_mode(FollowMode::Tail);
+                state.scroll_to_end();
+                self.timeline = Some((count, state.clone()));
+                state
+            }
+        }
+    }
 }
 
-fn first_block(row: &MsgRow) -> Option<String> {
-    row.blocks.iter().find_map(|block| match block {
-        chat::Block::Paragraph(spans) => {
-            let text: String = spans.iter().map(|span| span.text.as_str()).collect();
-            let said = !text.trim().is_empty();
-            said.then(|| text.trim().to_owned())
-        }
-        _ => None,
-    })
+pub fn budget_cents(typed: &str) -> Result<Option<u64>, String> {
+    let typed = typed.trim().trim_start_matches('$').trim();
+    if typed.is_empty() {
+        return Ok(None);
+    }
+    let dollars: f64 = typed
+        .parse()
+        .map_err(|_| format!("“{typed}” is not an amount in dollars, like 10 or 12.50"))?;
+    let usable = dollars.is_finite() && dollars >= 0.;
+    if !usable {
+        return Err("The top-up is an amount of zero dollars or more.".to_owned());
+    }
+    Ok(Some((dollars * 100.).round() as u64))
+}
+
+fn paragraphs(row: &MsgRow) -> (String, String) {
+    let blocks: Vec<String> = row
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            chat::Block::Paragraph(spans) => {
+                let text: String = spans.iter().map(|span| span.text.as_str()).collect();
+                let said = !text.trim().is_empty();
+                said.then(|| text.trim().to_owned())
+            }
+            _ => None,
+        })
+        .collect();
+    match blocks.split_first() {
+        Some((first, rest)) => (first.clone(), rest.join("\n\n")),
+        None => (talk::first_paragraph(&row.text), String::new()),
+    }
 }
 
 fn applied(submitted: Result<Submitted, Error>) -> Result<(), Error> {

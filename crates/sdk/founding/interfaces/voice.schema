@@ -141,8 +141,37 @@
               5,
               "Expire",
               "Op__Expire"
+            ],
+            [
+              6,
+              "Bill",
+              "Op__Bill"
+            ],
+            [
+              7,
+              "SetBudget",
+              "Op__SetBudget"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Bill",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "session",
+                "String"
+              ],
+              [
+                "seconds",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -243,6 +272,21 @@
               [
                 "reason",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetBudget",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cents",
+                "Option<u64>"
               ]
             ]
           }
@@ -451,6 +495,11 @@
               3,
               "Setup",
               "Query__Setup"
+            ],
+            [
+              4,
+              "Spending",
+              "Query__Spending"
             ]
           ]
         }
@@ -514,6 +563,14 @@
       }
     ],
     [
+      "Query__Spending",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -538,6 +595,11 @@
               3,
               "Setup",
               "Reply__Setup"
+            ],
+            [
+              4,
+              "Spending",
+              "Reply__Spending"
             ]
           ]
         }
@@ -586,6 +648,18 @@
           "fields": {
             "unnamed_fields": [
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Spending",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Spending"
             ]
           }
         }
@@ -665,6 +739,29 @@
               [
                 "standing",
                 "Standing"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Spending",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "u64"
+              ],
+              [
+                "budget_cents",
+                "Option<u64>"
+              ],
+              [
+                "billed_seconds",
+                "u64"
               ]
             ]
           }

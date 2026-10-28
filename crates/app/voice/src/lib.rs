@@ -13,7 +13,7 @@ use ::program::AccountNumber;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use store::{PageRequest, PageResponse};
 
-use crate::rules::{RINGS, RUNG, SESSIONS, SETUP};
+use crate::rules::{BILLED_TOTAL, BUDGET, CONFIG, RINGS, RUNG, SESSIONS, SETUP};
 
 pub const PROGRAM: &str = "ducktape-industries/voice";
 
@@ -43,6 +43,7 @@ pub const SERVER_EVENTS: &[&str] = &[
     "session.thinking.appended",
     "session.input_audio.muted",
     "session.input_audio.unmuted",
+    "session.usage.updated",
     "error",
 ];
 
@@ -84,6 +85,10 @@ pub enum Op {
     SetSetup { setup: String },
     #[tool_op(description = "Mark a ring still unanswered RING_BLOCKS after it rang as run out. This program's own scheduled run alone, which Ring books.", example = crate::examples::expire)]
     Expire { ring: String },
+    #[tool_op(description = "Record a session's billed audio seconds as the service last reported them (its cumulative usage), replacing what was recorded for it before; the program keeps the total over every session. The person who opened it.", example = crate::examples::bill)]
+    Bill { session: String, seconds: u64 },
+    #[tool_op(description = "Set the budget, in cents, that spending is shown against (what the owner put on the service's account), or clear it with null. The owner of the setup key, or whom its access list names.", example = crate::examples::set_budget)]
+    SetBudget { cents: Option<u64> },
 }
 
 /// Where a session stands: waiting on the service, open, refused with its words, or closed.
@@ -103,6 +108,14 @@ pub struct Session {
     pub answers: Option<String>,
     pub opened: u64,
     pub standing: Standing,
+}
+
+/// What sessions have been billed: the budget's owner, the budget in cents, and the billed audio seconds over every session.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Spending {
+    pub owner: AccountNumber,
+    pub budget_cents: Option<u64>,
+    pub billed_seconds: u64,
 }
 
 /// A ring's answer: a session opened for it, declined, or run out unanswered.
@@ -167,6 +180,10 @@ pub enum Query {
     #[reads(SETUP)]
     #[tool_query(description = "The session setup the program sends with each offer, before it sets client.", example = crate::examples::setup)]
     Setup,
+    #[ask(Reply::Spending(Spending))]
+    #[reads(CONFIG, BUDGET, BILLED_TOTAL)]
+    #[tool_query(description = "The budget's owner, the budget in cents (null when unset), and the billed audio seconds recorded over every session.", example = crate::examples::spending)]
+    Spending,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -175,6 +192,7 @@ pub enum Reply {
     Ring(Option<Ring>),
     Rings(PageResponse<Listed>),
     Setup(String),
+    Spending(Spending),
 }
 
 pub fn seconds(time_ms: u64) -> u64 {
@@ -199,6 +217,14 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("setup", Value::count(setup.len() as u64))],
         ),
         Op::Expire { ring } => (format!("Ring {ring} runs out"), Vec::new()),
+        Op::Bill { session, seconds } => (
+            format!("Bill voice session {session}"),
+            vec![field("seconds", Value::count(*seconds))],
+        ),
+        Op::SetBudget { cents } => (
+            "Set the voice budget".to_owned(),
+            vec![field("cents", Value::count(cents.unwrap_or_default()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -209,6 +235,15 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Open", "Close", "Ring", "Decline", "SetSetup", "Expire"]
+        [
+            "Open",
+            "Close",
+            "Ring",
+            "Decline",
+            "SetSetup",
+            "Expire",
+            "Bill",
+            "SetBudget"
+        ]
     );
 }

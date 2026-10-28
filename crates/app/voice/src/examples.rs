@@ -49,6 +49,21 @@ pub(crate) fn expire() -> Op {
     Op::Expire { ring: RING.into() }
 }
 
+pub(crate) fn bill() -> Op {
+    Op::Bill {
+        session: SESSION.into(),
+        seconds: 134,
+    }
+}
+
+pub(crate) fn set_budget() -> Op {
+    Op::SetBudget { cents: Some(1000) }
+}
+
+pub(crate) fn spending() -> Query {
+    Query::Spending
+}
+
 pub(crate) fn session() -> Query {
     Query::Session { id: SESSION.into() }
 }

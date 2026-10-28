@@ -22,6 +22,8 @@ closed: the answer that lands after it is not kept.
 | `Decline { ring }` | the account the ring rings, while it rings |
 | `SetSetup { setup }` | the owner of the `setup` key, or whom its access list names |
 | `Expire { ring }` | voice's own scheduled run, which `Ring` books |
+| `Bill { session, seconds }` | the account that opened the session |
+| `SetBudget { cents }` | the owner of the `setup` key, or whom its access list names |
 
 Both keys are owned by `Config::owner` from `init`, and each is the owner's
 alone until the owner lists others in the ownership program. An open session
@@ -40,6 +42,10 @@ own `data_channel` lists (`CLIENT_EVENTS`, `SERVER_EVENTS`), so an app cannot
 widen what its side of a session may send or hear. A 2xx answer's
 `session.id` and `transport.sdp` make the session `Open`; anything else makes
 it `Refused` with the status and the service's message.
+
+## Spending
+
+The service bills a Live session by its audio seconds. The app reports a session's cumulative seconds as the service last told them (`session.usage.updated`, then `session.closed`) with `Bill`, which replaces what it recorded for that session, so a later report never counts twice. The program keeps the total over every session. `SetBudget` records what the owner put on the service's account, in cents. `Spending` answers the owner, the budget and the billed seconds, which a view turns into money at the service's rate. It counts only sessions opened through voice: the service's account may spend elsewhere too.
 
 ## Rings
 

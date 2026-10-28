@@ -3,7 +3,8 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Need, Program, QueryCtx, Resource, decoded};
 
 use crate::rules::{
-    self, RINGS, SESSIONS, SETUP, close, decline, expire, open, ring, ringing, set_setup,
+    self, RINGS, SESSIONS, SETUP, bill, close, decline, expire, open, ring, ringing, set_budget,
+    set_setup, spending,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -30,6 +31,7 @@ impl Program for Voice {
             Query::Ring { id } => Reply::Ring(RINGS.get(ctx, &id)?),
             Query::Ringing { account, page } => Reply::Rings(ringing(ctx, account, &page)?),
             Query::Setup => Reply::Setup(SETUP.get(ctx)?.unwrap_or_default()),
+            Query::Spending => Reply::Spending(spending(ctx)?),
         })
     }
 
@@ -62,6 +64,8 @@ impl Awaiting for Voice {
             Op::Decline { ring } => decline(&ctx, ring),
             Op::SetSetup { setup } => set_setup(&ctx, setup),
             Op::Expire { ring } => expire(&ctx, ring),
+            Op::Bill { session, seconds } => bill(&ctx, session, seconds),
+            Op::SetBudget { cents } => set_budget(&ctx, cents),
         }
     }
 }

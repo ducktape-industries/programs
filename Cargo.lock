@@ -6964,6 +6964,8 @@ version = "0.1.0"
 dependencies = [
  "chat",
  "ducklink",
+ "harness",
+ "identity",
  "serde",
  "serde_json",
  "view",

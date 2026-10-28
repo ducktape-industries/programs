@@ -458,3 +458,65 @@ fn the_agent_a_session_talks_with_closes_it_as_the_person_asked() {
         Standing::Closed { at }
     );
 }
+
+fn spent(world: &World) -> Spending {
+    let Reply::Spending(spending) = world.chain.query(PROGRAM, &Query::Spending).unwrap() else {
+        panic!("Spending answers Spending");
+    };
+    spending
+}
+
+#[test]
+fn the_opener_bills_a_session_with_its_reported_seconds_and_the_total_keeps_every_session() {
+    let world = world();
+    world.open(EDDY, "one", None).unwrap();
+    world.open(EDDY, "two", None).unwrap();
+    let bill = |session: &str, seconds| Op::Bill {
+        session: session.into(),
+        seconds,
+    };
+    world.send(EDDY, &bill("one", 30)).unwrap();
+    world.send(EDDY, &bill("one", 75)).unwrap();
+    world.send(EDDY, &bill("two", 20)).unwrap();
+    assert_eq!(spent(&world).billed_seconds, 95);
+    let not_theirs = world.send(CHIEF, &bill("one", 1)).unwrap_err();
+    assert_eq!(not_theirs.code, code::UNAUTHORIZED);
+    let unknown = world.send(EDDY, &bill("none", 1)).unwrap_err();
+    assert_eq!(unknown.code, code::NOT_FOUND);
+    assert_eq!(spent(&world).billed_seconds, 95);
+}
+
+#[test]
+fn the_setup_owner_sets_the_budget_and_spending_names_them() {
+    let world = world();
+    assert_eq!(
+        spent(&world),
+        Spending {
+            owner: world.eddy,
+            budget_cents: None,
+            billed_seconds: 0
+        }
+    );
+    let budget = |cents| Op::SetBudget { cents };
+    let stranger = world.send(CHIEF, &budget(Some(500))).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED);
+    world.send(EDDY, &budget(Some(1000))).unwrap();
+    assert_eq!(spent(&world).budget_cents, Some(1000));
+    world.send(EDDY, &budget(None)).unwrap();
+    assert_eq!(spent(&world).budget_cents, None);
+}
+
+#[test]
+fn the_app_hears_every_server_event_voice_view_reads() {
+    let read_by_the_view = [
+        "session.input_transcript.delta",
+        "session.output_transcript.delta",
+        "session.delegation.created",
+        "session.usage.updated",
+        "session.closed",
+        "error",
+    ];
+    for event in read_by_the_view {
+        assert!(SERVER_EVENTS.contains(&event), "{event} is not allowed");
+    }
+}
