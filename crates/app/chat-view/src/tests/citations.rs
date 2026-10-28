@@ -78,6 +78,33 @@ fn source_block_renders_and_opens_the_recorded_link_in_both_shells() {
     }
 }
 
+fn show_cited_answer(cx: &mut TestAppContext, view: &Entity<Chat>, text: &str) {
+    let supplied = [
+        ("first", "Rust Versions — releases.rs"),
+        ("second", "Announcing Rust 1.99.0"),
+    ]
+    .map(|(reference, title)| chat::Citation {
+        reference: reference.into(),
+        source: Some(chat::CitationSource {
+            title: title.into(),
+            url: format!("https://docs.example/{reference}"),
+        }),
+    });
+    let mut message = row(3, 7, text);
+    message.blocks = chat::citations::normalize(&chat::parse_message(&message.text), &supplied);
+    cx.update(view, |chat, _, cx| {
+        chat.room
+            .as_mut()
+            .unwrap()
+            .messages
+            .ready_mut()
+            .unwrap()
+            .push(message);
+        cx.notify();
+    });
+    cx.run_until_parked();
+}
+
 #[test]
 fn body_references_draw_as_raised_figures_in_both_shells() {
     for touch in [false, true] {
@@ -86,26 +113,11 @@ fn body_references_draw_as_raised_figures_in_both_shells() {
         if touch {
             cx.simulate_resize(390., 844.);
         }
-        let supplied = ["first", "second"].map(|reference| chat::Citation {
-            reference: reference.into(),
-            source: Some(chat::CitationSource {
-                title: reference.into(),
-                url: format!("https://docs.example/{reference}"),
-            }),
-        });
-        let mut message = row(3, 7, "Answer [^first][^second] and [^first] `[^code]`.");
-        message.blocks = chat::citations::normalize(&chat::parse_message(&message.text), &supplied);
-        cx.update(&view, |chat, _, cx| {
-            chat.room
-                .as_mut()
-                .unwrap()
-                .messages
-                .ready_mut()
-                .unwrap()
-                .push(message);
-            cx.notify();
-        });
-        cx.run_until_parked();
+        show_cited_answer(
+            &mut cx,
+            &view,
+            "Answer [^first][^second] and [^first] `[^code]`.",
+        );
         let Some(wire::Node::RichText { text, .. }) = cx.find("chat-message-m3-block-0") else {
             panic!()
         };
@@ -113,4 +125,34 @@ fn body_references_draw_as_raised_figures_in_both_shells() {
         assert!(text.contains("[^code]"), "{text}");
         assert!(!text.contains("[1]"), "{text}");
     }
+}
+
+#[test]
+fn export_citation_screens() {
+    let shown = [
+        ("citations-desktop", 1100, 760, false),
+        ("citations-phone", 390, 844, true),
+    ]
+    .map(|(name, width, height, touch)| ::view::testing::Screen {
+        name,
+        state: "cited",
+        width,
+        height,
+        touch,
+    });
+    ::view::testing::export_screens(
+        "CHAT_SCREEN_EXPORT",
+        "chat/citations",
+        &shown,
+        |_| {
+            let (mut cx, view) = opened();
+            show_cited_answer(
+                &mut cx,
+                &view,
+                "Rust 1.99.1 is the current stable release [^first]. It follows 1.99.0, which stabilized new const APIs[^second][^first].",
+            );
+            cx
+        },
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
 }
