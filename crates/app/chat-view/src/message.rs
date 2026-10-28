@@ -376,61 +376,76 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
     if spans.iter().all(|span| span.marks.is_empty()) {
         return Vec::new();
     }
+    let mut styled: Vec<ChatSpan> = Vec::new();
     let mut follows_reference = false;
-    spans
-        .iter()
-        .filter_map(|span| {
-            let mut text = span_display(span, names);
-            if text.is_empty() {
-                return None;
-            }
-            let is_reference = span
-                .marks
-                .iter()
-                .any(|mark| matches!(mark, Mark::Citation(_)));
-            if is_reference {
-                text = raised_reference(&text, follows_reference);
-            }
-            follows_reference = is_reference;
-            let link = span.marks.iter().find_map(|mark| match mark {
-                Mark::Link(url) => Some(url.clone()),
-                _ => None,
-            });
-            let mention = span.marks.iter().find_map(|mark| match mark {
-                Mark::Mention(Principal::Account(account)) => Some(account.to_string()),
-                Mark::Mention(_) => Some(String::new()),
-                _ => None,
-            });
-            let bold = span.marks.contains(&Mark::Bold);
-            let italic = span.marks.contains(&Mark::Italic);
-            let code = span.marks.contains(&Mark::Code);
-            let style = match (link, mention, bold, italic) {
-                (Some(url), _, _, _) => SpanStyle::Link(url),
-                (None, Some(account), _, _) => SpanStyle::Mention(account),
-                (None, None, _, _) if code => SpanStyle::Code,
-                (None, None, true, true) => SpanStyle::BoldItalic,
-                (None, None, true, false) => SpanStyle::Bold,
-                (None, None, false, true) => SpanStyle::Italic,
-                (None, None, false, false) => SpanStyle::Plain,
+    for span in spans {
+        let mut text = span_display(span, names);
+        if text.is_empty() {
+            continue;
+        }
+        let is_reference = span
+            .marks
+            .iter()
+            .any(|mark| matches!(mark, Mark::Citation(_)));
+        let raised = is_reference.then(|| raised_figures(&text)).flatten();
+        if let Some(figures) = raised {
+            text = if follows_reference {
+                format!("\u{2009}{figures}")
+            } else {
+                figures
             };
-            Some(ChatSpan { text, style })
-        })
-        .collect()
+            hug_preceding_text(&mut styled);
+        }
+        follows_reference = is_reference;
+        let link = span.marks.iter().find_map(|mark| match mark {
+            Mark::Link(url) => Some(url.clone()),
+            _ => None,
+        });
+        let mention = span.marks.iter().find_map(|mark| match mark {
+            Mark::Mention(Principal::Account(account)) => Some(account.to_string()),
+            Mark::Mention(_) => Some(String::new()),
+            _ => None,
+        });
+        let bold = span.marks.contains(&Mark::Bold);
+        let italic = span.marks.contains(&Mark::Italic);
+        let code = span.marks.contains(&Mark::Code);
+        let style = match (link, mention, bold, italic) {
+            (Some(url), _, _, _) => SpanStyle::Link(url),
+            (None, Some(account), _, _) => SpanStyle::Mention(account),
+            (None, None, _, _) if code => SpanStyle::Code,
+            (None, None, true, true) => SpanStyle::BoldItalic,
+            (None, None, true, false) => SpanStyle::Bold,
+            (None, None, false, true) => SpanStyle::Italic,
+            (None, None, false, false) => SpanStyle::Plain,
+        };
+        styled.push(ChatSpan { text, style });
+    }
+    styled
 }
 
 const SUPERSCRIPT_FIGURES: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
 
-fn raised_reference(reference: &str, follows_reference: bool) -> String {
-    let figures: Option<String> = reference
-        .trim_start_matches('[')
-        .trim_end_matches(']')
+fn raised_figures(reference: &str) -> Option<String> {
+    let number = reference.strip_prefix('[')?.strip_suffix(']')?;
+    if number.is_empty() {
+        return None;
+    }
+    number
         .chars()
         .map(|figure| figure.to_digit(10).map(|digit| SUPERSCRIPT_FIGURES[digit as usize]))
-        .collect();
-    match figures {
-        Some(figures) if follows_reference => format!("\u{2009}{figures}"),
-        Some(figures) => figures,
-        None => reference.to_owned(),
+        .collect()
+}
+
+fn hug_preceding_text(styled: &mut Vec<ChatSpan>) {
+    let Some(preceding) = styled.last_mut() else {
+        return;
+    };
+    if preceding.style == SpanStyle::Code {
+        return;
+    }
+    preceding.text.truncate(preceding.text.trim_end().len());
+    if preceding.text.is_empty() {
+        styled.pop();
     }
 }
 
