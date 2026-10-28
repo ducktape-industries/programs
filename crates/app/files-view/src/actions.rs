@@ -8,7 +8,7 @@ use files::Node;
 use view::design::Pages;
 use view::prelude::*;
 
-use crate::state::{Note, Route, Sheet, name_of};
+use crate::state::{Note, Route, Sheet, name_of, parent_of};
 use crate::{Files, queries};
 
 // What a markdown file at `path` hands a pressed link to: its folder's.
@@ -29,6 +29,25 @@ pub(crate) fn link(chain: &str, path: &str) -> Option<String> {
 
 impl Files {
     pub(crate) fn open(&mut self, route: Route, cx: &mut Context<Self>) {
+        match self.listed_link(&route) {
+            Some(link) => self.open_through(link, Self::open_route, cx),
+            None => self.open_route(route, cx),
+        }
+    }
+
+    fn listed_link(&self, route: &Route) -> Option<String> {
+        let Route::File(path) = route else {
+            return None;
+        };
+        let listed = self
+            .folder_at(parent_of(path))?
+            .entries
+            .iter()
+            .find(|entry| entry.path == *path)?;
+        matches!(listed.node, Node::Symlink { .. }).then(|| path.clone())
+    }
+
+    fn open_route(&mut self, route: Route, cx: &mut Context<Self>) {
         match self.page() {
             Route::File(_) | Route::Snapshot(_) => self.pages.replace(route),
             Route::Places | Route::Folder(_) | Route::History => self.pages.push(route),
@@ -51,14 +70,23 @@ impl Files {
             cx.notify();
             return;
         }
+        self.open_through(path, Self::open_from_places, cx);
+    }
+
+    fn open_through(
+        &mut self,
+        path: String,
+        open: fn(&mut Self, Route, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) {
         let read = queries::entry(cx.host(), path.clone());
         cx.land(read, move |view, entry, cx| match entry {
             Ok(entry) => {
-                let route = match entry.map(|entry| entry.node) {
-                    Some(Node::Dir { .. }) => Route::Folder(path),
-                    Some(Node::File { .. } | Node::Symlink { .. }) | None => Route::File(path),
+                let route = match entry {
+                    Some(entry) => Route::of(&entry),
+                    None => Route::File(path),
                 };
-                view.open_from_places(route, cx);
+                open(view, route, cx);
             }
             Err(refusal) => {
                 view.note = Some(Note::Refused(design::sentence(&refusal)));

@@ -38,6 +38,95 @@ pub(crate) fn node_at(
     Ok(None)
 }
 
+pub(crate) const SYMLINKS_FOLLOWED_AT_MOST: usize = 40;
+
+pub(crate) enum Followed {
+    Reached { path: Vec<String>, node: Node },
+    Dangling { path: Vec<String>, target: String },
+    Missing,
+}
+
+enum Reach {
+    Reached(Node),
+    Missing,
+    Linked { depth: usize, target: String },
+}
+
+pub(crate) fn follow(
+    ctx: &QueryCtx,
+    root: &BlobId,
+    segments: &[String],
+    at: At,
+) -> Result<Followed, Error> {
+    let mut path = segments.to_vec();
+    let mut last_link = None;
+    let mut links_followed = 0;
+    loop {
+        let (depth, target) = match reach(ctx, root, &path, at)? {
+            Reach::Reached(node) => return Ok(Followed::Reached { path, node }),
+            Reach::Missing => {
+                return Ok(match last_link {
+                    Some((path, target)) => Followed::Dangling { path, target },
+                    None => Followed::Missing,
+                });
+            }
+            Reach::Linked { depth, target } => (depth, target),
+        };
+        if links_followed == SYMLINKS_FOLLOWED_AT_MOST {
+            return Err(invalid(format!(
+                "{} passes through more than {SYMLINKS_FOLLOWED_AT_MOST} symlinks",
+                join(segments)
+            )));
+        }
+        links_followed += 1;
+        let link_is_the_last_segment = depth + 1 == path.len();
+        if link_is_the_last_segment {
+            last_link = Some((path.clone(), target.clone()));
+        }
+        let mut next = linked(&path[..depth], &target);
+        next.extend_from_slice(&path[depth + 1..]);
+        path = next;
+    }
+}
+
+fn reach(ctx: &QueryCtx, root: &BlobId, path: &[String], at: At) -> Result<Reach, Error> {
+    let mut dir = *root;
+    for (depth, name) in path.iter().enumerate() {
+        let Some(node) = tree_at(ctx, &dir, at)?.entries.remove(name) else {
+            return Ok(Reach::Missing);
+        };
+        let last = depth + 1 == path.len();
+        match node {
+            Node::Symlink { target } => return Ok(Reach::Linked { depth, target }),
+            Node::Dir { tree, .. } if !last => dir = tree,
+            Node::File { .. } if !last => return Ok(Reach::Missing),
+            node => return Ok(Reach::Reached(node)),
+        }
+    }
+    let entries = tree_at(ctx, root, at)?.entries.len() as u64;
+    Ok(Reach::Reached(Node::Dir {
+        tree: *root,
+        entries,
+    }))
+}
+
+fn linked(folder: &[String], target: &str) -> Vec<String> {
+    let mut path = match target.starts_with('/') {
+        true => Vec::new(),
+        false => folder.to_vec(),
+    };
+    for segment in target.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                path.pop();
+            }
+            name => path.push(name.to_owned()),
+        }
+    }
+    path
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Lines {
     Held,

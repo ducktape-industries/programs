@@ -12,7 +12,7 @@ use crate::paths::{Roots, join, segments};
 use crate::state::{
     DIFFS, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, minted, newest_first, resolve,
 };
-use crate::tree::node_at;
+use crate::tree::{Followed, follow};
 use crate::{
     CHUNK_SIZE, Contents, DiffEntry, DiffKind, EntryInfo, Fold, Hit, Node, PageRequest,
     PageResponse, PatternHit, PinRow, SnapshotRow,
@@ -63,14 +63,6 @@ fn info(ctx: &QueryCtx, path: String, node: Node, at: At) -> Result<EntryInfo, E
     Ok(EntryInfo { path, node, meta })
 }
 
-fn root_node(ctx: &QueryCtx, root: &BlobId, at: At) -> Result<Node, Error> {
-    let entries = tree_at(ctx, root, at)?.entries.len() as u64;
-    Ok(Node::Dir {
-        tree: *root,
-        entries,
-    })
-}
-
 pub(crate) fn stat(
     ctx: &QueryCtx,
     path: &str,
@@ -81,13 +73,13 @@ pub(crate) fn stat(
         return Ok((None, None));
     };
     let at = age(ctx, &row)?;
-    let node = match segments.is_empty() {
-        true => Some(root_node(ctx, &row.root, at)?),
-        false => node_at(ctx, &row.root, &segments, at)?,
+    let entry = match follow(ctx, &row.root, &segments, at)? {
+        Followed::Reached { path: real, node } => Some(info(ctx, join(&real), node, at)?),
+        Followed::Dangling { path: link, target } => {
+            Some(info(ctx, join(&link), Node::Symlink { target }, at)?)
+        }
+        Followed::Missing => None,
     };
-    let entry = node
-        .map(|node| info(ctx, join(&segments), node, at))
-        .transpose()?;
     Ok((Some(row.id), entry))
 }
 
@@ -104,11 +96,11 @@ pub(crate) fn list(
     let found = match &row {
         Some(row) => {
             let at = age(ctx, row)?;
-            directory(ctx, &row.root, &segments, at)?.map(|dir| (dir, at))
+            directory(ctx, &row.root, &segments, at)?.map(|(real, dir)| (real, dir, at))
         }
         None => None,
     };
-    let Some((dir, at)) = found else {
+    let Some((real, dir, at)) = found else {
         let empty_root_is_listable =
             segments.is_empty() || Roots::read(ctx)?.is_namespace_root(&segments);
         if !empty_root_is_listable {
@@ -123,7 +115,7 @@ pub(crate) fn list(
     let mut items = Vec::new();
     let mut last = None;
     for (name, node) in rest.by_ref().take(walk.limit) {
-        let mut child = segments.clone();
+        let mut child = real.clone();
         child.push(name.clone());
         items.push(info(ctx, join(&child), node, at)?);
         last = Some(name);
@@ -137,18 +129,18 @@ fn directory(
     root: &BlobId,
     segments: &[String],
     at: At,
-) -> Result<Option<BlobId>, Error> {
-    if segments.is_empty() {
-        return Ok(Some(*root));
-    }
-    match node_at(ctx, root, segments, at)? {
-        Some(Node::Dir { tree, .. }) => Ok(Some(tree)),
-        Some(other) => Err(invalid(format!(
+) -> Result<Option<(Vec<String>, BlobId)>, Error> {
+    match follow(ctx, root, segments, at)? {
+        Followed::Reached {
+            path: real,
+            node: Node::Dir { tree, .. },
+        } => Ok(Some((real, tree))),
+        Followed::Reached { node, .. } => Err(invalid(format!(
             "{} is a {}, not a directory",
             join(segments),
-            other.kind()
+            node.kind()
         ))),
-        None => Ok(None),
+        Followed::Dangling { .. } | Followed::Missing => Ok(None),
     }
 }
 
@@ -162,23 +154,22 @@ pub(crate) fn read(
     let segments = segments(path)?;
     let row = resolve(ctx, at)?
         .ok_or_else(|| not_found(format!("nothing is at {path}: no commit yet")))?;
-    if segments.is_empty() {
-        return Err(invalid("/ is a directory, not a file"));
-    }
     let at = age(ctx, &row)?;
-    let node = node_at(ctx, &row.root, &segments, at)?
-        .ok_or_else(|| not_found(format!("nothing is at {path}")))?;
-    let (size, bytes) = match node {
-        Node::File { file: id, size, .. } => {
-            (size, read_file(ctx, &file_at(ctx, &id, at)?, offset, len)?)
+    let (size, bytes) = match follow(ctx, &row.root, &segments, at)? {
+        Followed::Reached {
+            node: Node::File { file: id, size, .. },
+            ..
+        } => (size, read_file(ctx, &file_at(ctx, &id, at)?, offset, len)?),
+        Followed::Reached { .. } => {
+            return Err(invalid(format!("{path} is a directory, not a file")));
         }
-        Node::Symlink { target } => {
-            let bytes = target.as_bytes();
-            let start = (offset as usize).min(bytes.len());
-            let end = start.saturating_add(len as usize).min(bytes.len());
-            (bytes.len() as u64, bytes[start..end].to_vec())
+        Followed::Dangling { path: link, target } => {
+            return Err(not_found(format!(
+                "nothing is at {path}: the symlink {} points at {target}, where nothing is",
+                join(&link)
+            )));
         }
-        Node::Dir { .. } => return Err(invalid(format!("{path} is a directory, not a file"))),
+        Followed::Missing => return Err(not_found(format!("nothing is at {path}"))),
     };
     let eof = offset.saturating_add(bytes.len() as u64) >= size;
     Ok(Contents {
@@ -212,6 +203,25 @@ fn reaches_past(dir: &str, cursor: Option<&str>) -> bool {
     true
 }
 
+fn through_links(ctx: &QueryCtx, root: &BlobId, prefix: &str, at: At) -> Result<String, Error> {
+    let Some((folders, last)) = prefix
+        .strip_prefix('/')
+        .and_then(|rest| rest.rsplit_once('/'))
+    else {
+        return Ok(prefix.to_owned());
+    };
+    let folders: Vec<String> = folders.split('/').map(str::to_owned).collect();
+    let Followed::Reached {
+        path: mut real,
+        node: Node::Dir { .. },
+    } = follow(ctx, root, &folders, at)?
+    else {
+        return Ok(prefix.to_owned());
+    };
+    real.push(last.to_owned());
+    Ok(join(&real))
+}
+
 struct Finding<'a> {
     prefix: &'a str,
     after: Option<&'a str>,
@@ -233,11 +243,13 @@ pub(crate) fn find(
     let Some(row) = row else {
         return Ok((snapshot, walk.page(Vec::new(), None)));
     };
+    let at = age(ctx, &row)?;
+    let prefix = through_links(ctx, &row.root, prefix, at)?;
     let mut finding = Finding {
-        prefix,
+        prefix: &prefix,
         after: walk.after.as_deref(),
         limit: walk.limit,
-        at: age(ctx, &row)?,
+        at,
         found: Vec::new(),
         more: false,
     };
@@ -399,14 +411,16 @@ fn search(
         return Ok(walk.page(Vec::new(), None));
     };
     let (after, inside) = resumed(walk.after.as_deref())?;
+    let at = age(ctx, &row)?;
+    let prefix = through_links(ctx, &row.root, prefix, at)?;
     let mut grepping = Grepping {
         patterns,
         fold,
-        prefix,
+        prefix: &prefix,
         after,
         inside,
         limit: walk.limit,
-        at: age(ctx, &row)?,
+        at,
         hits: Vec::new(),
         read: 0,
         scanned: None,

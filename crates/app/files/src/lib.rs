@@ -250,11 +250,11 @@ pub enum Query {
     History { page: PageRequest },
     #[ask(Reply::Stat { snapshot: Option<BlobId>, entry: Option<EntryInfo> })]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
-    #[tool_query(description = "What is at a path (a file with its size and exec bit, a directory, a symlink) and its meta, or null; at null reads the head.", example = examples::stat)]
+    #[tool_query(description = "What a path reaches through its symlinks (a file with its size and exec bit, or a directory) at its real path, and its meta; a symlink that reaches nothing answers itself; null where nothing is. at null reads the head.", example = examples::stat)]
     Stat { path: String, at: Option<BlobId> },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
-    #[tool_query(description = "A directory's entries, a page at a time.", example = examples::list)]
+    #[tool_query(description = "A directory's entries, a page at a time: the directory a path reaches through its symlinks, each entry at its real path, a symlink in it listed as itself.", example = examples::list)]
     List {
         path: String,
         at: Option<BlobId>,
@@ -262,7 +262,7 @@ pub enum Query {
     },
     #[ask(Reply::Contents(crate::Contents))]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
-    #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof).", example = examples::read)]
+    #[tool_query(description = "len bytes of a file from offset, with the file's size and whether the read reached its end (eof). The path is read through its symlinks.", example = examples::read)]
     Read {
         path: String,
         at: Option<BlobId>,
@@ -271,7 +271,7 @@ pub enum Query {
     },
     #[ask(Reply::Listing { snapshot: Option<BlobId>, entries: PageResponse<EntryInfo> })]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
-    #[tool_query(description = "Every file and directory whose path starts with prefix, in path order.", example = examples::find)]
+    #[tool_query(description = "Every file and directory whose path starts with prefix, in path order. A prefix whose folders run through a symlink is read where they lead, its last part kept as written (a trailing / follows a link it names); a symlink the walk meets is listed, not followed.", example = examples::find)]
     Find {
         prefix: String,
         at: Option<BlobId>,
