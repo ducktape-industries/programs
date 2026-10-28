@@ -13,14 +13,19 @@ fn schemed() -> World {
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
+    schemed_listing(files_code, Vec::new())
+}
+
+fn schemed_listing(files_code: Vec<u8>, more: Vec<(&'static str, Vec<u8>)>) -> World {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
-    let codes = [
+    let mut codes = vec![
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
         (files::PROGRAM, files_code),
         (egress::PROGRAM, code_with(&interface::<Egress>())),
         ("valset", module(&[])),
     ];
+    codes.extend(more);
     listed(&world.chain, &codes);
     let closed = chat::Op::CreateChannel {
         channel_id: "closed".into(),
@@ -132,6 +137,88 @@ fn the_model_reads_a_programs_shapes_asks_its_queries_and_reads_the_replies() {
         *snapshot,
         json!({ "sha256": abi::hex(head(chain).digest()) })
     );
+}
+
+#[test]
+fn an_agent_reads_its_own_tally_and_usage_from_a_tool_call_but_no_calls_answer() {
+    let world = schemed_listing(
+        code_with(&interface::<files::Files>()),
+        vec![(PROGRAM, code_with(&interface::<crate::Harness>()))],
+    );
+    let chain = &world.chain;
+    let thread = world.opened("m1", "read your own usage", Some(WINDOW));
+    let asked = |query: Value| json!({ "program": PROGRAM, "query": query });
+    let calls = [
+        (
+            "q_tally",
+            "network_query",
+            asked(json!({ "tally": { "thread": thread } })),
+        ),
+        (
+            "q_usage",
+            "network_query",
+            asked(json!({ "usage": {
+                "agent": world.agent,
+                "from": 0,
+                "to": 1,
+                "page": { "limit": 20 },
+            } })),
+        ),
+        (
+            "q_tool",
+            "network_query",
+            asked(json!({ "tool": { "thread": thread, "call": "q_tally" } })),
+        ),
+    ];
+    turn(chain, 3, &calls);
+
+    let Reply::Tally(tally) = chain.query(PROGRAM, &Query::Tally { thread }).unwrap() else {
+        panic!("harness answers a tally")
+    };
+    assert!(tally.usage.input > 0);
+    let read = json_result(chain, thread, "q_tally");
+    assert_eq!(
+        read["reply"]["tally"]["usage"],
+        json!({
+            "input": tally.usage.input,
+            "output": tally.usage.output,
+            "cache_read": tally.usage.cache_read,
+            "cache_write": tally.usage.cache_write,
+        })
+    );
+
+    let Reply::Usage(report) = chain
+        .query(
+            PROGRAM,
+            &Query::Usage {
+                agent: world.agent,
+                from: 0,
+                to: 1,
+                page: PageRequest::every(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!("harness answers a usage page")
+    };
+    let turns = report
+        .records
+        .items
+        .iter()
+        .filter(|record| !matches!(record.kind, UsageKind::Tool { .. }))
+        .count();
+    assert!(turns > 0);
+    let usage = json_result(chain, thread, "q_usage");
+    let items = usage["reply"]["usage"]["records"]["items"]
+        .as_array()
+        .unwrap();
+    let read_turns = items
+        .iter()
+        .filter(|record| record["kind"].get("tool").is_none())
+        .count();
+    assert_eq!(read_turns, turns);
+
+    assert!(refusal(chain, thread, "q_tool").contains("not from inside another tool call"));
 }
 
 #[test]
