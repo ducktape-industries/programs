@@ -2543,23 +2543,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "forge-reach"
-version = "0.1.0"
-dependencies = [
- "abi",
- "access",
- "borsh",
- "chat",
- "describe",
- "ducklink",
- "forge",
- "gitcore",
- "program",
- "scheduler",
- "store",
-]
-
-[[package]]
 name = "forge-review-chat"
 version = "0.1.0"
 dependencies = [
@@ -2629,7 +2612,6 @@ dependencies = [
  "egress",
  "files",
  "forge",
- "forge-reach",
  "forge-review-chat",
  "gitcore",
  "halo",
