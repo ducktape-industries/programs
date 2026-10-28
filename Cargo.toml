@@ -54,19 +54,19 @@ gpui = { package = "gpui-pre", git = "https://github.com/ducktape-industries/gpu
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host the founding suite runs the boot set on and
 # the key schemes it signs with, and the probe fixture it seats
 # (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
-consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
+consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
 
 # ---- external
 commonware-codec = { version = "2026.9.0", default-features = false }
@@ -207,5 +207,5 @@ strip = "debuginfo"
 [patch.crates-io]
 # core's state crate builds on its vendored commonware-storage (an owned reader of the QMDB log),
 # so every build that links it takes the same copy
-commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "ebfc1d3dbdc526800d516fbf0ac9503f95205d40" }
+commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "fb23487857d45365714176f77522bb87cad45020" }
 gpui-pre-scheduler = { git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92" }
