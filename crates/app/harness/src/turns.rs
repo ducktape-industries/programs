@@ -1125,7 +1125,15 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());
     let bound = binding(ctx, thread)?;
-    system.push(manual(agent, &thread.title, bound.as_ref()));
+    let branch_of = crate::branches::canonical_of(ctx, thread.id)?;
+    let branches = crate::agents::opens_branches(ctx, &agent.path);
+    system.push(manual(
+        agent,
+        &thread.title,
+        bound.as_ref(),
+        branch_of,
+        branches,
+    ));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
     let cache_key = thread.id.to_string();
@@ -1770,6 +1778,11 @@ fn record(
             window,
         },
     );
+    let answer_finished = reply.stop == Stop::EndTurn && asked.is_empty();
+    let essentials = match answer_finished {
+        true => crate::branches::closing_words(&reply.said),
+        false => String::new(),
+    };
     let actual_model = reply.model.clone();
     let turn = Body::Turn {
         model: reply.model,
@@ -1787,6 +1800,7 @@ fn record(
         crate::model_change::answered(ctx, thread, &lane.provider, &actual_model)?;
     }
     tallies::turned(ctx, thread.id, &usage)?;
+    crate::branches::merged(ctx, thread, &essentials)?;
     let mut calls = Vec::new();
     let turn_frame = thread.frames;
     for (index, call, tool, input) in asked {

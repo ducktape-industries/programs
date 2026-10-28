@@ -1,6 +1,6 @@
 //! The agents harness runs: an agent's setup (identity, its configuration file, its model), and
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
-//! channel, else its canonical one, which the agent, its manager or its claimed row's policy closes.
+//! channel, else a branch of its canonical one that a new chat thread opens, else the canonical one.
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, Foreign, Party, Principal, ProgramId, QueryCtx, code, not_found,
     unauthorized, unexpected_reply, wrong_state,
@@ -169,12 +169,23 @@ pub(crate) fn configured_file(
         pin,
         compaction_instruction,
         tool_continuation,
+        branches: _,
     } = parsed;
     let configured = match &pin.provider {
         Some(provider) => routed(ctx, snapshot, config, provider.clone())?,
         None => Configured::Unprovided { snapshot, config },
     };
     Ok((configured, pin, compaction_instruction, tool_continuation))
+}
+
+pub(crate) fn opens_branches(ctx: &QueryCtx, path: &str) -> bool {
+    let Ok((_, bytes)) = read(ctx, path, None) else {
+        return false;
+    };
+    match crate::config::PromptConfig::parse(&bytes) {
+        Ok(parsed) => parsed.branches,
+        Err(_) => false,
+    }
 }
 
 pub(crate) fn routed(
@@ -369,14 +380,33 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn conversation_words(title: &str, bound: Option<&Place>) -> String {
-    let Some(place) = bound else {
+fn conversation_words(
+    title: &str,
+    bound: Option<&Place>,
+    branch_of: Option<u64>,
+    branches: bool,
+) -> String {
+    let canonical_alone = bound.is_none() && !branches;
+    if canonical_alone {
         return format!(
             "- Conversation: {title}. It is your canonical conversation: every message to you \
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. Answer each where it came from: chat_post to its \
              channel, with reply_to for its thread."
+        );
+    }
+    let Some(place) = bound else {
+        return format!(
+            "- Conversation: {title}. It is your canonical conversation: every message to you \
+             arrives here, from every person and every place (channels, direct messages), \
+             except from a place one of your other conversations is bound to, and except a \
+             message in a chat thread or one in a channel that mentions you: that one opens a \
+             branch of this conversation bound to its thread, which starts from this \
+             conversation's context and answers there, and each answer the branch finishes \
+             comes back here as one input with its essentials. Each names who wrote it and \
+             where. Answer each where it came from: chat_post to its channel, with reply_to \
+             for its thread."
         );
     };
     let answer = match place {
@@ -387,6 +417,19 @@ fn conversation_words(title: &str, bound: Option<&Place>) -> String {
             format!("chat_post to channel {channel}, with reply_to {root}")
         }
     };
+    if let Some(canonical) = branch_of {
+        return format!(
+            "- Conversation: {title}. It is a branch of your canonical conversation {canonical}: \
+             it began from that conversation's context to answer {words} alone, so your other \
+             threads don't wait on it. Only messages from there arrive here, and a post of yours \
+             there from another of your conversations arrives here too. Answer there: {answer}. \
+             When you finish an answer, end your turn with its essentials for your canonical \
+             conversation, in a few lines: what was decided, what changed (with links), what is \
+             left, and who waits on what. harness gives that closing text to your canonical \
+             conversation as one input; end with no text when nothing changed for it.",
+            words = place.words(),
+        );
+    }
     format!(
         "- Conversation: {title}. It is one of several conversations you hold at once, bound \
          to {words}: only messages from there arrive here, and messages from anywhere else go \
@@ -396,7 +439,13 @@ fn conversation_words(title: &str, bound: Option<&Place>) -> String {
     )
 }
 
-pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>) -> String {
+pub(crate) fn manual(
+    agent: &Agent,
+    title: &str,
+    bound: Option<&Place>,
+    branch_of: Option<u64>,
+    branches: bool,
+) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
     // changed would miss the prompt cache from there on
     format!(
@@ -432,7 +481,7 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>) -> Strin
         name = agent.name,
         number = agent.number,
         manager = agent.manager,
-        conversation = conversation_words(title, bound),
+        conversation = conversation_words(title, bound, branch_of, branches),
     )
 }
 
@@ -510,6 +559,19 @@ enum Heard {
 impl Heard {
     fn light(self) -> bool {
         matches!(self, Heard::Reaction)
+    }
+
+    fn opens_a_branch(self, in_thread: bool) -> bool {
+        match self {
+            Heard::Mention => true,
+            Heard::Thread | Heard::Listen => in_thread,
+            Heard::Direct
+            | Heard::Watch
+            | Heard::Waited
+            | Heard::Notice
+            | Heard::Own
+            | Heard::Reaction => false,
+        }
     }
 
     fn addressed(self) -> bool {
@@ -856,9 +918,18 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
     };
+    let branch_at = posted
+        .as_ref()
+        .filter(|_| woke.is_none())
+        .filter(|row| why.opens_a_branch(row.thread.is_some()))
+        .filter(|row| chat::dm_peers(&row.channel_id).is_none())
+        .map(|row| Place::Thread {
+            channel: row.channel_id.clone(),
+            root: row.thread.unwrap_or(row.seq),
+        });
     let (mut thread, reached) = match review {
         Some(found) => found,
-        None => route(ctx, &agent, &places, place)?,
+        None => route(ctx, &agent, &places, place, branch_at)?,
     };
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
     let queued = posted.as_ref().filter(|_| why.addressed());

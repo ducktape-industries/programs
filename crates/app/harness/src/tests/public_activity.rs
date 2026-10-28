@@ -677,6 +677,7 @@ fn reviewer750_sync_arrived_continuation_keeps_completed_outcome() {
         pin: pin_of(PROVIDER),
         compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::Sync,
+        branches: false,
     };
     commit(&world.chain, ADA, CONFIG, &prompt.write());
     let thread = world.opened("sync-retain", "work", Some(WINDOW));

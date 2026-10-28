@@ -11,6 +11,7 @@ fn measure(separate: bool, sync: bool, single: bool) {
             pin: pin_of(PROVIDER),
             compaction_instruction: None,
             tool_continuation: crate::config::ToolContinuation::Sync,
+            branches: false,
         };
         commit(chain, ADA, CONFIG, &prompt.write());
     }

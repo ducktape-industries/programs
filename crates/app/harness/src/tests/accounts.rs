@@ -409,7 +409,7 @@ pub(super) fn configured_as(
         model: model.into(),
         ..scout()
     };
-    commit(chain, ADA, path, &config.write(&pin));
+    commit(chain, ADA, path, &one_conversation(&config, pin.clone()));
 }
 
 pub(super) fn agent_on(

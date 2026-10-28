@@ -4,6 +4,7 @@
 mod adopt;
 mod agents;
 mod bookings;
+mod branches;
 mod budget;
 mod calls;
 mod cards;

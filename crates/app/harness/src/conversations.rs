@@ -1,8 +1,9 @@
-//! An agent's conversations: a canonical thread that hears every input whose place no other is
-//! bound to, and threads anyone binds to a place (`OpenThread`). The agent or its manager renews
+//! An agent's conversations: a canonical thread, threads anyone binds to a place (`OpenThread`),
+//! and branches of the canonical one that a new chat thread opens. The agent or its manager renews
 //! the canonical one, its manager forks it, and it closes once idle and no longer current.
 use ::program::{
-    Error, ExecCtx, Principal, QueryCtx, already_exists, not_found, unauthorized, unexpected_reply,
+    Error, ExecCtx, Principal, QueryCtx, Range, already_exists, not_found, unauthorized,
+    unexpected_reply,
 };
 use abi::role::identity::AccountNumber;
 use forge_review_chat::{Query as MirrorQuery, Reply as MirrorReply};
@@ -11,9 +12,9 @@ use store::PageRequest;
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::state::{
     BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS, OPENERS,
-    PLACES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
+    PLACES, TALLIES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
 };
-use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
+use crate::{Asking, Body, Context, Frame, Place, Said, Tally, ThreadRow};
 
 pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
     let Some(id) = CURRENT.get(ctx, &agent)? else {
@@ -61,6 +62,7 @@ pub(crate) fn route(
     agent: &Agent,
     places: &[String],
     place: String,
+    branch_at: Option<Place>,
 ) -> Result<(ThreadRow, String), Error> {
     if let Some(found) = bound_at(ctx, agent.number, places)? {
         return Ok(found);
@@ -71,8 +73,40 @@ pub(crate) fn route(
     if let Some((row, _)) = bound_at(ctx, agent.number, &mirrored(ctx, &place)?)? {
         return Ok((row, place));
     }
+    let branched = match branch_at {
+        Some(at) => branch(ctx, agent, at)?,
+        None => None,
+    };
+    if let Some(found) = branched {
+        return Ok(found);
+    }
     let row = conversation(ctx, agent, &place)?;
     Ok((row, place))
+}
+
+fn branch(
+    ctx: &ExecCtx,
+    agent: &Agent,
+    place: Place,
+) -> Result<Option<(ThreadRow, String)>, Error> {
+    if !crate::agents::opens_branches(ctx, &agent.path) {
+        return Ok(None);
+    }
+    let Some(main) = current(ctx, agent.number)? else {
+        return Ok(None);
+    };
+    let key = place.key();
+    let opening = Opening::Branch {
+        from: main.id,
+        place,
+    };
+    let mut row = open(ctx, agent, key.clone(), &opening)?;
+    let from_summary = main.summary.map_or(1, |_| main.base);
+    copied(ctx, &main, &mut row, from_summary)?;
+    TALLIES.put(ctx, &row.id, &Tally::default());
+    crate::branches::opened(ctx, row.id, main.id);
+    THREADS.put(ctx, &row.id, &row);
+    Ok(Some((row, key)))
 }
 
 pub(crate) fn review_requested(
@@ -183,6 +217,7 @@ enum Opening {
     Fresh,
     Fork { from: u64 },
     Bound(Place),
+    Branch { from: u64, place: Place },
 }
 
 fn open(
@@ -197,6 +232,10 @@ fn open(
         Opening::Fresh => format!("conversation {id}"),
         Opening::Fork { from } => format!("conversation {id}, forked from conversation {from}"),
         Opening::Bound(bound) => format!("conversation {id}, bound to {}", bound.words()),
+        Opening::Branch { from, place } => format!(
+            "conversation {id}, a branch of conversation {from}, bound to {}",
+            place.words()
+        ),
     };
     let row = ThreadRow {
         id,
@@ -232,7 +271,7 @@ fn open(
             CURRENT.put(ctx, &agent.number, &id);
             replaced
         }
-        Opening::Bound(bound) => {
+        Opening::Bound(bound) | Opening::Branch { place: bound, .. } => {
             let binding = Binding {
                 thread: id,
                 place: bound.clone(),
@@ -345,7 +384,7 @@ pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Er
     };
     let opening = Opening::Fork { from: from.id };
     let mut row = open(ctx, &agent, from.place.clone(), &opening)?;
-    copied(ctx, &from, &mut row)?;
+    copied(ctx, &from, &mut row, 1)?;
     crate::tallies::kept(ctx, row.id)?;
     THREADS.put(ctx, &row.id, &row);
     crate::unanswered::moved(ctx, from.id, row.id)?;
@@ -418,8 +457,9 @@ fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {
     Ok(())
 }
 
-fn whole(ctx: &ExecCtx, id: u64) -> Result<Vec<Frame>, Error> {
-    let frames = FRAMES.scan(ctx, FRAMES.prefix_of(&id))?;
+fn whole(ctx: &ExecCtx, id: u64, first: u64) -> Result<Vec<Frame>, Error> {
+    let every = FRAMES.prefix_of(&id);
+    let frames = FRAMES.scan(ctx, Range::new(FRAMES.key(&(id, first)), every.end))?;
     Ok(frames.into_iter().map(|(_, frame)| frame).collect())
 }
 
@@ -463,8 +503,8 @@ fn answered(frames: &[Frame]) -> usize {
     frames.iter().position(waits).unwrap_or(frames.len())
 }
 
-fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow) -> Result<(), Error> {
-    let mut frames = whole(ctx, from.id)?;
+fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> Result<(), Error> {
+    let mut frames = whole(ctx, from.id, first)?;
     frames.truncate(answered(&frames));
     let cut = frames.last().map_or(0, |frame| frame.seq);
     crate::state::INHERITED_THROUGH.put(ctx, &row.id, &cut);

@@ -16,7 +16,12 @@ fn routed(chain: &MockChain, provider: &str, services: &[(&str, Wire)]) -> Resul
 }
 
 fn provided(chain: &MockChain, provider: &str) {
-    commit(chain, ADA, CONFIG, &scout().write(&pin_of(provider)));
+    commit(
+        chain,
+        ADA,
+        CONFIG,
+        &one_conversation(&scout(), pin_of(provider)),
+    );
 }
 
 fn configured(chain: &MockChain, agent: AccountNumber) -> Configured {

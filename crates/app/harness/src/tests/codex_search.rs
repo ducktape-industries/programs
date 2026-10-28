@@ -33,7 +33,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
         service: None,
         ..Pin::default()
     };
-    commit(chain, ADA, CONFIG, &config.write(&pin));
+    commit(chain, ADA, CONFIG, &one_conversation(&config, pin.clone()));
     let thread = world.mention("search-1", "Search for ducktape");
     chain.at(2, 0);
     model_read_on(chain, SERVICE, GPT, codex::PROVIDER);

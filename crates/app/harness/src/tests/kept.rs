@@ -16,7 +16,12 @@ fn switched(chain: &MockChain, model: &str, provider: &str) {
         compact_at: Some(1000),
         ..scout()
     };
-    commit(chain, ADA, CONFIG, &config.write(&pin_of(provider)));
+    commit(
+        chain,
+        ADA,
+        CONFIG,
+        &one_conversation(&config, pin_of(provider)),
+    );
 }
 
 fn asked(chain: &MockChain) -> [Value; 4] {

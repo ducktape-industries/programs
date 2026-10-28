@@ -35,6 +35,7 @@ pub struct PromptConfig {
     pub pin: Pin,
     pub compaction_instruction: Option<String>,
     pub tool_continuation: ToolContinuation,
+    pub branches: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +169,12 @@ struct FrontMatter {
     tool_continuation: ToolContinuation,
     #[serde(default)]
     opens_with: Vec<String>,
+    #[serde(default = "branching")]
+    branches: bool,
+}
+
+fn branching() -> bool {
+    true
 }
 
 fn fence(line: &str) -> bool {
@@ -235,6 +242,7 @@ impl PromptConfig {
             pin,
             compaction_instruction: matter.compaction_instruction,
             tool_continuation: matter.tool_continuation,
+            branches: matter.branches,
         })
     }
 
@@ -242,6 +250,9 @@ impl PromptConfig {
         let mut front = self.config.front(&self.pin);
         if self.tool_continuation == ToolContinuation::Sync {
             front.push_str("tool_continuation = \"sync\"\n");
+        }
+        if !self.branches {
+            front.push_str("branches = false\n");
         }
         if let Some(instruction) = &self.compaction_instruction {
             let instruction = toml::Value::String(instruction.clone());
@@ -350,6 +361,7 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
         pin,
         compaction_instruction: parsed.compaction_instruction,
         tool_continuation: parsed.tool_continuation,
+        branches: parsed.branches,
     };
     Ok(format!("{open}{}{close}{body}", parsed.front()))
 }

@@ -101,7 +101,12 @@ fn a_missing_or_malformed_configuration_or_an_unknown_model_is_noticed_once_and_
     );
     assert!(assigned(chain, SERVICE).is_empty());
 
-    commit(chain, ADA, path, &scout().write(&Pin::default()));
+    commit(
+        chain,
+        ADA,
+        path,
+        &one_conversation(&scout(), Pin::default()),
+    );
     world.mention("m3", "and again");
     let told = notices(chain, thread);
     assert_eq!(told.len(), 3);

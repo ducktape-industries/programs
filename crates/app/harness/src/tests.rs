@@ -4,6 +4,7 @@
 mod accounts;
 mod adapted;
 mod blob_put;
+mod branches;
 mod budget;
 mod cached;
 mod chat_channels;
@@ -139,6 +140,21 @@ fn pin_of(provider: &str) -> Pin {
 
 // the configuration as its file says it, naming the provider whose route reaches its model
 fn md(config: &Config) -> String {
+    one_conversation(config, pin_of(PROVIDER))
+}
+
+fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
+    let prompt = crate::config::PromptConfig {
+        config: config.clone(),
+        pin,
+        compaction_instruction: None,
+        tool_continuation: crate::config::ToolContinuation::default(),
+        branches: false,
+    };
+    prompt.write()
+}
+
+fn branching(config: &Config) -> String {
     config.write(&pin_of(PROVIDER))
 }
 

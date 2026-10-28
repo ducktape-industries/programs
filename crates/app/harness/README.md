@@ -103,6 +103,9 @@ an optional `tool_continuation` (`async`, the default, or `sync`: before startin
 model request, wait until all outstanding tool calls have terminal results, except calls made
 with `detach: true` and nil tools; tools still run concurrently, and this setting refreshes
 for existing conversations),
+an optional `branches` (`true`, the default, or `false`: a new chat thread then reaches the
+canonical conversation instead of opening a branch of it; read as each message is routed, and
+an unreadable or malformed configuration opens none),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
 beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). An
 optional `opens_with = [paths]` front-matter list (also in `Pin`) names files whose trimmed text
@@ -225,6 +228,16 @@ author (`identity::Query::Hears`: its manager always, anyone else as its `Answer
 allows; a user of a linked network as its `Answers` allows `Party::Foreign` of them).
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
+A message in a chat thread, or a channel message that mentions the agent, that would
+otherwise reach its current thread opens a branch instead, unless the agent's front matter
+says `branches = false`: a conversation bound to that
+thread (its root, or the message itself when it is a thread's first) that copies the
+current thread's frames from its last summary on, leaves the current thread current and
+keeps a tally of its own. Messages in a direct-message channel, notices, reactions, a channel's top-level
+messages the agent only listens to, and the first input when no thread is current stay
+with the current thread. Each turn of a branch that finishes an answer (`end_turn` with no
+tool call) gives its closing text, the essentials its manual asks for, to the agent's
+current thread as one light input, which rides that thread's next turn.
 `Renew { thread }` closes a bound conversation and opens its heir at the same place in
 one op (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and
