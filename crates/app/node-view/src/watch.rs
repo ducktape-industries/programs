@@ -15,8 +15,9 @@ impl Nodes {
                             return;
                         }
                         match answer {
-                            Ok(_) => {
+                            Ok(head) => {
                                 view.heads_error = None;
+                                view.last_block = Some(head.time);
                                 view.read_status(cx);
                                 view.read_network(cx);
                                 view.follow_section(cx);
@@ -52,6 +53,7 @@ impl Nodes {
         self.traffic = Default::default();
         self.storage = Default::default();
         self.heads_error = None;
+        self.last_block = None;
         self.watch_heads(cx);
         self.read(cx);
         self.read_status(cx);

@@ -44,6 +44,8 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) heads: Option<Task<()>>,
     #[serde(skip)]
+    pub(crate) last_block: Option<u64>,
+    #[serde(skip)]
     pub(crate) width: f32,
     #[serde(skip)]
     pub(crate) rem: f32,

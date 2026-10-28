@@ -284,8 +284,6 @@ fn the_head_names_the_network_and_this_node() {
         "abcd",
         "Height",
         "4,200",
-        "Last block",
-        &design::clock(status().time),
         "Block time",
         "1.0 s",
         "Epoch 42",
@@ -300,9 +298,17 @@ fn the_head_names_the_network_and_this_node() {
             ..status()
         })
     });
-    heads.send(head());
+    assert!(!cx.has_text("Last block"), "no head yet: {:?}", cx.texts());
+    let last = status().time + 3 * 3_600_000;
+    heads.send(Head {
+        time: last,
+        ..head()
+    });
     cx.run_until_parked();
     assert!(cx.has_text("4,201"));
+    assert!(cx.has_text("Last block"));
+    assert!(cx.has_text(&design::clock(last)), "{:?}", cx.texts());
+    assert!(!cx.has_text(&design::clock(status().time)));
 }
 
 #[test]

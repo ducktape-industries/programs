@@ -82,7 +82,9 @@ fn phone_where(serve: impl FnOnce(&TestAppContext)) -> TestAppContext {
 
 #[test]
 fn the_list_reads_the_network_its_numbers_and_every_member() {
-    let (mut cx, _) = ready();
+    let (mut cx, heads) = ready();
+    heads.send(head());
+    cx.run_until_parked();
     phone(&mut cx);
     shows(
         &cx,
@@ -91,7 +93,7 @@ fn the_list_reads_the_network_its_numbers_and_every_member() {
             "● Connected · this node abcd",
             "Height",
             "4,200",
-            &format!("last block at {}", design::clock(status().time)),
+            &format!("last block at {}", design::clock(head().time)),
             "Block time",
             "1,000 ms",
             "Epoch 42 · 1 / 100",

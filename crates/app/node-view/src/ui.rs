@@ -135,7 +135,15 @@ fn numbers(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
                 .into_any_element();
         }
     };
-    let last = design::clock(status.time);
+    let last = view.last_block.map(|time| {
+        design::figure(
+            "nodes-status-last-block",
+            "Last block",
+            design::clock(time),
+            ladder,
+            theme,
+        )
+    });
     let block_time = format!("{:.1} s", status.block_time_ms as f64 / 1000.);
     let epoch = EpochPlace::of(status).map(|epoch| {
         design::figure(
@@ -163,13 +171,7 @@ fn numbers(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
             ladder,
             theme,
         ))
-        .child(design::figure(
-            "nodes-status-last-block",
-            "Last block",
-            last,
-            ladder,
-            theme,
-        ))
+        .children(last)
         .child(design::figure(
             "nodes-status-block-time",
             words::BLOCK_TIME,

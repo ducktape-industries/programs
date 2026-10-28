@@ -87,13 +87,15 @@ fn numbers(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme) -> AnyElement {
     let Some(status) = view.status.ready() else {
         return quiet("nodes-status-loading", words::READING_STATUS, theme).into_any_element();
     };
-    let last = format!("last block at {}", design::clock(status.time));
+    let last = view
+        .last_block
+        .map(|time| format!("last block at {}", design::clock(time)));
     let height = Fact {
         key: "height",
         label: words::HEIGHT,
         value: design::grouped(status.height),
         mono: true,
-        caption: Some(last),
+        caption: last,
     };
     let block_time = Fact {
         key: "block-time",
