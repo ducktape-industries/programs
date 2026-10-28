@@ -545,6 +545,10 @@ fn ran_to_its_end(exit_code: Value) -> Node {
     assert_eq!(aimed(&made), sent("POST", "/v1/pods"));
     let body = node.body(&made);
     assert_eq!(body["image"], "toolchain");
+    assert_eq!(
+        body["hold"], true,
+        "actions-pods deletes its pod once it has read /out"
+    );
     let forged = json!({"path": "/work/programs", "forge": {"repo": "programs", "commit": COMMIT}});
     assert_eq!(body["inputs"][0], forged);
     let gates =

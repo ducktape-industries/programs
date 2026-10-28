@@ -868,6 +868,7 @@ fn pod_body(check: &CheckRow, asks: &Asks, needed: Vec<Value>) -> Value {
         "command": ["sh", "-c", script(&work, &check.job.steps)],
         "env": env,
         "inputs": inputs,
+        "hold": true,
     });
 
     body
