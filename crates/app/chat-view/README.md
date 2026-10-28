@@ -307,6 +307,10 @@ harness change events. Failed activity reads show no error row or diagnostic tex
 normal activity resumes on successful event-driven reads. A continuation offers
 Show more activity only when a page of working conversations has a continuation.
 No working conversations means no nudge or continuation-only control.
+When two or more working conversations have no public text yet, they share one row:
+their agents' faces overlap beside one Thinking…, and hovering it (a long press on a
+phone) lists each conversation's agent and current work. A conversation writing a public
+answer keeps its own row; a lone quiet conversation keeps its own row.
 
 ## Follows
 The session, routes, visibility, the chain's heads, and the live heads of

@@ -194,10 +194,21 @@ pub(crate) fn draw(
         return div().into_any_element();
     };
     let activities = activity.ready();
-    let rows: Vec<_> = activities
+    let foot: Vec<&harness::PostedWork> = activities
         .into_iter()
         .flat_map(|page| &page.items)
         .filter(|activity| at_foot(chat, pane, activity))
+        .collect();
+    let quiet: Vec<_> = foot
+        .iter()
+        .copied()
+        .filter(|posted| posted.activity.text.is_empty())
+        .collect();
+    let gathered =
+        (quiet.len() > 1).then(|| gather(chat, &quiet, theme, ladder, cx, &frame, &face));
+    let rows: Vec<_> = foot
+        .into_iter()
+        .filter(|posted| gathered.is_none() || !posted.activity.text.is_empty())
         .map(|posted| {
             let activity = &posted.activity;
             let author = chat::Principal::Account(activity.agent);
@@ -279,10 +290,11 @@ pub(crate) fn draw(
         .flex()
         .flex_col()
         .gap(design::space::MD)
-        .when(!rows.is_empty(), |list| {
+        .when(!rows.is_empty() || gathered.is_some(), |list| {
             list.pt(design::space::MD).pb(design::space::HAIR)
         })
         .children(rows)
+        .children(gathered)
         .when(more, |row| {
             row.child(crate::ui::button(
                 format!("activity-more-{pane:?}"),
@@ -293,4 +305,95 @@ pub(crate) fn draw(
             ))
         })
         .into_any_element()
+}
+
+fn gather(
+    chat: &Chat,
+    quiet: &[&harness::PostedWork],
+    theme: &Theme,
+    ladder: &Ladder,
+    cx: &mut Context<Chat>,
+    frame: &impl Fn(view::Stateful<view::Div>) -> view::Stateful<view::Div>,
+    face: &impl Fn(&Chat, &chat::Principal, &mut Context<Chat>) -> AnyElement,
+) -> view::Stateful<view::Div> {
+    let doing: Vec<String> = quiet
+        .iter()
+        .map(|posted| {
+            let author = chat::Principal::Account(posted.activity.agent);
+            let name = crate::ui::answering::name(chat, &author);
+            format!("{name} · {}", current(&posted.activity))
+        })
+        .collect();
+    let mut agents: Vec<u64> = Vec::new();
+    for posted in quiet {
+        if !agents.contains(&posted.activity.agent) {
+            agents.push(posted.activity.agent);
+        }
+    }
+    let faces: Vec<_> = agents
+        .into_iter()
+        .enumerate()
+        .map(|(at, agent)| {
+            div()
+                .flex_none()
+                .when(at > 0, |held| held.ml(-design::space::SM))
+                .child(face(chat, &chat::Principal::Account(agent), cx))
+        })
+        .collect();
+    let described = doing.join(", ");
+    let tip = *theme;
+    frame(
+        div()
+            .id("chat-activity-gathered")
+            .role(Role::Status)
+            .aria_live(view::accesskit::Live::Polite)
+            .aria_label("Thinking…")
+            .aria_description(described)
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(design::space::MD),
+    )
+    .child(
+        div()
+            .id("chat-activity-gathered-faces")
+            .flex()
+            .flex_none()
+            .children(faces),
+    )
+    .child(
+        div()
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child("Thinking…"),
+    )
+    .tooltip(move |_, cx| {
+        cx.new(|_| Gathered {
+            doing: doing.clone(),
+            theme: tip,
+        })
+        .into()
+    })
+}
+
+struct Gathered {
+    doing: Vec<String>,
+    theme: Theme,
+}
+
+impl Render for Gathered {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("chat-activity-gathered-tip")
+            .flex()
+            .flex_col()
+            .px(design::space::SM)
+            .py(design::space::XXS)
+            .border_1()
+            .border_color(self.theme.border_strong)
+            .bg(self.theme.background)
+            .text_color(self.theme.foreground)
+            .text_size(design::text::CAPTION)
+            .children(self.doing.clone())
+    }
 }
