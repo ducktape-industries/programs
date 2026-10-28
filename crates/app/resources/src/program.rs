@@ -4,10 +4,10 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    admission, admit, beat, beats, cancel, claim, confirm, count, decline, describe, evict, holds,
-    in_force, keep_beats, lapse, ledger, missed, offer, offer_view, offers, passed_over, pick,
-    place, queued, rank, register_kind, replied, report, request, request_view, runs, set_policy,
-    tagged, took, unclaimed, why, withdraw,
+    admission, admit, beat, beats, cancel, choice, claim, confirm, count, decline, describe, evict,
+    holds, in_force, keep_beats, lapse, ledger, missed, offer, offer_view, offers, passed_over,
+    pick, place, queued, rank, register_kind, replied, report, request, request_view, runs,
+    set_policy, tagged, took, unclaimed, why, withdraw,
 };
 use crate::state::{ADMITTED, ASSIGNED, CARDS, KINDS, POLICIES, RECORDS, USED};
 use crate::{Op, PROGRAM, Query, Reply};
@@ -144,6 +144,7 @@ impl Program for Resources {
                 Reply::Admission(admission(ctx, kind, provider)?)
             }
             Query::Tagged { tag } => Reply::Tagged(tagged(ctx, &tag)?),
+            Query::Choice { spec, by } => Reply::Choice(choice(ctx, spec, by)?),
         })
     }
 }

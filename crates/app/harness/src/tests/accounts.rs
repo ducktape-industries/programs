@@ -592,6 +592,54 @@ fn a_conversation_prefers_the_account_that_answered_it_and_after_a_429_moves_to_
     );
 }
 
+fn next_pick(world: &World) -> resources::Reply {
+    let asked = resources::Query::Choice {
+        spec: crate::model_spec(PROVIDER, None),
+        by: world.agent,
+    };
+    world.chain.query(resources::PROGRAM, &asked).unwrap()
+}
+
+fn placed_now(chain: &MockChain) -> Vec<(u64, AccountNumber, Option<String>, Option<String>)> {
+    let asked = Query::Placed {
+        page: PageRequest::first(20),
+    };
+    let Reply::Placed(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("Placed answers a page");
+    };
+    let turns = page.items.into_iter();
+    turns
+        .map(|turn| (turn.thread, turn.agent, turn.service, turn.account))
+        .collect()
+}
+
+#[test]
+fn choice_names_the_account_the_next_call_takes_and_placed_lists_the_call_there() {
+    let mut world = world();
+    harness_wired(&world);
+    offered(&mut world, &["a", "b"]);
+    let resources::Reply::Choice(resources::Choice::Takes { offer, .. }) = next_pick(&world) else {
+        panic!("an offer takes the next call");
+    };
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    model_read(chain);
+    chain.at(3, 0);
+    let (_, pinned) = turn_open(chain, thread);
+    assert_eq!(
+        pinned.as_deref(),
+        Some(offer.name.as_str()),
+        "where Choice said"
+    );
+    let on = (thread, world.agent, Some(SERVICE.to_owned()), pinned);
+    assert_eq!(placed_now(chain), [on]);
+    let placement = crate::state::PLACED.key(&thread);
+    assert_eq!(written(&placement), Some(Written::Budget));
+    says_as(chain, thread, &offer.name, "0.25");
+    assert!(placed_now(chain).is_empty(), "an answer ends the placement");
+}
+
 #[test]
 fn a_conversation_held_for_its_reset_asks_again_once_a_turn_on_its_route_and_provider_is_answered()
 {

@@ -1,20 +1,24 @@
-//! The model budget atop the agents: one row per model account from its freshest read, grouped by its
-//! provider (learned, else its service's route), with the login its gate names, a bar per usage
-//! window (amber from 80%, red from 95%) with when it resets, and whether it can answer.
-use harness::{AccountBudget, BudgetFact, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook};
+//! The model budget atop the agents: one row per model account from its freshest read, grouped by
+//! its provider, marking the account resources would place a new conversation's next ask on (Pick's
+//! own choice) and why, whether each account is offered, the calls placed on it, its windows and limit.
+use harness::{
+    AccountBudget, BudgetFact, PlacedTurn, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook,
+};
+use resources::{Choice, OfferState, OfferView, Reach};
 use view::design::{Ladder, space, text};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 use super::caption;
 use crate::Agents;
+use crate::read::{Budgeted, Next};
 use crate::words::{
-    budget_calls, budget_name, budget_percent, budget_provider, budget_resets, budget_swapped,
-    budget_via, budget_window_label,
+    BUDGET_STAYS, budget_calls, budget_name, budget_next, budget_percent, budget_provider,
+    budget_resets, budget_swapped, budget_turns, budget_via, budget_window_label,
 };
 
 const NAME: f32 = 200.;
-const STATE: f32 = 72.;
+const STATE: f32 = 96.;
 const BAR: f32 = 240.;
 pub(crate) const SESSION_WEEKLY_SCOPED: f32 = 3.;
 
@@ -35,8 +39,9 @@ pub(crate) fn level(used: u64) -> Level {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AccountState {
-    Active,
-    Usable,
+    Next,
+    Ready,
+    Unoffered,
     Spent,
 }
 
@@ -76,26 +81,48 @@ pub(crate) fn spent(row: &AccountBudget, now: u64) -> bool {
     window_spent || (refused && !renewed_since)
 }
 
-pub(crate) fn account_state(row: &AccountBudget, answering: bool, now: u64) -> AccountState {
-    match (spent(row, now), answering) {
-        (true, _) => AccountState::Spent,
-        (false, true) => AccountState::Active,
-        (false, false) => AccountState::Usable,
+pub(crate) fn offer_of<'a>(offers: &'a [OfferView], row: &AccountBudget) -> Option<&'a OfferView> {
+    offers.iter().find(|view| {
+        let offered = &view.offer.offer;
+        let reached =
+            matches!(&offered.reach, Reach::Egress { service, .. } if *service == row.service);
+        reached && offered.name == row.account
+    })
+}
+
+pub(crate) fn taking(offer: Option<&OfferView>) -> bool {
+    offer.is_some_and(|view| view.admitted && view.offer.state == OfferState::Ready)
+}
+
+pub(crate) fn picked(next: &[Next], offer: Option<&OfferView>) -> bool {
+    let Some(offer) = offer else {
+        return false;
+    };
+    next.iter().any(|next| match &next.choice {
+        Some(Choice::Takes { offer: taken, .. }) => {
+            taken.provider == offer.offer.provider && taken.name == offer.offer.offer.name
+        }
+        _ => false,
+    })
+}
+
+pub(crate) fn account_state(
+    row: &AccountBudget,
+    offer: Option<&OfferView>,
+    next: bool,
+    now: u64,
+) -> AccountState {
+    match (next, spent(row, now), taking(offer)) {
+        (true, _, _) => AccountState::Next,
+        (false, true, _) => AccountState::Spent,
+        (false, false, true) => AccountState::Ready,
+        (false, false, false) => AccountState::Unoffered,
     }
 }
 
-pub(crate) fn answering<'a>(rows: &[&'a AccountBudget], now: u64) -> Vec<&'a str> {
-    let mut services: Vec<&str> = Vec::new();
-    let mut active = Vec::new();
-    for row in rows {
-        let passed_over = services.contains(&row.service.as_str()) || spent(row, now);
-        if passed_over {
-            continue;
-        }
-        services.push(row.service.as_str());
-        active.push(row.account.as_str());
-    }
-    active
+pub(crate) fn near_limit(row: &AccountBudget, now: u64) -> bool {
+    let near = |window: &WindowOutlook| level(shown_used(window, now)) == Level::Red;
+    !spent(row, now) && row.windows.iter().any(near)
 }
 
 pub(crate) fn fact<'a>(facts: &'a [BudgetFact], row: &AccountBudget) -> Option<&'a BudgetFact> {
@@ -150,14 +177,45 @@ pub(crate) fn ordered(row: &AccountBudget) -> Vec<&WindowOutlook> {
     windows
 }
 
+pub(crate) fn unpinned<'a>(
+    placed: &'a [PlacedTurn],
+    provider: Option<&str>,
+    routes: &[ProviderRouteRow],
+) -> Vec<&'a PlacedTurn> {
+    let route = routes
+        .iter()
+        .find(|route| Some(route.provider.as_str()) == provider);
+    let Some(route) = route else {
+        return Vec::new();
+    };
+    let routed = |turn: &&PlacedTurn| {
+        let on_route = route
+            .services
+            .iter()
+            .any(|named| turn.service.as_ref() == Some(&named.service));
+        on_route && turn.account.is_none()
+    };
+    placed.iter().filter(routed).collect()
+}
+
+pub(crate) fn placed_on<'a>(placed: &'a [PlacedTurn], row: &AccountBudget) -> Vec<&'a PlacedTurn> {
+    let on = |turn: &&PlacedTurn| {
+        let service = turn.service.as_ref() == Some(&row.service);
+        service && turn.account.as_ref() == Some(&row.account)
+    };
+    placed.iter().filter(on).collect()
+}
+
 pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Stateful<Div>> {
     let read = view.budget.ready()?;
     let report = &read.report.budget;
-    let now = view
-        .roster
-        .ready()
-        .map_or(report.time, |roster| roster.now.max(report.time));
+    let roster = view.roster.ready();
+    let now = roster.map_or(report.time, |roster| roster.now.max(report.time));
     let rows = freshest(&report.accounts);
+    let name = |agent: u64| match roster {
+        Some(roster) => roster.name(agent),
+        None => format!("account {agent}"),
+    };
     let strip = div()
         .id("budget")
         .flex()
@@ -168,7 +226,7 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
     let none = "No model answer has named its usage windows yet.";
     Some(match rows.is_empty() {
         true => strip.child(caption(none, theme)),
-        false => strip.children(groups(&rows, read, now, view.rem, theme, ladder)),
+        false => strip.children(groups(&rows, read, &name, now, view.rem, theme, ladder)),
     })
 }
 
@@ -185,25 +243,29 @@ fn widest(rows: &[&AccountBudget], rem: f32) -> Pixels {
 
 fn groups(
     rows: &[&AccountBudget],
-    read: &crate::read::Budgeted,
+    read: &Budgeted,
+    name: &dyn Fn(u64) -> String,
     now: u64,
     rem: f32,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<Div> {
     let facts = &read.report.facts;
-    let active = answering(rows, now);
     let widest = widest(rows, rem);
     let found = grouped(rows, facts, &read.routes);
     let shown = found.into_iter().map(|(provider, members)| {
         let named = provider.as_deref().unwrap_or("other");
+        let next = read
+            .next
+            .iter()
+            .find(|next| Some(next.provider.as_str()) == provider.as_deref());
+        let floating = unpinned(&read.placed, provider.as_deref(), &read.routes);
         let head = div()
             .id(SharedString::from(format!("budget-provider-{named}")))
             .flex()
             .items_baseline()
             .gap(space::SM)
             .pt(space::XS)
-            .pb(space::XS)
             .role(Role::Heading)
             .aria_level(3)
             .child(
@@ -212,31 +274,59 @@ fn groups(
                     .child(budget_provider(provider.as_deref())),
             )
             .child(caption(members.len().to_string(), theme));
+        let why = budget_next(next).map(|words| {
+            div()
+                .id(SharedString::from(format!("budget-next-{named}")))
+                .text_size(text::CAPTION)
+                .font_weight(FontWeight::MEDIUM)
+                .child(words)
+        });
+        let stays = why.is_some().then(|| caption(BUDGET_STAYS, theme));
+        let away = budget_turns(&floating, "unpinned", name).map(|words| caption(words, theme));
         let rows = members.into_iter().map(|row| {
-            let answers = active.contains(&row.account.as_str());
-            let state = account_state(row, answers, now);
-            account(row, fact(facts, row), state, now, theme, ladder)
+            let offer = offer_of(&read.offers, row);
+            let state = account_state(row, offer, picked(&read.next, offer), now);
+            let turns = budget_turns(&placed_on(&read.placed, row), "in flight", name);
+            let shown = Shown {
+                fact: fact(facts, row),
+                state,
+                near: near_limit(row, now),
+                turns,
+            };
+            account(row, shown, now, theme, ladder)
         });
         let group = div()
             .flex()
             .flex_col()
             .when(!ladder.touch, |group| group.w_full().max_w(widest));
-        group.child(head).child(
-            div()
-                .flex()
-                .flex_col()
-                .border_t_1()
-                .border_color(theme.border)
-                .children(rows),
-        )
+        group
+            .child(head)
+            .children(why)
+            .children(stays)
+            .children(away)
+            .child(
+                div()
+                    .mt(space::XS)
+                    .flex()
+                    .flex_col()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .children(rows),
+            )
     });
     shown.collect()
 }
 
+struct Shown<'a> {
+    fact: Option<&'a BudgetFact>,
+    state: AccountState,
+    near: bool,
+    turns: Option<String>,
+}
+
 fn account(
     row: &AccountBudget,
-    fact: Option<&BudgetFact>,
-    state: AccountState,
+    shown: Shown,
     now: u64,
     theme: &Theme,
     ladder: &Ladder,
@@ -252,17 +342,38 @@ fn account(
                 .font_weight(FontWeight::MEDIUM)
                 .child(budget_name(row)),
         )
-        .child(caption(budget_via(row, fact), theme).truncate())
+        .child(caption(budget_via(row, shown.fact), theme).truncate())
         .children(
-            fact.and_then(|fact| budget_swapped(fact, now))
+            shown
+                .fact
+                .and_then(|fact| budget_swapped(fact, now))
                 .map(|words| caption(words, theme).text_color(theme.warning).truncate()),
+        )
+        .children(
+            shown
+                .turns
+                .map(|words| caption(words, theme).text_color(theme.foreground)),
         );
     let windows = div().flex_1().min_w_0().flex().gap(space::LG).children(
         ordered(row)
             .into_iter()
             .map(|window| bar(&key, window, now, theme)),
     );
-    let badge = badge(&key, state, theme, ladder);
+    let marks = div()
+        .flex()
+        .flex_col()
+        .items_end()
+        .gap(space::XS)
+        .child(badge(&key, shown.state, theme, ladder))
+        .when(shown.near, |marks| {
+            marks.child(design::badge(
+                SharedString::from(format!("{key}-near")),
+                "Near limit",
+                ladder,
+                theme.danger,
+                theme.danger_soft,
+            ))
+        });
     let line = div()
         .id(SharedString::from(key))
         .py(space::SM)
@@ -281,7 +392,7 @@ fn account(
                     .w(px(STATE))
                     .flex()
                     .justify_end()
-                    .child(badge),
+                    .child(marks),
             ),
         true => line
             .flex()
@@ -290,11 +401,11 @@ fn account(
             .child(
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .justify_between()
                     .gap(space::SM)
                     .child(who.flex_1())
-                    .child(badge),
+                    .child(marks),
             )
             .child(windows),
     }
@@ -302,8 +413,9 @@ fn account(
 
 fn badge(key: &str, state: AccountState, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let (label, foreground, background) = match state {
-        AccountState::Active => ("Active", theme.success, theme.success_soft),
-        AccountState::Usable => ("Usable", theme.muted, theme.surface_raised),
+        AccountState::Next => ("Next new", theme.primary_foreground, theme.primary),
+        AccountState::Ready => ("Ready", theme.success, theme.success_soft),
+        AccountState::Unoffered => ("Not offered", theme.muted, theme.surface_raised),
         AccountState::Spent => ("Spent", theme.danger, theme.danger_soft),
     };
     design::badge(

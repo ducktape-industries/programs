@@ -432,6 +432,12 @@ pub struct PassedOverRow {
     pub passed: Passed,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Choice {
+    Takes { offer: OfferId, rule: OfferRule },
+    Refused { waiting: Vec<Waiting> },
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
@@ -619,6 +625,9 @@ pub enum Query {
         to: u64,
         points: u64,
     },
+    #[ask(Reply::Choice(Choice))]
+    #[tool_query(description = "What Pick would do now for a spec asked by account `by`, writing nothing: the offer it would take and the rule that chose it, or what keeps every offer from taking it. It runs Pick's own choice, so a reader's next placement and the placement itself agree within a block.", example = crate::examples::choice)]
+    Choice { spec: Spec, by: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -644,6 +653,7 @@ pub enum Reply {
     Runs(PageResponse<Run>),
     Card(Option<BlobId>),
     Beats(Vec<Logged>),
+    Choice(Choice),
 }
 
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -851,7 +861,8 @@ mod tests {
                 "Tagged",
                 "Runs",
                 "Card",
-                "Beats"
+                "Beats",
+                "Choice"
             ]
         );
         assert_eq!(
@@ -877,7 +888,8 @@ mod tests {
                 "Tagged",
                 "Runs",
                 "Card",
-                "Beats"
+                "Beats",
+                "Choice"
             ]
         );
     }

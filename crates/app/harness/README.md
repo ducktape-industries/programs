@@ -191,6 +191,11 @@ kind, or no admitted ready offer), the call goes unpinned to the first served se
 provider route and its service chooses the account; a 429 there waits for the reported reset,
 and an answer on any service of the route, for its provider, pulls a waiting conversation in
 at the next block. No service from front matter or a kept model pins a call.
+`Query::Placed { page }` lists the calls placed now, each with its conversation, agent, place,
+service and account (none for an unpinned call), and `model_spec(provider, preferred)` is the
+spec harness picks with: asked of resources `Choice` with no preferred offer, it names the account
+a new conversation's next call goes to, by the same choice `Pick` makes. A placement and its end
+write `placed/`, which `written` reads as a budget write.
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account moves and ordinary Resume calls. The fourth failure stops model
 requests, keeps the last error in paged `FinalErrors` with its notice/frame provenance, and

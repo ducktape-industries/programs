@@ -483,9 +483,13 @@ impl Agents {
         cx.reread(
             self,
             |view| &mut view.budget,
-            |_, cx| {
+            |view, cx| {
                 let host = cx.host();
-                async move { read::budget(&host).await }
+                let askers = view.roster.ready().map(|roster| {
+                    let agents = roster.agents.iter();
+                    read::askers(agents.map(|card| (&card.setup, card.last_time.unwrap_or(0))))
+                });
+                async move { read::budget(&host, askers).await }
             },
             Self::read_budget,
         );

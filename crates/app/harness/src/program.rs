@@ -157,6 +157,7 @@ impl Program for Harness {
                 queries::conversations(ctx, agent, &page)?,
             )),
             Query::BudgetFacts => Ok(Reply::BudgetFacts(budget::facts(ctx)?)),
+            Query::Placed { page } => Ok(Reply::Placed(crate::routes::placed(ctx, &page)?)),
             Query::ThreadCard { thread } => {
                 Ok(Reply::Agent(crate::kept::thread_card(ctx, thread)?))
             }

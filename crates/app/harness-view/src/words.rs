@@ -1,16 +1,17 @@
 //! The words both trees read a screen by: a state, a place, a conversation, an agent's setup,
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
-use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, WindowOutlook};
+use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, PlacedTurn, WindowOutlook};
 use harness::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
     ThreadRow, Usage, Window,
 };
 use identity::{Ownership, Party};
 use program::Writers;
+use resources::{Choice, OfferRule};
 use view::prelude::*;
 
-use crate::read::{Card, Detail, Roster, Transcript, Wait};
+use crate::read::{Card, Detail, Next, Roster, Transcript, Wait};
 use crate::ui::budget::{ended, shown_used};
 use crate::{Agents, State, agent_state, links, thread_state};
 
@@ -889,6 +890,61 @@ pub(crate) fn budget_calls(report: &BudgetReport, accounts: usize) -> String {
         design::plural(calls, "call", "calls"),
         design::plural(report.turns, "turn", "turns")
     )
+}
+
+pub(crate) fn budget_next(next: Option<&Next>) -> Option<String> {
+    let next = next?;
+    Some(match &next.choice {
+        Some(Choice::Takes { offer, rule }) => {
+            format!(
+                "A new conversation's next ask goes to {} · {}",
+                offer.name,
+                chosen_by(*rule)
+            )
+        }
+        Some(Choice::Refused { .. }) => {
+            "A new conversation's next ask goes unpinned: no account is offered, so its service picks one".to_owned()
+        }
+        None => return None,
+    })
+}
+
+pub(crate) const BUDGET_STAYS: &str = "A conversation that has been answered stays on the account that answered it last while that account is offered.";
+
+fn chosen_by(rule: OfferRule) -> &'static str {
+    match rule {
+        OfferRule::MostRoom => "the most free slots, then free the longest",
+        OfferRule::FreeLongest => "free the longest",
+        OfferRule::Preferred => "it answered the conversation last",
+        OfferRule::Only => "the ask is pinned to it",
+        OfferRule::Took => "its provider took the ask",
+    }
+}
+
+pub(crate) fn budget_turns(
+    turns: &[&PlacedTurn],
+    lead: &str,
+    name: &dyn Fn(u64) -> String,
+) -> Option<String> {
+    if turns.is_empty() {
+        return None;
+    }
+    let mut counted: Vec<(u64, u64)> = Vec::new();
+    for turn in turns {
+        match counted.iter_mut().find(|(agent, _)| *agent == turn.agent) {
+            Some((_, count)) => *count += 1,
+            None => counted.push((turn.agent, 1)),
+        }
+    }
+    let each: Vec<String> = counted
+        .into_iter()
+        .map(|(agent, count)| match count {
+            1 => name(agent),
+            count => format!("{} ×{count}", name(agent)),
+        })
+        .collect();
+    let calls = design::plural(turns.len() as u64, "turn", "turns");
+    Some(format!("{calls} {lead}: {}", each.join(", ")))
 }
 
 pub(crate) fn budget_percent(window: &WindowOutlook, now: u64) -> String {

@@ -4514,6 +4514,29 @@
       }
     ],
     [
+      "PageResponse<PlacedTurn>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<PlacedTurn>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PostFacts>",
       {
         "struct": {
@@ -4884,6 +4907,37 @@
               [
                 "seat",
                 "Seat"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PlacedTurn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "place",
+                "String"
+              ],
+              [
+                "service",
+                "Option<String>"
+              ],
+              [
+                "account",
+                "Option<String>"
               ]
             ]
           }
@@ -5352,6 +5406,11 @@
               55,
               "Meter",
               "Query__Meter"
+            ],
+            [
+              56,
+              "Placed",
+              "Query__Placed"
             ]
           ]
         }
@@ -5795,6 +5854,21 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Placed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -6501,6 +6575,11 @@
               46,
               "Meter",
               "Reply__Meter"
+            ],
+            [
+              47,
+              "Placed",
+              "Reply__Placed"
             ]
           ]
         }
@@ -6741,6 +6820,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Partial>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Placed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<PlacedTurn>"
             ]
           }
         }
@@ -9537,6 +9628,19 @@
       {
         "sequence": {
           "elements": "Picture",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PlacedTurn>",
+      {
+        "sequence": {
+          "elements": "PlacedTurn",
           "length_range": {
             "end": 4294967295,
             "start": 0

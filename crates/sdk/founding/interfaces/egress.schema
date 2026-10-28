@@ -1374,7 +1374,56 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "labels",
+                "Vec<Selector>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Is",
+              "Selector__Is"
+            ],
+            [
+              1,
+              "Has",
+              "Selector__Has"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Selector__Has",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector__Is",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String",
+              "String"
             ]
           }
         }
@@ -1531,6 +1580,19 @@
       {
         "sequence": {
           "elements": "RequestRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Selector>",
+      {
+        "sequence": {
+          "elements": "Selector",
           "length_range": {
             "end": 4294967295,
             "start": 0

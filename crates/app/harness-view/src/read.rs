@@ -171,14 +171,91 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
 pub(crate) struct Budgeted {
     pub report: harness::BudgetFactsReport,
     pub routes: Vec<ProviderRouteRow>,
+    pub offers: Vec<resources::OfferView>,
+    pub next: Vec<Next>,
+    pub placed: Vec<harness::PlacedTurn>,
 }
 
-pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
+#[derive(PartialEq)]
+pub(crate) struct Next {
+    pub provider: String,
+    pub choice: Option<resources::Choice>,
+}
+
+pub(crate) fn askers<'a>(
+    agents: impl IntoIterator<Item = (&'a AgentSetup, u64)>,
+) -> Vec<(String, u64)> {
+    let mut newest: Vec<(String, u64, u64)> = Vec::new();
+    for (setup, moved) in agents {
+        let harness::Configured::Routed { provider, .. } = &setup.configured else {
+            continue;
+        };
+        match newest.iter_mut().find(|(held, _, _)| held == provider) {
+            Some(held) if held.2 < moved => *held = (provider.clone(), setup.agent, moved),
+            Some(_) => {}
+            None => newest.push((provider.clone(), setup.agent, moved)),
+        }
+    }
+    newest
+        .into_iter()
+        .map(|(provider, agent, _)| (provider, agent))
+        .collect()
+}
+
+pub(crate) async fn budget(
+    host: &Host,
+    askers_known: Option<Vec<(String, u64)>>,
+) -> Result<Budgeted, Error> {
     let report = host.query(harness::ask::BudgetFacts).await?;
     let routes = host
         .query_all(|after| harness::ask::ProviderRoutes { page: page(after) })
         .await?;
-    Ok(Budgeted { report, routes })
+    let placed = host
+        .query_all(|after| harness::ask::Placed { page: page(after) })
+        .await?;
+    let askers = match askers_known {
+        Some(askers) => askers,
+        None => {
+            let cards = host
+                .query_all(|after| harness::ask::Cards { page: page(after) })
+                .await?;
+            askers(cards.iter().map(|card| (&card.setup, card.last_time)))
+        }
+    };
+    let mut offers = Vec::new();
+    let mut next = Vec::new();
+    for route in &routes {
+        let spec = harness::model_spec(&route.provider, None);
+        let kind = spec.kind.clone();
+        let offered = host
+            .query_all(|after| resources::ask::Offers {
+                kind: kind.clone(),
+                page: page(after),
+            })
+            .await?;
+        offers.extend(offered);
+        let asker = askers
+            .iter()
+            .find(|(provider, _)| *provider == route.provider);
+        let Some((_, by)) = asker else {
+            continue;
+        };
+        let choice = host
+            .query(resources::ask::Choice { spec, by: *by })
+            .await
+            .ok();
+        next.push(Next {
+            provider: route.provider.clone(),
+            choice,
+        });
+    }
+    Ok(Budgeted {
+        report,
+        routes,
+        offers,
+        next,
+        placed,
+    })
 }
 
 /// How many member nodes the chain would elect for `service` now.

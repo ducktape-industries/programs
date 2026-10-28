@@ -1,11 +1,11 @@
 //! The budget strip: one row per account from its freshest read, grouped by provider with its gate's
-//! login, each window's bar with its share and when it resets, the account's state, and the budget
-//! read again on every budget write.
+//! login, each window's bar with its share and when it resets, the account Pick takes next, whether
+//! each is offered or near its limit, the calls placed on it, and a re-read on every budget write.
 use super::*;
 use harness::{AccountBudget, BudgetFact, BudgetReport, ServicePace, WindowOutlook};
 
 use crate::ui::budget::{
-    AccountState, Level, account_state, answering, freshest, grouped, level, provider_of,
+    AccountState, Level, account_state, freshest, grouped, level, provider_of,
 };
 use crate::words::budget_resets;
 
@@ -202,106 +202,143 @@ fn an_account_several_services_report_shows_once_from_its_freshest_read() {
     );
 }
 
-#[test]
-fn an_account_is_spent_while_a_window_is_full_and_active_when_it_answered_last() {
-    let fine = row(
-        "models",
-        "work",
-        NOW,
-        vec![outlook("5h", 100_000, at(60), None)],
-    );
-    assert_eq!(account_state(&fine, true, NOW), AccountState::Active);
-    assert_eq!(account_state(&fine, false, NOW), AccountState::Usable);
-    let full = row(
-        "models",
-        "work",
-        NOW,
-        vec![outlook("7d", 1_000_000, at(60), None)],
-    );
-    assert_eq!(account_state(&full, true, NOW), AccountState::Spent);
-    let renewed = NOW + 61 * MINUTE;
-    assert_eq!(account_state(&full, false, renewed), AccountState::Usable);
-    let mut refused = row("models", "work", NOW, vec![outlook("5h", 0, at(60), None)]);
-    refused.status = Some("rejected".into());
-    assert_eq!(account_state(&refused, false, NOW), AccountState::Spent);
-    assert_eq!(
-        account_state(&refused, false, renewed),
-        AccountState::Usable
-    );
-}
-
-#[test]
-fn each_row_says_whether_its_account_is_active_usable_or_spent() {
-    let budget = report(vec![
-        row(
-            "models",
-            "zk",
-            NOW,
-            vec![outlook("5h", 200_000, at(60), None)],
-        ),
-        row(
-            "models",
-            "spare",
-            NOW - MINUTE,
-            vec![outlook("7d", 10_000, at(60), None)],
-        ),
-        row(
-            "models",
-            "out",
-            NOW - 2 * MINUTE,
-            vec![outlook("7d", 1_000_000, at(60), None)],
-        ),
-    ]);
-    let net = Net {
-        budget,
-        ..Net::default()
-    };
-    let (cx, _) = seated(net, EDDY);
-    for text in ["Active", "Usable", "Spent"] {
-        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+fn placed_turn(thread: u64, agent: u64, account: &str) -> harness::PlacedTurn {
+    harness::PlacedTurn {
+        thread,
+        agent,
+        place: "chat/general".into(),
+        service: Some("zk-claude".into()),
+        account: Some(account.into()),
     }
 }
 
 #[test]
-fn each_service_names_its_own_active_account() {
+fn an_account_is_next_when_pick_takes_it_ready_while_offered_and_spent_while_a_window_is_full() {
+    let fine = row(
+        "zk-claude",
+        "zk-dev-1",
+        NOW,
+        vec![outlook("5h", 100_000, at(60), None)],
+    );
+    let offer = offered("zk-claude", "zk-dev-1", 0);
+    let next = account_state(&fine, Some(&offer), true, NOW);
+    assert_eq!(next, AccountState::Next);
+    let ready = account_state(&fine, Some(&offer), false, NOW);
+    assert_eq!(ready, AccountState::Ready);
+    let unoffered = account_state(&fine, None, false, NOW);
+    assert_eq!(unoffered, AccountState::Unoffered);
+    let mut lapsed = offer.clone();
+    lapsed.offer.state = resources::OfferState::Lapsed;
+    let lapsed = account_state(&fine, Some(&lapsed), false, NOW);
+    assert_eq!(lapsed, AccountState::Unoffered);
+    let full = row(
+        "zk-claude",
+        "zk-dev-1",
+        NOW,
+        vec![outlook("7d", 1_000_000, at(60), None)],
+    );
+    let spent = account_state(&full, Some(&offer), false, NOW);
+    assert_eq!(spent, AccountState::Spent);
+    let renewed = NOW + 61 * MINUTE;
+    let back = account_state(&full, Some(&offer), false, renewed);
+    assert_eq!(back, AccountState::Ready);
+    let mut refused = row("models", "work", NOW, vec![outlook("5h", 0, at(60), None)]);
+    refused.status = Some("rejected".into());
+    let refused_now = account_state(&refused, None, false, NOW);
+    assert_eq!(refused_now, AccountState::Spent);
+    let refused_later = account_state(&refused, None, false, renewed);
+    assert_eq!(refused_later, AccountState::Unoffered);
+}
+
+#[test]
+fn the_next_mark_is_the_account_resources_would_pick_and_a_near_limit_account_stands_out() {
     let budget = report(vec![
         row(
             "zk-claude",
-            "zk",
+            "zk-dev-1",
             NOW,
-            vec![outlook("5h", 200_000, at(60), None)],
+            vec![outlook("7d", 670_000, at(60), None)],
+        ),
+        row(
+            "zk-claude",
+            "zk-dev-2",
+            NOW,
+            vec![outlook("7d", 490_000, at(60), None)],
+        ),
+        row(
+            "zk-claude",
+            "zk-dev-3",
+            NOW,
+            vec![outlook("7d", 990_000, at(600), None)],
         ),
         row(
             "models",
-            "work",
-            NOW - MINUTE,
-            vec![outlook("5h", 300_000, at(60), None)],
-        ),
-        row(
-            "models",
-            "spare",
-            NOW - 2 * MINUTE,
-            vec![outlook("7d", 10_000, at(60), None)],
-        ),
-        row(
-            "models",
-            "out",
-            NOW + MINUTE,
-            vec![outlook("7d", 1_000_000, at(60), None)],
+            "eph",
+            NOW,
+            vec![outlook("7d", 780_000, at(60), None)],
         ),
     ]);
-    let kept = freshest(&budget.accounts);
-    assert_eq!(answering(&kept, NOW), ["zk", "work"]);
+    let facts = vec![
+        fact("zk-claude", "zk-dev-1", Some(ANTHROPIC)),
+        fact("zk-claude", "zk-dev-2", Some(ANTHROPIC)),
+        fact("zk-claude", "zk-dev-3", Some(ANTHROPIC)),
+        fact("models", "eph", Some(ANTHROPIC)),
+    ];
+    let picked = resources::OfferId {
+        provider: 39,
+        name: "zk-dev-1".into(),
+    };
     let net = Net {
         budget,
+        facts,
+        offers: vec![
+            offered("zk-claude", "zk-dev-1", 0),
+            offered("zk-claude", "zk-dev-2", 3),
+        ],
+        choice: resources::Choice::Takes {
+            offer: picked,
+            rule: resources::OfferRule::MostRoom,
+        },
+        placed: vec![
+            placed_turn(7, SCOUT, "zk-dev-2"),
+            placed_turn(9, ATLAS, "zk-dev-2"),
+            placed_turn(11, SCOUT, "zk-dev-2"),
+        ],
         ..Net::default()
     };
     let (cx, _) = seated(net, EDDY);
     let shown = cx.texts();
     let count = |word: &str| shown.iter().filter(|text| *text == word).count();
-    assert_eq!(count("Active"), 2, "{shown:?}");
-    assert_eq!(count("Usable"), 1, "{shown:?}");
-    assert_eq!(count("Spent"), 1, "{shown:?}");
+    assert_eq!(count("Next new"), 1, "{shown:?}");
+    assert_eq!(count("Ready"), 1, "{shown:?}");
+    assert_eq!(count("Not offered"), 2, "{shown:?}");
+    assert_eq!(count("Near limit"), 1, "{shown:?}");
+    let why = "A new conversation's next ask goes to zk-dev-1 · the most free slots, then free the longest";
+    assert!(cx.has_text(why), "{shown:?}");
+    assert!(cx.has_text(crate::words::BUDGET_STAYS), "{shown:?}");
+    let turns = "3 turns in flight: Scout ×2, Atlas";
+    assert!(cx.has_text(turns), "{shown:?}");
+    let asked = cx.host().requests::<Query<resources::Resources>>();
+    let choice = asked.iter().find_map(|query| match query {
+        resources::Query::Choice { spec, by } => Some((spec.clone(), *by)),
+        _ => None,
+    });
+    let (spec, by) = choice.expect("the view asks resources what Pick would take");
+    assert_eq!(spec, harness::model_spec(ANTHROPIC, None));
+    assert!([SCOUT, ATLAS].contains(&by), "{by}");
+}
+
+#[test]
+fn with_no_account_offered_the_next_ask_goes_unpinned() {
+    let net = Net {
+        budget: one(vec![outlook("5h", 100_000, at(60), None)]),
+        facts: vec![fact("models", "work", Some(ANTHROPIC))],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let unpinned = "A new conversation's next ask goes unpinned: no account is offered, so its service picks one";
+    assert!(cx.has_text(unpinned), "{:?}", cx.texts());
+    assert!(cx.has_text("Not offered"), "{:?}", cx.texts());
 }
 
 #[test]

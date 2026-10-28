@@ -3,7 +3,7 @@
 //! placement with the call. Unplaced, it goes unpinned to the route's first served service.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, Reply as Wanted};
 use abi::role::egress::http;
-use resources::{AssignState, Isolation, Needs, OnLoss, Outcome, Pin, Placement, Spec};
+use resources::{AssignState, Isolation, Needs, OfferId, OnLoss, Outcome, Pin, Placement, Spec};
 use store::{PageRequest, PageResponse};
 
 use crate::budget::ORGANIZATION;
@@ -11,9 +11,10 @@ use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{
     ANSWERED, PICKS, PLACED, PLACING, PREFERRED, PROVIDER_ROUTES, Pick, Placed, ROUTES, Seat,
+    THREADS,
 };
 use crate::turns::serves;
-use crate::{Answerer, Route, Routed, ThreadRow, Wire};
+use crate::{Answerer, PlacedTurn, Route, Routed, ThreadRow, Wire};
 
 const KIND: &str = "model.";
 
@@ -75,20 +76,52 @@ fn kind_of(provider: &str) -> String {
     format!("{KIND}{provider}")
 }
 
-fn spec(ctx: &QueryCtx, thread: u64, provider: &str) -> Result<Spec, Error> {
-    let pin = PREFERRED.get(ctx, &thread)?.map(Pin::Prefer);
-    Ok(Spec {
+pub fn model_spec(provider: &str, preferred: Option<OfferId>) -> Spec {
+    Spec {
         kind: kind_of(provider),
         needs: Needs {
             units: 1,
             labels: Vec::new(),
-            pin,
+            pin: preferred.map(Pin::Prefer),
             isolation: Isolation::None,
             notarized: false,
         },
         class: String::new(),
         on_loss: OnLoss::Park,
         notify: None,
+    }
+}
+
+fn spec(ctx: &QueryCtx, thread: u64, provider: &str) -> Result<Spec, Error> {
+    Ok(model_spec(provider, PREFERRED.get(ctx, &thread)?))
+}
+
+pub(crate) fn placed(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<PlacedTurn>, Error> {
+    let rows = PLACED.range(ctx, page)?;
+    let mut turns = Vec::with_capacity(rows.items.len());
+    for (thread, placed) in rows.items {
+        let Some(row) = THREADS.get(ctx, &thread)? else {
+            continue;
+        };
+        let (service, account) = match placed.seat {
+            Seat::Offer { service, offer, .. } => (Some(service), Some(offer.name)),
+            Seat::Unplaced => (PICKS.get(ctx, &thread)?.map(|pick| pick.service), None),
+        };
+        turns.push(PlacedTurn {
+            thread,
+            agent: row.agent,
+            place: row.place,
+            service,
+            account,
+        });
+    }
+    Ok(PageResponse {
+        height: rows.height,
+        items: turns,
+        next: rows.next,
     })
 }
 

@@ -3239,6 +3239,7 @@ dependencies = [
  "policy-view",
  "program",
  "programs",
+ "resources",
  "serde",
  "serde_json",
  "view",

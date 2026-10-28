@@ -445,6 +445,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         BUDGET_FACTS.key(&()),
         PACES.key(&()),
         FLIGHTS.key(&()),
+        PLACED.key(&()),
     ];
     if budget.iter().any(|prefix| key.starts_with(prefix)) {
         return Some(Written::Budget);

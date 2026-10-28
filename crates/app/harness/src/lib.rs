@@ -66,6 +66,7 @@ pub use attribution::Change;
 pub use config::{Config, Malformed, Pin, ServerTool, Thinking};
 pub use program::Harness;
 pub use reading::unescaped as result_text;
+pub use routes::model_spec;
 pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -959,6 +960,15 @@ pub struct Routed {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PlacedTurn {
+    pub thread: u64,
+    pub agent: AccountNumber,
+    pub place: String,
+    pub service: Option<String>,
+    pub account: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Answerer {
     pub seq: u64,
     pub service: String,
@@ -1379,6 +1389,10 @@ pub enum Query {
         agent: Option<u64>,
         page: PageRequest,
     },
+    #[ask(Reply::Placed(PageResponse<PlacedTurn>))]
+    #[reads(state::PLACED, state::THREADS, state::PICKS)]
+    #[tool_query(description = "The model calls placed now, a page at a time: each one's conversation, agent and place, and the service and account it went to; the account is null for a call that went unpinned, whose service picks it.", example = examples::placed)]
+    Placed { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1423,6 +1437,7 @@ pub enum Reply {
     Usage(UsagePage),
     UsageEgress(PageResponse<UsageEgress>),
     Meter(PageResponse<MeterRow>),
+    Placed(PageResponse<PlacedTurn>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1769,6 +1784,7 @@ fn query_variants_only_append() {
             "Usage",
             "UsageEgress",
             "Meter",
+            "Placed",
         ]
     );
 }

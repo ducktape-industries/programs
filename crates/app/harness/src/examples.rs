@@ -353,6 +353,10 @@ pub(crate) fn post_facts() -> Query {
     }
 }
 
+pub(crate) fn placed() -> Query {
+    Query::Placed { page: page() }
+}
+
 pub(crate) fn tool() -> Query {
     Query::Tool {
         thread: 7,

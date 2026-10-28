@@ -403,3 +403,13 @@ pub(crate) fn passed_over() -> Query {
 pub(crate) fn tagged() -> Query {
     Query::Tagged { tag: "k7q2".into() }
 }
+
+pub(crate) fn choice() -> Query {
+    Query::Choice {
+        spec: Spec {
+            notify: None,
+            ..spec()
+        },
+        by: 21,
+    }
+}

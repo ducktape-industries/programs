@@ -283,6 +283,60 @@
       }
     ],
     [
+      "Choice",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Takes",
+              "Choice__Takes"
+            ],
+            [
+              1,
+              "Refused",
+              "Choice__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Choice__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waiting",
+                "Vec<Waiting>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Choice__Takes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offer",
+                "OfferId"
+              ],
+              [
+                "rule",
+                "OfferRule"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Class",
       {
         "struct": {
@@ -2692,6 +2746,11 @@
               20,
               "Beats",
               "Query__Beats"
+            ],
+            [
+              21,
+              "Choice",
+              "Query__Choice"
             ]
           ]
         }
@@ -2794,6 +2853,25 @@
               [
                 "attempt",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "spec",
+                "Spec"
+              ],
+              [
+                "by",
+                "u64"
               ]
             ]
           }
@@ -3326,6 +3404,11 @@
               20,
               "Beats",
               "Reply__Beats"
+            ],
+            [
+              21,
+              "Choice",
+              "Reply__Choice"
             ]
           ]
         }
@@ -3398,6 +3481,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<BlobId>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Choice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Choice"
             ]
           }
         }

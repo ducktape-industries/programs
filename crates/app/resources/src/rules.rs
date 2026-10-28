@@ -15,7 +15,7 @@ use crate::state::{
     WalkRow,
 };
 use crate::{
-    AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Class,
+    AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Choice, Class,
     Counter, Event, InForce, Isolation, Keeping, KindRow, KindSpec, LedgerRow, Logged, Notify,
     Offer, OfferId, OfferRow, OfferRule, OfferState, OfferView, Op, Outcome, PageRequest,
     PageResponse, Passed, PassedOverRow, Pin, Placement, Policy, Reason, Record, RequestRow,
@@ -455,7 +455,7 @@ fn sent(ctx: &ExecCtx) -> Result<(AccountNumber, Option<ProgramId>), Error> {
 }
 
 fn asked(
-    ctx: &ExecCtx,
+    ctx: &QueryCtx,
     spec: Spec,
     by: AccountNumber,
     via: Option<ProgramId>,
@@ -558,8 +558,12 @@ pub(crate) fn took(
     Ok(())
 }
 
-pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
-    let (by, via) = sent(ctx)?;
+fn chosen(
+    ctx: &QueryCtx,
+    spec: Spec,
+    by: AccountNumber,
+    via: Option<ProgramId>,
+) -> Result<(Asked, Result<Taken, Vec<Waiting>>), Error> {
     let (asked, kind) = asked(ctx, spec, by, via)?;
     let state = StateRow {
         attempt: 0,
@@ -567,7 +571,14 @@ pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
         class: asked.class.name.clone(),
         group: asked.group.clone(),
     };
-    let taken = match choose(ctx, &asked.request, &state, &kind, Fill::Over)? {
+    let taken = choose(ctx, &asked.request, &state, &kind, Fill::Over)?;
+    Ok((asked, taken))
+}
+
+pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
+    let (by, via) = sent(ctx)?;
+    let (asked, taken) = chosen(ctx, spec, by, via)?;
+    let taken = match taken {
         Ok(taken) => taken,
         Err(waiting) => {
             return Err(wrong_state(format!(
@@ -579,6 +590,20 @@ pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
     let placement = assign(ctx, asked.id, taken, true)?;
     ctx.set_return_data(abi::encode(&placement));
     Ok(())
+}
+
+pub(crate) fn choice(ctx: &QueryCtx, spec: Spec, by: AccountNumber) -> Result<Choice, Error> {
+    let (_, taken) = chosen(ctx, spec, by, None)?;
+    Ok(match taken {
+        Ok(taken) => Choice::Takes {
+            offer: OfferId {
+                provider: taken.offer.provider,
+                name: taken.offer.offer.name,
+            },
+            rule: taken.rule,
+        },
+        Err(waiting) => Choice::Refused { waiting },
+    })
 }
 
 struct Taken {

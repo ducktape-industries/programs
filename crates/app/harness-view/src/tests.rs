@@ -311,6 +311,9 @@ struct Net {
     // each thread's open settle window
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
+    offers: Vec<resources::OfferView>,
+    choice: resources::Choice,
+    placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
@@ -463,6 +466,11 @@ impl Default for Net {
             requests: vec![turn_request(41, 7, 9001)],
             budget: harness::BudgetReport::default(),
             facts: Vec::new(),
+            offers: Vec::new(),
+            choice: resources::Choice::Refused {
+                waiting: Vec::new(),
+            },
+            placed: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
             failing: Vec::new(),
@@ -807,6 +815,7 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     writes: true,
                 },
             ]),
+            harness::Query::Placed { .. } => harness::Reply::Placed(page(net.placed.clone())),
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
@@ -866,6 +875,18 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
         };
         Ok(applied(output))
     });
+    let shared = net.clone();
+    cx.host()
+        .handle::<Query<resources::Resources>>(move |query| {
+            let net = shared.borrow();
+            Ok(match query {
+                resources::Query::Offers { .. } => {
+                    resources::Reply::Offers(page(net.offers.clone()))
+                }
+                resources::Query::Choice { .. } => resources::Reply::Choice(net.choice.clone()),
+                other => panic!("unexpected resources query: {other:?}"),
+            })
+        });
     cx.host().handle::<Query<programs::Programs>>(|query| {
         Ok(match query {
             programs::Query::Roles => {
@@ -2079,6 +2100,35 @@ fn budget_fact(service: &str, account: &str, identity: Option<&str>) -> harness:
     }
 }
 
+fn offered(service: &str, name: &str, busy: u64) -> resources::OfferView {
+    resources::OfferView {
+        admitted: true,
+        beat: None,
+        offer: resources::OfferRow {
+            provider: 39,
+            offer: resources::Offer {
+                name: name.into(),
+                kind: "model.anthropic".into(),
+                labels: Vec::new(),
+                capacity: 1,
+                reach: resources::Reach::Egress {
+                    service: service.into(),
+                    node: Vec::new(),
+                },
+                terms: resources::Terms {
+                    serves: None,
+                    notarizes: false,
+                },
+                isolation: resources::Isolation::None,
+            },
+            state: resources::OfferState::Ready,
+            busy,
+            since: 1,
+            idle_since: None,
+        },
+    }
+}
+
 fn budgeted() -> Net {
     fn window(name: &str, used: u64, hours: u64, runs_out: Option<u64>) -> harness::WindowOutlook {
         let status = if used >= 1_000_000 {
@@ -2121,41 +2171,21 @@ fn budgeted() -> Net {
     let hour = 3_600_000;
     let accounts = vec![
         account(
-            "anthropic",
-            "anthropic1-eph",
-            900,
-            vec![
-                window("5h", 1_000_000, 1, None),
-                window("7d", 270_000, 170, None),
-                window(scoped, 0, 170, None),
-            ],
-        ),
-        account(
-            "anthropic",
-            "jesse.claude.ext.5",
-            900,
-            vec![
-                window("5h", 280_000, 3, None),
-                window("7d", 610_000, 110, None),
-                window(scoped, 0, 110, None),
-            ],
-        ),
-        account(
             "models",
             "anthropic1-eph",
-            30,
+            900,
             vec![
-                window("5h", 1_010_000, 1, None),
-                window("7d", 860_000, 170, Some(NOW + 3 * hour)),
-                window(scoped, 0, 170, None),
+                window("5h", 0, 1, None),
+                window("7d", 780_000, 130, None),
+                window(scoped, 0, 130, None),
             ],
         ),
         account(
             "models",
             "anthropic3-eph",
-            10,
+            900,
             vec![
-                window("5h", 0, 5, None),
+                window("5h", 0, 1, None),
                 window("7d", 1_000_000, 7, None),
                 window(scoped, 0, 7, None),
             ],
@@ -2166,19 +2196,33 @@ fn budgeted() -> Net {
             120,
             vec![
                 window("5h", 0, 3, None),
-                window("7d", 1_000_000, 110, None),
+                window("7d", 460_000, 110, None),
                 window(scoped, 0, 110, None),
             ],
         ),
         account(
             "zk-claude",
-            "zk-dev",
+            "zk-dev-1",
             0,
             vec![
-                window("5h", 230_000, 4, Some(NOW + 2 * hour)),
-                window("7d", 170_000, 89, None),
-                window(scoped, 0, 110, None),
+                window("5h", 160_000, 4, Some(NOW + 2 * hour)),
+                window("7d", 670_000, 89, None),
             ],
+        ),
+        account(
+            "zk-claude",
+            "zk-dev-2",
+            0,
+            vec![
+                window("5h", 480_000, 2, None),
+                window("7d", 490_000, 110, None),
+            ],
+        ),
+        account(
+            "zk-claude",
+            "zk-dev-3",
+            240,
+            vec![window("5h", 0, 1, None), window("7d", 990_000, 26, None)],
         ),
         account(
             "zk-claude",
@@ -2187,10 +2231,18 @@ fn budgeted() -> Net {
             vec![window("7d", 10_000, 147, None)],
         ),
     ];
+    let placed =
+        |thread: u64, agent: u64, service: &str, account: Option<&str>| harness::PlacedTurn {
+            thread,
+            agent,
+            place: "chat/general".into(),
+            service: Some(service.into()),
+            account: account.map(str::to_owned),
+        };
     Net {
         budget: harness::BudgetReport {
             time: NOW,
-            turns: 7,
+            turns: 10,
             services: vec![harness::ServicePace {
                 service: "zk-claude".into(),
                 last_minute: 21,
@@ -2206,12 +2258,36 @@ fn budgeted() -> Net {
             harness::BudgetFact {
                 previous: Some("acct-12c9".into()),
                 changed: Some(NOW - 40 * 60_000),
-                ..budget_fact("zk-claude", "zk-dev", Some("acct-7f3a"))
+                ..budget_fact("zk-claude", "zk-dev-1", Some("acct-7f3a"))
             },
+            budget_fact("zk-claude", "zk-dev-2", None),
+            budget_fact("zk-claude", "zk-dev-3", None),
             harness::BudgetFact {
                 provider: Some("openai".into()),
                 ..budget_fact("zk-claude", "zk-dev-codex", None)
             },
+        ],
+        offers: vec![
+            offered("zk-claude", "zk-dev-1", 4),
+            offered("zk-claude", "zk-dev-2", 4),
+        ],
+        choice: resources::Choice::Takes {
+            offer: resources::OfferId {
+                provider: 39,
+                name: "zk-dev-1".into(),
+            },
+            rule: resources::OfferRule::MostRoom,
+        },
+        placed: vec![
+            placed(1, SCOUT, "zk-claude", Some("zk-dev-1")),
+            placed(2, SCOUT, "zk-claude", Some("zk-dev-1")),
+            placed(3, ATLAS, "zk-claude", Some("zk-dev-1")),
+            placed(4, PAGER, "zk-claude", Some("zk-dev-1")),
+            placed(5, ATLAS, "zk-claude", Some("zk-dev-2")),
+            placed(6, ATLAS, "zk-claude", Some("zk-dev-2")),
+            placed(7, SCOUT, "zk-claude", Some("zk-dev-2")),
+            placed(8, PAGER, "zk-claude", Some("zk-dev-2")),
+            placed(9, SCOUT, "models", None),
         ],
         routes: vec![ProviderRouteRow {
             provider: "anthropic".into(),

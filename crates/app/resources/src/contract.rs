@@ -762,6 +762,40 @@ fn pick_takes_the_offer_with_the_most_room_then_the_one_free_longest() {
 }
 
 #[test]
+fn choice_names_the_offer_pick_takes_next_and_places_nothing() {
+    let world = world();
+    world.build(10, 1);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 3));
+    world.settle();
+    let asked = Query::Choice {
+        spec: spec(),
+        by: ADA_ACCOUNT,
+    };
+    for key in [ADA, BO, CY, ADA, BO] {
+        let Reply::Choice(Choice::Takes { offer, rule }) = world.ask(asked.clone()) else {
+            panic!("an admitted offer takes it");
+        };
+        assert_eq!(rule, OfferRule::MostRoom);
+        let same = Reply::Choice(Choice::Takes {
+            offer: offer.clone(),
+            rule,
+        });
+        assert_eq!(world.ask(asked.clone()), same, "asking placed nothing");
+        assert_eq!(picked(&world, key).offer, offer);
+    }
+    world.register("empty", kind_spec(10, LONG, Vec::new()));
+    let mut nowhere = spec();
+    nowhere.kind = "empty".into();
+    let refused = world.ask(Query::Choice {
+        spec: nowhere,
+        by: ADA_ACCOUNT,
+    });
+    let waiting = vec![Waiting::NoOfferTakes];
+    assert_eq!(refused, Reply::Choice(Choice::Refused { waiting }));
+}
+
+#[test]
 fn pick_never_waits_behind_a_queued_request() {
     let world = world();
     world.build(10, 1);

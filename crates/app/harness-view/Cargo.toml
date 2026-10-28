@@ -17,6 +17,8 @@ view = { path = "../../sdk/view" }
 # The programs with `program` off: their types and the programs this view
 # names them by, no host import.
 harness = { path = "../harness" }
+# the offers harness places model calls on, and the account its next pick takes
+resources = { path = "../resources" }
 identity = { path = "../../system/identity" }
 egress = { path = "../egress" }
 # an agent's configuration is a file in files: the form commits it
