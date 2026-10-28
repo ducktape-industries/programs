@@ -349,6 +349,7 @@ impl Forge {
         self.wrap = false;
         self.source = false;
         self.nav.cursor = Some(path.clone());
+        self.open_in_tab(&path, &oid, self.touch);
         self.nav.blob = Some((path, oid));
         self.moved(cx);
     }

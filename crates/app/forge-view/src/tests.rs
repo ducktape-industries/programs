@@ -72,6 +72,7 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Tree { path, .. } if path.is_empty() => reply("tree-next"),
         Query::Tree { .. } => reply("tree-directory"),
         Query::Blob { oid, .. } => match oid.as_str() {
+            screen_tests::RUST_OID => screen_tests::rust_blob(),
             "95d586e774a04676a07a142f0e2f97a4f32562cb" => reply("blob-binary"),
             "b90a09e55e43808905fe881245853c1b35b3fb82" => reply("blob-oversize"),
             _ => reply("blob"),
@@ -1136,7 +1137,7 @@ fn a_repo_opens_on_its_readme_and_code_holds_the_tree() {
     cx.run_until_parked();
     assert!(cx.find("forge-blob-markdown").is_some());
     assert!(cx.find("forge-blob-lines").is_none());
-    cx.simulate_click("forge-blob-close");
+    cx.simulate_click("forge-editor-tab-close-0");
     cx.run_until_parked();
     view.read(|forge| assert!(forge.nav().blob.is_none()));
 }
@@ -1342,6 +1343,7 @@ fn an_oversize_blob_is_a_header_not_a_body() {
     cx.run_until_parked();
     assert!(cx.has_text("Too large to show"), "{:?}", cx.texts());
     assert!(cx.find("forge-blob-lines").is_none());
+    assert!(cx.find("forge-editor-edit").is_none());
     cx.update(&view, |forge, _, cx| {
         forge.open_file(
             b"image.bin".to_vec(),
@@ -1351,6 +1353,55 @@ fn an_oversize_blob_is_a_header_not_a_body() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("Binary file"));
+    assert!(cx.find("forge-editor-edit").is_none());
+}
+
+#[test]
+fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
+    let (mut cx, view) = opened("default");
+    cx.simulate_click("forge-ref-picker");
+    cx.simulate_click("forge-ref-refs/heads/clean");
+    cx.simulate_click("forge-tab-code");
+    cx.run_until_parked();
+    cx.update(&view, |forge, _, cx| {
+        forge.open_file(
+            b"src/config.rs".to_vec(),
+            screen_tests::RUST_OID.to_owned(),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    assert!(cx.find("forge-editor-edit").is_some());
+    cx.update(&view, |forge, _, cx| {
+        use crate::editor::{Destination, Saving};
+        forge.edit_file(cx);
+        let rev = forge.editor.edit.as_ref().map(|edit| edit.rev.clone());
+        assert_eq!(rev, Some(b"refs/heads/clean".to_vec()));
+        let at = forge
+            .editor_tabs()
+            .iter()
+            .position(|tab| tab.path == b"src/config.rs")
+            .unwrap();
+        forge.close_tab(at, cx);
+        assert_eq!(forge.editor_tabs().len(), 1);
+        assert!(forge.editor.edit.is_some());
+        forge.open_commit_form(cx);
+        forge.pick_destination(Destination::Browsed, cx);
+        let clean = b"refs/heads/clean".to_vec();
+        let pushed = Ok(crate::commit::Pushed::Behind);
+        forge.committed(pushed, clean.clone(), clean.clone(), "m".to_owned(), cx);
+        let destination = forge.editor.commit.as_ref().map(|form| form.destination);
+        assert_eq!(destination, Some(Destination::NewBranch));
+        assert!(matches!(forge.editor.saving, Some(Saving::Failed(_))));
+        let refused = Ok(crate::commit::Pushed::Refused("stale info".to_owned()));
+        forge.committed(refused, clean.clone(), clean, "m".to_owned(), cx);
+        let said = match &forge.editor.saving {
+            Some(Saving::Failed(said)) => said.clone(),
+            _ => String::new(),
+        };
+        assert!(said.ends_with("was refused: stale info"), "{said}");
+        assert!(forge.editor.edit.is_some());
+    });
 }
 
 fn marked(node: &wire::Node) -> Vec<(String, bool)> {
@@ -1684,7 +1735,7 @@ fn narrow_side_panes_do_not_follow_the_repositories_toggle() {
         cx.find("forge-tree").is_none(),
         "the tree does not follow the rail"
     );
-    cx.simulate_click("forge-blob-close");
+    cx.simulate_click("forge-editor-tab-close-0");
     cx.run_until_parked();
     assert!(
         cx.find("forge-tree").is_some(),

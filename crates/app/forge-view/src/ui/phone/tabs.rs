@@ -215,12 +215,19 @@ pub(super) fn folder_body(
     .autocapitalize(Autocapitalize::None)
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(words::FILTER_FILES);
-    let page = body("forge-code").child(bar).child(
-        div()
-            .p(design::space::BLOCK)
-            .pb(design::space::SM)
-            .child(design::field(filter, ladder, theme).lead("search")),
-    );
+    let recent = dir
+        .is_empty()
+        .then(|| recent(forge, cx, ladder, theme))
+        .flatten();
+    let page = body("forge-code")
+        .child(bar)
+        .child(
+            div()
+                .p(design::space::BLOCK)
+                .pb(design::space::SM)
+                .child(design::field(filter, ladder, theme).lead("search")),
+        )
+        .children(recent);
     if let Some(state) = unresolved(forge, ladder, theme) {
         return page.child(state).into_any_element();
     }
@@ -252,6 +259,73 @@ pub(super) fn folder_body(
     }
     page.child(tree_list(forge, rows, cx, ladder, theme))
         .into_any_element()
+}
+
+fn recent(
+    forge: &Forge,
+    cx: &mut Context<Forge>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let open = forge.editor_tabs();
+    if open.is_empty() {
+        return None;
+    }
+    let rows: Vec<AnyElement> = open
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            let name = words::path_text(&file.path);
+            let pick = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.pick_tab(index, cx));
+            let close = cx.listener(move |forge, _: &ClickEvent, _, cx| forge.close_tab(index, cx));
+            div()
+                .id(id(format!("forge-recent-{index}")))
+                .flex()
+                .items_center()
+                .min_h(ladder.hit)
+                .pl(design::space::BLOCK)
+                .child(
+                    div()
+                        .id(id(format!("forge-recent-open-{index}")))
+                        .flex_1()
+                        .min_w(px(0.))
+                        .role(Role::Button)
+                        .aria_label(format!("Open {name}"))
+                        .focusable()
+                        .on_click(pick)
+                        .font_family(design::fonts::FAMILY_MONO)
+                        .text_type(ladder.secondary)
+                        .truncate()
+                        .child(name.clone()),
+                )
+                .child(design::icon_button(
+                    id(format!("forge-recent-close-{index}")),
+                    design::icon("x", design::text::BODY),
+                    format!("Forget {name}"),
+                    ladder,
+                    theme,
+                    close,
+                ))
+                .into_any_element()
+        })
+        .collect();
+    Some(
+        div()
+            .id(id("forge-recent"))
+            .flex()
+            .flex_col()
+            .pb(design::space::SM)
+            .child(
+                div()
+                    .px(design::space::BLOCK)
+                    .py(design::space::XS)
+                    .text_size(design::text::CAPTION)
+                    .text_color(theme.muted)
+                    .child("Recent files"),
+            )
+            .children(rows)
+            .into_any_element(),
+    )
 }
 
 fn press_entry(forge: &mut Forge, row: &tree::Row, cx: &mut Context<Forge>) {

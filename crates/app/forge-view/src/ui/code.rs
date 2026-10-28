@@ -13,11 +13,10 @@ use view::{Div, Stateful};
 
 use crate::Forge;
 use crate::tree::{Key, Row, Slot};
-use crate::ui::components::{button, empty_state, heading, id, path_text, quiet};
+use crate::ui::components::{button, empty_state, id, path_text, quiet};
 use crate::ui::staged;
 use crate::words;
 use forge::{BlobView, Content, EntryKind, Query, Reply};
-use markdown::desktop::source_line;
 use view::design::Ladder;
 
 pub(crate) fn render(
@@ -325,12 +324,20 @@ fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
     };
     let pane = div()
         .id(id("forge-blob"))
+        .role(Role::Group)
+        .aria_label(String::from_utf8_lossy(&path).into_owned())
+        .on_key_down(cx.listener(|forge, event: &KeyDownEvent, window, cx| {
+            forge.editor_key(event, window, cx)
+        }))
         .flex_1()
         .min_w(px(0.))
         .flex()
         .flex_col()
         .min_h(px(0.))
-        .child(blob_header(&path, &oid, cx, theme, ladder));
+        .children(crate::ui::editor::tabs(forge, cx, theme, ladder))
+        .child(crate::ui::editor::toolbar(
+            forge, &path, &oid, cx, theme, ladder,
+        ));
     let query = Query::Blob {
         repo: forge.repo_name(),
         oid: oid.clone(),
@@ -355,37 +362,6 @@ fn body(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladder) 
         .into_any_element()
 }
 
-fn blob_header(
-    path: &[u8],
-    oid: &str,
-    cx: &mut Context<Forge>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> Stateful<Div> {
-    let close = cx.listener(|forge, _: &ClickEvent, _, cx| {
-        forge.nav_close_blob(cx);
-    });
-    div()
-        .id(id("forge-blob-header"))
-        .flex()
-        .items_center()
-        .gap_2()
-        .px_3()
-        .py_2()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(heading(id("forge-blob-title"), path_text(path), 2, theme))
-        .child(quiet(crate::ui::components::short_hex(oid), theme))
-        .child(div().flex_1())
-        .child(button(
-            id("forge-blob-close"),
-            "Close",
-            ladder,
-            theme,
-            close,
-        ))
-}
-
 fn blob_content(
     forge: &Forge,
     path: &[u8],
@@ -397,6 +373,12 @@ fn blob_content(
 ) -> AnyElement {
     let name = path_text(path);
     let dir = path[..path.iter().rposition(|b| *b == b'/').unwrap_or(0)].to_vec();
+    let edited = forge
+        .edit_here(path)
+        .filter(|_| blob.content == Content::Text);
+    if let Some(edit) = edited {
+        return crate::ui::editor::edit_area(&edit.text, theme);
+    }
     match blob.content {
         Content::Text if is_markdown(&name) => div()
             .id(id("forge-blob-doc"))
@@ -412,7 +394,7 @@ fn blob_content(
                 &crate::markdown::links(dir, cx),
             ))
             .into_any_element(),
-        Content::Text => lines(forge.blob_cache.lines(oid, &name, &blob.bytes), theme),
+        Content::Text => source(forge, path, oid, &name, &blob.bytes, cx, theme, ladder),
         Content::Binary => empty_state(
             id("forge-blob-binary"),
             "file-question-mark",
@@ -448,42 +430,53 @@ fn is_markdown(name: &str) -> bool {
     lower.ends_with(".md") || lower.ends_with(".markdown")
 }
 
-const MONO_DIGIT_EM: f32 = 0.6;
-
-fn lines(lines: Rc<crate::blob::Lines>, theme: &Theme) -> AnyElement {
-    let count = lines.rows.len();
-    let digit = design::type_scale::SECONDARY as f32 * MONO_DIGIT_EM;
-    let gutter = design::rem(f64::from(count.to_string().len() as f32 * digit)) + space::BLOCK;
-    let theme = *theme;
-    crate::ui::components::rows("forge-blob-lines", count, None, None, move |index| {
-        div()
-            .id(id(format!("forge-blob-line-{}", index + 1)))
-            .flex()
-            .gap_3()
-            .child(
-                div()
-                    .id(id(format!("forge-blob-number-{}", index + 1)))
-                    .w(gutter)
-                    .flex_none()
-                    .role(Role::ListMarker)
-                    .pr_2()
-                    .flex()
-                    .justify_end()
-                    .border_r_1()
-                    .border_color(theme.border)
-                    .font_family(design::fonts::FAMILY_MONO)
-                    .text_size(design::text::SECONDARY)
-                    .text_color(theme.faint)
-                    .child((index + 1).to_string()),
-            )
-            .child(source_line(
-                id(format!("forge-blob-text-{}", index + 1)),
-                &lines.rows[index],
-                &lines.tokens[index],
-                &theme,
-            ))
-            .into_any_element()
-    })
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the open file's name and bytes ride beside the theme and the ladder"
+)]
+fn source(
+    forge: &Forge,
+    path: &[u8],
+    oid: &str,
+    name: &str,
+    bytes: &[u8],
+    cx: &mut Context<Forge>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let lines = forge.blob_cache.lines(oid, name, bytes);
+    let items = forge.blob_cache.items(oid, name, bytes);
+    let find = forge.editor.find.as_ref().map(|field| {
+        let found_lines: Rc<Vec<usize>> = Rc::new(
+            crate::editor::found(&lines.rows, &field.text())
+                .into_iter()
+                .map(|(line, _)| line)
+                .collect(),
+        );
+        crate::ui::editor::find_bar(field, found_lines, forge.editor.found_at, cx, theme, ladder)
+    });
+    let code = crate::ui::editor::code(forge, path, oid, lines.clone(), items.clone(), cx, theme);
+    let outline = forge
+        .editor
+        .outline
+        .then(|| crate::ui::editor::outline(forge, &items, cx, theme));
+    div()
+        .id(id("forge-editor"))
+        .flex_1()
+        .min_h(px(0.))
+        .flex()
+        .flex_col()
+        .children(find)
+        .child(
+            div()
+                .flex()
+                .flex_1()
+                .min_h(px(0.))
+                .child(code)
+                .children(outline),
+        )
+        .children(crate::ui::editor::card(forge, theme))
+        .into_any_element()
 }
 
 pub(crate) fn join(dir: &[u8], name: &[u8]) -> Vec<u8> {

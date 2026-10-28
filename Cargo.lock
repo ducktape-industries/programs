@@ -2593,6 +2593,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "symbols",
  "view",
 ]
 
@@ -3229,6 +3230,7 @@ dependencies = [
  "serde",
  "serde_json",
  "store",
+ "symbols",
  "toml 1.1.6+spec-1.1.0",
  "valset",
  "wake",
@@ -6179,6 +6181,10 @@ dependencies = [
  "kurbo",
  "siphasher",
 ]
+
+[[package]]
+name = "symbols"
+version = "0.1.0"
 
 [[package]]
 name = "syn"

@@ -36,6 +36,25 @@ comment anchors remain separate from the document body.
 - `sync.rs` and `queries.rs`: reads are a cache keyed by the query itself; `sync`
   asks what the screen needs and drops what it left.
 - `navigate.rs`, `actions.rs`, `review.rs`, `tree.rs`: what an event changes.
+- The Code tab as an editor (`editor.rs`, `ui/editor.rs`): the files read stay
+  open as tabs per repository (a preview tab the next file replaces until it is
+  pinned by pressing it again or editing it; on the phone, the Code tab's recent files), each with back and forward
+  over the places a jump left. A Rust file has an outline and its names go to
+  their definitions: Cmd held over a name underlines it and a card names its
+  signature and doc line; Cmd+click opens it, or a menu when several match.
+  `resolve.rs` finds them by the `symbols` crate's token scan, no compiler: the
+  file's own items, then the files its `use` paths and module tree name, read
+  at the browsed commit. Find in file (Cmd+F), Cmd+W, Ctrl+Tab, Cmd+[ and ].
+- An edit (`commit.rs`): Edit turns the file into a text field; Commit builds
+  the blob, the trees above it and a commit in the view (`gitcore`), puts the
+  pack and pushes it as the reader: onto a new branch from the commit the
+  edit began at, with a change opened into the browsed one, or straight onto
+  the browsed branch while the file there is still the blob the edit began
+  from. A branch that moved refuses, and the dialog then offers a new branch;
+  any other refusal shows forge's reason. One edit at a time, on the ref it
+  began on: its tab stays open and Edit elsewhere waits until it is committed
+  or cancelled. Binary and oversize files have no Edit. Its time is the
+  node's (`chain.status`).
 - What the reader may do: `may_write` (connected, with an account); for an item
   ownership has on record, its policy's answer (`may_change_repo` for merge and
   closing another's change, `may_configure` for the settings, by the settings'

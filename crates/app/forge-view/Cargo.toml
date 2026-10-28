@@ -33,14 +33,16 @@ ownership = { path = "../../system/ownership" }
 policy-view = { path = "../../sdk/policy-view" }
 # documents read, highlighted and drawn: the SDK's, with its parser
 markdown = { path = "../../sdk/markdown", features = ["parse"] }
+# a Rust file's items: the outline, and where a name is defined
+symbols = { path = "../../sdk/symbols" }
+# an edit's blob, trees, commit and pack, built in the view and pushed
+gitcore = { path = "../../lib/gitcore" }
 serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
 # `examples/live.rs`: the view in the real app over the fake node
 view = { path = "../../sdk/view", features = ["rig"] }
-# the example's seeded history, under the bounds a founding gives forge
-gitcore = { path = "../../lib/gitcore" }
 founding = { path = "../../sdk/founding" }
 program = { path = "../../sdk/program" }
 # the roster's roles a test answers: whether access still gates

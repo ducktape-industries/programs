@@ -28,12 +28,15 @@ view::export_notifier!(ForgeNotices);
 mod api;
 #[cfg(not(feature = "notifier"))]
 mod blob;
+mod commit;
+mod editor;
 #[cfg(not(feature = "notifier"))]
 mod list;
 #[cfg(not(feature = "notifier"))]
 mod markdown;
 #[cfg(not(feature = "notifier"))]
 mod queries;
+mod resolve;
 #[cfg(not(feature = "notifier"))]
 mod select;
 #[cfg(not(feature = "notifier"))]
@@ -79,6 +82,7 @@ impl View for Forge {
         Capability::Clipboard,
         // each card's picture (`blob.get`)
         Capability::Blob,
+        Capability::Chain,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 

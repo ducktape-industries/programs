@@ -48,6 +48,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) badge: Option<i64>,
     pub(crate) layout: Layout,
+    pub(crate) editor: crate::editor::Editor,
     #[serde(skip)]
     pub(crate) data: BTreeMap<Query, Loadable<Rc<Reply>>>,
     #[serde(skip)]

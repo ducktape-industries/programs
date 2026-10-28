@@ -17,6 +17,7 @@ pub(crate) struct Lines {
 pub(crate) struct BlobCache {
     lines: RefCell<Option<(String, String, Rc<Lines>)>>,
     doc: RefCell<Option<(String, Rc<Vec<Block>>)>>,
+    items: RefCell<Option<(String, Rc<Vec<symbols::Item>>)>>,
 }
 
 impl BlobCache {
@@ -34,6 +35,22 @@ impl BlobCache {
         let lines = Rc::new(Lines { rows, tokens });
         *slot = Some((oid.to_owned(), name.to_owned(), lines.clone()));
         lines
+    }
+
+    pub(crate) fn items(&self, oid: &str, name: &str, bytes: &[u8]) -> Rc<Vec<symbols::Item>> {
+        let mut slot = self.items.borrow_mut();
+        if let Some((o, items)) = slot.as_ref()
+            && o == oid
+        {
+            return items.clone();
+        }
+        let items = match markdown::highlight::language_of(name) {
+            Some("rust") => symbols::items(&String::from_utf8_lossy(bytes)),
+            _ => Vec::new(),
+        };
+        let items = Rc::new(items);
+        *slot = Some((oid.to_owned(), items.clone()));
+        items
     }
 
     pub(crate) fn doc(&self, oid: &str, bytes: &[u8]) -> Rc<Vec<Block>> {

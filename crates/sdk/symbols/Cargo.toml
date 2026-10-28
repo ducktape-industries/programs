@@ -1,0 +1,10 @@
+[package]
+name = "symbols"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# Rust items of a source text by a token scan, with no parser and no
+# dependency: what harness's forge_read symbols and forge-view's outline and
+# go-to-definition read.
+[dependencies]

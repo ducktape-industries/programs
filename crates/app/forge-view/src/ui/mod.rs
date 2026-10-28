@@ -9,6 +9,7 @@ pub(crate) mod components;
 pub(crate) mod conversation;
 pub(crate) mod diff;
 pub(crate) mod dock;
+pub(crate) mod editor;
 pub(crate) mod phone;
 pub(crate) mod readme;
 pub(crate) mod refs;
@@ -71,7 +72,8 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .child(columns)
-        .children(crate::policies::sheet(forge, cx, ladder, &theme));
+        .children(crate::policies::sheet(forge, cx, ladder, &theme))
+        .children(editor::commit_sheet(forge, cx, ladder, &theme));
     let (label, floating) = match forge.menu {
         None => ("", None),
         Some(menu @ (Menu::Ref | Menu::Source | Menu::Target)) => (
@@ -90,11 +92,20 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
             )),
         ),
     };
+    let (label, floating) = match floating {
+        Some(floating) => (label, Some(floating)),
+        None => match editor::choices(forge, cx, &theme) {
+            Some(choices) => ("Definitions", Some(choices)),
+            None => (label, None),
+        },
+    };
     let mut root = modal_overlay(id("forge-menu-overlay"), label, root, floating);
     if let Some(menu) = forge.menu {
         root = root.on_dismiss(
             cx.listener(move |forge, _: &(), window, cx| forge.close_dropdown(menu, window, cx)),
         );
+    } else if forge.editor.choices.is_some() {
+        root = root.on_dismiss(cx.listener(|forge, _: &(), _, cx| forge.close_choices(cx)));
     }
     root
 }

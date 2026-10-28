@@ -42,6 +42,8 @@ forge-review-chat = { path = "../forge-review-chat" }
 wake = { path = "../wake" }
 # `forge_commit` builds a commit's git objects and pack
 gitcore = { path = "../../lib/gitcore" }
+# forge_read's `symbol` and `symbols`: the Rust item scan
+symbols = { path = "../../sdk/symbols" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { path = "../../lib/borsh-json" }
 model-wire = { path = "../../lib/model-wire" }
