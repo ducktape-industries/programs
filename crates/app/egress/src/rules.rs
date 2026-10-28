@@ -92,6 +92,7 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     RETIRED.put(ctx, &name, &row.owner);
     SERVICES.remove(ctx, &name);
     crate::state::ROUTES.remove(ctx, &name);
+    crate::state::UNLABELLED.remove(ctx, &name);
     Ok(())
 }
 

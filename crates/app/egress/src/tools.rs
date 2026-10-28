@@ -33,7 +33,7 @@ impl Described for Ops {
         vec![
             op(
                 "Route",
-                "Route a registered service through a resources kind, or stop routing it with route null. A request to it naming no run (nothing at route.segment of its path) is placed by resources Pick in the same frame and goes to the picked offer's egress service; one naming `<label>-<tag>-<seq>` there goes to the offer of that tag. It picks as route.account, a program account whose script calls egress. A picked request answered with no 2xx, or failed, ends its placement; one that expires is reported missed. The service's owner.",
+                "Route a registered service through a resources kind, or stop routing it with route null. A request to it naming no run (nothing at route.segment of its path) is placed by resources Pick in the same frame and goes to the picked offer's egress service; one naming `<label>-<tag>-<seq>` there goes to the offer of that tag. It picks as route.account, a program account whose script calls egress, only an offer whose labels meet every selector of route.labels. A picked request answered with no 2xx, or failed, ends its placement; one that expires is reported missed. The service's owner.",
                 Op::Route {
                     service: "pods".into(),
                     route: Some(Route {
@@ -41,6 +41,7 @@ impl Described for Ops {
                         class: "run".into(),
                         segment: 2,
                         account: 70,
+                        labels: vec![resources::Selector::Has("builds".into())],
                     }),
                 },
             ),

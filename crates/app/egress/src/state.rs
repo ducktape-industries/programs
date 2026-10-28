@@ -17,6 +17,26 @@ pub struct Stored {
     pub wait: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+pub struct Unlabelled {
+    pub kind: String,
+    pub class: String,
+    pub segment: u32,
+    pub account: AccountNumber,
+}
+
+impl Unlabelled {
+    pub fn labelled(self) -> Route {
+        Route {
+            kind: self.kind,
+            class: self.class,
+            segment: self.segment,
+            account: self.account,
+            labels: Vec::new(),
+        }
+    }
+}
+
 pub struct Service;
 
 impl Kind for Service {
@@ -32,7 +52,8 @@ pub const REQUESTS: Map<u64, Stored> = Map::new("request/");
 pub const ASSIGNED: Set<(Vec<u8>, u64)> = Set::new("assigned/");
 pub const SENDERS: Map<u64, AccountNumber> = Map::new("sender/");
 pub const COUNT: Item<u64> = Item::new("count");
-pub const ROUTES: Map<String, Route> = Map::new("route/");
+pub const ROUTES: Map<String, Route> = Map::new("routes/");
+pub const UNLABELLED: Map<String, Unlabelled> = Map::new("route/");
 pub const PICKED: Map<u64, (u64, u32)> = Map::new("picked/");
 pub const HANDED: Map<u64, u64> = Map::new("handed/");
 pub const SERVED: Map<Vec<u8>, u64> = Map::new("served/");

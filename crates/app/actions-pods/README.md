@@ -2,6 +2,9 @@
 
 An actions runner that runs each check it is offered in a pod of the pods
 service, which it reaches through egress, and reports how the pod ended.
+It calls egress's `pods-builds`, a service routed like `pods` whose route
+needs the offer label `builds`, so a check runs only on a provider that
+offers builds.
 Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 ## Who may call each op

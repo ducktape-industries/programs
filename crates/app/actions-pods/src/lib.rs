@@ -17,7 +17,7 @@ use crate::rules::{CONCURRENT, PODS, PROGRESS, RUNS, WAITING};
 
 pub const PROGRAM: &str = "actions-pods";
 // The egress service the pods run through.
-pub const SERVICE: &str = "pods";
+pub const SERVICE: &str = "pods-builds";
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,

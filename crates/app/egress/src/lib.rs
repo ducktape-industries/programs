@@ -80,6 +80,7 @@ pub struct Route {
     pub class: String,
     pub segment: u32,
     pub account: AccountNumber,
+    pub labels: Vec<resources::Selector>,
 }
 
 #[derive(
