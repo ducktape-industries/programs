@@ -356,3 +356,122 @@ fn tool_identity_named_summary_does_not_share_the_model_summary_clock() {
         Some("model/1")
     );
 }
+
+fn meter(ctx: &QueryCtx, hour: u64, agent: Option<u64>) -> Vec<crate::MeterRow> {
+    crate::meter::read(ctx, hour, agent, &PageRequest::default())
+        .unwrap()
+        .items
+}
+
+#[test]
+fn the_meter_adds_each_answer_once_into_its_hour_agent_and_conversation() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let mut source = row();
+    recorded(&ctx, &source, &turn(1, 100)).unwrap();
+    recorded(&ctx, &source, &turn(1, 100)).unwrap();
+    recorded(&ctx, &source, &turn(2, 3_599_999)).unwrap();
+    recorded(&ctx, &source, &turn(3, 3_600_000)).unwrap();
+    source.agent = 22;
+    source.id = 9;
+    recorded(&ctx, &source, &turn(1, 200)).unwrap();
+    let hour = meter(&ctx, 0, None);
+    assert_eq!(
+        hour.iter()
+            .map(|row| (row.agent, row.conversation))
+            .collect::<Vec<_>>(),
+        [(21, 7), (22, 9)]
+    );
+    assert_eq!(
+        hour[0].usage,
+        Usage {
+            input: 22,
+            output: 14,
+            cache_read: 10,
+            cache_write: 6
+        }
+    );
+    assert_eq!(hour[1].usage.input, 11);
+    let own = meter(&ctx, 0, Some(22));
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].conversation, 9);
+    let next = meter(&ctx, 1, None);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0].usage.output, 7);
+    assert!(meter(&ctx, 2, None).is_empty());
+}
+
+#[test]
+fn the_meter_pages_and_leaves_out_unattributed_and_unreported_usage() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    let mut source = row();
+    for id in 1..=3 {
+        source.id = id;
+        recorded(&ctx, &source, &turn(1, 100)).unwrap();
+    }
+    let first = crate::meter::read(&ctx, 0, None, &PageRequest::first(2)).unwrap();
+    assert_eq!(first.items.len(), 2);
+    let rest = crate::meter::read(&ctx, 0, None, &PageRequest::resume(first.next, 2)).unwrap();
+    assert_eq!(rest.items.len(), 1);
+    assert_eq!(rest.items[0].conversation, 3);
+    assert!(rest.next.is_none());
+    let unattributed = UsageRecord {
+        agent: 21,
+        conversation: 4,
+        frame: None,
+        event: 0,
+        height: 3,
+        time: 100,
+        started: None,
+        finished: None,
+        kind: UsageKind::Model {
+            model: "m".into(),
+            usage: Usage {
+                input: 1,
+                output: 1,
+                cache_read: 1,
+                cache_write: 1,
+            },
+            tools: Vec::new(),
+        },
+        execution: None,
+        attribution_known: false,
+    };
+    crate::meter::add(&ctx, &unattributed).unwrap();
+    let unreported = Frame {
+        seq: 2,
+        height: 3,
+        time: 100,
+        body: Body::Compaction {
+            wire: crate::Wire::AnthropicMessages,
+            block: "summary with no reported usage".into(),
+        },
+    };
+    source.id = 5;
+    recorded(&ctx, &source, &unreported).unwrap();
+    summary(
+        &ctx,
+        6,
+        1,
+        Some("m".into()),
+        Some(Usage {
+            input: 4,
+            output: 2,
+            cache_read: 0,
+            cache_write: 0,
+        }),
+    );
+    source.id = 6;
+    let reported = Frame {
+        seq: 1,
+        ..unreported
+    };
+    recorded(&ctx, &source, &reported).unwrap();
+    let rows = meter(&ctx, 0, Some(21));
+    assert_eq!(
+        rows.iter().map(|row| row.conversation).collect::<Vec<_>>(),
+        [1, 2, 3, 6]
+    );
+    assert_eq!(rows[3].usage.input, 4);
+}

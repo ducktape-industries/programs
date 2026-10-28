@@ -2600,6 +2600,33 @@
       }
     ],
     [
+      "MeterRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hour",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "usage",
+                "Usage"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Method",
       {
         "enum": {
@@ -4464,6 +4491,29 @@
       }
     ],
     [
+      "PageResponse<MeterRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<MeterRow>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PostFacts>",
       {
         "struct": {
@@ -5297,6 +5347,11 @@
               54,
               "UsageEgress",
               "Query__UsageEgress"
+            ],
+            [
+              55,
+              "Meter",
+              "Query__Meter"
             ]
           ]
         }
@@ -5687,6 +5742,29 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Meter",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hour",
+                "u64"
+              ],
+              [
+                "agent",
+                "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -6418,6 +6496,11 @@
               45,
               "UsageEgress",
               "Reply__UsageEgress"
+            ],
+            [
+              46,
+              "Meter",
+              "Reply__Meter"
             ]
           ]
         }
@@ -6622,6 +6705,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Meter",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<MeterRow>"
             ]
           }
         }
@@ -9416,6 +9511,19 @@
       {
         "sequence": {
           "elements": "Frame",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<MeterRow>",
+      {
+        "sequence": {
+          "elements": "MeterRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

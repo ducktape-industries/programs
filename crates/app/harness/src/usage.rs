@@ -351,6 +351,7 @@ pub(crate) fn insert(ctx: &ExecCtx, mut record: UsageRecord) -> Result<UsageKey,
     EVENTS.put(ctx, &event);
     record.event = event;
     let key = (record.agent, record.time, record.conversation, event);
+    crate::meter::add(ctx, &record)?;
     RECORDS.put(ctx, &key, &record);
     Ok(key)
 }

@@ -72,6 +72,9 @@ impl Program for Harness {
             } => Ok(Reply::Usage(crate::usage::read(
                 ctx, agent, from, to, &page,
             )?)),
+            Query::Meter { hour, agent, page } => {
+                Ok(Reply::Meter(crate::meter::read(ctx, hour, agent, &page)?))
+            }
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),

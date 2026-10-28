@@ -616,3 +616,12 @@ with `attribution_known: false` and are excluded from additive totals. New own o
 work remains countable. Old request clocks, egress, cleared final errors and unreported summary
 usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
 it never presents lifetime or loaded-conversation tallies as an interval total.
+
+## Hourly meter
+
+`Meter { hour, agent, page }` answers the tokens each conversation spent in one UTC hour
+(hours since the Unix epoch), as input, output, cache read and cache write, for every agent or
+one. Each row grows as harness saves a usage record: an attributed model answer, or a summary
+whose usage was reported. Records with `attribution_known: false` stay out, as they do of every
+additive total, and `IndexUsage` adds a historical record into its own hour once. One read of an
+hour covers every agent, so a monitor needs no `Usage` read per agent. Anyone may read it.

@@ -20,6 +20,8 @@ mod gather;
 mod idle_compaction;
 mod kept;
 mod listening;
+mod meter;
+pub use meter::MeterRow;
 mod model_change;
 mod pairing;
 mod payloads;
@@ -1367,6 +1369,16 @@ pub enum Query {
         call: String,
         page: PageRequest,
     },
+    #[ask(Reply::Meter(PageResponse<MeterRow>))]
+    #[reads(meter::HOURS)]
+    #[tool_query(
+        description = "Tokens each conversation spent in one UTC hour (hours since the Unix epoch: a time in milliseconds divided by 3600000), as input, output, cache read and cache write; every agent's, or one agent's. Attributed model answers and reported summary usage, added as harness records them. Anyone may."
+    )]
+    Meter {
+        hour: u64,
+        agent: Option<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1410,6 +1422,7 @@ pub enum Reply {
     PostFacts(PageResponse<PostFacts>),
     Usage(UsagePage),
     UsageEgress(PageResponse<UsageEgress>),
+    Meter(PageResponse<MeterRow>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1755,6 +1768,7 @@ fn query_variants_only_append() {
             "Tool",
             "Usage",
             "UsageEgress",
+            "Meter",
         ]
     );
 }
