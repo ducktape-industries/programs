@@ -105,6 +105,7 @@ impl Files {
     }
 
     fn moved(&mut self, cx: &mut Context<Self>) {
+        self.picture_zoom = 1.;
         self.sheet = None;
         self.note = None;
         self.read_page(cx);

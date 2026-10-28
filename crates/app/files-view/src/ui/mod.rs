@@ -37,20 +37,39 @@ pub(crate) enum Layout {
 }
 
 const SIDE_W: f32 = 220.;
+const SIDE_MIN: f32 = 180.;
+const DIVIDER_W: f32 = 1.;
 const PAGE_KEEPS: f32 = 660.;
 const LIST_KEEPS: f32 = 460.;
 const DETAIL_KEEPS: f32 = 520.;
 
 impl Layout {
     pub(crate) fn of(width: f32) -> Layout {
-        if !design::docks(width, PAGE_KEEPS, SIDE_W) {
+        if !design::docks(width, PAGE_KEEPS + DIVIDER_W, SIDE_W) {
             Layout::Narrow
-        } else if !design::docks(width, SIDE_W + LIST_KEEPS, DETAIL_KEEPS) {
+        } else if !design::docks(width, SIDE_W + LIST_KEEPS + 2. * DIVIDER_W, DETAIL_KEEPS) {
             Layout::Wide
         } else {
             Layout::Split
         }
     }
+}
+
+fn side_width(view: &Files) -> f32 {
+    let keeps = match Layout::of(view.width) {
+        Layout::Split => LIST_KEEPS + DETAIL_KEEPS + 2. * DIVIDER_W,
+        Layout::Narrow | Layout::Wide => PAGE_KEEPS + DIVIDER_W,
+    };
+    view.side_width
+        .unwrap_or(SIDE_W)
+        .clamp(SIDE_MIN, (view.width - keeps).max(SIDE_MIN))
+}
+
+fn list_width(view: &Files) -> f32 {
+    let available = view.width - side_width(view) - 2. * DIVIDER_W;
+    view.list_width
+        .unwrap_or(available / 2.)
+        .clamp(LIST_KEEPS, (available - DETAIL_KEEPS).max(LIST_KEEPS))
 }
 
 pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
@@ -72,17 +91,29 @@ pub(crate) fn render(view: &Files, cx: Cx) -> AnyElement {
             .child(bar(view, cx, k))
             .children(note(view, k))
             .child(scrolled("files-page", page(view, layout, cx, k))),
-        Layout::Wide | Layout::Split => files.child(side::side(view, cx, k)).child(
-            div()
-                .id("files-main")
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .flex()
-                .flex_col()
-                .children(note(view, k))
-                .child(body(view, layout, cx, k)),
-        ),
+        Layout::Wide | Layout::Split => files
+            .child(side::side(view, cx, k))
+            .child(design::divider(
+                "files-side-resize",
+                words::RESIZE_PLACES,
+                &k.theme,
+                cx,
+                |view, dx| {
+                    view.side_width = Some(side_width(view) + dx);
+                    view.side_width = Some(side_width(view));
+                },
+            ))
+            .child(
+                div()
+                    .id("files-main")
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .children(note(view, k))
+                    .child(body(view, layout, cx, k)),
+            ),
     };
     let form = form::sheet(view, cx, k);
     let policy = crate::policies::sheet(view, cx, &k.ladder, &k.theme);
@@ -130,13 +161,22 @@ fn body(view: &Files, layout: Layout, cx: Cx, k: &Kit) -> AnyElement {
         .flex_1()
         .min_h(px(0.))
         .flex()
-        .child(scrolled("files-list", list).min_w(px(LIST_KEEPS)))
         .child(
-            scrolled("files-detail", detail)
-                .min_w(px(DETAIL_KEEPS))
-                .border_l_1()
-                .border_color(k.theme.border),
+            scrolled("files-list", list)
+                .flex_none()
+                .w(px(list_width(view))),
         )
+        .child(design::divider(
+            "files-list-resize",
+            words::RESIZE_LIST,
+            &k.theme,
+            cx,
+            |view, dx| {
+                view.list_width = Some(list_width(view) + dx);
+                view.list_width = Some(list_width(view));
+            },
+        ))
+        .child(scrolled("files-detail", detail).min_w(px(DETAIL_KEEPS)))
         .into_any_element()
 }
 
@@ -146,7 +186,7 @@ fn scrolled(id: &'static str, content: AnyElement) -> Stateful<Div> {
         .flex_1()
         .min_w_0()
         .min_h(px(0.))
-        .overflow_y_scroll()
+        .overflow_scroll()
         .child(content)
 }
 

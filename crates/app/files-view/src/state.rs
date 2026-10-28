@@ -401,9 +401,21 @@ pub struct Files {
     #[serde(skip)]
     pub(crate) width: f32,
     #[serde(skip)]
+    pub(crate) side_width: Option<f32>,
+    #[serde(skip)]
+    pub(crate) list_width: Option<f32>,
+    #[serde(skip)]
+    pub(crate) picture_width: f32,
+    #[serde(skip, default = "picture_zoom")]
+    pub(crate) picture_zoom: f32,
+    #[serde(skip)]
     pub(crate) picking: bool,
     #[serde(skip)]
     pub(crate) path_policy: policy_view::Editing,
+}
+
+fn picture_zoom() -> f32 {
+    1.
 }
 
 impl Default for Files {
@@ -422,6 +434,10 @@ impl Default for Files {
             sheet: None,
             forms: 0,
             width: 0.,
+            side_width: None,
+            list_width: None,
+            picture_width: 0.,
+            picture_zoom: picture_zoom(),
             picking: false,
             path_policy: policy_view::Editing::default(),
         }

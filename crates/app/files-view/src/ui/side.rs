@@ -153,7 +153,7 @@ pub(super) fn side(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
     div()
         .id("files-side")
         .flex_none()
-        .w(px(SIDE_W))
+        .w(px(side_width(view)))
         .h_full()
         .overflow_y_scroll()
         .p_2()
