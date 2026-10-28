@@ -63,6 +63,13 @@ pub struct Status {
     pub set_by: Vec<Party>,
 }
 
+/// A key's recorded agreement to remove a senior key of its account.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RemovalAgreement {
+    pub removed: Vec<u8>,
+    pub agreeing: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Control {
     /// A user: their own keys, which they add and remove.
@@ -189,7 +196,7 @@ pub enum Op {
         label: Option<String>,
         consent: Consent,
     },
-    #[tool_op(description = "Remove a key: an account's own key removes itself or a junior one, never the last; a program account's manager removes any of its keys.", example = examples::remove_key)]
+    #[tool_op(description = "Remove a key: an account's own key removes itself or a junior one. A junior key asking to remove a senior key records its agreement; the senior key goes once two of the account's other keys have agreed, or one where the account holds only two keys (RemovalAgreements reads what is recorded). Never the last key. A program account's manager removes any of its keys.", example = examples::remove_key)]
     RemoveKey {
         account: AccountNumber,
         key: Vec<u8>,
@@ -322,6 +329,9 @@ pub enum Query {
     #[ask(Reply::Status(Option<Status>))]
     #[tool_query(description = "An account's custom status and who set it, or null when unset. Anyone may read it.", example = examples::status)]
     Status { account: AccountNumber },
+    #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
+    #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
+    RemovalAgreements { account: AccountNumber },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -342,6 +352,7 @@ pub enum Reply {
     Hears(bool),
     Narrowed(PageResponse<(AccountNumber, Ownership)>),
     Status(Option<Status>),
+    RemovalAgreements(Vec<RemovalAgreement>),
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
@@ -547,6 +558,7 @@ fn query_and_reply_variants_only_append() {
             "Hears",
             "Narrowed",
             "Status",
+            "RemovalAgreements",
         ]
     );
     assert_eq!(
@@ -563,6 +575,7 @@ fn query_and_reply_variants_only_append() {
             "Hears",
             "Narrowed",
             "Status",
+            "RemovalAgreements",
         ]
     );
 }

@@ -206,3 +206,7 @@ pub(crate) fn set_status() -> Op {
 pub(crate) fn status() -> Query {
     Query::Status { account: 21 }
 }
+
+pub(crate) fn removal_agreements() -> Query {
+    Query::RemovalAgreements { account: 18 }
+}
