@@ -38,9 +38,15 @@ fn a_spec_block_draws_and_redraws_on_a_press_in_both_shells() {
         assert!(cx.has_text("Pressed 1 times"), "touch {touch}");
         cx.simulate_click("chat-message-m3-block-0-send");
         cx.run_until_parked();
-        assert!(cx.has_text("Sends this op to chat as you."), "touch {touch}");
+        assert!(
+            cx.has_text("Sends this op to chat as you."),
+            "touch {touch}"
+        );
         cx.simulate_click("chat-message-m3-block-0-approval-cancel");
         cx.run_until_parked();
-        assert!(!cx.has_text("Sends this op to chat as you."), "touch {touch}");
+        assert!(
+            !cx.has_text("Sends this op to chat as you."),
+            "touch {touch}"
+        );
     }
 }

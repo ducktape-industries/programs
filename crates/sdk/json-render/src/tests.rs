@@ -258,7 +258,10 @@ fn an_op_waits_for_approval_and_a_confirm_holds_its_action() {
     assert_eq!(pending.approve, "Send as you");
     assert_eq!(surface.state()["sent"], Value::Null);
     surface.handle(
-        &[Effect::State("/text".to_owned(), json!("changed after the card"))],
+        &[Effect::State(
+            "/text".to_owned(),
+            json!("changed after the card"),
+        )],
         &[],
         &Scope::default(),
     );
