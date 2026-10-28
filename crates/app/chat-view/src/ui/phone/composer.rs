@@ -10,7 +10,7 @@ use view::{Deferred, Div, Stateful};
 use super::parts::{self, NoticeKind, face};
 use crate::composer::{
     Click, Draft, Event, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
-    matching_choices, mention_popup, opening, picks, press, presses,
+    matching_choices, mention_popup, opening, picks, press, presses, to_channel,
 };
 use crate::words;
 use crate::{Chat, Pane};
@@ -39,6 +39,13 @@ pub(super) fn band(
     let original = editing.as_ref().and(original(chat, pane));
     let target = editing.unwrap_or(post);
     let key = target.key();
+    let offers_channel = matches!(
+        &target,
+        Target::Post {
+            thread: Some(_),
+            ..
+        }
+    );
     let Some(draft) = chat.drafts.get(&key) else {
         return div().into_any_element();
     };
@@ -81,6 +88,8 @@ pub(super) fn band(
         }
     };
     let chips = chips(draft, &key, editable, &handle, cx, ladder);
+    let tick =
+        offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
     let restore =
         draft
             .failed_send
@@ -100,6 +109,7 @@ pub(super) fn band(
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .children(chips)
         .child(field_row(draft, field, attach, send, edits, theme, ladder))
+        .children(tick)
         .children((!draft.note.is_empty()).then(|| {
             let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
             let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);

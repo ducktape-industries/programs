@@ -85,6 +85,18 @@ pub fn describe(op: &Op) -> Description {
             let text = plain_text(&crate::parse_message(text));
             return posted(channel_id, message_id, text, thread);
         }
+        Op::PostAlsoInChannel {
+            channel_id,
+            message_id,
+            blocks,
+            thread,
+        } => {
+            let text = plain_text(blocks);
+            let mut said = posted(channel_id, message_id, text, &Some(*thread));
+            said.fields
+                .push(field("also in the channel", Value::Text("yes".into())));
+            return said;
+        }
         Op::EditMessage {
             channel_id,
             seq: at,
@@ -321,6 +333,21 @@ pub fn describe(op: &Op) -> Description {
                 field("message", Value::text(message_id)),
                 field("epoch", Value::text(epoch.to_string())),
                 under(*thread),
+            ],
+        ),
+        Op::PostSealedAlsoInChannel {
+            channel_id,
+            message_id,
+            thread,
+            epoch,
+            ..
+        } => (
+            "Sealed message also in the channel",
+            channel_id,
+            vec![
+                field("message", Value::text(message_id)),
+                field("epoch", Value::text(epoch.to_string())),
+                under(Some(*thread)),
             ],
         ),
         Op::Rekey {

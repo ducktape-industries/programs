@@ -108,6 +108,10 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: room(),
             seqs: vec![1],
         },
+        Query::InTimeline {
+            channel_id: room(),
+            seqs: vec![1],
+        },
         Query::Repliers {
             channel_id: room(),
             roots: vec![1],

@@ -2422,6 +2422,53 @@ pub fn switch(
     }
 }
 
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    enabled: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let label = label.into();
+    let tick = div()
+        .size(rem(16.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_sm()
+        .border_1()
+        .map(|tick| match on {
+            true => tick
+                .bg(theme.primary)
+                .border_color(theme.primary)
+                .child(icon("check", rem(12.)).text_color(theme.primary_foreground)),
+            false => tick.bg(theme.background).border_color(theme.border_strong),
+        });
+    let element = div()
+        .id(id)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .text_type(ladder.label)
+        .role(Role::CheckBox)
+        .aria_label(label.clone())
+        .aria_toggled(on.into())
+        .child(tick)
+        .child(div().min_w_0().child(label));
+    match enabled {
+        true => focus_shown(
+            element.cursor_pointer().focusable().on_click(toggle),
+            theme,
+            |style| style,
+        ),
+        false => element.opacity(0.5).aria_disabled(true),
+    }
+}
+
 /// One setting: its title and a line about it on the left, its control on
 /// the right, a hairline under it.
 pub fn setting_row(
@@ -3361,6 +3408,26 @@ mod tests {
             assert_eq!(control.role, Some(Role::Switch));
             assert_eq!(control.aria.toggled, Some(toggled));
             assert_eq!(control.aria.selected, None);
+            assert_eq!(faults(&node), []);
+        }
+    }
+
+    #[test]
+    fn a_ticked_checkbox_reports_toggled_true() {
+        let theme = Theme::light();
+        for (on, toggled) in [(true, Toggled::True), (false, Toggled::False)] {
+            let node = lower(checkbox(
+                "also",
+                "Also send to the channel",
+                on,
+                true,
+                &POINTER,
+                &theme,
+                |_, _, _| {},
+            ));
+            let control = interactivity(&node);
+            assert_eq!(control.role, Some(Role::CheckBox));
+            assert_eq!(control.aria.toggled, Some(toggled));
             assert_eq!(faults(&node), []);
         }
     }

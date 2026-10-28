@@ -116,6 +116,14 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   Anyone else reads the ask as its text.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
+- Also in the channel: a thread's reply box offers **Also send to the channel**
+  (`design::checkbox`, desktop and phone), off by default and the draft's own
+  (`Draft::to_channel`). A send carries it (`Send::to_channel`), so the reply posts as
+  chat's `PostAlsoInChannel` (`PostSealedAlsoInChannel` in a sealed room): one message
+  in the thread and the timeline. A send that lands clears it; a refused one keeps it,
+  and Restore brings it back with the text. The timeline shows a reply once chat's
+  `InTimeline` says it is there (`Room::in_channel`, asked once for each reply the rows
+  hold, `Room::read_placement`), with **Replied in a thread** opening its thread.
 - Beside the room (desktop) or as a page (phone): the thread, the channel's
   details (`ui/side.rs::details`, `ui/phone/details.rs`) and a widget.
 - Rules: a channel's `rules` meta (`rules.rs`, `ui/rules.rs`), the text or the

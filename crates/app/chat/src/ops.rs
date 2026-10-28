@@ -212,9 +212,23 @@ pub(crate) fn post(
     blocks: Vec<Block>,
     thread: Option<u64>,
 ) -> Result<(), Error> {
+    post_placed(ctx, sender, channel_id, message_id, blocks, thread, false)
+}
+
+pub(crate) fn post_placed(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
+) -> Result<(), Error> {
     rules::no_notice(&blocks)?;
     let blocks = crate::citations::normalize(&blocks, &[]);
-    write(ctx, sender, channel_id, message_id, blocks, thread)
+    write_placed(
+        ctx, sender, channel_id, message_id, blocks, thread, in_channel,
+    )
 }
 
 pub(crate) fn notify(
@@ -292,9 +306,23 @@ pub(crate) fn write(
     blocks: Vec<Block>,
     thread: Option<u64>,
 ) -> Result<(), Error> {
+    write_placed(ctx, sender, channel_id, message_id, blocks, thread, false)
+}
+
+pub(crate) fn write_placed(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
+) -> Result<(), Error> {
     rules::id("message_id", &message_id)?;
     rules::namespace(&message_id, &ctx.env())?;
-    store(ctx, sender, channel_id, message_id, blocks, thread)
+    store_placed(
+        ctx, sender, channel_id, message_id, blocks, thread, in_channel,
+    )
 }
 
 pub(crate) fn store(
@@ -304,6 +332,18 @@ pub(crate) fn store(
     message_id: String,
     blocks: Vec<Block>,
     thread: Option<u64>,
+) -> Result<(), Error> {
+    store_placed(ctx, sender, channel_id, message_id, blocks, thread, false)
+}
+
+fn store_placed(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
 ) -> Result<(), Error> {
     rules::writable(ctx, &channel(ctx, &channel_id)?, sender)?;
     if MESSAGE_IDS.has(ctx, &message_id) {
@@ -325,9 +365,12 @@ pub(crate) fn store(
         thread,
         ..MsgRow::by(sender.clone())
     };
-    match thread {
-        Some(root) => answer(ctx, &channel_id, root, seq, sender)?,
-        None => ROOTS.insert(ctx, &(channel_id.clone(), newest_first(seq))),
+    if let Some(root) = thread {
+        answer(ctx, &channel_id, root, seq, sender)?;
+    }
+    let in_timeline = thread.is_none() || in_channel;
+    if in_timeline {
+        ROOTS.insert(ctx, &(channel_id.clone(), newest_first(seq)));
     }
     put_message(ctx, &row)?;
     if let Some(client) = ctx.client() {

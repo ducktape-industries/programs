@@ -169,7 +169,30 @@ impl Program for Chat {
                 ct,
             } => {
                 let body = crate::state::Body { epoch, nonce, ct };
-                crate::sealed::post_sealed(ctx, &sender, channel_id, message_id, thread, body)
+                crate::sealed::post_sealed(
+                    ctx, &sender, channel_id, message_id, thread, body, false,
+                )
+            }
+            Op::PostSealedAlsoInChannel {
+                channel_id,
+                message_id,
+                thread,
+                epoch,
+                nonce,
+                ct,
+            } => {
+                let body = crate::state::Body { epoch, nonce, ct };
+                let thread = Some(thread);
+                crate::sealed::post_sealed(ctx, &sender, channel_id, message_id, thread, body, true)
+            }
+            Op::PostAlsoInChannel {
+                channel_id,
+                message_id,
+                blocks,
+                thread,
+            } => {
+                let thread = Some(thread);
+                crate::ops::post_placed(ctx, &sender, channel_id, message_id, blocks, thread, true)
             }
             Op::Rekey {
                 channel_id,
@@ -288,6 +311,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             reader.room(ctx, &channel_id)?;
             let clients = crate::queries::clients(ctx, &channel_id, &seqs)?;
             (Reply::Clients(clients), vec![])
+        }
+        Query::InTimeline { channel_id, seqs } => {
+            reader.room(ctx, &channel_id)?;
+            let shown = crate::queries::in_timeline(ctx, &channel_id, &seqs);
+            (Reply::InTimeline(shown), vec![])
         }
         Query::Listening { account, page } => {
             (Reply::Listening(listened(ctx, account, &page)?), vec![])

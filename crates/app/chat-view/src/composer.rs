@@ -10,7 +10,7 @@ pub use attachments::{Attaching, Upload, Waiting};
 pub use binding::{Click, Event, Outcome, view};
 pub(crate) use binding::{
     Handle, Presses, chips, dropped, editor, mention_popup, opening, picks, press, presses,
-    quote_preview,
+    quote_preview, to_channel,
 };
 pub use draft::{Draft, MentionChoice, Place, Send, focus};
 pub(crate) use draft::{editor_id, matching_choices};
@@ -77,6 +77,15 @@ pub fn op(id: String, send: &Send, files: &[Attachment], target: &Target) -> Res
     }
     blocks.extend(files.iter().cloned().map(Block::Attachment));
     Ok(match target.clone() {
+        Target::Post {
+            channel,
+            thread: Some(root),
+        } if send.to_channel => Op::PostAlsoInChannel {
+            channel_id: channel,
+            message_id: id,
+            blocks,
+            thread: root,
+        },
         Target::Post { channel, thread } => Op::PostMessage {
             channel_id: channel,
             message_id: id,
@@ -125,19 +134,71 @@ pub fn waiting_row(waiting: &Waiting, author: Principal) -> Option<MsgRow> {
 }
 
 pub fn pending_row(op: &Op, author: Principal) -> Option<MsgRow> {
-    let Op::PostMessage {
-        message_id,
-        blocks,
-        thread,
-        ..
-    } = op
-    else {
-        return None;
+    let (message_id, blocks, thread) = match op {
+        Op::PostMessage {
+            message_id,
+            blocks,
+            thread,
+            ..
+        } => (message_id, blocks, *thread),
+        Op::PostAlsoInChannel {
+            message_id,
+            blocks,
+            thread,
+            ..
+        } => (message_id, blocks, Some(*thread)),
+        _ => return None,
     };
     Some(MsgRow {
         message_id: message_id.clone(),
         blocks: blocks.clone(),
-        thread: *thread,
+        thread,
         ..MsgRow::by(author)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn send(to_channel: bool) -> Send {
+        Send {
+            body: "look".into(),
+            quote: None,
+            to_channel,
+        }
+    }
+
+    fn reply() -> Target {
+        Target::Post {
+            channel: "general".into(),
+            thread: Some(4),
+        }
+    }
+
+    #[test]
+    fn a_ticked_reply_is_one_post_also_in_the_channel() {
+        let posted = op("m".into(), &send(true), &[], &reply()).unwrap();
+        assert!(matches!(posted, Op::PostAlsoInChannel { thread: 4, .. }));
+        let held = pending_row(&posted, Principal::Account(7)).unwrap();
+        assert_eq!(held.thread, Some(4));
+    }
+
+    #[test]
+    fn an_unticked_reply_and_a_room_post_are_plain_posts() {
+        let posted = op("m".into(), &send(false), &[], &reply()).unwrap();
+        assert!(matches!(
+            posted,
+            Op::PostMessage {
+                thread: Some(4),
+                ..
+            }
+        ));
+        let room = Target::Post {
+            channel: "general".into(),
+            thread: None,
+        };
+        let posted = op("m".into(), &send(true), &[], &room).unwrap();
+        assert!(matches!(posted, Op::PostMessage { thread: None, .. }));
+    }
 }

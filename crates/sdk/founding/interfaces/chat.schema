@@ -1262,6 +1262,16 @@
               44,
               "PrepareLive",
               "Op__PrepareLive"
+            ],
+            [
+              45,
+              "PostAlsoInChannel",
+              "Op__PostAlsoInChannel"
+            ],
+            [
+              46,
+              "PostSealedAlsoInChannel",
+              "Op__PostSealedAlsoInChannel"
             ]
           ]
         }
@@ -1640,6 +1650,33 @@
       }
     ],
     [
+      "Op__PostAlsoInChannel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
+              ],
+              [
+                "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__PostMessage",
       {
         "struct": {
@@ -1683,6 +1720,41 @@
               [
                 "thread",
                 "Option<u64>"
+              ],
+              [
+                "epoch",
+                "u64"
+              ],
+              [
+                "nonce",
+                "[u8; 24]"
+              ],
+              [
+                "ct",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PostSealedAlsoInChannel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "message_id",
+                "String"
+              ],
+              [
+                "thread",
+                "u64"
               ],
               [
                 "epoch",
@@ -3085,6 +3157,11 @@
               39,
               "ReadCounts",
               "Query__ReadCounts"
+            ],
+            [
+              40,
+              "InTimeline",
+              "Query__InTimeline"
             ]
           ]
         }
@@ -3304,6 +3381,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__InTimeline",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "seqs",
+                "Vec<u64>"
               ]
             ]
           }
@@ -4062,6 +4158,11 @@
               38,
               "ReadCounts",
               "Reply__ReadCounts"
+            ],
+            [
+              39,
+              "InTimeline",
+              "Reply__InTimeline"
             ]
           ]
         }
@@ -4213,6 +4314,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Holder>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__InTimeline",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }

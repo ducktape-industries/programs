@@ -32,6 +32,7 @@ mod folders;
 mod gallery;
 mod held;
 mod history;
+mod in_channel;
 mod latest;
 mod measure;
 mod menus;
@@ -465,6 +466,7 @@ fn chat_reply(query: Query) -> Reply {
         Query::Repliers { roots, .. } => {
             Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
         }
+        Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
         Query::Listening { .. } => Reply::Listening(page(Vec::new())),
         Query::Notices { .. } => Reply::Notices(page(Vec::new())),
         Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
@@ -485,6 +487,15 @@ fn chat_reply(query: Query) -> Reply {
 }
 
 fn threaded(cx: &TestAppContext, head: u64, thread: impl Fn(u64) -> Option<u64> + 'static) {
+    threaded_shown(cx, head, thread, |_| false);
+}
+
+fn threaded_shown(
+    cx: &TestAppContext,
+    head: u64,
+    thread: impl Fn(u64) -> Option<u64> + 'static,
+    in_timeline: impl Fn(u64) -> bool + 'static,
+) {
     let message = move |seq: u64| MsgRow {
         thread: thread(seq),
         height: seq,
@@ -530,6 +541,9 @@ fn threaded(cx: &TestAppContext, head: u64, thread: impl Fn(u64) -> Option<u64> 
                     }
                 }
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
+                Query::InTimeline { seqs, .. } => {
+                    Reply::InTimeline(seqs.into_iter().filter(|seq| in_timeline(*seq)).collect())
+                }
                 query => chat_reply(query),
             })
         }));

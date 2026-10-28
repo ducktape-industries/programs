@@ -172,6 +172,8 @@ pub(crate) fn open(name: &str) -> String {
 }
 pub(crate) const ADD_REACTION: &str = "Add reaction";
 pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
+pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to the channel";
+pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
 pub(crate) const MOVE_UP: &str = "Move up";
 pub(crate) const MOVE_DOWN: &str = "Move down";

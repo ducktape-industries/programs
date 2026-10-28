@@ -86,6 +86,14 @@ pub(crate) async fn answers(
     Ok(threads.into_iter().collect())
 }
 
+pub(crate) async fn in_timeline(
+    host: Host,
+    channel_id: String,
+    seqs: Vec<u64>,
+) -> Result<Vec<u64>, Error> {
+    host.query(ask::InTimeline { channel_id, seqs }).await
+}
+
 // A screenful on each side of `seq`: the pane fills wherever the row is drawn in it.
 pub(crate) async fn around(
     host: Host,

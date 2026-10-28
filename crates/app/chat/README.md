@@ -28,6 +28,13 @@ A reply's `thread` is its thread's root. Every op that names a thread (`PostMess
 reply's seq stands for its root, so a reply to a reply lands under the root, and the root counts
 it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq.
 
+`PostAlsoInChannel { channel_id, message_id, blocks, thread }` posts a reply the channel's
+timeline shows too: one message, under its root in `Thread` and at its own seq in `Roots`, so an
+edit, a delete or a reaction is the same in both. `PostSealedAlsoInChannel` is its sealed room's
+twin. Anyone who may post in the room may send either. A row's `thread` alone does not say where it
+is shown, so `InTimeline { channel_id, seqs }` answers which of `seqs` the timeline shows (its roots
+and these replies), for a reader holding rows `MessagesAround` served.
+
 ## Clients
 
 A post keeps the client its poster's frame names (`ctx.client()`: the signer's own word for the
@@ -63,7 +70,7 @@ trusted `As` proxies. References never grant access, and quote composition never
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
 `MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `Thread`, `Members`, `Reactors`,
-`Clients`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
+`Clients`, `InTimeline`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller

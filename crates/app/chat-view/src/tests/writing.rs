@@ -776,6 +776,7 @@ fn an_edit_cancelled_leaves_no_draft_and_opens_from_the_message_again() {
         let failed_send = Some(crate::composer::Send {
             body: "x".into(),
             quote: None,
+            to_channel: false,
         });
         let parked = crate::composer::Draft {
             failed_send,

@@ -410,7 +410,8 @@ mod tests {
             draft.submitted,
             Some(Send {
                 body: String::new(),
-                quote: None
+                quote: None,
+                to_channel: false,
             })
         );
         draft.attachments[0].upload = Upload::Failed("refused".into());

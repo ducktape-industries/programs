@@ -168,12 +168,11 @@ impl Render for WhoChose {
 
 pub(super) fn replies_button(
     id: impl Into<ElementId>,
-    count: u64,
+    replies: String,
     theme: &Theme,
     active: bool,
     click: impl Fn(&ClickEvent, &mut Window, &mut view::App) + 'static,
 ) -> impl IntoElement {
-    let replies = design::plural(count, "reply", "replies");
     let button = div()
         .id(id)
         .h(px(REPLIES_HEIGHT))

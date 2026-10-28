@@ -327,6 +327,22 @@ pub enum Op {
     IndexText { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "Refresh the room’s offchain typing permissions from its current read and post policy. Anyone may; this changes no membership or hearing.", example = examples::prepare_live)]
     PrepareLive { channel_id: String },
+    #[tool_op(description = "Reply in a thread and show the same message in the channel's timeline too: one message in both, so its edits, delete and reactions are one. thread is its root's seq or a reply's in it, which lands under the root. message_id and blocks are as PostMessage's.", example = examples::post_also_in_channel)]
+    PostAlsoInChannel {
+        channel_id: String,
+        message_id: String,
+        blocks: Vec<Block>,
+        thread: u64,
+    },
+    #[tool_op(description = "PostSealed for a reply the sealed room's timeline shows too, as PostAlsoInChannel shows one.", example = examples::post_sealed_also_in_channel)]
+    PostSealedAlsoInChannel {
+        channel_id: String,
+        message_id: String,
+        thread: u64,
+        epoch: u64,
+        nonce: [u8; 24],
+        ct: Vec<u8>,
+    },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -636,6 +652,10 @@ pub enum Query {
         account: AccountNumber,
         rooms: Vec<(String, ReadPosition)>,
     },
+    #[ask(Reply::InTimeline(Vec<u64>))]
+    #[reads(state::ROOTS)]
+    #[tool_query(description = "Which of seqs a channel's timeline shows, in the order asked: its roots, and the replies posted also in the channel.", example = examples::in_timeline)]
+    InTimeline { channel_id: String, seqs: Vec<u64> },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -683,6 +703,7 @@ pub enum Reply {
     Quoted(PageResponse<((String, u64), Option<MsgRow>)>),
     LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
     ReadCounts(Vec<ReadCount>),
+    InTimeline(Vec<u64>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1265,6 +1286,8 @@ fn op_variants_only_append() {
             "Unopenable",
             "IndexText",
             "PrepareLive",
+            "PostAlsoInChannel",
+            "PostSealedAlsoInChannel",
         ]
     );
 }

@@ -42,6 +42,7 @@ impl Render for ComposerView {
             "Send",
             None,
             true,
+            false,
             &choices,
             self.pane,
             view::design::ROOT as f32,
@@ -104,6 +105,7 @@ fn lowered_styled(
             "Send",
             None,
             true,
+            false,
             choices,
             Some(PANE),
             view::design::ROOT as f32,
@@ -302,6 +304,7 @@ fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
     draft.failed_send = Some(Send {
         body: "older".into(),
         quote: None,
+        to_channel: false,
     });
     let root = lowered(&draft, "c", &choices);
     for (key, label) in [
@@ -399,6 +402,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             "Message #general",
             "Send",
             None,
+            false,
             false,
             &roster(),
             None,
@@ -597,6 +601,7 @@ impl Render for LazyDraft {
             "Send",
             None,
             true,
+            false,
             &[],
             None,
             view::design::ROOT as f32,
