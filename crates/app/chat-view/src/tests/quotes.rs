@@ -9,17 +9,20 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         if touch {
             cx.simulate_resize(390., 844.);
         }
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::Quotes { sources, .. } => Reply::Quoted(page(
-                    sources
-                        .into_iter()
-                        .map(|source| (source, Some(row(1, 7, "hello"))))
-                        .collect(),
-                )),
-                query => chat_reply(query),
-            })
-        }));
+        let source_text = "hello from a long quoted source with its full text intact.\n".repeat(80);
+        let quoted_text = source_text.clone();
+        cx.host()
+            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+                Ok(match query {
+                    Query::Quotes { sources, .. } => Reply::Quoted(page(
+                        sources
+                            .into_iter()
+                            .map(|source| (source, Some(row(1, 7, &quoted_text))))
+                            .collect(),
+                    )),
+                    query => chat_reply(query),
+                })
+            }));
         cx.update(&view, |chat, window, cx| {
             chat.quote_message(Pane::Timeline, 1, window, cx)
         });
@@ -28,11 +31,30 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             assert!(chat.room.as_ref().unwrap().thread.is_none());
             let draft = &chat.drafts["draft-general"];
             assert!(draft.quote_preview.as_ref().unwrap().contains("hello"));
+            assert!(
+                draft
+                    .quote_preview
+                    .as_ref()
+                    .unwrap()
+                    .ends_with(&source_text)
+            );
             assert!(draft.can_send());
             let stored = serde_json::to_string(draft).unwrap();
             assert!(!stored.contains("hello"));
         });
         assert!(cx.find("draft-general/message-quote").is_some());
+        if let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
+            let name = if touch {
+                "quote-phone"
+            } else {
+                "quote-desktop"
+            };
+            std::fs::write(
+                out.join(format!("{name}.json")),
+                serde_json::to_vec(&cx.whole_frame()).unwrap(),
+            )
+            .unwrap();
+        }
         cx.host().never::<Ask<::chat::Chat>>();
         cx.host().stream::<Changes<::chat::Chat>>().send(None);
         cx.run_until_parked();
@@ -51,17 +73,19 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
                     .any(|span| span.text.contains("hello"))
             );
         });
-        cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-            Ok(match query {
-                Query::Quotes { sources, .. } => Reply::Quoted(page(
-                    sources
-                        .into_iter()
-                        .map(|source| (source, Some(row(1, 7, "hello"))))
-                        .collect(),
-                )),
-                query => chat_reply(query),
-            })
-        }));
+        let quoted_text = source_text.clone();
+        cx.host()
+            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+                Ok(match query {
+                    Query::Quotes { sources, .. } => Reply::Quoted(page(
+                        sources
+                            .into_iter()
+                            .map(|source| (source, Some(row(1, 7, &quoted_text))))
+                            .collect(),
+                    )),
+                    query => chat_reply(query),
+                })
+            }));
         cx.host().answer_held::<Ask<::chat::Chat>>();
         cx.run_until_parked();
 
@@ -89,6 +113,11 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         cx.simulate_field_key("draft-general/editor", "cmd-v");
         cx.run_until_parked();
         assert!(view.read(|chat| chat.drafts["draft-general"].quote.is_some()));
+        cx.simulate_input("draft-general/editor", "response");
+        assert_eq!(
+            view.read(|chat| chat.drafts["draft-general"].body()),
+            "response"
+        );
         let send = view.read(|chat| crate::composer::Send {
             body: "response".into(),
             quote: chat.drafts["draft-general"].quote.clone(),
