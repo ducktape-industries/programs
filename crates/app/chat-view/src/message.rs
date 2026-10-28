@@ -432,7 +432,11 @@ fn raised_figures(reference: &str) -> Option<String> {
     }
     number
         .chars()
-        .map(|figure| figure.to_digit(10).map(|digit| SUPERSCRIPT_FIGURES[digit as usize]))
+        .map(|figure| {
+            figure
+                .to_digit(10)
+                .map(|digit| SUPERSCRIPT_FIGURES[digit as usize])
+        })
         .collect()
 }
 
