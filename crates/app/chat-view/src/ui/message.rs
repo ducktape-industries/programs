@@ -138,7 +138,6 @@ pub(crate) struct Shared {
     chain: String,
     room: String,
     find_terms: Vec<String>,
-    custom: crate::custom::Custom,
 }
 
 impl Shared {
@@ -149,7 +148,6 @@ impl Shared {
             chain: chat.session.chain_id.clone(),
             room: chat.room_id(),
             find_terms: chat.find_terms().to_vec(),
-            custom: chat.custom.clone(),
         })
     }
 }
@@ -943,9 +941,7 @@ fn reactions(
             .flatten()
             .map(|principal| names.author(principal))
             .collect::<Vec<_>>();
-        let text = design::Type::size(design::text::SECONDARY);
         let face = Face::Emoji {
-            glyph: chat.custom.glyph(&reaction.emoji, text),
             emoji: &reaction.emoji,
             count: reaction.count,
             who: who.join(", "),
@@ -1003,7 +999,6 @@ fn block_view(
                         )),
                         &spans,
                         names,
-                        &chat.custom,
                         found,
                         cx,
                         theme,
@@ -1068,7 +1063,7 @@ fn block_view(
             .pl_2()
             .cursor_text()
             .text_color(theme.muted)
-            .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
+            .child(rich_line(id, spans, names, found, cx, theme))
             .into_any_element(),
         Block::Attachment(file) => {
             let id = format!("{key}-block-{index}");
@@ -1092,7 +1087,6 @@ fn block_view(
                     id,
                     &crate::message::notice_spans(notice, &chat.session.chain_id),
                     names,
-                    &chat.custom,
                     found,
                     cx,
                     theme,
@@ -1117,12 +1111,12 @@ fn block_view(
                         }),
                 )
                 .child(
-                    rich_line(id, &item, names, &chat.custom, found, cx, theme)
+                    rich_line(id, &item, names, found, cx, theme)
                         .flex_1()
                         .min_w(px(0.)),
                 )
                 .into_any_element(),
-            None => rich_line(id, spans, names, &chat.custom, found, cx, theme)
+            None => rich_line(id, spans, names, found, cx, theme)
                 .cursor_text()
                 .into_any_element(),
         },

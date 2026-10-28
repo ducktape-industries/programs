@@ -48,18 +48,6 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   `text_search` for this room a screenful at a time, following its cursor,
   and lands on the hit as a link does (`open_at`). Another room opens
   without it.
-- Custom emoji (`custom.rs`, `ui/emoji_add.rs`): chat's `Emojis`, read on
-  attach and again for any block that writes them. A `:name:` with a picture
-  draws as it at the height of the text around it: in a reaction, in the
-  picker, in the mention menu, and in a message's paragraphs, quotes, list
-  items, notices and sources, where a line holding one flows its words and
-  pictures in a wrapping row (code keeps its text); a name with none stays
-  text. The picker's last tab, Custom, lists them with Add emoji: the picked
-  picture is decoded, turned upright and shrunk to fit a 128 px square as a
-  PNG (`image`), named after its file, and Add puts it (`op.put`, kind
-  `emoji`) and sends chat's `AddEmoji`, whose refusal shows under the name.
-  The picker's search finds custom names first, and `:` at a word's start in
-  the composer offers them in the mention menu, a pick writing `:name:`.
 - Sender profiles: tapping a phone message’s avatar or author name opens that
   account’s identity profile, in the room and its thread. Message-body taps stay
   in the room; long presses keep their message actions. The author name keeps

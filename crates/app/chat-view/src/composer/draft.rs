@@ -31,8 +31,6 @@ pub struct MentionChoice {
     /// a word beside the label, said before the pick: why an agent would
     /// not answer the writer
     pub hint: Option<String>,
-    #[serde(default)]
-    pub picture: Option<String>,
     // false for a name `@` does not offer (a program's own account, an
     // agent that does not act): it still names a mention already written
     pub offered: bool,
@@ -47,10 +45,7 @@ pub struct MentionChoice {
 impl MentionChoice {
     // How the field and the menu show it: `@ada`, `#general`.
     pub(crate) fn shown(&self) -> String {
-        match self.sigil {
-            ':' => format!(":{}:", self.label),
-            sigil => format!("{sigil}{}", self.label),
-        }
+        format!("{}{}", self.sigil, self.label)
     }
 
     // Whether a body's `token` names what this choice does: its own token,
@@ -367,7 +362,7 @@ impl Draft {
             return None;
         }
         let line = before.rsplit('\n').next()?;
-        let start = line.rfind(['@', '#', ':'])?;
+        let start = line.rfind(['@', '#'])?;
         let partial = &line[start + 1..];
         let valid = partial.chars().all(|c| handle_char(c) || c == ' ')
             && line[..start]
@@ -741,7 +736,6 @@ mod tests {
             token: "<@7>".into(),
             label: "Ada".into(),
             hint: None,
-            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -848,7 +842,6 @@ mod tests {
             token: "<@9>".into(),
             label: "forge".into(),
             hint: None,
-            picture: None,
             offered: false,
             sigil: '@',
             typed: false,
@@ -875,7 +868,6 @@ mod tests {
             token: label.into(),
             label: label.into(),
             hint: None,
-            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -902,7 +894,6 @@ mod tests {
             token: format!("[#General]({link})"),
             label: "General".into(),
             hint: None,
-            picture: None,
             offered: true,
             sigil: '#',
             typed: false,
@@ -938,7 +929,6 @@ mod tests {
             token: "[#jobs/j-127](duck://testnet-0a1b2c3d/chat/j-127)".into(),
             label: "jobs/j-127 · a filter".into(),
             hint: None,
-            picture: None,
             offered: true,
             sigil: '#',
             typed: true,

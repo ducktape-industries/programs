@@ -66,7 +66,6 @@ impl Chat {
             self.order_kept = None;
             self.load_names(cx);
             self.load_avatars(cx);
-            self.load_emojis(cx);
             self.choices = Loadable::Idle;
             self.managed_choices = Loadable::Idle;
             if self.details.is_some() {

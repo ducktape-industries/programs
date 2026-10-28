@@ -53,7 +53,6 @@ pub(super) fn action_button(
 pub(super) enum Face<'a> {
     Emoji {
         emoji: &'a str,
-        glyph: AnyElement,
         count: u64,
         who: String,
     },
@@ -94,12 +93,7 @@ pub(super) fn reaction_button(
         .aria_disabled(!enabled)
         .text_size(design::text::SECONDARY);
     control = match face {
-        Face::Emoji {
-            emoji,
-            glyph,
-            count,
-            who,
-        } => {
+        Face::Emoji { emoji, count, who } => {
             let control = control
                 .aria_label(format!("{emoji} reaction"))
                 .aria_description(match who.is_empty() {
@@ -107,7 +101,7 @@ pub(super) fn reaction_button(
                     false => format!("{count}: {who}"),
                 })
                 .aria_toggled(mine.into())
-                .child(glyph)
+                .child(emoji.to_owned())
                 .child(
                     div()
                         .font_family(design::fonts::FAMILY_MONO)

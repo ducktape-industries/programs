@@ -1,9 +1,8 @@
 //! The desktop's runs of a message's styled lines, over the machinery both
-//! designs share ([`crate::message::drawn_line`]).
+//! designs share ([`crate::message::line`]).
 use super::*;
-use crate::custom::Custom;
 use crate::find::Found;
-use crate::message::{Line, Run, drawn_line};
+use crate::message::{Run, marked_line};
 
 // The desktop's runs: bold is bold, a link and a mention in the link
 // tone, inline code on its own ground at the paragraph's size with a
@@ -12,14 +11,12 @@ pub(crate) fn rich_line(
     id: ElementId,
     spans: &[Span],
     names: &Names,
-    custom: &Custom,
     found: &Found,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Line {
+) -> InteractiveText {
     let theme = *theme;
-    let height = crate::custom::height(design::POINTER.body);
-    drawn_line(id, spans, names, custom, found, height, cx, move |span| {
+    marked_line(id, spans, names, found, cx, move |span| {
         let mut style = HighlightStyle::default();
         match &span.style {
             SpanStyle::Plain => {}

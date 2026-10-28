@@ -23,7 +23,6 @@ mod channel_meta;
 mod citations;
 mod context_menus;
 mod cost;
-mod custom_emoji;
 mod deeplink;
 mod dms;
 mod faces;
@@ -374,7 +373,6 @@ fn rooms_alone(
         // nobody is answering in a room unless a test says so
         Query::Busy { .. } => Ok(Reply::Busy(None)),
         Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
-        Query::Emojis { .. } => Ok(Reply::Emojis(page(Vec::new()))),
         // nothing is sealed and nobody holds a device key unless a test says so
         Query::Sealing { .. } => Ok(Reply::Sealing(Vec::new())),
         Query::DeviceKeys { .. } => Ok(Reply::DeviceKeys(Vec::new())),
@@ -485,7 +483,6 @@ fn chat_reply(query: Query) -> Reply {
                 .collect(),
         ),
         Query::LinkPreviews { .. } => Reply::LinkPreviews(page(Vec::new())),
-        Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
         query => panic!("unexpected chat query: {query:?}"),
     }
 }

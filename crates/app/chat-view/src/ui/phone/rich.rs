@@ -11,9 +11,8 @@ use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
 use crate::Chat;
-use crate::custom::Custom;
 use crate::markup::{Piece, opens, pieces};
-use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
+use crate::message::{ChatMessage, ChatSpan, Run, SpanStyle, line};
 use chat::view::Names;
 use chat::{Block, Principal, Span};
 use view::design::Ladder;
@@ -106,7 +105,6 @@ fn block_view(
                         ElementId::from(format!("{id}-source-{}", citation.reference)),
                         &spans,
                         names,
-                        &chat.custom,
                         cx,
                         theme,
                     )
@@ -139,7 +137,7 @@ fn block_view(
             .border_color(theme.border_strong)
             .pl(QUOTE_INSET)
             .text_color(theme.muted)
-            .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
+            .child(runs(id.into(), spans, names, cx, theme))
             .into_any_element(),
         Block::Attachment(file) => crate::ui::attachment::view(chat, id, file, cx, theme, ladder),
         Block::Notice(notice) => div()
@@ -158,7 +156,6 @@ fn block_view(
                 id.into(),
                 &crate::message::notice_spans(notice, &chat.session.chain_id),
                 names,
-                &chat.custom,
                 cx,
                 theme,
             )))
@@ -172,16 +169,14 @@ fn block_view(
                     chat::ListMarker::Bullet => "•".to_owned(),
                     chat::ListMarker::Ordered(number) => format!("{number}."),
                 }))
-                .child(div().flex_1().min_w(px(0.)).child(runs(
-                    id.into(),
-                    &item,
-                    names,
-                    &chat.custom,
-                    cx,
-                    theme,
-                )))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(runs(id.into(), &item, names, cx, theme)),
+                )
                 .into_any_element(),
-            None => runs(id.into(), spans, names, &chat.custom, cx, theme).into_any_element(),
+            None => runs(id.into(), spans, names, cx, theme).into_any_element(),
         },
     }
 }
@@ -233,16 +228,11 @@ fn runs(
     id: ElementId,
     spans: &[Span],
     names: &Names,
-    custom: &Custom,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Line {
+) -> InteractiveText {
     let theme = *theme;
-    let found = crate::find::Found::default();
-    let height = crate::custom::height(design::TOUCH.body);
-    drawn_line(id, spans, names, custom, &found, height, cx, move |span| {
-        run(span, &theme)
-    })
+    line(id, spans, names, cx, move |span| run(span, &theme))
 }
 
 fn run(span: &ChatSpan, theme: &Theme) -> Run {

@@ -30,8 +30,6 @@ mod compose;
 #[cfg(not(feature = "notifier"))]
 mod composer;
 #[cfg(not(feature = "notifier"))]
-mod custom;
-#[cfg(not(feature = "notifier"))]
 mod emoji;
 #[cfg(not(feature = "notifier"))]
 mod filters;
@@ -154,7 +152,6 @@ impl View for Chat {
             self.load_names(cx);
         }
         self.load_avatars(cx);
-        self.load_emojis(cx);
         if self.channels.is_idle() {
             self.load_channels(cx);
         }
