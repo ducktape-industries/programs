@@ -418,6 +418,7 @@ impl Chat {
             room.has_older = kept.has_older;
             room.messages = Loadable::Ready(kept.rows.into());
             room.reactors = kept.reactors;
+            room.in_channel = kept.in_channel.into();
             room.settle();
             room.read_answers(cx);
             let members = (!kept.members_moved).then_some(kept.members);
@@ -970,6 +971,8 @@ impl Chat {
         let kept: BTreeSet<u64> = rows.iter().chain(replies).map(|row| row.seq).collect();
         let mut reactors = room.reactors;
         reactors.retain(|seq, _| kept.contains(seq));
+        let mut in_channel = room.in_channel.into_inner();
+        in_channel.retain(|seq| kept.contains(seq));
         let (members, members_moved) = match room.members {
             Loadable::Ready(members) => (members, false),
             _ => (Vec::new(), true),
@@ -985,6 +988,7 @@ impl Chat {
             members,
             members_moved,
             reactors,
+            in_channel,
             thread,
             thread_open,
             anchor,
@@ -1152,15 +1156,13 @@ impl Chat {
                 return;
             }
             let last = page.last().map_or(at, |row| row.seq);
-            if side == Side::Newer {
-                // replies alone draw no row: the list does not move, so the
-                // host reports nothing new and the reader is still at the
-                // foot. The room keeps them out and reads on.
-                if page.iter().all(|row| row.thread.is_some()) {
-                    room.read_to = last;
-                    chat.page_landed(side, cx);
-                    return;
-                }
+            let is_newer_replies_alone =
+                side == Side::Newer && page.iter().all(|row| row.thread.is_some());
+            if is_newer_replies_alone {
+                room.read_to = last;
+                room.hold_shown_replies(page, cx);
+                chat.page_landed(side, cx);
+                return;
             }
             let marks = marked(&page);
             room.extend(side, page);
@@ -1652,7 +1654,7 @@ impl Chat {
         let newest_root = rows
             .iter()
             .rev()
-            .find(|row| row.thread.is_none())
+            .find(|row| room.in_timeline(row))
             .map(|row| row.seq);
         holds_head && landing.is_some() && landing == newest_root
     }
@@ -1761,6 +1763,10 @@ impl Room {
         self.landed = false;
         self.target = 0;
         self.at_tail = true;
+    }
+
+    pub(crate) fn in_timeline(&self, row: &MsgRow) -> bool {
+        row.thread.is_none() || self.in_channel.contains(&row.seq)
     }
 
     /// Fresh rows landed or a send was held: a pending send the index
@@ -1902,6 +1908,90 @@ impl Room {
         }
         self.read_reactors_of(marks.reacted, cx);
         self.read_sealed(cx);
+        self.read_placement(cx);
+    }
+
+    fn hold_shown_replies(&mut self, replies: Vec<MsgRow>, cx: &mut Context<Chat>) {
+        let seqs: Vec<u64> = replies.iter().map(|row| row.seq).collect();
+        self.placement_asked.extend(&seqs);
+        let id = self.id.clone();
+        let read = queries::in_timeline(cx.host(), id.clone(), seqs.clone());
+        cx.land(read, move |chat, read, cx| {
+            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                return;
+            };
+            let shown = match read {
+                Ok(shown) => shown,
+                Err(refusal) => {
+                    for seq in &seqs {
+                        room.placement_asked.remove(seq);
+                    }
+                    cx.log_refused("where the replies are shown", &refusal);
+                    return;
+                }
+            };
+            if shown.is_empty() {
+                return;
+            }
+            room.in_channel.extend(shown.iter().copied());
+            let (Some(oldest), Some(newest)) = (edge(room, Side::Older), edge(room, Side::Newer))
+            else {
+                return;
+            };
+            let held_rows_span = |row: &MsgRow| oldest < row.seq && row.seq <= newest;
+            let inserted: Vec<MsgRow> = replies
+                .into_iter()
+                .filter(|row| shown.contains(&row.seq))
+                .filter(|row| held_rows_span(row))
+                .collect();
+            let Some(rows) = room.messages.ready_mut() else {
+                return;
+            };
+            for reply in &inserted {
+                if let Err(at) = rows.binary_search_by_key(&reply.seq, |row| row.seq) {
+                    rows.insert(at, reply.clone());
+                }
+            }
+            room.read_marks_of(marked(&inserted), cx);
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn read_placement(&mut self, cx: &mut Context<Chat>) {
+        let rows = self.messages.ready().into_iter().flatten();
+        let unplaced: Vec<u64> = rows
+            .filter(|row| row.thread.is_some())
+            .map(|row| row.seq)
+            .filter(|seq| !self.placement_asked.contains(seq))
+            .collect();
+        if unplaced.is_empty() {
+            return;
+        }
+        self.placement_asked.extend(&unplaced);
+        let id = self.id.clone();
+        let read = queries::in_timeline(cx.host(), id.clone(), unplaced.clone());
+        cx.land(read, move |chat, read, cx| {
+            let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
+                return;
+            };
+            match read {
+                Ok(shown) => {
+                    let moved = shown.iter().any(|seq| !room.in_channel.contains(seq));
+                    if moved {
+                        room.in_channel.extend(shown);
+                        cx.notify();
+                    }
+                }
+                Err(refusal) => {
+                    for seq in &unplaced {
+                        room.placement_asked.remove(seq);
+                    }
+                    cx.log_refused("where the replies are shown", &refusal);
+                }
+            }
+        })
+        .detach();
     }
 
     fn read_answers_of(&mut self, roots: Vec<u64>, cx: &mut Context<Chat>) {
@@ -1989,6 +2079,7 @@ impl Room {
         }
         self.read_reactors(cx);
         self.read_sealed(cx);
+        self.read_placement(cx);
     }
 
     // Who chose each reaction on the rows shown, room and thread: read

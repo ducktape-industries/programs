@@ -78,6 +78,8 @@ pub struct Send {
     pub body: String,
     #[serde(default)]
     pub quote: Option<String>,
+    #[serde(default)]
+    pub to_channel: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -121,6 +123,8 @@ pub struct Draft {
     pub quote: Option<String>,
     #[serde(skip)]
     pub quote_preview: Option<String>,
+    #[serde(default)]
+    pub to_channel: bool,
     pub field: TextField,
     pub failed_send: Option<Send>,
     pub submitted: Option<Send>,
@@ -508,6 +512,7 @@ impl Draft {
                 self.submitted = Some(Send {
                     body: self.body().trim().to_owned(),
                     quote: self.quote.take(),
+                    to_channel: self.to_channel,
                 });
                 // files alone: no text to clear
                 if len == 0 {
@@ -519,6 +524,10 @@ impl Draft {
                 self.cleared = vec![wire::TextRange::from(0..len)];
                 let clear = field.replace_all(target, "");
                 return (vec![clear], Outcome::Action("send".into()));
+            }
+            "to-channel" => {
+                self.to_channel = !self.to_channel;
+                Vec::new()
             }
             "quote-remove" => {
                 self.quote = None;
@@ -541,6 +550,7 @@ impl Draft {
                 if let Some(send) = self.failed_send.take() {
                     self.seed(&send.body, choices);
                     self.quote = send.quote;
+                    self.to_channel = send.to_channel;
                 }
                 Vec::new()
             }
@@ -619,6 +629,7 @@ impl Draft {
     pub fn failed(&mut self, send: Send) {
         match &mut self.failed_send {
             Some(previous) => {
+                previous.to_channel |= send.to_channel;
                 if !previous.body.is_empty() && !send.body.is_empty() {
                     previous.body.push('\n');
                 }
@@ -1082,6 +1093,7 @@ mod tests {
         draft.failed_send = Some(Send {
             body: "hello".into(),
             quote: None,
+            to_channel: false,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.field.text(), "hello");
@@ -1123,6 +1135,23 @@ mod tests {
     }
 
     #[test]
+    fn the_channel_tick_rides_the_send_and_comes_back_with_a_failed_one() {
+        let mut draft = Draft::from_body("look", &[]);
+        assert!(!draft.to_channel, "off until ticked");
+        draft.act("to-channel", "c/editor", &[]);
+        assert!(draft.to_channel);
+        draft.act("send", "c/editor", &[]);
+        let sent = draft.submitted.take().unwrap();
+        assert!(sent.to_channel);
+        assert!(draft.to_channel, "a send in flight leaves the tick");
+        let mut later = Draft::default();
+        later.failed(sent);
+        later.act("restore", "c/editor", &[]);
+        assert_eq!(later.field.text(), "look");
+        assert!(later.to_channel, "a refused send comes back ticked");
+    }
+
+    #[test]
     fn restore_keeps_a_newly_selected_quote() {
         let mut draft = Draft {
             quote: Some("new".into()),
@@ -1131,6 +1160,7 @@ mod tests {
         draft.failed(Send {
             body: "older".into(),
             quote: Some("old".into()),
+            to_channel: false,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.quote.as_deref(), Some("new"));
@@ -1144,6 +1174,7 @@ mod tests {
             draft.failed(Send {
                 body: body.into(),
                 quote: None,
+                to_channel: false,
             });
         }
         assert_eq!(draft.failed_send.as_ref().unwrap().body, "first\nsecond");
@@ -1170,6 +1201,7 @@ mod tests {
         draft.in_flight.push(Send {
             body: "in flight".into(),
             quote: None,
+            to_channel: false,
         });
         let mut restored: Draft =
             serde_json::from_slice(&serde_json::to_vec(&draft).unwrap()).unwrap();

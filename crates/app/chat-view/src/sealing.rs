@@ -488,9 +488,9 @@ async fn post_once(
     host: &Host,
     seal: &Shared,
     me: u64,
-    post: &(String, String, Vec<Block>, Option<u64>),
+    post: &(String, String, Vec<Block>, Option<u64>, bool),
 ) -> Result<Submitted, Error> {
-    let (channel, message_id, blocks, thread) = post;
+    let (channel, message_id, blocks, thread, in_channel) = post;
     let (epoch, key) = {
         let seal = seal.borrow();
         (seal.epoch, seal.keys.get(&seal.epoch).copied())
@@ -501,26 +501,42 @@ async fn post_once(
         .try_into()
         .map_err(|_| Error::new("host_fault", "host.random answered another length"))?;
     let ct = seal_post(&key, &nonce, channel, message_id, epoch, me, blocks).map_err(refused)?;
-    let op = Op::PostSealed {
-        channel_id: channel.clone(),
-        message_id: message_id.clone(),
-        thread: *thread,
-        epoch,
-        nonce,
-        ct,
+    let op = match (*in_channel, *thread) {
+        (true, Some(root)) => Op::PostSealedAlsoInChannel {
+            channel_id: channel.clone(),
+            message_id: message_id.clone(),
+            thread: root,
+            epoch,
+            nonce,
+            ct,
+        },
+        _ => Op::PostSealed {
+            channel_id: channel.clone(),
+            message_id: message_id.clone(),
+            thread: *thread,
+            epoch,
+            nonce,
+            ct,
+        },
     };
     host.ask::<Submit<::chat::Chat>>(op).await
 }
 
 pub(crate) async fn post(host: &Host, seal: Shared, me: u64, peer: u64, op: Op) -> Option<String> {
-    let Op::PostMessage {
-        channel_id,
-        message_id,
-        blocks,
-        thread,
-    } = op
-    else {
-        return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await);
+    let (channel_id, message_id, blocks, thread, in_channel) = match op {
+        Op::PostMessage {
+            channel_id,
+            message_id,
+            blocks,
+            thread,
+        } => (channel_id, message_id, blocks, thread, false),
+        Op::PostAlsoInChannel {
+            channel_id,
+            message_id,
+            blocks,
+            thread,
+        } => (channel_id, message_id, blocks, Some(thread), true),
+        op => return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await),
     };
     if blocks
         .iter()
@@ -528,7 +544,7 @@ pub(crate) async fn post(host: &Host, seal: Shared, me: u64, peer: u64, op: Op) 
     {
         return Some(words::SEALED_NO_FILES.to_owned());
     }
-    let post = (channel_id, message_id, blocks, thread);
+    let post = (channel_id, message_id, blocks, thread, in_channel);
     let first = post_once(host, &seal, me, &post).await;
     let said = match &first {
         Ok(Submitted::Refused { refusal, .. }) => refusal.message.clone(),

@@ -204,6 +204,7 @@ impl Chat {
         let send = Send {
             body: label,
             quote: None,
+            to_channel: false,
         };
         draft.in_flight.push(send.clone());
         self.send(key, send, Vec::new(), None, target, cx);
@@ -316,6 +317,9 @@ impl Chat {
                     None => {
                         draft.sent_files(&files);
                         draft.hush();
+                        if send.to_channel {
+                            draft.to_channel = false;
+                        }
                         if let Target::Post { channel, .. } = &target {
                             let head = chat.info(channel).map_or(0, |info| info.head_seq);
                             chat.reads.posted.entry(channel.clone()).or_insert(head);

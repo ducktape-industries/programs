@@ -576,6 +576,13 @@ pub fn composer(
             })) as crate::composer::Click),
         ),
     };
+    let offers_channel = matches!(
+        target,
+        Target::Post {
+            thread: Some(_),
+            ..
+        }
+    );
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
         Target::Post {
@@ -591,6 +598,7 @@ pub fn composer(
         commit,
         cancel,
         editable,
+        offers_channel,
         &choices,
         chat.layout.pane,
         chat.layout.rem,

@@ -444,6 +444,7 @@ fn a_file_already_in_the_draft_is_never_sent_into_a_sealed_room() {
     let send = crate::composer::Send {
         body: "with a file".into(),
         quote: None,
+        to_channel: false,
     };
     let target = crate::composer::Target::Post {
         channel: ROOM.into(),
@@ -549,6 +550,7 @@ fn a_sealed_placeholder_is_never_edited_before_its_seal_is_known() {
     let send = crate::composer::Send {
         body: "plain words".into(),
         quote: None,
+        to_channel: false,
     };
     cx.update(&view, |chat, _, cx| {
         chat.send(target.key(), send, Vec::new(), None, target, cx)

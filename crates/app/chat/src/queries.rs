@@ -349,6 +349,12 @@ pub(crate) fn clients(
         .collect()
 }
 
+pub(crate) fn in_timeline(ctx: &QueryCtx, channel_id: &str, seqs: &[u64]) -> Vec<u64> {
+    let channel_id = channel_id.to_owned();
+    let shown = |seq: &u64| ROOTS.has(ctx, &(channel_id.clone(), newest_first(*seq)));
+    seqs.iter().copied().filter(shown).collect()
+}
+
 // who is answering in `channel_id`, each draft's pieces folded into its text
 /// Every message row a reply carries.
 fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
@@ -386,7 +392,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Wraps(_)
         | Reply::Sealed(_)
         | Reply::Quoted(_)
-        | Reply::LinkPreviews(_) => vec![],
+        | Reply::LinkPreviews(_)
+        | Reply::InTimeline(_) => vec![],
     }
 }
 

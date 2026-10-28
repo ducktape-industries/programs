@@ -121,6 +121,7 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         let send = view.read(|chat| crate::composer::Send {
             body: "response".into(),
             quote: chat.drafts["draft-general"].quote.clone(),
+            to_channel: false,
         });
         let target = crate::composer::Target::Post {
             channel: "other".into(),

@@ -14,6 +14,7 @@ mod channels;
 mod confined;
 mod foreign;
 mod gate;
+mod in_channel;
 mod involved;
 mod leases;
 mod linked;

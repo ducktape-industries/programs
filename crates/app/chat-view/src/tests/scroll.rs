@@ -68,6 +68,7 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -561,6 +562,7 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -683,6 +685,30 @@ fn newer_pages_of_replies_alone_read_on_to_the_head() {
     read_to_the_foot(&mut cx, 60);
     at_its_head(&cx, &view);
     assert_eq!(seqs(&view), (1, 124, 124), "the window around 60, whole");
+}
+
+#[test]
+fn newer_pages_of_replies_alone_keep_those_shown_in_the_channel() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    threaded_shown(&cx, 1_100, past_100, |seq| seq == 700 || seq == 1_000);
+    tall(&mut cx);
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    read_to_the_foot(&mut cx, 60);
+    view.read(|chat| {
+        let rows = chat.room.as_ref().unwrap().messages.ready().unwrap();
+        let held: Vec<u64> = rows
+            .iter()
+            .map(|row| row.seq)
+            .filter(|seq| *seq > 124)
+            .collect();
+        assert_eq!(
+            held,
+            [700, 1_000],
+            "the replies chat shows in the channel, in order"
+        );
+    });
 }
 
 #[test]

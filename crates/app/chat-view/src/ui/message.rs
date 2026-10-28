@@ -740,6 +740,16 @@ fn replies(
 ) -> Option<AnyElement> {
     let mark = crate::ui::answering::mark(&message.id, answering, theme)
         .map(|mark| mark.text_size(design::text::CAPTION));
+    let shown_from_its_thread = pane == Pane::Timeline && message.thread.is_some();
+    if shown_from_its_thread {
+        let active = cells.push(Control::Replies);
+        let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
+        let id = format!("chat-message-{}-in-thread", message.id);
+        let said = words::IN_A_THREAD.to_owned();
+        let button = replies_button(id.clone(), said, theme, active, open);
+        let link = div().flex().items_center().gap_2().pt_1();
+        return Some(link.child(cell(&id, true, button)).into_any_element());
+    }
     if message.reply_count == 0 {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
@@ -747,7 +757,8 @@ fn replies(
         let active = cells.push(Control::Replies);
         let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
         let id = format!("chat-message-{}-replies", message.id);
-        let button = replies_button(id.clone(), message.reply_count, theme, active, open);
+        let replies = design::plural(message.reply_count, "reply", "replies");
+        let button = replies_button(id.clone(), replies, theme, active, open);
         return Some(
             div()
                 .flex()

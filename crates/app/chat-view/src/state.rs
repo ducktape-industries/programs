@@ -386,6 +386,7 @@ pub(crate) struct RowStamps {
     pub(crate) filter: Option<u64>,
     pub(crate) thread: Option<(u64, Option<u64>)>,
     pub(crate) opened: Option<u64>,
+    pub(crate) in_channel: Option<u64>,
 }
 
 pub struct Folded {
@@ -415,6 +416,10 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) pending: Stamped<Vec<MsgRow>>,
     pub(crate) has_older: bool,
+    #[serde(default)]
+    pub(crate) in_channel: Stamped<BTreeSet<u64>>,
+    #[serde(skip)]
+    pub(crate) placement_asked: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) older_loading: bool,
     /// why the last read of older messages failed, until one lands: the
@@ -423,8 +428,6 @@ pub struct Room {
     pub(crate) older_failed: Option<String>,
     #[serde(skip)]
     pub(crate) newer_loading: bool,
-    /// the newest seq a landed window has read: past its last row when the
-    /// pages after it held replies alone, which it keeps out
     #[serde(skip)]
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head
@@ -499,6 +502,7 @@ pub struct Visited {
     pub(crate) members: Vec<MemberRow>,
     pub(crate) members_moved: bool,
     pub(crate) reactors: Reactors,
+    pub(crate) in_channel: BTreeSet<u64>,
     pub(crate) thread: Option<KeptThread>,
     pub(crate) thread_open: bool,
     pub(crate) anchor: Option<Anchor>,

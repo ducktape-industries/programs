@@ -589,6 +589,33 @@ pub(crate) fn prepare_live() -> Op {
     }
 }
 
+pub(crate) fn post_also_in_channel() -> Op {
+    Op::PostAlsoInChannel {
+        channel_id: room(),
+        message_id: "m-2".into(),
+        blocks: vec![Block::Paragraph(vec![Span::plain("see the thread")])],
+        thread: 1,
+    }
+}
+
+pub(crate) fn post_sealed_also_in_channel() -> Op {
+    Op::PostSealedAlsoInChannel {
+        channel_id: sealed_room(),
+        message_id: "hello-3".into(),
+        thread: 1,
+        epoch: 0,
+        nonce: [0; 24],
+        ct: vec![0; 40],
+    }
+}
+
+pub(crate) fn in_timeline() -> Query {
+    Query::InTimeline {
+        channel_id: room(),
+        seqs: vec![1, 2],
+    }
+}
+
 pub(crate) fn read_counts() -> Query {
     Query::ReadCounts {
         account: 1,

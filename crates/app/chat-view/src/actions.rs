@@ -193,7 +193,11 @@ impl Chat {
                 self.open_menu(pane, seq, rev, Mode::Reactions, window, cx)
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
-            Control::Replies | Control::Thread | Control::Other => self.reply_in_thread(seq, cx),
+            Control::Replies | Control::Thread | Control::Other => {
+                let shown = self.shown(pane).find(|row| row.seq == seq);
+                let root = shown.and_then(|row| row.thread).unwrap_or(seq);
+                self.reply_in_thread(root, cx)
+            }
             Control::Pick(at) => self.pick(pane, seq, at, cx),
         }
     }
@@ -217,7 +221,7 @@ impl Chat {
                 None => Box::new(
                     fetched
                         .chain(&room.pending)
-                        .filter(|row| row.thread.is_none()),
+                        .filter(move |row| room.in_timeline(row)),
                 ),
             },
             Pane::Thread => {
@@ -305,6 +309,7 @@ impl Chat {
                 .as_ref()
                 .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
             opened: seal.map(|seal| seal.borrow().opened.stamp()),
+            in_channel: Some(room.in_channel.stamp()),
         }
     }
 

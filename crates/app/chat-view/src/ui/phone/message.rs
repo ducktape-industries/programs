@@ -172,7 +172,19 @@ fn content(
         ))
         .children(ask_controls(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
-        .children(threaded.then(|| thread_button(message, cx, theme, ladder)))
+        .children(threaded.then(|| {
+            let replies = design::plural(message.reply_count, "reply", "replies");
+            thread_button(message, message.seq, replies, cx, theme, ladder)
+        }))
+        .children(
+            message
+                .thread
+                .filter(|_| pane == Pane::Timeline)
+                .map(|root| {
+                    let said = words::IN_A_THREAD.to_owned();
+                    thread_button(message, root, said, cx, theme, ladder)
+                }),
+        )
         .children(mark)
 }
 
@@ -516,15 +528,15 @@ fn add_chip(
 
 fn thread_button(
     message: &ChatMessage,
+    root: u64,
+    replies: String,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let seq = message.seq;
-    let replies = design::plural(message.reply_count, "reply", "replies");
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.open_thread(seq, cx)
+        chat.open_thread(root, cx)
     });
     let hit = design::hit(
         format!("chat-message-{}-replies", message.id),

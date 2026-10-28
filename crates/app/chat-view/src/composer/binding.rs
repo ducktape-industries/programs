@@ -232,6 +232,31 @@ pub(crate) fn press<V: 'static>(
     Some(picks(&presses, tag))
 }
 
+pub(crate) fn to_channel<V: 'static>(
+    draft: &Draft,
+    key: &str,
+    editable: bool,
+    editor_id: &str,
+    handle: &Handle<V>,
+    cx: &Context<V>,
+    ladder: &design::Ladder,
+) -> AnyElement {
+    let toggle = press(editable, "to-channel".into(), editor_id, handle, cx);
+    let enabled = toggle.is_some();
+    let toggle: Click =
+        toggle.unwrap_or_else(|| Box::new(|_: &ClickEvent, _: &mut Window, _: &mut App| {}));
+    let tick = design::checkbox(
+        ElementId::Name(format!("{key}/to-channel").into()),
+        words::ALSO_TO_CHANNEL,
+        draft.to_channel,
+        enabled,
+        ladder,
+        cx.global::<Theme>(),
+        toggle,
+    );
+    div().px(design::space::MD).child(tick).into_any_element()
+}
+
 pub(crate) fn picks(presses: &Presses, tag: String) -> Click {
     let presses = presses.clone();
     Box::new(move |_: &ClickEvent, window: &mut Window, cx: &mut App| presses(&tag, window, cx))
@@ -423,6 +448,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     // `None` for a composer that stays open
     cancel: Option<Click>,
     editable: bool,
+    offers_channel: bool,
     choices: &[MentionChoice],
     pane: Option<Place>,
     rem: f32,
@@ -469,6 +495,19 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
                 })
                 .into_any_element(),
         );
+    }
+
+    if offers_channel {
+        let tick = to_channel(
+            draft,
+            key,
+            editable,
+            &editor_id,
+            &handle,
+            cx,
+            &design::POINTER,
+        );
+        rows.push(tick);
     }
 
     let mut toolbar = div()

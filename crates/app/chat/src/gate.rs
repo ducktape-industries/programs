@@ -29,6 +29,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
         | Op::PostMessage { .. }
+        | Op::PostAlsoInChannel { .. }
         | Op::Post { .. }
         | Op::AddReaction { .. }
         | Op::RemoveReaction { .. }
@@ -46,6 +47,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RetireDeviceKey { .. }
         | Op::Seal { .. }
         | Op::PostSealed { .. }
+        | Op::PostSealedAlsoInChannel { .. }
         | Op::Rekey { .. }
         | Op::Wrap { .. }
         | Op::Unopenable { .. }
