@@ -252,12 +252,12 @@ pub(crate) fn to_channel<V: 'static>(
     handle: &Handle<V>,
     cx: &Context<V>,
     ladder: &design::Ladder,
-) -> AnyElement {
+) -> Stateful<Div> {
     let toggle = press(editable, "to-channel".into(), editor_id, handle, cx);
     let enabled = toggle.is_some();
     let toggle: Click =
         toggle.unwrap_or_else(|| Box::new(|_: &ClickEvent, _: &mut Window, _: &mut App| {}));
-    let tick = design::checkbox(
+    design::checkbox(
         ElementId::Name(format!("{key}/to-channel").into()),
         words::ALSO_TO_CHANNEL,
         draft.to_channel,
@@ -265,8 +265,7 @@ pub(crate) fn to_channel<V: 'static>(
         ladder,
         cx.global::<Theme>(),
         toggle,
-    );
-    div().px(design::space::MD).child(tick).into_any_element()
+    )
 }
 
 pub(crate) fn picks(presses: &Presses, tag: String) -> Click {
@@ -520,7 +519,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             cx,
             &design::POINTER,
         );
-        rows.push(tick);
+        rows.push(div().px(design::space::MD).child(tick).into_any_element());
     }
 
     let mut toolbar = div()
