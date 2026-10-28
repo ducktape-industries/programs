@@ -679,7 +679,8 @@ impl Render for Voice {
                 .when(owns_budget, |page| {
                     page.trailing(
                         design::button("voice-budget", "Budget", ladder, &theme, budget)
-                            .kind(Kind::Outline),
+                            .kind(Kind::Quiet)
+                            .small(),
                     )
                 })
                 .child(body)
