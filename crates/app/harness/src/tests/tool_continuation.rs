@@ -467,3 +467,62 @@ fn a_lost_result_leaves_its_receipt_and_nothing_more() {
     assert_eq!(receipt["content"], json!(Body::receipt("l")));
     assert!(!sent(chain).contains("Result of tool call l (network_call)"));
 }
+
+fn answered_by_a_tool_result(chain: &MockChain, call: &str) -> bool {
+    tool_results(chain, call).len() == 1
+}
+
+fn result_arrives_with_its_receipt(chain: &MockChain, calls: Value) {
+    served(chain);
+    configure(chain, ToolContinuation::Sync);
+    chain.at(3, 0);
+    model_says(chain, calls, "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "slow");
+    let [request]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
+    chain.at(5, 0);
+    answer(
+        chain,
+        request.id,
+        Answer::Output(response(200, json!({"pods":["finished"]}))),
+    );
+    chain.at(6, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Finished." }]),
+        "end_turn",
+    );
+}
+
+#[test]
+fn a_result_settled_with_its_receipt_still_answers_its_call_in_every_later_request() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    world.opened("m1", "list", Some(WINDOW));
+    result_arrives_with_its_receipt(
+        chain,
+        json!([tool_use("slow", "network_call", pods_get("/v1/pods"))]),
+    );
+    world.mention("m2", "and now?");
+    chain.at(8, 0);
+    assert!(answered_by_a_tool_result(chain, "slow"), "{}", sent(chain));
+}
+
+#[test]
+fn a_result_settled_after_another_calls_answer_still_answers_its_call_in_every_later_request() {
+    let world = super::schedule::schemed();
+    let chain = &world.chain;
+    world.opened("m1", "list and name", Some(WINDOW));
+    result_arrives_with_its_receipt(
+        chain,
+        json!([
+            tool_use("slow", "network_call", pods_get("/v1/pods")),
+            tool_use("named", "thread_topic", json!({"topic":"pods"}))
+        ]),
+    );
+    world.mention("m2", "and now?");
+    chain.at(8, 0);
+    let messages = sent(chain);
+    assert!(answered_by_a_tool_result(chain, "slow"), "{messages}");
+    assert!(answered_by_a_tool_result(chain, "named"), "{messages}");
+}

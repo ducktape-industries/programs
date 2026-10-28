@@ -1,7 +1,7 @@
 //! Every tool call a model request carries is answered: a receipt by the result that arrived before
 //! the next turn, a call missing its answer by its result moved to the front, else by a Refused note;
 //! a server tool use goes only with its result, or while no turn and nothing but tool results follow.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Body, Frame, Role, Said};
 
@@ -196,6 +196,41 @@ fn as_result(frame: Frame) -> Frame {
         other => other,
     };
     Frame { body, ..frame }
+}
+
+pub(crate) fn receipts_by_call(frames: &[Frame]) -> BTreeMap<String, u64> {
+    frames
+        .iter()
+        .filter_map(|frame| {
+            let Body::Receipt { call, .. } = &frame.body else {
+                return None;
+            };
+            Some((call.clone(), frame.seq))
+        })
+        .collect()
+}
+
+fn receipt_settled_into(frame: &Frame, receipts_by_call: &BTreeMap<String, u64>) -> Option<u64> {
+    let Body::Result { call, .. } = &frame.body else {
+        return None;
+    };
+    receipts_by_call.get(call).copied()
+}
+
+pub(crate) fn first_seq_counting_settled_receipts<'a>(
+    frames: impl IntoIterator<Item = &'a Frame>,
+    receipts_by_call: &BTreeMap<String, u64>,
+) -> Option<u64> {
+    frames
+        .into_iter()
+        .flat_map(|frame| {
+            [
+                Some(frame.seq),
+                receipt_settled_into(frame, receipts_by_call),
+            ]
+        })
+        .flatten()
+        .min()
 }
 
 fn settled(mut after: Vec<Frame>) -> Vec<Frame> {

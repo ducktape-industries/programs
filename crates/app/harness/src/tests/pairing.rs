@@ -1,7 +1,7 @@
 use super::network::{pods_get, served};
 use super::*;
 use crate::pairing::KEPT_NO_RESULT;
-use crate::state::{FRAMES, PAIRED};
+use crate::state::{FRAMES, PAIRED_WITH_SETTLED_RECEIPTS};
 
 fn receipts(chain: &MockChain, thread: u64) -> Vec<u64> {
     let asked = Query::Frames {
@@ -26,7 +26,8 @@ fn as_code_before_receipts_left_it(chain: &MockChain, thread: u64) {
     for seq in receipts {
         host.state.remove(&FRAMES.key(&(thread, seq)));
     }
-    host.state.remove(&PAIRED.key(&thread));
+    host.state
+        .remove(&PAIRED_WITH_SETTLED_RECEIPTS.key(&thread));
 }
 
 fn two_calls(chain: &MockChain) {

@@ -18,8 +18,9 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED, PARTIALS,
-    PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
+    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live,
+    PAIRED_WITH_SETTLED_RECEIPTS, PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS,
+    SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
@@ -567,6 +568,7 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
     };
     let unpaired = tail(ctx, thread)?;
     let reads = read_marks(&unpaired);
+    let receipts_by_call = crate::pairing::receipts_by_call(&unpaired);
     let newest_turn_awaits_server_result = unpaired
         .iter()
         .rev()
@@ -609,20 +611,19 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
         SEALED.put(ctx, &(thread.id, thread.sealed), &sealed);
         thread.sealed += 1;
     }
-    thread.tail_from = held
-        .iter()
-        .flat_map(|(_, frames)| frames.iter().map(|frame| frame.seq))
-        .min()
-        .unwrap_or(thread.tail_from);
+    let held_frames = held.iter().flat_map(|(_, frames)| frames);
+    thread.tail_from =
+        crate::pairing::first_seq_counting_settled_receipts(held_frames, &receipts_by_call)
+            .unwrap_or(thread.tail_from);
     Ok(Some(held))
 }
 
 fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    let checked = PAIRED.has(ctx, &thread.id);
+    let checked = PAIRED_WITH_SETTLED_RECEIPTS.has(ctx, &thread.id);
     if checked {
         return Ok(());
     }
-    PAIRED.insert(ctx, &thread.id);
+    PAIRED_WITH_SETTLED_RECEIPTS.insert(ctx, &thread.id);
     let from = FRAMES.key(&(thread.id, thread.base));
     let range = Range::new(from, Some(FRAMES.key(&(thread.id, thread.tail_from))));
     let sealed: Vec<Frame> = FRAMES
@@ -738,7 +739,7 @@ pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
-    PAIRED.remove(ctx, &thread.id);
+    PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
