@@ -33,3 +33,71 @@ fn with_no_compact_at_anywhere_a_thread_compacts_only_when_the_window_is_full() 
     configured(&world.chain, None);
     assert!(!summarizes_next(&world));
 }
+
+#[test]
+fn a_thread_due_to_compact_summarizes_through_the_reads_its_tools_answered() {
+    let world = world();
+    let chain = &world.chain;
+    configured(chain, Some(1000));
+    super::read_tools::stacked(chain, 3);
+    let thread = world.opened("m1", "find the needle", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "pattern": "needle", "prefix": "/shared/stack/" });
+    let grep = tool_use("toolu_g", "files_grep", input);
+    model_says(chain, json!([grep]), "tool_use");
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_g");
+    let said = json!([{ "type": "text", "text": "Waiting for the read." }]);
+    model_says(chain, said, "end_turn");
+    chain.at(5, 0);
+    let said = json!([{ "type": "text", "text": "Found it." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m2", "and now?");
+    let read = frames(chain, thread)
+        .iter()
+        .position(|body| matches!(body, Body::Read { .. }))
+        .expect("the grep's result is a read") as u64
+        + 1;
+    let asking = thread_row(chain, thread).asking;
+    assert!(
+        matches!(asking, Asking::Compacting { through } if through >= read),
+        "the summary covers the answered read at frame {read}: {asking:?}"
+    );
+}
+
+#[test]
+fn a_thread_due_to_compact_with_nothing_settled_to_summarize_says_so_once_and_compacts_at_the_next_input()
+ {
+    let world = world();
+    let chain = &world.chain;
+    configured(chain, Some(200));
+    let thread = world.opened("m1", "remember the plan", Some(WINDOW));
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Noted." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m2", "and now?");
+    chain.at(4, 0);
+    summarized(chain, "Ada set out the plan.");
+    let deferred = || {
+        frames(chain, thread)
+            .iter()
+            .filter(|body| {
+                matches!(body, Body::Notice { text } if text == crate::turns::COMPACTION_DEFERRED)
+            })
+            .count()
+    };
+    assert_eq!(
+        deferred(),
+        1,
+        "the summary left nothing settled, so it says so"
+    );
+    chain.at(5, 0);
+    let said = json!([{ "type": "text", "text": "Still on it." }]);
+    model_says_after(chain, said, "end_turn", 1000);
+    world.mention("m3", "once more");
+    assert!(matches!(
+        thread_row(chain, thread).asking,
+        Asking::Compacting { .. }
+    ));
+    assert_eq!(deferred(), 1, "it says so once");
+}

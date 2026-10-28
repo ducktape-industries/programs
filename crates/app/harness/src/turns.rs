@@ -869,7 +869,7 @@ fn settled(
             Body::Result { call, .. } | Body::Refused { call, .. } => {
                 open.remove(call);
             }
-            Body::Arrived { call, .. } => {
+            Body::Arrived { call, .. } | Body::Read { call, .. } => {
                 open.remove(call);
                 waiting.clear();
             }
@@ -1190,7 +1190,10 @@ fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Opt
             return Ok(None);
         }
         return match thread.context {
-            Context::Measured(_) => plan_turn(ctx, thread, turn),
+            Context::Measured(_) => {
+                deferred(ctx, thread)?;
+                plan_turn(ctx, thread, turn)
+            }
             Context::Overflowed => plan_without_largest(ctx, thread, turn),
         };
     };
@@ -1201,6 +1204,18 @@ fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Opt
         through,
         parts,
     }))
+}
+
+pub(crate) const COMPACTION_DEFERRED: &str = "this conversation is due to compact, but nothing since its last summary has settled to summarize through yet: it goes on and compacts at the next settled input";
+
+fn deferred(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    if crate::state::COMPACTION_NOTED.has(ctx, &thread.id) {
+        return Ok(());
+    }
+    crate::state::COMPACTION_NOTED.insert(ctx, &thread.id);
+    let text = COMPACTION_DEFERRED.to_owned();
+    append(ctx, thread, Body::Notice { text })?;
+    Ok(())
 }
 
 fn plan_without_largest(
@@ -1423,6 +1438,7 @@ fn summarize(
     thread.context = Context::Measured(summary.tokens);
     thread.base = through + 1;
     thread.compact_before = None;
+    crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
     unseal(ctx, thread)
 }

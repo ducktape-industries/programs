@@ -57,6 +57,7 @@ pub const CALLS: Map<(u64, String), CallRow> = Map::new("call/");
 pub const WITHHELD: Set<(u64, u64)> = Set::new("withheld/");
 pub const PARTIALS: Map<u64, Partial> = Map::new("partial/");
 pub const PASSES: Map<u64, u64> = Map::new("last-pass/");
+pub(crate) const COMPACTION_NOTED: Set<u64> = Set::new("compaction-noted/");
 // a streaming reply's text as each event added it (`replies.rs`): by thread, block and event
 pub const PIECES: Map<(u64, u64, u64), String> = Map::new("piece/");
 pub const LIVE: crate::payloads::Payloads<Live> =
