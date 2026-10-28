@@ -40,7 +40,7 @@ pub(super) fn opened() -> (view::testing::TestAppContext, super::server::Server)
 }
 
 #[test]
-fn history_draws_senders_times_and_media_and_fetches_older_messages_on_scroll() {
+fn history_draws_senders_times_and_media_and_reads_older_messages_above_the_reader() {
     let (mut cx, mut server) = listed();
     cx.simulate_click("chat-u8");
     server.pump(&mut cx);
@@ -109,7 +109,7 @@ fn history_draws_senders_times_and_media_and_fetches_older_messages_on_scroll() 
     assert!(cx.has_text("Photo"), "{:?}", cx.texts());
     assert!(cx.has_text("notes.txt"));
     assert!(cx.has_text("8:00 AM"));
-    super::wheel(&mut cx, "history", 1.);
+    cx.simulate_bounds("history-first-10", (0., 0.), (400., 26.));
     server.pump(&mut cx);
     let (id, request) = server.take::<tl::functions::messages::GetHistory>();
     assert_eq!(request.offset_id, 10);
@@ -130,6 +130,21 @@ fn history_draws_senders_times_and_media_and_fetches_older_messages_on_scroll() 
         }
         .boxed(),
     );
+    let above = view::wire::ListCommand::Splice {
+        start: 0,
+        end: 0,
+        count: 1,
+    };
+    assert_eq!(
+        history_commands(&cx),
+        [above],
+        "the page lands above every row being read, its day label with it"
+    );
+    assert!(
+        !cx.has_text("An older message"),
+        "the window keeps the rows being read"
+    );
+    cx.simulate_range("history", 0..3);
     assert!(cx.has_text("An older message"));
     assert!(cx.has_text("Photo"));
     let texts = cx.texts();
@@ -478,5 +493,23 @@ fn an_older_read_state_reported_between_two_pending_mark_reads_settles_in_any_re
                 "older answered first {older_answered_first}, accepted {older_accepted}/{newer_accepted}"
             );
         }
+    }
+}
+
+fn history_commands(cx: &view::testing::TestAppContext) -> Vec<view::wire::ListCommand> {
+    fn named<'a>(node: &'a view::wire::Node, name: &str) -> Option<&'a view::wire::Node> {
+        if let view::wire::Node::List {
+            id: view::wire::ElementIdWire::Name(id),
+            ..
+        } = node
+            && id == name
+        {
+            return Some(node);
+        }
+        node.children().iter().find_map(|child| named(child, name))
+    }
+    match named(cx.root(), "history") {
+        Some(view::wire::Node::List { commands, .. }) => commands.clone(),
+        _ => panic!("no history list"),
     }
 }

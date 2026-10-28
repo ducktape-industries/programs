@@ -115,7 +115,7 @@ impl Telegram {
             if let Some(history) = &mut self.history {
                 let history_is_for_sent_peer = history.peer == peer;
                 if history_is_for_sent_peer {
-                    history.scroll.scroll_to_bottom();
+                    history.to_end();
                     history.messages.insert(sent.id, row);
                 }
             }
@@ -124,7 +124,7 @@ impl Telegram {
         if let Some(history) = &self.history {
             let history_is_for_sent_peer = history.peer == peer;
             if history_is_for_sent_peer {
-                history.scroll.scroll_to_bottom();
+                history.to_end();
             }
         }
         cx.notify();
