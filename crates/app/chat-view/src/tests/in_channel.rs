@@ -162,6 +162,13 @@ fn export_in_channel_screens() {
             touch: false,
         },
         Screen {
+            name: "in-channel-desk-narrow",
+            state: "thread",
+            width: 856,
+            height: 760,
+            touch: false,
+        },
+        Screen {
             name: "in-channel-phone-thread",
             state: "thread",
             width: 390,

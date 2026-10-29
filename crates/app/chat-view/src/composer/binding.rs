@@ -519,7 +519,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             cx,
             &design::POINTER,
         )
-        .flex_none()
+        .min_w_0()
         .px(design::space::SM)
         .text_type(design::POINTER.small)
         .text_color(cx.global::<Theme>().muted)
@@ -556,22 +556,29 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         });
     }
     let sendable = editable && draft.can_send();
-    toolbar = toolbar.children(tick).child(div().flex_1());
+    let mut ends = div()
+        .flex_grow(1.)
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .children(tick)
+        .child(div().flex_1());
     if let Some(cancel) = cancel {
-        toolbar = toolbar.child(ActionButton {
+        ends = ends.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),
             label: words::CANCEL.into(),
             primary: false,
             on_click: Some(cancel),
         });
     }
-    toolbar = toolbar.child(ActionButton {
+    ends = ends.child(ActionButton {
         id: ElementId::Name(format!("{key}/send").into()),
         label: commit.to_owned().into(),
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    rows.push(toolbar.into_any_element());
+    rows.push(toolbar.child(ends).into_any_element());
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
