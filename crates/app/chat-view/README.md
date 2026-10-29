@@ -90,7 +90,10 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   SpecStream JSONL patches) and draws as live UI through the SDK's
   `json-render` crate (`specs.rs`), filling in while the message streams; an
   `op` action it asks for waits on an approval card in the message, and an
-  approved op is written by the program's schema and sent as the reader.
+  approved op is written by the program's schema and sent as the reader. Its
+  button sits at the right with a Reject beside it. Once sent, cancelled or
+  rejected, the button that asked for it reads Approved or Cancelled,
+  kept per reader on the device (`kept.rs`), so the card asks only once.
 - Multiple image attachments in one message form one compact, two-column gallery
   in their original order, at the first image's position. Thumbnails preserve
   full image proportions. Mobile selection opens an ordered native fullscreen

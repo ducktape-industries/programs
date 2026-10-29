@@ -33,6 +33,13 @@ inline fence) or `json-render`.
   `op`, which sends a program op (`{"program": "chat", "op": {..}}`). An `op`, and any action
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the
   host view sends an approved op through `Hooks::submit`. `onSuccess.set` writes after an action.
+  An `op` settles by what it sends (its program and resolved op), not by where its button sits:
+  a button whose press would send it shows Sending… once approved,
+  Approved once the host says it sent (`Surface::sent`; a failed send offers it again) and
+  Cancelled once cancelled or rejected, instead of offering it again. Such a button sits at the
+  right with a Reject beside it, which settles the op Cancelled without asking
+  (`Surface::reject`). A host keeps what settled (`Surface::settled_kept`, `Surfaces::settled`)
+  and gives it back (`Surface::keep_settled`); `Hooks::settled` hears a cancel or a reject.
 - `watch` runs its actions when a watched state path changes.
 - Form checks: json-render's built-in check functions, shown under a field once it is touched
   (on change, or for `blur` fields on Enter or `validateForm`).

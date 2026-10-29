@@ -11,17 +11,22 @@ use view::{Div, FontWeight, Stateful, Textarea, wire};
 use crate::catalog;
 use crate::expr::{self, Scope};
 use crate::spec::{Element, Spec};
-use crate::surface::{Effect, Surface};
+use crate::surface::{Effect, Settled, Surface};
 
 /// What a hosting view lets a spec do beyond itself.
 #[derive(Clone, Default)]
 pub struct Hooks {
     /// sends an op the reader approved; with none, the card says this view sends no ops
     pub submit: Option<Submit>,
+    /// hears the reader cancel an op, so the host can keep it settled
+    pub settled: Option<Settle>,
 }
 
 /// Sends an approved op as the reader.
 pub type Submit = Rc<dyn Fn(OpRequest, &mut Window, &mut App)>;
+
+/// Tells the host an op settled.
+pub type Settle = Rc<dyn Fn(&mut App)>;
 
 /// An op a spec asks to send: the program's name and the op as JSON.
 #[derive(Clone, Debug, PartialEq)]
@@ -94,7 +99,10 @@ fn send(
     for op in ops {
         match &hooks.submit {
             Some(submit) => submit(op, window, app),
-            None => surface.tell("This view sends no ops."),
+            None => {
+                surface.sent(&op, false);
+                surface.tell("This view sends no ops.");
+            }
         }
     }
 }
@@ -104,6 +112,10 @@ fn text(props: &Map<String, Value>, name: &str) -> Option<String> {
         .get(name)
         .filter(|value| !value.is_null())
         .map(expr::to_text)
+}
+
+fn at_right() -> Div {
+    div().w_full().flex().justify_end().gap(space::SM)
 }
 
 fn number(props: &Map<String, Value>, name: &str) -> Option<f64> {
@@ -1489,17 +1501,71 @@ impl Draw {
             Some("danger") => Kind::Plain,
             _ => Kind::Primary,
         };
-        let press = self.click(Vec::new(), Self::on(element, "press"), scope);
-        design::button(
+        let press = Self::on(element, "press");
+        if let Some(settled) = self.surface.settled(&press, scope) {
+            return self.settled(id, settled);
+        }
+        let enabled = !flag(props, "disabled").unwrap_or(false);
+        let reject = self
+            .surface
+            .asks_op(&press, scope)
+            .then(|| self.reject(id, press.clone(), scope, enabled));
+        let click = self.click(Vec::new(), press, scope);
+        let button = design::button(
             id.to_owned(),
             text(props, "label").unwrap_or_default(),
             &self.ladder,
             &self.theme,
-            press,
+            click,
         )
         .kind(kind)
-        .enabled(!flag(props, "disabled").unwrap_or(false))
+        .enabled(enabled);
+        match reject {
+            Some(reject) => at_right().child(reject).child(button).into_any_element(),
+            None => button.into_any_element(),
+        }
+    }
+
+    fn reject(&self, id: &str, press: Vec<Value>, scope: &Scope, enabled: bool) -> AnyElement {
+        let surface = self.surface.clone();
+        let hooks = self.hooks.clone();
+        let refresh = self.refresh.clone();
+        let scope = scope.clone();
+        let reject = move |_: &ClickEvent, _: &mut Window, app: &mut App| {
+            surface.reject(&press, &scope);
+            if let Some(settled) = &hooks.settled {
+                settled(app);
+            }
+            refresh(app);
+        };
+        design::button(
+            format!("{id}-reject"),
+            "Reject",
+            &self.ladder,
+            &self.theme,
+            reject,
+        )
+        .kind(Kind::Outline)
+        .enabled(enabled)
         .into_any_element()
+    }
+
+    fn settled(&self, id: &str, settled: Settled) -> AnyElement {
+        let theme = self.theme;
+        let (words, foreground, background) = match settled {
+            Settled::Sending => ("Sending…", theme.foreground, theme.surface_raised),
+            Settled::Approved => ("Approved", theme.success, theme.success_soft),
+            Settled::Cancelled => ("Cancelled", theme.foreground, theme.surface_raised),
+        };
+        let badge = design::badge(
+            id.to_owned(),
+            words.to_owned(),
+            &self.ladder,
+            foreground,
+            background,
+        )
+        .rounded_md();
+        at_right().child(badge).into_any_element()
     }
 
     fn link(
@@ -1819,9 +1885,13 @@ impl Draw {
         };
         let cancel = {
             let surface = self.surface.clone();
+            let hooks = self.hooks.clone();
             let refresh = self.refresh.clone();
             move |_: &ClickEvent, _: &mut Window, app: &mut App| {
                 surface.cancel();
+                if let Some(settled) = &hooks.settled {
+                    settled(app);
+                }
                 refresh(app);
             }
         };

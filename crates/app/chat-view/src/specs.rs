@@ -1,18 +1,49 @@
 //! Specs in messages: a `spec` or `json-render` block drawn by json-render as it streams, and the
 //! op a reader approves on one, written by the program's schema and sent as the reader.
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use json_render::{Hooks, OpRequest, Surface, Surfaces};
+use json_render::{Hooks, OpRequest, Settled, Surface, Surfaces};
 use view::design::Ladder;
 use view::methods::{Call, NamedSubmit};
 use view::prelude::*;
 
 use crate::Chat;
 
+pub(crate) type Kept = BTreeMap<String, BTreeMap<String, bool>>;
+
 #[derive(Default)]
 pub(crate) struct Specs {
     surfaces: Surfaces,
     schemas: crate::program_schema::Schemas,
+    pub(crate) settled_kept: Option<String>,
+}
+
+impl Specs {
+    pub(crate) fn keep(&self, kept: Kept) {
+        for (key, settled) in kept {
+            let settled = settled.into_iter().map(|(asked, approved)| {
+                let settled = match approved {
+                    true => Settled::Approved,
+                    false => Settled::Cancelled,
+                };
+                (asked, settled)
+            });
+            self.surfaces.get(&key).keep_settled(settled);
+        }
+    }
+
+    pub(crate) fn kept(&self) -> Kept {
+        let surfaces = self.surfaces.settled().into_iter();
+        surfaces
+            .map(|(key, settled)| {
+                let approved = settled
+                    .into_iter()
+                    .map(|(asked, settled)| (asked, settled == Settled::Approved));
+                (key, approved.collect())
+            })
+            .collect()
+    }
 }
 
 pub(crate) fn draw(
@@ -30,13 +61,18 @@ pub(crate) fn draw(
 
 fn hooks(surface: &Surface, cx: &mut Context<Chat>) -> Hooks {
     let chat = cx.weak_entity();
+    let keeps = chat.clone();
     let surface = surface.clone();
     let submit = move |op: OpRequest, _: &mut Window, app: &mut App| {
         let surface = surface.clone();
         let _ = chat.update(app, |chat, cx| chat.send_spec_op(op, surface, cx));
     };
+    let settled = move |app: &mut App| {
+        let _ = keeps.update(app, |chat, cx| chat.save_settled(cx));
+    };
     Hooks {
         submit: Some(Rc::new(submit)),
+        settled: Some(Rc::new(settled)),
     }
 }
 
@@ -50,6 +86,7 @@ impl Chat {
         let host = cx.host();
         let schemas = self.specs.schemas.clone();
         let program = request.program.clone();
+        let asked = request.clone();
         let send = async move {
             let interface = crate::program_schema::read(&host, &request.program, &schemas).await;
             let body = interface.and_then(|interface| {
@@ -70,13 +107,16 @@ impl Chat {
             };
             Ok::<_, Error>(sent)
         };
-        cx.land(send, move |_, sent, cx| {
+        cx.land(send, move |chat, sent, cx| {
+            let delivered = matches!(sent, Ok(Ok(())));
             let said = match sent {
                 Ok(Ok(())) => format!("Sent to {program}."),
                 Ok(Err(why)) => why,
                 Err(refusal) => design::sentence(&refusal),
             };
+            surface.sent(&asked, delivered);
             surface.tell(said);
+            chat.save_settled(cx);
             cx.notify();
         })
         .detach();

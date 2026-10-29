@@ -1,7 +1,7 @@
 //! What a drawn spec keeps between renders: its hydrator, its state model, each field's text,
 //! what is open or touched, and an action waiting for approval; and the actions that change it.
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use serde_json::{Map, Value, json};
@@ -39,6 +39,16 @@ impl Surfaces {
             .map(|(_, surface)| surface.revision())
             .sum()
     }
+
+    /// Each surface's ops sent or cancelled, by the surface's key, those with any.
+    pub fn settled(&self) -> BTreeMap<String, BTreeMap<String, Settled>> {
+        self.0
+            .borrow()
+            .iter()
+            .map(|(key, surface)| (key.clone(), surface.settled_kept()))
+            .filter(|(_, settled)| !settled.is_empty())
+            .collect()
+    }
 }
 
 /// A change an event makes before its actions run.
@@ -54,6 +64,17 @@ pub enum Effect {
     OpenOnly(String, Vec<String>),
     /// shows a field's problems from now on
     Touch(String),
+}
+
+/// What became of an op held for approval, shown in place of the press that asked for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Settled {
+    /// approved, and the host is sending it
+    Sending,
+    /// approved and sent
+    Approved,
+    /// the reader cancelled or rejected it
+    Cancelled,
 }
 
 /// An action held for the reader's approval: what the card says, the op it sends exactly as
@@ -79,9 +100,14 @@ struct Kept {
     open: BTreeSet<String>,
     touched: BTreeSet<String>,
     pending: Option<Pending>,
+    settled: BTreeMap<String, Settled>,
     notice: Option<String>,
     minted: u64,
     revision: u64,
+}
+
+fn sends(op: &OpRequest) -> String {
+    format!("{} {}", op.program, op.op)
 }
 
 fn fill_missing(state: &mut Value, seed: &Value) {
@@ -205,6 +231,25 @@ impl Kept {
         }
         self.succeeded(binding, scope);
         op
+    }
+
+    fn asks(&self, binding: &Value, scope: &Scope) -> Option<String> {
+        let action = binding.get("action").and_then(Value::as_str)?;
+        if action != OP_ACTION {
+            return None;
+        }
+        let params = self.params(binding, scope);
+        let op = OpRequest {
+            program: params.get("program").map(expr::to_text).unwrap_or_default(),
+            op: params.get("op").cloned().unwrap_or(Value::Null),
+        };
+        Some(sends(&op))
+    }
+
+    fn asked(&self, bindings: &[Value], scope: &Scope) -> Option<String> {
+        bindings
+            .iter()
+            .find_map(|binding| self.asks(binding, scope))
     }
 
     fn succeeded(&mut self, binding: &Value, scope: &Scope) {
@@ -440,6 +485,7 @@ impl Surface {
         };
         let mut ops: Vec<OpRequest> = match pending.sends {
             Some(shown) => {
+                kept.settled.insert(sends(&shown), Settled::Sending);
                 kept.succeeded(first, &pending.scope);
                 vec![shown]
             }
@@ -453,7 +499,67 @@ impl Surface {
 
     pub fn cancel(&self) {
         let mut kept = self.0.borrow_mut();
-        kept.pending = None;
+        if let Some(op) = kept.pending.take().and_then(|pending| pending.sends) {
+            kept.settled.insert(sends(&op), Settled::Cancelled);
+        }
+        kept.revision += 1;
+    }
+
+    pub fn reject(&self, bindings: &[Value], scope: &Scope) {
+        let mut kept = self.0.borrow_mut();
+        let Some(asks) = kept.asked(bindings, scope) else {
+            return;
+        };
+        let held = kept
+            .pending
+            .as_ref()
+            .and_then(|pending| pending.sends.as_ref());
+        if held.map(sends).as_ref() == Some(&asks) {
+            kept.pending = None;
+        }
+        kept.settled.insert(asks, Settled::Cancelled);
+        kept.revision += 1;
+    }
+
+    pub fn asks_op(&self, bindings: &[Value], scope: &Scope) -> bool {
+        self.0.borrow().asked(bindings, scope).is_some()
+    }
+
+    /// Whether the host sent the approved `op`: sent, it settles as approved; not, it is offered again.
+    pub fn sent(&self, op: &OpRequest, sent: bool) {
+        let mut kept = self.0.borrow_mut();
+        match sent {
+            true => kept.settled.insert(sends(op), Settled::Approved),
+            false => kept.settled.remove(&sends(op)),
+        };
+        kept.revision += 1;
+    }
+
+    /// What became of the op these actions would send now.
+    pub fn settled(&self, bindings: &[Value], scope: &Scope) -> Option<Settled> {
+        let kept = self.0.borrow();
+        bindings.iter().find_map(|binding| {
+            let asks = kept.asks(binding, scope)?;
+            kept.settled.get(&asks).copied()
+        })
+    }
+
+    /// The ops sent or cancelled here, by what each sends, for a host to keep.
+    pub fn settled_kept(&self) -> BTreeMap<String, Settled> {
+        let kept = self.0.borrow();
+        let settled = kept.settled.iter();
+        settled
+            .filter(|(_, settled)| **settled != Settled::Sending)
+            .map(|(asked, settled)| (asked.clone(), *settled))
+            .collect()
+    }
+
+    /// Settles ops as a host kept them, leaving any settled here since.
+    pub fn keep_settled(&self, settled: impl IntoIterator<Item = (String, Settled)>) {
+        let mut kept = self.0.borrow_mut();
+        for (asked, settled) in settled {
+            kept.settled.entry(asked).or_insert(settled);
+        }
         kept.revision += 1;
     }
 

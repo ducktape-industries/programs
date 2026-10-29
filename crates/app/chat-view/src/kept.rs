@@ -1,6 +1,6 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
 //! reader by the key: the read cursors (the unread dots, the notifier's counts), the frequent
-//! reactions, the room list's folders the reader closed, and the rooms opened here.
+//! reactions, the folders the reader closed, the rooms opened here and the spec ops settled.
 use std::collections::BTreeSet;
 
 use view::prelude::*;
@@ -13,6 +13,7 @@ const EMOJI: &str = "emoji";
 const OPENED: &str = "opened";
 const FOLDERS: &str = "folders";
 const ORDER: &str = "order";
+const SETTLED: &str = "settled";
 
 impl Chat {
     fn reads_key(&self) -> Option<String> {
@@ -49,6 +50,7 @@ impl Chat {
         })
         .detach();
         self.load_opened(cx);
+        self.load_settled(cx);
         self.load_reads(cx);
     }
 
@@ -140,5 +142,41 @@ impl Chat {
 
     pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
         store::set(&cx.host(), FOLDERS, Some(&self.closed_folders));
+    }
+
+    fn settled_key(&self) -> Option<String> {
+        self.reads_key().map(|key| format!("{key}/{SETTLED}"))
+    }
+
+    fn load_settled(&mut self, cx: &mut Context<Self>) {
+        self.specs.settled_kept = None;
+        let Some(key) = self.settled_key() else {
+            return;
+        };
+        let settled = store::get::<crate::specs::Kept>(&cx.host(), &key);
+        cx.land(settled, move |chat, settled, cx| {
+            if chat.settled_key().as_ref() != Some(&key) {
+                return;
+            }
+            match settled {
+                Ok(settled) => {
+                    let loaded = settled.unwrap_or_default();
+                    chat.specs.keep(loaded.clone());
+                    chat.specs.settled_kept = Some(key);
+                    if chat.specs.kept() != loaded {
+                        chat.save_settled(cx);
+                    }
+                    cx.notify();
+                }
+                Err(refusal) => cx.log_refused("the settled spec ops", &refusal),
+            }
+        })
+        .detach();
+    }
+
+    pub(crate) fn save_settled(&self, cx: &mut Context<Self>) {
+        if let Some(key) = &self.specs.settled_kept {
+            store::set(&cx.host(), key, Some(&self.specs.kept()));
+        }
     }
 }
