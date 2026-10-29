@@ -570,4 +570,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::hours::SINCE.table(),
     crate::usage::hours::FILLED.table(),
     crate::usage::hours::FILL_DONE.table(),
+    crate::usage::stats::STATS.table(),
+    crate::usage::stats::SINCE.table(),
+    crate::usage::stats::FILLED.table(),
+    crate::usage::stats::FILL_DONE.table(),
 ];

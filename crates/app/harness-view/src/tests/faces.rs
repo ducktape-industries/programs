@@ -41,6 +41,8 @@ fn an_accounts_picture_is_its_face_in_the_list_the_agent_and_the_conversation() 
     assert!(!pictured_at(&cx, "agent-24"), "Atlas keeps its initial");
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
     cx.simulate_click("thread-7");
     cx.run_until_parked();
@@ -68,6 +70,8 @@ fn on_a_phone_the_root_leads_with_the_readers_picture_and_waiting_input_with_its
     assert!(pictured_at(&cx, "agent-12"));
     assert!(!pictured_at(&cx, "agent-24"), "Atlas keeps its initial");
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(pictured_at(&cx, "agent-head"), "{:?}", cx.texts());
     cx.simulate_click("thread-7");

@@ -36,7 +36,7 @@ fn escaped(text: &str) -> Vec<u8> {
 
 fn opens(cx: &mut TestAppContext) {
     cx.host().never::<BlobGet>();
-    for key in ["agent-12", "thread-7"] {
+    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
@@ -106,7 +106,7 @@ fn a_result_whose_blob_could_not_be_read_says_why_and_is_asked_again_once_its_th
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.host()
         .refuse::<BlobGet>("unavailable", "the read was dropped");
-    for key in ["agent-12", "thread-7"] {
+    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }

@@ -39,6 +39,10 @@ fn the_agent_shows_its_thinking_and_its_manager_sets_it_there() {
     files_take(&cx);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(cx.has_text("Thinking"), "{:?}", cx.texts());
     assert!(cx.has_text("Low"), "{:?}", cx.texts());
     cx.simulate_click("setup-edit");
@@ -86,7 +90,11 @@ fn a_visitor_reads_the_setup_and_may_open_its_editor() {
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(!cx.has_text("Model's default"));
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     cx.simulate_click("setup");
     cx.run_until_parked();
     assert!(cx.has_text("Model's default"), "{:?}", cx.texts());
@@ -104,6 +112,10 @@ fn an_edit_and_a_thinking_pick_keep_the_channels_it_listens_to() {
     let (mut cx, _) = seated(net, EDDY);
     files_take(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
     cx.simulate_click("setup-edit");
     cx.run_until_parked();

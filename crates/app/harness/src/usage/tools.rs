@@ -55,6 +55,7 @@ pub(crate) fn finished(
     let mut record = RECORDS.get(ctx, &key)?.ok_or_else(|| {
         program::corrupt("usage-tool", &RECORDS.key(&key), "points at no execution")
     })?;
+    let before = record.clone();
     record.finished = Some(ctx.env().time);
     record.kind = UsageKind::Tool {
         id: call.to_owned(),
@@ -62,7 +63,7 @@ pub(crate) fn finished(
         failed: Some(failed),
     };
     RECORDS.put(ctx, &key, &record);
-    Ok(())
+    stats::changed(ctx, &before, &record)
 }
 
 pub(super) fn attach(
@@ -80,6 +81,7 @@ pub(super) fn attach(
     let mut record = RECORDS.get(ctx, &key)?.ok_or_else(|| {
         program::corrupt("usage-tool", &RECORDS.key(&key), "points at no execution")
     })?;
+    let before = record.clone();
     if record.frame.is_none() {
         record.frame = Some(frame.seq);
     }
@@ -97,6 +99,7 @@ pub(super) fn attach(
         *outcome = *failed;
     }
     RECORDS.put(ctx, &key, &record);
+    stats::changed(ctx, &before, &record)?;
     FRAME_KEYS.put(ctx, &(row.id, frame.seq), &key);
     Ok(true)
 }

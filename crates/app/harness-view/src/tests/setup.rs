@@ -28,6 +28,10 @@ fn commit_of(path: &str, text: &str) -> files::Op {
 fn open_setup(cx: &mut TestAppContext) {
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     cx.simulate_click("setup-edit");
     cx.run_until_parked();
 }
@@ -97,6 +101,10 @@ fn the_setup_says_how_harness_read_the_file_and_why_not() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(cx.has_text("Ready"), "{:?}", cx.texts());
     let mut net = Net::default();
     net.setups[0].configured = Configured::Malformed {
@@ -105,6 +113,8 @@ fn the_setup_says_how_harness_read_the_file_and_why_not() {
     };
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
     let malformed = "Malformed: its front matter has no closing +++ line";
     assert!(cx.has_text(malformed), "{:?}", cx.texts());
@@ -117,6 +127,8 @@ fn the_edit_form_writes_the_prompt_and_keeps_the_front_matter() {
     identity_takes(&cx);
     files_take(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
@@ -135,7 +147,12 @@ fn on_a_phone_the_model_page_edits_the_front_matter() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    for key in ["agent-12", "agent-part-model", "setup-edit"] {
+    for key in [
+        "agent-12",
+        "agent-tab-setup",
+        "agent-part-model",
+        "setup-edit",
+    ] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
@@ -245,6 +262,8 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
     files_take(&cx);
     assert!(!cx.has_text("Not configured"), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
     assert!(cx.has_text(crate::words::KEPT_OUTSIDE), "{:?}", cx.texts());
     assert!(cx.find("agent-edit").is_none(), "{:?}", cx.texts());

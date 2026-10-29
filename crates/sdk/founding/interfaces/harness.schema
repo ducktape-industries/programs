@@ -74,6 +74,17 @@
       }
     ],
     [
+      "(u16, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u16",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, Place)",
       {
         "tuple": {
@@ -3078,6 +3089,11 @@
               51,
               "Record",
               "Op__Record"
+            ],
+            [
+              52,
+              "FillUsageStats",
+              "Op__FillUsageStats"
             ]
           ]
         }
@@ -3242,6 +3258,21 @@
     ],
     [
       "Op__FillUsageHours",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillUsageStats",
       {
         "struct": {
           "fields": {
@@ -4165,6 +4196,26 @@
       }
     ],
     [
+      "Option<UsageFacet>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "UsageFacet"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -4849,6 +4900,29 @@
               [
                 "items",
                 "Vec<UsageRecord>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<UsageStatRow>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UsageStatRow>"
               ],
               [
                 "next",
@@ -5560,6 +5634,16 @@
               58,
               "UsageThreadHours",
               "Query__UsageThreadHours"
+            ],
+            [
+              59,
+              "UsageStats",
+              "Query__UsageStats"
+            ],
+            [
+              60,
+              "UsageCalls",
+              "Query__UsageCalls"
             ]
           ]
         }
@@ -6302,6 +6386,37 @@
       }
     ],
     [
+      "Query__UsageCalls",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "facet",
+                "Option<UsageFacet>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__UsageEgress",
       {
         "struct": {
@@ -6337,6 +6452,41 @@
               [
                 "to",
                 "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__UsageStats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "facets",
+                "UsageFacets"
+              ],
+              [
+                "step",
+                "Option<u64>"
               ],
               [
                 "page",
@@ -6789,6 +6939,16 @@
               49,
               "UsageThreadHours",
               "Reply__UsageThreadHours"
+            ],
+            [
+              50,
+              "UsageStats",
+              "Reply__UsageStats"
+            ],
+            [
+              51,
+              "UsageCalls",
+              "Reply__UsageCalls"
             ]
           ]
         }
@@ -7203,6 +7363,18 @@
       }
     ],
     [
+      "Reply__UsageCalls",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "UsagePage"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__UsageEgress",
       {
         "struct": {
@@ -7221,6 +7393,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<UsageHour>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageStats",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "UsageStats"
             ]
           }
         }
@@ -8887,6 +9071,22 @@
               [
                 "usage-hours-done",
                 "bool"
+              ],
+              [
+                "usage-stat/",
+                "UsageStat"
+              ],
+              [
+                "usage-stats-since",
+                "u64"
+              ],
+              [
+                "usage-stats-filled",
+                "Vec<u8>"
+              ],
+              [
+                "usage-stats-done",
+                "bool"
               ]
             ]
           }
@@ -9129,6 +9329,29 @@
       }
     ],
     [
+      "Timing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "count",
+                "u64"
+              ],
+              [
+                "ms",
+                "u64"
+              ],
+              [
+                "spread",
+                "Vec<(u16, u64)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Told",
       {
         "enum": {
@@ -9357,6 +9580,81 @@
       }
     ],
     [
+      "UsageCause",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "ModelFailure",
+              "UsageCause__ModelFailure"
+            ],
+            [
+              1,
+              "Retry",
+              "UsageCause__Retry"
+            ],
+            [
+              2,
+              "ToolFailed",
+              "UsageCause__ToolFailed"
+            ],
+            [
+              3,
+              "ToolRefused",
+              "UsageCause__ToolRefused"
+            ],
+            [
+              4,
+              "RequestFailed",
+              "UsageCause__RequestFailed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "UsageCause__ModelFailure",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageCause__RequestFailed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageCause__Retry",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageCause__ToolFailed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageCause__ToolRefused",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "UsageEgress",
       {
         "struct": {
@@ -9392,6 +9690,233 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "UsageFacet",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "UsageFacet__Whole"
+            ],
+            [
+              1,
+              "Model",
+              "UsageFacet__Model"
+            ],
+            [
+              2,
+              "Tool",
+              "UsageFacet__Tool"
+            ],
+            [
+              3,
+              "Egress",
+              "UsageFacet__Egress"
+            ],
+            [
+              4,
+              "Reason",
+              "UsageFacet__Reason"
+            ],
+            [
+              5,
+              "Conversation",
+              "UsageFacet__Conversation"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "UsageFacet__Conversation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageFacet__Egress",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "method",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageFacet__Model",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "model",
+                "String"
+              ],
+              [
+                "summary",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageFacet__Reason",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cause",
+                "UsageCause"
+              ],
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "place",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageFacet__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageFacet__Whole",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageFacets",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Whole",
+              "UsageFacets__Whole"
+            ],
+            [
+              1,
+              "Models",
+              "UsageFacets__Models"
+            ],
+            [
+              2,
+              "Tools",
+              "UsageFacets__Tools"
+            ],
+            [
+              3,
+              "Egress",
+              "UsageFacets__Egress"
+            ],
+            [
+              4,
+              "Reasons",
+              "UsageFacets__Reasons"
+            ],
+            [
+              5,
+              "Conversations",
+              "UsageFacets__Conversations"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "UsageFacets__Conversations",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageFacets__Egress",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageFacets__Models",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageFacets__Reasons",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageFacets__Tools",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "UsageFacets__Whole",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -9679,6 +10204,143 @@
       }
     ],
     [
+      "UsageStat",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "usage",
+                "Usage"
+              ],
+              [
+                "responses",
+                "u64"
+              ],
+              [
+                "tools_asked",
+                "u64"
+              ],
+              [
+                "response_time",
+                "Timing"
+              ],
+              [
+                "timed_output",
+                "u64"
+              ],
+              [
+                "summaries",
+                "u64"
+              ],
+              [
+                "untokened_summaries",
+                "u64"
+              ],
+              [
+                "tool_runs",
+                "u64"
+              ],
+              [
+                "tool_failed",
+                "u64"
+              ],
+              [
+                "tool_outcome_unknown",
+                "u64"
+              ],
+              [
+                "tool_refused",
+                "u64"
+              ],
+              [
+                "run_time",
+                "Timing"
+              ],
+              [
+                "retries",
+                "u64"
+              ],
+              [
+                "model_failures",
+                "u64"
+              ],
+              [
+                "requests",
+                "u64"
+              ],
+              [
+                "request_failed",
+                "u64"
+              ],
+              [
+                "request_outcome_unknown",
+                "u64"
+              ],
+              [
+                "statuses",
+                "Vec<(u16, u64)>"
+              ],
+              [
+                "request_time",
+                "Timing"
+              ],
+              [
+                "unattributed",
+                "u64"
+              ],
+              [
+                "last",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageStatRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "start",
+                "u64"
+              ],
+              [
+                "facet",
+                "UsageFacet"
+              ],
+              [
+                "stat",
+                "UsageStat"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageStats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "PageResponse<UsageStatRow>"
+              ],
+              [
+                "complete",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "UsageTool",
       {
         "struct": {
@@ -9706,6 +10368,19 @@
       {
         "sequence": {
           "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(u16, u64)>",
+      {
+        "sequence": {
+          "elements": "(u16, u64)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -10213,6 +10888,19 @@
       {
         "sequence": {
           "elements": "UsageRecord",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageStatRow>",
+      {
+        "sequence": {
+          "elements": "UsageStatRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

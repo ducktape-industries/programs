@@ -37,6 +37,8 @@ fn a_streaming_call_does_not_borrow_later_call_state() {
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(!cx.has_text("Showing"), "{:?}", cx.texts());
@@ -102,6 +104,8 @@ fn a_call_taken_back_says_when() {
     said.push(tool_use);
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();

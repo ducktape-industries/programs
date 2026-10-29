@@ -16,6 +16,7 @@ use crate::ui::{
     BOUND_WORDS, agent_gone, bound_badge, closed_badge, current_badge, sessions_more,
     sessions_toggle, state_badge, waiting,
 };
+use crate::usage::Tab;
 use crate::words::{
     PROBLEM_CAPTION, agent_sentence, answers, compacts_line, conversation_label, file_link, lower,
     may_change, model_more, no_node_words, no_sessions, prompt, prompt_words, quoted, reach,
@@ -148,9 +149,32 @@ fn detail(
             )
         }))
         .children(stopped.map(|words| notice("agent-no-node", words, true, theme, ladder)))
-        .children(crate::policies::conversations_row(view, cx, ladder, theme))
-        .child(threads(detail, roster, cx, theme, ladder))
-        .child(setup_rows(setup, detail, roster, cx, theme, ladder))
+        .child(crate::usage::tabs(
+            view,
+            detail.threads.len(),
+            cx,
+            theme,
+            ladder,
+        ))
+        .child(match view.usage.tab {
+            Tab::Metrics => div()
+                .p(space::BLOCK)
+                .child(crate::usage::metrics(
+                    view, agent, detail, roster, cx, theme, ladder,
+                ))
+                .into_any_element(),
+            Tab::Conversations => div()
+                .flex()
+                .flex_col()
+                .children(crate::policies::conversations_row(view, cx, ladder, theme))
+                .child(threads(detail, roster, cx, theme, ladder))
+                .into_any_element(),
+            Tab::Calls => div()
+                .p(space::BLOCK)
+                .child(crate::usage::calls(view, agent, cx, theme, ladder))
+                .into_any_element(),
+            Tab::Setup => setup_rows(setup, detail, roster, cx, theme, ladder).into_any_element(),
+        })
         .into_any_element()
 }
 
@@ -352,12 +376,6 @@ fn setup_rows(
             "System prompt",
             prompt_words(&setup.configured),
         ))
-        .child(row(
-            Part::Usage,
-            "info",
-            "Usage",
-            "Weekly and custom ranges".into(),
-        ))
 }
 
 fn part_key(part: Part) -> &'static str {
@@ -398,7 +416,9 @@ pub(super) fn part(
                 Part::Model => model_part(view, setup, detail, roster, cx, theme, ladder),
                 Part::File => file_part(view, setup, detail, roster, theme, ladder),
                 Part::Prompt => prompt_part(setup, theme, ladder),
-                Part::Usage => crate::usage::render(view, agent, cx, theme, ladder),
+                Part::Usage => {
+                    crate::usage::metrics(view, agent, detail, roster, cx, theme, ladder)
+                }
             }
         });
     page.child(scroller("part-scroll").child(body))

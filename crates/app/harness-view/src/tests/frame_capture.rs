@@ -72,7 +72,7 @@ fn desktop_and_touch_keep_interleaved_calls_and_human_input_in_order() {
             cx.simulate_resize(390., 844.);
             cx.run_until_parked();
         }
-        for key in ["agent-12", "thread-7"] {
+        for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
             cx.simulate_click(key);
             cx.run_until_parked();
         }

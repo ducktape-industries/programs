@@ -625,6 +625,8 @@ fn the_model_budget_control_restores_the_account_windows() {
     assert!(cx.has_text("53%"), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(!cx.has_text("53%"), "{:?}", cx.texts());
     cx.simulate_click("agents-budget");
     cx.run_until_parked();

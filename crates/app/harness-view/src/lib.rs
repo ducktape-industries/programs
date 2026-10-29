@@ -714,6 +714,11 @@ impl Agents {
         if screen.agent() != self.screen.agent() {
             *self.detail = Loadable::Idle;
             self.setup_draft = SetupDraft::default();
+        }
+        let another_agent = screen
+            .agent()
+            .is_some_and(|agent| self.usage.agent != Some(agent));
+        if another_agent {
             self.usage = usage::State::default();
         }
         if screen.thread() != self.screen.thread() {

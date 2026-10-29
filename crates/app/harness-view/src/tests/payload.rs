@@ -19,7 +19,12 @@ fn selected_payload_is_plain_readable_exact_and_dismissible_on_both_layouts() {
         let (mut cx, _) = seated(net, EDDY);
         cx.simulate_touch(touch);
         cx.run_until_parked();
-        for id in ["agent-12", "thread-7", "payload-result-3"] {
+        for id in [
+            "agent-12",
+            "agent-tab-conversations",
+            "thread-7",
+            "payload-result-3",
+        ] {
             cx.simulate_click(id);
             cx.run_until_parked();
         }
@@ -57,6 +62,8 @@ fn selected_payload_is_plain_readable_exact_and_dismissible_on_both_layouts() {
         }
         cx.run_until_parked();
         assert!(cx.find("payload-detail").is_none());
+        cx.simulate_click("agent-tab-conversations");
+        cx.run_until_parked();
         cx.simulate_click("thread-7");
         cx.run_until_parked();
         if let Some(out) = view::testing::screens("HARNESS_PAYLOAD_EXPORT", "payload-screens") {
@@ -100,7 +107,7 @@ fn long_payload_and_header_keep_their_full_text_on_both_layouts() {
             if touch { 874. } else { 900. },
         );
         cx.run_until_parked();
-        for id in ["agent-12", "thread-7"] {
+        for id in ["agent-12", "agent-tab-conversations", "thread-7"] {
             cx.simulate_click(id);
             cx.run_until_parked();
         }

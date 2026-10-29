@@ -7,9 +7,13 @@ fn the_manager_starts_or_forks_a_conversation_from_the_agent_page() {
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(view::methods::encode(&11u64))));
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.find("thread-7-current").is_some(), "{:?}", cx.texts());
     assert!(cx.find("thread-3-current").is_none());
     cx.simulate_click("agent-new-thread");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-fork-thread");
     cx.run_until_parked();
@@ -27,6 +31,8 @@ fn only_the_manager_sees_new_and_fork_and_no_current_conversation_shows_no_curre
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.find("agent-new-thread").is_none());
     assert!(cx.find("agent-fork-thread").is_none());
 
@@ -34,6 +40,8 @@ fn only_the_manager_sees_new_and_fork_and_no_current_conversation_shows_no_curre
     net.setups[0].current = None;
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(cx.find("agent-new-thread").is_some());
     assert!(cx.find("thread-7-current").is_none());
@@ -43,6 +51,8 @@ fn only_the_manager_sees_new_and_fork_and_no_current_conversation_shows_no_curre
 fn closing_a_conversation_says_whether_it_is_the_current_one() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
@@ -57,6 +67,8 @@ fn closing_a_conversation_says_whether_it_is_the_current_one() {
     net.threads[1].closed = false;
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-3");
     cx.run_until_parked();
@@ -85,6 +97,8 @@ fn a_conversation_reads_by_its_number_and_its_room_by_the_name_chat_gives_it() {
         cx.texts()
     );
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(cx.has_text("#payments · 7"), "{:?}", cx.texts());
     cx.simulate_click("thread-7");
@@ -119,6 +133,8 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     let last = format!(
@@ -130,6 +146,8 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     cx.simulate_click("thread-back");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
@@ -144,6 +162,8 @@ fn the_strip_says_what_the_conversation_did_last_or_that_it_closed() {
 fn where_an_entry_is_copies_on_a_press() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
@@ -165,6 +185,8 @@ fn a_write_in_flight_says_what_it_does_until_its_block() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.host().never::<Submit<Identity>>();
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     from_menu(&mut cx, "remove");
     cx.run_until_parked();
@@ -191,12 +213,16 @@ fn the_agents_topic_shows_beside_its_conversation_and_never_in_place_of_its_name
     assert!(cx.has_text(&sentence), "{sentence}: {:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.find("thread-7-topic").is_some(), "{:?}", cx.texts());
     assert!(cx.has_text(&quoted), "{:?}", cx.texts());
     assert!(
         cx.find("thread-3-topic").is_none(),
         "a thread with none shows none"
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
@@ -227,6 +253,8 @@ fn a_conversation_bound_to_a_place_wears_a_bound_badge_on_desktop_and_phone() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.find("thread-11-bound").is_some(), "{:?}", cx.texts());
     assert!(cx.has_text("Bound"), "{:?}", cx.texts());
     assert!(cx.find("thread-11-current").is_none());
@@ -251,12 +279,16 @@ fn an_agent_shows_its_open_conversations_and_its_closed_ones_a_page_at_a_time() 
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.find("thread-7").is_some(), "{:?}", cx.texts());
     assert!(
         cx.find("thread-3").is_none(),
         "a closed conversation waits behind Closed"
     );
     assert!(cx.find("agent-sessions-more").is_none());
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
     assert!(cx.find("thread-7").is_none(), "{:?}", cx.texts());
@@ -265,6 +297,8 @@ fn an_agent_shows_its_open_conversations_and_its_closed_ones_a_page_at_a_time() 
         cx.find("thread-3").is_none(),
         "the oldest closed one is on the next page"
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("agent-sessions-more");
     cx.run_until_parked();
     assert!(cx.find("thread-3").is_some(), "{:?}", cx.texts());
