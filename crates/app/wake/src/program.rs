@@ -5,8 +5,8 @@ use ::program::tools::{Described, Tools};
 use ::program::{Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    cancel, due, fanned, filed, forged, placed, pod_event, pod_wait, replied, wake_on, wake_row,
-    wakes,
+    cancel, due, fanned, filed, forged, overdue, placed, pod_event, pod_wait, replied, wake_on,
+    wake_row, wakes,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -31,6 +31,7 @@ impl Program for Wake {
         Ok(match query {
             Query::Wake { id } => Reply::Wake(wake_row(ctx, id)?),
             Query::Wakes { account, page } => Reply::Wakes(wakes(ctx, account, &page)?),
+            Query::Overdue { blocks, page } => Reply::Overdue(overdue(ctx, blocks, &page)?),
         })
     }
 }
