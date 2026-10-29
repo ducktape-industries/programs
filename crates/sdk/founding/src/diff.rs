@@ -46,6 +46,7 @@ pub fn differences(
         old,
         new,
         rows_kept: false,
+        sending: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
@@ -57,6 +58,7 @@ pub fn differences(
         old,
         new,
         rows_kept: true,
+        sending: false,
         seen: BTreeSet::new(),
         found: walk.found,
     };
@@ -73,11 +75,30 @@ pub fn decoded(
         old,
         new,
         rows_kept: false,
+        sending: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
     walk.types("reply", was.reply, is.reply);
     walk.returns(&was, &is);
+    Ok(walk.found)
+}
+
+pub fn sent(
+    view: &BorshSchemaContainer,
+    live: &BorshSchemaContainer,
+) -> crate::Result<Vec<Difference>> {
+    let (was, is) = (named(view)?, named(live)?);
+    let mut walk = Walk {
+        old: view,
+        new: live,
+        rows_kept: false,
+        sending: true,
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    walk.types("op", was.op, is.op);
+    walk.types("query", was.query, is.query);
     Ok(walk.found)
 }
 
@@ -89,6 +110,7 @@ struct Walk<'s> {
     old: &'s BorshSchemaContainer,
     new: &'s BorshSchemaContainer,
     rows_kept: bool,
+    sending: bool,
     seen: BTreeSet<(Declaration, Declaration)>,
     found: Vec<Difference>,
 }
@@ -203,6 +225,13 @@ impl Walk<'_> {
         for (old_tag, old_name, old_type) in old {
             let kept = new.iter().find(|(new_tag, _, _)| new_tag == old_tag);
             let Some((_, new_name, new_type)) = kept else {
+                if self.sending {
+                    let what = format!(
+                        "variant {old_tag} {old_name} can be sent, and the receiver doesn't read it"
+                    );
+                    self.note(at, Change::Breaking, what);
+                    continue;
+                }
                 let tag_still_held = new_last.is_some_and(|last| last > *old_tag);
                 match (tag_still_held, self.rows_kept) {
                     (true, false) => {
@@ -233,6 +262,11 @@ impl Walk<'_> {
         for (tag, name, _) in new {
             let known = old.iter().any(|(old_tag, _, _)| old_tag == tag);
             if known {
+                continue;
+            }
+            if self.sending {
+                let what = format!("variant {tag} {name} is read by the receiver and never sent");
+                self.note(at, Change::Appended, what);
                 continue;
             }
             match old_last {

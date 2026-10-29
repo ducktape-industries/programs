@@ -981,6 +981,14 @@ came from. Before scheduling new code over a running program, `schema-diff`
 (`crates/sdk/founding`) compares its interface with the running code's: an op
 or query that only grew at its end is safe, anything marked `!` breaks the
 bytes clients and stored ops already hold.
+`schema-diff --sent VIEW LIVE` turns it around for a program that calls
+another: VIEW is the callee's interface as the caller was built against it
+(its `.schema` at the caller's commit), LIVE the callee's running code, and
+`!` marks an op or query variant the caller can send that the running callee
+doesn't read; a variant only the callee knows is `+`, since it is never sent.
+`schema-diff --decoded VIEW LIVE` checks the callee's replies the other way
+round: there `+` marks a reply variant the running callee can send that the
+caller doesn't read, so a `+` breaks as much as a `!` does.
 
 A program added to a running network goes through the programs role instead
 (`ducktape blob put --kind program --wait`, then `ScheduleOverIn` with `blocks`

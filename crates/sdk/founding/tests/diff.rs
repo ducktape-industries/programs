@@ -304,3 +304,81 @@ fn a_table_declared_or_no_longer_declared_reads_no_old_row_otherwise() {
     let untabled = returning::<before::Op, returns::Nothing>();
     assert!(diff(&untabled, &ops).is_empty());
 }
+
+mod asks {
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub enum Op {
+        Request { delivery: Delivery },
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Delivery {
+        Whole,
+        Events(u8),
+    }
+}
+
+mod asks_in_batches {
+    use borsh::BorshSchema;
+
+    #[derive(BorshSchema)]
+    pub enum Op {
+        Request { delivery: Delivery },
+    }
+
+    #[derive(BorshSchema)]
+    pub enum Delivery {
+        Whole,
+        Events(u8),
+        Batches(u8),
+    }
+}
+
+fn sent(view: &BorshSchemaContainer, live: &BorshSchemaContainer) -> Vec<String> {
+    let found = founding::sent(view, live).unwrap();
+    found.iter().map(Difference::to_string).collect()
+}
+
+#[test]
+fn a_sender_breaks_on_a_variant_the_receiver_lacks_however_deep_it_sits() {
+    let sender = of::<asks_in_batches::Op, before::Query, u8>();
+    let receiver = of::<asks::Op, before::Query, u8>();
+    assert_eq!(
+        sent(&sender, &receiver),
+        ["! op::Request.delivery: variant 2 Batches can be sent, and the receiver doesn't read it"]
+    );
+}
+
+#[test]
+fn a_receiver_ahead_of_its_sender_reads_all_it_sends() {
+    let sender = of::<asks::Op, before::Query, u8>();
+    let receiver = of::<asks_in_batches::Op, before::Query, u8>();
+    let found = founding::sent(&sender, &receiver).unwrap();
+    assert!(found.iter().all(|found| found.change != Change::Breaking));
+    assert_eq!(
+        sent(&sender, &receiver),
+        ["+ op::Request.delivery: variant 2 Batches is read by the receiver and never sent"]
+    );
+}
+
+#[test]
+fn a_receiver_that_retired_a_variant_breaks_a_sender_that_still_has_it() {
+    let sender = of::<before::Op, before::Query, u8>();
+    let receiver = of::<retired::Op, before::Query, u8>();
+    assert_eq!(
+        sent(&sender, &receiver),
+        [
+            "! op: variant 1 Delete can be sent, and the receiver doesn't read it",
+            "+ op: variant 2 React is read by the receiver and never sent",
+        ]
+    );
+}
+
+#[test]
+fn a_sender_meets_nothing_of_replies() {
+    let sender = of::<before::Op, before::Query, u16>();
+    let receiver = of::<before::Op, before::Query, u8>();
+    assert!(founding::sent(&sender, &receiver).unwrap().is_empty());
+}
