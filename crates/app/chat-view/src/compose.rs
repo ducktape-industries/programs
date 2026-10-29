@@ -56,12 +56,6 @@ impl Chat {
             .collect()
     }
 
-    // The rooms `#` names: every room of the list but a direct one, by its
-    // name, each a link to it. A bare `#` offers the rooms the reader is in,
-    // those a block posted in this session latest first, then A to Z; a work
-    // room, or one the reader is not in, waits for a letter typed after the
-    // `#`; an archived one is named, never offered. The link's label leaves
-    // out what would end it early.
     fn room_choices(&self) -> Vec<MentionChoice> {
         let Some(link) = crate::links::channel_links(&self.session.chain_id) else {
             return Vec::new();
@@ -86,7 +80,7 @@ impl Chat {
                     picture: None,
                     offered: !info.channel.archived,
                     sigil: '#',
-                    typed: crate::room_list::is_work(info) || !self.is_in(info),
+                    typed: true,
                 };
                 Some((self.active.get(&info.channel.id).copied(), room))
             })

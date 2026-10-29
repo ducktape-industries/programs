@@ -369,7 +369,9 @@ impl Draft {
         let line = before.rsplit('\n').next()?;
         let start = line.rfind(['@', '#', ':'])?;
         let partial = &line[start + 1..];
-        let valid = partial.chars().all(|c| handle_char(c) || c == ' ')
+        let names_a_room = line[start..].starts_with('#');
+        let in_name = |c: char| handle_char(c) || c == ' ' || (names_a_room && c == '/');
+        let valid = partial.chars().all(in_name)
             && line[..start]
                 .chars()
                 .next_back()
@@ -948,6 +950,47 @@ mod tests {
         assert_eq!(found("j-1"), 1);
         assert_eq!(found("jobs"), 1);
         assert_eq!(found("filter"), 1);
+        assert_eq!(found("jobs/"), 1);
+        assert_eq!(found("jobs/j-12"), 1);
+    }
+
+    #[test]
+    fn a_folder_slash_keeps_the_room_menu_open() {
+        let room = MentionChoice {
+            token: "[#jobs/j-738](duck://testnet-0a1b2c3d/chat/j-738)".into(),
+            label: "jobs/j-738 · QA small fixes".into(),
+            hint: None,
+            picture: None,
+            offered: true,
+            sigil: '#',
+            typed: true,
+        };
+        let choices = [roster().remove(0), room.clone()];
+        let draft = Draft::from_body("see #jobs/", &choices);
+        assert_eq!(draft.typed(), Some(('#', "jobs/".into())));
+        assert_eq!(draft.menu(&choices), Some((vec![&room], 0)));
+        let draft = Draft::from_body("see #jobs/j-7", &choices);
+        assert_eq!(draft.menu(&choices), Some((vec![&room], 0)));
+        let draft = Draft::from_body("hi @ada/", &choices);
+        assert_eq!(draft.typed(), None);
+    }
+
+    #[test]
+    fn a_bare_hash_offers_no_room() {
+        let room = MentionChoice {
+            token: "[#General](duck://testnet-0a1b2c3d/chat/general)".into(),
+            label: "General".into(),
+            hint: None,
+            picture: None,
+            offered: true,
+            sigil: '#',
+            typed: true,
+        };
+        let choices = [room.clone()];
+        assert!(matching_choices(&choices, '#', "").is_empty());
+        assert_eq!(matching_choices(&choices, '#', "g"), [&room]);
+        let draft = Draft::from_body("see #", &choices);
+        assert_eq!(draft.menu(&choices).map(|(rows, _)| rows.len()), Some(0));
     }
 
     #[test]

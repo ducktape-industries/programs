@@ -12,7 +12,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel its room's own rules list for the reader, then their direct
   rooms. Whether the reader opened, listens to or wrote in a room decides
-  nothing there (only `#` reads it, `Chat::is_in`), and no "N more" row
+  nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
   listed room its name files there. Archived rooms leave both lists. A members-only
   room is listed only where the reader may post (seated, or its owner), and a
