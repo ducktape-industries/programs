@@ -118,6 +118,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   the original message rows in order, including their links and actions. A
   different author, thread context, unread boundary, day, deleted or pending
   row breaks a group. Tag-filtered results are not treated as adjacent output.
+  A group holding a failed typed notice starts open; any other starts closed,
+  and the reader's own toggle is kept.
   A closed group shows only its program, message count and explicit count of
   failed typed notices, including notices accompanied by a body. It does not
   copy message bodies or infer status from legacy text. Expanding restores all
