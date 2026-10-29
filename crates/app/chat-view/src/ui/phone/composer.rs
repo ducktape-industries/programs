@@ -88,9 +88,8 @@ pub(super) fn band(
         }
     };
     let chips = chips(draft, &key, editable, &handle, cx, ladder);
-    let tick = offers_channel.then(|| {
-        to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder).text_type(ladder.small)
-    });
+    let tick =
+        offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
     let restore =
         draft
             .failed_send
@@ -333,18 +332,12 @@ fn field_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let tallest = ladder
-        .body
-        .line
-        .map(|line| line * FIELD_LINES + design::space::MD * 2. + design::space::HAIR);
+    let lines = ladder.body.line.map(|line| line * FIELD_LINES);
     let border = match draft.note.is_empty() {
         true => theme.border_strong,
         false => theme.danger,
     };
-    let field = field
-        .when_some(tallest, |field, tallest| field.max_h(tallest))
-        .px(design::space::LG)
-        .text_type(ladder.body);
+    let field = field.px(design::space::LG).text_type(ladder.body);
     let (glyph, name) = match editing {
         true => ("check", "Save edit"),
         false => ("send-horizontal", words::SEND),
@@ -362,9 +355,11 @@ fn field_row(
     .filled(sendable)
     .enabled(sendable);
     let Some(tick) = tick else {
+        let tallest = lines.map(|lines| lines + design::space::MD * 2. + design::space::HAIR);
         let field = field
             .flex_1()
             .min_h(ladder.control)
+            .when_some(tallest, |field, tallest| field.max_h(tallest))
             .py(design::space::MD)
             .border_1()
             .border_color(border)
@@ -380,8 +375,10 @@ fn field_row(
             .child(field)
             .child(send);
     };
+    let tallest = lines.map(|lines| lines + design::space::MD + design::space::XXS);
     let field = field
         .min_h(ladder.hit)
+        .when_some(tallest, |field, tallest| field.max_h(tallest))
         .pt(design::space::MD)
         .pb(design::space::XXS);
     let actions = div()
@@ -390,7 +387,12 @@ fn field_row(
         .gap(design::space::XS)
         .px(design::space::XS)
         .children(attach)
-        .child(tick.flex_1().min_w_0().text_color(theme.muted))
+        .child(
+            tick.flex_1()
+                .min_w_0()
+                .text_type(ladder.small)
+                .text_color(theme.muted),
+        )
         .child(send);
     let card = div()
         .flex()
