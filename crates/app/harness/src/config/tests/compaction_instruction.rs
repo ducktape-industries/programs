@@ -12,6 +12,7 @@ fn prompt(instruction: Option<&str>) -> PromptConfig {
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: true,
         single_conversation: false,
+        also_posts_in: Vec::new(),
     }
 }
 

@@ -546,8 +546,9 @@ pub(crate) fn in_place(
     if places.is_empty() {
         return Ok(());
     }
+    let mut also: Option<Vec<String>> = None;
     for write in writes {
-        let Some(channel) = written_in(ctx, write) else {
+        let Some((channel, posting)) = written_in(ctx, write) else {
             continue;
         };
         if places.iter().any(|place| place.channel() == channel) {
@@ -563,9 +564,17 @@ pub(crate) fn in_place(
         if opened {
             continue;
         }
+        if posting {
+            if also.is_none() {
+                also = Some(posts_also_in(ctx, row.agent)?);
+            }
+            if also.as_ref().is_some_and(|rooms| rooms.contains(&channel)) {
+                continue;
+            }
+        }
         let own: Vec<&Place> = places.iter().collect();
         return Err(wrong_state(format!(
-            "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}; the agent's canonical conversation speaks everywhere else",
+            "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names; the agent's canonical conversation speaks everywhere else",
             row.id,
             crate::agents::listed(&own)
         )));
@@ -573,7 +582,14 @@ pub(crate) fn in_place(
     Ok(())
 }
 
-fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<String> {
+fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
+    Ok(match crate::agents::running(ctx, agent)? {
+        Some(found) => crate::agents::also_posts_in(ctx, &found.path),
+        None => Vec::new(),
+    })
+}
+
+fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, bool)> {
     if write.target == chat::PROGRAM {
         return chat_channel(&write.payload);
     }
@@ -584,7 +600,7 @@ fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<String> {
         crate::Op::Wait {
             event: crate::WaitFor::Message { channel, .. },
             ..
-        } => Some(channel),
+        } => Some((channel, false)),
         crate::Op::Book {
             target, payload, ..
         } if target == chat::PROGRAM => chat_channel(&payload),
@@ -592,7 +608,7 @@ fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<String> {
     }
 }
 
-fn chat_channel(payload: &[u8]) -> Option<String> {
+fn chat_channel(payload: &[u8]) -> Option<(String, bool)> {
     let op: chat::Op = abi::decode(payload).ok()?;
     match op {
         chat::Op::PostMessage { channel_id, .. }
@@ -601,15 +617,15 @@ fn chat_channel(payload: &[u8]) -> Option<String> {
         | chat::Op::PostAlsoInChannel { channel_id, .. }
         | chat::Op::PostSealedAlsoInChannel { channel_id, .. }
         | chat::Op::EditMessage { channel_id, .. }
-        | chat::Op::DeleteMessage { channel_id, .. }
-        | chat::Op::AddReaction { channel_id, .. }
+        | chat::Op::DeleteMessage { channel_id, .. } => Some((channel_id, true)),
+        chat::Op::AddReaction { channel_id, .. }
         | chat::Op::RemoveReaction { channel_id, .. }
         | chat::Op::Notify { channel_id, .. }
         | chat::Op::NotifyWith { channel_id, .. }
         | chat::Op::Listen { channel_id, .. }
         | chat::Op::SetNotices { channel_id, .. }
         | chat::Op::ChooseForMany { channel_id, .. }
-        | chat::Op::Watch { channel_id, .. } => Some(channel_id),
+        | chat::Op::Watch { channel_id, .. } => Some((channel_id, false)),
         _ => None,
     }
 }
