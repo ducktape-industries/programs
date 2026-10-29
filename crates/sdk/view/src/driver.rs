@@ -469,6 +469,9 @@ impl<V: View> Driver<V> {
             if lacking {
                 back_at_the_root(&mut root);
             }
+            if let Some(back) = lowering.child_back() {
+                back_of_a_child_at_the_root(&mut root, back);
+            }
             spent.lowered += lowering.lowered();
             spent.lower += started.elapsed();
             root
@@ -569,6 +572,12 @@ fn back_at_the_root(root: &mut wire::Node) {
     else {
         return;
     };
+    if let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root {
+        interactivity.get_or_insert_default().on_back = Some(back);
+    }
+}
+
+fn back_of_a_child_at_the_root(root: &mut wire::Node, back: u32) {
     if let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root {
         interactivity.get_or_insert_default().on_back = Some(back);
     }

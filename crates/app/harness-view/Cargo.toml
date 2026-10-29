@@ -8,7 +8,11 @@ publish = false
 # `export_view!`; `unsafe_code` is not forbidden only because the module
 # exports need `#[unsafe(export_name)]`.
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["export"]
+export = []
 
 [dependencies]
 chrono.workspace = true

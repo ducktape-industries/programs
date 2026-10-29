@@ -1076,6 +1076,7 @@ impl Agents {
     }
 }
 
+#[cfg(feature = "export")]
 export_view!(Agents);
 
 #[cfg(test)]

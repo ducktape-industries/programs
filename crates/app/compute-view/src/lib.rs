@@ -733,4 +733,5 @@ pub fn took(run: &Run, height: u64) -> u64 {
     run.ended.unwrap_or(height).saturating_sub(run.since)
 }
 
+#[cfg(feature = "export")]
 export_view!(Compute);
