@@ -57,7 +57,6 @@ fn picker_on_custom(cx: &mut TestAppContext, view: &Entity<Chat>) {
             mode: Mode::Reactions,
             at: (333., 222.),
         });
-        chat.picker.tab = crate::emoji::CATEGORIES.len();
         cx.notify();
     });
     cx.run_until_parked();
@@ -189,6 +188,45 @@ fn add_emoji_puts_the_shrunk_picture_and_adds_it_under_its_name() {
 }
 
 #[test]
+fn a_search_nothing_matches_offers_its_name_as_a_custom_emoji() {
+    let (mut cx, view) = opened();
+    picker_on_custom(&mut cx, &view);
+    let focus = ui::menu::focus_key(Pane::Timeline, Mode::Reactions);
+    cx.simulate_input(&focus, "yeet");
+    assert!(cx.has_text("No emoji matches “yeet”"));
+    let mut bytes = Vec::new();
+    image::DynamicImage::new_rgba8(8, 8)
+        .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .unwrap();
+    let size = bytes.len() as u64;
+    cx.host().handle::<FilePick>(move |_| {
+        Ok(vec![Picked {
+            name: "whatever.png".into(),
+            size,
+            file: 5,
+        }])
+    });
+    cx.host().handle::<FileRead>(move |_| Ok(bytes.clone()));
+    cx.host().handle::<FileRelease>(|_| Ok(()));
+    cx.simulate_click("chat-emoji-add-named");
+    cx.run_until_parked();
+    view.read(|chat| {
+        let adding = chat.adding.as_ref().expect("the dialog opens");
+        assert_eq!(adding.name.text(), "yeet", "named after the search");
+    });
+}
+
+#[test]
+fn a_search_that_spells_no_name_offers_no_add() {
+    let (mut cx, view) = opened();
+    picker_on_custom(&mut cx, &view);
+    let focus = ui::menu::focus_key(Pane::Timeline, Mode::Reactions);
+    cx.simulate_input(&focus, "zz zz!");
+    assert!(cx.has_text("No emoji matches “zz zz!”"));
+    assert!(cx.find("chat-emoji-add-named").is_none());
+}
+
+#[test]
 fn chats_refusal_shows_under_the_name_and_keeps_the_dialog() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
@@ -285,7 +323,7 @@ fn in_state(state: &str) -> TestAppContext {
             },
         ];
         match state {
-            "picker" => {
+            "picker" | "search" | "tones" | "none" => {
                 chat.menu = Some(Menu {
                     pane: Pane::Timeline,
                     seq: 1,
@@ -293,7 +331,16 @@ fn in_state(state: &str) -> TestAppContext {
                     mode: Mode::Reactions,
                     at: (420., 200.),
                 });
-                chat.picker.tab = crate::emoji::CATEGORIES.len();
+                match state {
+                    "search" => chat.picker.query = view::TextField::new("duck"),
+                    "none" => chat.picker.query = view::TextField::new("yeet"),
+                    "tones" => {
+                        chat.skin_tone = 3;
+                        chat.picker.toning = true;
+                        chat.picker.query = view::TextField::new("hand");
+                    }
+                    _ => {}
+                }
             }
             "adding" => {
                 chat.adding = Some(crate::custom::Adding {
@@ -320,6 +367,9 @@ fn export_custom_emoji_screens() {
     let screens = [
         ("emoji-message", "message"),
         ("emoji-picker", "picker"),
+        ("emoji-picker-search", "search"),
+        ("emoji-picker-tones", "tones"),
+        ("emoji-picker-none", "none"),
         ("emoji-add", "adding"),
     ];
     let shown: Vec<::view::testing::Screen> = screens

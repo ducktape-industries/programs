@@ -86,7 +86,7 @@ impl Custom {
             .collect()
     }
 
-    pub(crate) fn found(&self, query: &str) -> Vec<String> {
+    pub(crate) fn found(&self, query: &str, tone: usize) -> Vec<String> {
         let query = query.trim().trim_matches(':').to_lowercase();
         if query.is_empty() {
             return Vec::new();
@@ -97,7 +97,7 @@ impl Custom {
             .filter(|name| starts_a_word(name, &query))
             .map(|name| format!(":{name}:"))
             .collect();
-        found.extend(emoji::search(&query).into_iter().map(str::to_owned));
+        found.extend(emoji::search(&query, tone).into_iter().map(str::to_owned));
         found
     }
 
@@ -161,6 +161,13 @@ fn flush(pieces: &mut Vec<Piece>, word: &mut String) {
     if !word.is_empty() {
         pieces.push(Piece::Text(std::mem::take(word)));
     }
+}
+
+pub(crate) fn is_name(name: &str) -> bool {
+    let spelled = name
+        .chars()
+        .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-'));
+    !name.is_empty() && spelled
 }
 
 fn starts_a_word(name: &str, query: &str) -> bool {
@@ -264,7 +271,32 @@ impl Chat {
         .detach();
     }
 
-    pub(crate) fn add_emoji(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn pick_reaction(
+        &mut self,
+        seq: u64,
+        emoji: String,
+        touch: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let reacted = self.menu.as_ref().is_some_and(|menu| {
+            self.messages(menu.pane)
+                .iter()
+                .any(|message| message.seq == seq && message.reacted(&emoji))
+        });
+        let again = touch && reacted;
+        match again {
+            true => self.close_menu(),
+            false => self.react(seq, emoji, true, cx),
+        }
+    }
+
+    pub(crate) fn pick_tone(&mut self, tone: usize, cx: &mut Context<Self>) {
+        self.skin_tone = tone;
+        self.save_tone(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn add_emoji(&mut self, named: Option<String>, cx: &mut Context<Self>) {
         let host = cx.host();
         let picked = host.ask::<FilePick>(Pick { multiple: false });
         let read = async move {
@@ -280,11 +312,14 @@ impl Chat {
             host.notify::<FileRelease>(vec![file.file]);
             bytes.map(|bytes| Some((file.name, bytes)))
         };
-        cx.land(read, |chat, read, cx| {
+        cx.land(read, move |chat, read, cx| {
             match read {
                 Ok(None) => {}
                 Ok(Some((file, bytes))) => match Adding::of(&file, &bytes) {
-                    Some(adding) => {
+                    Some(mut adding) => {
+                        if let Some(name) = &named {
+                            adding.name = TextField::new(name.clone());
+                        }
                         chat.close_menu();
                         chat.adding = Some(adding);
                     }
@@ -400,11 +435,16 @@ mod tests {
     #[test]
     fn search_offers_custom_names_first_then_unicode() {
         let custom = party();
-        assert_eq!(custom.found(":partyd"), [":partyduck:"]);
-        assert_eq!(custom.found("party")[0], ":partyduck:", "custom first");
-        assert!(custom.found("party").contains(&"🎉".to_owned()));
-        assert!(custom.found(":").is_empty());
-        assert_eq!(custom.found("thumb"), ["👍", "👎"]);
+        assert_eq!(custom.found(":partyd", 0), [":partyduck:"]);
+        assert_eq!(custom.found("party", 0)[0], ":partyduck:", "custom first");
+        assert!(custom.found("party", 0).contains(&"🎉".to_owned()));
+        assert!(custom.found(":", 0).is_empty());
+        assert!(custom.found("thumb", 0).starts_with(&[
+            "🫰".to_owned(),
+            "👍".to_owned(),
+            "👎".to_owned()
+        ]));
+        assert_eq!(custom.found("thumbs up", 3), ["👍🏽"], "in the reader's tone");
         let choices = custom.choices();
         assert_eq!(choices.len(), 1);
         assert_eq!(choices[0].token, ":partyduck:");
@@ -427,7 +467,7 @@ mod tests {
         assert!(!none.frequent(&recent).contains(&":partyduck:".to_owned()));
         assert!(none.offers(":"));
         assert!(
-            none.found("party")
+            none.found("party", 0)
                 .iter()
                 .all(|emoji| !emoji.starts_with(':'))
         );

@@ -1136,14 +1136,15 @@ fn the_picker_browses_by_tab_and_a_pick_reacts_and_closes() {
     let (mut cx, view) = in_general();
     long_press(&mut cx, "chat-message-m1-row");
     cx.simulate_click("All reactions");
-    assert!(cx.has_text("Frequently used") && cx.has_text("Smileys"));
+    assert!(cx.has_text("Recent") && cx.has_text("Smileys"));
     cx.simulate_click("chat-reaction-tab-Nature");
     assert!(
         cx.has_text("Nature") && cx.has_text("🐱"),
         "{:?}",
         cx.texts()
     );
-    cx.simulate_click("chat-reaction-frequent-🎉");
+    cx.simulate_click("chat-reaction-tab-Recent");
+    cx.simulate_click("chat-reaction-recent-🎉");
     cx.run_until_parked();
     assert!(matches!(
         submitted(&cx).pop(),
@@ -1158,9 +1159,13 @@ fn the_picker_counts_what_a_search_found_or_says_none_did() {
     long_press(&mut cx, "chat-message-m1-row");
     cx.simulate_click("All reactions");
     cx.simulate_input("chat-reaction-search", "heart");
-    assert!(cx.texts().iter().any(|text| text.starts_with("Results · ")));
+    assert!(
+        cx.texts()
+            .iter()
+            .any(|text| text.ends_with("matches for “heart”"))
+    );
     cx.simulate_input("chat-reaction-search", "zzzz");
-    assert!(cx.has_text("No emoji match"));
+    assert!(cx.has_text("No emoji matches “zzzz”"));
 }
 
 #[test]
@@ -1170,10 +1175,10 @@ fn the_picker_draws_one_cell_fewer_a_row_than_fit_as_the_expo_app_does() {
     view.read(|chat| assert_eq!(chat.layout.viewport.0, 402.));
     long_press(&mut cx, "chat-message-m1-row");
     cx.simulate_click("All reactions");
-    let row = cx.node("chat-reaction-frequent-row-0");
+    let row = cx.node("chat-reaction-recent-row-0");
     assert_eq!(row.children().len(), 7);
     assert!(
-        cx.find("chat-reaction-frequent-row-1").is_some(),
+        cx.find("chat-reaction-recent-row-1").is_some(),
         "the eighth wraps"
     );
 }

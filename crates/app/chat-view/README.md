@@ -54,9 +54,11 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   picker, in the mention menu, and in a message's paragraphs, quotes, list
   items, notices and sources, where a line holding one flows its words and
   pictures in a wrapping row (code keeps its text); a name with none stays
-  text. The picker's last tab, Custom, lists them with Add emoji: the picked
-  picture is decoded, turned upright and shrunk to fit a 128 px square as a
-  PNG (`image`), named after its file, and Add puts it (`op.put`, kind
+  text. The picker's Custom section, under Recent, lists them with Add emoji,
+  and a search nothing matches offers Add :name: as custom emoji when it
+  spells a name: the picked picture is decoded, turned upright and shrunk to
+  fit a 128 px square as a PNG (`image`), named after the search or else its
+  file, and Add puts it (`op.put`, kind
   `emoji`) and sends chat's `AddEmoji`, whose refusal shows under the name.
   The picker's search finds custom names first, and `:` at a word's start in
   the composer offers them in the mention menu, a pick writing `:name:`.
@@ -67,7 +69,14 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 - The room: its timeline (`ui/timeline.rs`, `ui/phone/timeline.rs`) and
   composer; a message's menu (desktop `ui/menu.rs` at the pointer, phone
   `ui/phone/actions.rs` as a sheet), the reaction picker and the delete
-  confirm. A message's blocks draw as chat keeps them, and a run of `| … |`
+  confirm. The picker (`ui/menu/picker.rs`, the phone's sheet
+  `ui/phone/picker.rs`) is a section rail (a row on the phone), a search
+  with the skin tone the reader keeps on this device, and one list of
+  Recent, Custom and every emoji Unicode lists up to the version the bundled
+  face draws (`emoji.rs`, the `emojis` crate): the list lowers only the lines
+  it shows, a rail press scrolls it to the section, the arrows walk its cells
+  past the heads, and the desktop names the emoji under the pointer or the
+  arrows. A message's blocks draw as chat keeps them, and a run of `| … |`
   lines under a `|---|` row as a table, a `# ` line as a heading (`markup.rs`),
   and a line that is one `duck://` link on the reader's chain to a page (a
   files path ending `.html` or `.htm`, or a blob `duck://<chain>/blobs/<hex>`)

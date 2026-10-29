@@ -45,7 +45,7 @@ fn the_room_shows_its_rows_intro_and_actions() {
                 .is_some_and(|m| m.mode == Mode::Reactions)
         )
     });
-    cx.simulate_click("chat-reaction-🔥");
+    cx.simulate_click("chat-reaction-recent-🔥");
     cx.run_until_parked();
     assert!(
         cx.host()

@@ -98,6 +98,8 @@ pub struct Chat {
     /// The reader's reactions, newest first: the picker's frequent row.
     #[serde(default)]
     pub(crate) recent_emoji: Vec<String>,
+    #[serde(default)]
+    pub(crate) skin_tone: usize,
     #[serde(skip)]
     pub(crate) custom: crate::custom::Custom,
     #[serde(skip)]
@@ -936,13 +938,59 @@ impl Chat {
     }
 }
 
-/// The reaction picker: what the search holds, which tab is open, and the
-/// cell the arrows are on in one of its grids (the grid's id, the cell).
+/// The reaction picker: what the search holds, the cell the arrows are on (its line of the
+/// list, its place in the line), the list's scroll, the rail's last jump, whether the skin
+/// tones are open, and the emoji under the pointer.
 #[derive(Default, Debug)]
 pub struct Picker {
     pub(crate) query: TextField,
-    pub(crate) tab: usize,
-    pub(crate) cursor: Option<(&'static str, usize)>,
+    pub(crate) cursor: (usize, usize),
+    pub(crate) scroll: PickerScroll,
+    pub(crate) jump: Option<Jump>,
+    pub(crate) toning: bool,
+    pub(crate) hovered: Option<String>,
+}
+
+impl Picker {
+    pub(crate) fn searched(&mut self) {
+        let searching = !self.query.is_blank();
+        if !searching {
+            return;
+        }
+        self.cursor = (0, 0);
+        self.jump = None;
+        self.hovered = None;
+        self.scroll
+            .0
+            .scroll_to_item_strict(0, view::ScrollStrategy::Top);
+    }
+
+    pub(crate) fn hover(&mut self, emoji: String, entered: bool) {
+        let left_it = self.hovered.as_deref() == Some(emoji.as_str());
+        match (entered, left_it) {
+            (true, _) => self.hovered = Some(emoji),
+            (false, true) => self.hovered = None,
+            (false, false) => {}
+        }
+    }
+}
+
+/// A rail press: the section it jumped to, and whether a frame has lowered the list since,
+/// after which the list's top names the section again.
+#[derive(Clone, Debug)]
+pub struct Jump {
+    pub(crate) block: usize,
+    pub(crate) landed: Rc<std::cell::Cell<bool>>,
+}
+
+/// The picker list's scroll handle.
+#[derive(Clone, Default)]
+pub struct PickerScroll(pub(crate) view::UniformListScrollHandle);
+
+impl std::fmt::Debug for PickerScroll {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PickerScroll")
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]

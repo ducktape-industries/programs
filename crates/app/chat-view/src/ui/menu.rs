@@ -1,5 +1,4 @@
 //! Message menus at the pointer and the edit composer under its stream.
-use crate::emoji;
 use crate::words;
 use crate::{CANCEL_DELETE, CONFIRM_DELETE, Chat, Menu, Mode, Pane};
 use view::prelude::*;
@@ -8,21 +7,12 @@ use view::{Anchor, AnchoredPositionMode, Edges, Point};
 const ROW: f32 = design::height::CONTROL as f32;
 const ROW_GAP: f32 = design::spacing::HAIR as f32;
 const MENU_INSET: f32 = design::spacing::XS as f32;
-const CELL: f32 = 32.;
-const PICKER_GAP: f32 = design::spacing::HAIR as f32;
-const PICKER_INSET: f32 = design::spacing::SM as f32;
-const COLUMNS: u16 = 8;
-const GRID_ROWS: f32 = emoji::PER_TAB.div_ceil(COLUMNS as usize) as f32;
-const SEARCH: f32 = design::height::CONTROL as f32;
-const CAPTION: f32 = 14.;
 const ICON_W: f32 = 20.;
-const TABS: f32 = design::height::CONTROL as f32;
-const STACK_GAP: f32 = design::spacing::XS as f32;
 const STRIP_CLEAR: f32 = 26. + design::spacing::XS as f32;
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 pub mod card;
-mod picker;
+pub(crate) mod picker;
 use picker::{picker_size, reactions};
 use view::design::Ladder;
 
