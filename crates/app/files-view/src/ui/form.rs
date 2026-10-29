@@ -3,7 +3,6 @@
 //! files, what a removal takes away, why the last commit did not land,
 //! then Cancel and Commit. Reads the open form; writes its fields, the
 //! commit (`submit`) and Cancel (`close_sheet`).
-use view::Autocapitalize;
 use view::accesskit::Invalid;
 use view::design::space;
 
@@ -77,8 +76,7 @@ fn naming(form: &Form, cx: Cx, k: &Kit) -> Option<Div> {
     let label = words::naming(naming);
     let input = Input::new("files/write/name", &form.name, label)
         .w_full()
-        .font_family(design::fonts::FAMILY_MONO)
-        .autocapitalize(Autocapitalize::None);
+        .font_family(design::fonts::FAMILY_MONO);
     let input = match form.write.takes_text() {
         true => input,
         false => input.on_submit(cx.listener(|view: &mut Files, _: &(), _, cx| view.submit(cx))),

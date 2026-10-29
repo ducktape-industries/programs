@@ -517,5 +517,4 @@ pub(crate) fn listed_input(form: &Form) -> Input {
     Input::new("files/write/listed", &form.listed, words::LISTED)
         .w_full()
         .placeholder("7, 12, harness")
-        .autocapitalize(view::Autocapitalize::None)
 }

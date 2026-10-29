@@ -23,8 +23,6 @@ fn body(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
         chat.submit_emoji(cx)
     });
     let name = Input::new("chat-emoji-name", &adding.name, words::EMOJI_NAME)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .placeholder(words::EMOJI_NAME)
         .disabled(busy);
     let name = match can_add {

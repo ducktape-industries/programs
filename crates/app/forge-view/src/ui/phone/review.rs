@@ -72,8 +72,6 @@ pub(super) fn refusal(review: &ReviewSession) -> &'static str {
 
 fn overall(review: &ReviewSession, ladder: &Ladder, theme: &Theme) -> Div {
     let field = Textarea::new(id("forge-review-body"), &review.body, words::REVIEW_BODY)
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
         .placeholder(words::REVIEW_PROMPT);
     let refused = refusal(review);
     div().p(design::space::BLOCK).pb(design::space::XS).child(

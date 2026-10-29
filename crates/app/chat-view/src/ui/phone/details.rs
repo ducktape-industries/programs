@@ -459,8 +459,6 @@ fn add_body(
         words::ACCOUNT_NUMBER,
     )
     .virtual_keyboard(VirtualKeyboard::Numeric)
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .on_submit(submit);
     let field = design::field(input, ladder, theme)
         .label(words::ACCOUNT_NUMBER)
@@ -519,10 +517,8 @@ fn rename_body(
         cx.notify();
         chat.rename_from_sheet(cx)
     });
-    let input = Input::new("chat-details-rename/name", &details.name_draft, words::NAME)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
-        .on_submit(submit);
+    let input =
+        Input::new("chat-details-rename/name", &details.name_draft, words::NAME).on_submit(submit);
     vec![
         div()
             .flex()

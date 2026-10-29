@@ -1142,8 +1142,6 @@ fn ref_sheet_controls(
         )
     });
     let filter = Input::new(id(format!("{key}-filter")), &forge.menu_search, "Filter")
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .virtual_keyboard(VirtualKeyboard::Search)
         .placeholder("Filter")
         .on_change(cx.listener(|forge, _: &view::wire::TextChange, _, cx| forge.menu_step(0, cx)));
@@ -1269,8 +1267,6 @@ pub(crate) fn people_sheet(
         &forge.people_search,
         words::SEARCH_MEMBERS,
     )
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(words::SEARCH_MEMBERS);
     let head = design::sheet_title(id(format!("{}-head", ask.key)), ask.title, ladder, theme)

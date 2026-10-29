@@ -40,8 +40,6 @@ fn field(pick: &DmPick, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
         chat.open_first_dm(cx)
     });
     let input = Input::new(DM_PICK_FIELD, &pick.query, words::FIND_SOMEONE)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .placeholder(words::SEARCH_PEOPLE)
         .on_submit(submit);
     div()

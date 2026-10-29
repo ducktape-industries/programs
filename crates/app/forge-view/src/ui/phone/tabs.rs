@@ -211,8 +211,6 @@ pub(super) fn folder_body(
         &forge.tree_search,
         words::FILTER_FILES,
     )
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(words::FILTER_FILES);
     let recent = dir
@@ -537,8 +535,6 @@ fn changes(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &Them
         &forge.change_search,
         words::SEARCH_TITLES,
     )
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(words::SEARCH_TITLES);
     let start =

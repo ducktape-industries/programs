@@ -22,7 +22,6 @@ pub(super) fn name_input(
     Input::new(id, &form.text, label)
         .placeholder(prompt)
         .disabled(form.busy)
-        .autocapitalize(Autocapitalize::Sentences)
 }
 
 pub(super) fn problem_of(form: &Form, empty: &str) -> Option<String> {
