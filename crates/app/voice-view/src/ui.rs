@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Input, Stateful};
 
 use crate::talk::{Row, Speaker, Step};
-use crate::{Language, Stage, Voice, agent_of, clock, dollars};
+use crate::{Language, Stage, Voice, clock, dollars, other_of};
 
 const TIME_COLUMN: view::Rems = view::design::rem(44.);
 const WHO_COLUMN: view::Rems = view::design::rem(96.);
@@ -133,16 +133,26 @@ impl Voice {
     fn rooms_list(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
         let mut list = div().flex().flex_col();
         let me = self.account.unwrap_or_default();
-        if self.rooms.is_empty() {
+        let agents: Vec<(&String, u64)> = self
+            .rooms
+            .iter()
+            .filter_map(|room| Some((room, other_of(room, me)?)))
+            .filter(|(_, other)| self.agents.get(other) == Some(&true))
+            .collect();
+        let unread = self
+            .unread_row(ladder, theme, cx)
+            .map(|row| div().p(design::space::BLOCK).child(row));
+        if agents.is_empty() {
+            if let Some(unread) = unread {
+                return list.child(unread);
+            }
             return list.child(div().p(design::space::BLOCK).child(design::quiet(
-                "No direct rooms yet: write to someone first, then call them here.",
+                "No agents to call yet: write to an agent first, then call them here.",
                 theme,
             )));
         }
-        for room in &self.rooms {
-            let Some(other) = agent_of(room, me) else {
-                continue;
-            };
+        list = list.children(unread);
+        for (room, other) in agents {
             let name = self
                 .names
                 .get(&other)
@@ -163,6 +173,24 @@ impl Voice {
             list = list.child(row);
         }
         list
+    }
+
+    fn unread_row(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+        let problem = self.unread.clone()?;
+        let again = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.read_again(cx));
+        let said = format!("Couldn't read who these rooms are with: {problem}");
+        Some(
+            div()
+                .flex()
+                .items_center()
+                .gap(design::space::SM)
+                .child(div().flex_1().min_w_0().child(design::quiet(said, theme)))
+                .child(
+                    design::button("voice-read-again", "Try again", ladder, theme, again)
+                        .kind(Kind::Outline)
+                        .small(),
+                ),
+        )
     }
 
     fn step(
@@ -476,11 +504,21 @@ impl Voice {
                 pick,
             ));
         let mut buttons = div().flex().items_center().gap(design::space::SM);
-        if idle {
+        let callable = self
+            .other()
+            .and_then(|other| self.agents.get(&other).copied());
+        if idle && callable.is_none() {
+            buttons = buttons.children(self.unread_row(ladder, theme, cx));
+        }
+        if idle && callable == Some(false) {
+            let name = self.agent_name();
+            let person = format!("{name} isn't an agent: Voice calls agents only.");
+            buttons = buttons.child(design::quiet(person, theme));
+        } else if idle && callable == Some(true) {
             let talk = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.start(cx));
             buttons = buttons
                 .child(design::button("talk", "Talk", ladder, theme, talk).kind(Kind::Primary));
-        } else {
+        } else if !idle {
             let mute = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.mute(cx));
             let hang_up = cx.listener(|view: &mut Voice, _: &ClickEvent, _, cx| view.hang_up(cx));
             let muted = match self.muted {
@@ -600,6 +638,7 @@ fn grid_row(
         };
         return div()
             .id(id)
+            .w_full()
             .flex()
             .flex_col()
             .gap(design::space::XXS)
@@ -616,6 +655,7 @@ fn grid_row(
     }
     div()
         .id(id)
+        .w_full()
         .flex()
         .items_start()
         .gap(design::space::SM)

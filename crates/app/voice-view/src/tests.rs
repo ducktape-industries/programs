@@ -124,8 +124,20 @@ fn named(query: identity::Query) -> identity::Reply {
     identity::Reply::Profile(Some(identity::Profile {
         number,
         name: name.into(),
-        kind: identity::Kind::User,
+        kind: kind_of(number),
     }))
+}
+
+fn kind_of(number: u64) -> identity::Kind {
+    match number {
+        AGENT => identity::Kind::Program {
+            category: identity::Category::Agent,
+            manager: ME,
+            script: None,
+            standing: identity::Standing::Active,
+        },
+        _ => identity::Kind::User,
+    }
 }
 
 fn rigged() -> TestAppContext {
@@ -227,13 +239,13 @@ fn a_route_names_the_room_and_the_ring_it_answers() {
         route_parts("dm-17-18/back-1"),
         (Some(ROOM.into()), Some("back-1".into()))
     );
-    assert_eq!(agent_of(ROOM, ME), Some(AGENT));
-    assert_eq!(agent_of(ROOM, 21), None);
-    assert_eq!(agent_of("general", ME), None);
+    assert_eq!(other_of(ROOM, ME), Some(AGENT));
+    assert_eq!(other_of(ROOM, 21), None);
+    assert_eq!(other_of("general", ME), None);
 }
 
 #[test]
-fn with_no_route_the_view_offers_the_direct_rooms_the_person_writes_in_on_every_page() {
+fn with_no_route_the_view_offers_the_agents_the_person_writes_to_on_every_page() {
     let mut cx = TestAppContext::new();
     cx.host().handle::<Asked<chat::Chat>>(|query| {
         let chat::Query::PostedIn { page, .. } = query else {
@@ -256,13 +268,13 @@ fn with_no_route_the_view_offers_the_direct_rooms_the_person_writes_in_on_every_
     cx.host()
         .handle::<Asked<VoiceProgram>>(|query| Ok(open_row(query)));
     cx.host()
-        .handle::<Asked<identity::Identity>>(|_| Ok(identity::Reply::Profile(None)));
+        .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
     cx.open::<Voice>();
     cx.host().stream::<HostSession>().send(session());
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Asked<chat::Chat>>().len(), 2);
-    assert!(cx.has_text("Account 17"), "{:?}", cx.texts());
-    assert!(cx.has_text("Account 21"), "{:?}", cx.texts());
+    assert!(cx.has_text("chief"), "{:?}", cx.texts());
+    assert!(!cx.has_text("tech"), "{:?}", cx.texts());
     assert!(!cx.has_text("general"), "{:?}", cx.texts());
 }
 
@@ -695,4 +707,68 @@ fn a_thread_root_that_never_lands_retires_what_its_call_still_owed() {
         .filter(|(_, thread)| thread.is_some())
         .collect();
     assert!(threaded.is_empty(), "{threaded:?}");
+}
+
+#[test]
+fn a_room_with_a_person_offers_no_talk() {
+    let mut cx = rigged();
+    assert!(cx.has_text("Talk"), "{:?}", cx.texts());
+    cx.host().stream::<HostRoute>().send("dm-18-21".into());
+    cx.run_until_parked();
+    assert!(!cx.has_text("Talk"), "{:?}", cx.texts());
+    let note = "tech isn't an agent: Voice calls agents only.";
+    assert!(cx.has_text(note), "{:?}", cx.texts());
+}
+
+#[test]
+fn every_timeline_row_takes_the_timeline_width_so_an_end_reason_wraps() {
+    let mut cx = rigged();
+    live(&mut cx);
+    let reason = "the service answered 429: You have no credits remaining. Add credits to go on.";
+    cx.host().stream::<VoiceConnect>().send(VoiceItem::Closed {
+        reason: reason.into(),
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("Call ended"), "{:?}", cx.texts());
+    let full = {
+        let mut probe = div().w_full();
+        probe.style().size.width
+    };
+    let rows: Vec<String> = (0..8)
+        .map(|at| format!("voice-step-{at}"))
+        .filter(|id| cx.find(id).is_some())
+        .collect();
+    assert!(!rows.is_empty(), "{:?}", cx.texts());
+    for id in rows {
+        assert_eq!(cx.style(&id).size.width, full, "{id}");
+    }
+}
+
+#[test]
+fn a_refused_profile_read_says_so_and_reads_again() {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<Asked<chat::Chat>>(|_| {
+        Ok(chat::Reply::PostedIn(PageResponse {
+            height: 5,
+            items: vec![ROOM.into(), "dm-18-21".into()],
+            next: None,
+        }))
+    });
+    cx.host()
+        .handle::<Asked<VoiceProgram>>(|query| Ok(open_row(query)));
+    cx.host()
+        .refuse::<Asked<identity::Identity>>("unavailable", "the node is catching up");
+    cx.open::<Voice>();
+    cx.host().stream::<HostSession>().send(session());
+    cx.run_until_parked();
+    let empty = "No agents to call yet: write to an agent first, then call them here.";
+    assert!(!cx.has_text(empty), "{:?}", cx.texts());
+    assert!(cx.has_text("Try again"), "{:?}", cx.texts());
+    cx.host()
+        .handle::<Asked<identity::Identity>>(|query| Ok(named(query)));
+    cx.simulate_click("voice-read-again");
+    cx.run_until_parked();
+    assert!(cx.has_text("chief"), "{:?}", cx.texts());
+    assert!(!cx.has_text("tech"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Try again"), "{:?}", cx.texts());
 }

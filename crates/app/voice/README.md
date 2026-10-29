@@ -11,9 +11,9 @@ person back. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 | Op | Who may call it |
 |---|---|
-| `Open { session, room, with, offer, answers }` | the owner of the `sessions` key, or whom its access list names; with `answers`, only the account that ring rings, while it rings |
+| `Open { session, room, with, offer, answers }` | the owner of the `sessions` key, or whom its access list names; with `answers`, only the account that ring rings, while it rings. `with` must be an agent (identity names it a program account of the agent category): a session never talks with a person |
 | `Close { session }` | the account that opened the session, or the account it talks with (`with`) |
-| `Ring { ring, to, room, reason }` | any account |
+| `Ring { ring, to, room, reason }` | an agent, as `Open` names one: a person's ring could not be answered |
 
 The app's side of a call is `crates/app/voice-view` (its README): the call screen, the delegation handler that posts each ask to the agent's room and speaks its reply, and the notifier that rings.
 
