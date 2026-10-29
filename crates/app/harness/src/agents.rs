@@ -471,8 +471,8 @@ pub(crate) fn manual(
          and the channel id and seq already known; constructing a link needs no lookup. \
          Bare message references in agent posts and edits are refused.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
-         yourself: Listen (every message), SetNotices with no notices (mentions and replies in \
-         your threads, the default), Mentions (mentions only) or Off (nothing). Direct messages \
+         yourself: Listen (every message), SetNotices with no notices (mentions, the default; a \
+         reply in a thread you took part in reaches you as a light input), Mentions (mentions only) or Off (nothing). Direct messages \
          always reach you, and a message wait still ends with its message. A reaction on one of your messages reaches you as \
          a light input: it never starts a turn by itself and rides your next one, unless it \
          ends a message wait (from its reactor, or mentions_me).\n\
@@ -565,14 +565,15 @@ enum Heard {
 
 impl Heard {
     fn light(self) -> bool {
-        matches!(self, Heard::Reaction)
+        matches!(self, Heard::Thread | Heard::Reaction)
     }
 
     fn opens_a_branch(self, in_thread: bool) -> bool {
         match self {
             Heard::Mention => true,
-            Heard::Thread | Heard::Listen => in_thread,
+            Heard::Listen => in_thread,
             Heard::Direct
+            | Heard::Thread
             | Heard::Watch
             | Heard::Waited
             | Heard::Notice
@@ -583,8 +584,9 @@ impl Heard {
 
     fn addressed(self) -> bool {
         match self {
-            Heard::Mention | Heard::Direct | Heard::Thread => true,
-            Heard::Listen
+            Heard::Mention | Heard::Direct => true,
+            Heard::Thread
+            | Heard::Listen
             | Heard::Watch
             | Heard::Waited
             | Heard::Notice
@@ -900,12 +902,12 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     let seen = (change.source.clone(), change.revision);
     // what the agent chose not to hear is never delivered: nothing of it is written, so another
     // relation of the same message may still bring it
-    if !chooses(ctx, &agent, &change, why)? {
+    let Some(why) = chooses(ctx, &agent, &change, why)? else {
         if woke.is_some() {
             LAST.put(ctx, &agent.number, &seen);
         }
         return Ok(Hearing { told: None, woke });
-    }
+    };
     if !answers(ctx, &agent, &actor)? {
         match woke {
             Some(_) => LAST.put(ctx, &agent.number, &seen),
@@ -1000,27 +1002,37 @@ fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Er
 // every message where it listens; else a mention or a reply in its thread by default, a mention
 // alone when cut to mentions, nothing when off. A direct message always reaches it, and what chat
 // relates to it only for a wait (`watch`) never does
-fn chooses(ctx: &QueryCtx, agent: &Agent, change: &Change, why: Heard) -> Result<bool, Error> {
+fn chooses(
+    ctx: &QueryCtx,
+    agent: &Agent,
+    change: &Change,
+    why: Heard,
+) -> Result<Option<Heard>, Error> {
     if matches!(why, Heard::Watch | Heard::Waited) {
-        return Ok(false);
+        return Ok(None);
     }
     let Some(channel) = message_channel(ctx, change)? else {
-        return Ok(true);
+        return Ok(Some(why));
     };
     if chat::is_direct(&channel) {
-        return Ok(true);
+        return Ok(Some(why));
     }
     Ok(match chosen(ctx, agent.number, &channel)? {
-        (true, _) => true,
+        (true, _) => Some(match why {
+            Heard::Thread => Heard::Listen,
+            other => other,
+        }),
         (false, None) => matches!(
             why,
             Heard::Mention | Heard::Direct | Heard::Thread | Heard::Notice | Heard::Reaction
-        ),
+        )
+        .then_some(why),
         (false, Some(chat::Notices::Mentions)) => matches!(
             why,
             Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction
-        ),
-        (false, Some(chat::Notices::Off)) => false,
+        )
+        .then_some(why),
+        (false, Some(chat::Notices::Off)) => None,
     })
 }
 
@@ -1092,11 +1104,15 @@ fn dropped(
     let what = match heard {
         Heard::Mention => "a mention",
         Heard::Direct => "a direct message",
-        Heard::Thread => "a thread reply",
         Heard::Notice => "a notice",
         // a channel it listens to is talk around the agent, not to it: what it does not answer
         // there is left without a notice, or each such message would add one
-        Heard::Listen | Heard::Watch | Heard::Waited | Heard::Own | Heard::Reaction => {
+        Heard::Thread
+        | Heard::Listen
+        | Heard::Watch
+        | Heard::Waited
+        | Heard::Own
+        | Heard::Reaction => {
             return Ok(());
         }
     };

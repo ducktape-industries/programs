@@ -1,5 +1,5 @@
 //! What an agent hears of a room is its choice there in chat: every message, its default
-//! (mentions and replies in its threads), mentions only, or off. A direct message always reaches
+//! (mentions, a thread reply riding its next turn), mentions only, or off. A direct message always reaches
 //! it, and nothing it chose not to hear reaches a conversation of it or the model.
 use super::*;
 
@@ -87,7 +87,7 @@ fn talk(world: &World, choice: Choice) {
 fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
     let table = [
         (Choice::Every, [true, true, true]),
-        (Choice::Default, [false, true, true]),
+        (Choice::Default, [false, true, false]),
         (Choice::Mentions, [false, true, false]),
         (Choice::Off, [false, false, false]),
     ];
@@ -127,6 +127,51 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
         };
         assert!(sent.contains(first), "{choice:?}: {sent}");
     }
+}
+
+#[test]
+fn a_reply_in_its_own_thread_rides_the_agents_next_turn_and_starts_none() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m0", "start a thread", Some(WINDOW));
+    chain.at(3, 0);
+    let own = json!({ "channel": "general", "text": "a thread of my own" });
+    model_says(
+        chain,
+        json!([tool_use("toolu_a", "chat_post", own)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_a");
+    chain.at(5, 0);
+    let done = json!([{ "type": "text", "text": "Posted." }]);
+    model_says(chain, done, "end_turn");
+    choose(&world, "general", Choice::Default);
+    let asked = chat::Query::MessageById {
+        message_id: format!("harness-{thread}-toolu_a"),
+    };
+    let chat::Reply::Message(Some(root)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    let reply = chat::Op::PostMessage {
+        channel_id: "general".into(),
+        message_id: "t1".into(),
+        blocks: chat::parse_message(THREADED),
+        thread: Some(root.seq),
+    };
+    chain.submit(signed(BO), chat::PROGRAM, &reply).unwrap();
+    let light = bodies(&world)
+        .into_iter()
+        .filter(|body| matches!(body, Body::Light { text, .. } if text.ends_with(THREADED)))
+        .count();
+    assert_eq!(light, 1, "it rides the next turn as a light input");
+    let heard = posts(&world);
+    let as_a_post = heard.iter().any(|text| text.ends_with(THREADED));
+    assert!(!as_a_post, "{heard:?}");
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "a thread reply starts no turn"
+    );
 }
 
 #[test]

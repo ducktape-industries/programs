@@ -244,7 +244,8 @@ resolves for an account: its configuration path, the configuration and its provi
 route, or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so a mention of the agent, a direct message to it, a chat notice that concerns
 it (which starts a turn at once, as a mention does), or a reply in a chat thread it
-started or replied in reaches harness and continues the agent's one current thread,
+started or replied in (a light input under its default notices, which rides its next turn and
+starts none, as a reaction does; whole where it listens) reaches harness and continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@network`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place,
 and the model answers each where it came from), when identity says the agent hears its
