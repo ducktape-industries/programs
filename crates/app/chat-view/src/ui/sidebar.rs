@@ -33,6 +33,7 @@ pub fn render(
                 .p_2()
                 .child(search(chat, cx, theme, ladder)),
         )
+        .children(super::unreads::sidebar_row(chat, cx, theme, ladder))
         .child(rooms(chat, cx, theme, ladder))
 }
 

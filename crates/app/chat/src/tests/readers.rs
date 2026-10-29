@@ -80,6 +80,12 @@ fn reads_of(id: &str) -> Vec<Query> {
             account: 1,
             rooms: vec![(room(), crate::ReadPosition::at(0))],
         },
+        Query::Unreads {
+            account: 1,
+            rooms: vec![(room(), crate::ReadPosition::at(0))],
+            rows: 1,
+            page: PageRequest::every(),
+        },
         Query::MessagesAround {
             channel_id: room(),
             seq: 1,

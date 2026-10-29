@@ -447,6 +447,18 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                 vec![],
             )
         }
+        Query::Unreads {
+            account,
+            rooms,
+            rows,
+            page,
+        } => {
+            for (room, _) in &rooms {
+                reader.room(ctx, room)?;
+            }
+            let places = crate::read::places(ctx, account, &rooms, rows, &page)?;
+            (Reply::Unreads(places), vec![])
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

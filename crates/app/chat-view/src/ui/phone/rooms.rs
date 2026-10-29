@@ -151,6 +151,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .on_aux_click(lift)
         .on_mouse_move(drag)
         .on_mouse_up(MouseButton::Left, land)
+        .children(crate::ui::unreads::phone_row(chat, cx, theme, ladder))
         .child(
             design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme)
                 .children(count(list.channels.len())),

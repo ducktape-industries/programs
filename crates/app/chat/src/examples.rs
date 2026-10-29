@@ -664,3 +664,12 @@ pub(crate) fn remove_emoji() -> Op {
 pub(crate) fn emojis() -> Query {
     Query::Emojis { page: twenty() }
 }
+
+pub(crate) fn unreads() -> Query {
+    Query::Unreads {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+        rows: 3,
+        page: twenty(),
+    }
+}

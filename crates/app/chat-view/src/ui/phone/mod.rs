@@ -98,6 +98,9 @@ fn screen(
         (Page::New, _) => new::screen(chat, back, cx, theme, ladder),
         (Page::NewMessage, _) => dm_pick::screen(chat, back, cx, theme, ladder),
         (Page::Search, _) => search::screen(chat, back, cx, theme, ladder),
+        (Page::Unreads, _) => {
+            crate::ui::unreads::page(chat, design::Nav::back(1, back), cx, theme, ladder)
+        }
         _ => rooms::screen(chat, cx, theme, ladder),
     }
 }

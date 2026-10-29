@@ -2842,6 +2842,29 @@
       }
     ],
     [
+      "PageResponse<UnreadPlace>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UnreadPlace>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Peer",
       {
         "struct": {
@@ -3357,6 +3380,11 @@
               41,
               "Emojis",
               "Query__Emojis"
+            ],
+            [
+              42,
+              "Unreads",
+              "Query__Unreads"
             ]
           ]
         }
@@ -4055,6 +4083,33 @@
       }
     ],
     [
+      "Query__Unreads",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "rooms",
+                "Vec<(String, ReadPosition)>"
+              ],
+              [
+                "rows",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Watching",
       {
         "struct": {
@@ -4378,6 +4433,11 @@
               40,
               "Emojis",
               "Reply__Emojis"
+            ],
+            [
+              41,
+              "Unreads",
+              "Reply__Unreads"
             ]
           ]
         }
@@ -4812,6 +4872,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<UnreadCount>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Unreads",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<UnreadPlace>"
             ]
           }
         }
@@ -5360,6 +5432,49 @@
       }
     ],
     [
+      "UnreadPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "thread",
+                "Option<u64>"
+              ],
+              [
+                "root",
+                "Option<MsgRow>"
+              ],
+              [
+                "unread",
+                "u64"
+              ],
+              [
+                "meant",
+                "u64"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "newest",
+                "u64"
+              ],
+              [
+                "rows",
+                "Vec<MsgRow>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Vec<((String, u64), Option<MsgRow>)>",
       {
         "sequence": {
@@ -5754,6 +5869,19 @@
       {
         "sequence": {
           "elements": "UnreadCount",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UnreadPlace>",
+      {
+        "sequence": {
+          "elements": "UnreadPlace",
           "length_range": {
             "end": 4294967295,
             "start": 0

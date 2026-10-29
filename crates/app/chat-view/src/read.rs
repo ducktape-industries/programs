@@ -216,7 +216,7 @@ impl Chat {
         self.count_reads(cx);
     }
 
-    fn count_reads(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn count_reads(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.my_account() else {
             return;
         };
@@ -292,6 +292,37 @@ impl Chat {
             chat.count_reads(cx);
         })
         .detach();
+    }
+
+    pub(crate) fn unread_positions(&self) -> Option<Vec<(String, ReadPosition, u64)>> {
+        if !self.reads.places.loaded {
+            return None;
+        }
+        let listed = self.channels.ready()?.iter();
+        let behind = listed.filter_map(|info| {
+            let position = self.reads.places.positions.get(&info.channel.id)?;
+            let unread = info.head_seq > position.since;
+            unread.then(|| (info.channel.id.clone(), position.clone(), info.head_seq))
+        });
+        Some(behind.collect())
+    }
+
+    pub(crate) fn unread_totals(&self) -> (u64, u64) {
+        let listed = self.channels.ready().into_iter().flatten();
+        let counted = listed.filter_map(|info| {
+            let position = self.reads.places.positions.get(&info.channel.id)?;
+            let (was, count) = self.reads.places.counts.get(&info.channel.id)?;
+            let current = was == position && count.to == info.head_seq;
+            current.then_some((count.unread, count.meant))
+        });
+        counted.fold((0, 0), |(unread, meant), (more, meant_more)| {
+            (unread + more, meant + meant_more)
+        })
+    }
+
+    pub(crate) fn any_unread(&self) -> bool {
+        let mut listed = self.channels.ready().into_iter().flatten();
+        listed.any(|info| self.unread(info))
     }
 
     pub(crate) fn counted_unread(&self, room: &chat::ChannelInfo) -> Option<bool> {

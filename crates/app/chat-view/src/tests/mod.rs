@@ -56,6 +56,7 @@ mod sealed;
 mod search;
 mod specs;
 mod typing;
+mod unreads;
 mod widgets;
 mod writing;
 
