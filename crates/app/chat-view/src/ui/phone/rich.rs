@@ -80,6 +80,14 @@ pub(crate) fn drawn(
                 Piece::Linked(link, n) => artifact(format!("{id}-link-{n}"), link)
                     .w_full()
                     .into_any_element(),
+                Piece::Code(url, link, n) => crate::code_cards::card(
+                    chat,
+                    &format!("{id}-code-{n}"),
+                    (url.as_str(), &link),
+                    true,
+                    cx,
+                    (theme, ladder),
+                ),
                 Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
                 Piece::Markdown(block) => {
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)

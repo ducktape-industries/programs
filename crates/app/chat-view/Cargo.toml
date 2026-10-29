@@ -22,6 +22,8 @@ futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ducklink = { path = "../../sdk/ducklink" }
+# a forge link to lines of a file at a commit: its parse and forge's Lines read
+forge = { path = "../forge" }
 chat = { path = "../chat", features = ["document"] }
 files = { path = "../files" }
 unicode-normalization.workspace = true
