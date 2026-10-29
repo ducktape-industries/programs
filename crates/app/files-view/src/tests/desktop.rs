@@ -1742,3 +1742,42 @@ fn a_folder_whose_snapshot_was_pruned_between_two_pages_is_read_again_at_the_hea
     assert!(cx.find("files-folder-refused").is_none());
     assert_eq!(lists.borrow()[..3], [false, true, false]);
 }
+
+// An .html file opens as its page, and Code shows what it is written as.
+#[test]
+fn an_html_file_opens_as_its_page_and_code_shows_its_source() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    commit(
+        &net,
+        net.me(),
+        "A board",
+        vec![put(&net, "/home/dev/board.html", b"<p>the board</p>")],
+    );
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/board.html");
+    cx.run_until_parked();
+    let Some(wire::Node::Artifact { link, open, .. }) = cx.find("files-html") else {
+        panic!("the page: {:?}", cx.texts());
+    };
+    assert!(link.ends_with("/files/home/dev/board.html"), "{link}");
+    assert!(*open, "drawn at once, not behind a card");
+    assert!(!cx.has_text("<p>the board</p>"));
+    cx.simulate_click("files-code");
+    cx.run_until_parked();
+    assert!(cx.find("files-html").is_none());
+    assert!(cx.has_text("<p>the board</p>"), "{:?}", cx.texts());
+    cx.simulate_click("files-preview");
+    cx.run_until_parked();
+    assert!(cx.find("files-html").is_some());
+}
+
+// A file that is not a page keeps no Preview or Code.
+#[test]
+fn a_text_file_offers_no_preview() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    open_notes(&mut cx);
+    assert!(cx.find("files-preview").is_none());
+    assert!(cx.find("files-html").is_none());
+}

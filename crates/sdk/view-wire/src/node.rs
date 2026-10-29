@@ -451,7 +451,10 @@ pub enum Node {
     // draws the page across the node's box, as tall as the page's content
     // (the host measures it, whatever height the style asks), and serves
     // the page and every `duck://` address it reads from the network,
-    // read-only. A host without one, or one that cannot open the link,
+    // read-only; it may first draw a card the reader presses to show the
+    // page, unless `open` says the page is what the view shows there (a
+    // file opened, not a link mentioned), which it then draws at once. A
+    // host without one, or one that cannot open the link,
     // draws the link alone: one line, which a press opens as `link.open`
     // does. The host loads and reloads it, so the node carries no
     // listeners and no commands. Only a view whose manifest declares the
@@ -461,6 +464,8 @@ pub enum Node {
         id: ElementIdWire,
         link: String,
         style: StyleId,
+        #[serde(default)]
+        open: bool,
     },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know

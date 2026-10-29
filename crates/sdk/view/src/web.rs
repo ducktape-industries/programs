@@ -177,6 +177,7 @@ impl gpui::prelude::FluentBuilder for Web {}
 pub struct Artifact {
     id: ElementId,
     link: String,
+    open: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -184,7 +185,15 @@ pub fn artifact(id: impl Into<ElementId>, link: impl Into<String>) -> Artifact {
     Artifact {
         id: id.into(),
         link: link.into(),
+        open: false,
         style: Box::default(),
+    }
+}
+
+impl Artifact {
+    pub fn open(mut self) -> Self {
+        self.open = true;
+        self
     }
 }
 
@@ -205,6 +214,7 @@ impl Element for Artifact {
             id: wire_id(self.id),
             link: self.link,
             style: lowering.style(&self.style),
+            open: self.open,
         }
     }
 }

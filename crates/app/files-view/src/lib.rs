@@ -38,6 +38,7 @@ impl View for Files {
         Capability::Op,
         Capability::File,
         Capability::Clipboard,
+        Capability::Artifact,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 

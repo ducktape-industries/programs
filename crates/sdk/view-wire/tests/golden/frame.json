@@ -649,7 +649,8 @@
                 "Name": "artifact"
               },
               "link": "duck://dognet-b5b6ea90/files/shared/artifacts/plan.html",
-              "style": 0
+              "style": 0,
+              "open": true
             }
           },
           {
