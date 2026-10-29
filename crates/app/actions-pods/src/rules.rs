@@ -324,6 +324,21 @@ async fn adopt(ctx: &Ctx, check: u64) {
     }
 }
 
+// egress carried neither the pod's wait nor its read (no node serving the service, or both
+// expiring): the pod is likely still there, so its wait is taken up again a whole egress wait
+// later, as an update's cut-off run is, rather than the check reported errored. The booked time
+// stands one block before the run, so Resume measures this run's own block time.
+async fn wait_again_after_an_egress_wait(ctx: &Ctx, check: u64, block_ms: u64) {
+    FINISHING.remove(ctx, &check);
+    let own = ctx.env().program.clone();
+    let at = ctx.env().height.saturating_add(DEFAULT_WAIT);
+    let ahead = block_ms.saturating_mul(DEFAULT_WAIT.saturating_sub(1));
+    let time = ctx.env().time.saturating_add(ahead);
+    if ctx.schedule(at, own, &Op::Resume { check }).await.is_ok() {
+        ADOPTING.put(ctx, &check, &Adopting { at, time });
+    }
+}
+
 pub(crate) async fn resume(ctx: Ctx, check: u64) -> Result<(), Error> {
     scheduled_by_self(&ctx)?;
     let Some(adopting) = ADOPTING.get(&ctx, &check)? else {
@@ -539,9 +554,28 @@ async fn create_pod_with_quota(ctx: &Ctx, check: &CheckRow) -> Made {
         Err(why) => return Made::Refused(why),
     };
     let body = pod_body(check, &asks, needed);
-    let answer = match send(ctx, "/v1/pods".to_owned(), &body).await {
+    let bytes = match serde_json::to_vec(&body) {
+        Ok(bytes) => bytes,
+        Err(error) => return Made::Refused(error.to_string()),
+    };
+    let part = match ctx.blob_put(HashKind::Sha256, "part", bytes) {
+        Ok(part) => part,
+        Err(refused) => return Made::Refused(refused.message),
+    };
+    // egress not carrying the request (no node serving the service while one restarts, or the
+    // request expiring unanswered) says nothing of the check: it waits, as for a 5xx, and the
+    // Sweep it books asks again; any other refusal errs it, as before
+    let asked = ask(
+        ctx,
+        http::Method::Post,
+        "/v1/pods".to_owned(),
+        vec![part],
+        Delivery::Whole,
+    );
+    let answer = match asked.await {
         Ok(answer) => answer,
-        Err(why) => return Made::Refused(why),
+        Err(refused) if egress_blip(&refused) => return Made::Unmade,
+        Err(refused) => return Made::Refused(refused.message),
     };
     if answer.status == 403 {
         let error = error_of(&answer);
@@ -692,11 +726,22 @@ async fn waited_out(
         if let Some(answer) = refused {
             return Err(refusal("the wait", answer));
         }
-        if let Some(ended) = read_pod_ending(ctx, pod).await? {
-            return Ok(Some(pod_ended(ctx, check, pod, ended).await));
-        }
+        let read = read_pod_ending(ctx, pod).await;
+        let waited_through_a_blip = waited.as_ref().err().is_some_and(egress_blip);
         let ran = ctx.env().time.saturating_sub(started);
-        if let Some(minutes) = limit.filter(|minutes| limit_reached(*minutes, ran)) {
+        let past = limit.filter(|minutes| limit_reached(*minutes, ran));
+        match read {
+            Ok(Some(ended)) => return Ok(Some(pod_ended(ctx, check, pod, ended).await)),
+            Ok(None) => {}
+            Err(unread) if unread.blip && waited_through_a_blip && past.is_none() => {
+                let blocks = ctx.env().height.saturating_sub(opened.0).max(1);
+                let block_ms = ctx.env().time.saturating_sub(opened.1) / blocks;
+                wait_again_after_an_egress_wait(ctx, check.id, block_ms).await;
+                return Ok(None);
+            }
+            Err(unread) => return Err(unread.why),
+        }
+        if let Some(minutes) = past {
             return Ok(Some(past_its_limit(ctx, check, pod, minutes, ran).await));
         }
         let (height, time) = (ctx.env().height, ctx.env().time);
@@ -810,15 +855,38 @@ async fn log_tail(ctx: &Ctx, pod: &str) -> Result<String, String> {
         .to_owned())
 }
 
-async fn read_pod_ending(ctx: &Ctx, pod: &str) -> Result<Option<Value>, String> {
+// egress not carrying a request at all, and saying so by its code: the request expired with no
+// answer, or no node serves the service (one restarting). Any other refusal (a node's failure,
+// a route refused, a reply that does not decode) is the check's to report.
+fn egress_blip(refused: &Error) -> bool {
+    refused.code == egress::EXPIRED || refused.code == code::NOT_FOUND
+}
+
+// why a pod's read answered nothing, and whether only egress failed to carry it
+struct Unread {
+    why: String,
+    blip: bool,
+}
+
+impl Unread {
+    fn other(why: String) -> Unread {
+        Unread { why, blip: false }
+    }
+}
+
+async fn read_pod_ending(ctx: &Ctx, pod: &str) -> Result<Option<Value>, Unread> {
     let target = format!("/v1/pods/{pod}");
     let read = ask(ctx, http::Method::Get, target, Vec::new(), Delivery::Whole)
         .await
-        .map_err(|refused| refused.message)?;
+        .map_err(|refused| Unread {
+            blip: egress_blip(&refused),
+            why: refused.message,
+        })?;
     if read.status != 200 {
-        return Err(refusal("the pod's read", &read));
+        return Err(Unread::other(refusal("the pod's read", &read)));
     }
-    let view: Value = serde_json::from_slice(&read.body).map_err(|error| error.to_string())?;
+    let view: Value =
+        serde_json::from_slice(&read.body).map_err(|error| Unread::other(error.to_string()))?;
     let view = &view["pod"];
     let run = view["containers"]
         .as_array()
