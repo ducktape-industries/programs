@@ -20,6 +20,7 @@ pub(crate) mod rules;
 pub mod side;
 pub mod sidebar;
 pub(crate) mod timeline;
+pub(crate) mod unreads;
 pub(crate) mod widget;
 
 pub(crate) use view::design::{badge, button, empty_state, quiet};

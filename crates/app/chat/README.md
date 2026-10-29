@@ -247,6 +247,14 @@ timeline does not read replies. It returns `ReadCount { channel_id, to, unread, 
 reader checks still apply, including to direct rooms; naming `account` grants no access.
 The old `Unread` query and reply remain unchanged.
 
+`Query::Unreads { account, rooms, rows, page }` takes the same pairs and answers which places hold
+what `ReadCounts` counts: one `UnreadPlace { channel_id, thread, root, unread, meant, first, newest,
+rows }` for each room timeline (`thread` none) and each thread (`thread` its root's seq, `root` that
+message) with an unread message, newest unread message first, a page at a time. `unread` and
+`meant` are counted by the one rule `ReadCounts` counts by, so a room's places add up to its count;
+`first` is the oldest unread seq, where opening the place lands; `rows` are its newest `rows` unread
+messages, oldest first. The same room reader checks apply. chat-view's Unreads page reads it.
+
 ## Who hears a room
 
 Each account chooses what a room tells it: every message (`Listen`), or what `SetNotices` cuts it

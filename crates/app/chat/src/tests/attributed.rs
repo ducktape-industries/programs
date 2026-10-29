@@ -1038,3 +1038,73 @@ fn read_counts_keep_timeline_and_involved_thread_positions_separate() {
     let read = count(position);
     assert_eq!((read.unread, read.meant), (0, 0));
 }
+
+#[test]
+fn unreads_lists_each_unread_timeline_and_thread_as_read_counts_counts_them() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, BO, "general", "places1", "a topic");
+    post_in(&chain, CY, "general", "places2", "involved", Some(1));
+    post_in(&chain, BO, "general", "places3", "a reply", Some(1));
+    post(&chain, BO, "general", "places4", "another topic");
+    post_in(&chain, BO, "general", "places5", "another reply", Some(1));
+    post(&chain, BO, "general", "places6", "a third topic");
+    let mut position = crate::ReadPosition::at(2);
+    position.advance(None, 4);
+    let rooms = vec![("general".to_string(), position.clone())];
+    let places = |page: store::PageRequest| {
+        let asked = crate::Query::Unreads {
+            account: 3,
+            rooms: rooms.clone(),
+            rows: 1,
+            page,
+        };
+        let crate::Reply::Unreads(places) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+            panic!("Unreads reply")
+        };
+        places
+    };
+    let all = places(store::PageRequest::first(10));
+    assert_eq!(all.next, None);
+    let shown: Vec<_> = (all.items.iter())
+        .map(|place| {
+            let texts: Vec<_> = place.rows.iter().map(|row| row.text.clone()).collect();
+            let root = place.root.as_ref().map(|row| row.text.clone());
+            (place.thread, place.unread, place.first, texts, root)
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (None, 1, 6, vec!["a third topic".to_string()], None),
+            (
+                Some(1),
+                2,
+                3,
+                vec!["another reply".to_string()],
+                Some("a topic".to_string())
+            ),
+        ]
+    );
+    assert_eq!(all.items[1].meant, 2);
+    let crate::Reply::ReadCounts(counts) = chain
+        .query(
+            crate::PROGRAM,
+            &crate::Query::ReadCounts {
+                account: 3,
+                rooms: rooms.clone(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!("ReadCounts reply")
+    };
+    let listed = (all.items.iter()).fold((0, 0), |(unread, meant), place| {
+        (unread + place.unread, meant + place.meant)
+    });
+    assert_eq!(listed, (counts[0].unread, counts[0].meant));
+    let first = places(store::PageRequest::first(1));
+    assert_eq!(first.items, all.items[..1]);
+    let rest = places(store::PageRequest::resume(first.next, 1));
+    assert_eq!((rest.items.as_slice(), rest.next), (&all.items[1..], None));
+}

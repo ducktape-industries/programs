@@ -415,6 +415,36 @@ pub(crate) fn checked(item: &str, done: bool) -> String {
 }
 
 pub(crate) const ALL: &str = "All";
+pub(crate) const UNREADS: &str = "Unreads";
+pub(crate) const FOR_ME: &str = "For me";
+pub(crate) const PLACE_THREAD: &str = "Thread";
+pub(crate) const PLACE_TIMELINE: &str = "Timeline";
+pub(crate) const PLACE_DIRECT: &str = "Direct message";
+pub(crate) const MARK_READ: &str = "Mark read";
+pub(crate) const MARK_ALL_READ: &str = "Mark all read";
+pub(crate) const SHOW_MORE: &str = "Show more";
+pub(crate) const ALL_CAUGHT_UP: &str = "All caught up";
+pub(crate) const NOTHING_UNREAD: &str = "Nothing is unread.";
+pub(crate) const NOTHING_FOR_ME: &str = "Nothing unread is for you.";
+pub(crate) const LOADING_UNREADS: &str = "Loading what is unread…";
+
+pub(crate) fn unread_caption(unread: u64, meant: u64) -> String {
+    match meant {
+        0 => format!("{unread} new"),
+        meant => format!("{unread} new · {meant} for you"),
+    }
+}
+
+pub(crate) fn place_caption(kind: &str, unread: u64, meant: u64) -> String {
+    match meant {
+        0 => format!("{kind} · {unread} new"),
+        _ => format!("{kind} · {unread} new · for you"),
+    }
+}
+
+pub(crate) fn earlier_unread(earlier: u64) -> String {
+    format!("{earlier} earlier unread")
+}
 pub(crate) const ROOM_FILTER: &str = "Room filter";
 
 pub(crate) fn no_tagged(tag: &str) -> String {

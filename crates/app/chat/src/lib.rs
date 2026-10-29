@@ -43,7 +43,7 @@ mod mentions;
 pub mod message;
 pub mod notice;
 pub mod read;
-pub use read::{ReadCount, ReadPosition};
+pub use read::{ReadCount, ReadPosition, UnreadPlace};
 mod ops;
 mod order;
 mod origin;
@@ -674,6 +674,25 @@ pub enum Query {
     #[reads(state::EMOJIS)]
     #[tool_query(description = "The network's custom emoji a page at a time, by name: each one's name, picture blob, who added it and when.", example = examples::emojis)]
     Emojis { page: PageRequest },
+    #[ask(Reply::Unreads(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Every place holding unread messages for the supplied per-room read positions, a room's timeline or one thread each, newest unread first, a page at a time: its unread and meant-for-reader counts as ReadCounts counts them, its first unread seq, its thread's root and its newest rows unread messages.", example = examples::unreads)]
+    Unreads {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -723,6 +742,7 @@ pub enum Reply {
     ReadCounts(Vec<ReadCount>),
     InTimeline(Vec<u64>),
     Emojis(PageResponse<Emoji>),
+    Unreads(PageResponse<UnreadPlace>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

@@ -385,6 +385,15 @@ route grammar: a room names the timeline, a thread root names that thread. A sim
 visible desktop timeline also publishes its own read receipt. Screen suppression never treats
 an open channel as visibility of all its threads.
 
+Unreads gathers every unread place in one list: a row at the top of the desktop sidebar and of
+the phone's rooms, shown while any room is unread, opens it (the desktop's centre pane, the
+phone's page over the rooms). It asks `Query::Unreads` with the same positions, only while it is
+on screen, and again when a position or a room's head moves. Each place is a card with its newest
+unread messages; Open lands on its first unread (a reply opens its thread), and reading there is
+the ordinary rule above. Looking at the list reads nothing: Mark read advances that place's
+position to its newest message and withdraws its notices, and Mark all read does every place
+shown. All / For me keeps every place or those with a message meant for the reader.
+
 What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
 seq moves only once the read of those messages, their rows and where the reader is
 (`Query::Followed`), has landed whole in the run that asked it: a read that fails, either half,
