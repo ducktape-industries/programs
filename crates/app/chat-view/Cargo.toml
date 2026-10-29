@@ -25,6 +25,8 @@ ducklink = { path = "../../sdk/ducklink" }
 chat = { path = "../chat", features = ["document"] }
 files = { path = "../files" }
 unicode-normalization.workspace = true
+# the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
+emojis = "0.9"
 identity = { path = "../../system/identity" }
 access = { path = "../../system/access" }
 harness = { path = "../harness" }

@@ -101,6 +101,7 @@ fn a_frame_round_trips() {
         cancels: vec![2],
         unchanged: false,
         busy: false,
+        animation_frame: Some(3),
     };
     assert_eq!(decode::<Frame>(&encode(&frame)).unwrap(), frame);
     let events = vec![

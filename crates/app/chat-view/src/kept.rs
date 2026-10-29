@@ -1,6 +1,6 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
-//! reader by the key: the read cursors (the unread dots, the notifier's counts), the frequent
-//! reactions, the folders the reader closed, the rooms opened here and the spec ops settled.
+//! reader by the key: the read cursors (the unread dots, the notifier's counts), the recent
+//! reactions and skin tone, the folders the reader closed, the rooms opened here and the spec ops settled.
 use std::collections::BTreeSet;
 
 use view::prelude::*;
@@ -10,6 +10,7 @@ use crate::Chat;
 use crate::room_list::Entry;
 
 const EMOJI: &str = "emoji";
+const TONE: &str = "tone";
 const OPENED: &str = "opened";
 const FOLDERS: &str = "folders";
 const ORDER: &str = "order";
@@ -38,6 +39,15 @@ impl Chat {
                 }
             }
             chat.recent_emoji.truncate(crate::emoji::RECENT);
+        })
+        .detach();
+        let tone = store::get::<usize>(&cx.host(), TONE);
+        cx.land(tone, |chat, tone, cx| match tone {
+            Ok(tone) => {
+                chat.skin_tone = tone.unwrap_or_default();
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the kept skin tone", &refusal),
         })
         .detach();
         let folders = store::get::<BTreeSet<String>>(&cx.host(), FOLDERS);
@@ -138,6 +148,10 @@ impl Chat {
 
     pub(crate) fn save_emoji(&self, cx: &mut Context<Self>) {
         store::set(&cx.host(), EMOJI, Some(&self.recent_emoji));
+    }
+
+    pub(crate) fn save_tone(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), TONE, Some(&self.skin_tone));
     }
 
     pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {

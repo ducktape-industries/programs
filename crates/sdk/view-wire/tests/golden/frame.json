@@ -1885,7 +1885,8 @@
       2
     ],
     "unchanged": false,
-    "busy": true
+    "busy": true,
+    "animation_frame": 7
   },
   [
     {
@@ -2764,6 +2765,12 @@
         "handler": 22,
         "socket": 1,
         "event": "Closed"
+      }
+    },
+    {
+      "AnimationFrame": {
+        "elapsed_micros": 16667,
+        "requests_through": 7
       }
     }
   ],

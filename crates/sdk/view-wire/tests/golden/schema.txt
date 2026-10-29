@@ -731,6 +731,9 @@ Event enum
     handler: U32
     socket: U32
     event: TypeName("SocketEvent")
+  40 AnimationFrame struct
+    elapsed_micros: U64
+    requests_through: U64
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -745,6 +748,7 @@ Frame struct
   cancels: Seq(U64)
   unchanged: Bool
   busy: Bool
+  animation_frame: Option(U64)
 GroupRefinement struct
   group: Str
   style: U32

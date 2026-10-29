@@ -192,9 +192,34 @@ pub(crate) const MESSAGE_TEXT: &str = "message text";
 pub(crate) const ROOM_ACTIONS: &str = "Room actions";
 pub(crate) const ROOM_LINK: &str = "room link";
 pub(crate) const EMOJI_CATEGORIES: &str = "Emoji categories";
-pub(crate) const FREQUENTLY_USED: &str = "Frequently used";
-pub(crate) const NO_EMOJI_MATCH: &str = "No emoji match";
+pub(crate) const RECENT_EMOJI: &str = "Recent";
 pub(crate) const SEARCH_EMOJI: &str = "Search emoji";
+pub(crate) const SKIN_TONE: &str = "Skin tone";
+pub(crate) const FIND_EMOJI: &str = "Find an emoji to react with";
+pub(crate) const SKIN_TONES: [&str; 6] = [
+    "No skin tone",
+    "Light skin tone",
+    "Medium-light skin tone",
+    "Medium skin tone",
+    "Medium-dark skin tone",
+    "Dark skin tone",
+];
+pub(crate) const EMOJI: &str = "Emoji";
+
+pub(crate) fn matches_for(count: usize, query: &str) -> String {
+    match count {
+        1 => format!("1 match for “{query}”"),
+        count => format!("{count} matches for “{query}”"),
+    }
+}
+
+pub(crate) fn no_emoji_matches(query: &str) -> String {
+    format!("No emoji matches “{query}”")
+}
+
+pub(crate) fn add_named(name: &str) -> String {
+    format!("Add :{name}: as custom emoji")
+}
 
 pub(crate) fn react_with(emoji: &str) -> String {
     format!("React with {emoji}")

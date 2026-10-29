@@ -403,33 +403,33 @@ fn replies_read_as_a_button() {
 }
 
 #[test]
-fn an_arrow_on_the_emoji_tabs_opens_the_next_category() {
+fn an_arrow_on_the_rail_jumps_the_list_to_the_next_section() {
     let (mut cx, view) = opened();
     hover(&mut cx, &view, 1);
     cx.simulate_click("chat-message-m1-react");
     let tabs = cx.interactivity("chat-reaction-tabs");
     assert_eq!(tabs.role, Some(view::Role::TabList));
     assert!(tabs.focusable && tabs.tab_stop == Some(true));
-    assert!(!cx.interactivity("chat-reaction-tab-Smileys").focusable);
-    assert!(
-        cx.interactivity("chat-reaction-tab-Smileys")
-            .aria
-            .active_descendant
-    );
+    let recent = cx.interactivity("chat-reaction-tab-Recent");
+    assert!(!recent.focusable);
+    assert!(recent.aria.active_descendant);
     cx.simulate_focus("chat-reaction-tabs");
-    cx.simulate_key_down("chat-reaction-tabs", "right");
-    view.read(|chat| assert_eq!(chat.picker.tab, 1));
+    for _ in 0..3 {
+        cx.simulate_key_down("chat-reaction-tabs", "down");
+    }
+    let waving = emoji::SECTIONS[1].emoji[0].as_str();
     assert!(
-        cx.find("chat-reaction-People-👋").is_some(),
-        "the next category"
-    );
-    assert!(
-        cx.find("chat-reaction-Smileys-😀").is_none(),
-        "in place of the first"
+        cx.find(&format!("chat-reaction-People-{waving}")).is_some(),
+        "the list is at People"
     );
     let people = cx.interactivity("chat-reaction-tab-People");
     assert_eq!(people.aria.selected, Some(true));
     assert!(people.aria.active_descendant);
+    cx.simulate_click("chat-reaction-tab-Flags");
+    assert!(
+        cx.find("chat-reaction-Flags-🏁").is_some(),
+        "the last section is a press away"
+    );
 }
 
 #[test]
@@ -437,16 +437,25 @@ fn the_picker_searches_and_enter_picks_the_first_match() {
     let (mut cx, view) = opened();
     hover(&mut cx, &view, 1);
     cx.simulate_click("chat-message-m1-react");
-    assert!(cx.find("chat-reaction-🔥").is_some(), "the frequent row");
+    assert!(
+        cx.find("chat-reaction-recent-🔥").is_some(),
+        "the recent row"
+    );
     assert!(
         cx.find("chat-reaction-Smileys-😀").is_some(),
-        "the first tab"
+        "the first section"
     );
+    let food = emoji::SECTIONS[3].emoji[0].as_str();
     cx.simulate_click("chat-reaction-tab-Food");
-    assert!(cx.find("chat-reaction-Food-🍕").is_some());
+    assert!(cx.find(&format!("chat-reaction-Food-{food}")).is_some());
     let focus = ui::menu::focus_key(Pane::Timeline, Mode::Reactions);
     cx.simulate_input(&focus, "duck");
-    assert!(cx.has_text("1 MATCH"));
+    assert!(cx.has_text("1 match for “duck”"), "{:?}", cx.texts());
+    assert!(cx.find("chat-reaction-results-🦆").is_some());
+    assert!(
+        cx.has_text(":duck:") && cx.has_text("Nature"),
+        "the footer names it"
+    );
     cx.simulate_submit(&focus);
     cx.run_until_parked();
     assert!(
@@ -752,35 +761,47 @@ fn enter_presses_no_control_of_a_row_not_drawn_since_the_cursor_moved() {
 }
 
 #[test]
-fn two_arrows_and_enter_on_the_emoji_grid_add_the_third_emoji() {
+fn arrows_walk_the_emoji_lines_past_the_heads_and_enter_adds_one() {
     let (mut cx, view) = opened();
     hover(&mut cx, &view, 1);
     cx.simulate_click("chat-message-m1-react");
     let grid = cx.interactivity("chat-reaction-grid");
     assert_eq!(grid.role, Some(view::Role::Grid));
     assert!(grid.focusable && grid.tab_stop == Some(true));
-    let rows = cx.find("chat-reaction-grid").unwrap().children();
-    assert_eq!(rows.len(), emoji::PER_TAB.div_ceil(8));
-    assert_eq!(rows[0].children().len(), 8, "rows of eight");
-    let category = &emoji::CATEGORIES[0];
-    let third = category.emoji[2].0;
-    let key = |emoji: &str| format!("chat-reaction-{}-{emoji}", category.name);
+    let recent = view.read(|chat| chat.frequent_reactions());
+    let smileys = &emoji::SECTIONS[0].emoji;
+    let key = |section: &str, emoji: &str| format!("chat-reaction-{section}-{emoji}");
+    let row = cx.find("chat-reaction-recent-row-0").unwrap().children();
+    assert_eq!(row.len(), recent.len().min(10), "a line of ten");
     assert!(
-        cx.interactivity(&key(category.emoji[0].0))
+        cx.interactivity(&key("recent", &recent[0]))
             .aria
             .active_descendant
     );
-    assert!(!cx.interactivity(&key(third)).focusable);
+    let third = recent[2].clone();
+    assert!(!cx.interactivity(&key("recent", &third)).focusable);
     cx.simulate_focus("chat-reaction-grid");
     cx.simulate_key_down("chat-reaction-grid", "right");
     cx.simulate_key_down("chat-reaction-grid", "right");
-    assert!(cx.interactivity(&key(third)).aria.active_descendant);
-    cx.simulate_key_down("chat-reaction-grid", "down");
     assert!(
-        cx.interactivity(&key(category.emoji[10].0))
+        cx.interactivity(&key("recent", &third))
             .aria
             .active_descendant
     );
+    cx.simulate_key_down("chat-reaction-grid", "down");
+    assert!(
+        cx.interactivity(&key("Smileys", smileys[2].as_str()))
+            .aria
+            .active_descendant,
+        "past the custom head and its note"
+    );
+    cx.simulate_key_down("chat-reaction-grid", "down");
+    assert!(
+        cx.interactivity(&key("Smileys", smileys[12].as_str()))
+            .aria
+            .active_descendant
+    );
+    cx.simulate_key_down("chat-reaction-grid", "up");
     cx.simulate_key_down("chat-reaction-grid", "up");
     cx.simulate_key_down("chat-reaction-grid", "enter");
     cx.run_until_parked();
@@ -788,7 +809,7 @@ fn two_arrows_and_enter_on_the_emoji_grid_add_the_third_emoji() {
         cx.host()
             .requests::<Submit<::chat::Chat>>()
             .iter()
-            .any(|op| matches!(op, Op::AddReaction { emoji, seq: 1, .. } if emoji == third))
+            .any(|op| matches!(op, Op::AddReaction { emoji, seq: 1, .. } if *emoji == third))
     );
     view.read(|chat| assert!(chat.menu.is_none(), "a reaction closes the picker"));
 }
