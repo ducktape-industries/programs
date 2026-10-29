@@ -27,8 +27,6 @@ pub(crate) struct RowDeps {
     pub message: ChatMessage,
     pub pane: Pane,
     pub active: Option<usize>,
-    pub set: (usize, usize),
-    pub markers: (Option<String>, bool),
     pub seen: Seen,
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
@@ -172,24 +170,11 @@ impl Cells {
     }
 }
 
-/// A message's row of the pane's grid, and its controls in paint order.
-/// The row is `{id}-row`: its first cell is the message, then one cell
-/// per control, the card's (block link, program link, chips, `+`,
-/// replies) and the action strip's. `active`: the cell the arrows are on,
-/// when this is their row. `set`: the row's place among the pane's
-/// messages, 1-based, and their count — said by the row itself, since the
-/// host positions only a list item's own node, and a message under a day
-/// or unread marker is wrapped.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the ladder rides beside the theme into every sized helper; the phone rework of this view reshapes the row"
-)]
 pub fn card(
     chat: &Chat,
     message: ChatMessage,
     pane: Pane,
     active: Option<usize>,
-    set: (usize, usize),
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -258,13 +243,33 @@ pub fn card(
             theme,
             ladder,
         ));
-    let row_hover = hovers(key, false, cx);
-    let mut outer = div()
-        .id(format!("chat-message-{id}-row"))
+    let strip = (!message.pending && !message.deleted && (chosen || chat.pointer_on(key)))
+        .then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
+    let body = div()
+        .id(format!("chat-message-{id}-body"))
         .relative()
         .w_full()
         .pt(gap(&message))
-        .on_hover(row_hover)
+        .child(card)
+        .children(strip);
+    (body.into_any_element(), cells.controls)
+}
+
+pub fn row(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    set: (usize, usize),
+    body: AnyElement,
+    cx: &mut Context<Chat>,
+) -> AnyElement {
+    let (id, seq) = (&message.id, message.seq);
+    let focused = chat.message_focused(pane, seq);
+    let mut row = div()
+        .id(format!("chat-message-{id}-row"))
+        .relative()
+        .w_full()
+        .on_hover(hovers((pane, seq), false, cx))
         .role(view::Role::Row)
         .when(focused, |row| row.aria_description("Linked message"))
         .aria_label(format!(
@@ -273,15 +278,11 @@ pub fn card(
         ))
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
-        .child(card);
+        .child(body);
     if !message.pending && !message.deleted && seq > 0 {
-        outer = pointed(outer, pane, seq, message.rev, cx);
+        row = pointed(row, pane, seq, message.rev, cx);
     }
-    if !message.pending && !message.deleted && (chosen || chat.pointer_on(key)) {
-        let strip = action_strip(chat, &message, pane, &mut cells, cx, theme);
-        outer = outer.child(strip);
-    }
-    (outer.into_any_element(), cells.controls)
+    row.into_any_element()
 }
 
 fn pointed(
