@@ -734,6 +734,7 @@ Event enum
   40 AnimationFrame struct
     elapsed_micros: U64
     requests_through: U64
+    at_micros: U64
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -859,6 +860,7 @@ KeyDown struct
   state: TypeName("KeyState")
   repeat: Bool
   prefer_character_input: Bool
+  at_micros: U64
 KeyState struct
   key: TypeName("Key")
   modified_key: TypeName("Key")
@@ -867,6 +869,7 @@ KeyState struct
   modifiers: TypeName("Modifiers")
 KeyUp struct
   state: TypeName("KeyState")
+  at_micros: U64
 KeyboardButton enum
   0 Enter: Unit
   1 Space: Unit
@@ -948,6 +951,7 @@ Modifiers struct
 ModifiersChanged struct
   modifiers: TypeName("Modifiers")
   capslock: Bool
+  at_micros: U64
 MouseButton enum
   0 Left: Unit
   1 Right: Unit

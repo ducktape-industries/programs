@@ -19,7 +19,7 @@ pub(crate) type Globals = std::collections::HashMap<TypeId, Rc<dyn Any>>;
 
 /// What a view runs once when the frame it asked for is drawn ([`Window::request_animation_frame`]).
 pub(crate) type AnimationFrameCallback =
-    Box<dyn FnOnce(&std::time::Duration, &mut Window, &mut App)>;
+    Box<dyn FnOnce(&crate::AnimationFrame, &mut Window, &mut App)>;
 
 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
 pub(crate) type Root = (u64, fn(&dyn Any) -> Vec<u8>);
@@ -63,6 +63,7 @@ pub(crate) struct AppState {
     pub touch: Cell<bool>,
     pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
     pub next_animation_frame: Cell<u64>,
+    pub event_at: Cell<Option<std::time::Duration>>,
 }
 impl App {
     pub(crate) fn styles(&self) -> crate::wire::Styles {
@@ -107,6 +108,7 @@ impl App {
                 touch: Cell::default(),
                 animation_frames: RefCell::default(),
                 next_animation_frame: Cell::new(0),
+                event_at: Cell::new(None),
             }),
         }
     }

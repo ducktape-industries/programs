@@ -94,6 +94,7 @@ pub struct TestAppContext {
     rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
     touch: bool,
+    input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
 }
 
@@ -503,6 +504,7 @@ impl TestAppContext {
     /// into its dismiss there. A node off the focus path never hears it,
     /// and the test fails instead.
     pub fn simulate_key_down(&mut self, key: &str, keystroke: &str) {
+        let at_micros = micros(self.input_clock);
         let event = gpui::KeyDownEvent {
             keystroke: keystroke_of(keystroke),
             is_held: false,
@@ -515,7 +517,10 @@ impl TestAppContext {
             |handler, phase| Event::KeyDown {
                 handler,
                 phase,
-                event: (&event).into(),
+                event: wire::interactivity::KeyDown {
+                    at_micros,
+                    ..(&event).into()
+                },
             },
             |chain| consumed_at(chain, &event.keystroke),
         );
@@ -524,6 +529,7 @@ impl TestAppContext {
     /// `keystroke` comes up, down the same path as
     /// [`simulate_key_down`](Self::simulate_key_down).
     pub fn simulate_key_up(&mut self, key: &str, keystroke: &str) {
+        let at_micros = micros(self.input_clock);
         let event = gpui::KeyUpEvent {
             keystroke: keystroke_of(keystroke),
         };
@@ -534,7 +540,10 @@ impl TestAppContext {
             |handler, phase| Event::KeyUp {
                 handler,
                 phase,
-                event: (&event).into(),
+                event: wire::interactivity::KeyUp {
+                    at_micros,
+                    ..(&event).into()
+                },
             },
             |_| None,
         );
@@ -543,13 +552,17 @@ impl TestAppContext {
     /// The modifier keys change while `key` holds the keyboard or contains
     /// the node that does: every listener up the focus path hears it.
     pub fn simulate_modifiers_changed(&mut self, key: &str, event: gpui::ModifiersChangedEvent) {
+        let at_micros = micros(self.input_clock);
         let events = self.along_focus(
             key,
             |_| None,
             |i| i.on_modifiers_changed,
             |handler, _| Event::ModifiersChanged {
                 handler,
-                event: (&event).into(),
+                event: wire::interactivity::ModifiersChanged {
+                    at_micros,
+                    ..(&event).into()
+                },
             },
             |_| None,
         );
@@ -1126,6 +1139,7 @@ impl TestAppContext {
                 state: (&keystroke_of(keystroke)).into(),
                 repeat: false,
                 prefer_character_input: false,
+                at_micros: micros(self.input_clock),
             },
         };
         self.run(vec![event]);
@@ -1170,14 +1184,33 @@ impl TestAppContext {
     pub fn wants_animation_frame(&self) -> bool {
         self.frame.animation_frame.is_some()
     }
+    /// The host's input clock: what each simulated key, modifier change and
+    /// animation frame is stamped with (`Window::event_at`). It starts at
+    /// zero and moves only when the test moves it.
+    pub fn input_clock(&self) -> std::time::Duration {
+        self.input_clock
+    }
+    /// Sets the input clock to `at`; the host's clock never goes back, and
+    /// neither does this one.
+    pub fn set_input_clock(&mut self, at: std::time::Duration) {
+        assert!(
+            at >= self.input_clock,
+            "the input clock goes back from {:?} to {at:?}",
+            self.input_clock
+        );
+        self.input_clock = at;
+    }
+    pub fn advance_input_clock(&mut self, by: std::time::Duration) {
+        self.input_clock += by;
+    }
     pub fn simulate_animation_frame(&mut self, elapsed: std::time::Duration) {
         let requests_through = self.frame.animation_frame.expect(
             "the host draws an animation frame only for a view whose last frame asked for one",
         );
-        let elapsed_micros = u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX);
         self.run(vec![Event::AnimationFrame {
-            elapsed_micros,
+            elapsed_micros: micros(elapsed),
             requests_through,
+            at_micros: micros(self.input_clock),
         }]);
     }
 
@@ -1217,6 +1250,10 @@ impl TestAppContext {
         };
         self.run(events);
     }
+}
+
+fn micros(time: std::time::Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
 }
 
 fn keystroke_of(keystroke: &str) -> gpui::Keystroke {

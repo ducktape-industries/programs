@@ -90,17 +90,23 @@ pub struct KeyDown {
     pub state: keyboard::KeyState,
     pub repeat: bool,
     pub prefer_character_input: bool,
+    #[serde(default)]
+    pub at_micros: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyUp {
     pub state: keyboard::KeyState,
+    #[serde(default)]
+    pub at_micros: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModifiersChanged {
     pub modifiers: gpui::Modifiers,
     pub capslock: bool,
+    #[serde(default)]
+    pub at_micros: u64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -383,6 +389,7 @@ impl From<&gpui::KeyDownEvent> for KeyDown {
             state: (&value.keystroke).into(),
             repeat: value.is_held,
             prefer_character_input: value.prefer_character_input,
+            at_micros: 0,
         }
     }
 }
@@ -391,6 +398,7 @@ impl From<&gpui::KeyUpEvent> for KeyUp {
     fn from(value: &gpui::KeyUpEvent) -> Self {
         Self {
             state: (&value.keystroke).into(),
+            at_micros: 0,
         }
     }
 }
@@ -400,6 +408,7 @@ impl From<&gpui::ModifiersChangedEvent> for ModifiersChanged {
         Self {
             modifiers: value.modifiers,
             capslock: value.capslock.on,
+            at_micros: 0,
         }
     }
 }

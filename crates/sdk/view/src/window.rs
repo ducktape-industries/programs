@@ -7,6 +7,12 @@ use std::rc::Rc;
 pub struct Window {
     app: Rc<AppState>,
 }
+/// A frame the host drew for [`Window::request_animation_frame`]: when, on the clock [`Window::event_at`] reads, and how long since the draw before (or since the asking tick, for a first request).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationFrame {
+    pub at: std::time::Duration,
+    pub elapsed: std::time::Duration,
+}
 /// One request [`Window::request_animation_frame`] made, to take back with [`Window::cancel_animation_frame`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnimationFrameRequest(u64);
@@ -72,7 +78,7 @@ impl Window {
     }
     pub fn request_animation_frame(
         &mut self,
-        callback: impl FnOnce(&std::time::Duration, &mut Window, &mut crate::App) + 'static,
+        callback: impl FnOnce(&AnimationFrame, &mut Window, &mut crate::App) + 'static,
     ) -> AnimationFrameRequest {
         let id = self.app.next_animation_frame.get();
         self.app.next_animation_frame.set(
@@ -84,6 +90,9 @@ impl Window {
             .borrow_mut()
             .push((id, Box::new(callback)));
         AnimationFrameRequest(id)
+    }
+    pub fn event_at(&self) -> Option<std::time::Duration> {
+        self.app.event_at.get()
     }
     pub fn cancel_animation_frame(&mut self, request: AnimationFrameRequest) {
         self.app
@@ -166,7 +175,8 @@ mod tests {
     use crate::methods::{Capability, HostWidget, Method};
     use crate::testing::TestAppContext;
     use crate::{
-        AnimationFrameRequest, Context, ElementId, Host, Input, Render, View, Window, host, wire,
+        AnimationFrame, AnimationFrameRequest, Context, ElementId, Host, Input, Render, View,
+        Window, host, wire,
     };
     use serde::{Deserialize, Serialize};
 
@@ -219,6 +229,7 @@ mod tests {
     #[derive(Default, Serialize, Deserialize)]
     struct Walker {
         walked: Vec<std::time::Duration>,
+        stamped: Vec<(std::time::Duration, Option<std::time::Duration>)>,
         steps_left: u32,
     }
     impl View for Walker {
@@ -226,6 +237,7 @@ mod tests {
         fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
             let mut walker = Self {
                 walked: Vec::new(),
+                stamped: Vec::new(),
                 steps_left: 2,
             };
             walker.step(window, cx);
@@ -235,8 +247,9 @@ mod tests {
     impl Walker {
         fn step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
             window.request_animation_frame(cx.listener(
-                |walker: &mut Self, elapsed: &std::time::Duration, window, cx| {
-                    walker.walked.push(*elapsed);
+                |walker: &mut Self, frame: &AnimationFrame, window, cx| {
+                    walker.walked.push(frame.elapsed);
+                    walker.stamped.push((frame.at, window.event_at()));
                     walker.steps_left -= 1;
                     cx.notify();
                     if walker.steps_left > 0 {
@@ -268,6 +281,93 @@ mod tests {
     }
 
     #[test]
+    fn an_animation_frame_and_the_window_say_when_the_host_drew_it() {
+        let mut cx = TestAppContext::new();
+        let walker = cx.open::<Walker>();
+        let (elapsed, at) = (
+            std::time::Duration::from_micros(16_667),
+            std::time::Duration::from_micros(900_000),
+        );
+        cx.set_input_clock(at);
+        cx.simulate_animation_frame(elapsed);
+        walker.read(|walker| assert_eq!(walker.stamped, [(at, Some(at))]));
+        assert_eq!(cx.app_mut().window().event_at(), None, "only while it runs");
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Board {
+        heard: Vec<(String, Option<std::time::Duration>)>,
+    }
+    impl View for Board {
+        const NAME: &'static str = "Board";
+    }
+    impl Render for Board {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl crate::IntoElement {
+            use crate::prelude::*;
+            crate::div()
+                .id("board")
+                .role(Role::Group)
+                .aria_label("Board")
+                .focusable()
+                .on_key_down(
+                    cx.listener(|board: &mut Self, _: &gpui::KeyDownEvent, window, cx| {
+                        board.heard.push(("down".into(), window.event_at()));
+                        cx.notify();
+                    }),
+                )
+                .on_key_up(
+                    cx.listener(|board: &mut Self, _: &gpui::KeyUpEvent, window, cx| {
+                        board.heard.push(("up".into(), window.event_at()));
+                        cx.notify();
+                    }),
+                )
+                .on_modifiers_changed(cx.listener(
+                    |board: &mut Self, _: &gpui::ModifiersChangedEvent, window, cx| {
+                        board.heard.push(("modifiers".into(), window.event_at()));
+                        cx.notify();
+                    },
+                ))
+        }
+    }
+
+    #[test]
+    fn a_key_listener_reads_when_the_host_took_its_key() {
+        let mut cx = TestAppContext::new();
+        let board = cx.open::<Board>();
+        cx.simulate_focus("board");
+        let millis = std::time::Duration::from_millis;
+        cx.set_input_clock(millis(1));
+        cx.simulate_key_down("board", "left");
+        cx.advance_input_clock(millis(5));
+        cx.simulate_key_up("board", "left");
+        cx.advance_input_clock(millis(2));
+        let ctrl = gpui::ModifiersChangedEvent {
+            modifiers: gpui::Modifiers {
+                control: true,
+                ..Default::default()
+            },
+            capslock: gpui::Capslock { on: false },
+        };
+        cx.simulate_modifiers_changed("board", ctrl);
+        board.read(|board| {
+            let heard: Vec<(&str, Option<std::time::Duration>)> = board
+                .heard
+                .iter()
+                .map(|(kind, at)| (kind.as_str(), *at))
+                .collect();
+            assert_eq!(
+                heard,
+                [
+                    ("down", Some(millis(1))),
+                    ("up", Some(millis(6))),
+                    ("modifiers", Some(millis(8)))
+                ]
+            )
+        });
+        assert_eq!(cx.app_mut().window().event_at(), None, "only while it runs");
+    }
+
+    #[test]
     fn a_late_animation_frame_runs_neither_a_cancelled_request_nor_one_made_after_it() {
         type Ran = std::rc::Rc<std::cell::RefCell<Vec<(&'static str, std::time::Duration)>>>;
         fn request(
@@ -278,8 +378,8 @@ mod tests {
             let ran = ran.clone();
             cx.app_mut()
                 .window()
-                .request_animation_frame(move |elapsed, _, _| {
-                    ran.borrow_mut().push((name, *elapsed))
+                .request_animation_frame(move |frame, _, _| {
+                    ran.borrow_mut().push((name, frame.elapsed))
                 })
         }
         let mut cx = TestAppContext::new();
@@ -299,6 +399,7 @@ mod tests {
         cx.simulate_event(wire::Event::AnimationFrame {
             elapsed_micros: 40_000,
             requests_through: asked_for_the_press,
+            at_micros: 0,
         });
         assert!(
             ran.borrow().is_empty(),
