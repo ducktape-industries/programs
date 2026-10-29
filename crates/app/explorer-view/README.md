@@ -29,3 +29,9 @@ account asks another to send an op: it sends the link (in a DM, say), and
 the person opens it, reads what it does, and sends it or not. The app
 hands a view a route of at most 256 bytes with no `/` in a segment, so a
 longer op, or JSON holding a `/`, goes as base64 (URL-safe) or is typed.
+
+Once the op reads, the form's **Copy link** copies that link, minted by
+`ducklink` rather than spelled by hand: the op as compact JSON when it was
+typed as JSON and fits, else as URL-safe base64, or `0x` hex where that
+base64 would read back as hex. An op no spelling fits in a route has no
+link.

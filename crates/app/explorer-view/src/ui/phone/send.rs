@@ -1,5 +1,5 @@
 //! The phone's Send an op: a row on a program's page that opens it, and the sheet with the op as
-//! typed or linked in, what its program says it does, Close and Send (`sending.rs`).
+//! typed or linked in, what its program says it does, Copy link, Close and Send (`sending.rs`).
 use view::design::space;
 use view::methods::Description;
 use view::prelude::*;
@@ -7,6 +7,7 @@ use view::wire::TextChange;
 use view::{Div, Stateful};
 
 use crate::sending::{Read, Sending};
+use crate::state::Note;
 use crate::{Cx, Explorer, words};
 
 use super::Look;
@@ -48,6 +49,24 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
     let dismiss = cx.listener(|view: &mut Explorer, _: &(), _, cx| view.close_send(cx));
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
+    let copy = view.send_link().map(|link| {
+        let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
+            view.copy(link.clone(), words::LINK, cx)
+        });
+        design::button("explorer-send-link", "Copy link", &k.ladder, &k.theme, copy)
+            .kind(design::Kind::Outline)
+    });
+    let copied = view
+        .note
+        .as_ref()
+        .filter(|note| matches!(note, Note::Copied(_)))
+        .map(|note| {
+            div()
+                .id("explorer-send-copied")
+                .text_type(k.ladder.secondary)
+                .text_color(k.theme.muted)
+                .child(words::note(note))
+        });
     let verbs = design::form_verbs(
         design::button("explorer-send-close", "Close", &k.ladder, &k.theme, close)
             .kind(design::Kind::Quiet),
@@ -70,6 +89,8 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
         .child(field)
         .children(said(view, sending, cx, k))
         .children(problem)
+        .children(copy)
+        .children(copied)
         .child(verbs);
     Some(
         design::sheet("explorer-send-sheet", title.clone(), &k.ladder, &k.theme)

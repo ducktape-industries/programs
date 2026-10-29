@@ -42,6 +42,7 @@ fn identity_code() -> Vec<u8> {
 fn signed_in(touch: bool) -> (TestAppContext, view::testing::StreamSender<HostRoute>) {
     let mut cx = TestAppContext::new();
     let routes = cx.host().stream::<HostRoute>();
+    let session = cx.host().stream::<HostSession>();
     node(&mut cx, Rc::new(RefCell::new(12)));
     respond(&mut cx);
     let code = crate::state::blob_ref(&entry("identity", 0xcd).code);
@@ -50,6 +51,10 @@ fn signed_in(touch: bool) -> (TestAppContext, view::testing::StreamSender<HostRo
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(Vec::new())));
     cx.open::<Explorer>();
+    session.send(Session {
+        chain_id: "testkit#0a1b2c3d".into(),
+        ..Session::default()
+    });
     cx.run_until_parked();
     if touch {
         cx.simulate_touch(true);
@@ -84,6 +89,111 @@ fn a_linked_op_reads_in_its_programs_words_and_sends_as_those_bytes() {
 #[test]
 fn a_linked_op_sends_from_the_phones_sheet() {
     linked_and_sent(true);
+}
+
+fn copied_send_link(touch: bool) {
+    let (mut cx, routes) = signed_in(touch);
+    let copied = Rc::new(RefCell::new(Vec::new()));
+    let seen = copied.clone();
+    cx.host().handle::<ClipboardWrite>(move |text| {
+        seen.borrow_mut().push(text);
+        Ok(())
+    });
+    routes.send("program/identity".into());
+    cx.run_until_parked();
+    cx.simulate_click("explorer-send-open");
+    cx.run_until_parked();
+    assert!(cx.find("explorer-send-link").is_none(), "no op, no link");
+    use base64::Engine as _;
+    let bytes = abi::encode(&set_manager());
+    let spellings = [
+        r#"{ "set_manager": { "account": 21, "manager": 17 } }"#.to_owned(),
+        abi::hex(&bytes),
+    ];
+    for spelling in &spellings {
+        cx.simulate_input("explorer-send-op", spelling);
+        cx.run_until_parked();
+        cx.simulate_click("explorer-send-link");
+        cx.run_until_parked();
+        assert!(cx.has_text("Copied the link."), "{:?}", cx.texts());
+    }
+    let base = "duck://testkit-0a1b2c3d/explorer/program/identity/send/";
+    assert_eq!(
+        *copied.borrow(),
+        [
+            format!(
+                "{base}%7B%22set_manager%22%3A%7B%22account%22%3A21%2C%22manager%22%3A17%7D%7D"
+            ),
+            format!(
+                "{base}{}",
+                base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&bytes)
+            ),
+        ]
+    );
+    for link in copied.borrow().iter() {
+        let tail = ducklink::Link::parse(link).unwrap().tail.join("/");
+        routes.send(tail);
+        cx.run_until_parked();
+        cx.simulate_click("explorer-send-submit");
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        cx.host().requests::<Submit<Identity>>(),
+        vec![set_manager(), set_manager()]
+    );
+}
+
+#[test]
+fn a_link_whose_base64_would_read_as_hex_spells_the_bytes_in_hex() {
+    let (mut cx, routes) = signed_in(false);
+    let copied = Rc::new(RefCell::new(Vec::new()));
+    let seen = copied.clone();
+    cx.host().handle::<ClipboardWrite>(move |text| {
+        seen.borrow_mut().push(text);
+        Ok(())
+    });
+    routes.send("program/identity".into());
+    cx.run_until_parked();
+    cx.simulate_click("explorer-send-open");
+    cx.run_until_parked();
+    cx.simulate_input("explorer-send-op", "00");
+    cx.run_until_parked();
+    cx.simulate_click("explorer-send-link");
+    cx.run_until_parked();
+    let link = copied.borrow()[0].clone();
+    assert_eq!(
+        link,
+        "duck://testkit-0a1b2c3d/explorer/program/identity/send/0x00"
+    );
+    let tail = ducklink::Link::parse(&link).unwrap().tail;
+    assert_eq!(spelled(&tail[3]), Ok(Spelled::Bytes(vec![0])));
+}
+
+#[test]
+fn an_op_too_long_for_a_route_has_no_link() {
+    let (mut cx, routes) = signed_in(false);
+    routes.send("program/identity".into());
+    cx.run_until_parked();
+    cx.simulate_click("explorer-send-open");
+    cx.run_until_parked();
+    let long = identity::Op::SetStatus {
+        account: 15,
+        text: Some("a".repeat(300)),
+    };
+    cx.simulate_input("explorer-send-op", &abi::hex(&abi::encode(&long)));
+    cx.run_until_parked();
+    assert!(cx.find("explorer-send-submit").is_some());
+    assert!(cx.find("explorer-send-link").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_form_copies_a_link_that_opens_it_with_the_same_op() {
+    copied_send_link(false);
+}
+
+#[test]
+fn the_phones_sheet_copies_the_same_link() {
+    copied_send_link(true);
 }
 
 #[test]

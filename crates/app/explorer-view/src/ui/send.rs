@@ -1,5 +1,5 @@
 //! The desktop's Send an op form under a program page's title: the op as typed or linked in,
-//! what its program says it does, and Send (`sending.rs`).
+//! what its program says it does, Send and Copy link (`sending.rs`).
 use super::*;
 use crate::sending::{Read, Sending};
 use view::design::Ladder;
@@ -43,6 +43,13 @@ pub(super) fn form(
         .on_change(reread);
     let send = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.send_op(cx));
     let close = cx.listener(|view: &mut Explorer, _: &ClickEvent, _, cx| view.close_send(cx));
+    let copy = view.send_link().map(|link| {
+        let copy = cx.listener(move |view: &mut Explorer, _: &ClickEvent, _, cx| {
+            view.copy(link.clone(), words::LINK, cx)
+        });
+        design::button("explorer-send-link", "Copy link", ladder, theme, copy)
+            .kind(design::Kind::Outline)
+    });
     Some(
         div()
             .id("explorer-send")
@@ -78,6 +85,7 @@ pub(super) fn form(
                             .kind(design::Kind::Primary)
                             .enabled(sending.ready()),
                     )
+                    .children(copy)
                     .child(
                         design::button("explorer-send-close", "Close", ladder, theme, close)
                             .kind(design::Kind::Outline),
