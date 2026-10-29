@@ -197,7 +197,7 @@ pub enum Op {
     Create { name: String, scheme: Scheme },
     #[tool_op(description = "Create a program account of the Agent category that you manage, with no key and no script yet. Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
-    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself, only the validators' vote.", example = examples::add_key)]
+    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself, a key already on it consents as for any account; otherwise only the validators' vote, as its manager.", example = examples::add_key)]
     AddKey {
         scheme: Scheme,
         label: Option<String>,
@@ -247,7 +247,7 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     },
-    #[tool_op(description = "Move a program account to a new manager at once, and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes, adds a key to or moves it. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,

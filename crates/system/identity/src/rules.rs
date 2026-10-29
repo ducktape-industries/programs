@@ -316,7 +316,6 @@ pub(crate) fn add_key(
 ) -> Result<(), Error> {
     let env = ctx.env();
     let mut account = account(ctx, consent.account)?;
-    governed(ctx, &account)?;
     let consenting = |keys: &[Key]| {
         keys.iter()
             .find(|key| key.key == consent.key)
