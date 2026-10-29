@@ -3,11 +3,11 @@
 use resources::{
     AssignState, OfferId, OfferRule, OfferState, OfferView, Outcome, PageRequest, Reach, Resources,
 };
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 use view::Task;
-use view::methods::BlobGet;
+use view::methods::{BlobGet, ChainFacts, FactsAsk};
 use view::pictures::blob_get_id;
 use view::prelude::*;
 
@@ -130,6 +130,14 @@ pub struct Board {
     pub history: Option<history::Series>,
     #[serde(default)]
     pub unread: Option<String>,
+    #[serde(default)]
+    pub times: Times,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Times {
+    pub at: BTreeMap<u64, u64>,
+    pub from: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -220,6 +228,10 @@ pub struct Run {
     pub group: String,
     pub node: Option<String>,
     pub load: Option<Load>,
+    #[serde(default)]
+    pub started_ms: Option<u64>,
+    #[serde(default)]
+    pub now_ms: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -261,8 +273,12 @@ pub fn loads_of(readings: &[(String, u64)]) -> HashMap<(u64, u32), (Option<Strin
 impl View for Compute {
     const NAME: &'static str = "Compute";
     const DESCRIPTION: &'static str = "Each compute offer still offered: its nodes' load split by the runs on them, and its runs with what each runs and who asked.";
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Host, Capability::Program, Capability::Blob];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Program,
+        Capability::Blob,
+        Capability::Chain,
+    ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -330,6 +346,11 @@ impl Compute {
             after: self.paged.clone().zip(self.after.last().cloned()),
             range: self.range,
             series: self.board.ready().and_then(|board| board.history.clone()),
+            times: self
+                .board
+                .ready()
+                .map(|board| board.times.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -456,6 +477,7 @@ struct Wanted {
     after: Option<((u64, String), Vec<u8>)>,
     range: history::Range,
     series: Option<history::Series>,
+    times: Times,
 }
 
 async fn read_card(host: Host, (request, attempt): (u64, u32)) -> Carded {
@@ -532,6 +554,15 @@ async fn read_board(host: Host, wanted: Wanted) -> Result<Board, Error> {
                 Ok(series) => board.history = Some(series),
                 Err(error) => board.unread = Some(error.message),
             },
+        }
+    }
+    let heights = run_heights(&shown.offers, board.height);
+    board.times = read_times(&host, wanted.times, heights).await;
+    let now_ms = board.times.at.get(&board.height).copied();
+    for offer in &mut shown.offers {
+        for run in offer.held.iter_mut().chain(&mut offer.runs) {
+            run.started_ms = board.times.at.get(&run.since).copied();
+            run.now_ms = now_ms;
         }
     }
     if !shown.offers.is_empty() {
@@ -731,6 +762,83 @@ pub fn running(run: &Run) -> bool {
 
 pub fn took(run: &Run, height: u64) -> u64 {
     run.ended.unwrap_or(height).saturating_sub(run.since)
+}
+
+fn run_heights(offers: &[Offer], tip: u64) -> BTreeSet<u64> {
+    offers
+        .iter()
+        .flat_map(|offer| offer.held.iter().chain(&offer.runs))
+        .flat_map(|run| [run.since, tip])
+        .collect()
+}
+
+async fn read_times(host: &Host, kept: Times, heights: BTreeSet<u64>) -> Times {
+    let listed = kept.from.unwrap_or(0);
+    let mut times = Times {
+        at: kept
+            .at
+            .into_iter()
+            .filter(|(height, _)| heights.contains(height))
+            .collect(),
+        from: kept.from,
+    };
+    let unread: Vec<u64> = heights
+        .iter()
+        .copied()
+        .filter(|height| *height >= listed && !times.at.contains_key(height))
+        .collect();
+    let (Some(&lowest), Some(&highest)) = (unread.first(), unread.last()) else {
+        return times;
+    };
+    let asked = FactsAsk {
+        before: Some(highest + 1),
+        limit: u32::try_from(highest - lowest + 1).unwrap_or(u32::MAX),
+    };
+    let Ok(page) = host.ask::<ChainFacts>(asked).await else {
+        return times;
+    };
+    times.from = page.listed_from.or(times.from);
+    for block in page.blocks {
+        if heights.contains(&block.height) {
+            times.at.insert(block.height, block.time);
+        }
+    }
+    times
+}
+
+pub fn age_ms(run: &Run, created_ms: Option<u64>) -> Option<u64> {
+    let started = run.started_ms.or(created_ms)?;
+    Some(run.now_ms?.saturating_sub(started))
+}
+
+pub fn created_ms(created: &str) -> Option<u64> {
+    let (date, time) = created.strip_suffix('Z')?.split_once('T')?;
+    let mut date = date.splitn(3, '-').map(str::parse::<i64>);
+    let (year, month, day) = (date.next()?.ok()?, date.next()?.ok()?, date.next()?.ok()?);
+    let time = time.split('.').next()?;
+    let mut time = time.splitn(3, ':').map(str::parse::<i64>);
+    let (hour, minute, second) = (time.next()?.ok()?, time.next()?.ok()?, time.next()?.ok()?);
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468;
+    let seconds = days * 86_400 + hour * 3600 + minute * 60 + second;
+    u64::try_from(seconds.checked_mul(1000)?).ok()
+}
+
+pub fn elapsed(ms: u64) -> String {
+    let seconds = ms / 1000;
+    let (days, hours, minutes) = (seconds / 86_400, seconds / 3600 % 24, seconds / 60 % 60);
+    match seconds {
+        0..60 => format!("{seconds}s"),
+        60..3600 => format!("{minutes}m {}s", seconds % 60),
+        3600..86_400 => format!("{}h {minutes}m", seconds / 3600),
+        _ => format!("{days}d {hours}h"),
+    }
 }
 
 #[cfg(feature = "export")]

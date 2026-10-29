@@ -3,7 +3,7 @@ use view::design::{Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Node, Offer, Run, running};
+use crate::{Carded, Node, Offer, Run, running};
 
 pub(super) const HIGH: f32 = 0.85;
 pub(super) const FULL: f32 = 0.95;
@@ -69,6 +69,14 @@ pub(super) fn level(share: f32) -> Option<&'static str> {
         share if share >= HIGH => Some("High"),
         _ => None,
     }
+}
+
+pub(super) fn age(run: &Run, carded: Option<&Carded>) -> Option<String> {
+    let created = match carded {
+        Some(Carded::Held(card)) => card.created.as_deref().and_then(crate::created_ms),
+        _ => None,
+    };
+    crate::age_ms(run, created).map(crate::elapsed)
 }
 
 pub(super) fn lasted(run: &Run, height: u64) -> String {

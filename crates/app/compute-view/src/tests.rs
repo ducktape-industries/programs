@@ -3,7 +3,8 @@ use resources::{
     OfferRow, OfferRule, OfferState, OfferView, OnLoss, Outcome, PageResponse, Query, Reach,
     Reason, Record, Reply, RequestRow, RequestState, RequestView, Run as Ran, Spec, Terms,
 };
-use view::methods::BlobGet;
+use std::sync::{Arc, Mutex};
+use view::methods::{BlobGet, ChainFacts, Facts, FactsAsk, FactsPage};
 use view::prelude::Query as Asked;
 use view::testing::TestAppContext;
 
@@ -201,6 +202,7 @@ fn opened_with(more: bool, runs: Vec<Ran>, touch: bool) -> TestAppContext {
 }
 
 fn named(cx: &TestAppContext) {
+    timed(cx);
     cx.host()
         .handle::<Asked<identity::Identity>>(|query| match query {
             identity::Query::Profile { number: 21 } => {
@@ -212,6 +214,47 @@ fn named(cx: &TestAppContext) {
             }
             _ => Ok(identity::Reply::Profile(None)),
         });
+}
+
+fn timed(cx: &TestAppContext) {
+    cx.host().handle::<ChainFacts>(|ask| {
+        let end = ask.before.unwrap_or(u64::MAX);
+        Ok(FactsPage {
+            blocks: (end.saturating_sub(u64::from(ask.limit))..end)
+                .rev()
+                .map(|height| Facts {
+                    height,
+                    time: height * 1000,
+                    ..Facts::default()
+                })
+                .collect(),
+            listed_from: Some(0),
+        })
+    });
+}
+
+const CREATED_MS: u64 = 1_793_113_200_000;
+
+fn windowed(cx: &TestAppContext, lowest: u64) -> Arc<Mutex<Vec<FactsAsk>>> {
+    let asks = Arc::new(Mutex::new(Vec::new()));
+    let seen = asks.clone();
+    cx.host().handle::<ChainFacts>(move |ask| {
+        seen.lock().unwrap().push(ask.clone());
+        let end = ask.before.unwrap_or(u64::MAX);
+        let start = end.saturating_sub(u64::from(ask.limit)).max(lowest);
+        Ok(FactsPage {
+            blocks: (start..end)
+                .rev()
+                .map(|height| Facts {
+                    height,
+                    time: CREATED_MS - 63_000 + height * 1000,
+                    ..Facts::default()
+                })
+                .collect(),
+            listed_from: Some(lowest),
+        })
+    });
+    asks
 }
 
 fn opened_holding(more: bool, runs: Vec<Ran>, held: Vec<Ran>, touch: bool) -> TestAppContext {
@@ -312,8 +355,9 @@ fn a_desktop_shows_providers_beside_the_chosen_ones_load_nodes_and_runs() {
             "no notice",
             "5.6 cores",
             "tech · account 21",
-            "37 blocks",
-            "10 blocks",
+            "Age",
+            "37s",
+            "1m 20s",
             "Failed",
         ],
     );
@@ -337,6 +381,7 @@ fn the_view_opens_on_running_with_each_requester_by_name() {
 #[test]
 fn a_name_identity_refused_is_asked_again_on_the_next_change() {
     let mut cx = TestAppContext::new();
+    timed(&cx);
     cx.host()
         .refuse::<Asked<identity::Identity>>("unavailable", "identity is away");
     cx.host()
@@ -366,12 +411,12 @@ fn the_runs_filter_shows_the_running_or_the_ended_alone() {
     let mut cx = opened(false);
     cx.simulate_click("runs-ended");
     cx.run_until_parked();
-    has(&cx, &["10 blocks"]);
-    lacks(&cx, &["37 blocks"]);
+    has(&cx, &["1m 20s"]);
+    lacks(&cx, &["37s"]);
     cx.simulate_click("runs-running");
     cx.run_until_parked();
-    has(&cx, &["37 blocks"]);
-    lacks(&cx, &["10 blocks", "Page 1"]);
+    has(&cx, &["37s"]);
+    lacks(&cx, &["1m 20s", "Page 1"]);
 }
 
 #[test]
@@ -550,7 +595,7 @@ fn a_refusal_is_shown_and_retried() {
         .handle::<BlobGet>(|_| Ok(Some(CARD.as_bytes().to_vec())));
     cx.simulate_click("compute-retry");
     cx.run_until_parked();
-    has(&cx, &["37 blocks"]);
+    has(&cx, &["37s"]);
 }
 
 #[test]
@@ -666,4 +711,65 @@ fn a_beats_run_readings_read_as_each_runs_load_and_node_whatever_dots_the_node_n
         Some(None)
     );
     assert_eq!(loads.len(), 2);
+}
+
+#[test]
+fn a_run_placed_before_the_nodes_window_takes_its_age_from_its_card() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    let asks = windowed(&cx, 70);
+    cx.host()
+        .handle::<Asked<Resources>>(|query| answer(query, false, &three(), &three()[..2]));
+    cx.host()
+        .handle::<BlobGet>(|_| Ok(Some(CARD.as_bytes().to_vec())));
+    cx.open::<Compute>();
+    cx.run_until_parked();
+    cx.simulate_click("runs-all");
+    cx.run_until_parked();
+    has(&cx, &["9s", "37s", "—"]);
+    lacks(&cx, &["1m 20s"]);
+    cx.host().stream::<Changes<Resources>>().send(None);
+    cx.run_until_parked();
+    assert_eq!(asks.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_refused_chain_facts_keeps_the_board_and_leaves_the_ages_unsaid() {
+    let mut cx = TestAppContext::new();
+    named(&cx);
+    cx.host()
+        .refuse::<ChainFacts>("unavailable", "the node is away");
+    cx.host()
+        .handle::<Asked<Resources>>(|query| answer(query, false, &three(), &three()[..2]));
+    cx.host()
+        .handle::<BlobGet>(|_| Ok(Some(CARD.as_bytes().to_vec())));
+    cx.open::<Compute>();
+    cx.run_until_parked();
+    has(&cx, &["#42", "#41", "Age", "—"]);
+    lacks(&cx, &["the node is away", "37s"]);
+}
+
+#[test]
+fn an_age_reads_as_elapsed_time_from_the_blocks_own_times() {
+    assert_eq!(elapsed(37_000), "37s");
+    assert_eq!(elapsed(134_000), "2m 14s");
+    assert_eq!(elapsed(3 * 3_600_000 + 5 * 60_000), "3h 5m");
+    assert_eq!(elapsed(2 * 86_400_000 + 4 * 3_600_000), "2d 4h");
+    let run = Run {
+        since: 100,
+        started_ms: Some(5_000),
+        now_ms: Some(139_000),
+        ..Run::default()
+    };
+    assert_eq!(age_ms(&run, Some(1_000)), Some(134_000));
+    let unlisted = Run {
+        started_ms: None,
+        ..run.clone()
+    };
+    assert_eq!(age_ms(&unlisted, Some(9_000)), Some(130_000));
+    assert_eq!(age_ms(&unlisted, None), None);
+    assert_eq!(created_ms("2026-10-27T15:00:00Z"), Some(CREATED_MS));
+    assert_eq!(created_ms("1970-01-01T00:00:00.5Z"), Some(0));
+    assert_eq!(created_ms("2024-02-29T00:00:01Z"), Some(1_709_164_801_000));
+    assert_eq!(created_ms("yesterday"), None);
 }
