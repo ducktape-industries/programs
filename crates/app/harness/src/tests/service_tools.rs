@@ -90,10 +90,12 @@ fn raw(status: u16, media: &str, body: &[u8]) -> Answer {
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    bytes.extend(width.to_be_bytes());
-    bytes.extend(height.to_be_bytes());
-    bytes.resize(96, 7);
+    let plain = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([40, 120, 200]));
+    let mut bytes = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut bytes);
+    plain
+        .write_to(&mut cursor, ::image::ImageFormat::Png)
+        .unwrap();
     bytes
 }
 
@@ -256,7 +258,12 @@ fn an_image_answer_is_kept_in_the_agents_home_and_shown_to_the_model_in_its_resu
             &read["width"],
             &read["height"]
         ),
-        (&json!("image/png"), &json!(96), &json!(64), &json!(48)),
+        (
+            &json!("image/png"),
+            &json!(bytes.len()),
+            &json!(64),
+            &json!(48)
+        ),
         "{seen}"
     );
     let stat = files::Query::Stat {

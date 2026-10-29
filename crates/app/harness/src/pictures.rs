@@ -1,8 +1,11 @@
 //! What an agent sees: each image a message it hears carries, or `image_view` opens, kept as where
 //! files holds it by the frame it came with (never its bytes), read when a request is built, and
 //! shown to the model as the image or, where the model can't take it, as a sentence saying why.
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::io::Cursor;
 
+use ::image::{DynamicImage, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
 use ::program::{BlobId, Error, ExecCtx, code};
 use base64::Engine;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -69,6 +72,15 @@ impl Format {
             Format::Jpeg => "jpg",
             Format::Gif => "gif",
             Format::Webp => "webp",
+        }
+    }
+
+    fn codec(self) -> ImageFormat {
+        match self {
+            Format::Png => ImageFormat::Png,
+            Format::Jpeg => ImageFormat::Jpeg,
+            Format::Gif => ImageFormat::Gif,
+            Format::Webp => ImageFormat::WebP,
         }
     }
 }
@@ -275,21 +287,37 @@ fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -
     }
     match image(ctx, wire, picture) {
         Ok(image) => {
-            let side = match image.side {
-                Some((width, height)) => format!(", {width}×{height} px"),
-                None => String::new(),
-            };
-            let media = image.format.media();
+            let (width, height) = image.side;
             let read = match image.read_at_head {
                 true => ", read at the head as that snapshot is pruned",
                 false => "",
             };
-            let label = format!("{label}: {media}, {}{side}{read}", amount(image.size));
-            Look::Image {
-                label,
-                media,
-                data: image.data,
-            }
+            let file_media = image.format.media();
+            let file = format!(
+                "{file_media}, {}, {width}×{height} px{read}",
+                amount(image.size)
+            );
+            let (label, media, bytes) = match image.shown {
+                Shown::TheFile(bytes) => (format!("{label}: {file}"), file_media, bytes),
+                Shown::Jpeg {
+                    bytes,
+                    side: (width, height),
+                    transparency_on_white,
+                } => {
+                    let transparency = match transparency_on_white {
+                        true => ", its transparency shown on white",
+                        false => "",
+                    };
+                    let media = Format::Jpeg.media();
+                    let size = amount(bytes.len() as u64);
+                    let label = format!(
+                        "{label}: {file}, shown as {media}, {size}, {width}×{height} px{transparency}"
+                    );
+                    (label, media, bytes)
+                }
+            };
+            let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            Look::Image { label, media, data }
         }
         Err(why) => Look::Words(format!("{label}: not shown, {why}")),
     }
@@ -298,9 +326,18 @@ fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -
 struct Image {
     format: Format,
     size: u64,
-    side: Option<(u32, u32)>,
-    data: String,
+    side: (u32, u32),
     read_at_head: bool,
+    shown: Shown,
+}
+
+enum Shown {
+    TheFile(Vec<u8>),
+    Jpeg {
+        bytes: Vec<u8>,
+        side: (u32, u32),
+        transparency_on_white: bool,
+    },
 }
 
 fn image(ctx: &ExecCtx, wire: Wire, picture: &Picture) -> Result<Image, String> {
@@ -326,24 +363,96 @@ fn image(ctx: &ExecCtx, wire: Wire, picture: &Picture) -> Result<Image, String> 
         };
         return Err(missing.to_owned());
     };
-    wire::image_size(wire, size).map_err(|why| format!("{}, {why}", amount(size)))?;
+    let limits = decoding_limits(wire);
+    if let Some(most) = limits.max_alloc.filter(|most| size > *most) {
+        return Err(format!(
+            "{}, too large to read: the image decoder allocates at most {}",
+            amount(size),
+            amount(most)
+        ));
+    }
     let bytes = read_all(ctx, &picture.path, at.as_ref()).map_err(unread)?;
     let format = format(&bytes).ok_or("it is not a png, jpeg, gif or webp image")?;
-    let side = dimensions(&bytes, format);
-    if let Some((width, height)) = side {
+    if let Some((width, height)) = dimensions(&bytes, format) {
         wire::image_side(wire, width, height)?;
     }
-    let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+    let mut reader =
+        ::image::ImageReader::with_format(Cursor::new(bytes.as_slice()), format.codec());
+    reader.limits(limits);
+    let decoded = reader.decode().map_err(|error| {
+        format!(
+            "{}, it could not be read as an image: {error}",
+            amount(size)
+        )
+    })?;
+    let side = (decoded.width(), decoded.height());
+    let shown = shown(wire, bytes, &decoded)?;
+    let sent = match &shown {
+        Shown::TheFile(bytes) | Shown::Jpeg { bytes, .. } => bytes,
+    };
+    let sent_size = sent.len() as u64;
+    wire::image_size(wire, sent_size).map_err(|why| format!("{}, {why}", amount(sent_size)))?;
     Ok(Image {
         format,
         size,
         side,
-        data,
         read_at_head,
+        shown,
     })
 }
 
-fn amount(bytes: u64) -> String {
+fn decoding_limits(wire: Wire) -> ::image::Limits {
+    let side = wire::longest_image_side_taken(wire);
+    let mut limits = ::image::Limits::default();
+    limits.max_image_width = Some(side);
+    limits.max_image_height = Some(side);
+    limits
+}
+
+fn shown(wire: Wire, file: Vec<u8>, decoded: &DynamicImage) -> Result<Shown, String> {
+    let longest = wire::longest_image_side_looked_at(wire);
+    let fits = decoded.width().max(decoded.height()) <= longest;
+    let scaled = match fits {
+        true => Cow::Borrowed(decoded),
+        false => Cow::Owned(decoded.thumbnail(longest, longest)),
+    };
+    let (flattened, transparency_on_white) = on_white(&scaled);
+    let mut jpeg = Vec::new();
+    flattened
+        .write_with_encoder(JpegEncoder::new(&mut jpeg))
+        .map_err(|error| format!("it could not be made a JPEG: {error}"))?;
+    let the_file_is_fewer_bytes = fits && file.len() <= jpeg.len();
+    match the_file_is_fewer_bytes {
+        true => Ok(Shown::TheFile(file)),
+        false => Ok(Shown::Jpeg {
+            bytes: jpeg,
+            side: flattened.dimensions(),
+            transparency_on_white,
+        }),
+    }
+}
+
+fn on_white(image: &DynamicImage) -> (RgbImage, bool) {
+    match image.color().has_alpha() {
+        false => (image.to_rgb8(), false),
+        true => {
+            let rgba = image.to_rgba8();
+            let transparent = rgba.pixels().any(|pixel| pixel.0[3] < u8::MAX);
+            let flattened = RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+                let [red, green, blue, alpha] = rgba.get_pixel(x, y).0;
+                let opaque = u16::from(alpha);
+                let over_white = |channel: u8| {
+                    let blended = (u16::from(channel) * opaque + 255 * (255 - opaque)) / 255;
+                    u8::try_from(blended).unwrap_or(u8::MAX)
+                };
+                Rgb([over_white(red), over_white(green), over_white(blue)])
+            });
+            (flattened, transparent)
+        }
+    }
+}
+
+pub(crate) fn amount(bytes: u64) -> String {
     let kilo = 1024;
     if bytes < kilo {
         return format!("{bytes} bytes");

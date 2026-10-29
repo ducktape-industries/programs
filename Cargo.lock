@@ -3206,6 +3206,7 @@ dependencies = [
  "gitcore",
  "halo",
  "identity",
+ "image",
  "model-wire",
  "ownership",
  "program",

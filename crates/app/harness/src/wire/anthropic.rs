@@ -26,7 +26,8 @@ pub(crate) fn summarize(instruction: &str) -> String {
     )
 }
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
-const IMAGE_SIDE: u32 = 8000;
+pub(super) const IMAGE_SIDE: u32 = 8000;
+pub(super) const LONGEST_IMAGE_SIDE_LOOKED_AT: u32 = 1568;
 
 pub(crate) fn head() -> Head {
     let headers = vec![
