@@ -269,8 +269,11 @@ what `ReadCounts` counts: one `UnreadPlace { channel_id, thread, root, unread, m
 rows }` for each room timeline (`thread` none) and each thread (`thread` its root's seq, `root` that
 message) with an unread message. A page holds at most `page.limit` unread messages: it walks the
 rooms from the one with the newest message, and each room from its head down, and stops once it
-holds that many, so a page reads only the messages it answers and the read ones among them, never
-every unread the reader has. A place that a page boundary cuts comes again on the next page with
+holds that many. Neither query walks the stored rows between `since` and the head: each finds a
+room's unread seqs from keys alone (the timeline's roots above its cursor, each thread answered
+after `since` and its replies above that thread's cursor) and reads only those rows, so what
+both cost follows the unread messages and the threads active since `since`, never the read
+history below them. A place that a page boundary cuts comes again on the next page with
 its older part: `unread` and `meant` count the place's messages on this page, by the one rule
 `ReadCounts` counts by, so a room's places across the pages add up to its count. `first` is the
 oldest unread seq on the page, where opening the place lands; `rows` are its newest `rows` unread

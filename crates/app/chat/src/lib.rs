@@ -656,6 +656,9 @@ pub enum Query {
     #[reads(
         state::HEADS,
         state::MESSAGES,
+        state::ROOTS,
+        state::REPLIES,
+        state::ANSWERED,
         state::CHANNELS,
         state::MEMBERS,
         state::POSTED,
@@ -681,6 +684,9 @@ pub enum Query {
     #[reads(
         state::HEADS,
         state::MESSAGES,
+        state::ROOTS,
+        state::REPLIES,
+        state::ANSWERED,
         state::CHANNELS,
         state::MEMBERS,
         state::POSTED,

@@ -1,5 +1,6 @@
-//! What chat follows while it is open: the session, routes opened into
-//! it, whether it is on screen, and the live heads of chat, harness, identity and ownership.
+//! What chat follows while it is open: the session, routes opened into it, whether it is on
+//! screen, the read positions another pane keeps, and the live heads of chat, harness, identity
+//! and ownership.
 //! Every follower says what a refusal means to it; none ends on one.
 use view::prelude::*;
 
@@ -28,6 +29,12 @@ impl Chat {
         cx.follow::<Changes<::chat::Chat>>((), |chat, change, cx| match change {
             Ok(change) => chat.changed(change.as_ref(), cx),
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
+        })
+        .detach();
+        cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
+            Ok(key) if key == crate::read::key(&chat.session.signer) => chat.merge_reads(cx),
+            Ok(_) => {}
+            Err(refusal) => cx.log_refused("the store's changes", &refusal),
         })
         .detach();
         cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| {

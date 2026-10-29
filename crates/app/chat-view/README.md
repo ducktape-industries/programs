@@ -396,7 +396,10 @@ Opening a timeline advances only its loaded timeline; a thread advances only whi
 is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread
 reply stops it. Pending or refused counts do not clear an uncertain unread mark.
-The host tells the notifier when positions change (`store.changes`), and the pane withdraws
+The host tells the notifier and every other pane when positions change (`store.changes`): a pane
+joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
+and keeps the join, so every pane counts from the same positions and no pane's save takes back
+a read made in another. The pane withdraws
 only the read place's notices (`notify.seen`). `host.showing` keeps the existing room[/seq]
 route grammar: a room names the timeline, a thread root names that thread. A simultaneously
 visible desktop timeline also publishes its own read receipt. Screen suppression never treats

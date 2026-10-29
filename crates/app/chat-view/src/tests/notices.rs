@@ -138,6 +138,44 @@ fn saved_thread_positions_do_not_read_the_legacy_cursor_store() {
 }
 
 #[test]
+fn a_read_in_another_pane_joins_this_panes_positions_and_survives_its_save() {
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex};
+    use view::methods::{self, StoreChanges, StoreGet, StoreSet};
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let mut here = chat::ReadPosition::at(1);
+    here.threads.insert(1, 2);
+    let kept = BTreeMap::from([("general".to_owned(), here)]);
+    let kept = Arc::new(Mutex::new(kept));
+    let store = kept.clone();
+    cx.host().handle::<StoreGet>(move |key| {
+        let held = store.lock().unwrap();
+        Ok((key == "read-places/0102").then(|| methods::encode(&*held)))
+    });
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    let mut there = chat::ReadPosition::at(1);
+    there.timeline = 3;
+    there.threads.insert(2, 4);
+    kept.lock().unwrap().insert("general".to_owned(), there);
+    cx.host()
+        .stream::<StoreChanges>()
+        .send("read-places/0102".into());
+    cx.run_until_parked();
+    let mut joined = chat::ReadPosition::at(1);
+    joined.timeline = 3;
+    joined.threads.insert(1, 2);
+    joined.threads.insert(2, 4);
+    view.read(|chat| assert_eq!(chat.reads.places.positions["general"], joined));
+    let (_, saved) = (cx.host().requests::<StoreSet>().into_iter())
+        .rfind(|(key, _)| key == "read-places/0102")
+        .expect("the joined positions are kept");
+    let saved: BTreeMap<String, chat::ReadPosition> = methods::decode(&saved.unwrap()).unwrap();
+    assert_eq!(saved["general"], joined);
+}
+
+#[test]
 fn a_refused_store_read_does_not_overwrite_kept_positions() {
     use view::host::malformed;
     use view::methods::{StoreGet, StoreSet};

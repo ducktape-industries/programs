@@ -518,7 +518,6 @@ pub(crate) fn delete(
         true => touch_message_for_author_policy(ctx, &old)?,
         false => touch_channel_for_policy(ctx, &room),
     }
-    forget_answer(ctx, &old);
     let reacted = REACTIONS.scan(ctx, REACTIONS.prefix_of(&(channel_id.to_owned(), seq)))?;
     let mut withdrawn = Vec::new();
     for key in reacted {
