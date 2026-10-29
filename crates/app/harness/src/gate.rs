@@ -57,6 +57,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         },
         Op::Renew { thread } => thread_needs(ctx, *thread)?,
         Op::Bind { thread, .. } => thread_needs(ctx, *thread)?,
+        Op::Record { thread, .. } => thread_needs(ctx, *thread)?,
+        Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
+        Op::OpenExternal { agent, .. } => vec![Need::write(conversation_key(*agent))],
         Op::NewThread { agent } if sent_by_agent(ctx, *agent) => Vec::new(),
         Op::NewThread { agent } | Op::ForkThread { agent } => match harnessed_agent(ctx, *agent)? {
             Some(_) => vec![Need::write(conversation_key(*agent))],

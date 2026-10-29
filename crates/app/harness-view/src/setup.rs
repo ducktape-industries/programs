@@ -149,7 +149,8 @@ fn provider_of(configured: &Configured) -> Option<String> {
         }
         Configured::Unreadable { .. }
         | Configured::Malformed { .. }
-        | Configured::Unprovided { .. } => None,
+        | Configured::Unprovided { .. }
+        | Configured::External => None,
     }
 }
 

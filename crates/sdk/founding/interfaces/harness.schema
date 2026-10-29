@@ -1700,8 +1700,21 @@
               6,
               "Unprovided",
               "Configured__Unprovided"
+            ],
+            [
+              7,
+              "External",
+              "Configured__External"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Configured__External",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3055,6 +3068,16 @@
               49,
               "FillUsageHours",
               "Op__FillUsageHours"
+            ],
+            [
+              50,
+              "OpenExternal",
+              "Op__OpenExternal"
+            ],
+            [
+              51,
+              "Record",
+              "Op__Record"
             ]
           ]
         }
@@ -3305,6 +3328,29 @@
       }
     ],
     [
+      "Op__OpenExternal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "place",
+                "String"
+              ],
+              [
+                "topic",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__OpenThread",
       {
         "struct": {
@@ -3317,6 +3363,33 @@
               [
                 "place",
                 "Place"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Record",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "bodies",
+                "Vec<Body>"
+              ],
+              [
+                "forming",
+                "Option<Partial>"
               ]
             ]
           }
@@ -7371,6 +7444,10 @@
               [
                 "RetireWaits",
                 "Vec<u64>"
+              ],
+              [
+                "OpenExternal",
+                "u64"
               ]
             ]
           }

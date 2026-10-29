@@ -362,7 +362,7 @@ fn parties_as_field_text(parties: &[Party]) -> String {
 
 pub(crate) fn base_of(configured: &Configured) -> Option<[u8; 32]> {
     let snapshot = match configured {
-        Configured::Unreadable { .. } => None,
+        Configured::Unreadable { .. } | Configured::External => None,
         Configured::Malformed { snapshot, .. }
         | Configured::Routed { snapshot, .. }
         | Configured::NoRoute { snapshot, .. }

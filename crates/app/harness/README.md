@@ -644,3 +644,26 @@ one. Each row grows as harness saves a usage record: an attributed model answer,
 whose usage was reported. Records with `attribution_known: false` stay out, as they do of every
 additive total, and `IndexUsage` adds a historical record into its own hour once. One read of an
 hour covers every agent, so a monitor needs no `Usage` read per agent. Anyone may read it.
+
+## Conversations kept outside harness
+
+An agent whose loop runs elsewhere (a Claude Code cloud session, Codex, another CLI) keeps its
+conversations in harness so a list of agents shows them beside the ones harness runs.
+`OpenExternal { agent, place, topic }` opens one for `agent`: the agent itself, which may be any
+account, or else its manager, or whom its claimed conversations row's policy lists, as for
+`NewThread`. `place` is where it happens, written as a thread's place (`chat/<channel>`), or
+empty; `topic` is its line, or empty. Nothing harness hears is routed to it: it is not the
+agent's current conversation, nor bound to its place, nor ever adopted as current.
+`Record { thread, from, bodies, forming }` appends frames in order (posts, light inputs, turns,
+refusals, results and notices; a summary, receipt, arrival or read names harness's own calls and
+blobs and refuses the whole op) while the conversation holds `from` frames, counts each turn's usage
+in its tally and usage records, and then shows `forming`: what it is forming now, as `Partial`
+shows harness's own streaming, marking it running, or with `null` nothing, marking it idle. A
+conversation holding other than `from` frames refuses the op and says how many it holds, so a
+record sent again after it landed is never counted twice. A recorded post's author is the agent's word, and so is a recorded turn's
+`config`: one asked with no configuration harness keeps names the zero sha256. `Record` takes the agent itself, its manager,
+or whom that row's policy lists, as for `Close`, and is refused for a conversation harness runs or
+one closed. `Close` closes one as any other and ends what it was forming. harness runs no model turn
+for one: `Resume` does nothing there, `Retry` is refused, and new harness code wakes none.
+`Agent` and `Cards` answer an account that keeps one with `Configured::External` and no current
+conversation.

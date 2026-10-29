@@ -22,7 +22,7 @@ use crate::words::{
     read_at, removes, renames, revokes, starts, thinking_words, thread_words, tools_words,
     upper_first, wait_words, window_words,
 };
-use crate::words::{configured_words, listen_words, server_tools_words};
+use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
 use crate::{Agents, Arm, Part, Screen, Sheet, State, agent_state, standing_toggle, thread_state};
 
 pub(super) fn page(
@@ -333,6 +333,8 @@ fn setup_rows(
     if let Some(writers) = &detail.config_writers {
         file.push_str(&format!(" · {}", may_change(writers, &setup.path, roster)));
     }
+    let file_row =
+        runs_here(&setup.configured).then(|| row(Part::File, "file", "Configuration file", file));
     div()
         .flex()
         .flex_col()
@@ -343,7 +345,7 @@ fn setup_rows(
             "Model, thinking, tools",
             model.join(" · "),
         ))
-        .child(row(Part::File, "file", "Configuration file", file))
+        .children(file_row)
         .child(row(
             Part::Prompt,
             "file-text",
@@ -675,6 +677,7 @@ pub(super) fn sheet(
                 view.converse(harness::Op::ClaimConversations { agent }, cx)
             });
             let acts = setup.standing != identity::Standing::Revoked;
+            let edits = runs_here(&setup.configured);
             let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.begin_rename(agent, cx)
             });
@@ -688,7 +691,7 @@ pub(super) fn sheet(
             div()
                 .flex()
                 .flex_col()
-                .when(manages, |rows| {
+                .when(manages && edits, |rows| {
                     rows.child(
                         design::sheet_row(
                             "agent-sheet-edit",

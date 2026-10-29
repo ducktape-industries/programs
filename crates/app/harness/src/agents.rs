@@ -216,7 +216,7 @@ pub(crate) fn setup(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<Agen
         .as_ref()
         .and_then(|profile| harnessed(profile, &ctx.env().program))
     else {
-        return Ok(None);
+        return crate::external::setup(ctx, number);
     };
     let configured = configured(ctx, &agent.path)?;
     let current = current(ctx, agent.number)?.map(|thread| thread.id);
@@ -328,6 +328,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
     crate::sessions::closed(ctx, &thread);
     crate::routes::released(ctx, thread.id)?;
     crate::unanswered::closing(ctx, id)?;
+    crate::external::closing(ctx, &mut thread)?;
     if thread.asking == crate::Asking::Idle {
         crate::turns::let_go(ctx, &mut thread)?;
     }

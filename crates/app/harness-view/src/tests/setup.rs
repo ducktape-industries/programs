@@ -235,3 +235,18 @@ fn a_save_whose_snapshot_was_pruned_between_two_reads_reads_the_file_again_at_th
         "the head's text whole, none of the pruned read's first chunk"
     );
 }
+
+#[test]
+fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
+    let mut net = Net::default();
+    net.setups[0].configured = Configured::External;
+    net.setups[0].path = String::new();
+    let (mut cx, _) = seated(net, EDDY);
+    files_take(&cx);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    assert!(cx.has_text(crate::words::KEPT_OUTSIDE), "{:?}", cx.texts());
+    assert!(cx.find("agent-edit").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agent-problem").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("agent-file").is_none(), "{:?}", cx.texts());
+}
