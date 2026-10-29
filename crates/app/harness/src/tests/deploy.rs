@@ -370,9 +370,7 @@ fn lineage_validation_preserves_the_programs_expected_code_contract() {
     assert_eq!(at(&world.chain, 1000), expected);
 }
 
-#[test]
-fn missing_live_provenance_refuses_a_replacement_but_not_the_unchanged_code() {
-    let (world, thread, _, _, next, expected) = fixture();
+fn unstamped_live(world: &World, expected: BlobId) -> BlobId {
     let unstamped = world
         .chain
         .put_blob(programs::CODE_KIND, module(&[]))
@@ -393,13 +391,28 @@ fn missing_live_provenance_refuses_a_replacement_but_not_the_unchanged_code() {
             },
         )
         .unwrap();
-    let candidate = stamped(&world.chain, "notes", &next);
+    unstamped
+}
+
+#[test]
+fn unstamped_live_code_refuses_an_unstamped_replacement_but_not_the_unchanged_code() {
+    let (world, thread, _, _, _, expected) = fixture();
+    let unstamped = unstamped_live(&world, expected);
+    let rebuilt = world
+        .chain
+        .put_blob(programs::CODE_KIND, module(&[("build", b"rebuilt")]))
+        .unwrap();
     turn(
         &world.chain,
         11,
-        &[("set", "network_call", set(candidate, unstamped))],
+        &[("set", "network_call", set(rebuilt, unstamped))],
     );
-    assert!(refusal(&world.chain, thread, "set").starts_with(code::WRONG_STATE));
+    let refused = refusal(&world.chain, thread, "set");
+    assert!(refused.starts_with(code::WRONG_STATE), "{refused}");
+    assert!(
+        refused.contains("candidate has no source commit"),
+        "{refused}"
+    );
     assert_eq!(at(&world.chain, 1000), unstamped);
     turn(
         &world.chain,
@@ -408,6 +421,20 @@ fn missing_live_provenance_refuses_a_replacement_but_not_the_unchanged_code() {
     );
     answered(&world.chain, thread, "same");
     assert_eq!(at(&world.chain, 1000), unstamped);
+}
+
+#[test]
+fn unstamped_live_code_takes_a_stamped_candidate_as_its_first_stamp() {
+    let (world, thread, _, _, next, expected) = fixture();
+    let unstamped = unstamped_live(&world, expected);
+    let candidate = stamped(&world.chain, "notes", &next);
+    turn(
+        &world.chain,
+        11,
+        &[("set", "network_call", set(candidate, unstamped))],
+    );
+    answered(&world.chain, thread, "set");
+    assert_eq!(at(&world.chain, 1000), candidate);
 }
 
 #[test]
