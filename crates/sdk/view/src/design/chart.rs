@@ -325,13 +325,13 @@ impl IntoElement for Chart {
             );
         let values = self.grid.iter().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
-            label(text.clone()).right_0().bottom(relative(fraction))
+            label(text.clone()).right_0().top(relative(1. - fraction))
         });
         let limit_label = self.limit.as_ref().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
             label(text.clone())
                 .right_0()
-                .bottom(relative(fraction))
+                .top(relative(1. - fraction))
                 .text_color(theme.warning)
         });
         let grid: Vec<f64> = self.grid.iter().map(|(value, _)| *value).collect();
