@@ -21,9 +21,9 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
         "the strip says when the pointer is on it"
     );
     assert!(strip.group_hover.is_none());
-    let row = cx.style("chat-message-m1-row");
+    let body = cx.style("chat-message-m1-body");
     assert_eq!(
-        row.padding.top,
+        body.padding.top,
         Some(design::rem(8.).into()),
         "the run's gap"
     );
@@ -557,12 +557,12 @@ fn the_timeline_is_a_grid_whose_arrows_walk_messages_and_their_controls() {
             && cell.children().len() == 1
     }));
     assert!(
-        cx.find("chat-message-m1-row")
-            .expect("the row")
+        cx.find("chat-message-m1-body")
+            .expect("the row's body")
             .children()
             .iter()
             .any(|child| child.key() == Some("chat-message-m1-actions")),
-        "the strip's cells are the row's, not the card's"
+        "the strip sits beside the card, not in it"
     );
     cx.simulate_key_down("chat-message-list", "enter");
     view.read(|chat| {
@@ -812,4 +812,47 @@ fn arrows_walk_the_emoji_lines_past_the_heads_and_enter_adds_one() {
             .any(|op| matches!(op, Op::AddReaction { emoji, seq: 1, .. } if *emoji == third))
     );
     view.read(|chat| assert!(chat.menu.is_none(), "a reaction closes the picker"));
+}
+
+#[test]
+fn enter_acts_on_the_cell_the_redrawn_card_highlights() {
+    let (mut cx, view) = opened();
+    let reaction = |emoji: &str| chat::Reaction {
+        emoji: emoji.into(),
+        count: 1,
+        reacted_by_me: false,
+    };
+    let both = vec![reaction("👍"), reaction("🔥")];
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        room.messages.ready_mut().unwrap()[0].reactions = both;
+        cx.notify();
+    });
+    let fire = "chat-message-m1-reaction-🔥";
+    cx.simulate_focus("chat-message-list");
+    cx.simulate_key_down("chat-message-list", "up");
+    let controls = 8;
+    for _ in 0..controls {
+        if cx.interactivity(fire).aria.active_descendant {
+            break;
+        }
+        cx.simulate_key_down("chat-message-list", "right");
+    }
+    assert!(cx.interactivity(fire).aria.active_descendant);
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        room.messages.ready_mut().unwrap()[0].reactions.remove(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!cx.interactivity(fire).aria.active_descendant);
+    cx.simulate_key_down("chat-message-list", "enter");
+    cx.run_until_parked();
+    assert!(
+        !cx.host()
+            .requests::<Submit<::chat::Chat>>()
+            .iter()
+            .any(|op| matches!(op, Op::AddReaction { emoji, .. } if emoji == "🔥")),
+        "Enter takes the cell the card highlights now, not the old list's"
+    );
 }
