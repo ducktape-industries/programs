@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(LineRead, Option<FileLines>)",
+      {
+        "tuple": {
+          "elements": [
+            "LineRead",
+            "Option<FileLines>"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u32)",
       {
         "tuple": {
@@ -1076,6 +1087,37 @@
       }
     ],
     [
+      "FileLines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "String"
+              ],
+              [
+                "content",
+                "Content"
+              ],
+              [
+                "total",
+                "u64"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "lines",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "FileStat",
       {
         "struct": {
@@ -1394,6 +1436,37 @@
               ],
               [
                 "count",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LineRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "at",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<u8>"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "last",
                 "u64"
               ]
             ]
@@ -2582,6 +2655,26 @@
       }
     ],
     [
+      "Option<FileLines>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "FileLines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ListPage>",
       {
         "enum": {
@@ -2794,6 +2887,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(LineRead, Option<FileLines>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(LineRead, Option<FileLines>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -3301,6 +3417,11 @@
               33,
               "Collection",
               "Query__Collection"
+            ],
+            [
+              34,
+              "Lines",
+              "Query__Lines"
             ]
           ]
         }
@@ -3614,6 +3735,25 @@
               [
                 "walk",
                 "Walk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reads",
+                "Vec<LineRead>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4070,6 +4210,11 @@
               30,
               "Collection",
               "Reply__Collection"
+            ],
+            [
+              31,
+              "Lines",
+              "Reply__Lines"
             ]
           ]
         }
@@ -4364,6 +4509,25 @@
               [
                 "entries",
                 "Vec<ObjectEntry>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<(LineRead, Option<FileLines>)>"
               ]
             ]
           }
@@ -5182,6 +5346,19 @@
       }
     ],
     [
+      "Vec<(LineRead, Option<FileLines>)>",
+      {
+        "sequence": {
+          "elements": "(LineRead, Option<FileLines>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, u32)>",
       {
         "sequence": {
@@ -5316,6 +5493,19 @@
       {
         "sequence": {
           "elements": "LineComment",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LineRead>",
+      {
+        "sequence": {
+          "elements": "LineRead",
           "length_range": {
             "end": 4294967295,
             "start": 0
