@@ -1363,6 +1363,11 @@
               50,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              51,
+              "FillPostedIn",
+              "Op__FillPostedIn"
             ]
           ]
         }
@@ -1607,6 +1612,25 @@
               [
                 "base_rev",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillPostedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -4926,6 +4950,10 @@
               [
                 "IndexText",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "FillPostedIn",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -5346,6 +5374,10 @@
               [
                 "posted/",
                 "u64"
+              ],
+              [
+                "posted-in-filled",
+                "()"
               ],
               [
                 "mentioned/",

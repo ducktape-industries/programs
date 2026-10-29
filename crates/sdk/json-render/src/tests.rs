@@ -6,7 +6,9 @@ use view::prelude::*;
 use view::testing::TestAppContext;
 
 use crate::expr::{self, Scope};
-use crate::{Effect, Hooks, Hydrator, OpRequest, Spec, Surface, Surfaces, partial, pointer};
+use crate::{
+    Effect, Hooks, Hydrator, OpRequest, Settled, Spec, Surface, Surfaces, partial, pointer,
+};
 
 fn spec_of(source: &str) -> Rc<Spec> {
     Hydrator::default().feed(source)
@@ -243,11 +245,12 @@ fn an_ops_card_names_its_program_whatever_the_spec_says() {
 
 #[test]
 fn an_op_waits_for_approval_and_a_confirm_holds_its_action() {
+    let post = json!({"action": "op", "params": {"program": "chat", "op": {"post_message": {"text": {"$state": "/text"}}}}});
     let surface = surface_of(r#"{"root":"x","elements":{},"state":{"text":"hello"}}"#);
     let ops = surface.handle(
         &[],
         &[
-            json!({"action": "op", "params": {"program": "chat", "op": {"post_message": {"text": {"$state": "/text"}}}}}),
+            post.clone(),
             json!({"action": "setState", "params": {"statePath": "/sent", "value": true}}),
         ],
         &Scope::default(),
@@ -355,6 +358,7 @@ impl Render for Doc {
         let sent = self.sent.clone();
         let hooks = Hooks {
             submit: Some(Rc::new(move |op, _, _| sent.borrow_mut().push(op))),
+            settled: None,
         };
         let surface = self.surfaces.get("one");
         crate::render(
@@ -388,4 +392,143 @@ fn a_spec_draws_and_its_buttons_run_their_actions() {
     cx.run_until_parked();
     assert_eq!(doc.read(|doc| doc.sent.borrow().len()), 1);
     assert!(!cx.has_text("Send an op to chat?"));
+    assert!(cx.has_text("Sending…"));
+}
+
+#[test]
+fn an_op_settles_where_it_was_asked_once_sent_or_cancelled() {
+    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let at = Scope::default();
+    let post = [json!({"action": "op", "params": {"program": "chat", "op": {"ping": {}}}})];
+    let wave = [json!({"action": "op", "params": {"program": "chat", "op": {"wave": {}}}})];
+    let hug = [json!({"action": "op", "params": {"program": "chat", "op": {"hug": {}}}})];
+    surface.handle(&[], &post, &at);
+    assert_eq!(
+        surface.settled(&post, &at),
+        None,
+        "a held op is offered still"
+    );
+    let sent = surface.approve();
+    assert_eq!(surface.settled(&post, &at), Some(Settled::Sending));
+    surface.sent(&sent[0], false);
+    assert_eq!(
+        surface.settled(&post, &at),
+        None,
+        "a send that failed is offered again"
+    );
+    surface.handle(&[], &post, &at);
+    let sent = surface.approve();
+    surface.sent(&sent[0], true);
+    assert_eq!(surface.settled(&post, &at), Some(Settled::Approved));
+    surface.handle(&[], &wave, &at);
+    surface.cancel();
+    assert_eq!(surface.settled(&wave, &at), Some(Settled::Cancelled));
+    let sure = [
+        json!({"action": "setState", "params": {"statePath": "/x", "value": 1}, "confirm": {"title": "Sure?"}}),
+    ];
+    surface.handle(&[], &sure, &at);
+    surface.cancel();
+    assert_eq!(surface.settled(&sure, &at), None, "only an op settles");
+    surface.handle(&[], &hug, &at);
+    surface.approve();
+    let kept = surface.settled_kept();
+    assert_eq!(kept.len(), 2, "one still sending is not kept: {kept:?}");
+    let again = surface_of(r#"{"root":"x","elements":{}}"#);
+    again.keep_settled(kept);
+    assert_eq!(again.settled(&post, &at), Some(Settled::Approved));
+    assert_eq!(again.settled(&wave, &at), Some(Settled::Cancelled));
+    assert_eq!(again.settled(&hug, &at), None);
+}
+
+#[test]
+fn a_settled_op_follows_what_it_sends_not_where_it_sits() {
+    let surface = surface_of(r#"{"root":"x","elements":{},"state":{"pick":"a"}}"#);
+    let at = Scope::default();
+    let ping = [
+        json!({"action": "op", "params": {"program": "chat", "op": {"ping": {"which": {"$state": "/pick"}}}}}),
+    ];
+    surface.handle(&[], &ping, &at);
+    let sent = surface.approve();
+    surface.sent(&sent[0], true);
+    assert_eq!(surface.settled(&ping, &at), Some(Settled::Approved));
+    surface.handle(&[Effect::State("/pick".to_owned(), json!("b"))], &[], &at);
+    assert_eq!(
+        surface.settled(&ping, &at),
+        None,
+        "the same press now sends another op, so it is offered"
+    );
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Mute {
+    #[serde(skip)]
+    surfaces: Surfaces,
+}
+
+impl View for Mute {
+    const NAME: &'static str = "Mute";
+}
+
+impl Render for Mute {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<view::Theme>();
+        let hooks = Hooks {
+            submit: None,
+            settled: None,
+        };
+        let surface = self.surfaces.get("one");
+        crate::render(
+            &surface,
+            "doc",
+            VIEW_SPEC,
+            &design::POINTER,
+            &theme,
+            &hooks,
+            cx,
+        )
+    }
+}
+
+#[test]
+fn a_view_that_sends_no_ops_offers_the_op_again() {
+    let mut cx = TestAppContext::new();
+    let _mute = cx.open::<Mute>();
+    cx.run_until_parked();
+    cx.simulate_click("doc-send");
+    cx.run_until_parked();
+    cx.simulate_click("doc-approval-approve");
+    cx.run_until_parked();
+    assert!(cx.has_text("This view sends no ops."));
+    assert!(!cx.has_text("Sending…"), "no send is in flight");
+    assert!(cx.has_text("Reject"), "the op is offered again");
+}
+
+#[test]
+fn rejecting_an_op_settles_it_cancelled_and_drops_its_approval() {
+    let surface = surface_of(r#"{"root":"x","elements":{}}"#);
+    let at = Scope::default();
+    let ping = [json!({"action": "op", "params": {"program": "chat", "op": {"ping": {}}}})];
+    let said = [json!({"action": "setState", "params": {"statePath": "/x", "value": 1}})];
+    assert!(surface.asks_op(&ping, &at));
+    assert!(!surface.asks_op(&said, &at), "only an op offers Reject");
+    surface.handle(&[], &ping, &at);
+    assert!(surface.pending().is_some());
+    surface.reject(&ping, &at);
+    assert!(surface.pending().is_none(), "its approval card goes");
+    assert_eq!(surface.settled(&ping, &at), Some(Settled::Cancelled));
+    assert_eq!(surface.settled_kept().len(), 1, "a host keeps the reject");
+}
+
+#[test]
+fn an_op_button_offers_reject_beside_it() {
+    let mut cx = TestAppContext::new();
+    let doc = cx.open::<Doc>();
+    cx.run_until_parked();
+    assert!(cx.has_text("Reject"));
+    cx.simulate_click("doc-send-reject");
+    cx.run_until_parked();
+    assert!(cx.has_text("Cancelled"));
+    assert!(!cx.has_text("Reject"));
+    assert!(!cx.has_text("Send an op to chat?"));
+    assert!(doc.read(|doc| doc.sent.borrow().is_empty()));
 }

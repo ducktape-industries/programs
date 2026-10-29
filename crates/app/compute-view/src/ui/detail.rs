@@ -3,7 +3,7 @@ use view::design::{Ladder, Tone};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::parts::{blocks, cores, gib, lasted, percent, run_tone, run_word, share};
+use super::parts::{age, blocks, cores, gib, lasted, percent, run_tone, run_word, share};
 use super::runs::asked_from;
 use crate::{Card, Carded, Node, Offer, Run, running};
 
@@ -305,6 +305,9 @@ pub(super) fn panel(
     ));
     if let Some(created) = card.and_then(|card| card.created.clone()) {
         time = time.child(line("Pod made", created, ladder, theme));
+    }
+    if let Some(age) = age(run, carded) {
+        time = time.child(line("Age", age, ladder, theme));
     }
     time = time.child(line(
         if running(run) {

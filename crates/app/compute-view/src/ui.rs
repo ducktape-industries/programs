@@ -180,7 +180,6 @@ fn listed<'a>(view: &Compute, offer: &'a Offer) -> Vec<&'a Run> {
 fn runs_section(
     view: &mut Compute,
     offer: &Offer,
-    height: u64,
     narrow: bool,
     ladder: &Ladder,
     theme: &Theme,
@@ -220,7 +219,7 @@ fn runs_section(
         );
     }
     for run in listed {
-        shown = shown.child(runs::row(view, run, narrow, height, ladder, theme, cx));
+        shown = shown.child(runs::row(view, run, narrow, ladder, theme, cx));
     }
     shown
 }
@@ -329,8 +328,8 @@ fn desktop(
             .child(figures(&offer, ladder, theme))
             .child(charts::section(view, &offer, ladder, theme, cx))
             .child(node_section(view, &offer, height, ladder, theme, cx))
-            .child(runs_section(view, &offer, height, false, ladder, theme, cx)),
-        Some(_) => right.child(runs_section(view, &offer, height, true, ladder, theme, cx)),
+            .child(runs_section(view, &offer, false, ladder, theme, cx)),
+        Some(_) => right.child(runs_section(view, &offer, true, ladder, theme, cx)),
     };
     let mut body = div().flex().flex_1().min_h(px(0.)).child(left).child(right);
     if let Some(run) = run {
@@ -444,9 +443,11 @@ fn phone_offer(
             .child(runs::filters(offer, view.filter, ladder, theme, cx)),
     );
     for run in listed(view, offer) {
-        let asked = runs::asked_from(view.card((run.request, run.attempt), cx).as_ref());
+        let carded = view.card((run.request, run.attempt), cx);
+        let asked = runs::asked_from(carded.as_ref());
+        let age = parts::age(run, carded.as_ref());
         let who = view.who(run.by, cx);
-        list = list.child(runs::phone_row(run, asked, who, height, ladder, theme, cx));
+        list = list.child(runs::phone_row(run, asked, who, age, ladder, theme, cx));
     }
     if view.filter != Filter::Running {
         let page = view.page(offer);

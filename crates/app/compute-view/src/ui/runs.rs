@@ -5,7 +5,7 @@ use view::prelude::*;
 use view::{Div, ElementId, Stateful};
 
 use super::nodes::using;
-use super::parts::{blocks, cores, gib, lasted, run_tone, run_word};
+use super::parts::{age, cores, gib, run_tone, run_word};
 use crate::{Carded, Compute, Filter, Offer, Run, running};
 
 pub(super) fn asked_from(carded: Option<&Carded>) -> Option<String> {
@@ -122,20 +122,21 @@ pub(super) fn head(narrow: bool, ladder: &Ladder, theme: &Theme) -> Div {
             .child(cell(80., "Memory"))
             .child(cell(80., "Storage"));
     }
-    row.child(cell(120., "Time"))
+    row.child(cell(120., "Age"))
 }
 
 pub(super) fn row(
     view: &mut Compute,
     run: &Run,
     narrow: bool,
-    height: u64,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
     let key = (run.request, run.attempt);
-    let asked = asked_from(view.card(key, cx).as_ref());
+    let carded = view.card(key, cx);
+    let asked = asked_from(carded.as_ref());
+    let age = age(run, carded.as_ref()).unwrap_or_else(|| "—".to_owned());
     let picked = view.run == Some(key);
     let id = format!("run-{}-{}", run.request, run.attempt);
     let pressed =
@@ -180,7 +181,7 @@ pub(super) fn row(
             .child(cell(80., memory))
             .child(cell(80., disk));
     }
-    let line = line.child(cell(120., blocks(crate::took(run, height))));
+    let line = line.child(cell(120., age));
     let line = match picked {
         true => line.bg(theme.accent_soft),
         false => line,
@@ -196,7 +197,7 @@ pub(super) fn phone_row(
     run: &Run,
     asked: Option<String>,
     who: String,
-    height: u64,
+    age: Option<String>,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
@@ -206,7 +207,10 @@ pub(super) fn phone_row(
     let pressed =
         cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(Some(key), cx));
     let mut caption: Vec<String> = asked.into_iter().collect();
-    caption.push(lasted(run, height));
+    caption.extend(age.map(|age| match running(run) {
+        true => format!("running for {age}"),
+        false => format!("placed {age} ago"),
+    }));
     if running(run) && run.load.is_some() {
         caption.push(using(run));
     }

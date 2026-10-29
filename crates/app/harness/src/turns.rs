@@ -1142,6 +1142,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         &also,
         branches,
     ));
+    system.push(crate::network_list::text(ctx));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
     let cache_key = speaks_as.id.to_string();

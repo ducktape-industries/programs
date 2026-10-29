@@ -28,8 +28,16 @@ const LIST: f32 = 400.;
 pub(crate) fn docked(view: &Agents) -> bool {
     let opens = matches!(view.screen, Screen::List | Screen::Agent(_));
     let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
-    let side = f32::from(budget::full(budget::SESSION_WEEKLY_SCOPED, view.rem));
+    let side = f32::from(budget::narrowest(budget::SESSION_WEEKLY_SCOPED, view.rem));
     opens && design::docks(view.width, keeps, side)
+}
+
+pub(crate) fn side_width(view: &Agents) -> f32 {
+    let block = f32::from(space::BLOCK.to_pixels(px(view.rem)));
+    match docked(view) {
+        true => view.width - LIST - block * 3.,
+        false => view.width - block * 2.,
+    }
 }
 
 fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {

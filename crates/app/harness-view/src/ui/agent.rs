@@ -18,6 +18,7 @@ use super::{
 use crate::policies::{CLAIM, CLAIM_HINT};
 use crate::read::{Detail, Roster};
 use crate::setup::Press;
+use crate::usage::Tab;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, ago, answers, compacts_words, context_short,
     conversation_label, file_link, full, may_change, model_more, no_sessions, prompt, prompt_words,
@@ -154,7 +155,6 @@ fn detail(
         .flex_col()
         .gap(space::BLOCK)
         .child(head)
-        .child(crate::usage::render(view, agent, cx, theme, ladder))
         .children(removing(view, &name, agent, cx, theme, ladder))
         .children(renaming(view, &name, agent, cx, theme, ladder))
         .children(revoking(view, &name, agent, cx, theme, ladder))
@@ -167,11 +167,29 @@ fn detail(
                 theme,
             )
         }))
-        .child(threads(view, detail, roster, window, cx, theme, ladder))
-        .child(setup_fold(
-            view, &setup, detail, roster, &name, cx, theme, ladder,
+        .child(crate::usage::tabs(
+            view,
+            detail.threads.len(),
+            cx,
+            theme,
+            ladder,
         ))
-        .child(prompt_fold(view, &setup, cx, theme, ladder))
+        .child(match view.usage.tab {
+            Tab::Metrics => crate::usage::metrics(view, agent, detail, roster, cx, theme, ladder),
+            Tab::Conversations => {
+                threads(view, detail, roster, window, cx, theme, ladder).into_any_element()
+            }
+            Tab::Calls => crate::usage::calls(view, agent, cx, theme, ladder),
+            Tab::Setup => div()
+                .flex()
+                .flex_col()
+                .gap(space::BLOCK)
+                .child(setup_fold(
+                    view, &setup, detail, roster, &name, cx, theme, ladder,
+                ))
+                .child(prompt_fold(view, &setup, cx, theme, ladder))
+                .into_any_element(),
+        })
         .into_any_element()
 }
 

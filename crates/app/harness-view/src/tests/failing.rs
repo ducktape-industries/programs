@@ -25,12 +25,16 @@ fn a_conversation_in_final_errors_wears_a_failing_badge_on_its_row_and_its_heade
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     let badge = cx.interactivity("thread-7-failing");
     assert_eq!(badge.role, Some(view::Role::Status));
     assert!(
         cx.find("thread-3-failing").is_none(),
         "a closed conversation wears Closed alone"
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.find("thread-failing").is_some(), "{:?}", cx.texts());
@@ -60,6 +64,8 @@ fn the_failing_badge_comes_on_when_a_final_error_is_written() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     assert!(cx.find("thread-7-failing").is_none(), "{:?}", cx.texts());
     shared.borrow_mut().failing.push(failing(7, 1));

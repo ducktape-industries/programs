@@ -84,6 +84,9 @@ impl Chat {
             self.reads.places = Default::default();
             self.create = None;
         }
+        if reader_changed {
+            self.specs = Default::default();
+        }
         if self.session.connected && (reader_changed || !prev.connected) {
             self.load_kept(cx);
         }

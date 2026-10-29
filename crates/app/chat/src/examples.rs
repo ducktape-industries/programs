@@ -179,6 +179,13 @@ pub(crate) fn index_text() -> Op {
     }
 }
 
+pub(crate) fn fill_posted_in() -> Op {
+    Op::FillPostedIn {
+        after: None,
+        limit: 100,
+    }
+}
+
 pub(crate) fn watch() -> Op {
     Op::Watch {
         channel_id: room(),

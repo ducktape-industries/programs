@@ -394,6 +394,7 @@ impl Nodes {
     }
 }
 
+#[cfg(feature = "export")]
 export_view!(Nodes);
 
 #[cfg(test)]

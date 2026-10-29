@@ -223,8 +223,13 @@ chat keeps no reader's order of their lists: chat-view keeps it on the device. `
 (op tag 23) and `RoomOrder` (query and reply tag 20) are retired, their tags refused.
 
 `Query::PostedIn { account, page }` answers the channels an account wrote in the timeline of, kept
-as each post is noted (beside `Followed`'s room seq). It starts from the code that keeps it: posts
-made before are not listed.
+as each post is noted (beside `Followed`'s room seq): a post adds its room whenever the author's
+list misses it. The rooms written in before chat kept the list are added by
+`Op::FillPostedIn { after, limit }`, which reads the first post chat keeps of each (room, author)
+pair (`posted/`): a run reads the next `limit` pairs after `after` (null: the first), adds each
+author account's room its list misses, returns where the next run starts and books it for the next
+block, until the last, which marks the list filled (`posted-in-filled`): a run after that does
+nothing. Anyone may send it, and running it again adds nothing.
 
 ## What is meant for a reader
 
@@ -251,10 +256,14 @@ The old `Unread` query and reply remain unchanged.
 `Query::Unreads { account, rooms, rows, page }` takes the same pairs and answers which places hold
 what `ReadCounts` counts: one `UnreadPlace { channel_id, thread, root, unread, meant, first, newest,
 rows }` for each room timeline (`thread` none) and each thread (`thread` its root's seq, `root` that
-message) with an unread message, newest unread message first, a page at a time. `unread` and
-`meant` are counted by the one rule `ReadCounts` counts by, so a room's places add up to its count;
-`first` is the oldest unread seq, where opening the place lands; `rows` are its newest `rows` unread
-messages, oldest first. A room its reader may not read is left out, as `ReadCounts` and a search
+message) with an unread message. A page holds at most `page.limit` unread messages: it walks the
+rooms from the one with the newest message, and each room from its head down, and stops once it
+holds that many, so a page reads only the messages it answers and the read ones among them, never
+every unread the reader has. A place that a page boundary cuts comes again on the next page with
+its older part: `unread` and `meant` count the place's messages on this page, by the one rule
+`ReadCounts` counts by, so a room's places across the pages add up to its count. `first` is the
+oldest unread seq on the page, where opening the place lands; `rows` are its newest `rows` unread
+messages on the page, oldest first. A room its reader may not read is left out, as `ReadCounts` and a search
 leave it out. chat-view's Unreads page reads it.
 
 ## Who hears a room

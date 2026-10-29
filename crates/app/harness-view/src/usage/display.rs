@@ -1,345 +1,1133 @@
-//! Shared agent usage presentation, with reversible filters and paged evidence.
-use super::report::Totals;
-use super::{Group, Report};
+//! The agent's tabs and its dashboard: a range, its figures, four charts over the range and ranked
+//! tables whose rows open the calls behind them, and those calls a page at a time.
+use super::{DAY, Dashboard, Filter, HOUR, Interval, Ranked, Span, Tab, Table};
+use crate::read::{Detail, Roster};
 use crate::ui::{caption, panel, waiting};
+use crate::words::conversation_label;
 use crate::{Agents, Screen};
-use harness::{UsageKind, UsageRecord};
-use view::design::{Ladder, space};
+use harness::{UsageCause, UsageFacet, UsageKind, UsageRecord, UsageStat, UsageStatRow};
+use view::design::{Ladder, Orientation, space};
 use view::prelude::*;
+use view::{Div, FontWeight, Rems, Stateful};
 
-fn tokens(t: &Totals) -> String {
-    let u = t.usage;
-    format!(
-        "{} input · {} output · {} cache read · {} cache write",
-        design::grouped(u.input),
-        design::grouped(u.output),
-        design::grouped(u.cache_read),
-        design::grouped(u.cache_write)
+const CELL: f32 = 84.;
+const NAME_AT_LEAST: f32 = 180.;
+const PLOT_HEIGHT: f32 = 112.;
+const COLUMN_GAP: f32 = 2.;
+const WIDEST_TABLE_CELLS: f32 = 9.;
+
+fn compact(view: &Agents, ladder: &Ladder) -> bool {
+    let gap = f32::from(space::MD.to_pixels(px(view.rem)));
+    let widest = NAME_AT_LEAST + (CELL + gap) * WIDEST_TABLE_CELLS;
+    ladder.touch || crate::ui::side_width(view) < widest
+}
+
+fn grown(part: Div, share: f32) -> Div {
+    let mut part = part;
+    part.style().flex_grow = Some(share.max(0.));
+    part
+}
+
+fn rows_of(items: Vec<AnyElement>, per_row: usize, gap: Rems) -> Div {
+    let mut items = items.into_iter().peekable();
+    let mut rows = Vec::new();
+    while items.peek().is_some() {
+        let row: Vec<AnyElement> = items.by_ref().take(per_row.max(1)).collect();
+        let missing = per_row.saturating_sub(row.len());
+        rows.push(
+            div()
+                .flex()
+                .gap(gap)
+                .children(
+                    row.into_iter()
+                        .map(|item| div().flex_1().min_w_0().child(item)),
+                )
+                .children((0..missing).map(|_| div().flex_1())),
+        );
+    }
+    div().flex().flex_col().gap(gap).children(rows)
+}
+
+pub(crate) fn short(number: u64) -> String {
+    let scaled = |value: f64, unit: &str| match value {
+        value if value < 10. => format!("{value:.2}{unit}"),
+        value if value < 100. => format!("{value:.1}{unit}"),
+        value => format!("{value:.0}{unit}"),
+    };
+    match number {
+        0..10_000 => design::grouped(number),
+        10_000..1_000_000 => scaled(number as f64 / 1e3, "K"),
+        1_000_000..1_000_000_000 => scaled(number as f64 / 1e6, "M"),
+        _ => scaled(number as f64 / 1e9, "B"),
+    }
+}
+
+pub(crate) fn took(ms: u64) -> String {
+    match ms {
+        0..1_000 => format!("{ms} ms"),
+        1_000..60_000 => format!("{:.1}s", ms as f64 / 1e3),
+        60_000..3_600_000 => format!("{}m", ms / 60_000),
+        _ => format!("{:.1}h", ms as f64 / 3.6e6),
+    }
+}
+
+fn share(part: u64, whole: u64) -> Option<f64> {
+    (whole > 0).then(|| part as f64 / whole as f64)
+}
+
+fn percent(part: u64, whole: u64) -> String {
+    share(part, whole).map_or_else(|| "–".into(), |share| format!("{:.1}%", share * 100.))
+}
+
+fn cache_hit(stat: &UsageStat) -> (u64, u64) {
+    let usage = &stat.usage;
+    (
+        usage.cache_read,
+        usage.input + usage.cache_read + usage.cache_write,
     )
 }
 
-fn counts(t: &Totals) -> String {
-    format!(
-        "{} responses · {} generated tools ({} provider-side) · {} executions · {} refusals · {} summaries · {} retries · {} egress · {} failed events",
-        t.responses,
-        t.generated_tools,
-        t.provider_tools,
-        t.tools,
-        t.refusals,
-        t.summaries,
-        t.retries,
-        t.egress,
-        t.failures
-    )
+fn quantile(timing: &harness::Timing, per_mille: u64) -> String {
+    timing.quantile(per_mille).map_or_else(|| "–".into(), took)
 }
 
-pub(crate) fn render(
+fn or_dash(count: u64) -> String {
+    match count {
+        0 => "–".into(),
+        count => design::grouped(count),
+    }
+}
+
+pub(crate) fn tabs(
     view: &Agents,
-    agent: u64,
+    conversations: usize,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let picked = view.usage.tab;
+    let calls = view.usage.data.ready().map(|data| data.whole.calls());
+    let at = Tab::ALL.iter().position(|tab| *tab == picked).unwrap_or(0);
+    let tabs: Vec<_> = Tab::ALL
+        .into_iter()
+        .map(|tab| {
+            let label = match (tab, calls) {
+                (Tab::Conversations, _) => format!("Conversations · {conversations}"),
+                (Tab::Calls, Some(calls)) => format!("Calls · {}", design::grouped(calls)),
+                _ => tab.label().to_owned(),
+            };
+            let click = cx
+                .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.usage_tab(tab, cx));
+            let id = SharedString::from(format!("agent-tab-{}", tab.label().to_lowercase()));
+            design::item(
+                design::tab(id, label, tab == picked, ladder, theme, click),
+                Role::Tab,
+                tab == picked,
+            )
+        })
+        .collect();
+    design::strip(
+        design::composite("agent-tabs", Role::TabList, "Agent")
+            .orientation(Orientation::Horizontal)
+            .wrap()
+            .active(at, Tab::ALL.len())
+            .build()
+            .flex()
+            .children(tabs),
+        ladder,
+        theme,
+    )
+}
+
+fn range_bar(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let state = &view.usage;
+    let picked = Span::ALL.iter().position(|span| *span == state.span);
+    let pick = cx.listener(|view: &mut Agents, span: &Span, _, cx| view.usage_span(*span, cx));
+    let choices = Span::ALL.map(|span| {
+        let id = format!("usage-span-{}", span.label().replace([' ', '…'], ""));
+        (ElementId::Name(id.into()), SharedString::from(span.label()))
+    });
+    let spans = design::segmented(
+        "usage-span",
+        "Range",
+        ladder,
+        theme,
+        picked,
+        choices,
+        move |index, window, app| pick(&Span::ALL[index], window, app),
+    );
+    let refresh = design::button(
+        "usage-refresh",
+        "Refresh",
+        ladder,
+        theme,
+        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_refresh(cx)),
+    )
+    .kind(design::Kind::Quiet);
+    let custom = (state.span == Span::Custom).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(space::SM)
+            .child(
+                design::field(
+                    Input::new("usage-from", &state.from, "Start date").placeholder("YYYY-MM-DD"),
+                    ladder,
+                    theme,
+                )
+                .label("Start · UTC"),
+            )
+            .child(
+                design::field(
+                    Input::new("usage-to", &state.to, "End date").placeholder("YYYY-MM-DD"),
+                    ladder,
+                    theme,
+                )
+                .label("End · excluded"),
+            )
+            .child(design::button(
+                "usage-apply",
+                "Apply",
+                ladder,
+                theme,
+                cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_apply(cx)),
+            ))
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(space::LG)
+                .child(spans)
+                .child(refresh),
+        )
+        .children(custom)
+        .children(
+            state
+                .problem
+                .as_ref()
+                .map(|problem| caption(problem.clone(), theme)),
+        )
+}
+
+fn before_words(span: Span) -> &'static str {
+    match span {
+        Span::Day => "the 24 hours before",
+        Span::Week => "the 7 days before",
+        Span::Month => "the 30 days before",
+        Span::Custom => "the range before",
+    }
+}
+
+fn change(now: u64, before: u64, span: Span) -> String {
+    match share(now, before) {
+        Some(ratio) => {
+            let moved = (ratio - 1.) * 100.;
+            format!("{moved:+.0}% on {}", before_words(span))
+        }
+        None => format!("none in {}", before_words(span)),
+    }
+}
+
+fn reasons_note(data: &Dashboard) -> String {
+    let rows = data
+        .table(Table::Reasons)
+        .map(|ranked| ranked.rows.as_slice());
+    let retried: Vec<String> = rows
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|row| match &row.facet {
+            UsageFacet::Reason {
+                cause: UsageCause::Retry,
+                reason,
+                ..
+            } => Some(format!("{} {}", row.stat.retries, reason)),
+            _ => None,
+        })
+        .take(2)
+        .collect();
+    match retried.is_empty() {
+        true => "model calls tried again".into(),
+        false => retried.join(" · "),
+    }
+}
+
+fn figures(
+    data: &Dashboard,
+    span: Span,
+    per_row: usize,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let whole = &data.whole;
+    let (hit, read) = cache_hit(whole);
+    let (hit_before, read_before) = cache_hit(&data.before);
+    let hit_moved = share(hit, read)
+        .zip(share(hit_before, read_before))
+        .map_or_else(
+            || "of input tokens".to_owned(),
+            |(now, before)| format!("{:+.1} pts of input tokens", (now - before) * 100.),
+        );
+    let calls = whole.calls();
+    let compactions_note = match whole.untokened_summaries {
+        0 => "compaction summaries".to_owned(),
+        count => format!("{} without a token count", design::grouped(count)),
+    };
+    let mut shown = vec![
+        (
+            "tokens",
+            "Tokens",
+            short(whole.tokens()),
+            change(whole.tokens(), data.before.tokens(), span),
+        ),
+        (
+            "response",
+            "Response time",
+            quantile(&whole.response_time, 950),
+            format!("p95 · p50 {}", quantile(&whole.response_time, 500)),
+        ),
+        (
+            "failure",
+            "Failure rate",
+            percent(whole.failures(), calls),
+            format!(
+                "{} of {} {}",
+                design::grouped(whole.failures()),
+                design::grouped(calls),
+                if calls == 1 { "call" } else { "calls" }
+            ),
+        ),
+        ("cache", "Cache hit", percent(hit, read), hit_moved),
+    ];
+    if !ladder.touch {
+        let each = whole.tokens().checked_div(whole.responses).map_or_else(
+            || "–".to_owned(),
+            |each| format!("{} tokens each", short(each)),
+        );
+        shown.extend([
+            (
+                "responses",
+                "Responses",
+                design::grouped(whole.responses),
+                each,
+            ),
+            (
+                "tools",
+                "Tool runs",
+                design::grouped(whole.tool_runs),
+                format!("{} running", took(whole.run_time.ms)),
+            ),
+            (
+                "retries",
+                "Retries",
+                design::grouped(whole.retries),
+                reasons_note(data),
+            ),
+            (
+                "compactions",
+                "Compactions",
+                design::grouped(whole.summaries),
+                compactions_note,
+            ),
+        ]);
+    }
+    let figures = shown
+        .into_iter()
+        .map(|(key, label, value, note)| {
+            let id = SharedString::from(format!("usage-figure-{key}"));
+            design::figure(id, label, value, ladder, theme)
+                .note(note)
+                .into_any_element()
+        })
+        .collect();
+    rows_of(figures, per_row, space::LG)
+}
+
+struct Plot {
+    key: &'static str,
+    label: &'static str,
+    now: String,
+    columns: Vec<(Interval, Vec<(f64, Hsla)>)>,
+    top: f64,
+    keys: Vec<(&'static str, Hsla)>,
+}
+
+fn buckets(data: &Dashboard) -> Vec<(Interval, UsageStat)> {
+    let first = data.interval.from / HOUR * HOUR;
+    let count = (data.interval.to - first).div_ceil(data.step);
+    (0..count)
+        .map(|index| {
+            let from = first + index * data.step;
+            let stat = data
+                .series
+                .iter()
+                .find(|(start, _)| *start == from)
+                .map(|(_, stat)| stat.clone())
+                .unwrap_or_default();
+            let to = (from + data.step).min(data.interval.to);
+            (Interval { from, to }, stat)
+        })
+        .collect()
+}
+
+fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
+    let shade = |opacity: f32| theme.foreground.opacity(opacity);
+    let buckets = buckets(data);
+    let tokens: Vec<_> = buckets
+        .iter()
+        .map(|(at, stat)| {
+            let usage = &stat.usage;
+            let layers = vec![
+                (usage.output as f64, shade(1.)),
+                (usage.input as f64, shade(0.6)),
+                (usage.cache_write as f64, shade(0.4)),
+                (usage.cache_read as f64, shade(0.18)),
+            ];
+            (*at, layers)
+        })
+        .collect();
+    let times: Vec<_> = buckets
+        .iter()
+        .map(|(at, stat)| {
+            let p50 = stat.response_time.quantile(500).unwrap_or(0) as f64;
+            let p95 = stat.response_time.quantile(950).unwrap_or(0) as f64;
+            (
+                *at,
+                vec![(p50, shade(1.)), ((p95 - p50).max(0.), shade(0.25))],
+            )
+        })
+        .collect();
+    let calls: Vec<_> = buckets
+        .iter()
+        .map(|(at, stat)| {
+            let failed = stat.failures();
+            let fine = stat.calls().saturating_sub(failed);
+            (
+                *at,
+                vec![(failed as f64, theme.danger), (fine as f64, shade(0.7))],
+            )
+        })
+        .collect();
+    let hits: Vec<_> = buckets
+        .iter()
+        .map(|(at, stat)| {
+            let (hit, read) = cache_hit(stat);
+            (*at, vec![(share(hit, read).unwrap_or(0.), shade(0.6))])
+        })
+        .collect();
+    let height = |columns: &[(Interval, Vec<(f64, Hsla)>)]| {
+        columns
+            .iter()
+            .map(|(_, layers)| layers.iter().map(|(value, _)| value).sum::<f64>())
+            .fold(0., f64::max)
+    };
+    let whole = &data.whole;
+    let (hit, read) = cache_hit(whole);
+    vec![
+        Plot {
+            key: "tokens",
+            label: "Tokens",
+            now: short(whole.tokens()),
+            top: height(&tokens),
+            columns: tokens,
+            keys: vec![
+                ("output", shade(1.)),
+                ("input", shade(0.6)),
+                ("cache write", shade(0.4)),
+                ("cache read", shade(0.18)),
+            ],
+        },
+        Plot {
+            key: "response",
+            label: "Response time",
+            now: format!("p95 {}", quantile(&whole.response_time, 950)),
+            top: height(&times),
+            columns: times,
+            keys: vec![("p50", shade(1.)), ("p95", shade(0.25))],
+        },
+        Plot {
+            key: "calls",
+            label: "Calls",
+            now: format!(
+                "{} · {} failed",
+                design::grouped(whole.calls()),
+                design::grouped(whole.failures())
+            ),
+            top: height(&calls),
+            columns: calls,
+            keys: vec![("calls", shade(0.7)), ("failed", theme.danger)],
+        },
+        Plot {
+            key: "cache",
+            label: "Cache hit",
+            now: percent(hit, read),
+            top: 1.,
+            columns: hits,
+            keys: vec![("share of input tokens read from cache", shade(0.6))],
+        },
+    ]
+}
+
+fn axis_words(at: u64, step: u64) -> String {
+    match step < DAY {
+        true => format!("{} {}", design::day(at), design::clock(at)),
+        false => design::day(at),
+    }
+}
+
+fn chart(
+    plot: Plot,
+    step: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let top = if plot.top > 0. { plot.top } else { 1. };
+    let first = plot.columns.first().map(|(at, _)| at.from);
+    let last = plot.columns.last().map(|(at, _)| at.from);
+    let columns: Vec<_> = plot
+        .columns
+        .into_iter()
+        .map(|(at, layers)| {
+            let label = format!("Calls from {}", axis_words(at.from, step));
+            let named = SharedString::from(label.clone());
+            let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                let filter = Filter {
+                    facet: None,
+                    interval: at,
+                    label: label.clone(),
+                };
+                view.usage_filter(Some(filter), cx)
+            });
+            let filled: f64 = layers.iter().map(|(value, _)| value).sum();
+            let empty = grown(div(), ((top - filled) / top).clamp(0., 1.) as f32);
+            div()
+                .id(SharedString::from(format!(
+                    "usage-{}-{}",
+                    plot.key, at.from
+                )))
+                .flex_1()
+                .h_full()
+                .flex()
+                .flex_col_reverse()
+                .cursor_pointer()
+                .role(Role::Button)
+                .focusable()
+                .aria_label(named)
+                .on_click(open)
+                .children(layers.into_iter().map(|(value, colour)| {
+                    grown(
+                        div().w_full().bg(colour),
+                        ((value / top).clamp(0., 1.)) as f32,
+                    )
+                }))
+                .child(empty)
+        })
+        .collect();
+    let keys = plot.keys.into_iter().map(|(name, colour)| {
+        div()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .child(div().flex_none().size(space::SM).bg(colour))
+            .child(name)
+    });
+    let axis = [first, last]
+        .into_iter()
+        .flatten()
+        .map(|at| div().child(axis_words(at, step)));
+    div()
+        .id(SharedString::from(format!("usage-chart-{}", plot.key)))
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .p(space::LG)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.background)
+        .child(
+            div()
+                .flex()
+                .items_baseline()
+                .justify_between()
+                .gap(space::SM)
+                .child(
+                    div()
+                        .text_type(ladder.label)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(plot.label),
+                )
+                .child(design::quiet(plot.now, theme)),
+        )
+        .child(
+            div()
+                .h(px(PLOT_HEIGHT))
+                .flex()
+                .items_end()
+                .gap(px(COLUMN_GAP))
+                .border_b_1()
+                .border_color(theme.border)
+                .children(columns),
+        )
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .children(axis),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap(space::LG)
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .children(keys),
+        )
+}
+
+struct Cell {
+    text: String,
+    note: Option<String>,
+    share: Option<f64>,
+    bad: bool,
+    wide: bool,
+}
+
+fn cell(text: impl Into<String>) -> Cell {
+    Cell {
+        text: text.into(),
+        note: None,
+        share: None,
+        bad: false,
+        wide: false,
+    }
+}
+
+impl Cell {
+    fn note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+    fn share(mut self, share: f64) -> Self {
+        self.share = Some(share);
+        self
+    }
+    fn bad(mut self, bad: bool) -> Self {
+        self.bad = bad;
+        self
+    }
+    fn wide(mut self) -> Self {
+        self.wide = true;
+        self
+    }
+}
+
+fn cells(
+    id: SharedString,
+    cells: Vec<Cell>,
+    head: bool,
+    compact: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let shown = cells.into_iter().filter(|cell| !(cell.wide && compact));
+    let row = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(space::MD)
+        .py(space::XS)
+        .when(head, |row| {
+            row.text_type(ladder.caption).text_color(theme.muted)
+        })
+        .when(!head, |row| {
+            row.min_h(ladder.hit)
+                .border_t_1()
+                .border_color(theme.border)
+        });
+    row.children(shown.enumerate().map(|(index, cell)| {
+        let colour = if cell.bad {
+            theme.danger
+        } else {
+            theme.foreground
+        };
+        let words = div()
+            .child(cell.text)
+            .when(!head, |words| words.text_color(colour));
+        let note = cell.note.map(|note| caption(note, theme));
+        let bar = cell.share.map(|share| {
+            let share = share.clamp(0., 1.) as f32;
+            div()
+                .w_full()
+                .h(space::XXS)
+                .flex()
+                .bg(theme.border)
+                .child(grown(div().h_full().bg(theme.foreground), share))
+                .child(grown(div(), 1. - share))
+        });
+        match index {
+            0 => div()
+                .flex_1()
+                .min_w(px(if compact { 0. } else { NAME_AT_LEAST }))
+                .flex()
+                .flex_col()
+                .gap(space::HAIR)
+                .child(words.truncate())
+                .children(note)
+                .children(bar)
+                .into_any_element(),
+            _ => div()
+                .flex_none()
+                .w(px(CELL))
+                .flex()
+                .flex_col()
+                .items_end()
+                .whitespace_nowrap()
+                .child(words)
+                .children(note)
+                .into_any_element(),
+        }
+    }))
+}
+
+fn statuses(stat: &UsageStat) -> String {
+    let failed: Vec<String> = stat
+        .statuses
+        .iter()
+        .filter(|(status, _)| *status >= 400)
+        .map(|(status, count)| format!("{count} × {status}"))
+        .collect();
+    match (failed.is_empty(), stat.request_failed) {
+        (true, 0) => "–".into(),
+        (true, failed) => design::grouped(failed),
+        (false, _) => failed.join(" · "),
+    }
+}
+
+fn cause_words(cause: UsageCause) -> &'static str {
+    match cause {
+        UsageCause::ModelFailure => "model call failed",
+        UsageCause::Retry => "model call retried",
+        UsageCause::ToolFailed => "tool failed",
+        UsageCause::ToolRefused => "tool refused",
+        UsageCause::RequestFailed => "egress request failed",
+    }
+}
+
+fn label_of(facet: &UsageFacet, detail: &Detail, roster: &Roster) -> String {
+    match facet {
+        UsageFacet::Whole => "Every call".into(),
+        UsageFacet::Model { model, summary } => match summary {
+            true => format!("{model} · compaction summaries"),
+            false => model.clone(),
+        },
+        UsageFacet::Tool { name } => name.clone(),
+        UsageFacet::Egress { service, method } => format!("{service} · {method}"),
+        UsageFacet::Reason {
+            cause,
+            reason,
+            place,
+        } => [reason.as_str(), place.as_str(), cause_words(*cause)]
+            .into_iter()
+            .filter(|words| !words.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · "),
+        UsageFacet::Conversation { conversation } => detail
+            .threads
+            .iter()
+            .find(|(row, _)| row.id == *conversation)
+            .map_or_else(
+                || format!("Conversation {conversation}"),
+                |(row, _)| conversation_label(row, Some(roster)),
+            ),
+    }
+}
+
+fn row_cells(table: Table, row: &UsageStatRow, most: u64, now: u64, label: String) -> Vec<Cell> {
+    let stat = &row.stat;
+    let ago = || design::ago(now, stat.last);
+    match table {
+        Table::Models => {
+            let usage = &stat.usage;
+            let answered = stat.responses + stat.summaries;
+            let rate = stat
+                .timed_output
+                .checked_mul(1000)
+                .and_then(|output| output.checked_div(stat.response_time.ms))
+                .map_or_else(|| "–".to_owned(), |rate| format!("{rate}/s"));
+            vec![
+                cell(label),
+                cell(design::grouped(answered)),
+                cell(short(usage.input)).wide(),
+                cell(short(usage.cache_write)).wide(),
+                cell(short(usage.cache_read)).wide(),
+                cell(short(usage.output)).wide(),
+                cell(
+                    stat.tokens()
+                        .checked_div(answered)
+                        .map_or_else(|| "–".into(), short),
+                )
+                .wide(),
+                cell(quantile(&stat.response_time, 500)).wide(),
+                cell(quantile(&stat.response_time, 950)),
+                cell(rate).wide(),
+            ]
+        }
+        Table::Tools => {
+            let runs = stat.tool_runs + stat.tool_refused;
+            let failed = match stat.tool_failed {
+                0 => "–".to_owned(),
+                failed => format!(
+                    "{} · {}",
+                    design::grouped(failed),
+                    percent(failed, stat.tool_runs)
+                ),
+            };
+            vec![
+                cell(label)
+                    .note(design::plural(runs, "run", "runs"))
+                    .share(share(runs, most).unwrap_or(0.)),
+                cell(failed).bad(stat.tool_failed > 0),
+                cell(or_dash(stat.tool_refused))
+                    .bad(stat.tool_refused > 0)
+                    .wide(),
+                cell(quantile(&stat.run_time, 500)).wide(),
+                cell(quantile(&stat.run_time, 950)).wide(),
+                cell(took(stat.run_time.ms)).wide(),
+            ]
+        }
+        Table::Egress => vec![
+            cell(label),
+            cell(design::grouped(stat.requests)),
+            cell(statuses(stat)).bad(stat.request_failed > 0),
+            cell(quantile(&stat.request_time, 500)).wide(),
+            cell(quantile(&stat.request_time, 950)).wide(),
+        ],
+        Table::Reasons => {
+            let count = stat.failures() + stat.retries;
+            vec![
+                cell(label),
+                cell(design::grouped(count)).bad(stat.failures() > 0),
+                cell(ago()).wide(),
+            ]
+        }
+        Table::Conversations => vec![
+            cell(label),
+            cell(design::grouped(stat.responses)).wide(),
+            cell(short(stat.tokens())),
+            cell(design::grouped(stat.tool_runs)).wide(),
+            cell(or_dash(stat.failures())).bad(stat.failures() > 0),
+            cell(or_dash(stat.summaries)).wide(),
+            cell(ago()).wide(),
+        ],
+    }
+}
+
+fn header(table: Table) -> (&'static str, Vec<Cell>) {
+    let named = |names: &[(&str, bool)]| {
+        names
+            .iter()
+            .map(|(name, wide)| match wide {
+                true => cell(*name).wide(),
+                false => cell(*name),
+            })
+            .collect()
+    };
+    match table {
+        Table::Models => (
+            "Models",
+            named(&[
+                ("Model", false),
+                ("Responses", false),
+                ("Input", true),
+                ("Cache write", true),
+                ("Cache read", true),
+                ("Output", true),
+                ("Per response", true),
+                ("p50", true),
+                ("p95", false),
+                ("Output/s", true),
+            ]),
+        ),
+        Table::Tools => (
+            "Tools",
+            named(&[
+                ("Tool · runs", false),
+                ("Failed", false),
+                ("Refused", true),
+                ("p50", true),
+                ("p95", true),
+                ("Time running", true),
+            ]),
+        ),
+        Table::Egress => (
+            "Network",
+            named(&[
+                ("Service · method", false),
+                ("Requests", false),
+                ("Errors", false),
+                ("p50", true),
+                ("p95", true),
+            ]),
+        ),
+        Table::Reasons => (
+            "Failures and retries",
+            named(&[("Reason · where", false), ("Count", false), ("Last", true)]),
+        ),
+        Table::Conversations => (
+            "Conversations",
+            named(&[
+                ("Conversation", false),
+                ("Responses", true),
+                ("Tokens", false),
+                ("Tool runs", true),
+                ("Failed", false),
+                ("Compactions", true),
+                ("Last", true),
+            ]),
+        ),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn table(
+    view: &Agents,
+    table: Table,
+    ranked: &Ranked,
+    data: &Dashboard,
+    detail: &Detail,
+    roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let state = &view.usage;
-    let controls = div()
-        .flex()
-        .flex_wrap()
-        .gap(space::SM)
-        .child(
-            design::field(
-                Input::new("usage-from", &state.from, "Start date").placeholder("YYYY-MM-DD"),
-                ladder,
+    let (title, head) = header(table);
+    let key = title.to_lowercase().replace(' ', "-");
+    let most = ranked
+        .rows
+        .iter()
+        .map(|row| row.stat.tool_runs + row.stat.tool_refused)
+        .max()
+        .unwrap_or(0);
+    let now = view.now.get();
+    let compact = compact(view, ladder);
+    let rows: Vec<_> = ranked
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let label = label_of(&row.facet, detail, roster);
+            let filter = Filter {
+                facet: Some(row.facet.clone()),
+                interval: data.interval,
+                label: label.clone(),
+            };
+            let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                view.usage_filter(Some(filter.clone()), cx)
+            });
+            let id = SharedString::from(format!("usage-{key}-{index}"));
+            let surface = theme.surface;
+            let named = SharedString::from(label.clone());
+            cells(
+                id,
+                row_cells(table, row, most, now, label),
+                false,
+                compact,
                 theme,
-            )
-            .label("Start · UTC"),
-        )
-        .child(
-            design::field(
-                Input::new("usage-to", &state.to, "End date").placeholder("YYYY-MM-DD"),
                 ladder,
-                theme,
             )
-            .label("End · excluded"),
-        )
-        .child(design::button(
-            "usage-apply",
-            "Apply dates",
+            .cursor_pointer()
+            .role(Role::Button)
+            .focusable()
+            .aria_label(named)
+            .hover(move |style| style.bg(surface))
+            .on_click(open)
+        })
+        .collect();
+    let empty = rows
+        .is_empty()
+        .then(|| caption("None in this range.", theme));
+    let more = ranked.more.then(|| {
+        design::button(
+            SharedString::from(format!("usage-{key}-more")),
+            "More",
             ladder,
             theme,
-            cx.listener(|v: &mut Agents, _: &ClickEvent, _, cx| v.usage_apply(cx)),
-        ))
-        .child(
-            design::button(
-                "usage-week",
-                "This week",
-                ladder,
-                theme,
-                cx.listener(|v: &mut Agents, _: &ClickEvent, _, cx| v.usage_week(cx)),
-            )
-            .kind(design::Kind::Outline),
+            cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.usage_more(table, cx)),
         )
-        .child(
-            design::button(
-                "usage-refresh",
-                "Refresh usage",
-                ladder,
-                theme,
-                cx.listener(|v: &mut Agents, _: &ClickEvent, _, cx| v.read_usage(cx)),
-            )
-            .kind(design::Kind::Quiet),
-        );
-    let mut body = panel("interval-usage", theme.surface, theme)
-        .child(design::section_head("usage-heading", "Usage", ladder, theme))
-        .child(caption("Monday–Sunday week or a chosen date range. UTC; end date excluded. Refresh to read new activity.", theme))
-        .child(controls)
-        .children(state.problem.as_ref().map(|problem| caption(problem.clone(), theme)));
-    if let Some(status) = waiting("usage", &state.data, cx, theme, ladder) {
-        return body.child(status).into_any_element();
-    }
-    let report = state
-        .data
-        .ready()
-        .filter(|r| r.agent == agent)
-        .filter(|r| Some(r.interval) == state.interval);
-    let Some(report) = report else {
-        return body
-            .child(caption("Reading the selected interval…", theme))
-            .into_any_element();
-    };
-    if matches!(&*state.data, Loadable::Reloading(..)) {
-        body = body.child(caption("Refreshing usage…", theme));
-    }
-    let total = Report::totals(report.records.iter());
-    body = body.child(div().child(tokens(&total)))
-        .child(caption(counts(&total), theme))
-        .child(caption(format!("{} historical opening-block events have unavailable attribution and are excluded from additive totals. Failed attempts may have unreported tokens; totals are reported usage, not an invoice.", total.unattributed), theme))
-        .child(caption(format!("{} ms execution time (may overlap) · {} ms HTTP round trips, not streamed-work completion", total.work_ms, total.egress_ms), theme))
-        .child(caption(format!("Unavailable: {} summary token counts · {} execution timings · {} event outcomes. Historical metadata, retry/failure classification and request evidence were not recorded.", total.unknown_tokens, total.untimed_work, total.unknown_outcomes), theme))
-        .child(caption("Response tokens are counted once, including generated tool calls; they are never allocated to each tool. Counts and timing are separate evidence, not additional tokens.", theme));
-    if !report.history_complete {
-        body = body.child(caption("History is still being indexed. These totals cover only indexed evidence; refresh after indexing completes.", theme));
-    }
-    if report.records.is_empty() {
-        return body
-            .child(caption("No recorded activity in this interval.", theme))
-            .into_any_element();
-    }
-    body.child(groups(view, report, cx, theme, ladder))
-        .child(records(view, report, cx, theme, ladder))
+        .kind(design::Kind::Quiet)
+    });
+    div()
+        .id(SharedString::from(format!("usage-{key}")))
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .child(design::section_head(
+            SharedString::from(format!("usage-{key}-head")),
+            title,
+            ladder,
+            theme,
+        ))
+        .child(cells(
+            SharedString::from(format!("usage-{key}-columns")),
+            head,
+            true,
+            compact,
+            theme,
+            ladder,
+        ))
+        .children(rows)
+        .children(empty)
+        .children(more)
         .into_any_element()
 }
 
-fn groups(
+pub(crate) fn metrics(
     view: &Agents,
-    report: &Report,
+    agent: u64,
+    detail: &Detail,
+    roster: &Roster,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let state = &view.usage;
-    let mut body = div()
+    let body = div()
+        .id("usage-metrics")
         .flex()
         .flex_col()
-        .gap(space::XS)
-        .child(caption("Break down by", theme));
-    let choices = div().flex().flex_wrap().gap(space::SM).children(
-        [Group::Kind, Group::Conversation, Group::Model]
-            .into_iter()
-            .map(|group| {
-                design::button(
-                    format!("usage-group-{}", group.label()),
-                    group.label(),
-                    ladder,
-                    theme,
-                    cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                        v.usage.group = group;
-                        v.usage.filter = None;
-                        v.usage.offset = 0;
-                        v.usage.group_offset = 0;
-                        cx.notify();
-                    }),
-                )
-                .kind(if state.group == group {
-                    design::Kind::Outline
-                } else {
-                    design::Kind::Quiet
-                })
-            }),
-    );
-    body = body.child(choices);
-    let groups = report.groups(state.group);
-    let size = harness::PageRequest::default().limit() as usize;
-    for (key, total) in groups.iter().skip(state.group_offset).take(size) {
-        let selected = state.filter.as_ref() == Some(key);
-        let filter = key.clone();
-        body = body
-            .child(
-                design::button(
-                    format!("usage-filter-{key}"),
-                    format!("{}{}", if selected { "Selected · " } else { "" }, key),
-                    ladder,
-                    theme,
-                    cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                        v.usage.filter = Some(filter.clone());
-                        v.usage.offset = 0;
-                        cx.notify();
-                    }),
-                )
-                .kind(if selected {
-                    design::Kind::Outline
-                } else {
-                    design::Kind::Quiet
-                }),
-            )
-            .child(caption(tokens(total), theme))
-            .child(caption(
-                format!(
-                    "{} · {} attribution unavailable",
-                    counts(total),
-                    total.unattributed
-                ),
-                theme,
-            ));
+        .gap(space::XL)
+        .child(range_bar(view, cx, theme, ladder));
+    if let Some(status) = waiting("usage", &state.data, cx, theme, ladder) {
+        return body.child(status).into_any_element();
     }
-    if state.group_offset > 0 {
-        body = body.child(
-            design::button(
-                "usage-groups-previous",
-                "Previous groups",
-                ladder,
-                theme,
-                cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                    v.usage.group_offset = v.usage.group_offset.saturating_sub(size);
-                    cx.notify();
-                }),
-            )
-            .kind(design::Kind::Quiet),
-        );
+    let data = state
+        .data
+        .ready()
+        .filter(|data| data.agent == agent)
+        .filter(|data| Some(data.interval) == state.interval);
+    let Some(data) = data else {
+        return body
+            .child(caption("Reading the selected range…", theme))
+            .into_any_element();
+    };
+    let mut notes = Vec::new();
+    if !data.complete {
+        notes.push("Older calls are still being counted into these figures.".to_owned());
     }
-    if state.group_offset + size < groups.len() {
-        body = body.child(
-            design::button(
-                "usage-groups-next",
-                "More groups",
-                ladder,
-                theme,
-                cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                    v.usage.group_offset += size;
-                    cx.notify();
-                }),
-            )
-            .kind(design::Kind::Quiet),
-        );
-    }
-    body.into_any_element()
-}
-
-fn records(
-    view: &Agents,
-    report: &Report,
-    cx: &mut Context<Agents>,
-    theme: &Theme,
-    ladder: &Ladder,
-) -> AnyElement {
-    let state = &view.usage;
-    let selected: Vec<_> = report
-        .records
-        .iter()
-        .rev()
-        .filter(|record| {
-            state
-                .filter
-                .as_ref()
-                .is_none_or(|key| state.group.key(record) == *key)
-        })
-        .collect();
-    let size = harness::PageRequest::default().limit() as usize;
-    let mut body = div()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .child(design::section_head(
-            "usage-evidence",
-            "Call evidence",
-            ladder,
-            theme,
+    if data.whole.unattributed > 0 {
+        notes.push(format!(
+            "{} without attribution are left out.",
+            design::plural(data.whole.unattributed, "event", "events")
         ));
-    if let Some(filter) = &state.filter {
-        body = body
-            .child(caption(
-                format!(
-                    "{} · {} events · {}",
-                    filter,
-                    selected.len(),
-                    tokens(&Report::totals(selected.iter().copied()))
-                ),
-                theme,
-            ))
-            .child(
-                design::button(
-                    "usage-clear-filter",
-                    "Show all activity",
-                    ladder,
-                    theme,
-                    cx.listener(|v: &mut Agents, _: &ClickEvent, _, cx| {
-                        v.usage.filter = None;
-                        v.usage.offset = 0;
-                        cx.notify();
-                    }),
-                )
-                .kind(design::Kind::Quiet),
-            );
     }
-    body = body.child(caption(
-        format!(
-            "{}–{} of {} events",
-            if selected.is_empty() {
-                0
-            } else {
-                state.offset + 1
-            },
-            (state.offset + size).min(selected.len()),
-            selected.len()
-        ),
-        theme,
-    ));
-    for record in selected.iter().skip(state.offset).take(size) {
-        body = body.child(evidence(view, record, cx, theme, ladder));
+    let notes = notes.into_iter().map(|note| {
+        div()
+            .text_type(ladder.caption)
+            .text_color(theme.warning)
+            .child(note)
+    });
+    let step = data.step;
+    let charts: Vec<_> = plots(data, theme)
+        .into_iter()
+        .map(|plot| chart(plot, step, cx, theme, ladder).into_any_element())
+        .collect();
+    let mut tables = Vec::new();
+    for each in Table::ALL {
+        let ranked = data.table(each).cloned().unwrap_or_default();
+        tables.push(table(
+            view, each, &ranked, data, detail, roster, cx, theme, ladder,
+        ));
     }
-    if state.offset > 0 {
-        body = body.child(
-            design::button(
-                "usage-previous",
-                "Previous events",
-                ladder,
-                theme,
-                cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                    v.usage.offset = v.usage.offset.saturating_sub(size);
-                    cx.notify();
-                }),
-            )
-            .kind(design::Kind::Quiet),
-        );
-    }
-    if state.offset + size < selected.len() {
-        body = body.child(
-            design::button(
-                "usage-next",
-                "More events",
-                ladder,
-                theme,
-                cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                    v.usage.offset += size;
-                    cx.notify();
-                }),
-            )
-            .kind(design::Kind::Quiet),
-        );
-    }
-    body.into_any_element()
+    let [models, tools, egress, reasons, conversations]: [AnyElement; 5] = match tables.try_into() {
+        Ok(tables) => tables,
+        Err(_) => return body.into_any_element(),
+    };
+    let per_row = if ladder.touch { 1 } else { 2 };
+    let figure_gap = f32::from(space::LG.to_pixels(px(view.rem)));
+    let figures_per_row = if ladder.touch {
+        2
+    } else if crate::ui::side_width(view) >= (CELL + figure_gap) * 8. {
+        8
+    } else {
+        4
+    };
+    let halves = rows_of(vec![egress, reasons], per_row, space::XL);
+    body.children(notes)
+        .child(figures(data, state.span, figures_per_row, theme, ladder))
+        .child(rows_of(charts, per_row, space::LG))
+        .child(models)
+        .child(tools)
+        .child(halves)
+        .child(conversations)
+        .into_any_element()
 }
 
-fn evidence(
+fn kind_words(record: &UsageRecord) -> (String, String, bool) {
+    match &record.kind {
+        UsageKind::Model { model, usage, .. } => {
+            let all = usage.input + usage.output + usage.cache_read + usage.cache_write;
+            (
+                format!("Model response · {model}"),
+                format!("{} tokens", short(all)),
+                false,
+            )
+        }
+        UsageKind::Summary { usage, .. } => (
+            "Compaction summary".into(),
+            usage.map_or_else(
+                || "tokens not recorded".into(),
+                |usage| format!("{} tokens", short(usage.input + usage.output)),
+            ),
+            false,
+        ),
+        UsageKind::Tool { name, failed, .. } => {
+            let timing = record
+                .started
+                .zip(record.finished)
+                .map(|(from, to)| took(to.saturating_sub(from)));
+            let outcome = match failed {
+                Some(true) => "failed",
+                Some(false) => "ok",
+                None => "no outcome yet",
+            };
+            let words = timing.map_or(outcome.to_owned(), |timing| format!("{outcome} · {timing}"));
+            (format!("Tool · {name}"), words, *failed == Some(true))
+        }
+        UsageKind::ToolRefusal { name, .. } => {
+            (format!("Refused · {name}"), "refused".into(), true)
+        }
+        UsageKind::Retry { reason } => ("Retry".into(), reason.clone(), false),
+        UsageKind::ModelFailure { reason } => ("Model failure".into(), reason.clone(), true),
+        UsageKind::Egress { request, .. } => (
+            format!(
+                "{} · {} {}",
+                request.service, request.method, request.target
+            ),
+            request
+                .status
+                .map_or_else(|| "no answer".into(), |status| format!("HTTP {status}")),
+            request.failed == Some(true),
+        ),
+    }
+}
+
+fn call_row(
     view: &Agents,
     record: &UsageRecord,
     cx: &mut Context<Agents>,
@@ -348,133 +1136,176 @@ fn evidence(
 ) -> AnyElement {
     let event = record.event;
     let open = view.usage.open.contains(&event);
-    let time = chrono::DateTime::from_timestamp_millis(record.time as i64)
-        .map(|t| t.format("%Y-%m-%d %H:%M:%S UTC").to_string())
-        .unwrap_or_else(|| record.time.to_string());
-    let title = format!(
-        "{} · {}",
-        if open { "Hide" } else { "Expand" },
-        Group::Kind.key(record)
-    );
-    let mut body = div().flex().flex_col().gap(space::XS).child(
-        design::button(
-            format!("usage-event-{event}"),
-            title,
-            ladder,
-            theme,
-            cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                if !v.usage.open.remove(&event) {
-                    v.usage.open.insert(event);
-                }
-                cx.notify();
-            }),
-        )
-        .kind(design::Kind::Quiet),
-    );
-    body = body.child(caption(
-        format!("Conversation {} · {}", record.conversation, time),
-        theme,
-    ));
-    if !open {
-        return body.into_any_element();
-    }
-    body = body.child(caption(
-        format!(
-            "Event {} · block {} · frame {} · execution {}",
-            event,
-            record.height,
-            record
-                .frame
-                .map_or_else(|| "unavailable".into(), |f| f.to_string()),
-            record.execution.as_deref().unwrap_or("unavailable")
-        ),
-        theme,
-    ));
-    let timing = record.started.zip(record.finished).map_or_else(
-        || "Execution timing unavailable".into(),
-        |(from, to)| {
-            format!(
-                "Execution start {from} · finish {to} · {} ms",
-                to.saturating_sub(from)
-            )
-        },
-    );
-    body = body.child(caption(timing, theme));
-    if !record.attribution_known {
-        body = body.child(caption("Attribution unavailable: historical opening-block evidence may be inherited. Excluded from additive totals.", theme));
-    }
-    let detail = match &record.kind {
-        UsageKind::Model {
-            model,
-            usage,
-            tools,
-        } => format!(
-            "Model {model} · input {} · output {} · cache read {} · cache write {}. Generated tools: {}",
-            usage.input,
-            usage.output,
-            usage.cache_read,
-            usage.cache_write,
-            tools
-                .iter()
-                .map(|tool| format!("{} ({})", tool.name, tool.id))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-        UsageKind::Summary { model, usage } => format!(
-            "Summary · model {} · billed usage {}",
-            model.as_deref().unwrap_or("unavailable"),
-            usage.map_or_else(
-                || "unavailable; compacted context size is not billed usage".into(),
-                |u| format!(
-                    "input {} · output {} · cache read {} · cache write {}",
-                    u.input, u.output, u.cache_read, u.cache_write
-                )
-            )
-        ),
-        UsageKind::ToolRefusal { id, name } => format!(
-            "Tool {name} · call {id} was refused before execution; no execution time or token allocation."
-        ),
-        UsageKind::Tool { id, name, failed } => format!(
-            "Tool {name} · call {id} · {}. Tokens belong to the producing model response, not this execution.",
-            outcome(*failed)
-        ),
-        UsageKind::Retry { reason } => reason.clone(),
-        UsageKind::ModelFailure { reason } => reason.clone(),
-        UsageKind::Egress { call, request } => format!(
-            "{} {} {} · execution {call} · HTTP {} · {} · request {} → answer {} · {} ms round trip (not streamed-work completion)",
-            request.service,
-            request.method,
-            request.target,
-            request
-                .status
-                .map_or_else(|| "unavailable".into(), |s| s.to_string()),
-            outcome(request.failed),
-            request.started,
-            request.answered,
-            request.answered.saturating_sub(request.started)
-        ),
-    };
-    let thread = record.conversation;
-    body.child(div().child(detail))
+    let (kind, figure, bad) = kind_words(record);
+    let toggle = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+        if !view.usage.open.remove(&event) {
+            view.usage.open.insert(event);
+        }
+        cx.notify();
+    });
+    let line = div()
+        .id(SharedString::from(format!("usage-call-{event}")))
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap(space::MD)
+        .py(space::XS)
+        .min_h(ladder.hit)
+        .border_t_1()
+        .border_color(theme.border)
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .aria_expanded(open)
+        .on_click(toggle)
+        .child(design::quiet(design::date(record.time), theme))
+        .child(div().flex_1().min_w_0().truncate().child(kind))
         .child(
-            design::button(
-                format!("usage-conversation-{event}"),
-                "Open conversation",
-                ladder,
-                theme,
-                cx.listener(move |v: &mut Agents, _: &ClickEvent, _, cx| {
-                    v.go(Screen::Thread(thread), cx)
-                }),
-            )
-            .kind(design::Kind::Outline),
+            div()
+                .flex_none()
+                .text_color(if bad { theme.danger } else { theme.foreground })
+                .child(figure),
+        )
+        .child(design::quiet(
+            format!("Conversation {}", record.conversation),
+            theme,
+        ))
+        .child(design::quiet(if open { "▾" } else { "▸" }, theme));
+    if !open {
+        return line.into_any_element();
+    }
+    let conversation = record.conversation;
+    let mut facts = vec![format!(
+        "Event {} · block {} · frame {} · execution {}",
+        event,
+        record.height,
+        record
+            .frame
+            .map_or_else(|| "unavailable".into(), |frame| frame.to_string()),
+        record.execution.as_deref().unwrap_or("unavailable")
+    )];
+    facts.push(record.started.zip(record.finished).map_or_else(
+        || "Execution timing unavailable".into(),
+        |(from, to)| format!("Took {}", took(to.saturating_sub(from))),
+    ));
+    if !record.attribution_known {
+        facts.push("Attribution unavailable: left out of the figures.".into());
+    }
+    if let UsageKind::Model { usage, tools, .. } = &record.kind {
+        facts.push(format!(
+            "{} input · {} output · {} cache read · {} cache write · {} tool calls asked",
+            design::grouped(usage.input),
+            design::grouped(usage.output),
+            design::grouped(usage.cache_read),
+            design::grouped(usage.cache_write),
+            tools.len()
+        ));
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(line)
+        .children(facts.into_iter().map(|fact| caption(fact, theme)))
+        .child(
+            div().flex().child(
+                design::button(
+                    SharedString::from(format!("usage-conversation-{event}")),
+                    "Open conversation",
+                    ladder,
+                    theme,
+                    cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                        view.go(Screen::Thread(conversation), cx)
+                    }),
+                )
+                .kind(design::Kind::Quiet),
+            ),
         )
         .into_any_element()
 }
 
-fn outcome(failed: Option<bool>) -> &'static str {
-    match failed {
-        Some(true) => "failed",
-        Some(false) => "succeeded",
-        None => "outcome unavailable",
+pub(crate) fn calls(
+    view: &Agents,
+    agent: u64,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let state = &view.usage;
+    let shown = state.filter.as_ref().map_or_else(
+        || "Every call in the range, newest first".to_owned(),
+        |filter| filter.label.clone(),
+    );
+    let clear = state.filter.as_ref().map(|_| {
+        design::button(
+            "usage-clear-filter",
+            "Every call",
+            ladder,
+            theme,
+            cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_filter(None, cx)),
+        )
+        .kind(design::Kind::Quiet)
+    });
+    let body = panel("usage-calls", theme.background, theme).child(
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap(space::SM)
+            .child(design::section_head(
+                "usage-calls-head",
+                shown,
+                ladder,
+                theme,
+            ))
+            .children(clear),
+    );
+    if let Some(status) = waiting("usage-calls", &state.calls, cx, theme, ladder) {
+        return body.child(status).into_any_element();
     }
+    let calls = state
+        .calls
+        .ready()
+        .filter(|calls| calls.agent == agent)
+        .filter(|calls| calls.filter == state.filter);
+    let Some(calls) = calls else {
+        return body
+            .child(caption("Reading the calls…", theme))
+            .into_any_element();
+    };
+    let rows: Vec<_> = calls
+        .records
+        .iter()
+        .map(|record| call_row(view, record, cx, theme, ladder))
+        .collect();
+    let none = match (rows.is_empty(), calls.next.is_some()) {
+        (true, true) => Some("None among these calls; older ones may hold some."),
+        (true, false) => Some("No calls."),
+        _ => None,
+    };
+    let older = calls.next.as_ref().map(|_| {
+        design::button(
+            "usage-older",
+            "Older",
+            ladder,
+            theme,
+            cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_older(cx)),
+        )
+        .kind(design::Kind::Outline)
+    });
+    let newest = (!state.walked.is_empty()).then(|| {
+        design::button(
+            "usage-newest",
+            "Newest",
+            ladder,
+            theme,
+            cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.usage_newest(cx)),
+        )
+        .kind(design::Kind::Quiet)
+    });
+    body.children(rows)
+        .children(none.map(|none| caption(none, theme)))
+        .child(div().flex().gap(space::SM).children(newest).children(older))
+        .into_any_element()
 }

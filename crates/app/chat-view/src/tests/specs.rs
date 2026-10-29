@@ -48,5 +48,15 @@ fn a_spec_block_draws_and_redraws_on_a_press_in_both_shells() {
             !cx.has_text("Sends this op to chat as you."),
             "touch {touch}"
         );
+        assert!(cx.has_text("Cancelled"), "touch {touch}");
     }
+}
+
+#[test]
+fn the_ops_a_reader_settled_are_kept_approved_or_cancelled() {
+    let specs = crate::specs::Specs::default();
+    let settled = [("ping".to_owned(), true), ("wave".to_owned(), false)];
+    let kept: crate::specs::Kept = [("chat-message-m3-block-0".to_owned(), settled.into())].into();
+    specs.keep(kept.clone());
+    assert_eq!(specs.kept(), kept);
 }

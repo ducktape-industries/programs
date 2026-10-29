@@ -11,10 +11,10 @@ mod spec;
 mod surface;
 
 pub use catalog::{CATALOG, Component, Issue, Prop, PropKind, component, validate};
-pub use draw::{Hooks, OpRequest, Submit, render};
+pub use draw::{Hooks, OpRequest, Settle, Submit, render};
 pub use expr::Scope;
 pub use spec::{Element, Hydrator, Spec};
-pub use surface::{Effect, Pending, Surface, Surfaces};
+pub use surface::{Effect, Pending, Settled, Surface, Surfaces};
 
 pub const VERSION: &str = "0.21.3";
 

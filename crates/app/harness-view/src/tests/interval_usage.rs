@@ -36,42 +36,62 @@ pub(super) fn sample() -> harness::UsageRecord {
     }
 }
 
+const PROBLEM: &str = "Use YYYY-MM-DD dates, with End after Start. Dates are UTC.";
+
 #[test]
-fn desktop_expands_recorded_evidence_without_assigning_tokens_to_generated_tools() {
+fn the_metrics_show_the_ranges_figures_and_a_row_opens_the_calls_behind_it() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(cx.has_text("100 input · 10 output · 5 cache read · 2 cache write"));
-    assert!(!cx.has_text("Usage · 39,926 tokens over 1 conversation shown"));
-    cx.simulate_click("usage-event-1");
+    for text in ["Tokens", "117", "Response time", "Models", "reported-model"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    assert!(
+        !cx.has_text("0 input · 0 output · 0 cache read · 0 cache write"),
+        "no all-zero lines: {:?}",
+        cx.texts()
+    );
+    cx.simulate_click("usage-models-0");
     cx.run_until_parked();
-    assert!(cx.has_text("Model reported-model · input 100 · output 10 · cache read 5 · cache write 2. Generated tools: network_call (first), network_query (second)"),"{:?}",cx.texts());
-    cx.simulate_click("usage-group-Model");
+    assert!(
+        cx.has_text("Model response · reported-model"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("117 tokens"), "{:?}", cx.texts());
+    cx.simulate_click("usage-call-1");
     cx.run_until_parked();
-    cx.simulate_click("usage-filter-reported-model");
+    assert!(
+        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write · 2 tool calls asked"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click("usage-clear-filter");
     cx.run_until_parked();
-    assert!(cx.has_text("Show all activity"));
+    assert!(
+        cx.has_text("Every call in the range, newest first"),
+        "{:?}",
+        cx.texts()
+    );
 }
 
 #[test]
-fn custom_dates_and_invalid_ranges_use_the_same_query_evidence() {
+fn custom_dates_read_their_range_and_a_wrong_one_says_why() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("usage-span-Custom");
     cx.run_until_parked();
     cx.simulate_input("usage-from", "2025-10-08");
     cx.simulate_input("usage-to", "2025-10-10");
     cx.simulate_click("usage-apply");
     cx.run_until_parked();
-    assert!(cx.has_text("100 input · 10 output · 5 cache read · 2 cache write"));
+    assert!(cx.has_text("117"), "{:?}", cx.texts());
     cx.simulate_input("usage-to", "2025-10-07");
     cx.simulate_click("usage-apply");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("Use YYYY-MM-DD dates, with End after Start. End is excluded; dates are UTC.")
-    );
-    cx.simulate_click("usage-week");
+    assert!(cx.has_text(PROBLEM), "{:?}", cx.texts());
+    cx.simulate_click("usage-span-7days");
     cx.run_until_parked();
-    assert!(
-        !cx.has_text("Use YYYY-MM-DD dates, with End after Start. End is excluded; dates are UTC.")
-    );
+    assert!(!cx.has_text(PROBLEM), "{:?}", cx.texts());
 }

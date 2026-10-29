@@ -123,6 +123,7 @@ pub struct Lowering<'a> {
     entities: Vec<u64>,
     within: Vec<Vec<crate::memo::Key>>,
     tooltip: bool,
+    child_back: Option<(usize, u32)>,
 }
 
 pub(crate) fn wire_id(id: ElementId) -> wire::ElementIdWire {
@@ -148,6 +149,7 @@ impl<'a> Lowering<'a> {
             entities: Vec::new(),
             within: Vec::new(),
             tooltip: false,
+            child_back: None,
         }
     }
 
@@ -164,6 +166,7 @@ impl<'a> Lowering<'a> {
             entities: Vec::new(),
             within: Vec::new(),
             tooltip: true,
+            child_back: None,
         }
     }
 
@@ -180,14 +183,52 @@ impl<'a> Lowering<'a> {
         entity: u64,
         lower: impl FnOnce(&mut Self) -> wire::Node,
     ) -> wire::Node {
+        let parents = self.entities.len();
         if let Some(&parent) = self.entities.last() {
             let mut memos = self.app.inner.memos.borrow_mut();
             memos.parents.insert(entity, parent);
         }
         self.entities.push(entity);
-        let node = lower(self);
+        let mut node = lower(self);
         self.entities.pop();
+        let is_a_child = parents > 0;
+        if is_a_child {
+            self.take_child_back(parents, entity, &mut node);
+        }
         node
+    }
+
+    fn take_child_back(&mut self, depth: usize, entity: u64, node: &mut wire::Node) {
+        let Some(back) = node
+            .interactivity_mut()
+            .and_then(|interactivity| interactivity.on_back.take())
+        else {
+            return;
+        };
+        self.take_child_back_from_its_check(entity);
+        let is_the_deepest = self.child_back.is_none_or(|(deepest, _)| depth >= deepest);
+        if is_the_deepest {
+            self.child_back = Some((depth, back));
+        }
+    }
+
+    fn take_child_back_from_its_check(&mut self, entity: u64) {
+        let mut memos = self.app.inner.memos.borrow_mut();
+        let kept = crate::memo::MemoId::Entity(entity);
+        let check = memos
+            .hits
+            .iter_mut()
+            .rev()
+            .find(|hit| hit.id == kept)
+            .and_then(|hit| hit.check.as_mut())
+            .and_then(wire::Node::interactivity_mut);
+        if let Some(interactivity) = check {
+            interactivity.on_back = None;
+        }
+    }
+
+    pub(crate) fn child_back(&self) -> Option<u32> {
+        self.child_back.map(|(_, back)| back)
     }
 
     pub(crate) fn memo(&mut self, memo: crate::memo::Memo) -> wire::Node {

@@ -28,7 +28,7 @@ fn a_conversation_says_what_its_agent_waits_for_and_reads_it_again_when_it_chang
         ..Net::default()
     };
     let (mut cx, shared) = seated(net, EDDY);
-    for key in ["agent-12", "thread-7"] {
+    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
@@ -62,7 +62,12 @@ fn a_phone_says_what_its_agent_waits_for() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    for key in ["agent-12", "thread-7", "thread-details"] {
+    for key in [
+        "agent-12",
+        "agent-tab-conversations",
+        "thread-7",
+        "thread-details",
+    ] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }

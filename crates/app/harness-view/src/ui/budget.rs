@@ -20,6 +20,7 @@ use crate::words::{
 const NAME: f32 = 200.;
 const STATE: f32 = 96.;
 const BAR: f32 = 240.;
+const BAR_AT_LEAST: f32 = 120.;
 pub(crate) const SESSION_WEEKLY_SCOPED: f32 = 3.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,10 +231,18 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
     })
 }
 
-pub(crate) fn full(windows: f32, rem: f32) -> Pixels {
+fn across(bar: f32, windows: f32, rem: f32) -> Pixels {
     let gap = space::LG.to_pixels(px(rem));
-    let bars = px(BAR) * windows + gap * (windows - 1.);
+    let bars = px(bar) * windows + gap * (windows - 1.);
     px(NAME + STATE) + gap * 2. + bars
+}
+
+pub(crate) fn full(windows: f32, rem: f32) -> Pixels {
+    across(BAR, windows, rem)
+}
+
+pub(crate) fn narrowest(windows: f32, rem: f32) -> Pixels {
+    across(BAR_AT_LEAST, windows, rem)
 }
 
 fn widest(rows: &[&AccountBudget], rem: f32) -> Pixels {

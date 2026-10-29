@@ -1,7 +1,10 @@
 //! Tools over `chat`: channels, messages, threads and search read as the agent reads them, and
 //! posts and reactions the agent makes as itself. A post lands whole once its call runs (its draft
 //! shows the text as it arrives), a reaction once its input is whole.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
+use abi::role::identity::AccountNumber;
 use chat::{ChannelInfo, MsgRow, Query, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -21,10 +24,12 @@ fn agent(seat: &Seat) -> Principal {
     Principal::Account(seat.agent)
 }
 
-fn channel(info: &ChannelInfo) -> Value {
+fn channel(ctx: &QueryCtx, info: &ChannelInfo, member: bool) -> Value {
     json!({
         "id": info.channel.id,
         "name": info.channel.name,
+        "owner": principal(ctx, &info.channel.owner),
+        "member": member,
         "members_only": info.channel.members_only(),
         "archived": info.channel.archived,
         "newest_seq": info.head_seq,
@@ -64,6 +69,8 @@ fn channel_schema() -> Value {
 #[derive(Deserialize)]
 pub(crate) struct ChannelsArgs {
     name: Option<String>,
+    account: Option<AccountNumber>,
+    member: Option<bool>,
     cursor: Option<String>,
     limit: Option<u64>,
 }
@@ -79,6 +86,23 @@ fn channels(
     }
 }
 
+fn seated(
+    ctx: &ExecCtx,
+    seat: &Seat,
+    principal: Principal,
+    rows: &[ChannelInfo],
+) -> Result<BTreeSet<String>, Error> {
+    let channel_ids = rows.iter().map(|info| info.channel.id.clone()).collect();
+    let asked = Query::Seated {
+        principal,
+        channel_ids,
+    };
+    match ask(ctx, seat, asked)? {
+        Reply::Seated(ids) => Ok(ids.into_iter().collect()),
+        other => Err(unexpected(chat::PROGRAM, "Seated", &other)),
+    }
+}
+
 fn named(info: &ChannelInfo, wanted: &str) -> bool {
     info.channel.name.to_lowercase().contains(wanted)
         || info.channel.id.to_lowercase().contains(wanted)
@@ -88,13 +112,15 @@ pub(crate) struct Channels;
 
 impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
-    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, whether only members post, and the newest message's seq. With name, filter each page to channels whose name or id holds it. A page can be empty with a next cursor.";
+    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, whether only members post, and the newest message's seq. Only the owner and seated members post in a members-only room, and only a direct room's two seated peers read it. With name, filter each page to channels whose name or id holds it; with member, to the rooms where you (or account) hold a seat, or don't. A page can be empty with a next cursor.";
     type Args = ChannelsArgs;
 
     fn schema() -> Value {
         object(
             json!({
                 "name": { "type": "string", "description": "only the channels whose name or id holds this text, in any case, like j-071 or engineering" },
+                "account": { "type": "integer", "minimum": 1, "description": "whose seat each channel's member says, like the account you mean to point there; you if omitted" },
+                "member": { "type": "boolean", "description": "true: only the rooms where you (or account) hold a member seat; false: only the rooms where not; every room if omitted" },
                 "limit": { "type": "integer", "minimum": 1, "description": "at most this many channels examined per page; the normal chat page if omitted" },
                 "cursor": cursor_schema(),
             }),
@@ -106,11 +132,81 @@ impl Tool for Channels {
         let mut asked = page(&args.cursor)?;
         asked.limit = args.limit;
         let rows = channels(ctx, seat, asked)?;
+        let account = args.account.map_or_else(|| agent(seat), Principal::Account);
+        let seats = seated(ctx, seat, account, &rows.items)?;
         let wanted = args.name.map(|name| name.to_lowercase());
+        let listed: Vec<Value> = rows
+            .items
+            .iter()
+            .filter_map(|info| {
+                let member = seats.contains(&info.channel.id);
+                let is_named = wanted.as_ref().is_none_or(|name| named(info, name));
+                let is_seated_as_asked = args.member.is_none_or(|asked| asked == member);
+                let is_listed = is_named && is_seated_as_asked;
+                is_listed.then(|| channel(ctx, info, member))
+            })
+            .collect();
         Ok(Run::Done(json!({
-            "channels": rows.items.iter()
-                .filter(|info| wanted.as_ref().is_none_or(|name| named(info, name)))
-                .map(channel).collect::<Vec<_>>(),
+            "channels": listed,
+            "next": next(&rows.next),
+        })))
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MembersArgs {
+    channel: String,
+    limit: Option<u64>,
+    cursor: Option<String>,
+}
+
+pub(crate) struct Members;
+
+impl Tool for Members {
+    const NAME: &'static str = "chat_members";
+    const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers, and only they read it.";
+    type Args = MembersArgs;
+
+    fn schema() -> Value {
+        object(
+            json!({
+                "channel": channel_schema(),
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many members; the normal chat page if omitted" },
+                "cursor": cursor_schema(),
+            }),
+            &["channel"],
+        )
+    }
+
+    fn run(ctx: &ExecCtx, seat: &Seat, args: MembersArgs) -> Result<Run, Error> {
+        let asked = Query::Channel {
+            channel_id: args.channel.clone(),
+        };
+        let room = match ask(ctx, seat, asked)? {
+            Reply::Channel(room) => room,
+            other => return Err(unexpected(chat::PROGRAM, "Channel", &other)),
+        };
+        let Some(room) = room else {
+            return Err(::program::invalid(format!("no channel {}", args.channel)));
+        };
+        let mut page = page(&args.cursor)?;
+        page.limit = args.limit;
+        let asked = Query::Members {
+            channel_id: args.channel,
+            page,
+        };
+        let rows = match ask(ctx, seat, asked)? {
+            Reply::Members(rows) => rows,
+            other => return Err(unexpected(chat::PROGRAM, "Members", &other)),
+        };
+        let members: Vec<Value> = rows
+            .items
+            .iter()
+            .map(|row| principal(ctx, &row.principal))
+            .collect();
+        Ok(Run::Done(json!({
+            "owner": principal(ctx, &room.channel.owner),
+            "members": members,
             "next": next(&rows.next),
         })))
     }

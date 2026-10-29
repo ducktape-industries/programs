@@ -72,6 +72,8 @@ fn an_agents_page_says_who_starts_its_conversations_and_its_manager_claims_them(
     let (mut cx, _) = seated(Net::default(), EDDY);
     harness_takes(&cx);
     open(&mut cx, "agent-12");
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(
         cx.has_text("Who can start its conversations"),
         "{:?}",
@@ -82,6 +84,8 @@ fn an_agents_page_says_who_starts_its_conversations_and_its_manager_claims_them(
         "{:?}",
         cx.texts()
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     open(&mut cx, "agent-claim");
     assert_eq!(
         cx.host().requests::<Submit<harness::Harness>>(),
@@ -89,6 +93,8 @@ fn an_agents_page_says_who_starts_its_conversations_and_its_manager_claims_them(
     );
     let (mut cx, _) = seated(Net::default(), ADA);
     open(&mut cx, "agent-12");
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(
         cx.find("agent-claim").is_none(),
         "only its manager claims them"
@@ -110,6 +116,8 @@ fn a_reader_the_conversations_policy_lists_starts_them_and_a_claimed_agent_offer
         vec![team.clone()],
     );
     open(&mut cx, "agent-12");
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.has_text("Eddy and Ada"), "{:?}", cx.texts());
     assert!(
         cx.find("agent-new-thread").is_some(),
@@ -118,6 +126,8 @@ fn a_reader_the_conversations_policy_lists_starts_them_and_a_claimed_agent_offer
     let (mut cx, _) = seated(Net::default(), EDDY);
     owned(&cx, vec![(scouts(), EDDY, team.clone())], vec![team]);
     open(&mut cx, "agent-12");
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.has_text("You and Ada"), "{:?}", cx.texts());
     assert!(cx.find("agent-claim").is_none(), "Eddy holds them already");
 }
@@ -178,6 +188,8 @@ fn on_a_phone_the_manager_claims_from_the_agents_sheet_and_back_closes_a_policy_
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
     open(&mut cx, "agent-12");
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(
         cx.has_text("Who can start its conversations"),
         "{:?}",
@@ -196,6 +208,7 @@ fn on_a_phone_the_manager_claims_from_the_agents_sheet_and_back_closes_a_policy_
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
     open(&mut cx, "agent-12");
+    open(&mut cx, "agent-tab-conversations");
     open(&mut cx, "agent-conversations-policy");
     assert!(cx.find("agent-conversations-policy/sheet").is_some());
     cx.simulate_back();

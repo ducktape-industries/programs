@@ -760,16 +760,11 @@ pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, E
                 Some(config) => config,
                 None => configured_now(ctx, &row)?,
             };
-            let whole = crate::replies::read(ctx, id)?.is_some_and(|partial| streamed(&partial));
             let read = move |partial: Option<Partial>| match partial.filter(streamed) {
                 Some(partial) => Ok(wire::folded(partial)),
                 None => Err(Failure::lost(text)),
             };
             calls.extend(conclude(ctx, id, upto, config, read).await?);
-            if whole {
-                let line = "its model's reply had streamed whole when the call was cut off; harness recorded it and placed its calls";
-                tell(ctx, &row, line.to_owned(), "its model call was lost").await?;
-            }
         }
         Asking::Running => {
             let mut row = row;

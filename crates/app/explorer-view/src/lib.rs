@@ -69,6 +69,7 @@ impl Render for Explorer {
     }
 }
 
+#[cfg(feature = "export")]
 export_view!(Explorer);
 
 #[cfg(test)]

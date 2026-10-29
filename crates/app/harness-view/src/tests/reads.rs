@@ -39,6 +39,8 @@ fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
 fn open_thread(cx: &mut TestAppContext) {
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
 }
@@ -48,11 +50,7 @@ fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("117"), "{:?}", cx.texts());
     let frames = frames_asked(&cx);
     assert!(frames.is_empty(), "{frames:?}");
     let asked = cx.host().requests::<Query<harness::Harness>>();
@@ -263,6 +261,8 @@ fn agent_queries_do_not_wait_for_the_setup_answer() {
 fn transcript_queries_do_not_wait_for_service_metadata() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     let before = cx.host().requests::<Query<harness::Harness>>().len();
     cx.host().never::<Query<egress::Egress>>();

@@ -1,77 +1,66 @@
+use super::display::{short, took};
 use super::*;
-use harness::{Usage, UsageKind, UsageRecord};
-
-fn record(kind: UsageKind) -> UsageRecord {
-    UsageRecord {
-        agent: 21,
-        conversation: 7,
-        frame: None,
-        event: 1,
-        height: 3,
-        time: 100,
-        started: None,
-        finished: None,
-        kind,
-        execution: None,
-        attribution_known: true,
-    }
-}
 
 #[test]
-fn grouping_does_not_allocate_response_tokens_to_generated_tools() {
-    let response = record(UsageKind::Model {
-        model: "actual".into(),
-        usage: Usage {
-            input: 100,
-            output: 10,
-            cache_read: 5,
-            cache_write: 2,
-        },
-        tools: vec![],
-    });
-    let tool = record(UsageKind::Tool {
-        id: "child".into(),
-        name: "network_call".into(),
-        failed: Some(false),
-    });
-    let mut report = Report::new(21, Interval { from: 0, to: 200 });
-    report.records = vec![response, tool];
-    let groups = report.groups(Group::Kind);
-    assert_eq!(groups["Model response"].usage.input, 100);
-    assert_eq!(groups["Tool · network_call"].usage.input, 0);
-    let total = Report::totals(report.records.iter());
+fn a_range_splits_into_at_most_a_month_of_columns_on_whole_hours() {
+    let day = Interval { from: 0, to: DAY };
+    assert_eq!(day.step(), HOUR);
     assert_eq!(
-        (total.usage.input, total.responses, total.tools),
-        (100, 1, 1)
+        Interval {
+            from: 0,
+            to: 7 * DAY
+        }
+        .step(),
+        6 * HOUR
+    );
+    assert_eq!(
+        Interval {
+            from: 0,
+            to: 30 * DAY
+        }
+        .step(),
+        DAY
+    );
+    assert_eq!(
+        Interval {
+            from: 0,
+            to: 90 * DAY
+        }
+        .step(),
+        7 * DAY
+    );
+    assert_eq!(
+        Interval {
+            from: 7 * DAY,
+            to: 14 * DAY
+        }
+        .before(),
+        Interval {
+            from: 0,
+            to: 7 * DAY
+        }
     );
 }
 
 #[test]
-fn retry_time_and_unknowns_are_not_silently_lost() {
-    let mut retry = record(UsageKind::Retry {
-        reason: "attempt".into(),
-    });
-    retry.started = Some(100);
-    retry.finished = Some(140);
-    let unknown = record(UsageKind::Retry {
-        reason: "old".into(),
-    });
-    let total = Report::totals([&retry, &unknown].into_iter());
+fn a_span_ends_at_the_hour_after_now() {
+    let now = 10 * DAY + HOUR / 2;
     assert_eq!(
-        (total.retries, total.work_ms, total.untimed_work),
-        (2, 40, 1)
+        ending(Span::Day, now),
+        Some(Interval {
+            from: 9 * DAY + HOUR,
+            to: 10 * DAY + HOUR
+        })
     );
-    retry.attribution_known = false;
-    let total = Report::totals([&retry].into_iter());
-    assert_eq!((total.events, total.work_ms, total.unattributed), (0, 0, 1));
+    assert_eq!(ending(Span::Custom, now), None);
 }
 
 #[test]
-fn week_is_monday_utc_and_crosses_calendar_year_without_lifetime_data() {
-    let now = millis(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap()).unwrap();
-    let range = week(now).unwrap();
-    assert_eq!(date(range.from).to_string(), "2026-12-28");
-    assert_eq!(date(range.to).to_string(), "2027-01-04");
-    assert!(range.from <= now);
-    assert!(range.to > now);
+fn figures_read_short() {
+    assert_eq!(short(9_999), "9,999");
+    assert_eq!(short(152_000), "152K");
+    assert_eq!(short(3_550_000), "3.55M");
+    assert_eq!(took(850), "850 ms");
+    assert_eq!(took(39_400), "39.4s");
+    assert_eq!(took(29 * 60_000), "29m");
 }

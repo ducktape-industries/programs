@@ -76,6 +76,8 @@ fn a_search_and_a_fetch_read_as_what_they_did_and_found() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     for words in [

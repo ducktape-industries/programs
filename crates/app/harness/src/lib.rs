@@ -24,6 +24,7 @@ mod listening;
 mod meter;
 pub use meter::MeterRow;
 mod model_change;
+mod network_list;
 mod pairing;
 mod payloads;
 mod pictures;
@@ -53,7 +54,8 @@ mod tools;
 mod turns;
 mod usage;
 pub use usage::{
-    Summed, ThreadHour, UsageEgress, UsageHour, UsageKind, UsagePage, UsageRecord, UsageTool,
+    Summed, ThreadHour, Timing, UsageCause, UsageEgress, UsageFacet, UsageFacets, UsageHour,
+    UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats, UsageTool,
 };
 mod unanswered;
 mod waits;
@@ -216,6 +218,10 @@ pub enum Op {
         bodies: Vec<Body>,
         forming: Option<Partial>,
     },
+    #[tool_op(
+        description = "Add the usage records saved before the usage stats began to those stats (`UsageStats`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once, and a record changed after it was counted moves its counts."
+    )]
+    FillUsageStats { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1437,6 +1443,31 @@ pub enum Query {
         to: u64,
         page: PageRequest,
     },
+    #[ask(Reply::UsageStats(UsageStats))]
+    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
+    #[tool_query(
+        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. A page at a time. Anyone may."
+    )]
+    UsageStats {
+        agent: u64,
+        from: u64,
+        to: u64,
+        facets: UsageFacets,
+        step: Option<u64>,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageCalls(UsagePage))]
+    #[reads(usage::RECORDS, usage::COMPLETE)]
+    #[tool_query(
+        description = "One agent's usage records in [from,to) in milliseconds since Unix epoch, newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may."
+    )]
+    UsageCalls {
+        agent: u64,
+        from: u64,
+        to: u64,
+        facet: Option<UsageFacet>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1484,6 +1515,8 @@ pub enum Reply {
     Placed(PageResponse<PlacedTurn>),
     UsageHours(PageResponse<UsageHour>),
     UsageThreadHours(PageResponse<ThreadHour>),
+    UsageStats(UsageStats),
+    UsageCalls(UsagePage),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1723,6 +1756,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("frames", Value::count(bodies.len() as u64)),
             ],
         ),
+        Op::FillUsageStats { limit } => (
+            "Fill the usage stats".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1786,6 +1823,7 @@ fn op_variants_only_append() {
             "FillUsageHours",
             "OpenExternal",
             "Record",
+            "FillUsageStats",
         ]
     );
 }
@@ -1854,6 +1892,8 @@ fn query_variants_only_append() {
             "Placed",
             "UsageHours",
             "UsageThreadHours",
+            "UsageStats",
+            "UsageCalls",
         ]
     );
 }

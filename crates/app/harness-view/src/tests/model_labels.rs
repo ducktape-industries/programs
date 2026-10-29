@@ -53,6 +53,8 @@ fn session_models(touch: bool) {
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     label(&cx, 7, "gpt-6.1-sol");
     label(&cx, 3, "opus-5-5");
     label(&cx, 11, SONNET);
@@ -76,10 +78,14 @@ fn session_models(touch: bool) {
     label(&cx, 11, "front-model-updated");
     label(&cx, 7, "session-model-updated");
     label(&cx, 3, "opus-5-5");
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
     assert!(cx.find("thread-13").is_some(), "{:?}", cx.texts());
     assert!(cx.find("thread-13-model").is_none());
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("agent-sessions-open");
     cx.run_until_parked();
     cx.simulate_click("thread-7");

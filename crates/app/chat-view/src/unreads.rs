@@ -1,15 +1,17 @@
 //! The Unreads page's model: every timeline and thread the device's read positions leave unread,
-//! read from chat's `Unreads` and asked again whenever the positions or heads it was asked by move.
+//! read from chat's `Unreads` a page of unread messages at a time, and asked again whenever the
+//! positions or heads it was asked by move.
 use chat::{ReadPosition, UnreadPlace};
 use view::prelude::*;
 
 use crate::{Chat, Page};
 
+pub(crate) const PAGE: u64 = 200;
+
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Asked {
     rooms: Vec<(String, ReadPosition, u64)>,
     rows: u32,
-    reach: Option<u64>,
 }
 
 impl Asked {
@@ -17,6 +19,18 @@ impl Asked {
         (self.rooms.iter())
             .map(|(room, position, _)| (room.clone(), position.clone()))
             .collect()
+    }
+
+    fn ask(&self, account: u64, after: Option<Vec<u8>>) -> chat::ask::Unreads {
+        chat::ask::Unreads {
+            account,
+            rooms: self.positions(),
+            rows: self.rows,
+            page: chat::PageRequest {
+                after,
+                limit: Some(PAGE),
+            },
+        }
     }
 }
 
@@ -26,7 +40,7 @@ pub(crate) struct Unreads {
     pub(crate) for_me: bool,
     pub(crate) places: Loadable<Vec<UnreadPlace>>,
     pub(crate) next: Option<Vec<u8>>,
-    reach: Option<u64>,
+    pages: usize,
     asked: Option<Asked>,
     more: Option<Task<()>>,
 }
@@ -40,6 +54,28 @@ pub(crate) fn rows_shown(touch: bool) -> u32 {
 
 pub(crate) fn last_seq(place: &UnreadPlace) -> u64 {
     place.rows.last().map_or(place.first, |row| row.seq)
+}
+
+pub(crate) fn merge(places: &mut Vec<UnreadPlace>, page: Vec<UnreadPlace>, rows: u32) {
+    let shown = usize::try_from(rows).unwrap_or(usize::MAX);
+    for place in page {
+        let same = |held: &&mut UnreadPlace| {
+            held.channel_id == place.channel_id && held.thread == place.thread
+        };
+        let Some(held) = places.iter_mut().find(same) else {
+            places.push(place);
+            continue;
+        };
+        held.unread += place.unread;
+        held.meant += place.meant;
+        held.first = held.first.min(place.first);
+        held.newest = held.newest.max(place.newest);
+        let mut kept = place.rows;
+        kept.append(&mut held.rows);
+        let skipped = kept.len().saturating_sub(shown);
+        kept.drain(..skipped);
+        held.rows = kept;
+    }
 }
 
 impl Chat {
@@ -118,7 +154,6 @@ impl Chat {
         let asked = Asked {
             rooms,
             rows: rows_shown(touch),
-            reach: self.unreads.reach,
         };
         if self.unreads.asked.as_ref() == Some(&asked) {
             return;
@@ -130,31 +165,49 @@ impl Chat {
             self.unreads.next = None;
             return;
         }
-        let ask = chat::ask::Unreads {
-            account,
-            rooms: asked.positions(),
-            rows: asked.rows,
-            page: chat::PageRequest {
-                after: None,
-                limit: asked.reach,
-            },
-        };
-        let task = cx.land(cx.host().query(ask), |chat, answer, cx| {
-            match answer {
-                Ok(page) => {
-                    chat.unreads.places = Loadable::Ready(page.items);
-                    chat.unreads.next = page.next;
-                }
-                Err(refusal) => chat.unreads.places = Loadable::Failed(refusal),
-            }
-            cx.notify();
-        });
+        let pages = self.unreads.pages.max(1);
+        let task = self.read_unreads(account, asked, None, pages, Vec::new(), cx);
         self.unreads.places = match self.unreads.places.take() {
             Loadable::Ready(places) | Loadable::Reloading(places, _) => {
                 Loadable::Reloading(places, task)
             }
             _ => Loadable::Loading(task),
         };
+    }
+
+    fn read_unreads(
+        &mut self,
+        account: u64,
+        asked: Asked,
+        after: Option<Vec<u8>>,
+        pages: usize,
+        mut gathered: Vec<UnreadPlace>,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
+        let ask = asked.ask(account, after);
+        cx.land(cx.host().query(ask), move |chat, answer, cx| {
+            match answer {
+                Ok(page) => {
+                    merge(&mut gathered, page.items, asked.rows);
+                    if let (Some(next), true) = (&page.next, pages > 1) {
+                        let after = Some(next.clone());
+                        let task =
+                            chat.read_unreads(account, asked, after, pages - 1, gathered, cx);
+                        chat.unreads.places = match chat.unreads.places.take() {
+                            Loadable::Ready(places) | Loadable::Reloading(places, _) => {
+                                Loadable::Reloading(places, task)
+                            }
+                            _ => Loadable::Loading(task),
+                        };
+                        return;
+                    }
+                    chat.unreads.places = Loadable::Ready(gathered);
+                    chat.unreads.next = page.next;
+                }
+                Err(refusal) => chat.unreads.places = Loadable::Failed(refusal),
+            }
+            cx.notify();
+        })
     }
 
     pub(crate) fn more_unreads(&mut self, cx: &mut Context<Self>) {
@@ -166,16 +219,8 @@ impl Chat {
         ) else {
             return;
         };
-        let ask = chat::ask::Unreads {
-            account,
-            rooms: asked.positions(),
-            rows: asked.rows,
-            page: chat::PageRequest {
-                after: Some(after),
-                limit: None,
-            },
-        };
-        let task = cx.land(cx.host().query(ask), |chat, answer, cx| {
+        let ask = asked.ask(account, Some(after));
+        let task = cx.land(cx.host().query(ask), move |chat, answer, cx| {
             chat.unreads.more = None;
             let page = match answer {
                 Ok(page) => page,
@@ -184,13 +229,9 @@ impl Chat {
             let Some(places) = chat.unreads.places.ready_mut() else {
                 return;
             };
-            places.extend(page.items);
-            let reach = Some(places.len() as u64);
+            merge(places, page.items, asked.rows);
             chat.unreads.next = page.next;
-            chat.unreads.reach = reach;
-            if let Some(asked) = &mut chat.unreads.asked {
-                asked.reach = reach;
-            }
+            chat.unreads.pages = chat.unreads.pages.max(1) + 1;
             cx.notify();
         });
         self.unreads.more = Some(task);

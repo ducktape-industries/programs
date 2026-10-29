@@ -539,6 +539,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     UNANSWERED_CLOSED.table(),
     MODEL_KEPT.table(),
     SECTIONS.table(),
+    crate::network_list::LIST.table(),
     INHERITED_THROUGH.table(),
     crate::branches::BRANCHES.table(),
     crate::gather::GROUPS_TABLE,
@@ -570,4 +571,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::hours::SINCE.table(),
     crate::usage::hours::FILLED.table(),
     crate::usage::hours::FILL_DONE.table(),
+    crate::usage::stats::STATS.table(),
+    crate::usage::stats::SINCE.table(),
+    crate::usage::stats::FILLED.table(),
+    crate::usage::stats::FILL_DONE.table(),
 ];

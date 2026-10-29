@@ -89,8 +89,8 @@ pub mod tables {
         ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, EMOJIS,
         FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
         MESSAGE_IDS, MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN,
-        REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS,
-        WRAPS_BY_EPOCH,
+        POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS,
+        WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -357,6 +357,8 @@ pub enum Op {
         first: Option<::program::ProgramId>,
         last: Option<::program::ProgramId>,
     },
+    #[tool_op(description = "List in PostedIn the rooms accounts wrote in before chat kept that list: reads the first posts chat keeps of the next limit (room, author) pairs after after (null: the first), adds each author account's room PostedIn misses, and walks on by itself, a run a block, until the last, which marks the list filled: a run after that does nothing. Anyone may; running it again adds nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_posted_in)]
+    FillPostedIn { after: Option<Vec<u8>>, limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -686,7 +688,7 @@ pub enum Query {
         state::LISTENING,
         state::NOTICES
     )]
-    #[tool_query(description = "Every place holding unread messages for the supplied per-room read positions, a room's timeline or one thread each, newest unread first, a page at a time: its unread and meant-for-reader counts as ReadCounts counts them, its first unread seq, its thread's root and its newest rows unread messages.", example = examples::unreads)]
+    #[tool_query(description = "Every place holding unread messages for the supplied per-room read positions, a room's timeline or one thread each, a page of at most limit unread messages at a time: the room with the newest message first and, within a room, the newest unread first. Each place carries this page's unread and meant-for-reader counts of it (a place a page boundary cuts comes again on the next page with the rest), its oldest unread seq on the page, its thread's root and its newest rows unread messages.", example = examples::unreads)]
     Unreads {
         account: AccountNumber,
         rooms: Vec<(String, ReadPosition)>,
@@ -1364,6 +1366,7 @@ fn op_variants_only_append() {
             "AddEmoji",
             "RemoveEmoji",
             "Migrate",
+            "FillPostedIn",
         ]
     );
 }

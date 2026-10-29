@@ -243,6 +243,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
+        Op::FillPostedIn { .. } => {
+            return Description {
+                title: "List the rooms accounts wrote in before chat kept that list".to_owned(),
+                fields: vec![],
+            };
+        }
         Op::Watch {
             channel_id,
             watching,

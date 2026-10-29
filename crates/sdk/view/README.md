@@ -612,7 +612,13 @@ tells what `cx.subscribe(&child, ..)`s, and `cx.observe(&child, ..)` hears
 its notify, for as long as the `Subscription` is kept. The snapshot is the
 root's serde alone: keep a child `#[serde(skip)]` in an `Option`, beside its
 subscriptions, and build both in `attach`, so a restore builds them again.
-A child is not a `View`: it logs with `cx.host().log(..)`.
+A child is not a `View`: it logs with `cx.host().log(..)`. A child's root
+`on_back` is the view's Back while the child is drawn: the frame carries the
+deepest drawn one at its root, over its parents', so a child with somewhere
+to go back to takes the phone's Back and one at its own root leaves it to
+its parent (`tests/child_back.rs`). A view built as another's child (node,
+explorer, compute and harness views) is a dependency with
+`default-features = false`, which leaves out its wasm exports.
 `tests/gpui_entities.rs` is the whole of it.
 
 ## Keeping a subtree
