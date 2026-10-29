@@ -21,6 +21,7 @@ mod attachments;
 mod bursts;
 mod channel_meta;
 mod citations;
+mod code_cards;
 mod context_menus;
 mod cost;
 mod custom_emoji;

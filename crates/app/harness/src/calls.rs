@@ -199,6 +199,7 @@ pub(crate) fn relayable(
     crate::deploy::validate(ctx, target, payload, rollback)?;
     if target == chat::PROGRAM {
         crate::citations::validate(ctx, payload)?;
+        crate::pasted_code::validate(payload)?;
     }
     let env = ctx.env();
     let bound = |role: &str| env.roles.get(role).is_some_and(|program| program == target);

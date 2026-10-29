@@ -120,9 +120,16 @@ impl Forge {
     }
 
     pub(crate) fn land_link(&mut self, cx: &mut Context<Self>) {
-        let Some(segments) = self.nav.linked.clone() else {
+        let Some(mut segments) = self.nav.linked.clone() else {
             return;
         };
+        let lines = segments
+            .last()
+            .and_then(|last| forge::line_range(last))
+            .map(|(first, last)| (first as usize, last as usize));
+        if lines.is_some() {
+            segments.pop();
+        }
         let refs = match self.stage(&self.refs_query()) {
             Stage::Loading => return,
             Stage::Failed(refusal) => Err(design::sentence(refusal)),
@@ -147,6 +154,7 @@ impl Forge {
         if let Some((rev, path)) = linked(&segments, &refs, oid_hex(hash)) {
             self.nav.linked = None;
             self.nav.rev = Some(rev);
+            self.nav.marked = lines.map(|(first, last)| (path.clone().into_bytes(), first, last));
             return self.land_path(path, cx);
         }
         let names: Vec<Vec<u8>> = match self.tree_query(Vec::new()) {
@@ -267,6 +275,7 @@ impl Forge {
         self.nav.blob = kept.blob;
         self.nav.folder = kept.folder;
         self.nav.goto = kept.goto;
+        self.nav.marked = kept.marked;
         self.nav.tab = tab;
         if self.touch && tab != RepoTab::Code {
             self.nav.folder = None;
@@ -390,6 +399,7 @@ impl Forge {
         self.wrap = false;
         self.source = false;
         self.nav.cursor = Some(path.clone());
+        self.nav.marked = None;
         self.open_in_tab(&path, &oid, self.touch);
         self.nav.blob = Some((path, oid));
         self.moved(cx);
@@ -453,10 +463,28 @@ impl Forge {
             Some((forge::EntryKind::Directory, _)) => {
                 self.nav.expanded.insert(path);
             }
-            Some((_, oid)) => self.nav.blob = Some((path, oid)),
+            Some((_, oid)) => {
+                self.reveal_marked(&path);
+                self.nav.blob = Some((path, oid));
+            }
             None if self.touch => self.nav.missing = Some(path),
             None => self.notice = words::no_path(&path),
         }
+    }
+
+    fn reveal_marked(&mut self, path: &[u8]) {
+        let Some((_, first, _)) = self.nav.marked.as_ref().filter(|(at, ..)| at == path) else {
+            return;
+        };
+        self.editor.line = Some(*first);
+        self.editor
+            .scroll
+            .scroll_to_item(first.saturating_sub(1), ScrollStrategy::Top);
+    }
+
+    pub(crate) fn marked_lines(&self, path: &[u8]) -> Option<(usize, usize)> {
+        let (at, first, last) = self.nav.marked.as_ref()?;
+        (at == path).then_some((*first, *last))
     }
 
     pub(crate) fn nav_close_blob(&mut self, cx: &mut Context<Self>) {

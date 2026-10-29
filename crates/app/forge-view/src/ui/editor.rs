@@ -418,6 +418,7 @@ pub(crate) fn code(
     let current = (!matches.is_empty()).then(|| forge.editor.found_at % matches.len());
     let pointed = forge.editor.pointed.clone();
     let target = forge.editor.line;
+    let marked = forge.marked_lines(path);
     let this = cx.weak_entity();
     let opened = Rc::new(Opened {
         path: Rc::from(path),
@@ -526,11 +527,14 @@ pub(crate) fn code(
                     });
                 }
             };
+            let marked_here =
+                marked.is_some_and(|(first, last)| (first..=last).contains(&(index + 1)));
+            let lit = target == Some(index + 1) || marked_here;
             div()
                 .id(id(format!("forge-blob-line-{}", index + 1)))
                 .flex()
                 .gap_3()
-                .when(target == Some(index + 1), |row| row.bg(theme.accent_soft))
+                .when(lit, |row| row.bg(theme.accent_soft))
                 .child(
                     div()
                         .id(id(format!("forge-blob-number-{}", index + 1)))

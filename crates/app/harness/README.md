@@ -84,6 +84,12 @@ Code examples are literal, not citations. A link to an unrelated message does
 not cover a bare citation. This check covers chat tools, raw agent chat writes
 and booked writes; human chat posting never passes through it.
 
+The same writes cite code by a forge link to its lines,
+`duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`
+with the full commit id, rather than paste it: a fenced block over 10 lines is
+refused, naming that form (`pasted_code.rs`). A `spec` or `json-render` fence, which
+chat draws as a spec, and plain text pass at any length.
+
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads in blobs held by harness. Their state rows contain content identities; ordinary
 commitment maintenance never copies the transcript text. Transcript holds are independent

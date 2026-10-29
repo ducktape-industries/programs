@@ -469,7 +469,10 @@ pub(crate) fn manual(
          Message citations must link to duck://<network-label>-<salt>/chat/<channel-id>/<seq> \
          (or use that URL as a Markdown link target). Use the network id from your instructions \
          and the channel id and seq already known; constructing a link needs no lookup. \
-         Bare message references in agent posts and edits are refused.\n\
+         Bare message references in agent posts and edits are refused. Cite code as \
+         duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> with \
+         the full commit id from a forge read, never pasted: a code block over 10 lines is \
+         refused.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every message), SetNotices with no notices (mentions, the default; a \
          reply in a thread you took part in reaches you as a light input), Mentions (mentions only) or Off (nothing). Direct messages \

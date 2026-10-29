@@ -26,6 +26,8 @@ mod bursts;
 #[cfg(not(feature = "notifier"))]
 mod channel_meta;
 #[cfg(not(feature = "notifier"))]
+mod code_cards;
+#[cfg(not(feature = "notifier"))]
 mod compose;
 #[cfg(not(feature = "notifier"))]
 mod composer;
@@ -182,6 +184,7 @@ impl Render for Chat {
         self.seat_drafts();
         self.settle_quotes(cx);
         self.settle_previews(cx);
+        self.settle_code_cards(cx);
         self.stand_post_facts(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);

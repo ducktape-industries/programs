@@ -26,6 +26,7 @@ pub use meter::MeterRow;
 mod model_change;
 mod network_list;
 mod pairing;
+mod pasted_code;
 mod payloads;
 mod pictures;
 mod post_facts;

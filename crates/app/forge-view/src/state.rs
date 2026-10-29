@@ -183,6 +183,8 @@ pub(crate) struct Nav {
     pub linked: Option<Vec<String>>,
     #[serde(skip)]
     pub gone: Option<(String, String)>,
+    #[serde(skip)]
+    pub marked: Option<(Vec<u8>, usize, usize)>,
     pub commit: Option<String>,
     pub change: Option<u64>,
     pub change_tab: ChangeTab,

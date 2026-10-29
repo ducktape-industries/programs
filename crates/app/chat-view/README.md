@@ -224,6 +224,16 @@ any message's are, shut to three lines until Show all opens it (Show less shuts 
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 
+## Code cards
+
+A forge link to lines of a file at a full commit,
+`duck://<chain>/forge/<repo>/blob/<commit>/<path>/L<a>-L<b>` (`forge::code_link`), draws as a
+card (`code_cards::card`), alone in its place or under the sentence that holds it: the path,
+the lines and the repository, which open forge at those lines, over the lines themselves, three
+until Show all. The view reads every card on screen in one forge `Lines` batch, paged until
+`next` is null. A commit's lines never change, so a card is read once while it stays shown. A
+file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
+
 ## Debug message diagnostics
 Debug mode adds a muted line inside each agent message on desktop and phone:
 `C<conversation> · <actual model> · In <tokens> / Out <tokens> · Cached <tokens> · Context <percent>%`.
