@@ -51,6 +51,7 @@ pub(crate) struct Seen {
     focused: bool,
     specs: u64,
     quotes: (Vec<Option<chat::MsgRow>>, Vec<String>),
+    code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
 }
 
 #[derive(PartialEq)]
@@ -121,6 +122,7 @@ impl Seen {
             focused: chat.message_focused(pane, seq),
             specs: crate::specs::revision(chat, &message.id),
             quotes: chat.quotes_seen(&message.id, &message.blocks),
+            code_cards: chat.code_cards_seen(&message.id, &message.blocks),
         }
     }
 }
@@ -630,7 +632,7 @@ fn ask_controls(
     let (seq, rev) = (message.seq, message.rev);
     let mut row = div().id(id.clone()).flex().flex_wrap().gap_1().pt_1();
     for (at, choice) in ask.options.iter().enumerate() {
-        let default = at == ask.default;
+        let default = Some(at) == ask.default;
         let control = Control::Pick(at);
         let active = cells.push(control.clone());
         let pick = format!("{id}-{}", at + 1);
@@ -731,6 +733,14 @@ fn found_drawn(
             Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
                 .w_full()
                 .into_any_element(),
+            Piece::Code(url, link, n) => crate::code_cards::card(
+                chat,
+                &format!("{key}-block-{index}-code-{n}"),
+                (url.as_str(), &link),
+                false,
+                cx,
+                (theme, &design::POINTER),
+            ),
             Piece::Spec(source) => crate::specs::draw(
                 chat,
                 &format!("{key}-block-{index}"),

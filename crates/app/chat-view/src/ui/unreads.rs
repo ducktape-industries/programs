@@ -1,5 +1,5 @@
-//! The Unreads page and the rows that open it: every unread timeline and thread in one list,
-//! newest first, each with its newest unread messages, Open and Mark read.
+//! Follow up and the rows that open it: the asks waiting on the reader on top, then every unread
+//! timeline and thread, newest first, each with its newest unread messages, Open and Mark read.
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -21,11 +21,12 @@ pub(crate) fn sidebar_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if !chat.any_unread() {
+    let waiting = chat.desk.asks_not_waiting_on_asker();
+    let shown = chat.unread_totals().1 > 0 || waiting > 0;
+    if !shown {
         return None;
     }
     let selected = chat.unreads.shown && chat.room.is_none();
-    let (unread, _) = chat.unread_totals();
     let open = cx.listener(|chat, _: &ClickEvent, _, cx| {
         chat.open_unreads();
         cx.notify();
@@ -45,7 +46,7 @@ pub(crate) fn sidebar_row(
         .hover(|row| row.bg(theme.sidebar_raised))
         .role(Role::Button)
         .focusable()
-        .aria_label(words::UNREADS)
+        .aria_label(words::follow_up_label(waiting))
         .on_click(open)
         .child(design::lead(
             design::icon("inbox", ladder.icon_row).text_color(theme.sidebar_foreground),
@@ -56,12 +57,12 @@ pub(crate) fn sidebar_row(
                 .truncate()
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.sidebar_foreground)
-                .child(words::UNREADS),
+                .child(words::FOLLOW_UP),
         )
-        .when(unread > 0, |row| {
+        .when(waiting > 0, |row| {
             row.child(design::count(
                 "chat-sidebar-unreads-count",
-                unread,
+                waiting as u64,
                 ladder,
                 theme,
             ))
@@ -75,10 +76,12 @@ pub(crate) fn phone_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    if !chat.any_unread() {
+    let waiting = chat.desk.asks_not_waiting_on_asker();
+    let (_, meant) = chat.unread_totals();
+    let shown = meant > 0 || waiting > 0;
+    if !shown {
         return None;
     }
-    let (unread, meant) = chat.unread_totals();
     let open = cx.listener(|chat, _: &ClickEvent, _, cx| {
         chat.open_unreads();
         cx.notify();
@@ -86,7 +89,7 @@ pub(crate) fn phone_row(
     let row = design::row("chat-rooms-unreads", ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
-        .aria_label(words::UNREADS)
+        .aria_label(words::follow_up_label(waiting))
         .focusable()
         .on_click(open)
         .child(design::lead(
@@ -94,20 +97,20 @@ pub(crate) fn phone_row(
         ))
         .child(
             design::row_words(
-                design::row_title(words::UNREADS, ladder, theme).font_weight(FontWeight::MEDIUM),
+                design::row_title(words::FOLLOW_UP, ladder, theme).font_weight(FontWeight::MEDIUM),
             )
-            .when(unread > 0, |words_| {
+            .when(meant > 0, |words_| {
                 words_.child(design::row_caption(
-                    words::unread_caption(unread, meant),
+                    words::unread_caption(meant),
                     ladder,
                     theme,
                 ))
             }),
         )
-        .when(unread > 0, |row| {
+        .when(waiting > 0, |row| {
             row.child(design::count(
                 "chat-rooms-unreads-count",
-                unread,
+                waiting as u64,
                 ladder,
                 theme,
             ))
@@ -123,7 +126,7 @@ pub(crate) fn page(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let (unread, meant) = chat.unread_totals();
+    let (_, meant) = chat.unread_totals();
     let mark_all = cx.listener(|chat, _: &ClickEvent, _, cx| chat.mark_all_unreads(cx));
     let mark_all = match ladder.touch {
         true => design::icon_button(
@@ -146,33 +149,12 @@ pub(crate) fn page(
         .small()
         .into_any_element(),
     };
-    let pick = cx.processor(|chat: &mut Chat, picked: usize, _, cx| {
-        chat.unreads.for_me = picked == 1;
-        cx.notify();
-    });
-    let filter = div()
-        .flex_none()
-        .px(design::space::BLOCK)
-        .pt(design::space::SM)
-        .child(design::segmented(
-            "chat-unreads-filter",
-            words::UNREADS,
-            ladder,
-            theme,
-            Some(usize::from(chat.unreads.for_me)),
-            [
-                ("chat-unreads-all".into(), words::ALL.into()),
-                ("chat-unreads-for-me".into(), words::FOR_ME.into()),
-            ],
-            pick,
-        ));
-    let page = design::page("chat-unreads", words::UNREADS, nav, ladder, theme);
-    let page = match unread {
+    let page = design::page("chat-unreads", words::FOLLOW_UP, nav, ladder, theme);
+    let page = match meant {
         0 => page,
-        unread => page.caption(words::unread_caption(unread, meant)),
+        meant => page.caption(words::unread_caption(meant)),
     };
     page.trailing(mark_all)
-        .child(filter)
         .child(body(chat, cx, theme, ladder))
         .into_any_element()
 }
@@ -185,7 +167,8 @@ fn body(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .pb(design::space::LG);
+        .pb(design::space::LG)
+        .children(waiting_section(chat, cx, theme, ladder));
     if let Some(refusal) = chat.unreads.places.failed() {
         let retry = cx.listener(|chat, _: &ClickEvent, _, cx| {
             chat.retry_unreads();
@@ -204,20 +187,12 @@ fn body(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
         let loading = design::quiet(words::LOADING_UNREADS, theme).p(design::space::BLOCK);
         return list.child(loading).into_any_element();
     };
-    let for_me = chat.unreads.for_me;
-    let shown: Vec<_> = (places.iter())
-        .filter(|place| !for_me || place.meant > 0)
-        .collect();
-    if shown.is_empty() {
-        let detail = match for_me {
-            true => words::NOTHING_FOR_ME,
-            false => words::NOTHING_UNREAD,
-        };
+    if places.is_empty() {
         let empty = design::empty_state(
             "chat-unreads-empty",
             "check-check",
             words::ALL_CAUGHT_UP,
-            detail,
+            words::NOTHING_FOR_ME,
             ladder,
             theme,
         );
@@ -230,10 +205,59 @@ fn body(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> 
                 .kind(design::Kind::Quiet),
         )
     });
-    let cards: Vec<_> = (shown.into_iter())
+    let cards: Vec<_> = (places.iter())
         .map(|place| card(chat, place, cx, theme, ladder))
         .collect();
-    list.children(cards).children(more).into_any_element()
+    let titled = (!chat.desk.stacks.is_empty())
+        .then(|| section_title(words::UNREAD_SECTION, None, theme, ladder));
+    list.children(titled)
+        .children(cards)
+        .children(more)
+        .into_any_element()
+}
+
+fn waiting_section(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    if chat.desk.stacks.is_empty() {
+        return None;
+    }
+    let count = words::waiting_count(
+        chat.desk.stacks.len(),
+        chat.desk.asks_not_waiting_on_asker(),
+    );
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .child(section_title(
+                words::WAITING_ON_YOU,
+                Some(count),
+                theme,
+                ladder,
+            ))
+            .child(crate::ui::desk::list(chat, false, cx, theme, ladder)),
+    )
+}
+
+fn section_title(title: &str, caption: Option<String>, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .pt(design::space::MD)
+        .child(design::eyebrow(title.to_owned(), ladder, theme))
+        .children(caption.map(|caption| {
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(caption)
+        }))
 }
 
 fn first_line(text: &str) -> &str {
@@ -276,7 +300,7 @@ fn card(
                 design::row_title(title, ladder, theme).font_weight(FontWeight::MEDIUM),
             )
             .child(design::row_caption(
-                words::place_caption(kind, place.unread, place.meant),
+                words::place_caption(kind, place.unread),
                 ladder,
                 theme,
             )),

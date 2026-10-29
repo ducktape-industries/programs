@@ -20,7 +20,7 @@ use crate::queries::{
     advertise, closure, entries, history, listing, protected_branches, ref_names, refs, repos,
     shallow, upload,
 };
-use crate::reads::{blob, comparison, comparisons, diff, log, tree};
+use crate::reads::{blob, comparison, comparisons, diff, lines, log, tree};
 use crate::state::{load_bounds, load_repo};
 use crate::watchers::watch;
 
@@ -299,6 +299,9 @@ impl Program for Forge {
                 page,
             } => tree(ctx, height, &bounds, repo, at, path, &listing(page)?)?,
             Query::Blob { repo, oid, range } => blob(ctx, height, &bounds, repo, oid, *range)?,
+            Query::Lines { reads, page } => {
+                lines(ctx, height, &bounds, reads.clone(), &listing(page)?)?
+            }
             Query::Diff {
                 repo,
                 base,

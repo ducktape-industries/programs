@@ -275,6 +275,84 @@ fn a_branch_that_finishes_an_answer_gives_its_closing_words_to_the_canonical_one
 }
 
 #[test]
+fn a_branch_that_ends_a_turn_while_its_call_is_still_open_merges_only_once_it_finishes() {
+    let world = world();
+    let chain = &world.chain;
+    let main = canonical(&world);
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").unwrap();
+
+    chain.at(4, 0);
+    let call = tool_use("toolu_r", "files_read", json!({ "path": "/missing" }));
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(json!([call]), "tool_use", 10)),
+    );
+    chain.at(5, 0);
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says("Waiting for the read."), "end_turn", 10)),
+    );
+    assert_eq!(thread_row(chain, one).open_calls, 1);
+    assert_eq!(
+        merged_into(chain, main),
+        Vec::<String>::new(),
+        "a turn that waits on its call is not a finished answer"
+    );
+
+    let_call_run(chain, "toolu_r");
+    chain.at(6, 0);
+    let essentials = "Read it. Waiting on nobody.";
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says(essentials), "end_turn", 10)),
+    );
+    assert_eq!(thread_row(chain, one).open_calls, 0);
+    let [merged] = &merged_into(chain, main)[..] else {
+        panic!("{:?}", merged_into(chain, main));
+    };
+    assert!(merged.ends_with(essentials), "{merged}");
+}
+
+#[test]
+fn a_branch_that_ends_its_answer_while_a_quiet_post_is_still_open_merges_at_that_end() {
+    let world = world();
+    let chain = &world.chain;
+    let main = canonical(&world);
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").unwrap();
+
+    chain.at(4, 0);
+    let post = json!({ "channel": "general", "reply_to": 2, "text": "Answered." });
+    let call = tool_use("toolu_p", "chat_post", post);
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(json!([call]), "tool_use", 10)),
+    );
+    chain.at(5, 0);
+    assert_eq!(thread_row(chain, one).open_calls, 1);
+    let essentials = "Answered in the thread. Waiting on nobody.";
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says(essentials), "end_turn", 10)),
+    );
+    let [merged] = &merged_into(chain, main)[..] else {
+        panic!("{:?}", merged_into(chain, main));
+    };
+    assert!(merged.ends_with(essentials), "{merged}");
+
+    let_call_run(chain, "toolu_p");
+    chain.at(6, 0);
+    assert_eq!(thread_row(chain, one).open_calls, 0);
+    assert_eq!(merged_into(chain, main).len(), 1);
+}
+
+#[test]
 fn an_agent_whose_front_matter_turns_branches_off_keeps_one_conversation() {
     let world = world();
     let chain = &world.chain;

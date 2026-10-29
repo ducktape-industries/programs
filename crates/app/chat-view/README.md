@@ -224,6 +224,16 @@ any message's are, shut to three lines until Show all opens it (Show less shuts 
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 
+## Code cards
+
+A forge link to lines of a file at a full commit,
+`duck://<chain>/forge/<repo>/blob/<commit>/<path>/L<a>-L<b>` (`forge::code_link`), draws as a
+card (`code_cards::card`), alone in its place or under the sentence that holds it: the path,
+the lines and the repository, which open forge at those lines, over the lines themselves, three
+until Show all. The view reads every card on screen in one forge `Lines` batch, paged until
+`next` is null. A commit's lines never change, so a card is read once while it stays shown. A
+file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
+
 ## Debug message diagnostics
 Debug mode adds a muted line inside each agent message on desktop and phone:
 `C<conversation> · <actual model> · In <tokens> / Out <tokens> · Cached <tokens> · Context <percent>%`.
@@ -396,6 +406,10 @@ Opening a timeline advances only its loaded timeline; a thread advances only whi
 is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread
 reply stops it. Pending or refused counts do not clear an uncertain unread mark.
+A room's sidebar dot counts only what is unread past the head it was last on screen at
+(`read-seen/<signer>`): opening a room puts its dot out at once, an older unread thread reply
+never brings it back, and only a message that arrives after it does. The Unreads page and its
+count still keep that reply until its thread is read.
 The host tells the notifier and every other pane when positions change (`store.changes`): a pane
 joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
 and keeps the join, so every pane counts from the same positions and no pane's save takes back
@@ -405,16 +419,35 @@ route grammar: a room names the timeline, a thread root names that thread. A sim
 visible desktop timeline also publishes its own read receipt. Screen suppression never treats
 an open channel as visibility of all its threads.
 
-Unreads gathers every unread place in one list: a row at the top of the desktop sidebar and of
-the phone's rooms, shown while any room is unread, opens it (the desktop's centre pane, the
-phone's page over the rooms). It asks `Query::Unreads` with the same positions, only while it is
-on screen, and again when a position or a room's head moves, 200 unread messages a page (Show
+Follow up gathers what waits on the reader in one page: a row at the top of the desktop sidebar
+and of the phone's rooms, shown while an ask waits on the reader or a message is meant for them, opens it
+(the desktop's centre pane, the phone's page over the rooms). The row's count is the asks waiting
+on the reader alone, unread messages count none.
+
+Its first section, Waiting on you (`desk.rs`, `ui/desk.rs`, `ui/phone/desk.rs`), holds the asks
+chat's `Query::Asks` keeps open for the reader, asked again whenever a room's head moves: one row per
+asking thread, blocked asks (no default) first, then the oldest, threads whose every ask the reader
+asked back last. A row opens the thread's asks as cards (the desktop's centre pane, the phone's page
+over Follow up), turned one at a time, each with its options, its thread's replies and a field.
+One reply in a thread answers every ask of the reader's there, so a thread's cards are sent
+together: Send waits until every card is answered, by an option or by the field's words (Answer with
+this, which sends once it answers the last card), then posts them as one reply in the ask's thread
+(one answer alone as itself) and reads that thread; Ask back posts the field's words as an open ask
+to the open card's asker, naming every other asker of the thread too, which leaves each of the
+reader's asks there open; Later moves the thread to the back. Reading an ask
+does not answer it.
+
+Its second section, Unread, is every place holding an unread message meant for the reader (a
+mention, a reply in a thread they follow, a notice that concerns them, a direct message, a post in
+a room they listen to or follow) in one list; there is no list of everything unread. It asks
+`Query::ForMe` with the same positions, only while it is
+on screen, and again when a position or a room's head moves, 200 such messages a page (Show
 more reads the next; a re-ask reads as many pages as were shown). A place a page cuts joins its
 parts into one card: their counts added, its oldest unread first. Each place is a card with its newest
 unread messages; Open lands on its first unread (a reply opens its thread), and reading there is
 the ordinary rule above. Looking at the list reads nothing: Mark read advances that place's
 position to its newest message and withdraws its notices, and Mark all read does every place
-shown. All / For me keeps every place or those with a message meant for the reader.
+shown. The page's caption counts the messages meant for the reader.
 
 What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
 seq moves only once the read of those messages, their rows and where the reader is

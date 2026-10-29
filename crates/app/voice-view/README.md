@@ -10,8 +10,11 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 
 - **Where:** the view's route names the direct room (`dm-<a>-<b>`) and,
   optionally, the ring it answers (`<room>/<ring>`). With no route, it lists
-  the direct rooms the reader writes in (chat `PostedIn`). The agent is the
-  room's other account.
+  the direct rooms the reader writes in (chat `PostedIn`) whose other account
+  is an agent (identity `Profile`: a program account of the agent category).
+  A room with a person offers no Talk, and voice `Open` refuses a `with` that
+  isn't an agent. A refused read says so, with Try again, rather than an empty
+  list.
 - **Talk** (a press) opens `voice.open` on the app's voice I/O with the data
   channel `oai-events`. The host's offer goes to voice `Open { session, room,
   with: agent, offer, answers }`. The session id is `<account>.<random hex>`.

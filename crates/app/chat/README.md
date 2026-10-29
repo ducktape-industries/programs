@@ -278,7 +278,12 @@ its older part: `unread` and `meant` count the place's messages on this page, by
 `ReadCounts` counts by, so a room's places across the pages add up to its count. `first` is the
 oldest unread seq on the page, where opening the place lands; `rows` are its newest `rows` unread
 messages on the page, oldest first. A room its reader may not read is left out, as `ReadCounts` and a search
-leave it out. chat-view's Unreads page reads it.
+leave it out.
+
+`Query::ForMe { account, rooms, rows, page }` is `Unreads` with only the messages `meant` counts:
+the same walk and places, but a page holds at most `page.limit` meant messages, and each place's
+`unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
+call the reader fills no page. chat-view's Follow up reads it.
 
 ## Who hears a room
 
@@ -293,9 +298,9 @@ room details offer the reader's own choice, then a row for each active agent the
 
 ## Asks
 
-An ask is a question put to accounts, with two to four options and one of them the default its
-asker goes on with (`chat::asking`). It is an ordinary message: chat keeps no ask state and has no ask
-op. `asking::blocks` writes it in blocks every reader already shows: a first line that mentions whom
+An ask is a question put to accounts (`chat::asking`): open, or with two to four options, one of them
+perhaps the default its asker goes on with. It is an ordinary message, and chat has no ask op.
+An open ask names no options and draws no italic line; options with no bold label have no default. `asking::blocks` writes it in blocks every reader already shows: a first line that mentions whom
 it asks, the question in bold and `#ask`; one numbered line per option (`N. label`, then
 ` — detail` when it has one), the default's label alone in bold; and an italic line saying what goes
 ahead unless someone picks. A reader that draws no buttons shows it as text, and an answer is a
@@ -307,6 +312,20 @@ an ask put to its reader as buttons, one per option and Other, and its answer on
 `Query::Repliers { channel_id, roots }` answers, for each root asked and in the order asked, the
 first reply each account wrote in its thread that is no notice, in reply order (a deleted one included, marked
 deleted), so a reader learns who has answered which asks, and in what words, in one read.
+
+chat keeps which asks are still open for each account they are put to (`OPEN_ASKS`, and per thread
+the time its oldest open ask was put, `ASK_THREADS` and `WAITING_SINCE`, all written by the op that
+posts, edits or deletes a message). An ask is open for an account it names, in a room that account
+may post in, from when it is posted, or edited to name them, until they reply in its thread with
+anything but a notice or an ask back to its asker: one reply answers every ask of theirs in the
+thread. An ask in a reply belongs to its root's thread. Reading it leaves it open; deleting it, or
+editing them or `#ask` out of it, closes it. `Query::Asks { account, rows, page }` answers one
+`AskPlace { channel_id, thread, root, asks, since, rows }` per asking thread, the one waiting
+longest first, a page at a time read straight off `WAITING_SINCE`: `asks` the open asks put to
+`account` there, oldest first, `since` when the oldest was put, and `rows` the thread's newest
+`rows` replies after it. A room its reader may not read, or `account` may not post in (archived, or
+members only and `account` unseated), is left out; an archived room's asks come back with the room.
+Asks posted before the index was kept are not in it.
 
 ## Notices
 

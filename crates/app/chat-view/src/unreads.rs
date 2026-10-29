@@ -1,6 +1,6 @@
-//! The Unreads page's model: every timeline and thread the device's read positions leave unread,
-//! read from chat's `Unreads` a page of unread messages at a time, and asked again whenever the
-//! positions or heads it was asked by move.
+//! Follow up's Unread model: every timeline and thread holding an unread message meant for the
+//! reader, read from chat's `ForMe` a page of those messages at a time, and asked again whenever
+//! the positions or heads it was asked by move.
 use chat::{ReadPosition, UnreadPlace};
 use view::prelude::*;
 
@@ -21,8 +21,8 @@ impl Asked {
             .collect()
     }
 
-    fn ask(&self, account: u64, after: Option<Vec<u8>>) -> chat::ask::Unreads {
-        chat::ask::Unreads {
+    fn ask(&self, account: u64, after: Option<Vec<u8>>) -> chat::ask::ForMe {
+        chat::ask::ForMe {
             account,
             rooms: self.positions(),
             rows: self.rows,
@@ -37,7 +37,6 @@ impl Asked {
 #[derive(Default)]
 pub(crate) struct Unreads {
     pub(crate) shown: bool,
-    pub(crate) for_me: bool,
     pub(crate) places: Loadable<Vec<UnreadPlace>>,
     pub(crate) next: Option<Vec<u8>>,
     pages: usize,
@@ -90,6 +89,7 @@ impl Chat {
 
     pub(crate) fn close_unreads(&mut self) {
         self.unreads = Default::default();
+        self.desk.card_open = false;
     }
 
     pub(crate) fn open_unread_place(&mut self, room: String, first: u64, cx: &mut Context<Self>) {
@@ -127,9 +127,7 @@ impl Chat {
     }
 
     pub(crate) fn mark_all_unreads(&mut self, cx: &mut Context<Self>) {
-        let for_me = self.unreads.for_me;
         let places = (self.unreads.places.ready().into_iter().flatten())
-            .filter(|place| !for_me || place.meant > 0)
             .map(|place| (place.channel_id.clone(), place.thread, last_seq(place)))
             .collect();
         self.mark_unread_places(places, cx);

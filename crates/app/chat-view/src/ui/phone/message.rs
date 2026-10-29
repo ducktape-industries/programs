@@ -211,7 +211,7 @@ fn ask_controls(
     let (seq, rev) = (message.seq, message.rev);
     let mut presses: Vec<AnyElement> = Vec::new();
     for (at, choice) in ask.options.iter().enumerate() {
-        let default = at == ask.default;
+        let default = Some(at) == ask.default;
         let kind = match default {
             true => design::Kind::Primary,
             false => design::Kind::Outline,

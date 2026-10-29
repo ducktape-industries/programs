@@ -250,15 +250,26 @@ existing access checks, and the view must declare `Capability::Artifact`.
   names an element by its own id, and the SDK sends the host the whole path
   the frame it renders gives it (`focus_path` when two scopes hold the id);
   `focus_next`/`focus_prev` move as Tab does.
-- `Window::request_animation_frame(callback)` runs `callback` once, with the
-  time since the tick that asked (or since the frame before, for a request
-  that frame's callback made), when the host next draws: a view that moves
+- `Window::request_animation_frame(callback)` runs `callback` once with an
+  `AnimationFrame { at, elapsed }` when the host next draws: `at` when it
+  drew, `elapsed` the time since the tick that asked (or since the frame
+  before, for a request that frame's callback made): a view that moves
   for as long as a key is held asks again from the callback and stops
   asking on the key's KeyUp. `cancel_animation_frame` takes a request back;
   a frame drawn for an older request runs none made after it. Tests ask with
   `wants_animation_frame()` and draw with `simulate_animation_frame(elapsed)`.
   The desktop host draws them; a host without them leaves the request
   waiting.
+- `Window::event_at()`, inside a key or modifier listener or an animation
+  frame's callback, is when the host took that input or drew that frame, as a time on
+  one monotonic clock for everything the view hears (as a DOM event's
+  `timeStamp`). A KeyUp the host made up as the keyboard left the node
+  (the window went to the back, focus moved, the pane was let go) carries
+  the moment it left. Events reach the view in the order the host took
+  them, a tick's batch included, and the times never go back in that order.
+  `None` elsewhere. In tests every simulated key, modifier change and
+  frame carries `TestAppContext::input_clock()`, which starts at zero and
+  moves only by `set_input_clock` and `advance_input_clock`.
 
 ## The methods
 
@@ -729,7 +740,7 @@ under `host`), the manifest's hosts line, and `store.secret_get` and
 `program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame` and `Event::AnimationFrame` (`Window::request_animation_frame`, above). The `perf` capability, and its `perf.views` and `perf.record`, change no frame or event, so they take no level. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above). The `perf` capability, and its `perf.views` and `perf.record`, change no frame or event, so they take no level. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before J-085 refuses `host.methods`, and `hosted()` answers `None`: ask the

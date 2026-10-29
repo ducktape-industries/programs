@@ -479,6 +479,13 @@ pub enum Query {
         from: u64,
         limit: u64,
     },
+    #[reads(REFS)]
+    #[ask(Reply::Lines { height: u64, page: PageResponse<(LineRead, Option<FileLines>)> })]
+    #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, a commit or tree at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
+    Lines {
+        reads: Vec<LineRead>,
+        page: PageRequest,
+    },
 }
 
 impl Query {
@@ -508,7 +515,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. } => Some(page),
+            | Query::LinkPreviews { page, .. }
+            | Query::Lines { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -542,7 +550,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. } => Some(page),
+            | Query::LinkPreviews { page, .. }
+            | Query::Lines { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -717,6 +726,10 @@ pub enum Reply {
         height: u64,
         collection: Option<Collection>,
         page: Option<ListPage>,
+    },
+    Lines {
+        height: u64,
+        page: PageResponse<(LineRead, Option<FileLines>)>,
     },
 }
 

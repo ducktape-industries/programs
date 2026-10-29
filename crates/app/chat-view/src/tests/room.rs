@@ -928,8 +928,9 @@ fn pending_counts_do_not_clear_an_unopened_threads_unread() {
     });
     cx.run_until_parked();
     view.read(|chat| {
-        assert_eq!(chat.reads.places.positions["general"].timeline, 4);
-        assert!(chat.unread(&channel("general", "General", 4)));
+        let position = &chat.reads.places.positions["general"];
+        assert_eq!((position.timeline, position.cursor(Some(1))), (4, 1));
+        assert!(!chat.unread(&channel("general", "General", 4)));
     });
 }
 

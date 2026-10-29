@@ -78,6 +78,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::Statuses { page, .. } => page.next.as_ref(),
         Reply::ArchivedRepos { page, .. } => page.next.as_ref(),
         Reply::ReviewRequests { page, .. } => page.next.as_ref(),
+        Reply::Lines { page, .. } => page.next.as_ref(),
         // a log is never read whole: `log_page`
         Reply::Log { .. }
         | Reply::Repo { .. }

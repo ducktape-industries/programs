@@ -775,6 +775,7 @@ dependencies = [
  "ducklink",
  "emojis",
  "files",
+ "forge",
  "futures",
  "harness",
  "identity",

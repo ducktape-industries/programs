@@ -438,3 +438,16 @@ pub(crate) fn link_previews() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn lines() -> Query {
+    Query::Lines {
+        reads: vec![LineRead {
+            repo: repo(),
+            at: oid(),
+            path: b"src/lib.rs".to_vec(),
+            first: 120,
+            last: 148,
+        }],
+        page: page(),
+    }
+}

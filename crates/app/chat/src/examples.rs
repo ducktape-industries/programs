@@ -687,3 +687,20 @@ pub(crate) fn attached() -> Query {
         snapshot: [0; 32],
     }
 }
+
+pub(crate) fn asks() -> Query {
+    Query::Asks {
+        account: 1,
+        rows: 3,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn for_me() -> Query {
+    Query::ForMe {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+        rows: 3,
+        page: twenty(),
+    }
+}

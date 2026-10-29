@@ -43,6 +43,8 @@ mod live;
 mod mentions;
 pub mod message;
 pub mod notice;
+pub mod open_asks;
+pub use open_asks::AskPlace;
 pub mod read;
 pub use read::{ReadCount, ReadPosition, UnreadPlace};
 mod ops;
@@ -87,11 +89,11 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, EMOJIS,
-        FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
-        MESSAGE_IDS, MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN,
-        POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS,
-        WRAPS, WRAPS_BY_EPOCH,
+        ACCOUNT_DEVICES, ANSWERED, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES,
+        EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
+        MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
+        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS,
+        SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -706,6 +708,40 @@ pub enum Query {
     #[reads(state::ATTACHED)]
     #[tool_query(description = "The file object chat holds for an attachment naming path at snapshot, or null. Chat holds it and its chunks while a message names them, so the file reads by blob after files lets that snapshot go.", example = examples::attached)]
     Attached { path: String, snapshot: [u8; 32] },
+    #[ask(Reply::Asks(PageResponse<AskPlace>))]
+    #[reads(
+        state::WAITING_SINCE,
+        state::OPEN_ASKS,
+        state::MESSAGES,
+        state::REPLIES,
+        state::CHANNELS,
+        state::MEMBERS
+    )]
+    #[tool_query(description = "The asks still open for account, one place per asking thread, the thread waiting longest first, a page at a time. An ask is open for an account it names, in a room that account may post in, from when it is posted, or edited to name them, until they reply in its thread with anything but an ask back to its asker; reading it leaves it open. Each place holds its thread's root, the open asks put to account there, since the time the oldest was put, and rows the thread's newest rows replies after that one. A room its reader may not read, or account may not post in (archived, or members only and account unseated), is left out.", example = examples::asks)]
+    Asks {
+        account: AccountNumber,
+        rows: u32,
+        page: PageRequest,
+    },
+    #[ask(Reply::ForMe(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Unreads with only the unread messages meant for account, by the rule ReadCounts' meant counts by: a mention, a reply in a thread account follows, a notice whose concerns name account, a direct message, or a post in a room account listens to or follows. A page holds at most limit of those messages, walked as Unreads walks; each place's unread and meant count them, first is its oldest on the page and rows its newest rows of them.", example = examples::for_me)]
+    ForMe {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -757,6 +793,8 @@ pub enum Reply {
     Emojis(PageResponse<Emoji>),
     Unreads(PageResponse<UnreadPlace>),
     Attached(Option<BlobId>),
+    Asks(PageResponse<AskPlace>),
+    ForMe(PageResponse<UnreadPlace>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

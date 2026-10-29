@@ -245,6 +245,41 @@ fn copy_link_names_the_ref_only_off_the_default_branch() {
 }
 
 #[test]
+fn a_blob_link_ending_in_lines_opens_the_file_with_those_lines_marked() {
+    let (mut cx, view) = desktop();
+    route(
+        &mut cx,
+        &view,
+        &format!("project/blob/{COMMIT}/src/lib.rs/L2-L3"),
+    );
+    view.read(|forge| {
+        assert_eq!(forge.nav().rev.as_deref(), Some(COMMIT.as_bytes()));
+        let open = forge.nav().blob.as_ref().map(|(path, _)| path.clone());
+        assert_eq!(open, Some(b"src/lib.rs".to_vec()));
+        assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((2, 3)));
+        assert_eq!(forge.editor.line, Some(2));
+    });
+    route(&mut cx, &view, &format!("project/blob/{COMMIT}/src/lib.rs"));
+    view.read(|forge| assert_eq!(forge.marked_lines(b"src/lib.rs"), None));
+}
+
+#[test]
+fn a_phone_opens_a_linked_line_range_on_the_file_page() {
+    let (mut cx, view) = phone();
+    route(
+        &mut cx,
+        &view,
+        &format!("project/blob/{COMMIT}/src/lib.rs/L4"),
+    );
+    view.read(|forge| {
+        let open = forge.nav().blob.as_ref().map(|(path, _)| path.clone());
+        assert_eq!(open, Some(b"src/lib.rs".to_vec()));
+        assert_eq!(forge.marked_lines(b"src/lib.rs"), Some((4, 4)));
+    });
+    assert!(cx.find("forge-page-blob").is_some());
+}
+
+#[test]
 fn the_route_on_screen_is_the_one_that_opens_it() {
     let (mut cx, view) = desktop();
     let showing = |cx: &TestAppContext| {

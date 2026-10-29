@@ -2334,6 +2334,26 @@
       }
     ],
     [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ChannelInfo>",
       {
         "enum": {
@@ -3409,6 +3429,11 @@
               42,
               "Unreads",
               "Query__Unreads"
+            ],
+            [
+              43,
+              "Attached",
+              "Query__Attached"
             ]
           ]
         }
@@ -3442,6 +3467,25 @@
               [
                 "query",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Attached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
               ]
             ]
           }
@@ -4462,6 +4506,11 @@
               41,
               "Unreads",
               "Reply__Unreads"
+            ],
+            [
+              42,
+              "Attached",
+              "Reply__Attached"
             ]
           ]
         }
@@ -4474,6 +4523,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Profile>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Attached",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<BlobId>"
             ]
           }
         }
@@ -5434,6 +5495,10 @@
               [
                 "emoji/",
                 "Emoji"
+              ],
+              [
+                "attached/",
+                "BlobId"
               ]
             ]
           }

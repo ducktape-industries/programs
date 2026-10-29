@@ -20,31 +20,12 @@ pub(crate) enum Direction {
 }
 
 impl Direction {
-    pub(crate) fn from_key(key: &str) -> Option<Self> {
-        match key {
-            "down" | "s" | "S" => Some(Self::Down),
-            "left" | "a" | "A" => Some(Self::Left),
-            "right" | "d" | "D" => Some(Self::Right),
-            "up" | "w" | "W" => Some(Self::Up),
-            _ => None,
-        }
-    }
-
     pub(crate) fn index(self) -> usize {
         match self {
             Self::Down => 0,
             Self::Left => 1,
             Self::Right => 2,
             Self::Up => 3,
-        }
-    }
-
-    fn delta(self) -> (f32, f32) {
-        match self {
-            Self::Down => (0., STEP),
-            Self::Left => (-STEP, 0.),
-            Self::Right => (STEP, 0.),
-            Self::Up => (0., -STEP),
         }
     }
 }
@@ -69,23 +50,33 @@ impl Default for Hero {
 }
 
 impl Hero {
+    pub(crate) fn travel_from(
+        &mut self,
+        vector: (i8, i8),
+        position: (f64, f64),
+        distance: f64,
+    ) -> ((f64, f64), f64) {
+        let (x, y) = position;
+        let (vx, vy) = (f64::from(vector.0), f64::from(vector.1));
+        let length = vx.hypot(vy);
+        if length == 0. {
+            return (position, 0.);
+        }
+        let next_x = (x + distance * vx / length).clamp(f64::from(LEFT), f64::from(RIGHT));
+        let next_y = (y + distance * vy / length).clamp(f64::from(TOP), f64::from(BOTTOM));
+        self.x = next_x as f32;
+        self.y = next_y as f32;
+        let dx = (next_x - x).abs();
+        let dy = (next_y - y).abs();
+        let diagonal = dx.min(dy);
+        let travelled = diagonal * 2_f64.sqrt() + (dx - dy).abs();
+        ((next_x, next_y), travelled)
+    }
+
     pub(crate) fn normalize(&mut self) {
         self.x = self.x.clamp(LEFT, RIGHT);
         self.y = self.y.clamp(TOP, BOTTOM);
         self.frame %= 4;
-    }
-
-    pub(crate) fn step(&mut self, direction: Direction) -> bool {
-        let before = *self;
-        let (dx, dy) = direction.delta();
-        self.direction = direction;
-        self.x = (self.x + dx).clamp(LEFT, RIGHT);
-        self.y = (self.y + dy).clamp(TOP, BOTTOM);
-        let moved = self.x != before.x || self.y != before.y;
-        if moved {
-            self.frame = (self.frame + 1) % 4;
-        }
-        *self != before
     }
 }
 
@@ -111,92 +102,6 @@ mod tests {
             BOTTOM - start.y,
         ] {
             assert_eq!(distance % STEP, 0.);
-        }
-    }
-
-    #[test]
-    fn each_input_moves_once_and_cycles_the_shared_phase() {
-        let mut hero = Hero::default();
-        for (direction, x, y, frame) in [
-            (Direction::Left, 944., 640., 1),
-            (Direction::Up, 944., 624., 2),
-            (Direction::Right, 960., 624., 3),
-            (Direction::Down, 960., 640., 0),
-        ] {
-            assert!(hero.step(direction));
-            assert_eq!(
-                hero,
-                Hero {
-                    x,
-                    y,
-                    direction,
-                    frame
-                }
-            );
-        }
-    }
-
-    #[test]
-    fn every_blocked_edge_turns_without_advancing_the_phase() {
-        for (direction, x, y) in [
-            (Direction::Left, LEFT, 640.),
-            (Direction::Right, RIGHT, 640.),
-            (Direction::Up, 960., TOP),
-            (Direction::Down, 960., BOTTOM),
-        ] {
-            let mut hero = Hero {
-                x,
-                y,
-                direction: Direction::Left,
-                frame: 2,
-            };
-            hero.step(direction);
-            assert_eq!(
-                hero,
-                Hero {
-                    x,
-                    y,
-                    direction,
-                    frame: 2
-                }
-            );
-            assert!(!hero.step(direction));
-        }
-    }
-
-    #[test]
-    fn an_off_grid_partial_step_reaches_the_edge_and_advances_once() {
-        for (direction, x, y, end_x, end_y) in [
-            (Direction::Left, LEFT + 3., 640., LEFT, 640.),
-            (Direction::Right, RIGHT - 3., 640., RIGHT, 640.),
-            (Direction::Up, 960., TOP + 3., 960., TOP),
-            (Direction::Down, 960., BOTTOM - 3., 960., BOTTOM),
-        ] {
-            let mut hero = Hero {
-                x,
-                y,
-                direction,
-                frame: 2,
-            };
-            hero.step(direction);
-            assert_eq!((hero.x, hero.y, hero.frame), (end_x, end_y, 3));
-            assert!(!hero.step(direction));
-        }
-    }
-
-    #[test]
-    fn every_direction_eventually_stops_at_its_bound() {
-        for (direction, end_x, end_y) in [
-            (Direction::Left, LEFT, 640.),
-            (Direction::Right, RIGHT, 640.),
-            (Direction::Up, 960., TOP),
-            (Direction::Down, 960., BOTTOM),
-        ] {
-            let mut hero = Hero::default();
-            for _ in 0..200 {
-                hero.step(direction);
-            }
-            assert_eq!((hero.x, hero.y), (end_x, end_y));
         }
     }
 

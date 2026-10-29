@@ -117,6 +117,48 @@ pub fn load(sample: &Sample, node: Option<&str>) -> Load {
     }
 }
 
+/// The bytes the picked nodes received and sent each second since the sample before.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Traffic {
+    pub received: f64,
+    pub sent: f64,
+}
+
+fn moved(then: &Node, now: &Node) -> Option<(u64, u64)> {
+    let received = now.network_received?.checked_sub(then.network_received?)?;
+    let sent = now.network_sent?.checked_sub(then.network_sent?)?;
+    Some((received, sent))
+}
+
+pub fn traffic(samples: &[Sample], node: Option<&str>) -> Vec<(u64, Traffic)> {
+    samples
+        .windows(2)
+        .filter_map(|pair| {
+            let (before, after) = (&pair[0], &pair[1]);
+            let elapsed = after.time.saturating_sub(before.time);
+            let seconds = (elapsed > 0).then_some(elapsed as f64 / 1_000.)?;
+            let deltas: Option<Vec<(u64, u64)>> = after
+                .nodes
+                .iter()
+                .filter(|now| node.is_none_or(|node| now.name == node))
+                .filter(|now| now.network_received.is_some())
+                .map(|now| {
+                    let then = before.nodes.iter().find(|then| then.name == now.name)?;
+                    moved(then, now)
+                })
+                .collect();
+            let deltas = deltas?;
+            let received: u64 = deltas.iter().map(|(received, _)| received).sum();
+            let sent: u64 = deltas.iter().map(|(_, sent)| sent).sum();
+            let rate = Traffic {
+                received: received as f64 / seconds,
+                sent: sent as f64 / seconds,
+            };
+            (!deltas.is_empty()).then_some((after.time, rate))
+        })
+        .collect()
+}
+
 /// An offer's samples over a range, read up to block `to`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Series {

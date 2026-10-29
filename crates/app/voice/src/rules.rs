@@ -2,7 +2,7 @@
 //! setup and data-channel events, its close, a ring and its answer, and the setup.
 use ::program::{
     AccountNumber, Cause, Ctx, Error, ExecCtx, HashKind, Need, Ownership, Party, QueryCtx,
-    Resource, corrupt, decoded, invalid, not_found, unauthorized, wrong_state,
+    Resource, corrupt, decoded, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::egress::{Delivery, Op as Egress, Request, http};
 use serde_json::{Map as Object, Value, json};
@@ -94,6 +94,24 @@ fn config(ctx: &QueryCtx) -> Result<Config, Error> {
         .ok_or_else(|| wrong_state("voice was never initialised with its service and owner"))
 }
 
+fn agent(ctx: &QueryCtx, with: AccountNumber) -> Result<(), Error> {
+    use abi::role::identity::{Category, Kind, Query, Reply};
+    let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
+    let profile = match ctx.query::<Query, Reply>(&identity, &Query::Profile(with))? {
+        Reply::Profile(profile) => profile,
+        other => return Err(unexpected_reply(&identity, "Profile", &other)),
+    };
+    match profile.map(|profile| profile.kind) {
+        Some(Kind::Program {
+            category: Category::Agent,
+            ..
+        }) => Ok(()),
+        _ => Err(invalid(format!(
+            "account {with} is not an agent: a voice session talks with an agent"
+        ))),
+    }
+}
+
 pub(crate) async fn open(
     ctx: Ctx,
     session: String,
@@ -108,6 +126,7 @@ pub(crate) async fn open(
             "session {session} exists already: open a session under an id of its own"
         )));
     }
+    agent(&ctx, with)?;
     if let Some(ring) = &answers {
         answer(&ctx, ring, by, Answer::Session(session.clone()))?;
     }
@@ -249,6 +268,7 @@ pub(crate) async fn ring(
     reason: String,
 ) -> Result<(), Error> {
     let by = ctx.sender_account()?;
+    agent(&ctx, by)?;
     if RINGS.has(&ctx, &id) {
         return Err(wrong_state(format!(
             "ring {id} exists already: ring under an id of its own"
