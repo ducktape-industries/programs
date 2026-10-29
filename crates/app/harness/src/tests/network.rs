@@ -984,3 +984,64 @@ fn an_agent_starts_itself_a_fresh_conversation_its_managers_list_and_policy_refu
     let forked = refusal(chain, thread, "f_self");
     assert!(forked.starts_with(code::UNAUTHORIZED), "{forked}");
 }
+
+#[test]
+fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new_roster_moves_it() {
+    let world = described();
+    let chain = &world.chain;
+    world.opened("m1", "what runs here?", Some(WINDOW));
+    let list = || {
+        let (request, _) = open_request(chain);
+        let body = super::adapted::provider_body(chain, &request);
+        let blocks = body["system"].as_array().unwrap().clone();
+        let texts: Vec<String> = blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str().map(str::to_owned))
+            .collect();
+        let found = texts
+            .into_iter()
+            .find(|text| text.starts_with("ducktape network programs:"));
+        found.unwrap_or_else(|| panic!("no program list in {body}"))
+    };
+    let told = <chat::Chat as Program>::tools();
+    let first = list();
+    let chat_line = first
+        .lines()
+        .find(|line| line.starts_with("- chat: "))
+        .unwrap();
+    assert!(chat_line.contains(told.about), "{chat_line}");
+    assert!(chat_line.contains("post_message"), "{chat_line}");
+    assert!(chat_line.contains("members"), "{chat_line}");
+    assert!(chat_line.contains("seated"), "{chat_line}");
+    let files_line = first
+        .lines()
+        .find(|line| line.starts_with("- files: "))
+        .unwrap();
+    assert!(
+        files_line.contains("declares nothing of what it does") && files_line.contains("commit"),
+        "{files_line}"
+    );
+    let odd = first
+        .lines()
+        .find(|line| line.starts_with("- odd: "))
+        .unwrap();
+    assert!(odd.contains("does not read"), "{odd}");
+    assert!(!first.contains("- fresh: "), "{first}");
+    let chat_code = described_code(
+        &interface::<chat::Chat>(),
+        &<chat::Chat as Program>::tools(),
+    );
+    let codes = [
+        (chat::PROGRAM, chat_code.clone()),
+        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        ("fresh", chat_code),
+    ];
+    listed(chain, &codes);
+    turn(chain, 3, &[("d_all", "network_schema", json!({}))]);
+    let second = list();
+    let fresh = second
+        .lines()
+        .find(|line| line.starts_with("- fresh: "))
+        .unwrap_or_else(|| panic!("{second}"));
+    assert!(fresh.contains(told.about), "{fresh}");
+}

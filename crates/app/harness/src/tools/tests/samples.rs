@@ -125,6 +125,14 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
                 json!({}),
                 json!({ "cursor": "ab" }),
                 json!({ "name": "j-071", "cursor": null }),
+                json!({ "account": 17, "member": true, "limit": 50 }),
+            ],
+        ),
+        (
+            "chat_members",
+            vec![
+                json!({ "channel": "dm-15-17" }),
+                json!({ "channel": "j-731", "limit": 5, "cursor": "00ff" }),
             ],
         ),
         (

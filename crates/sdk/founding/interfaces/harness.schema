@@ -41,6 +41,17 @@
       }
     ],
     [
+      "(String, BlobId)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "BlobId"
+          ]
+        }
+      }
+    ],
+    [
       "(String, Option<String>)",
       {
         "tuple": {
@@ -2473,6 +2484,25 @@
               ],
               [
                 "model",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "roster",
+                "Vec<(String, BlobId)>"
+              ],
+              [
+                "text",
                 "String"
               ]
             ]
@@ -8949,6 +8979,10 @@
                 "SectionRow"
               ],
               [
+                "network-list",
+                "Listed"
+              ],
+              [
                 "inherited-through/",
                 "u64"
               ],
@@ -10360,6 +10394,19 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Vec<(String, BlobId)>",
+      {
+        "sequence": {
+          "elements": "(String, BlobId)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],

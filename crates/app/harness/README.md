@@ -21,6 +21,14 @@ asked about, holds a member seat there, read with one chat `Seated` query per pa
 `chat_members` answers a room's owner and a page of its seated members, as chat's
 `Members` reads them for the agent: a direct room's two peers, readable only by them.
 
+Every model request's system prompt carries the network's program list after the
+resource manual: each program the programs role runs, what its code's `ducktape.tools`
+section says it is for (`tool_about`), and the names of its ops and queries from its
+schema, or why its declaration does not read. The text is kept with the roster (each
+program and its code) it was built from and built again when that roster differs, so
+a Set changes it with no hand edit, and a Set that changes no declaration leaves the
+prompt, and its cache, as it was.
+
 `forge_change` retains change metadata and returns a page of reviews with `next`.
 `limit` chooses the review page size on the first call; the continuation keeps it.
 Default review history uses the existing 4096 serialized-JSON-byte text boundary,

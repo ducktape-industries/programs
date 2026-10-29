@@ -821,7 +821,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let sent = provider_body(chain, &request);
     assert_eq!(sent["model"], "claude-test");
     let system = sent["system"].as_array().unwrap();
-    assert_eq!(system.len(), 2, "{system:?}");
+    assert_eq!(system.len(), 3, "{system:?}");
     assert_eq!(system[0]["text"], "Keep notes in /shared.");
     assert!(system[0].get("cache_control").is_none(), "{system:?}");
     let manual = system[1]["text"].as_str().unwrap();
@@ -832,7 +832,9 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
         )),
         "{manual}"
     );
-    assert_eq!(system[1]["cache_control"]["type"], "ephemeral");
+    let list = system[2]["text"].as_str().unwrap();
+    assert!(list.starts_with("ducktape network programs:"), "{list}");
+    assert_eq!(system[2]["cache_control"]["type"], "ephemeral");
     let defined = sent["tools"].as_array().unwrap();
     assert_eq!(defined.len(), tools::CATALOG.len());
     assert!(

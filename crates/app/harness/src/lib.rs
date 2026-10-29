@@ -24,6 +24,7 @@ mod listening;
 mod meter;
 pub use meter::MeterRow;
 mod model_change;
+mod network_list;
 mod pairing;
 mod payloads;
 mod pictures;
