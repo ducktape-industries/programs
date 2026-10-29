@@ -406,6 +406,10 @@ Opening a timeline advances only its loaded timeline; a thread advances only whi
 is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread
 reply stops it. Pending or refused counts do not clear an uncertain unread mark.
+A room's sidebar dot counts only what is unread past the head it was last on screen at
+(`read-seen/<signer>`): opening a room puts its dot out at once, an older unread thread reply
+never brings it back, and only a message that arrives after it does. The Unreads page and its
+count still keep that reply until its thread is read.
 The host tells the notifier and every other pane when positions change (`store.changes`): a pane
 joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
 and keeps the join, so every pane counts from the same positions and no pane's save takes back
