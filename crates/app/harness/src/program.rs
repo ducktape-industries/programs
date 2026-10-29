@@ -75,6 +75,17 @@ impl Program for Harness {
             Query::Meter { hour, agent, page } => {
                 Ok(Reply::Meter(crate::meter::read(ctx, hour, agent, &page)?))
             }
+            Query::UsageHours { from, to, page } => Ok(Reply::UsageHours(
+                crate::usage::hours::by_model(ctx, from, to, &page)?,
+            )),
+            Query::UsageThreadHours {
+                agent,
+                from,
+                to,
+                page,
+            } => Ok(Reply::UsageThreadHours(crate::usage::hours::by_thread(
+                ctx, agent, from, to, &page,
+            )?)),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),
@@ -187,6 +198,7 @@ impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
+            Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
             }

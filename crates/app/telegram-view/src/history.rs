@@ -6,6 +6,7 @@ use crate::{
     words,
 };
 use grammers_tl_types::{self as tl, Serializable};
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use view::prelude::*;
 
@@ -101,7 +102,57 @@ pub(crate) struct History {
     pub(crate) more: bool,
     pub(crate) loaded: bool,
     pub(crate) unread_after: Option<i32>,
-    pub(crate) scroll: ScrollHandle,
+    rows: ListState,
+    drawn: RefCell<Vec<i32>>,
+    follow: Cell<bool>,
+}
+
+const OVERDRAW: f32 = 600.;
+
+impl History {
+    fn new(peer: Peer, unread_after: Option<i32>) -> Self {
+        let rows = ListState::new(0, ListAlignment::Bottom, px(OVERDRAW));
+        rows.set_follow_mode(FollowMode::Tail);
+        Self {
+            peer,
+            messages: BTreeMap::new(),
+            before: None,
+            more: false,
+            loaded: false,
+            unread_after,
+            rows,
+            drawn: RefCell::default(),
+            follow: Cell::new(false),
+        }
+    }
+
+    pub(crate) fn to_end(&self) {
+        self.follow.set(true);
+    }
+
+    pub(crate) fn drawn(&self, keys: Vec<i32>) -> ListState {
+        let mut drawn = self.drawn.borrow_mut();
+        if *drawn != keys {
+            let start = drawn
+                .iter()
+                .zip(&keys)
+                .take_while(|(old, new)| old == new)
+                .count();
+            let end = drawn[start..]
+                .iter()
+                .rev()
+                .zip(keys[start..].iter().rev())
+                .take_while(|(old, new)| old == new)
+                .count();
+            self.rows
+                .splice(start..drawn.len() - end, keys.len() - start - end);
+            *drawn = keys;
+        }
+        if self.follow.take() {
+            self.rows.scroll_to_end();
+        }
+        self.rows.clone()
+    }
 }
 
 const PICTURE_SIZES: [&str; 4] = ["x", "m", "y", "s"];
@@ -348,15 +399,7 @@ impl Telegram {
             .find(|dialog| dialog.peer == peer)
             .filter(|dialog| dialog.state.unread > 0)
             .map(|dialog| dialog.state.read_inbox);
-        self.history = Some(History {
-            peer,
-            messages: BTreeMap::new(),
-            before: None,
-            more: false,
-            loaded: false,
-            unread_after,
-            scroll: ScrollHandle::new(),
-        });
+        self.history = Some(History::new(peer, unread_after));
         self.failed = None;
         self.compose.reset("");
         self.read_history(false, cx);
@@ -460,7 +503,7 @@ impl Telegram {
         history.before = history.messages.keys().next().copied();
         let first_page = !history.loaded;
         if first_page {
-            history.scroll.scroll_to_bottom();
+            history.to_end();
         }
         history.loaded = true;
         if let (true, Some(newest)) = (first_page, newest) {

@@ -36,6 +36,25 @@ impl ::program::Program for HeldBlobs {
     }
 }
 
+struct Validators;
+
+impl ::program::Program for Validators {
+    const NAME: &'static str = "valset";
+    type Op = abi::role::validators::Op;
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
+        Ok(())
+    }
+
+    fn query(_: &::program::QueryCtx, _: Self::Query) -> Result<Self::Reply, ::program::Error> {
+        Err(::program::invalid(
+            "the validators fixture only takes votes",
+        ))
+    }
+}
+
 fn stamped(chain: &MockChain, repo: &str, commit: &str) -> BlobId {
     let source = abi::encode(&Source {
         repo: repo.into(),
@@ -53,6 +72,7 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
     let mut world = world();
     world.chain.seat::<HeldBlobs>("blobs");
     world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    world.chain.seat::<Validators>("valset");
     let codes = [
         (
             programs::PROGRAM,
@@ -64,6 +84,7 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
         (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
         (egress::PROGRAM, code_with(&interface::<Egress>())),
         ("worker", module(&[])),
+        ("valset", code_with(&interface::<Validators>())),
     ];
     let roles = world.chain.env(PROGRAM).roles;
     let mut entries: Vec<programs::Entry> = codes
@@ -413,4 +434,157 @@ fn a_set_with_no_live_code_has_no_ancestry_to_preserve() {
     turn(&world.chain, 11, &[("set", "network_call", input)]);
     answered(&world.chain, thread, "set");
     assert_eq!(at(&world.chain, 1000), candidate);
+}
+
+fn rolled_back(mut input: Value) -> Value {
+    input["rollback"] = json!(true);
+    input
+}
+
+fn branched(world: &World, thread: u64) -> String {
+    turn(
+        &world.chain,
+        11,
+        &[(
+            "branch",
+            "forge_commit",
+            json!({
+                "repo":"notes", "branch":"other", "from":"main",
+                "files":[{"path":"other", "content":"other"}], "message":"other"
+            }),
+        )],
+    );
+    answered(&world.chain, thread, "branch")["commit"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn an_explicit_rollback_passes_an_ancestor_but_never_a_divergent_candidate() {
+    for choice in ["older", "divergent"] {
+        let (world, thread, older, _, _, expected) = fixture();
+        let commit = match choice {
+            "older" => older,
+            _ => branched(&world, thread),
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        turn(
+            &world.chain,
+            13,
+            &[("set", "network_call", rolled_back(set(candidate, expected)))],
+        );
+        if choice == "older" {
+            answered(&world.chain, thread, "set");
+            assert_eq!(at(&world.chain, 1000), candidate);
+        } else {
+            let refused = refusal(&world.chain, thread, "set");
+            assert!(refused.contains("no ancestor of live Sources"), "{refused}");
+            assert_eq!(at(&world.chain, 1000), expected);
+        }
+    }
+}
+
+fn vote(candidate: BlobId, expected: BlobId) -> Value {
+    let op = programs::Op::ScheduleOver {
+        scheduled: programs::Scheduled {
+            height: 1000,
+            change: programs::Change::Set(programs::Entry {
+                program: "worker".into(),
+                code: candidate,
+                params: Vec::new(),
+            }),
+        },
+        expected: Some(expected),
+    };
+    json!({"program":"valset", "op":{"vote":{"role":{
+        "role":"programs", "op":abi::hex(&abi::encode(&op))
+    }}}})
+}
+
+#[test]
+fn a_validators_vote_on_a_programs_set_is_checked_like_a_direct_set() {
+    for choice in ["older", "next", "rollback", "divergent rollback"] {
+        let (world, thread, older, _, next, expected) = fixture();
+        let (commit, rollback) = match choice {
+            "older" => (older, false),
+            "next" => (next, false),
+            "rollback" => (older, true),
+            _ => (branched(&world, thread), true),
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        let input = match rollback {
+            true => rolled_back(vote(candidate, expected)),
+            false => vote(candidate, expected),
+        };
+        turn(&world.chain, 13, &[("vote", "network_call", input)]);
+        match choice {
+            "older" => {
+                let refused = refusal(&world.chain, thread, "vote");
+                assert!(
+                    refused.contains("does not descend from live Sources"),
+                    "{refused}"
+                );
+            }
+            "divergent rollback" => {
+                let refused = refusal(&world.chain, thread, "vote");
+                assert!(refused.contains("no ancestor of live Sources"), "{refused}");
+            }
+            _ => {
+                answered(&world.chain, thread, "vote");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_vote_on_anything_but_a_programs_set_is_not_read_as_one() {
+    let (world, thread, _, _, _, _) = fixture();
+    turn(
+        &world.chain,
+        11,
+        &[(
+            "door",
+            "network_call",
+            json!({"program":"valset", "op":{"vote":{"door":{"open":true}}}}),
+        )],
+    );
+    answered(&world.chain, thread, "door");
+}
+
+#[test]
+fn a_voted_publish_is_held_to_live_sources_like_a_set() {
+    for choice in ["older", "next"] {
+        let (world, thread, older, _, next, expected) = fixture();
+        let commit = match choice {
+            "older" => older,
+            _ => next,
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        let op = programs::Op::ScheduleOverIn {
+            blocks: programs::NOTICE,
+            change: programs::Change::Publish {
+                entry: programs::Entry {
+                    program: "worker".into(),
+                    code: candidate,
+                    params: Vec::new(),
+                },
+                roles: Vec::new(),
+            },
+            expected: Some(expected),
+        };
+        let input = json!({"program":"valset", "op":{"vote":{"role":{
+            "role":"programs", "op":abi::hex(&abi::encode(&op))
+        }}}});
+        turn(&world.chain, 13, &[("publish", "network_call", input)]);
+        if choice == "older" {
+            let refused = refusal(&world.chain, thread, "publish");
+            assert!(
+                refused.contains("does not descend from live Sources"),
+                "{refused}"
+            );
+        } else {
+            answered(&world.chain, thread, "publish");
+        }
+    }
 }

@@ -840,6 +840,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let write = Write {
                     target: step.program.clone(),
                     payload: payload.clone(),
+                    rollback: false,
                 };
                 let interface = interface.clone();
                 let step = label.clone();
@@ -1075,6 +1076,7 @@ fn stored(
     let write = Write {
         target: files::PROGRAM.into(),
         payload: abi::encode(&commit),
+        rollback: false,
     };
     let committed = move |ctx: &ExecCtx, output: &[u8]| {
         let snapshot = abi::decode::<BlobId>(output).map_err(|fault| {

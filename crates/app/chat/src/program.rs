@@ -209,6 +209,11 @@ impl Program for Chat {
             Op::IndexText { after, limit } => crate::index::index_text(ctx, after, limit),
             Op::AddEmoji { name, image } => crate::custom_emoji::add(ctx, &sender, name, image),
             Op::RemoveEmoji { name } => crate::custom_emoji::remove(ctx, name),
+            Op::Migrate {
+                height,
+                first,
+                last,
+            } => crate::leases::migrate(ctx, height, first, last),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }

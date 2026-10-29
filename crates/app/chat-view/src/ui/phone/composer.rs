@@ -88,8 +88,9 @@ pub(super) fn band(
         }
     };
     let chips = chips(draft, &key, editable, &handle, cx, ladder);
-    let tick =
-        offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
+    let tick = offers_channel.then(|| {
+        to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder).text_type(ladder.small)
+    });
     let restore =
         draft
             .failed_send
@@ -108,8 +109,9 @@ pub(super) fn band(
         .children(original.map(|original| edit_bar(&key, original, cx, theme, ladder)))
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .children(chips)
-        .child(field_row(draft, field, attach, send, edits, theme, ladder))
-        .children(tick)
+        .child(field_row(
+            draft, field, tick, attach, send, edits, theme, ladder,
+        ))
         .children((!draft.note.is_empty()).then(|| {
             let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
             let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
@@ -246,6 +248,10 @@ fn mention_row(
         .aria_label(name.clone())
         .focusable()
         .children(account.map(|_| face(&choice.label, agent, picture, ladder.avatar_inline, theme)))
+        .children(choice.picture.as_ref().map(|blob| {
+            let height = crate::custom::height(ladder.body);
+            crate::custom::picture(&choice.shown(), blob, height)
+        }))
         .child(
             div()
                 .flex_1()
@@ -316,9 +322,11 @@ fn edit_bar(
         ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn field_row(
     draft: &Draft,
     field: Textarea,
+    tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
     send: Option<Click>,
     editing: bool,
@@ -330,7 +338,6 @@ fn field_row(
         .line
         .map(|line| line * FIELD_LINES + design::space::MD * 2. + design::space::HAIR);
     let field = field
-        .flex_1()
         .min_h(ladder.control)
         .when_some(tallest, |field, tallest| field.max_h(tallest))
         .px(design::space::LG)
@@ -366,7 +373,15 @@ fn field_row(
         .pr(design::space::LG)
         .py(design::space::SM)
         .children(attach)
-        .child(field)
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(design::space::XXS)
+                .children(tick)
+                .child(field),
+        )
         .child(send)
 }
 

@@ -55,7 +55,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::PrepareLive { .. }
         | Op::IndexText { .. }
         | Op::AddEmoji { .. }
-        | Op::RemoveEmoji { .. } => Vec::new(),
+        | Op::RemoveEmoji { .. }
+        | Op::Migrate { .. } => Vec::new(),
     })
 }
 

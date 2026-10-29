@@ -122,6 +122,8 @@ impl ReadTool for Query {
 pub(crate) struct CallArgs {
     program: String,
     op: Value,
+    #[serde(default)]
+    rollback: bool,
 }
 
 pub(crate) struct Call;
@@ -133,7 +135,12 @@ impl Tool for Call {
     type Args = CallArgs;
 
     fn schema() -> Value {
-        discover::call_input()
+        let mut input = discover::call_input();
+        input["properties"]["rollback"] = json!({
+            "type": "boolean",
+            "description": "an explicit rollback: a programs Set, direct or as the validators' vote, may run code built from an ancestor of the source live under its name; false if omitted, and then a Set must descend from it"
+        });
+        input
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: CallArgs) -> Result<Run, Error> {
@@ -144,6 +151,7 @@ impl Tool for Call {
         let writes = vec![Write {
             target: args.program,
             payload,
+            rollback: args.rollback,
         }];
         Ok(Run::Read { writes, read })
     }

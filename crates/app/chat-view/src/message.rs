@@ -492,15 +492,117 @@ impl Run {
     }
 }
 
+/// A line of a message's text as a frame draws it: its runs in one text, or, where it names a
+/// custom emoji, its words and pictures flowing in a wrapping row.
 #[cfg(not(feature = "notifier"))]
-pub(crate) fn line(
+pub(crate) enum Line {
+    Text(InteractiveText),
+    Flow(view::Stateful<view::Div>),
+}
+
+#[cfg(not(feature = "notifier"))]
+impl Styled for Line {
+    fn style(&mut self) -> &mut view::StyleRefinement {
+        match self {
+            Line::Text(text) => text.style(),
+            Line::Flow(flow) => flow.style(),
+        }
+    }
+}
+
+#[cfg(not(feature = "notifier"))]
+impl IntoElement for Line {
+    type Element = AnyElement;
+
+    fn into_element(self) -> AnyElement {
+        match self {
+            Line::Text(text) => text.into_any_element(),
+            Line::Flow(flow) => flow.into_any_element(),
+        }
+    }
+}
+
+#[cfg(not(feature = "notifier"))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn drawn_line(
     id: ElementId,
     spans: &[Span],
     names: &Names,
+    custom: &crate::custom::Custom,
+    found: &crate::find::Found,
+    height: view::Rems,
     cx: &mut Context<Chat>,
     run: impl Fn(&ChatSpan) -> Run,
+) -> Line {
+    let mut styled = styled_spans(spans, names);
+    if styled.is_empty() {
+        styled = vec![ChatSpan {
+            text: span_text(spans, names),
+            style: SpanStyle::Plain,
+        }];
+    }
+    let shows = styled
+        .iter()
+        .any(|span| span.style != SpanStyle::Code && custom.shows(&span.text));
+    if !shows {
+        return Line::Text(marked_line(id, spans, names, found, cx, run));
+    }
+    let mut flow = div()
+        .id(id.clone())
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .items_center();
+    let mut at = 0;
+    for span in &styled {
+        let drawn = run(span);
+        let pieces = match span.style == SpanStyle::Code {
+            true => vec![crate::custom::Piece::Text(drawn.text.clone())],
+            false => custom.pieces(&drawn.text),
+        };
+        for piece in pieces {
+            at += 1;
+            flow = match piece {
+                crate::custom::Piece::Break => flow.child(div().w_full()),
+                crate::custom::Piece::Emoji { shown, picture } => {
+                    flow.child(crate::custom::picture(&shown, &picture, height))
+                }
+                crate::custom::Piece::Text(text) => {
+                    let piece = ElementId::Name(format!("{id}-{at}").into());
+                    flow.child(word(piece, text, &drawn, found, cx))
+                }
+            };
+        }
+    }
+    Line::Flow(flow)
+}
+
+#[cfg(not(feature = "notifier"))]
+fn word(
+    id: ElementId,
+    text: String,
+    drawn: &Run,
+    found: &crate::find::Found,
+    cx: &mut Context<Chat>,
 ) -> InteractiveText {
-    marked_line(id, spans, names, &crate::find::Found::default(), cx, run)
+    let range = 0..text.len();
+    let highlights = found.marks(&text, vec![(range.clone(), drawn.style)]);
+    let mono = match drawn.mono {
+        true => vec![(range.clone(), design::fonts::FAMILY_MONO.into())],
+        false => Vec::new(),
+    };
+    let styled = StyledText::new(text)
+        .with_highlights(highlights)
+        .with_font_family_overrides(mono);
+    let word = InteractiveText::new(id, styled);
+    let Some(target) = drawn.target.clone() else {
+        return word;
+    };
+    let open = cx.processor(move |chat, _: usize, _window, cx| {
+        cx.notify();
+        chat.open_pressed(target.clone(), cx);
+    });
+    word.on_click(vec![range], open)
 }
 
 #[cfg(not(feature = "notifier"))]

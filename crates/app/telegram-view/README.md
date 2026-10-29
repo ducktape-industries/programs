@@ -8,8 +8,9 @@ The login page asks for a phone number, then its Telegram or email code, then a
 two-step verification password if Telegram requires one. A request to set up a
 new sign-in email is explained as unsupported. The chats page shows names and
 last-message previews, newest first, with More chats and Refresh chats. Opening
-a chat reads its history; scrolling up or pressing Older messages reads older
-pages. Text can be sent from the message field. Media appears as a short label.
+a chat reads its history and shows its newest message; reaching the first loaded
+message reads the page before it, which lands above without moving the message
+being read. Text can be sent from the message field. Media appears as a short label.
 Live updates change the history and previews; missing updates are fetched after
 a gap or reconnect, including a channel's separate update counter.
 

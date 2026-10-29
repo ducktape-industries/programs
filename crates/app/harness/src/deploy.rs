@@ -1,26 +1,23 @@
-//! Agent Sets preserve the source ancestry of the code currently running under their name.
+//! Agent Sets, direct or as the validators' vote, preserve the source ancestry of the code
+//! running under their name, unless an explicit rollback names an ancestor of it.
 use ::program::{Error, QueryCtx, code, section, source, unexpected_reply};
+use abi::role::validators::{Motion, Op as Validators};
 
-pub(crate) fn validate(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<(), Error> {
-    let bound = ctx
-        .env()
-        .roles
-        .get(abi::role::PROGRAMS)
-        .is_some_and(|program| program == target);
-    if !bound {
+pub(crate) fn validate(
+    ctx: &QueryCtx,
+    target: &str,
+    payload: &[u8],
+    rollback: bool,
+) -> Result<(), Error> {
+    let Some((programs_role, change)) = scheduled(ctx, target, payload)? else {
         return Ok(());
-    }
-    let change = match abi::decode::<programs::Op>(payload)
-        .map_err(|fault| ::program::invalid(fault.sentence))?
-    {
-        programs::Op::ScheduleOver { scheduled, .. } => scheduled.change,
-        programs::Op::ScheduleOverIn { change, .. } => change,
+    };
+    let candidate = match change {
+        programs::Change::Set(entry) | programs::Change::Publish { entry, .. } => entry,
         _ => return Ok(()),
     };
-    let programs::Change::Set(candidate) = change else {
-        return Ok(());
-    };
-    let programs::Reply::Sources { programs, .. } = ctx.query(target, &programs::Query::Sources)?
+    let programs::Reply::Sources { programs, .. } =
+        ctx.query(&programs_role, &programs::Query::Sources)?
     else {
         return Err(Error::new(
             code::CORRUPT,
@@ -76,14 +73,58 @@ pub(crate) fn validate(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<(
     let forge::Reply::Compare { comparison, .. } = compared else {
         return Err(unexpected_reply(forge::PROGRAM, "Compare", &compared));
     };
-    if comparison.base.as_deref() != Some(comparison.from.as_str()) {
-        return Err(Error::new(
+    let base = comparison.base.as_deref();
+    if base == Some(comparison.from.as_str()) {
+        return Ok(());
+    }
+    let ancestor = base == Some(comparison.into.as_str());
+    match (rollback, ancestor) {
+        (true, true) => Ok(()),
+        (true, false) => Err(Error::new(
             code::WRONG_STATE,
             format!(
-                "Set {} refused: candidate {} does not descend from live Sources {}",
+                "Set {} refused: rollback candidate {} is no ancestor of live Sources {}",
                 candidate.program, comparison.into, comparison.from
             ),
-        ));
+        )),
+        (false, _) => Err(Error::new(
+            code::WRONG_STATE,
+            format!(
+                "Set {} refused: candidate {} does not descend from live Sources {}; a rollback to an ancestor is sent with rollback",
+                candidate.program, comparison.into, comparison.from
+            ),
+        )),
     }
-    Ok(())
+}
+
+fn scheduled(
+    ctx: &QueryCtx,
+    target: &str,
+    payload: &[u8],
+) -> Result<Option<(String, programs::Change)>, Error> {
+    let roles = &ctx.env().roles;
+    let Some(programs_role) = roles.get(abi::role::PROGRAMS).cloned() else {
+        return Ok(None);
+    };
+    let to_validators = roles
+        .get(abi::role::VALIDATORS)
+        .is_some_and(|program| program == target);
+    let op = if programs_role == target {
+        payload.to_vec()
+    } else if to_validators {
+        match abi::decode::<Validators>(payload) {
+            Ok(Validators::Vote(Motion::Role { role, op })) if role == abi::role::PROGRAMS => op,
+            _ => return Ok(None),
+        }
+    } else {
+        return Ok(None);
+    };
+    let change = match abi::decode::<programs::Op>(&op)
+        .map_err(|fault| ::program::invalid(fault.sentence))?
+    {
+        programs::Op::ScheduleOver { scheduled, .. } => scheduled.change,
+        programs::Op::ScheduleOverIn { change, .. } => change,
+        _ => return Ok(None),
+    };
+    Ok(Some((programs_role, change)))
 }

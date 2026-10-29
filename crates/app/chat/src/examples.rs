@@ -405,6 +405,14 @@ pub(crate) fn watch_places() -> Op {
     Op::WatchPlaces { deliver: vec![0] }
 }
 
+pub(crate) fn migrate() -> Op {
+    Op::Migrate {
+        height: 300_000,
+        first: Some("ducktape-industries/wake".into()),
+        last: None,
+    }
+}
+
 pub(crate) fn busy() -> Query {
     Query::Busy {
         channel_id: room(),

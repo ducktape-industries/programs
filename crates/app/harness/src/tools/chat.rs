@@ -377,6 +377,7 @@ fn post(message_id: String, posted: &Posted) -> Write {
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -390,6 +391,7 @@ fn edit(row: &MsgRow, posted: &Posted) -> Write {
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -401,6 +403,7 @@ fn delete(row: &MsgRow) -> Write {
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -517,6 +520,7 @@ fn reaction(args: &ReactArgs, on: bool) -> Write {
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 

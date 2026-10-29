@@ -27,6 +27,7 @@
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
+mod chart;
 mod format;
 #[cfg(test)]
 mod gallery_tests;
@@ -36,6 +37,9 @@ pub mod placeholder;
 #[cfg(test)]
 mod web_tests;
 mod words;
+pub use chart::{
+    Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at,
+};
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, clock, date, day, grouped, initial, local, plural};
 pub use pages::{CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, page, page_header};

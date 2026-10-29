@@ -8,7 +8,7 @@ use view::{Div, Stateful};
 use super::picker::{self, Cell};
 use crate::message::ChatMessage;
 use crate::words;
-use crate::{CANCEL_DELETE, CONFIRM_DELETE, Chat, Mode, Pane, emoji};
+use crate::{CANCEL_DELETE, CONFIRM_DELETE, Chat, Mode, Pane};
 use view::FontWeight;
 use view::design::Ladder;
 
@@ -143,7 +143,8 @@ fn quick(
     theme: &Theme,
 ) -> Stateful<Div> {
     let (seq, rev) = (message.seq, message.rev);
-    let cells: Vec<AnyElement> = emoji::frequent(&chat.recent_emoji)
+    let cells: Vec<AnyElement> = chat
+        .frequent_reactions()
         .into_iter()
         .take(QUICK)
         .map(|emoji| {
@@ -154,10 +155,12 @@ fn quick(
                 chat.close_menu();
                 chat.react(seq, react.clone(), !mine, cx)
             });
+            let glyph = chat.custom.glyph(&emoji, picker::CELL_EMOJI);
             picker::cell(
                 Cell {
                     id: format!("chat-actions-react-{emoji}").into(),
                     emoji,
+                    glyph,
                     mine,
                 },
                 press,

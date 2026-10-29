@@ -9,10 +9,13 @@ const ADA: u64 = 11;
 const BO: u64 = 12;
 
 fn apps() -> Vec<Founding> {
-    ["chat", "attribution"]
-        .into_iter()
-        .map(|name| founding(name, &program(name)))
-        .collect()
+    [
+        (chat::PROGRAM, "chat"),
+        (attribution::PROGRAM, "attribution"),
+    ]
+    .into_iter()
+    .map(|(id, name)| founding(id, &program(name)))
+    .collect()
 }
 
 fn message(id: &str) -> Source {

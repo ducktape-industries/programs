@@ -171,6 +171,12 @@ pub(crate) fn open(name: &str) -> String {
     format!("Open {name}")
 }
 pub(crate) const ADD_REACTION: &str = "Add reaction";
+pub(crate) const ADD_EMOJI: &str = "Add emoji";
+pub(crate) const CUSTOM_EMOJI: &str = "Custom";
+pub(crate) const NO_CUSTOM_EMOJI: &str = "No custom emoji yet";
+pub(crate) const SEALED_CUSTOM_EMOJI: &str = "A sealed room takes standard emoji only";
+pub(crate) const EMOJI_NAME: &str = "Emoji name";
+pub(crate) const NOT_A_PICTURE: &str = "That file is not a picture";
 pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
 pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to the channel";
 pub(crate) const IN_A_THREAD: &str = "Replied in a thread";

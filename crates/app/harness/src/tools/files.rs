@@ -547,6 +547,7 @@ fn committing(
     super::Write {
         target: files::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -560,6 +561,7 @@ fn list_set(ctx: &ExecCtx, path: String, list: Option<WriteList>) -> Option<supe
     Some(super::Write {
         target: checker,
         payload: abi::encode(&set),
+        rollback: false,
     })
 }
 
@@ -620,6 +622,7 @@ fn owned(ctx: &ExecCtx, op: &ownership::Op) -> Result<super::Write, Error> {
     Ok(super::Write {
         target: ctx.env().role(abi::role::OWNERSHIP)?.clone(),
         payload: abi::encode(op),
+        rollback: false,
     })
 }
 
@@ -652,6 +655,7 @@ fn set_list(
     let files_op = |op: files::Op| super::Write {
         target: files::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     };
     let Some(write) = write else {
         if guarded {

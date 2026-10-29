@@ -79,7 +79,7 @@ pub(crate) fn pieces<'a>(
 }
 
 // A press on a link or a mention in a markdown block, opened as one in a
-// paragraph is (`message::line`).
+// paragraph is (`message::drawn_line`).
 pub(crate) fn opens(cx: &mut Context<Chat>) -> OnLink {
     Rc::new(cx.listener(|chat, target: &String, _, cx| {
         cx.notify();

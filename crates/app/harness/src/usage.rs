@@ -1,9 +1,13 @@
 //! Timestamped execution evidence, independent of transcript payloads and lifetime tallies.
 pub(crate) mod egress;
+pub(crate) mod hours;
 pub(crate) mod tools;
 use crate::{Body, Frame, PageRequest, PageResponse, Said, ThreadRow, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress::UsageEgress;
+pub use hours::{Summed, ThreadHour, UsageHour};
+#[cfg(test)]
+mod hours_tests;
 use program::{Error, ExecCtx, QueryCtx};
 use store::{Item, Map};
 
@@ -353,6 +357,7 @@ pub(crate) fn insert(ctx: &ExecCtx, mut record: UsageRecord) -> Result<UsageKey,
     let key = (record.agent, record.time, record.conversation, event);
     crate::meter::add(ctx, &record)?;
     RECORDS.put(ctx, &key, &record);
+    hours::saved(ctx, &record)?;
     Ok(key)
 }
 

@@ -9,6 +9,7 @@ mod results;
 mod routes;
 mod setup;
 mod timeline;
+mod tokens;
 mod ui;
 mod usage;
 mod words;
@@ -58,6 +59,8 @@ pub struct Agents {
     detail: Reread<Detail>,
     #[serde(default)]
     usage: usage::State,
+    #[serde(default)]
+    tokens: tokens::State,
     #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
@@ -414,6 +417,12 @@ impl Agents {
         if budget {
             self.read_budget(cx);
         }
+        let spent = written
+            .iter()
+            .any(|wrote| matches!(wrote, Written::Tally(_)));
+        if spent {
+            self.read_tokens(cx);
+        }
         match self.screen {
             Screen::Agent(agent) | Screen::Part(agent, _) => {
                 let moved = written
@@ -460,6 +469,7 @@ impl Agents {
         if self.usage.interval.is_none() {
             self.read_usage(cx);
         }
+        self.tokens_ticked(cx);
         if let Some(roster) = self.roster.ready_mut()
             && roster.now != time
         {

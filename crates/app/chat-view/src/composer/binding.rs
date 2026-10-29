@@ -163,6 +163,7 @@ struct MentionItem {
     id: ElementId,
     label: SharedString,
     hint: Option<SharedString>,
+    picture: Option<String>,
     selected: bool,
     on_click: Option<Click>,
 }
@@ -170,6 +171,10 @@ struct MentionItem {
 impl RenderOnce for MentionItem {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
+        let picture = self.picture.as_ref().map(|blob| {
+            let text = design::Type::size(design::text::BODY);
+            crate::custom::picture(&self.label, blob, crate::custom::height(text))
+        });
         let name = match &self.hint {
             Some(hint) => format!("{}, {hint}", self.label).into(),
             None => self.label.clone(),
@@ -209,7 +214,14 @@ impl RenderOnce for MentionItem {
                 theme.foreground
             })
             .text_size(design::text::BODY)
-            .child(self.label)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .children(picture)
+                    .child(self.label),
+            )
             .children(hint);
         if let Some(on_click) = self.on_click {
             row = row.on_click(on_click);
@@ -240,12 +252,12 @@ pub(crate) fn to_channel<V: 'static>(
     handle: &Handle<V>,
     cx: &Context<V>,
     ladder: &design::Ladder,
-) -> AnyElement {
+) -> Stateful<Div> {
     let toggle = press(editable, "to-channel".into(), editor_id, handle, cx);
     let enabled = toggle.is_some();
     let toggle: Click =
         toggle.unwrap_or_else(|| Box::new(|_: &ClickEvent, _: &mut Window, _: &mut App| {}));
-    let tick = design::checkbox(
+    design::checkbox(
         ElementId::Name(format!("{key}/to-channel").into()),
         words::ALSO_TO_CHANNEL,
         draft.to_channel,
@@ -253,8 +265,7 @@ pub(crate) fn to_channel<V: 'static>(
         ladder,
         cx.global::<Theme>(),
         toggle,
-    );
-    div().px(design::space::MD).child(tick).into_any_element()
+    )
 }
 
 pub(crate) fn picks(presses: &Presses, tag: String) -> Click {
@@ -388,6 +399,7 @@ fn mention_menu<V: 'static>(
                         id: ElementId::Name(format!("{menu_key}/mention/{}", choice.token).into()),
                         label: choice.shown().into(),
                         hint: choice.hint.clone().map(Into::into),
+                        picture: choice.picture.clone(),
                         selected: index == selected,
                         on_click,
                     }
@@ -507,7 +519,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             cx,
             &design::POINTER,
         );
-        rows.push(tick);
+        rows.push(div().px(design::space::MD).child(tick).into_any_element());
     }
 
     let mut toolbar = div()

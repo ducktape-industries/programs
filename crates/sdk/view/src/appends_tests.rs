@@ -231,3 +231,52 @@ fn a_host_before_host_methods_says_nothing_of_what_it_answers() {
     cx.tick(vec![]);
     assert_eq!(view.read(|view| view.hosted.borrow().clone()), Some(None));
 }
+
+#[derive(Default, Serialize, Deserialize)]
+struct Backs {
+    #[serde(skip)]
+    backed: u32,
+}
+impl View for Backs {
+    const NAME: &'static str = "Backs";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Host];
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        Self::default()
+    }
+}
+impl Render for Backs {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("backs")
+            .on_back(cx.listener(|view, _, _, _| view.backed += 1))
+            .child(
+                div()
+                    .id("draw")
+                    .role(Role::Button)
+                    .focusable()
+                    .aria_label("Draw")
+                    .on_click(cx.listener(|_, _, _, cx| {
+                        let drawn = cx.host().ask::<HostRandom>(4);
+                        cx.spawn(async move |_, _| drawn.await).detach();
+                    })),
+            )
+    }
+}
+
+#[test]
+fn under_the_update_line_the_views_back_stays_at_the_root() {
+    let mut cx = TestAppContext::new();
+    cx.host().refuse::<HostMethods>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "unknown request `host.methods`",
+    );
+    cx.host().refuse::<HostRandom>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "unknown request `host.random`",
+    );
+    let view = cx.open::<Backs>();
+    cx.simulate_click("Draw");
+    assert!(cx.has_text(OLDER), "{:?}", cx.texts());
+    cx.simulate_back();
+    assert_eq!(cx.update(&view, |view, _, _| view.backed), 1);
+}

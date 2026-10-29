@@ -3050,6 +3050,11 @@
               48,
               "Bind",
               "Op__Bind"
+            ],
+            [
+              49,
+              "FillUsageHours",
+              "Op__FillUsageHours"
             ]
           ]
         }
@@ -3205,6 +3210,21 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillUsageHours",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -4652,6 +4672,29 @@
       }
     ],
     [
+      "PageResponse<ThreadHour>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ThreadHour>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<ThreadRow>",
       {
         "struct": {
@@ -4687,6 +4730,29 @@
               [
                 "items",
                 "Vec<UsageEgress>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<UsageHour>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<UsageHour>"
               ],
               [
                 "next",
@@ -5411,6 +5477,16 @@
               56,
               "Placed",
               "Query__Placed"
+            ],
+            [
+              57,
+              "UsageHours",
+              "Query__UsageHours"
+            ],
+            [
+              58,
+              "UsageThreadHours",
+              "Query__UsageThreadHours"
             ]
           ]
         }
@@ -6176,6 +6252,56 @@
       }
     ],
     [
+      "Query__UsageHours",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__UsageThreadHours",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Wait",
       {
         "struct": {
@@ -6580,6 +6706,16 @@
               47,
               "Placed",
               "Reply__Placed"
+            ],
+            [
+              48,
+              "UsageHours",
+              "Reply__UsageHours"
+            ],
+            [
+              49,
+              "UsageThreadHours",
+              "Reply__UsageThreadHours"
             ]
           ]
         }
@@ -7000,6 +7136,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<UsageEgress>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageHours",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<UsageHour>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageThreadHours",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ThreadHour>"
             ]
           }
         }
@@ -8187,6 +8347,25 @@
       }
     ],
     [
+      "Summed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "usage",
+                "Usage"
+              ],
+              [
+                "calls",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Tables<harness>",
       {
         "struct": {
@@ -8603,6 +8782,34 @@
               [
                 "usage-tool/",
                 "(u64, u64, u64, u64)"
+              ],
+              [
+                "meter/",
+                "Usage"
+              ],
+              [
+                "usage-hour/",
+                "Summed"
+              ],
+              [
+                "usage-thread-hour/",
+                "Summed"
+              ],
+              [
+                "usage-provider/",
+                "String"
+              ],
+              [
+                "usage-hours-since",
+                "u64"
+              ],
+              [
+                "usage-hours-filled",
+                "Vec<u8>"
+              ],
+              [
+                "usage-hours-done",
+                "bool"
               ]
             ]
           }
@@ -8700,6 +8907,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ThreadHour",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hour",
+                "u64"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "summed",
+                "Summed"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -9082,6 +9312,37 @@
               [
                 "status",
                 "Option<u16>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "UsageHour",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hour",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "provider",
+                "Option<String>"
+              ],
+              [
+                "summed",
+                "Summed"
               ]
             ]
           }
@@ -9806,6 +10067,19 @@
       }
     ],
     [
+      "Vec<ThreadHour>",
+      {
+        "sequence": {
+          "elements": "ThreadHour",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ThreadRow>",
       {
         "sequence": {
@@ -9836,6 +10110,19 @@
       {
         "sequence": {
           "elements": "UsageEgress",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<UsageHour>",
+      {
+        "sequence": {
+          "elements": "UsageHour",
           "length_range": {
             "end": 4294967295,
             "start": 0

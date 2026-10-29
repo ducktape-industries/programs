@@ -12,11 +12,11 @@ impl Chat {
     // Every name a mention may carry, each marked whether the menu offers
     // it: after `@` the roster's and the room's members', after `#` the rooms.
     pub(crate) fn mention_choices(&self) -> Vec<MentionChoice> {
-        if self.names.ready().is_none() {
-            return Vec::new();
+        let mut choices = self.custom.choices();
+        if self.names.ready().is_some() {
+            choices.extend(self.people_choices());
+            choices.extend(self.room_choices());
         }
-        let mut choices = self.people_choices();
-        choices.extend(self.room_choices());
         choices
     }
 
@@ -24,6 +24,7 @@ impl Chat {
     // after `@`.
     pub(crate) fn naming_choices(&self, sigil: char) -> Vec<MentionChoice> {
         match (self.names.ready(), sigil) {
+            (_, ':') => self.custom.choices(),
             (None, _) => Vec::new(),
             (Some(_), '#') => self.room_choices(),
             (Some(_), _) => self.people_choices(),
@@ -46,6 +47,7 @@ impl Chat {
                 hint: self
                     .unanswered(&choice.principal)
                     .map(|why| format!("Answers {why}")),
+                picture: None,
                 label: choice.label,
                 offered: choice.offered,
                 sigil: '@',
@@ -81,6 +83,7 @@ impl Chat {
                     token: format!("[#{label}]({link})"),
                     label: name.clone(),
                     hint: None,
+                    picture: None,
                     offered: !info.channel.archived,
                     sigil: '#',
                     typed: crate::room_list::is_work(info) || !self.is_in(info),

@@ -9,7 +9,7 @@ use crate::chats::Peer;
 use crate::history::{History, Message};
 use crate::words;
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight};
 
 const SIDE_PADDING: f32 = 44.;
 const PHONE_SIDE_PADDING: f32 = 12.;
@@ -174,52 +174,117 @@ fn messages(
     ladder: &design::Ladder,
     theme: &Theme,
     cx: &mut Context<Telegram>,
-) -> Stateful<Div> {
-    let group = !matches!(history.peer, Peer::User(_));
+) -> AnyElement {
     let narrow = alone || touch;
     let side = match narrow {
         true => PHONE_SIDE_PADDING,
         false => SIDE_PADDING,
     };
-    let mut column = div()
-        .flex()
-        .flex_col()
-        .justify_end()
-        .min_h_full()
-        .px(px(side))
-        .pt(px(16.))
-        .pb(px(20.));
+    let lone = |child: AnyElement| {
+        div()
+            .id("history")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .px(px(side))
+            .pt(px(16.))
+            .pb(px(20.))
+            .child(child)
+            .into_any_element()
+    };
     if !history.loaded {
-        column = column.child(centred(lone_line(words::READING_MESSAGES, theme)));
+        return lone(centred(lone_line(words::READING_MESSAGES, theme)).into_any_element());
     }
-    let loaded_history_is_empty = history.loaded && history.messages.is_empty();
-    if loaded_history_is_empty {
-        column = column.child(design::empty_state(
-            "empty-messages",
-            "message-circle",
-            words::NO_MESSAGES,
-            words::NO_MESSAGES_DETAIL,
-            ladder,
-            theme,
-        ));
+    if history.messages.is_empty() {
+        return lone(
+            design::empty_state(
+                "empty-messages",
+                "message-circle",
+                words::NO_MESSAGES,
+                words::NO_MESSAGES_DETAIL,
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+        );
     }
+    let lines = lines(view, history);
+    let state = history.drawn(lines.iter().map(|line| line.id).collect());
+    let first = history.messages.keys().next().copied();
+    let first = first.filter(|_| history.more);
+    let last = lines.len() - 1;
+    let theme = *theme;
+    view::list(
+        "history",
+        state,
+        cx.processor(move |view: &mut Telegram, index: usize, _window, cx| {
+            let seen: &Telegram = view;
+            let line = lines[index];
+            let bubble = seen.history.as_ref().and_then(|history| {
+                let message = history.messages.get(&line.id)?;
+                Some(bubble::line(
+                    seen, history, message, line.run, narrow, touch, &theme,
+                ))
+            });
+            let drawn = div()
+                .flex()
+                .flex_col()
+                .children(line.day.map(|date| day_chip(seen, date, &theme)))
+                .children(line.unread.then(|| unread_divider(side, &theme)))
+                .child(div().pt(px(line.gap)).children(bubble))
+                .into_any_element();
+            let drawn = match (index, first) {
+                (0, Some(first)) => {
+                    let reached = cx.listener(|view, _: &Bounds<Pixels>, _window, cx| {
+                        view.read_history(true, cx);
+                    });
+                    sensor(format!("history-first-{first}"), drawn)
+                        .on_bounds(reached)
+                        .into_any_element()
+                }
+                _ => drawn,
+            };
+            let top = if index == 0 { 16. } else { 0. };
+            let bottom = if index == last { 20. } else { 0. };
+            div()
+                .id(format!("row-{}", line.id))
+                .px(px(side))
+                .pt(px(top))
+                .pb(px(bottom))
+                .child(drawn)
+                .into_any_element()
+        }),
+    )
+    .flex_1()
+    .min_h_0()
+    .into_any_element()
+}
+
+#[derive(Clone, Copy)]
+struct Line {
+    id: i32,
+    day: Option<i32>,
+    unread: bool,
+    run: Run,
+    gap: f32,
+}
+
+fn lines(view: &Telegram, history: &History) -> Vec<Line> {
+    let group = !matches!(history.peer, Peer::User(_));
     let list: Vec<&Message> = history.messages.values().collect();
     let first_unread = history.unread_after.and_then(|read| {
         list.iter()
             .find(|message| message.id > read && !message.out)
             .map(|message| message.id)
     });
+    let mut lines = Vec::new();
     for (index, message) in list.iter().enumerate() {
         let above = index.checked_sub(1).map(|above| list[above]);
         let below = list.get(index + 1).copied();
         let starts_a_day = above.is_none_or(|above| !same_day(view, above.date, message.date));
         let unread_starts_here = first_unread == Some(message.id);
-        if starts_a_day {
-            column = column.child(day_chip(view, message.date, theme));
-        }
-        if unread_starts_here {
-            column = column.child(unread_divider(side, theme));
-        }
         let joined_above = above.is_some_and(|above| joined(view, above, message))
             && !starts_a_day
             && !unread_starts_here;
@@ -235,25 +300,15 @@ fn messages(
             (_, true) => IN_RUN_GAP,
             (_, false) => RUN_GAP,
         };
-        column = column.child(div().pt(px(gap)).child(bubble::line(
-            view, history, message, run, narrow, touch, theme,
-        )));
+        lines.push(Line {
+            id: message.id,
+            day: starts_a_day.then_some(message.date),
+            unread: unread_starts_here,
+            run,
+            gap,
+        });
     }
-    div()
-        .id("history")
-        .track_scroll(&history.scroll)
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scroll()
-        .on_scroll_wheel(
-            cx.listener(|view: &mut Telegram, event: &ScrollWheelEvent, _, cx| {
-                let scrolling_up = event.delta.pixel_delta(px(1.)).y > px(0.);
-                if scrolling_up {
-                    view.read_history(true, cx);
-                }
-            }),
-        )
-        .child(column)
+    lines
 }
 
 fn same_day(view: &Telegram, a: i32, b: i32) -> bool {

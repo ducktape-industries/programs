@@ -1,10 +1,11 @@
 # harness
 
-Agent Sets sent to the programs role are checked before forwarding the write.
+Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}}, are checked before forwarding the write.
 A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
+network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
 Missing, unreadable or unresolvable provenance refuses the replacement; a first Set has no live lineage to preserve, and reusing the live code is unchanged.
 This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
-The programs expected-code check still owns scheduling races; this guard does not change the programs role or validator vote path.
+The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
 `network_activity` explicitly sends the normal tool page size when `limit` is
 omitted; a node activity query treats an absent limit as all retained rows.
@@ -621,6 +622,19 @@ with `attribution_known: false` and are excluded from additive totals. New own o
 work remains countable. Old request clocks, egress, cleared final errors and unreported summary
 usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
 it never presents lifetime or loaded-conversation tallies as an interval total.
+
+Every saved attributed model or summary record with reported tokens is also added to hourly sums, by the
+hour of its time: per agent and model (`usage-hour/`), and per agent's conversation
+(`usage-thread-hour/`), each with the summed tokens and the count of records. A model's provider
+is learned from a conversation's kept model (`ModelChange` state) whose model it is.
+`UsageHours { from, to, page }` answers the agent-and-model sums of the hours that meet
+`[from, to)` (milliseconds), oldest hour first, each with its provider when known;
+`UsageThreadHours { agent, from, to, page }` answers one agent's conversation sums the same way.
+Both are paged and open to anyone. The sums start at the first record saved by code that keeps
+them; `FillUsageHours { limit }` (open, nonzero limit, resumable) adds the records saved before
+that, at most `limit` a block, scheduling the next block until every record is walked, so each
+record is counted once. The per-conversation sums are the hourly meter's (below) kept agent first,
+so one agent's hours read as one range, and filled back to the first record.
 
 ## Hourly meter
 

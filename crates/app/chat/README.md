@@ -214,6 +214,8 @@ through archiving, membership or post-policy changes. No hold expires on time.
 that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
 `WatchPlaces` sends `deliver ++ borsh(PlaceEvent::Cleared)` when a hold ends.
 An empty deliver removes the watcher. A watcher rereads Busy after notification.
+`Migrate { height, first, last }` moves each watcher the programs role renamed
+by `height` to its new id, keeping a watch the new id set since; anyone may run it.
 
 ## Each reader's own lists
 

@@ -1,9 +1,6 @@
-//! The full reaction picker (Expo `src/chat/Actions.tsx` `Picker`, design
-//! §4.5, board 42): a sheet with the search field, Frequently used, the
-//! eight category tabs and the chosen one's grid; or, while the field
-//! holds a search, its results. A pick reacts and closes. Reads the open
-//! menu, the picker's query and tab and the reader's recent reactions;
-//! writes the query and the tab, and reacts.
+//! The full reaction picker (Expo `src/chat/Actions.tsx` `Picker`, design §4.5, board 42): a sheet
+//! with the search field, Frequently used, the category tabs (the network's custom emoji last, with
+//! Add emoji) and the chosen one's grid; or, while the field holds a search, its results.
 use view::Div;
 use view::prelude::*;
 
@@ -13,7 +10,7 @@ use view::FontWeight;
 use view::design::Ladder;
 
 pub(super) const CELL: Pixels = px(44.);
-const CELL_EMOJI: design::Type = design::Type::lined(24., 30.);
+pub(super) const CELL_EMOJI: design::Type = design::Type::lined(24., 30.);
 const DETENTS: [f32; 2] = [0.6, 1.0];
 const TAB_WIDTH: Pixels = px(36.);
 const TAB_GLYPH: design::Type = design::Type::lined(20., 26.);
@@ -21,6 +18,7 @@ const TAB_GLYPH: design::Type = design::Type::lined(20., 26.);
 pub(super) struct Cell {
     pub id: ElementId,
     pub emoji: String,
+    pub glyph: AnyElement,
     pub mine: bool,
 }
 
@@ -86,21 +84,66 @@ fn browse(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let tab = chat.picker.tab.min(emoji::CATEGORIES.len() - 1);
-    let category = &emoji::CATEGORIES[tab];
-    let frequent = emoji::frequent(&chat.recent_emoji);
-    let chosen = category
-        .emoji
-        .iter()
-        .take(emoji::PER_TAB)
-        .map(|(emoji, _)| (*emoji).to_owned());
-    vec![
+    let tab = chat.picker.tab.min(emoji::CATEGORIES.len());
+    let frequent = chat.frequent_reactions();
+    let mut shown = vec![
         caption(words::FREQUENTLY_USED, theme, ladder),
         grid(chat, "frequent", frequent, seq, cx, theme).into_any_element(),
         tabs(tab, cx, theme, ladder),
-        caption(category.name, theme, ladder),
-        grid(chat, category.name, chosen.collect(), seq, cx, theme)
+    ];
+    match emoji::CATEGORIES.get(tab) {
+        Some(category) => {
+            let chosen = category
+                .emoji
+                .iter()
+                .take(emoji::PER_TAB)
+                .map(|(emoji, _)| (*emoji).to_owned());
+            shown.push(caption(category.name, theme, ladder));
+            shown.push(
+                grid(chat, category.name, chosen.collect(), seq, cx, theme)
+                    .pb(design::space::XL)
+                    .into_any_element(),
+            );
+        }
+        None => shown.extend(custom(chat, seq, cx, theme, ladder)),
+    }
+    shown
+}
+
+fn custom(
+    chat: &Chat,
+    seq: u64,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
+    let add = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.add_emoji(cx)
+    });
+    let add = design::button("chat-emoji-add", words::ADD_EMOJI, ladder, theme, add)
+        .kind(design::Kind::Outline)
+        .enabled(chat.holds_account());
+    let shown = match chat.reactable().map(|custom| custom.shown()) {
+        None => Err(words::SEALED_CUSTOM_EMOJI),
+        Some(shown) if shown.is_empty() => Err(words::NO_CUSTOM_EMOJI),
+        Some(shown) => Ok(shown),
+    };
+    let listed = match shown {
+        Err(said) => div()
+            .px(design::space::BLOCK)
+            .child(design::quiet(said, theme))
+            .into_any_element(),
+        Ok(shown) => grid(chat, "custom", shown, seq, cx, theme).into_any_element(),
+    };
+    vec![
+        caption(words::CUSTOM_EMOJI, theme, ladder),
+        listed,
+        div()
+            .px(design::space::BLOCK)
+            .pt(design::space::SM)
             .pb(design::space::XL)
+            .child(add)
             .into_any_element(),
     ]
 }
@@ -113,10 +156,7 @@ fn results(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    let found: Vec<String> = emoji::search(query)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
+    let found = chat.reactable().unwrap_or_default().found(query);
     let count = match found.len() {
         0 => words::NO_EMOJI_MATCH.to_owned(),
         found => format!("Results · {found}"),
@@ -161,10 +201,12 @@ fn grid(
                 }
             });
             let id = format!("chat-reaction-{section}-{emoji}").into();
+            let glyph = chat.custom.glyph(&emoji, CELL_EMOJI);
             cell(
                 Cell {
                     id,
                     emoji,
+                    glyph,
                     mine: false,
                 },
                 press,
@@ -197,16 +239,24 @@ fn reacted(chat: &Chat, seq: u64, emoji: &str) -> bool {
 }
 
 fn tabs(chosen: usize, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let tabs: Vec<AnyElement> = emoji::CATEGORIES
+    let custom = (
+        emoji::CATEGORIES.len(),
+        words::CUSTOM_EMOJI,
+        emoji::CUSTOM_GLYPH,
+    );
+    let named = emoji::CATEGORIES
         .iter()
         .enumerate()
-        .map(|(index, category)| {
+        .map(|(index, category)| (index, category.name, category.glyph));
+    let tabs: Vec<AnyElement> = named
+        .chain([custom])
+        .map(|(index, name, glyph)| {
             let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
                 chat.picker.tab = index;
                 cx.notify();
             });
             div()
-                .id(format!("chat-reaction-tab-{}", category.name))
+                .id(format!("chat-reaction-tab-{name}"))
                 .w(TAB_WIDTH)
                 .h(ladder.hit)
                 .flex()
@@ -219,11 +269,11 @@ fn tabs(chosen: usize, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -
                 })
                 .text_type(TAB_GLYPH)
                 .role(Role::Tab)
-                .aria_label(category.name)
+                .aria_label(name)
                 .aria_selected(index == chosen)
                 .focusable()
                 .on_click(open)
-                .child(category.glyph)
+                .child(glyph)
                 .into_any_element()
         })
         .collect();
@@ -263,6 +313,6 @@ pub(super) fn cell(
         .aria_label(words::react_with(&cell.emoji))
         .focusable()
         .on_click(press)
-        .child(cell.emoji)
+        .child(cell.glyph)
         .into_any_element()
 }

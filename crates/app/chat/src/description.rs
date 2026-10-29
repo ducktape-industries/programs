@@ -231,6 +231,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("name", Value::text(name))],
             };
         }
+        Op::Migrate { height, .. } => {
+            return Description {
+                title: "Move place watchers to their renamed program ids".to_owned(),
+                fields: vec![field("height", Value::count(*height))],
+            };
+        }
         Op::IndexText { .. } => {
             return Description {
                 title: "Index messages for search".to_owned(),

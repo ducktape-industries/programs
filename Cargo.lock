@@ -776,6 +776,7 @@ dependencies = [
  "futures",
  "harness",
  "identity",
+ "image",
  "json-render",
  "markdown",
  "ownership",

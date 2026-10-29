@@ -176,7 +176,7 @@ async fn written(
 ) -> Result<Vec<u8>, Error> {
     let mut output = Vec::new();
     for write in writes {
-        relayable(ctx, &write.target, &write.payload)?;
+        relayable(ctx, &write.target, &write.payload, write.rollback)?;
         let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
         let started = ctx.env().time;
         let answer = ctx.call_raw_as(agent, write.target, write.payload).await;
@@ -190,8 +190,13 @@ async fn written(
 
 // each program here takes the program an op came from as who sent it, and an agent's write
 // reaches it from harness, so the agent would act as harness there
-pub(crate) fn relayable(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<(), Error> {
-    crate::deploy::validate(ctx, target, payload)?;
+pub(crate) fn relayable(
+    ctx: &QueryCtx,
+    target: &str,
+    payload: &[u8],
+    rollback: bool,
+) -> Result<(), Error> {
+    crate::deploy::validate(ctx, target, payload, rollback)?;
     if target == chat::PROGRAM {
         crate::citations::validate(ctx, payload)?;
     }
@@ -814,6 +819,7 @@ pub(crate) async fn run_read(
             &[Write {
                 target: reads::PROGRAM.into(),
                 payload: abi::encode(&asked),
+                rollback: false,
             }],
         )
         .await;

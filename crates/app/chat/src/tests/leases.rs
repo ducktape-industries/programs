@@ -317,6 +317,29 @@ fn break_ends_a_places_hold_and_tells_watchers_once() {
 }
 
 #[test]
+fn migrate_moves_each_renamed_place_watcher_to_its_new_id_once() {
+    let mut chat = Chat::rooted();
+    chat.ok(&FORGE, watch(vec![DELIVER]));
+    let renamer = MockHost::default();
+    chat.store
+        .sibling::<::program::Renamer>(programs::PROGRAM, &renamer);
+    let renames = vec![("forge".to_owned(), "o/forge".to_owned())];
+    let renaming = renamer.exec(MockHost::env("programs"));
+    ::program::Renamer::execute(&renaming, renames).unwrap();
+    let migrate = Op::Migrate {
+        height: 0,
+        first: None,
+        last: None,
+    };
+    chat.ok(&ADA, migrate.clone());
+    let watchers = |chat: &mut Chat| PLACE_WATCHERS.all(&chat.next(&ADA)).unwrap();
+    let moved = vec![("o/forge".to_owned(), vec![DELIVER])];
+    assert_eq!(watchers(&mut chat), moved);
+    chat.ok(&ADA, migrate);
+    assert_eq!(watchers(&mut chat), moved, "a second run moves nothing");
+}
+
+#[test]
 fn only_a_program_watches_places_until_an_empty_deliver_stops_it() {
     let mut chat = Chat::rooted();
     chat.refused(&ADA, watch(vec![DELIVER]));
