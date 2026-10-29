@@ -509,8 +509,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         );
     }
 
-    if offers_channel {
-        let tick = to_channel(
+    let tick = offers_channel.then(|| {
+        to_channel(
             draft,
             key,
             editable,
@@ -518,13 +518,17 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
             &handle,
             cx,
             &design::POINTER,
-        );
-        rows.push(div().px(design::space::MD).child(tick).into_any_element());
-    }
+        )
+        .flex_none()
+        .px(design::space::SM)
+        .text_type(design::POINTER.small)
+        .text_color(cx.global::<Theme>().muted)
+    });
 
     let mut toolbar = div()
         .mx(design::space::XXS)
         .flex()
+        .when(tick.is_some(), |toolbar| toolbar.flex_wrap())
         .items_center()
         .gap(px(2.));
     let faces: [(&str, &str, &str, Face); 4] = [
@@ -552,7 +556,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         });
     }
     let sendable = editable && draft.can_send();
-    toolbar = toolbar.child(div().flex_1());
+    toolbar = toolbar.children(tick).child(div().flex_1());
     if let Some(cancel) = cancel {
         toolbar = toolbar.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),

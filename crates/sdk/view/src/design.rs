@@ -2462,7 +2462,7 @@ pub fn checkbox(
         .aria_label(label.clone())
         .aria_toggled(on.into())
         .child(tick)
-        .child(div().min_w_0().child(label));
+        .child(div().min_w_0().truncate().child(label));
     match enabled {
         true => focus_shown(
             element.cursor_pointer().focusable().on_click(toggle),

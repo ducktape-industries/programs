@@ -133,7 +133,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   Anyone else reads the ask as its text.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
-- Also in the channel: a thread's reply box offers **Also send to the channel**
+- Also in the channel: a thread's reply box offers **Also send to channel**
   (`design::checkbox`, desktop and phone), off by default and the draft's own
   (`Draft::to_channel`). A send carries it (`Send::to_channel`), so the reply posts as
   chat's `PostAlsoInChannel` (`PostSealedAlsoInChannel` in a sealed room): one message
