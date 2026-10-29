@@ -130,10 +130,10 @@ fn a_term_is_whole_words_and_the_last_may_be_the_start_of_one() {
     }
 }
 
-const ADA_KEY: &[u8] = b"ada-key";
-const BO_KEY: &[u8] = b"bo-key";
+pub(super) const ADA_KEY: &[u8] = b"ada-key";
+pub(super) const BO_KEY: &[u8] = b"bo-key";
 
-fn chain() -> MockChain {
+pub(super) fn chain() -> MockChain {
     let mut chain = MockChain::default();
     chain.seat::<crate::Chat>(crate::PROGRAM);
     chain.seat::<access::Access>("access");
@@ -148,7 +148,7 @@ fn chain() -> MockChain {
     chain
 }
 
-fn send(chain: &MockChain, key: &[u8], op: &Op) -> Vec<u8> {
+pub(super) fn send(chain: &MockChain, key: &[u8], op: &Op) -> Vec<u8> {
     let origin = Origin::Signed(key.to_vec());
     chain.submit(origin, crate::PROGRAM, op).unwrap()
 }

@@ -223,8 +223,13 @@ chat keeps no reader's order of their lists: chat-view keeps it on the device. `
 (op tag 23) and `RoomOrder` (query and reply tag 20) are retired, their tags refused.
 
 `Query::PostedIn { account, page }` answers the channels an account wrote in the timeline of, kept
-as each post is noted (beside `Followed`'s room seq). It starts from the code that keeps it: posts
-made before are not listed.
+as each post is noted (beside `Followed`'s room seq): a post adds its room whenever the author's
+list misses it. The rooms written in before chat kept the list are added by
+`Op::FillPostedIn { after, limit }`, which reads the first post chat keeps of each (room, author)
+pair (`posted/`): a run reads the next `limit` pairs after `after` (null: the first), adds each
+author account's room its list misses, returns where the next run starts and books it for the next
+block, until the last, which marks the list filled (`posted-in-filled`): a run after that does
+nothing. Anyone may send it, and running it again adds nothing.
 
 ## What is meant for a reader
 

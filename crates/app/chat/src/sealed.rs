@@ -78,7 +78,8 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::RetireDeviceKey { .. }
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
-        | Op::Migrate { .. } => return None,
+        | Op::Migrate { .. }
+        | Op::FillPostedIn { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }

@@ -54,6 +54,7 @@ pub const LISTENING: Set<(AccountNumber, ChannelId)> = Set::new("listening/");
 pub const POSTED: Map<(ChannelId, Principal), Seq> = Map::new("posted/");
 // the channels each account wrote in the timeline of, beside `POSTED`: `(account, channel)`
 pub const POSTED_IN: Set<(AccountNumber, ChannelId)> = Set::new("posted-in/");
+pub const POSTED_IN_FILLED: Item<()> = Item::new("posted-in-filled");
 // each principal's first mention in each thread's replies (its root says its own):
 // `(channel, root, principal)` → the seq of the reply that mentioned it
 pub const MENTIONED: Map<(ChannelId, Seq, Principal), Seq> = Map::new("mentioned/");
@@ -93,6 +94,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PARTICIPANTS.table(),
     LISTENERS.table(),
     POSTED.table(),
+    POSTED_IN_FILLED.table(),
     MENTIONED.table(),
     NOTICES.table(),
     WATCHERS.table(),
