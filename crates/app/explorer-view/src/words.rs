@@ -341,6 +341,9 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
             "makes voice calls with your microphone and speakers: the app records and plays, the view never hears it"
         }
         Capability::Sound => "plays sound files on your speakers",
+        Capability::Perf => {
+            "sees what every open view costs this device: memory, work, bytes and calls"
+        }
     }
 }
 

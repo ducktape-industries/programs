@@ -1527,6 +1527,119 @@
     "reply": true
   },
   {
+    "kind": "perf.views",
+    "request": {
+      "after": null,
+      "limit": 0
+    },
+    "reply": {
+      "recording": false,
+      "app_memory": null,
+      "views": [],
+      "next": null
+    }
+  },
+  {
+    "kind": "perf.views",
+    "request": {
+      "after": {
+        "program": "chat",
+        "instance": 1
+      },
+      "limit": 2
+    },
+    "reply": {
+      "recording": true,
+      "app_memory": 536870912,
+      "views": [
+        {
+          "seat": {
+            "program": "monitor",
+            "instance": 2
+          },
+          "memory": 8388608,
+          "fuel": {
+            "n": 3,
+            "sum": 9000,
+            "max": 4000
+          },
+          "tick_micros": {
+            "n": 3,
+            "sum": 600,
+            "max": 300
+          },
+          "frame_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "events_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "render_micros": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "host_calls": [
+            {
+              "kind": "chain.status",
+              "micros": {
+                "n": 2,
+                "sum": 80000,
+                "max": 50000
+              }
+            }
+          ]
+        },
+        {
+          "seat": {
+            "program": "town",
+            "instance": 3
+          },
+          "memory": null,
+          "fuel": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "tick_micros": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "frame_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "events_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "render_micros": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "host_calls": []
+        }
+      ],
+      "next": {
+        "program": "monitor",
+        "instance": 2
+      }
+    }
+  },
+  {
+    "kind": "perf.record",
+    "request": null,
+    "reply": true
+  },
+  {
     "kind": "key.sign",
     "request": {
       "purpose": "seal-device/v1",
@@ -3324,7 +3437,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3369,7 +3483,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3414,7 +3529,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3459,7 +3575,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3504,7 +3621,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3549,7 +3667,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3594,7 +3713,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3639,7 +3759,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3684,7 +3805,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3729,7 +3851,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [
@@ -3774,7 +3897,8 @@
             "Socket",
             "Key",
             "Voice",
-            "Sound"
+            "Sound",
+            "Perf"
           ],
           "min_width": 480,
           "targets": [

@@ -659,6 +659,60 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),
         exchange::<methods::HostDebug>((), true),
+        exchange::<methods::PerfViews>(methods::PerfAsk::default(), methods::PerfPage::default()),
+        exchange::<methods::PerfViews>(
+            methods::PerfAsk {
+                after: Some(methods::Seat {
+                    program: "chat".into(),
+                    instance: 1,
+                }),
+                limit: 2,
+            },
+            methods::PerfPage {
+                recording: true,
+                app_memory: Some(512 << 20),
+                views: vec![
+                    methods::ViewCost {
+                        seat: methods::Seat {
+                            program: "monitor".into(),
+                            instance: 2,
+                        },
+                        memory: Some(8 << 20),
+                        fuel: methods::Samples {
+                            n: 3,
+                            sum: 9000,
+                            max: 4000,
+                        },
+                        tick_micros: methods::Samples {
+                            n: 3,
+                            sum: 600,
+                            max: 300,
+                        },
+                        host_calls: vec![methods::HostCalls {
+                            kind: "chain.status".into(),
+                            micros: methods::Samples {
+                                n: 2,
+                                sum: 80_000,
+                                max: 50_000,
+                            },
+                        }],
+                        ..Default::default()
+                    },
+                    methods::ViewCost {
+                        seat: methods::Seat {
+                            program: "town".into(),
+                            instance: 3,
+                        },
+                        ..Default::default()
+                    },
+                ],
+                next: Some(methods::Seat {
+                    program: "monitor".into(),
+                    instance: 2,
+                }),
+            },
+        ),
+        exchange::<methods::PerfRecord>((), true),
         exchange::<methods::KeySign>(
             methods::Signing {
                 purpose: "seal-device/v1".into(),

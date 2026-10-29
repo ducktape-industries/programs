@@ -25,9 +25,11 @@ use crate::WidgetCommand;
 pub use describe::{Description, Field, Value};
 pub use program::Program;
 
+mod perf;
 mod slow_blocks;
 pub mod storage;
 pub mod traffic;
+pub use perf::*;
 pub use slow_blocks::*;
 
 mod sealed {
@@ -1578,6 +1580,8 @@ methods! {
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
     NotifyNeeds, "notify.needs", Needs, ();
     HostDebug, "host.debug", (), bool;
+    PerfViews, "perf.views", PerfAsk, PerfPage;
+    PerfRecord, "perf.record", (), bool;
     KeySign, "key.sign", Signing, Vec<u8>;
     ChainFacts, "chain.facts", FactsAsk, FactsPage;
     ChainSlowBlocks, "chain.slow_blocks", SlowBlocksAsk, SlowBlocksPage;
@@ -1657,10 +1661,13 @@ pub enum Capability {
     Voice,
     /// The view plays sound files on the app's speaker (`sound.play`).
     Sound,
+    /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
+    /// perf counters on while it shows them (`perf.record`).
+    Perf,
 }
 
 impl Capability {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1682,6 +1689,7 @@ impl Capability {
         Self::Key,
         Self::Voice,
         Self::Sound,
+        Self::Perf,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1708,6 +1716,7 @@ impl Capability {
             Self::Key => "key",
             Self::Voice => "voice",
             Self::Sound => "sound",
+            Self::Perf => "perf",
         }
     }
 
