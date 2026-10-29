@@ -439,11 +439,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             (Reply::Quoted(quotes(ctx, reader, sources, &page)?), vec![])
         }
         Query::ReadCounts { account, rooms } => {
-            for (room, _) in &rooms {
-                reader.room(ctx, room)?;
+            let mut readable = Vec::new();
+            for (room, position) in rooms {
+                if reader.may_read(ctx, &room)? {
+                    readable.push((room, position));
+                }
             }
             (
-                Reply::ReadCounts(crate::read::counts(ctx, account, &rooms)?),
+                Reply::ReadCounts(crate::read::counts(ctx, account, &readable)?),
                 vec![],
             )
         }
@@ -453,10 +456,13 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             rows,
             page,
         } => {
-            for (room, _) in &rooms {
-                reader.room(ctx, room)?;
+            let mut readable = Vec::new();
+            for (room, position) in rooms {
+                if reader.may_read(ctx, &room)? {
+                    readable.push((room, position));
+                }
             }
-            let places = crate::read::places(ctx, account, &rooms, rows, &page)?;
+            let places = crate::read::places(ctx, account, &readable, rows, &page)?;
             (Reply::Unreads(places), vec![])
         }
         Query::As { .. } => {

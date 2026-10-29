@@ -242,9 +242,10 @@ messages, so a reader's badge costs one small read however much it left unread.
 
 `Query::ReadCounts { account, rooms }` accepts `(channel_id, ReadPosition)` pairs. A position
 keeps its legacy baseline, a separate timeline cursor and per-thread cursors; advancing the
-timeline does not read replies. It returns `ReadCount { channel_id, to, unread, meant }` for each supplied room, in order. `unread` excludes deleted and own messages;
-`meant` also applies the same involvement and notice choices as `Unread`. The caller's room
-reader checks still apply, including to direct rooms; naming `account` grants no access.
+timeline does not read replies. It returns `ReadCount { channel_id, to, unread, meant }` for each supplied room its caller may read, in order. `unread` excludes deleted and own messages;
+`meant` also applies the same involvement and notice choices as `Unread`. A room the caller
+may not read (another pair's direct room) is left out rather than refusing the rest; naming
+`account` grants no access.
 The old `Unread` query and reply remain unchanged.
 
 `Query::Unreads { account, rooms, rows, page }` takes the same pairs and answers which places hold
@@ -253,7 +254,8 @@ rows }` for each room timeline (`thread` none) and each thread (`thread` its roo
 message) with an unread message, newest unread message first, a page at a time. `unread` and
 `meant` are counted by the one rule `ReadCounts` counts by, so a room's places add up to its count;
 `first` is the oldest unread seq, where opening the place lands; `rows` are its newest `rows` unread
-messages, oldest first. The same room reader checks apply. chat-view's Unreads page reads it.
+messages, oldest first. A room its reader may not read is left out, as `ReadCounts` and a search
+leave it out. chat-view's Unreads page reads it.
 
 ## Who hears a room
 

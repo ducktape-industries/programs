@@ -2686,6 +2686,33 @@ pub fn badge(
     .child(label.into())
 }
 
+pub fn count(
+    id: impl Into<ElementId>,
+    count: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let (height, text) = match ladder.touch {
+        true => (::design::height::touch::BADGE, ladder.tiny),
+        false => (::design::height::AVATAR_SM, ladder.caption),
+    };
+    div()
+        .id(id)
+        .h(rem(height))
+        .min_w(rem(height))
+        .px(space::XS)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(theme.accent_soft)
+        .text_color(theme.foreground)
+        .text_type(text)
+        .font_weight(FontWeight::MEDIUM)
+        .child(count.to_string())
+}
+
 /// A link: subdued mono text that underlines under the pointer and opens
 /// `href` through `link.open`, in a box no smaller than [`Ladder::hit`]
 /// with the text centred down it. Its text is its name; a caller that
