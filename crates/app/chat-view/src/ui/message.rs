@@ -726,6 +726,9 @@ fn found_drawn(
             Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
                 .w_full()
                 .into_any_element(),
+            Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
+                .w_full()
+                .into_any_element(),
             Piece::Spec(source) => crate::specs::draw(
                 chat,
                 &format!("{key}-block-{index}"),

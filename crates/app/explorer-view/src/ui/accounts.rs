@@ -254,7 +254,7 @@ fn side(view: &Explorer, account: &Account, theme: &Theme) -> impl IntoElement {
             .px_5()
             .border_b_1()
             .border_color(theme.border)
-            .child(mono(program.to_owned()).flex_1())
+            .child(mono(abi::shown_name(program).to_owned()).flex_1())
             .child(mono(words::tx_count(count)).text_color(theme.muted))
     });
     div()

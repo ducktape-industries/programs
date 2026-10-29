@@ -214,7 +214,7 @@ fn chip(program: String, count: u64, cx: Cx, k: &Look) -> Div {
         .border_color(k.theme.border_strong)
         .text_type(k.ladder.secondary)
         .whitespace_nowrap()
-        .child(program.clone())
+        .child(abi::shown_name(&program).to_owned())
         .child(
             mono(format!("  {count}"))
                 .text_size(CHIP_COUNT_TEXT)

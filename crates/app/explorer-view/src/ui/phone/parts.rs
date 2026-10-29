@@ -637,7 +637,11 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
     let applied = tx.applied;
     let label = match applied {
         Some(applied) => activity::view::label(&tx.target, applied, &grouped(height), position),
-        None => format!("{}, block {} · {position}", tx.target, grouped(height)),
+        None => format!(
+            "{}, block {} · {position}",
+            abi::shown_name(&tx.target),
+            grouped(height)
+        ),
     };
     let title = div()
         .flex()
@@ -645,7 +649,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         .min_w_0()
         .text_type(k.ladder.body)
         .child(
-            mono(format!("{} ", tx.target))
+            mono(format!("{} ", abi::shown_name(&tx.target)))
                 .flex_none()
                 .text_size(TARGET_TEXT)
                 .text_color(k.theme.muted),

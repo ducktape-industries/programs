@@ -240,7 +240,11 @@ pub(super) fn program(
         .items_center()
         .gap_3()
         .pr_5()
-        .child(titled(words::entry_kind(listed), name.to_owned(), theme))
+        .child(titled(
+            words::entry_kind(listed),
+            abi::shown_name(name).to_owned(),
+            theme,
+        ))
         .children(hook.then(|| chip("explorer-program-hook".into(), "hook", theme, ladder)))
         .children(role.map(|role| chip("explorer-program-role".into(), role, theme, ladder)))
         .child(div().flex_1())

@@ -337,18 +337,14 @@ fn field_row(
         .body
         .line
         .map(|line| line * FIELD_LINES + design::space::MD * 2. + design::space::HAIR);
+    let border = match draft.note.is_empty() {
+        true => theme.border_strong,
+        false => theme.danger,
+    };
     let field = field
-        .min_h(ladder.control)
         .when_some(tallest, |field, tallest| field.max_h(tallest))
         .px(design::space::LG)
-        .py(design::space::MD)
-        .text_type(ladder.body)
-        .border_1()
-        .border_color(match draft.note.is_empty() {
-            true => theme.border_strong,
-            false => theme.danger,
-        })
-        .bg(theme.background);
+        .text_type(ladder.body);
     let (glyph, name) = match editing {
         true => ("check", "Save edit"),
         false => ("send-horizontal", words::SEND),
@@ -365,24 +361,49 @@ fn field_row(
     )
     .filled(sendable)
     .enabled(sendable);
-    div()
+    let Some(tick) = tick else {
+        let field = field
+            .flex_1()
+            .min_h(ladder.control)
+            .py(design::space::MD)
+            .border_1()
+            .border_color(border)
+            .bg(theme.background);
+        return div()
+            .flex()
+            .items_end()
+            .gap(design::space::SM)
+            .pl(design::space::BLOCK)
+            .pr(design::space::LG)
+            .py(design::space::SM)
+            .children(attach)
+            .child(field)
+            .child(send);
+    };
+    let field = field
+        .min_h(ladder.hit)
+        .pt(design::space::MD)
+        .pb(design::space::XXS);
+    let actions = div()
         .flex()
-        .items_end()
-        .gap(design::space::SM)
-        .pl(design::space::BLOCK)
-        .pr(design::space::LG)
-        .py(design::space::SM)
+        .items_center()
+        .gap(design::space::XS)
+        .px(design::space::XS)
         .children(attach)
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap(design::space::XXS)
-                .children(tick)
-                .child(field),
-        )
-        .child(send)
+        .child(tick.flex_1().min_w_0().text_color(theme.muted))
+        .child(send);
+    let card = div()
+        .flex()
+        .flex_col()
+        .border_1()
+        .border_color(border)
+        .bg(theme.background)
+        .child(field)
+        .child(actions);
+    div()
+        .px(design::space::LG)
+        .py(design::space::XS)
+        .child(card)
 }
 
 fn attach_button(key: &str, click: Option<Click>, theme: &Theme, ladder: &Ladder) -> AnyElement {

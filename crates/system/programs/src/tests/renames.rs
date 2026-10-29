@@ -145,6 +145,17 @@ fn an_account_renames_an_id_it_holds_and_never_a_role_program() {
 }
 
 #[test]
+fn no_program_or_view_takes_an_id_under_the_kernel_owner() {
+    let (store, code) = founded();
+    let refused = |change| schedule(&store, 5, change).unwrap_err().code;
+    assert_eq!(
+        refused(Change::Set(entry("kernel/reads", code))),
+        code::INVALID_INPUT
+    );
+    assert_eq!(refused(rename("boot", "kernel/boot")), code::INVALID_INPUT);
+}
+
+#[test]
 fn a_rename_lands_only_from_a_listed_id_onto_a_free_one_that_names_its_owner() {
     let (store, code) = founded();
     let refused = |change| schedule(&store, 5, change).unwrap_err().code;

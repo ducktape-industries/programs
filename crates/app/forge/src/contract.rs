@@ -201,6 +201,8 @@ pub enum Op {
     },
     #[tool_op(description = "Require exact source/target approval by a named independent reviewer for merges in this repository, or disable the requirement. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
+    #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, change endpoints, closed changes' heads, review pins and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Release reads a list blob (one sha1:<hex> or sha256:<hex> id a line) limit lines a block from byte from and lets go of forge's own hold on each listed object the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Anyone may. Returns the collection.", returns = Collection, example = crate::examples::collect)]
+    Collect { step: CollectStep },
 }
 
 impl Op {
@@ -225,7 +227,9 @@ impl Op {
             | Op::SetTrain { repo, .. }
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. } => Some(repo),
-            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } => None,
+            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } | Op::Collect { .. } => {
+                None
+            }
         }
     }
 }
@@ -467,6 +471,14 @@ pub enum Query {
         oids: Vec<String>,
         first_entry_from: u64,
     },
+    #[reads(crate::state::COLLECTION, crate::state::KEPT)]
+    #[ask(Reply::Collection { height: u64, collection: Option<Collection>, page: Option<ListPage> })]
+    #[tool_query(description = "The stale-root collection: its generation, phase and counts, and, once marked and given a list blob (one sha1:<hex> or sha256:<hex> id a line), how many of the ids in its limit lines from byte from the mark left out and still name an object, their bytes, and the byte the next page starts at: what Release would let go of.", example = crate::examples::collection)]
+    Collection {
+        list: Option<BlobId>,
+        from: u64,
+        limit: u64,
+    },
 }
 
 impl Query {
@@ -509,7 +521,8 @@ impl Query {
             | Query::Compares { .. }
             | Query::Bounds
             | Query::ReviewRequired { .. }
-            | Query::Entries { .. } => None,
+            | Query::Entries { .. }
+            | Query::Collection { .. } => None,
         }
     }
 
@@ -542,7 +555,8 @@ impl Query {
             | Query::Compares { .. }
             | Query::Bounds
             | Query::ReviewRequired { .. }
-            | Query::Entries { .. } => None,
+            | Query::Entries { .. }
+            | Query::Collection { .. } => None,
         }
     }
 }
@@ -699,6 +713,57 @@ pub enum Reply {
         height: u64,
         entries: Vec<ObjectEntry>,
     },
+    Collection {
+        height: u64,
+        collection: Option<Collection>,
+        page: Option<ListPage>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ListPage {
+    pub listed: u64,
+    pub unkept: u64,
+    pub unkept_bytes: u64,
+    pub next: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CollectStep {
+    Mark { limit: u64 },
+    Release { list: BlobId, from: u64, limit: u64 },
+    Finish { limit: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Collection {
+    pub generation: u64,
+    pub phase: CollectPhase,
+    pub kept: u64,
+    pub released: u64,
+    pub released_bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CollectPhase {
+    Roots {
+        table: RootTable,
+        after: Option<Vec<u8>>,
+    },
+    Walking,
+    WalkingStaged,
+    Marked,
+    Clearing,
+    Finished,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum RootTable {
+    Refs,
+    Changes,
+    Reviews,
+    Statuses,
+    Staged,
 }
 
 /// One object a fetch asked for, as Forge stores it.

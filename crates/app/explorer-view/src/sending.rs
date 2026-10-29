@@ -13,6 +13,9 @@ use view::prelude::*;
 use crate::state::{Note, blob_ref};
 use crate::{Explorer, decode, words};
 
+/// The longest route the host hands a view (`host.route`).
+const ROUTE_BYTES: usize = 256;
+
 /// Each program code's interface, by the code's id, as its schema section reads.
 pub(crate) type Schemas = Rc<RefCell<BTreeMap<BlobId, Rc<Interface>>>>;
 
@@ -144,6 +147,34 @@ impl Explorer {
     pub(crate) fn close_send(&mut self, cx: &mut Context<Self>) {
         self.sending = None;
         cx.notify();
+    }
+
+    pub(crate) fn send_link(&self) -> Option<String> {
+        let sending = self.sending.as_ref()?;
+        let Read::Op { bytes, .. } = &sending.read else {
+            return None;
+        };
+        use base64::Engine as _;
+        let program = &sending.program;
+        let fits = |op: &String| format!("program/{program}/send/{op}").len() <= ROUTE_BYTES;
+        let mint = |op: String| {
+            let mut tail = vec!["program"];
+            tail.extend(program.split('/'));
+            tail.extend(["send", op.as_str()]);
+            ducklink::mint(&self.session_chain, "explorer", &tail)
+        };
+        let json = match spelled(&sending.op.text()) {
+            Ok(Spelled::Json(op)) => Some(op.to_string()),
+            _ => None,
+        };
+        let base64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        let reads_back = matches!(spelled(&base64), Ok(Spelled::Bytes(read)) if read == *bytes);
+        let hex = format!("0x{}", abi::hex(bytes));
+        json.into_iter()
+            .chain(reads_back.then_some(base64))
+            .chain([hex])
+            .filter(fits)
+            .find_map(mint)
     }
 
     pub(crate) fn read_op(&mut self, cx: &mut Context<Self>) {

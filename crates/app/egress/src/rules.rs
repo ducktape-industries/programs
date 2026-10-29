@@ -1,5 +1,5 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
-//! `services/<name>`), a node serving (a member, or a key a registered service's owner assigned), a program's call and the elected node's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! `services/<name>`), a node serving (a member, a key a registered service's owner assigned, or the key a `box-<key>` name names), a program's call and the elected node's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
@@ -15,7 +15,8 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Event, HTTP, NodeRow, Op, PROGRAM,
-    RELAY, RESERVED, Request, RequestRow, ServiceRow, StreamEnd, http,
+    RELAY, RESERVED, Request, RequestRow, ServiceRow, StreamEnd, box_key, box_service, http,
+    names_a_key,
 };
 
 fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
@@ -63,6 +64,11 @@ pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
         )));
     }
     service_name(&name)?;
+    if names_a_key(&name) {
+        return Err(invalid(format!(
+            "{name} names the box with that key: that key serves it, with nothing registered or assigned"
+        )));
+    }
     if RESERVED.contains(&name.as_str()) {
         return Err(invalid(format!(
             "{name} is egress's own service, never registered: use the built-in service without registering it"
@@ -167,8 +173,15 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
     let key = ctx.env().signer()?;
     services.sort();
     services.dedup();
+    let own_box = box_service(&key);
     for service in &services {
         service_name(service)?;
+        let anothers_box = names_a_key(service) && *service != own_box;
+        if anothers_box {
+            return Err(unauthorized(format!(
+                "{service} is served by the key it names alone; this key's own is {own_box}"
+            )));
+        }
     }
     let stopping = services.is_empty();
     let own = services
@@ -236,7 +249,10 @@ fn check(ctx: &QueryCtx, request: &Request) -> Result<(), Error> {
         RELAY => return Err(invalid("relay is asked with Request::Relay")),
         CROSSPOND => return Err(invalid("crosspond is asked with Request::Crosspond")),
         named => {
-            registered(ctx, named)?;
+            let unregistered_box = names_a_key(named);
+            if !unregistered_box {
+                registered(ctx, named)?;
+            }
             head.check_path().map_err(error_from)?;
         }
     }
@@ -254,6 +270,13 @@ pub(crate) fn serving(ctx: &QueryCtx, service: &str) -> Result<Vec<Vec<u8>>, Err
             .filter(|key| members.contains(key))
             .collect());
     }
+    if let Some(key) = box_key(service) {
+        let its_key_serves = SERVING.has(ctx, &(service.to_owned(), key.clone()));
+        return Ok(match its_key_serves {
+            true => vec![key],
+            false => Vec::new(),
+        });
+    }
     let assigned = SERVICES
         .get(ctx, &service.to_owned())?
         .map(|row| row.nodes)
@@ -266,9 +289,10 @@ pub(crate) fn serving(ctx: &QueryCtx, service: &str) -> Result<Vec<Vec<u8>>, Err
 
 fn elect(ctx: &ExecCtx, service: &str) -> Result<Vec<u8>, Error> {
     elected(ctx, service)?.ok_or_else(|| {
-        let who = match RESERVED.contains(&service) {
-            true => "member node",
-            false => "node its owner assigned",
+        let who = match (RESERVED.contains(&service), names_a_key(service)) {
+            (true, _) => "member node".to_owned(),
+            (false, true) => format!("box with the key {service} names"),
+            (false, false) => "node its owner assigned".to_owned(),
         };
         not_found(format!("no {who} serves {service}"))
     })

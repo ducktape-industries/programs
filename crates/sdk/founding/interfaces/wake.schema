@@ -925,8 +925,32 @@
               1,
               "Wakes",
               "Query__Wakes"
+            ],
+            [
+              2,
+              "Overdue",
+              "Query__Overdue"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Overdue",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blocks",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -979,8 +1003,25 @@
               1,
               "Wakes",
               "Reply__Wakes"
+            ],
+            [
+              2,
+              "Overdue",
+              "Reply__Overdue"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Overdue",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<WakeRow>"
+            ]
+          }
         }
       }
     ],

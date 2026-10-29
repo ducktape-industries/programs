@@ -32,3 +32,13 @@ pub(crate) fn wakes() -> Query {
         },
     }
 }
+
+pub(crate) fn overdue() -> Query {
+    Query::Overdue {
+        blocks: 60,
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}

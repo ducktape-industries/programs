@@ -213,6 +213,7 @@ impl Program for Forge {
                 at,
             } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at)
                 .map(|()| None),
+            Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
         }?;
         if let Some(repo) = &governed {
             crate::state::kept(ctx, repo, changes_settings)?;
@@ -378,6 +379,11 @@ impl Program for Forge {
                 }
             }
             Query::Bounds => Reply::Bounds { height, bounds },
+            Query::Collection { list, from, limit } => Reply::Collection {
+                height,
+                collection: crate::state::COLLECTION.get(ctx)?,
+                page: crate::collect::page(ctx, *list, *from, *limit)?,
+            },
         })
     }
 }

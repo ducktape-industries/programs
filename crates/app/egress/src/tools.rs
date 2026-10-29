@@ -47,7 +47,7 @@ impl Described for Ops {
             ),
             op(
                 "Register",
-                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http and relay are egress's own and never registered; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
+                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http and relay are egress's own and never registered, nor is box-<key> (64 lowercase hex), which the key it names serves; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
                 Op::Register {
                     service: "pods".into(),
                 },
@@ -62,7 +62,7 @@ impl Described for Ops {
             ),
             op(
                 "Serve",
-                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. http, relay and crosspond are served by member nodes only, and a registered service by the keys its Assign names.",
+                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. http, relay and crosspond are served by member nodes only, a registered service by the keys its Assign names, and box-<key> by that key alone, with nothing registered or assigned.",
                 Op::Serve {
                     services: vec!["pods".into()],
                 },

@@ -11,8 +11,8 @@ use gitcore::{Hash, Oid};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::contract::{
-    Bounds, Change, ChangeState, CommitStatus, ObjectKind, Principal, Repo, Review, Revision,
-    Watched, valid_repo_name,
+    Bounds, Change, ChangeState, Collection, CommitStatus, ObjectKind, Principal, Repo, Review,
+    Revision, Watched, valid_repo_name,
 };
 use crate::objects::hash_of;
 
@@ -74,6 +74,10 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
 pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
+pub const COLLECTION: Item<Collection> = Item::new("collection");
+pub const KEPT: Set<(u64, Vec<u8>)> = Set::new("collect-kept/");
+pub const FRONTIER: Set<(u64, Vec<u8>)> = Set::new("collect-frontier/");
+pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
 
 /// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -187,6 +191,7 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
     remember_initial_ref(ctx, &key, &old);
     let head_moved = old.as_deref() != Some(target.as_bytes());
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
+    crate::collect::reached_bytes(ctx, &[old.as_deref(), Some(target.as_bytes())])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
         crate::discussion::heads_moved(ctx, name, reference, &target.to_hex())?;
@@ -199,6 +204,7 @@ pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Err
     let old = REFS.get(ctx, &key)?;
     remember_initial_ref(ctx, &key, &old);
     REFS.remove(ctx, &key);
+    crate::collect::reached_bytes(ctx, &[old.as_deref()])?;
     moved(ctx, name, reference, old, None)
 }
 
@@ -348,7 +354,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
         involve(ctx, principal, repo, change.n);
     }
     CHANGES.put(ctx, &row, change);
-    Ok(())
+    crate::collect::reached(ctx, &crate::collect::change_roots(change))
 }
 
 pub fn index_open_changes_by_source_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
@@ -386,10 +392,11 @@ fn has_reviewed(ctx: &QueryCtx, repo: &str, n: u64, principal: &Principal) -> bo
     .is_empty()
 }
 
-pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) {
+pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) -> Result<(), Error> {
     REVIEWS.put(ctx, &(repo.to_owned(), n, review.id), review);
     AUTHORED.insert(ctx, &(repo.to_owned(), n, review.author.clone(), review.id));
     involve(ctx, &review.author, repo, n);
+    crate::collect::reached(ctx, &crate::collect::review_roots(review))
 }
 
 pub fn load_review(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {

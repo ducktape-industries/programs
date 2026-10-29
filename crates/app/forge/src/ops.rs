@@ -158,7 +158,8 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::Watch { .. }
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
-        | Op::Migrate { .. } => None,
+        | Op::Migrate { .. }
+        | Op::Collect { .. } => None,
     }
 }
 
@@ -207,7 +208,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Watch { .. }
         | Op::Status { .. }
         | Op::AdoptOwners { .. }
-        | Op::Migrate { .. } => Vec::new(),
+        | Op::Migrate { .. }
+        | Op::Collect { .. } => Vec::new(),
     };
     Ok(needs)
 }
@@ -365,7 +367,9 @@ pub(crate) fn stage(ctx: &ExecCtx, name: &str, pack: BlobId) -> Result<(), Error
     let hash = repo_hash(&repo);
     let mut objects = ObjectWriter::new(ctx, hash);
     server::admit_pack(&mut objects, &pack, hash, &limits_of(&bounds)).map_err(refusal_of)?;
-    objects.flush()
+    let admitted = objects.flush()?;
+    crate::collect::staged(ctx, &admitted);
+    Ok(())
 }
 
 fn held_pack(ctx: &ExecCtx, id: BlobId) -> Result<Vec<u8>, Error> {

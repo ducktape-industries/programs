@@ -10,5 +10,6 @@ pub fn verdict(applied: bool) -> &'static str {
 
 pub fn label(target: &str, applied: bool, height: &str, position: u32) -> String {
     let word = verdict(applied);
+    let target = program::abi::shown_name(target);
     format!("{target}, {word}, block {height} · {position}")
 }
