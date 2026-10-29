@@ -13,7 +13,11 @@ pub(crate) fn whole(ctx: &ExecCtx, request: egress::Request) -> Result<Vec<Write
         wait: None,
     };
     let payload = abi::encode(&op);
-    Ok(vec![Write { target, payload }])
+    Ok(vec![Write {
+        target,
+        payload,
+        rollback: false,
+    }])
 }
 
 pub(crate) fn refused_as(status: u16) -> &'static str {

@@ -54,6 +54,7 @@ pub(crate) fn held_for(thread: u64, call: &str) -> Vec<u8> {
 pub(crate) struct Write {
     pub target: ProgramId,
     pub payload: Vec<u8>,
+    pub rollback: bool,
 }
 
 pub(crate) type Reading = Box<dyn FnOnce(&[u8]) -> Result<Value, Error>>;
@@ -88,6 +89,7 @@ pub(crate) fn write(target: impl Into<ProgramId>, payload: Vec<u8>) -> Run {
     Run::Write(vec![Write {
         target: target.into(),
         payload,
+        rollback: false,
     }])
 }
 

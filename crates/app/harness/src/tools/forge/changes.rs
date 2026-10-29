@@ -17,6 +17,7 @@ fn sent(op: forge::Op, read: fn(OpReply) -> Result<Value, Error>) -> Run {
     let writes = vec![Write {
         target: forge::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }];
     let read = Box::new(move |output: &[u8]| {
         let reply = abi::decode::<OpReply>(output)
@@ -77,6 +78,7 @@ impl Tool for ChangeOpen {
         let writes = vec![Write {
             target: forge::PROGRAM.into(),
             payload: abi::encode(&op),
+            rollback: false,
         }];
         let then: Following = Box::new(move |ctx, output| {
             let reply = abi::decode::<OpReply>(output)

@@ -1068,6 +1068,7 @@ impl Tool for Commit {
             .map(|op| Write {
                 target: forge::PROGRAM.into(),
                 payload: abi::encode(&op),
+                rollback: false,
             })
             .collect();
         let (commit, parent) = (commit.to_hex(), parent.map(|parent| parent.to_hex()));

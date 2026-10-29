@@ -68,7 +68,7 @@ pub(crate) async fn book(
         }
     }
     runs(ctx, agent)?;
-    relayable(ctx, &target, &payload)?;
+    relayable(ctx, &target, &payload, false)?;
     let schedule = scheduler::Op::Schedule {
         height,
         target: ctx.env().program.clone(),
@@ -125,7 +125,7 @@ pub(crate) async fn run_booked(ctx: &Ctx) -> Result<(), Error> {
     };
     let booking = kept(ctx, entry)?;
     unran(&booking)?;
-    let sent = match relayable(ctx, &booking.target, &booking.payload) {
+    let sent = match relayable(ctx, &booking.target, &booking.payload, false) {
         Ok(()) => {
             let (target, payload) = (booking.target.clone(), booking.payload.clone());
             ctx.call_raw_as(booking.agent, target, payload).await

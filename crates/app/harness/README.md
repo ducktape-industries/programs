@@ -1,10 +1,11 @@
 # harness
 
-Agent Sets sent to the programs role are checked before forwarding the write.
+Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}}, are checked before forwarding the write.
 A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
+network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
 Missing, unreadable or unresolvable provenance refuses the replacement; a first Set has no live lineage to preserve, and reusing the live code is unchanged.
 This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
-The programs expected-code check still owns scheduling races; this guard does not change the programs role or validator vote path.
+The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
 `network_activity` explicitly sends the normal tool page size when `limit` is
 omitted; a node activity query treats an absent limit as all retained rows.
