@@ -141,3 +141,165 @@ fn a_service_that_answers_for_another_provider_than_its_route_asks_no_turn() {
         .any(|text| text.starts_with("service models answers for provider openai, not anthropic"));
     assert!(said, "{told:?}");
 }
+
+const BO_RELAY: &str = "bo-relay";
+
+fn managed(
+    chain: &MockChain,
+    key: &[u8],
+    service: &str,
+    managed_only: bool,
+) -> Result<Vec<u8>, Error> {
+    let op = Op::ServeManaged {
+        service: service.into(),
+        managed_only,
+    };
+    chain.submit(signed(key), PROGRAM, &op)
+}
+
+fn bo_relay_served(chain: &MockChain) {
+    let register = egress::Op::Register {
+        service: BO_RELAY.into(),
+    };
+    let assign = egress::Op::Assign {
+        service: BO_RELAY.into(),
+        nodes: vec![NODE.to_vec()],
+    };
+    for op in [register, assign] {
+        chain.submit(signed(BO), egress::PROGRAM, &op).unwrap();
+    }
+    let serve = egress::Op::Serve {
+        services: vec![SERVICE.into(), RELAY.into(), BO_RELAY.into()],
+    };
+    chain
+        .submit(signed(&NODE), egress::PROGRAM, &serve)
+        .unwrap();
+}
+
+fn bo_relays(chain: &MockChain) {
+    bo_relay_served(chain);
+    routed(chain, "eddy", &[(BO_RELAY, Wire::Harness)]).unwrap();
+    provided(chain, "eddy");
+}
+
+fn kept_from(world: &World, thread: u64) -> bool {
+    notices(&world.chain, thread)
+        .iter()
+        .any(|text| text.contains("serves only the agents its owner"))
+}
+
+#[test]
+fn a_kept_service_asks_no_model_for_an_agent_another_account_manages() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relays(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(assigned(chain, BO_RELAY).is_empty(), "no model is asked");
+    let told = notices(chain, thread);
+    let refused = format!(
+        "service {BO_RELAY} serves only the agents its owner (account {}) manages, and this agent's manager is account {}: the model was not asked",
+        world.bo, world.ada
+    );
+    let said = told.iter().any(|text| text.ends_with(&refused));
+    assert!(said, "{told:?}");
+}
+
+#[test]
+fn a_kept_service_serves_its_owners_agents_and_only_its_owner_keeps_it() {
+    let world = world();
+    let chain = &world.chain;
+    assert!(
+        managed(chain, BO, SERVICE, true).is_err(),
+        "Bo does not own Ada's service"
+    );
+    assert!(
+        managed(chain, ADA, "unregistered", true).is_err(),
+        "no such service"
+    );
+    managed(chain, ADA, SERVICE, true).unwrap();
+    provided(chain, "anthropic");
+    world.opened("m1", "hello", Some(WINDOW));
+    let (request, _) = open_request(chain);
+    assert_eq!(provider_body(chain, &request)["model"], MODEL);
+}
+
+#[test]
+fn a_service_opened_again_keeps_no_agent_out() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relays(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    managed(chain, BO, BO_RELAY, false).unwrap();
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
+}
+
+#[test]
+fn a_kept_service_in_a_route_leaves_its_other_services_to_everyone() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    routed(
+        chain,
+        "shared",
+        &[(BO_RELAY, Wire::Harness), (SERVICE, Wire::Harness)],
+    )
+    .unwrap();
+    provided(chain, "shared");
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(
+        assigned(chain, BO_RELAY).is_empty(),
+        "the kept one is passed over"
+    );
+    assert!(
+        !assigned(chain, SERVICE).is_empty(),
+        "the open one is asked"
+    );
+    assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
+}
+
+#[test]
+fn a_turn_placed_on_a_kept_service_is_refused_for_another_managers_agent() {
+    let mut world = world();
+    bo_relay_served(&world.chain);
+    managed(&world.chain, BO, BO_RELAY, true).unwrap();
+    super::accounts::offered_on(&mut world, PROVIDER, BO_RELAY, &["a"]);
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(4, 0);
+    assert!(assigned(chain, BO_RELAY).is_empty(), "no model is asked");
+    assert!(kept_from(&world, thread), "{:?}", notices(chain, thread));
+}
+
+#[test]
+fn an_open_service_down_beside_a_kept_one_waits_as_unserved_not_kept() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    routed(
+        chain,
+        "shared",
+        &[(BO_RELAY, Wire::Harness), ("down", Wire::Harness)],
+    )
+    .unwrap();
+    provided(chain, "shared");
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(
+        assigned(chain, BO_RELAY).is_empty(),
+        "the kept one is passed over"
+    );
+    let told = notices(chain, thread);
+    assert!(!kept_from(&world, thread), "{told:?}");
+    let retried = told.iter().any(|text| {
+        text.starts_with("no member node serves down: the model was not asked")
+            && text.contains("harness asks the model again")
+    });
+    assert!(retried, "{told:?}");
+}

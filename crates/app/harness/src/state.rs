@@ -28,6 +28,7 @@ pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-chan
 pub const CONVERSATIONS: Map<AccountNumber, Owned<Conversations>> = Map::new("conversations/");
 // Each provider's route is its owner's, of the kind `harness.route`: only its owner's ops write it.
 pub const PROVIDER_ROUTES: Map<String, Owned<ProviderRouteRow>> = Map::new("provider-route/");
+pub const MANAGED_SERVICES: Set<String> = Set::new("managed-service/");
 // the context window a turn learned for a provider's model: any agent's turn writes it, so it lives
 // beside the owned route
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
@@ -452,7 +453,11 @@ pub fn written(key: &[u8]) -> Option<Written> {
     if budget.iter().any(|prefix| key.starts_with(prefix)) {
         return Some(Written::Budget);
     }
-    let routes = [PROVIDER_ROUTES.key(&()), PROVIDER_WINDOWS.key(&())];
+    let routes = [
+        PROVIDER_ROUTES.key(&()),
+        PROVIDER_WINDOWS.key(&()),
+        MANAGED_SERVICES.key(&()),
+    ];
     let route = routes.iter().any(|prefix| key.starts_with(prefix));
     route.then_some(Written::Route)
 }

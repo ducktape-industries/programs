@@ -1095,13 +1095,24 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         }
     };
     seed(ctx, thread, agent, &config.listen)?;
-    let (pick, spoken) = match routes::pick(ctx, thread, &model)? {
-        Picked::Chosen(pick, spoken) => (pick, spoken),
+    let (pick, spoken) = match routes::pick(ctx, thread, &model, agent.manager)? {
+        Picked::Chosen(pick, spoken) => {
+            let chosen = [pick.service.as_str()];
+            if let Some(refused) = crate::providers::refused_to(ctx, chosen, agent.manager)? {
+                give_up(ctx, thread, refused)?;
+                return Ok(None);
+            }
+            (pick, spoken)
+        }
         Picked::Place(spec) => {
             let agent = thread.agent;
             return Ok(Some(Step::Place { spec, agent }));
         }
         Picked::Placing => return Ok(None),
+        Picked::Kept(refused) => {
+            give_up(ctx, thread, refused)?;
+            return Ok(None);
+        }
         Picked::Unserved(services) => {
             let text = format!(
                 "no member node serves {}: the model was not asked",

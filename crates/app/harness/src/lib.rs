@@ -222,6 +222,8 @@ pub enum Op {
         description = "Add the usage records saved before the usage stats began to those stats (`UsageStats`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once, and a record changed after it was counted moves its counts."
     )]
     FillUsageStats { limit: u64 },
+    #[tool_op(description = "Keep an egress service for the agents its owner manages (managed_only true), or open it to every agent again (false): through whatever route names it, an agent another account manages asks it no model and is told why. The service's owner in egress only.", example = examples::serve_managed)]
+    ServeManaged { service: String, managed_only: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1760,6 +1762,16 @@ pub fn describe(op: &Op) -> describe::Description {
             "Fill the usage stats".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::ServeManaged {
+            service,
+            managed_only,
+        } => {
+            let title = match managed_only {
+                true => format!("Keep service {service} for the agents its owner manages"),
+                false => format!("Open service {service} to every agent"),
+            };
+            (title, vec![field("service", Value::text(service))])
+        }
     };
     describe::Description { title, fields }
 }
@@ -1824,6 +1836,7 @@ fn op_variants_only_append() {
             "OpenExternal",
             "Record",
             "FillUsageStats",
+            "ServeManaged",
         ]
     );
 }

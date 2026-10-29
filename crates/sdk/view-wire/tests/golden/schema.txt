@@ -54,6 +54,8 @@ notify.post None Notification -> Delivery
 notify.seen None String -> ()
 op.put None PutBlobs -> Putting
 op.submit Some("P") ProgramOp -> Submitted
+perf.record None () -> bool
+perf.views None PerfAsk -> PerfPage
 program.changes Some("P") () -> Option<Change>
 program.describe None (String, Vec<u8>) -> Option<Description>
 program.query Some("P") ProgramQuery -> ProgramReply
@@ -97,7 +99,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Camera = Struct { fields: Empty }
@@ -113,6 +115,7 @@ Capability__Live = Struct { fields: Empty }
 Capability__Microphone = Struct { fields: Empty }
 Capability__Notify = Struct { fields: Empty }
 Capability__Op = Struct { fields: Empty }
+Capability__Perf = Struct { fields: Empty }
 Capability__Program = Struct { fields: Empty }
 Capability__Socket = Struct { fields: Empty }
 Capability__Sound = Struct { fields: Empty }
@@ -147,6 +150,7 @@ HaloKey = Struct { fields: NamedFields([("lane", "String"), ("peer", "Vec<u8>")]
 HaloPage = Struct { fields: NamedFields([("total", "HaloCounts"), ("rows", "Vec<HaloRow>"), ("next", "Option<HaloKey>")]) }
 HaloRow = Struct { fields: NamedFields([("key", "HaloKey"), ("counts", "HaloCounts")]) }
 Head = Struct { fields: NamedFields([("height", "u64"), ("time", "u64"), ("id", "[u8; 32]")]) }
+HostCalls = Struct { fields: NamedFields([("kind", "String"), ("micros", "Samples")]) }
 Hosted = Struct { fields: NamedFields([("level", "u32"), ("kinds", "Vec<String>")]) }
 HttpCounts = Struct { fields: NamedFields([("requests", "u64"), ("in_flight", "u64"), ("response_heads", "u64"), ("client_errors", "u64"), ("server_errors", "u64"), ("completed", "u64"), ("body_errors", "u64"), ("cancelled", "u64")]) }
 Invite = Struct { fields: NamedFields([("invite", "String"), ("notes", "Vec<Error>")]) }
@@ -191,6 +195,7 @@ Option<Manifest> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some"
 Option<Manifested> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Manifested")] }
 Option<ProgramReply> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "ProgramReply")] }
 Option<Receipt> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Receipt")] }
+Option<Seat> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Seat")] }
 Option<SlowestCommitStep> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestCommitStep")] }
 Option<SlowestTransaction> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "SlowestTransaction")] }
 Option<String> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "String")] }
@@ -211,6 +216,8 @@ PeerPage = Struct { fields: NamedFields([("total", "u64"), ("rows", "Vec<PeerObs
 PeerPath = Enum { tag_width: 1, variants: [(0, "Direct", "PeerPath__Direct"), (1, "Relayed", "PeerPath__Relayed")] }
 PeerPath__Direct = Struct { fields: Empty }
 PeerPath__Relayed = Struct { fields: Empty }
+PerfAsk = Struct { fields: NamedFields([("after", "Option<Seat>"), ("limit", "u32")]) }
+PerfPage = Struct { fields: NamedFields([("recording", "bool"), ("app_memory", "Option<u64>"), ("views", "Vec<ViewCost>"), ("next", "Option<Seat>")]) }
 Pick = Struct { fields: NamedFields([("multiple", "bool")]) }
 Picked = Struct { fields: NamedFields([("name", "String"), ("size", "u64"), ("file", "u64")]) }
 Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings")] }
@@ -232,7 +239,9 @@ Putting__Held = Struct { fields: UnnamedFields(["Vec<[u8; 32]>"]) }
 Putting__Sent = Struct { fields: UnnamedFields(["u64"]) }
 ReadFile = Struct { fields: NamedFields([("file", "u64"), ("offset", "u64"), ("len", "u64")]) }
 Receipt = Struct { fields: NamedFields([("program", "String"), ("outcome", "Outcome"), ("events", "Vec<Vec<u8>>"), ("nested", "Vec<Receipt>")]) }
+Samples = Struct { fields: NamedFields([("n", "u64"), ("sum", "u64"), ("max", "u64")]) }
 SaveFile = Struct { fields: NamedFields([("name", "String"), ("blobs", "Vec<[u8; 32]>")]) }
+Seat = Struct { fields: NamedFields([("program", "String"), ("instance", "u64")]) }
 Session = Struct { fields: NamedFields([("connected", "bool"), ("chain_id", "String"), ("signer", "String"), ("account", "Option<u64>"), ("endpoint", "String")]) }
 Signing = Struct { fields: NamedFields([("purpose", "String"), ("message", "Vec<u8>")]) }
 SlowBlock = Struct { fields: NamedFields([("height", "u64"), ("total_ms", "u64"), ("behind_ms", "u64"), ("commands", "u64"), ("commands_ms", "u64"), ("executing_ms", "u64"), ("committing_ms", "u64"), ("verifying_ms", "u64"), ("publishing_ms", "u64"), ("recording_ms", "u64"), ("proposer_ms", "u64"), ("history_ms", "u64"), ("receipting_ms", "u64"), ("seating_ms", "u64"), ("snapshot_ms", "u64"), ("slowest", "Option<SlowestTransaction>"), ("commit_step", "Option<SlowestCommitStep>")]) }
@@ -295,6 +304,7 @@ Vec<Error> = Sequence { length_width: 4, length_range: 0..=4294967295, elements:
 Vec<Facts> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Facts" }
 Vec<Field> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Field" }
 Vec<HaloRow> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HaloRow" }
+Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "HostCalls" }
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
 Vec<Need> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Need" }
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }
@@ -310,10 +320,12 @@ Vec<Tx> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "T
 Vec<TxSummary> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "TxSummary" }
 Vec<Value> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Value" }
 Vec<Vec<u8>> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Vec<u8>" }
+Vec<ViewCost> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "ViewCost" }
 Vec<WorkspaceEntry> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "WorkspaceEntry" }
 Vec<[u8; 32]> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "[u8; 32]" }
 Vec<u64> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u64" }
 Vec<u8> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "u8" }
+ViewCost = Struct { fields: NamedFields([("seat", "Seat"), ("memory", "Option<u64>"), ("fuel", "Samples"), ("tick_micros", "Samples"), ("frame_bytes", "Samples"), ("events_bytes", "Samples"), ("render_micros", "Samples"), ("host_calls", "Vec<HostCalls>")]) }
 VoiceAnswer = Struct { fields: NamedFields([("call", "u64"), ("sdp", "String")]) }
 VoiceItem = Enum { tag_width: 1, variants: [(0, "Offer", "VoiceItem__Offer"), (1, "Connected", "VoiceItem__Connected"), (2, "Event", "VoiceItem__Event"), (3, "Microphone", "VoiceItem__Microphone"), (4, "Closed", "VoiceItem__Closed")] }
 VoiceItem__Closed = Struct { fields: NamedFields([("reason", "String")]) }

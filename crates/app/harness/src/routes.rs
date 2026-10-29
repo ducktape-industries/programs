@@ -14,7 +14,7 @@ use crate::state::{
     THREADS,
 };
 use crate::turns::serves;
-use crate::{Answerer, PlacedTurn, Route, Routed, ThreadRow, Wire};
+use crate::{AccountNumber, Answerer, PlacedTurn, Route, Routed, ThreadRow, Wire};
 
 const KIND: &str = "model.";
 
@@ -70,6 +70,7 @@ pub(crate) enum Picked {
     Place(Spec),
     Placing,
     Unserved(Vec<String>),
+    Kept(String),
 }
 
 fn kind_of(provider: &str) -> String {
@@ -125,7 +126,12 @@ pub(crate) fn placed(
     })
 }
 
-pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {
+pub(crate) fn pick(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    reach: &Reach,
+    manager: AccountNumber,
+) -> Result<Picked, Error> {
     let kind = kind_of(&reach.provider);
     let held = PLACED.get(ctx, &thread.id)?;
     let other_kind = held.as_ref().is_some_and(|held| held.kind != kind);
@@ -145,18 +151,27 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
         Seat::Offer { offer, service, .. } => (service, Some(offer.name)),
         Seat::Unplaced => {
             let mut first = None;
+            let mut kept = None;
+            let mut open = Vec::new();
             for entry in &reach.services {
+                let listed = [entry.service.as_str()];
+                if let Some(refused) = crate::providers::refused_to(ctx, listed, manager)? {
+                    kept.get_or_insert(refused);
+                    continue;
+                }
+                open.push(entry.service.clone());
                 if serves(ctx, &entry.service)? {
                     first = Some(entry.service.clone());
                     break;
                 }
             }
-            match first {
-                Some(service) => (service, None),
-                None => {
-                    let services = reach.services.iter().map(|entry| entry.service.clone());
-                    return Ok(Picked::Unserved(services.collect()));
+            let every_service_kept = open.is_empty();
+            match (first, kept) {
+                (Some(service), _) => (service, None),
+                (None, Some(refused)) if every_service_kept => {
+                    return Ok(Picked::Kept(refused));
                 }
+                (None, _) => return Ok(Picked::Unserved(open)),
             }
         }
     };

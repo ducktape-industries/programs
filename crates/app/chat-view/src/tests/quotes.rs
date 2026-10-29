@@ -164,3 +164,72 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         });
     }
 }
+
+#[test]
+fn a_quoted_message_draws_its_own_blocks_shut_and_opens_on_a_press() {
+    for touch in [false, true] {
+        let (mut cx, view) = opened();
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_resize(390., 844.);
+        }
+        let link = view.read(|chat| {
+            crate::links::channel_link(&chat.session.chain_id, "general", Some(1)).unwrap()
+        });
+        let quoting = MsgRow {
+            blocks: vec![crate::quoting::block(&link)],
+            ..row(2, 8, "")
+        };
+        let itself = link.clone();
+        cx.host()
+            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+                Ok(match query {
+                    Query::Roots { channel_id, .. } if channel_id == "general" => {
+                        Reply::Roots(page(vec![row(1, 7, "hello"), quoting.clone()]))
+                    }
+                    Query::Quotes { sources, .. } => Reply::Quoted(page(
+                        sources
+                            .into_iter()
+                            .map(|source| {
+                                let said = "said **this**\n\n```rust\nfn main() {}\n```";
+                                let mut quoted = parsed_row(1, 7, said);
+                                quoted.blocks.push(crate::quoting::block(&itself));
+                                (source, Some(quoted))
+                            })
+                            .collect(),
+                    )),
+                    query => chat_reply(query),
+                })
+            }));
+        cx.host().stream::<Changes<::chat::Chat>>().send(None);
+        cx.run_until_parked();
+        let key = "chat-message-m2-block-0";
+        assert!(cx.find(&format!("{key}-quoted")).is_some(), "touch {touch}");
+        assert!(cx.has_text("fn main() {}"), "its code draws as code");
+        assert!(!cx.has_text("```"), "no fence shows as text");
+        assert!(
+            cx.has_text("Quoted message"),
+            "a quote inside the card draws as its link line, not as another card"
+        );
+        assert!(
+            !view.read(|chat| chat.quote_open(key)),
+            "a quote starts shut"
+        );
+        cx.simulate_click(&format!("{key}-more"));
+        cx.run_until_parked();
+        assert!(view.read(|chat| chat.quote_open(key)), "a press opens it");
+        cx.simulate_click(&format!("{key}-more"));
+        cx.run_until_parked();
+        assert!(!view.read(|chat| chat.quote_open(key)), "another shuts it");
+        cx.simulate_click(&format!("{key}-more"));
+        cx.run_until_parked();
+        cx.update(&view, |chat, window, cx| {
+            chat.quote_message(Pane::Timeline, 2, window, cx)
+        });
+        cx.run_until_parked();
+        assert!(
+            view.read(|chat| chat.quote_open(key)),
+            "quoting another message leaves an open card open"
+        );
+    }
+}

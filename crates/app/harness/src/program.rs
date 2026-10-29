@@ -283,6 +283,10 @@ impl Awaiting for Harness {
                 bodies,
                 forming,
             } => crate::external::record(&ctx, thread, from, bodies, forming),
+            Op::ServeManaged {
+                service,
+                managed_only,
+            } => crate::providers::serve_managed(&ctx, service, managed_only),
         }
     }
 }
