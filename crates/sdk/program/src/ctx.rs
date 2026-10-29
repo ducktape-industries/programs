@@ -365,6 +365,18 @@ impl ExecCtx {
         }
     }
 
+    /// The account this write acts as where accounts are numbers, as live
+    /// room grants name them: [`sender_account`](ExecCtx::sender_account),
+    /// or for a user of a linked network the alias it acts as here
+    /// ([`abi::Foreign::alias`]), the account its carried live sessions act
+    /// as. A program that admits such users to its rooms asks this.
+    pub fn live_account(&self) -> Result<AccountNumber, Error> {
+        match self.sender()? {
+            Principal::Foreign(foreign) => Ok(abi::Foreign::from(foreign).alias()),
+            Principal::Account(_) | Principal::Root => self.sender_account(),
+        }
+    }
+
     /// Writes `value` at `key` in this program's state. A refused frame's
     /// writes are undone by the host, so a rule checks, then writes.
     pub fn set(&self, key: impl Into<Vec<u8>>, value: impl Into<Vec<u8>>) {
