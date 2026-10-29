@@ -622,6 +622,19 @@ work remains countable. Old request clocks, egress, cleared final errors and unr
 usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
 it never presents lifetime or loaded-conversation tallies as an interval total.
 
+Every saved attributed model or summary record with reported tokens is also added to hourly sums, by the
+hour of its time: per agent and model (`usage-hour/`), and per agent's conversation
+(`usage-thread-hour/`), each with the summed tokens and the count of records. A model's provider
+is learned from a conversation's kept model (`ModelChange` state) whose model it is.
+`UsageHours { from, to, page }` answers the agent-and-model sums of the hours that meet
+`[from, to)` (milliseconds), oldest hour first, each with its provider when known;
+`UsageThreadHours { agent, from, to, page }` answers one agent's conversation sums the same way.
+Both are paged and open to anyone. The sums start at the first record saved by code that keeps
+them; `FillUsageHours { limit }` (open, nonzero limit, resumable) adds the records saved before
+that, at most `limit` a block, scheduling the next block until every record is walked, so each
+record is counted once. The per-conversation sums are the hourly meter's (below) kept agent first,
+so one agent's hours read as one range, and filled back to the first record.
+
 ## Hourly meter
 
 `Meter { hour, agent, page }` answers the tokens each conversation spent in one UTC hour

@@ -18,6 +18,7 @@ mod routes;
 mod server_tools;
 mod setup;
 mod thinking;
+mod tokens;
 mod waits;
 mod wide;
 
@@ -672,6 +673,14 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                 ),
                 history_complete: true,
             }),
+            harness::Query::UsageHours { from, to, .. } => {
+                harness::Reply::UsageHours(page(tokens::hours(&net.usage, from, to)))
+            }
+            harness::Query::UsageThreadHours {
+                agent, from, to, ..
+            } => {
+                harness::Reply::UsageThreadHours(page(tokens::threads(&net.usage, agent, from, to)))
+            }
             harness::Query::Tally { thread } => {
                 let mut tally = harness::Tally::default();
                 for (_, frame) in net.frames.iter().filter(|(id, _)| *id == thread) {

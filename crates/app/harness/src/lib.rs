@@ -51,7 +51,9 @@ mod tests;
 mod tools;
 mod turns;
 mod usage;
-pub use usage::{UsageEgress, UsageKind, UsagePage, UsageRecord, UsageTool};
+pub use usage::{
+    Summed, ThreadHour, UsageEgress, UsageHour, UsageKind, UsagePage, UsageRecord, UsageTool,
+};
 mod unanswered;
 mod waits;
 mod wakes;
@@ -196,6 +198,10 @@ pub enum Op {
     RetireWaits { ids: Vec<u64> },
     #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists, as for Close. Refused for a conversation bound to no place, and while the agent has a conversation open there; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
     Bind { thread: u64, place: Place },
+    #[tool_op(
+        description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
+    )]
+    FillUsageHours { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1393,6 +1399,27 @@ pub enum Query {
     #[reads(state::PLACED, state::THREADS, state::PICKS)]
     #[tool_query(description = "The model calls placed now, a page at a time: each one's conversation, agent and place, and the service and account it went to; the account is null for a call that went unpinned, whose service picks it.", example = examples::placed)]
     Placed { page: PageRequest },
+    #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
+    #[reads(usage::hours::BY_MODEL, usage::hours::PROVIDERS)]
+    #[tool_query(
+        description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may."
+    )]
+    UsageHours {
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageThreadHours(PageResponse<ThreadHour>))]
+    #[reads(usage::hours::BY_THREAD)]
+    #[tool_query(
+        description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first, each with its call count. Anyone may."
+    )]
+    UsageThreadHours {
+        agent: u64,
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1438,6 +1465,8 @@ pub enum Reply {
     UsageEgress(PageResponse<UsageEgress>),
     Meter(PageResponse<MeterRow>),
     Placed(PageResponse<PlacedTurn>),
+    UsageHours(PageResponse<UsageHour>),
+    UsageThreadHours(PageResponse<ThreadHour>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1659,6 +1688,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Bind conversation {thread} to {} too", place.words()),
             vec![field("thread", Value::count(*thread))],
         ),
+        Op::FillUsageHours { limit } => (
+            "Fill the hourly usage sums".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1719,6 +1752,7 @@ fn op_variants_only_append() {
             "RunCall",
             "RetireWaits",
             "Bind",
+            "FillUsageHours",
         ]
     );
 }
@@ -1785,6 +1819,8 @@ fn query_variants_only_append() {
             "UsageEgress",
             "Meter",
             "Placed",
+            "UsageHours",
+            "UsageThreadHours",
         ]
     );
 }

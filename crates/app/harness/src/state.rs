@@ -561,4 +561,11 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::egress::REQUESTS.table(),
     crate::usage::egress::COUNTS.table(),
     crate::usage::tools::KEYS.table(),
+    crate::meter::HOURS.table(),
+    crate::usage::hours::BY_MODEL.table(),
+    crate::usage::hours::BY_THREAD.table(),
+    crate::usage::hours::PROVIDERS.table(),
+    crate::usage::hours::SINCE.table(),
+    crate::usage::hours::FILLED.table(),
+    crate::usage::hours::FILL_DONE.table(),
 ];

@@ -11,6 +11,7 @@ mod routes;
 mod setup;
 mod thread;
 mod timeline;
+pub(crate) mod tokens;
 
 use harness::Thinking;
 use view::design::Ladder;
@@ -34,10 +35,19 @@ pub(crate) fn docked(view: &Agents) -> bool {
 fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let side = match view.screen {
         Screen::Agent(agent) => agent::body(view, agent, cx, theme, ladder),
-        _ => budget::strip(view, theme, ladder)
-            .map(|strip| strip.into_any_element())
-            .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
-            .unwrap_or_else(|| div().into_any_element()),
+        _ => {
+            let budget = budget::strip(view, theme, ladder)
+                .map(|strip| strip.into_any_element())
+                .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
+                .unwrap_or_else(|| div().into_any_element());
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::BLOCK)
+                .child(budget)
+                .child(tokens::render(view, cx, theme, ladder))
+                .into_any_element()
+        }
     };
     div()
         .flex_1()

@@ -11,6 +11,7 @@ use view::methods::BlobGet;
 use view::pictures::blob_get_id;
 use view::prelude::*;
 
+pub mod history;
 #[cfg(test)]
 mod tests;
 mod ui;
@@ -49,6 +50,14 @@ pub struct Compute {
     naming: HashMap<u64, Task<()>>,
     #[serde(skip)]
     unnamed: bool,
+    #[serde(default)]
+    range: history::Range,
+    #[serde(default)]
+    node: Option<String>,
+    #[serde(skip)]
+    picked: Option<u64>,
+    #[serde(skip)]
+    plots: HashMap<String, Bounds<Pixels>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -104,6 +113,10 @@ impl Default for Compute {
             names: HashMap::new(),
             naming: HashMap::new(),
             unnamed: false,
+            range: history::Range::default(),
+            node: None,
+            picked: None,
+            plots: HashMap::new(),
         }
     }
 }
@@ -113,6 +126,10 @@ pub struct Board {
     pub height: u64,
     pub kinds: Vec<Kind>,
     pub more: bool,
+    #[serde(default)]
+    pub history: Option<history::Series>,
+    #[serde(default)]
+    pub unread: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -280,11 +297,39 @@ impl Compute {
         );
     }
 
+    fn set_range(&mut self, range: history::Range, cx: &mut Context<Self>) {
+        self.range = range;
+        self.picked = None;
+        cx.notify();
+        self.reread(cx);
+    }
+
+    fn set_node(&mut self, node: Option<String>, cx: &mut Context<Self>) {
+        self.node = node;
+        cx.notify();
+    }
+
+    fn pick(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {
+        if self.picked != picked {
+            self.picked = picked;
+            cx.notify();
+        }
+    }
+
+    fn plotted(&mut self, plot: String, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        if self.plots.get(&plot) != Some(&bounds) {
+            self.plots.insert(plot, bounds);
+            cx.notify();
+        }
+    }
+
     fn wanted(&self) -> Wanted {
         Wanted {
             shown: self.shown,
             table: self.selected.clone(),
             after: self.paged.clone().zip(self.after.last().cloned()),
+            range: self.range,
+            series: self.board.ready().and_then(|board| board.history.clone()),
         }
     }
 
@@ -305,6 +350,8 @@ impl Compute {
         self.selected = Some(offer);
         self.opened = true;
         self.run = None;
+        self.node = None;
+        self.picked = None;
         self.after.clear();
         self.paged = None;
         cx.notify();
@@ -407,6 +454,8 @@ struct Wanted {
     shown: u64,
     table: Option<(u64, String)>,
     after: Option<((u64, String), Vec<u8>)>,
+    range: history::Range,
+    series: Option<history::Series>,
 }
 
 async fn read_card(host: Host, (request, attempt): (u64, u32)) -> Carded {
@@ -466,6 +515,24 @@ async fn read_board(host: Host, wanted: Wanted) -> Result<Board, Error> {
                 .map(|(_, after)| after.clone())
         });
         shown.offers.push(read_offer(&host, seen, page).await?);
+    }
+    let chosen = shown
+        .offers
+        .get(table)
+        .map(|offer| (offer.provider, offer.name.clone()));
+    if let Some(offer) = chosen {
+        let tip = board.height;
+        let shown_series = wanted.series;
+        let due = shown_series
+            .as_ref()
+            .is_none_or(|series| series.due(&offer, wanted.range, tip));
+        match due {
+            false => board.history = shown_series,
+            true => match history::read(&host, offer, wanted.range, tip, shown_series).await {
+                Ok(series) => board.history = Some(series),
+                Err(error) => board.unread = Some(error.message),
+            },
+        }
     }
     if !shown.offers.is_empty() {
         board.kinds.push(shown);

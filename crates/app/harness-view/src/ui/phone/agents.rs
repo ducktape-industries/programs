@@ -28,6 +28,12 @@ pub(super) fn page(
         .child(
             scroller("agents-list")
                 .children(crate::ui::budget::strip(view, theme, ladder))
+                .child(
+                    div()
+                        .px(design::space::BLOCK)
+                        .py(design::space::SM)
+                        .child(crate::ui::tokens::render(view, cx, theme, ladder)),
+                )
                 .child(body),
         )
         .into_any_element()

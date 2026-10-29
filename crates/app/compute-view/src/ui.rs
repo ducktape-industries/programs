@@ -5,6 +5,7 @@ use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, Stateful};
 
+mod charts;
 mod detail;
 mod nodes;
 mod parts;
@@ -326,6 +327,7 @@ fn desktop(
     right = match &run {
         None => right
             .child(figures(&offer, ladder, theme))
+            .child(charts::section(view, &offer, ladder, theme, cx))
             .child(node_section(view, &offer, height, ladder, theme, cx))
             .child(runs_section(view, &offer, height, false, ladder, theme, cx)),
         Some(_) => right.child(runs_section(view, &offer, height, true, ladder, theme, cx)),
@@ -433,6 +435,7 @@ fn phone_offer(
         .flex_1()
         .min_h(px(0.))
         .overflow_y_scroll();
+    list = list.child(charts::section(view, offer, ladder, theme, cx));
     list = list.child(node_section(view, offer, height, ladder, theme, cx));
     list = list.child(
         div()

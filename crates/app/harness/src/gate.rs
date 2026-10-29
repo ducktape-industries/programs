@@ -82,6 +82,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetRoute { .. }
         | Op::RemoveRoute { .. }
         | Op::IndexUsage { .. }
+        | Op::FillUsageHours { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
         | Op::StoreTranscripts { .. }
