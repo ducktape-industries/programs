@@ -83,6 +83,7 @@ pub(super) fn gen_frame_with(rng: &mut Rng, depth: usize, width: usize) -> Frame
         cancels,
         unchanged: rng.next_bool(),
         busy: rng.next_bool(),
+        animation_frame: rng.next_bool().then(|| rng.next_u64()),
         patches: Vec::new(),
     }
 }

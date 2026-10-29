@@ -1167,6 +1167,19 @@ impl TestAppContext {
     pub fn simulate_resync(&mut self) {
         self.run(vec![Event::Resync]);
     }
+    pub fn wants_animation_frame(&self) -> bool {
+        self.frame.animation_frame.is_some()
+    }
+    pub fn simulate_animation_frame(&mut self, elapsed: std::time::Duration) {
+        let requests_through = self.frame.animation_frame.expect(
+            "the host draws an animation frame only for a view whose last frame asked for one",
+        );
+        let elapsed_micros = u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX);
+        self.run(vec![Event::AnimationFrame {
+            elapsed_micros,
+            requests_through,
+        }]);
+    }
 
     /// A pane `rows` rows tall: every list in the tree is asked for the
     /// rows it would show, as the host asks after it lays the frame out.

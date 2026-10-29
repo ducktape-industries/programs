@@ -7,6 +7,9 @@ use std::rc::Rc;
 pub struct Window {
     app: Rc<AppState>,
 }
+/// One request [`Window::request_animation_frame`] made, to take back with [`Window::cancel_animation_frame`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationFrameRequest(u64);
 impl Window {
     pub(crate) fn new(app: Rc<AppState>) -> Self {
         Self { app }
@@ -66,6 +69,27 @@ impl Window {
     /// element's whole path, as [`focus`](Self::focus)'s does.
     pub fn dispatch(&mut self, command: wire::WidgetCommand) {
         slots::widget(&self.app.slots, command);
+    }
+    pub fn request_animation_frame(
+        &mut self,
+        callback: impl FnOnce(&std::time::Duration, &mut Window, &mut crate::App) + 'static,
+    ) -> AnimationFrameRequest {
+        let id = self.app.next_animation_frame.get();
+        self.app.next_animation_frame.set(
+            id.checked_add(1)
+                .expect("animation frame request space exhausted"),
+        );
+        self.app
+            .animation_frames
+            .borrow_mut()
+            .push((id, Box::new(callback)));
+        AnimationFrameRequest(id)
+    }
+    pub fn cancel_animation_frame(&mut self, request: AnimationFrameRequest) {
+        self.app
+            .animation_frames
+            .borrow_mut()
+            .retain(|(id, _)| *id != request.0);
     }
 }
 
@@ -141,7 +165,9 @@ fn resolve(root: &wire::Node, target: &[wire::ElementIdWire]) -> Option<wire::Wi
 mod tests {
     use crate::methods::{Capability, HostWidget, Method};
     use crate::testing::TestAppContext;
-    use crate::{Context, ElementId, Host, Input, Render, View, Window, host, wire};
+    use crate::{
+        AnimationFrameRequest, Context, ElementId, Host, Input, Render, View, Window, host, wire,
+    };
     use serde::{Deserialize, Serialize};
 
     fn target(name: &str) -> wire::WidgetTarget {
@@ -188,6 +214,101 @@ mod tests {
             )
             .on_change(cx.listener(|_, _: &wire::TextChange, _, _| {}))
         }
+    }
+
+    #[derive(Default, Serialize, Deserialize)]
+    struct Walker {
+        walked: Vec<std::time::Duration>,
+        steps_left: u32,
+    }
+    impl View for Walker {
+        const NAME: &'static str = "Walker";
+        fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+            let mut walker = Self {
+                walked: Vec::new(),
+                steps_left: 2,
+            };
+            walker.step(window, cx);
+            walker
+        }
+    }
+    impl Walker {
+        fn step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+            window.request_animation_frame(cx.listener(
+                |walker: &mut Self, elapsed: &std::time::Duration, window, cx| {
+                    walker.walked.push(*elapsed);
+                    walker.steps_left -= 1;
+                    cx.notify();
+                    if walker.steps_left > 0 {
+                        walker.step(window, cx);
+                    }
+                },
+            ));
+        }
+    }
+    impl Render for Walker {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl crate::IntoElement {
+            crate::div()
+        }
+    }
+
+    #[test]
+    fn an_animation_frame_runs_each_request_once_and_the_view_asks_again_from_it() {
+        let mut cx = TestAppContext::new();
+        let walker = cx.open::<Walker>();
+        assert!(cx.wants_animation_frame());
+        let frame = std::time::Duration::from_micros(16_667);
+        cx.simulate_animation_frame(frame);
+        walker.read(|walker| assert_eq!(walker.walked, [frame]));
+        assert!(cx.wants_animation_frame(), "asked again from the frame");
+        let late = std::time::Duration::from_micros(33_334);
+        cx.simulate_animation_frame(late);
+        walker.read(|walker| assert_eq!(walker.walked, [frame, late]));
+        assert!(!cx.wants_animation_frame(), "asked no more");
+    }
+
+    #[test]
+    fn a_late_animation_frame_runs_neither_a_cancelled_request_nor_one_made_after_it() {
+        type Ran = std::rc::Rc<std::cell::RefCell<Vec<(&'static str, std::time::Duration)>>>;
+        fn request(
+            cx: &mut TestAppContext,
+            ran: &Ran,
+            name: &'static str,
+        ) -> AnimationFrameRequest {
+            let ran = ran.clone();
+            cx.app_mut()
+                .window()
+                .request_animation_frame(move |elapsed, _, _| {
+                    ran.borrow_mut().push((name, *elapsed))
+                })
+        }
+        let mut cx = TestAppContext::new();
+        cx.open::<Walker>();
+        cx.simulate_animation_frame(std::time::Duration::from_micros(16_667));
+        cx.simulate_animation_frame(std::time::Duration::from_micros(16_667));
+        assert!(!cx.wants_animation_frame());
+        let ran = Ran::default();
+        let pressed = request(&mut cx, &ran, "pressed");
+        cx.run_until_parked();
+        let asked_for_the_press = cx.last_frame().animation_frame.expect("the press asked");
+        cx.app_mut().window().cancel_animation_frame(pressed);
+        cx.run_until_parked();
+        assert!(!cx.wants_animation_frame(), "released");
+        request(&mut cx, &ran, "pressed again");
+        cx.run_until_parked();
+        cx.simulate_event(wire::Event::AnimationFrame {
+            elapsed_micros: 40_000,
+            requests_through: asked_for_the_press,
+        });
+        assert!(
+            ran.borrow().is_empty(),
+            "the press's late frame ran nothing"
+        );
+        assert!(cx.wants_animation_frame(), "the second press still waits");
+        let frame = std::time::Duration::from_micros(16_667);
+        cx.simulate_animation_frame(frame);
+        assert_eq!(*ran.borrow(), [("pressed again", frame)]);
+        assert!(!cx.wants_animation_frame());
     }
 
     #[test]

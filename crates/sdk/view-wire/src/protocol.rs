@@ -270,6 +270,11 @@ pub enum Event {
         socket: u32,
         event: crate::web::SocketEvent,
     },
+    /// The host drew the frame asked for, answering requests up to `requests_through`: `elapsed_micros` since the draw before when it answered that, else since the asking tick began.
+    AnimationFrame {
+        elapsed_micros: u64,
+        requests_through: u64,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -346,6 +351,7 @@ impl Event {
             | Self::Media { .. }
             | Self::FileDrop { .. } => 0,
             Self::WebSocket { .. } => 10,
+            Self::AnimationFrame { .. } => 14,
             Self::Unknown { .. } => u32::MAX,
         }
     }
@@ -409,6 +415,8 @@ pub struct Frame {
     /// yields more than one tick runs, a handler chain longer than one
     /// round — and wants the next tick now, not at the next event or answer.
     pub busy: bool,
+    #[serde(default)]
+    pub animation_frame: Option<u64>,
 }
 
 impl Frame {

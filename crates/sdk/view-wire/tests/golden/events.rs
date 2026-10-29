@@ -412,6 +412,10 @@ pub fn every_event() -> Vec<Event> {
             socket: 1,
             event: view_wire::SocketEvent::Closed,
         },
+        Event::AnimationFrame {
+            elapsed_micros: 16_667,
+            requests_through: 7,
+        },
     ]
 }
 
@@ -456,6 +460,7 @@ pub fn every_frame() -> Frame {
         cancels: vec![2],
         unchanged: false,
         busy: true,
+        animation_frame: Some(7),
     }
 }
 
@@ -501,6 +506,7 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::Media { .. } => "Media",
         Event::FileDrop { .. } => "FileDrop",
         Event::WebSocket { .. } => "WebSocket",
+        Event::AnimationFrame { .. } => "AnimationFrame",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

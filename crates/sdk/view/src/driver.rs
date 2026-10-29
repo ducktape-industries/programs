@@ -315,6 +315,14 @@ impl<V: View> Driver<V> {
                 event,
             } => self.route(handler, &PageSocket { socket, event }),
             wire::Event::Media { handler, state } => self.route(handler, &state),
+            wire::Event::AnimationFrame {
+                elapsed_micros,
+                requests_through,
+            } => {
+                let elapsed = std::time::Duration::from_micros(elapsed_micros);
+                self.animation_frame(elapsed, requests_through);
+                None
+            }
             wire::Event::Unknown { .. } => None,
         }
     }
@@ -412,6 +420,13 @@ impl<V: View> Driver<V> {
             cancels,
             unchanged,
             busy: self.busy,
+            animation_frame: self
+                .app
+                .inner
+                .animation_frames
+                .borrow()
+                .last()
+                .map(|(id, _)| *id),
         }
     }
 
@@ -529,6 +544,21 @@ impl<V: View> Driver<V> {
         let mut window = self.app.window();
         slots::run_route(&slots, handler, event, &mut window, &mut self.app);
         None
+    }
+
+    fn animation_frame(&mut self, elapsed: std::time::Duration, requests_through: u64) {
+        let answered = {
+            let mut standing = self.app.inner.animation_frames.borrow_mut();
+            let (answered, later): (Vec<_>, Vec<_>) = std::mem::take(&mut *standing)
+                .into_iter()
+                .partition(|(id, _)| *id <= requests_through);
+            *standing = later;
+            answered
+        };
+        for (_, callback) in answered {
+            let mut window = self.app.window();
+            callback(&elapsed, &mut window, &mut self.app);
+        }
     }
 
     fn settle(&mut self) {
