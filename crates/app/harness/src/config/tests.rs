@@ -3,6 +3,7 @@ mod compaction_instruction;
 mod listen;
 mod opens_with;
 mod server_tools;
+mod single_conversation;
 mod splice;
 mod thinking;
 mod tool_continuation;

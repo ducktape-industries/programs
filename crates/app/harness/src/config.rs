@@ -36,6 +36,7 @@ pub struct PromptConfig {
     pub compaction_instruction: Option<String>,
     pub tool_continuation: ToolContinuation,
     pub branches: bool,
+    pub single_conversation: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +172,8 @@ struct FrontMatter {
     opens_with: Vec<String>,
     #[serde(default = "branching")]
     branches: bool,
+    #[serde(default)]
+    single_conversation: bool,
 }
 
 fn branching() -> bool {
@@ -243,6 +246,7 @@ impl PromptConfig {
             compaction_instruction: matter.compaction_instruction,
             tool_continuation: matter.tool_continuation,
             branches: matter.branches,
+            single_conversation: matter.single_conversation,
         })
     }
 
@@ -253,6 +257,9 @@ impl PromptConfig {
         }
         if !self.branches {
             front.push_str("branches = false\n");
+        }
+        if self.single_conversation {
+            front.push_str("single_conversation = true\n");
         }
         if let Some(instruction) = &self.compaction_instruction {
             let instruction = toml::Value::String(instruction.clone());
@@ -362,6 +369,7 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
         compaction_instruction: parsed.compaction_instruction,
         tool_continuation: parsed.tool_continuation,
         branches: parsed.branches,
+        single_conversation: parsed.single_conversation,
     };
     Ok(format!("{open}{}{close}{body}", parsed.front()))
 }

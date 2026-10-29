@@ -67,6 +67,10 @@ pub(crate) fn route(
     place: String,
     branch_at: Option<Place>,
 ) -> Result<(ThreadRow, String), Error> {
+    if crate::agents::keeps_one(ctx, &agent.path) {
+        let row = conversation(ctx, agent, &place)?;
+        return Ok((row, place));
+    }
     if let Some(found) = bound_at(ctx, agent.number, places)? {
         return Ok(found);
     }
@@ -119,6 +123,9 @@ pub(crate) fn review_requested(
     agent: &Agent,
     row: &chat::MsgRow,
 ) -> Result<Option<(ThreadRow, String)>, Error> {
+    if crate::agents::keeps_one(ctx, &agent.path) {
+        return Ok(None);
+    }
     let Some((repo, n)) = forge::change_of_room(&row.channel_id) else {
         return Ok(None);
     };
@@ -376,6 +383,9 @@ pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
         crate::gate::stewarded(ctx, number, agent.manager)?;
     }
     let previous = current(ctx, number)?;
+    if previous.is_some() {
+        single(ctx, &agent, "second conversation")?;
+    }
     let row = open(ctx, &agent, String::new(), &Opening::Fresh)?;
     THREADS.put(ctx, &row.id, &row);
     if let Some(previous) = previous {
@@ -388,6 +398,7 @@ pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
 pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
     crate::gate::stewarded(ctx, number, agent.manager)?;
+    single(ctx, &agent, "fork")?;
     let Some(from) = current(ctx, number)? else {
         return Err(not_found(format!(
             "agent {number} has no conversation to fork: open a conversation before forking it"
@@ -406,6 +417,7 @@ pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Er
 
 pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, number)?;
+    single(ctx, &agent, "conversation bound to a place")?;
     located(ctx, &agent, &place)?;
     let key = place.key();
     if let Some(bound) = BOUND.get(ctx, &(number, key.clone()))? {
@@ -445,6 +457,21 @@ pub(crate) fn rebound(ctx: &ExecCtx, old: &ThreadRow, place: Place) -> Result<Th
     Ok(row)
 }
 
+pub(crate) fn renewed(ctx: &ExecCtx, old: &ThreadRow) -> Result<ThreadRow, Error> {
+    let now = current(ctx, old.agent)?.map(|row| row.id);
+    if now != Some(old.id) {
+        return Err(wrong_state(format!(
+            "conversation {} is bound to no place and is not its agent's current conversation: only a current or a bound conversation renews",
+            old.id
+        )));
+    }
+    let agent = agent_named(ctx, old.agent)?;
+    let row = open(ctx, &agent, old.place.clone(), &Opening::Fresh)?;
+    THREADS.put(ctx, &row.id, &row);
+    crate::unanswered::moved(ctx, old.id, row.id)?;
+    Ok(row)
+}
+
 pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
     let row = thread(ctx, id)?;
     if row.closed {
@@ -463,6 +490,7 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         crate::gate::stewarded(ctx, row.agent, row.manager)?;
     }
     let agent = agent_named(ctx, row.agent)?;
+    single(ctx, &agent, "binding to a place")?;
     located(ctx, &agent, &place)?;
     let key = (row.agent, place.key());
     if let Some(bound) = BOUND.get(ctx, &key)? {
@@ -506,6 +534,98 @@ pub(crate) fn vacate(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
         VACATED.put(ctx, &key, &row.id);
     }
     Ok(())
+}
+
+pub(crate) fn in_place(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    writes: &[crate::tools::Write],
+) -> Result<(), Error> {
+    let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
+    places.extend(also(ctx, row.id)?);
+    if places.is_empty() {
+        return Ok(());
+    }
+    for write in writes {
+        let Some(channel) = written_in(ctx, write) else {
+            continue;
+        };
+        if places.iter().any(|place| place.channel() == channel) {
+            continue;
+        }
+        let room = Place::Channel {
+            channel: channel.clone(),
+        };
+        let opened = match OPENERS.get(ctx, &(row.agent, room.key()))? {
+            Some(id) => reaching(ctx, id)?.is_some_and(|found| found.id == row.id),
+            None => false,
+        };
+        if opened {
+            continue;
+        }
+        let own: Vec<&Place> = places.iter().collect();
+        return Err(wrong_state(format!(
+            "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}; the agent's canonical conversation speaks everywhere else",
+            row.id,
+            crate::agents::listed(&own)
+        )));
+    }
+    Ok(())
+}
+
+fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<String> {
+    if write.target == chat::PROGRAM {
+        return chat_channel(&write.payload);
+    }
+    if write.target != ctx.env().program {
+        return None;
+    }
+    match abi::decode(&write.payload).ok()? {
+        crate::Op::Wait {
+            event: crate::WaitFor::Message { channel, .. },
+            ..
+        } => Some(channel),
+        crate::Op::Book {
+            target, payload, ..
+        } if target == chat::PROGRAM => chat_channel(&payload),
+        _ => None,
+    }
+}
+
+fn chat_channel(payload: &[u8]) -> Option<String> {
+    let op: chat::Op = abi::decode(payload).ok()?;
+    match op {
+        chat::Op::PostMessage { channel_id, .. }
+        | chat::Op::Post { channel_id, .. }
+        | chat::Op::PostSealed { channel_id, .. }
+        | chat::Op::PostAlsoInChannel { channel_id, .. }
+        | chat::Op::PostSealedAlsoInChannel { channel_id, .. }
+        | chat::Op::EditMessage { channel_id, .. }
+        | chat::Op::DeleteMessage { channel_id, .. }
+        | chat::Op::AddReaction { channel_id, .. }
+        | chat::Op::RemoveReaction { channel_id, .. }
+        | chat::Op::Notify { channel_id, .. }
+        | chat::Op::NotifyWith { channel_id, .. }
+        | chat::Op::Listen { channel_id, .. }
+        | chat::Op::SetNotices { channel_id, .. }
+        | chat::Op::ChooseForMany { channel_id, .. }
+        | chat::Op::Watch { channel_id, .. } => Some(channel_id),
+        _ => None,
+    }
+}
+
+fn single(ctx: &QueryCtx, agent: &Agent, what: &str) -> Result<(), Error> {
+    if !crate::agents::keeps_one(ctx, &agent.path) {
+        return Ok(());
+    }
+    let renews = match current(ctx, agent.number)? {
+        Some(row) => format!(": Renew {{ thread: {} }} starts it afresh", row.id),
+        None => String::new(),
+    };
+    Err(wrong_state(format!(
+        "agent {} keeps a single conversation (single_conversation in its configuration), so it takes no {what}{renews}",
+        agent.number
+    )))
 }
 
 fn located(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<(), Error> {

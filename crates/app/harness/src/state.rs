@@ -89,6 +89,7 @@ pub const RETRY_SINCE: Map<u64, u64> = Map::new("retry-since/");
 pub const SWEEP_AT: Item<u64> = Item::new("sweep-at");
 pub const REPORTS: Map<(AccountNumber, u64), String> = Map::new("report/");
 pub const REPORTING: Set<AccountNumber> = Set::new("reporting/");
+pub const DROPPED: Map<(AccountNumber, AccountNumber, u64), String> = Map::new("report-dropped/");
 // a thread whose general input waits out its agent's `settle`, and the wake-up that ends it
 pub const BUDGETS: Map<(String, String), Budget> = Map::new("budget/");
 pub const BUDGET_FACTS: Map<(String, String), BudgetFacts> = Map::new("budget-facts/");
@@ -519,6 +520,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     RETRY_SINCE.table(),
     SWEEP_AT.table(),
     REPORTS.table(),
+    DROPPED.table(),
     BUDGETS.table(),
     BUDGET_FACTS.table(),
     PACES.table(),

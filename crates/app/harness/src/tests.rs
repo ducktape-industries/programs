@@ -67,6 +67,7 @@ mod server_tools;
 mod service_tools;
 mod services;
 mod sessions;
+mod single_conversation;
 mod stale;
 mod stranded;
 mod streams;
@@ -151,6 +152,7 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: false,
+        single_conversation: false,
     };
     prompt.write()
 }
