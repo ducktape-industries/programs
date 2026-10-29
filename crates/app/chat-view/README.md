@@ -388,7 +388,9 @@ an open channel as visibility of all its threads.
 Unreads gathers every unread place in one list: a row at the top of the desktop sidebar and of
 the phone's rooms, shown while any room is unread, opens it (the desktop's centre pane, the
 phone's page over the rooms). It asks `Query::Unreads` with the same positions, only while it is
-on screen, and again when a position or a room's head moves. Each place is a card with its newest
+on screen, and again when a position or a room's head moves, 200 unread messages a page (Show
+more reads the next; a re-ask reads as many pages as were shown). A place a page cuts joins its
+parts into one card: their counts added, its oldest unread first. Each place is a card with its newest
 unread messages; Open lands on its first unread (a reply opens its thread), and reading there is
 the ordinary rule above. Looking at the list reads nothing: Mark read advances that place's
 position to its newest message and withdraws its notices, and Mark all read does every place

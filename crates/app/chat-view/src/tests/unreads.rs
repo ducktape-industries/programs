@@ -209,3 +209,103 @@ fn a_phone_opens_a_place_on_its_first_unread_and_back_returns_to_unreads() {
         "the place opened at its tail was read"
     );
 }
+
+fn paged(cx: &TestAppContext) {
+    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
+        Ok(match query {
+            Query::ReadCounts { rooms, .. } => Reply::ReadCounts(
+                (rooms.into_iter())
+                    .map(|(room, _)| chat::ReadCount {
+                        to: heads(&room),
+                        unread: 1,
+                        meant: 0,
+                        channel_id: room,
+                    })
+                    .collect(),
+            ),
+            Query::Unreads { page, .. } => {
+                let thread = |unread, first, rows| chat::UnreadPlace {
+                    channel_id: "general".into(),
+                    thread: Some(1),
+                    root: Some(row(1, 7, "hello")),
+                    unread,
+                    meant: 0,
+                    first,
+                    newest: first,
+                    rows,
+                };
+                let (items, next) = match page.after {
+                    None => {
+                        let rows = vec![
+                            row_in("general", 4, 10, "I can take the phone pass after lunch."),
+                            row_in("general", 5, 8, "Thanks, I'll check it against the sizes."),
+                        ];
+                        (vec![thread(2, 4, rows)], Some(vec![7]))
+                    }
+                    Some(_) => {
+                        let older = vec![row_in("general", 3, 7, "An older reply.")];
+                        let mut dm = places_of("dm-7-8", &chat::ReadPosition::at(0));
+                        dm.insert(0, thread(1, 3, older));
+                        (dm, None)
+                    }
+                };
+                Reply::Unreads(chat::PageResponse {
+                    height: 1,
+                    items,
+                    next,
+                })
+            }
+            query => chat_reply(query),
+        })
+    }));
+}
+
+#[test]
+fn unreads_reads_a_page_of_messages_at_a_time_and_joins_a_place_a_page_cut() {
+    let (mut cx, view) = opened();
+    paged(&cx);
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        chat.channels_landed(
+            vec![
+                channel("general", "General", heads("general")),
+                channel("dm-7-8", "dm", heads("dm-7-8")),
+            ],
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-sidebar-unreads");
+    cx.run_until_parked();
+    let limits: Vec<_> = (cx.host().requests::<Ask<::chat::Chat>>().into_iter())
+        .filter_map(|query| match query {
+            Query::Unreads { page, .. } => Some((page.limit, page.after.is_some())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(limits, [(Some(200), false)]);
+    assert!(cx.find("chat-unreads-dm-7-8").is_none());
+    cx.simulate_click("chat-unreads-more");
+    cx.run_until_parked();
+    view.read(|chat| {
+        let places = chat.unreads.places.ready().expect("the places");
+        let general: Vec<_> = (places.iter())
+            .map(|place| {
+                (
+                    place.channel_id.as_str(),
+                    place.thread,
+                    place.unread,
+                    place.first,
+                )
+            })
+            .collect();
+        assert_eq!(
+            general,
+            [("general", Some(1), 3, 3), ("dm-7-8", None, 1, 2)]
+        );
+        let seqs: Vec<_> = places[0].rows.iter().map(|row| row.seq).collect();
+        assert_eq!(seqs, [3, 4, 5], "the cut place's parts, oldest first");
+        assert!(chat.unreads.next.is_none());
+    });
+    assert!(cx.find("chat-unreads-dm-7-8").is_some());
+}

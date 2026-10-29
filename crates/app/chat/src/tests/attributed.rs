@@ -1103,8 +1103,13 @@ fn unreads_lists_each_unread_timeline_and_thread_as_read_counts_counts_them() {
         (unread + place.unread, meant + place.meant)
     });
     assert_eq!(listed, (counts[0].unread, counts[0].meant));
-    let first = places(store::PageRequest::first(1));
-    assert_eq!(first.items, all.items[..1]);
-    let rest = places(store::PageRequest::resume(first.next, 1));
-    assert_eq!((rest.items.as_slice(), rest.next), (&all.items[1..], None));
+    let parts = |page: &store::PageResponse<crate::UnreadPlace>| -> Vec<_> {
+        (page.items.iter())
+            .map(|place| (place.thread, place.unread, place.first))
+            .collect()
+    };
+    let first = places(store::PageRequest::first(2));
+    assert_eq!(parts(&first), [(None, 1, 6), (Some(1), 1, 5)]);
+    let rest = places(store::PageRequest::resume(first.next, 2));
+    assert_eq!((parts(&rest), rest.next), (vec![(Some(1), 1, 3)], None));
 }

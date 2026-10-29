@@ -2,9 +2,10 @@
 //! places.
 use crate::state::{HEADS, LISTENING, NOTICES, Stored, stored, stored_between};
 use crate::{AccountNumber, MsgRow, listen::followed, notice};
-use ::program::{Error, QueryCtx};
+use ::program::{Error, QueryCtx, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use store::{PageRequest, PageResponse};
 
@@ -124,24 +125,24 @@ struct Unread {
     meant: bool,
 }
 
-fn unread_in(
+fn head_of(ctx: &QueryCtx, channel_id: &str, position: &ReadPosition) -> Result<u64, Error> {
+    let head = HEADS.get(ctx, &channel_id.to_owned())?;
+    Ok(head.unwrap_or(position.since).max(position.since))
+}
+
+fn unread_between(
     ctx: &QueryCtx,
     account: AccountNumber,
     channel_id: &str,
     position: &ReadPosition,
-) -> Result<(u64, Vec<Unread>), Error> {
+    lo: u64,
+    hi: u64,
+) -> Result<Vec<Unread>, Error> {
     let channel = channel_id.to_owned();
-    let head = HEADS
-        .get(ctx, &channel)?
-        .unwrap_or(position.since)
-        .max(position.since);
-    let rows: Vec<MsgRow> = match head > position.since {
-        true => stored_between(ctx, &channel, position.since + 1, head + 1)?
-            .into_iter()
-            .map(Stored::row)
-            .collect(),
-        false => Vec::new(),
-    };
+    let rows: Vec<MsgRow> = stored_between(ctx, &channel, lo, hi.saturating_add(1))?
+        .into_iter()
+        .map(Stored::row)
+        .collect();
     let roots: BTreeSet<u64> = rows.iter().filter_map(|row| row.thread).collect();
     let followed = followed(
         ctx,
@@ -164,7 +165,7 @@ fn unread_in(
             row,
         })
         .collect();
-    Ok((head, unread))
+    Ok(unread)
 }
 
 fn tally(unread: &[Unread]) -> (u64, u64) {
@@ -179,7 +180,11 @@ pub(crate) fn counts(
 ) -> Result<Vec<ReadCount>, Error> {
     let mut counts = Vec::new();
     for (channel, position) in rooms {
-        let (to, unread) = unread_in(ctx, account, channel, position)?;
+        let to = head_of(ctx, channel, position)?;
+        let unread = match to > position.since {
+            true => unread_between(ctx, account, channel, position, position.since + 1, to)?,
+            false => Vec::new(),
+        };
         let (unread, meant) = tally(&unread);
         counts.push(ReadCount {
             channel_id: channel.clone(),
@@ -191,10 +196,32 @@ pub(crate) fn counts(
     Ok(counts)
 }
 
-fn place_key(newest: u64, channel: &str, thread: Option<u64>) -> Vec<u8> {
+fn room_key(newest: u64, channel: &str) -> Vec<u8> {
     let mut key = (u64::MAX - newest).to_be_bytes().to_vec();
-    key.extend(abi::encode(&(channel, thread)));
+    key.extend(abi::encode(&channel));
     key
+}
+
+enum Start {
+    Skip,
+    Head,
+    Below(u64),
+}
+
+fn start(after: Option<&[u8]>, room: &[u8]) -> Result<Start, Error> {
+    let Some(after) = after else {
+        return Ok(Start::Head);
+    };
+    let cut = &after[..after.len().min(room.len())];
+    match room.cmp(cut) {
+        Ordering::Less => Ok(Start::Skip),
+        Ordering::Greater => Ok(Start::Head),
+        Ordering::Equal => {
+            let seq = <[u8; 8]>::try_from(&after[cut.len()..])
+                .map_err(|_| invalid("an unreads cursor names no seq"))?;
+            Ok(Start::Below(u64::from_be_bytes(seq)))
+        }
+    }
 }
 
 pub(crate) fn places(
@@ -204,44 +231,72 @@ pub(crate) fn places(
     rows: u32,
     page: &PageRequest,
 ) -> Result<PageResponse<UnreadPlace>, Error> {
-    let scope = abi::encode(&("unreads", account));
-    let listing = page.listing(ctx, scope.clone())?;
-    let after = page.open(&scope)?.map(|cursor| cursor.after);
-    let want = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
-    let mut found = Vec::new();
+    let listing = page.listing(ctx, abi::encode(&("unreads", account)))?;
+    let budget = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
+    let chunk = listing.limit();
+    let mut order = Vec::new();
     for (channel, position) in rooms {
-        let (_, unread) = unread_in(ctx, account, channel, position)?;
-        let mut by_place: BTreeMap<Option<u64>, Vec<Unread>> = BTreeMap::new();
-        for one in unread {
-            by_place.entry(one.row.thread).or_default().push(one);
+        let head = head_of(ctx, channel, position)?;
+        if head <= position.since {
+            continue;
         }
-        for (thread, unread) in by_place {
-            let newest = unread.iter().map(|one| one.row.time).max().unwrap_or(0);
-            let key = place_key(newest, channel, thread);
-            let past_cursor = after.as_ref().is_none_or(|after| key > *after);
-            if past_cursor {
-                found.push((key, channel.clone(), thread, newest, unread));
-            }
+        let held = stored(ctx, &(channel.clone(), head))?;
+        let time = held.map_or(0, |held| held.row().time);
+        order.push((room_key(time, channel), channel, position, head));
+    }
+    order.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut taken: Vec<(usize, Unread)> = Vec::new();
+    let mut next = None;
+    for (at, (room, channel, position, head)) in order.iter().enumerate() {
+        let mut below = match start(listing.after(), room)? {
+            Start::Skip => continue,
+            Start::Head => head.saturating_add(1),
+            Start::Below(seq) => seq,
+        };
+        let floor = position.since + 1;
+        while below > floor && taken.len() < budget {
+            let lo = below.saturating_sub(chunk).max(floor);
+            let mut found = unread_between(ctx, account, channel, position, lo, below - 1)?;
+            found.reverse();
+            let room_left = budget - taken.len();
+            let filled = found.len() >= room_left;
+            found.truncate(room_left);
+            below = match (filled, found.last()) {
+                (true, Some(oldest)) => oldest.row.seq,
+                _ => lo,
+            };
+            taken.extend(found.into_iter().map(|one| (at, one)));
+        }
+        if taken.len() == budget {
+            let more = below > floor || at + 1 < order.len();
+            next = more.then(|| [room.as_slice(), &below.to_be_bytes()].concat());
+            break;
         }
     }
-    found.sort_by(|a, b| a.0.cmp(&b.0));
-    found.truncate(want.saturating_add(1));
+    let mut grouped: Vec<(usize, Option<u64>, Vec<Unread>)> = Vec::new();
+    let mut slots: BTreeMap<(usize, Option<u64>), usize> = BTreeMap::new();
+    for (at, one) in taken {
+        let thread = one.row.thread;
+        let slot = *slots.entry((at, thread)).or_insert_with(|| {
+            grouped.push((at, thread, Vec::new()));
+            grouped.len() - 1
+        });
+        grouped[slot].2.push(one);
+    }
     let shown = usize::try_from(rows).unwrap_or(usize::MAX);
-    let mut answered = Vec::new();
-    for (key, channel_id, thread, newest, unread) in found {
+    let mut items = Vec::new();
+    for (at, thread, unread) in grouped {
+        let channel_id = order[at].1.clone();
         let root = match thread {
             Some(root) => stored(ctx, &(channel_id.clone(), root))?.map(Stored::row),
             None => None,
         };
         let (count, meant) = tally(&unread);
-        let first = unread.first().map(|one| one.row.seq).unwrap_or_default();
-        let skipped = unread.len().saturating_sub(shown);
-        let rows = unread
-            .into_iter()
-            .skip(skipped)
-            .map(|one| one.row)
-            .collect();
-        let place = UnreadPlace {
+        let first = unread.last().map_or(0, |one| one.row.seq);
+        let newest = unread.iter().map(|one| one.row.time).max().unwrap_or(0);
+        let mut rows: Vec<MsgRow> = unread.into_iter().take(shown).map(|one| one.row).collect();
+        rows.reverse();
+        items.push(UnreadPlace {
             channel_id,
             thread,
             root,
@@ -250,8 +305,7 @@ pub(crate) fn places(
             first,
             newest,
             rows,
-        };
-        answered.push((key, place));
+        });
     }
-    Ok(listing.reply(answered))
+    Ok(listing.page(items, next))
 }

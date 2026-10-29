@@ -688,7 +688,7 @@ pub enum Query {
         state::LISTENING,
         state::NOTICES
     )]
-    #[tool_query(description = "Every place holding unread messages for the supplied per-room read positions, a room's timeline or one thread each, newest unread first, a page at a time: its unread and meant-for-reader counts as ReadCounts counts them, its first unread seq, its thread's root and its newest rows unread messages.", example = examples::unreads)]
+    #[tool_query(description = "Every place holding unread messages for the supplied per-room read positions, a room's timeline or one thread each, a page of at most limit unread messages at a time: the room with the newest message first and, within a room, the newest unread first. Each place carries this page's unread and meant-for-reader counts of it (a place a page boundary cuts comes again on the next page with the rest), its oldest unread seq on the page, its thread's root and its newest rows unread messages.", example = examples::unreads)]
     Unreads {
         account: AccountNumber,
         rooms: Vec<(String, ReadPosition)>,
