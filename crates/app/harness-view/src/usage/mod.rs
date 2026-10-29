@@ -61,6 +61,15 @@ impl Tab {
             Tab::Setup => "Setup",
         }
     }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Tab::Metrics => "metrics",
+            Tab::Conversations => "conversations",
+            Tab::Calls => "calls",
+            Tab::Setup => "setup",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -81,6 +90,15 @@ impl Span {
             Span::Week => "7 days",
             Span::Month => "30 days",
             Span::Custom => "Custom…",
+        }
+    }
+
+    pub fn word(self) -> Option<&'static str> {
+        match self {
+            Span::Day => Some("24h"),
+            Span::Week => Some("7d"),
+            Span::Month => Some("30d"),
+            Span::Custom => None,
         }
     }
 
@@ -199,7 +217,7 @@ fn millis(date: NaiveDate) -> Option<u64> {
 }
 
 pub(crate) fn ending(span: Span, now: u64) -> Option<Interval> {
-    let length = span.length()?;
+    let length = span.length().filter(|_| now > 0)?;
     let to = now.div_ceil(HOUR) * HOUR;
     Some(Interval {
         from: to.saturating_sub(length),

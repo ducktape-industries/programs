@@ -555,8 +555,21 @@ fn kept_card(net: &Net, thread: u64, mut setup: AgentSetup) -> AgentSetup {
 
 type Shared = Rc<RefCell<Net>>;
 
-/// The view open over `net`, seated as `me`.
+/// The view open over `net`, seated as `me`, at the newest head.
 fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
+    let (mut cx, net) = seated_before_a_head(net, me);
+    // the newest head, which says how long ago a conversation moved
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    (cx, net)
+}
+
+/// The view open over `net`, seated as `me`, before any head.
+fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     let net = Rc::new(RefCell::new(net));
     let mut cx = TestAppContext::new();
     // every config goes up as one chunk, held as its bytes' stand-in id
@@ -1025,12 +1038,6 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
         account: Some(me),
         chain_id: "garage#0a1b2c3d".into(),
         ..Session::default()
-    });
-    // the newest head, which says how long ago a conversation moved
-    cx.host().stream::<ChainHeads>().send(Head {
-        height: 9010,
-        time: NOW,
-        ..Head::default()
     });
     cx.run_until_parked();
     (cx, net)
@@ -2026,6 +2033,64 @@ fn a_create_link_to_an_agent_harness_runs_opens_the_agent() {
     cx.run_until_parked();
     assert!(cx.find("create-next").is_none(), "{:?}", cx.texts());
     assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_to_an_agent_s_tab_opens_the_agent_on_it() {
+    let mut cx = seated(Net::default(), EDDY).0;
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("{SCOUT}/calls/24h"));
+    cx.run_until_parked();
+    assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("Every call in the range, newest first"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("{SCOUT}/metrics/7d"));
+    cx.run_until_parked();
+    assert!(cx.has_text("Tokens"), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text("Every call in the range, newest first"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_link_that_lands_before_the_first_head_reads_its_range_at_the_head() {
+    let route = format!("{SCOUT}/metrics/7d");
+    let mut late = seated(Net::default(), EDDY).0;
+    late.host().stream::<HostRoute>().send(route.clone());
+    late.run_until_parked();
+    let (mut early, _) = seated_before_a_head(Net::default(), EDDY);
+    early.host().stream::<HostRoute>().send(route);
+    early.run_until_parked();
+    early.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    early.run_until_parked();
+    assert_eq!(early.texts(), late.texts());
+}
+
+#[test]
+fn the_route_shown_is_the_link_that_opened_it() {
+    let mut cx = seated(Net::default(), EDDY).0;
+    for route in [
+        format!("{SCOUT}/calls/24h"),
+        format!("{SCOUT}/metrics/7d"),
+        format!("{SCOUT}/setup/30d"),
+    ] {
+        cx.host().stream::<HostRoute>().send(route.clone());
+        cx.run_until_parked();
+        let shown = cx.host().requests::<HostShowing>();
+        assert_eq!(shown.last(), Some(&route), "{shown:?}");
+    }
 }
 
 #[test]
