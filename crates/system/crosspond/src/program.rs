@@ -5,13 +5,18 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
 
+#[cfg(feature = "program")]
+use crate::Body;
+#[cfg(feature = "program")]
+use crate::channels::{Opened, bind, open_channel, transmit};
 use crate::queries::{
-    alias, holder, home, link_row, linked, name, named, outbound, ports, receipts, status,
+    alias, bound, channel, holder, home, link_row, linked, name, named, outbound, ports, receipts,
+    status,
 };
 #[cfg(feature = "program")]
 use crate::rules::{
-    Sending, acked, close, deliver, hold, init, open, port, repin, replied, send, send_for,
-    take_header,
+    ForRole, Sending, acked, close, deliver, hold, init, open, port, repin, replied, send,
+    send_for, take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
 
@@ -22,7 +27,12 @@ impl Program for Crosspond {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<u64>("Send"), returns::<u64>("SendFor")];
+    const RETURNS: &'static [Return] = &[
+        returns::<u64>("Send"),
+        returns::<u64>("SendFor"),
+        returns::<u64>("OpenChannel"),
+        returns::<u64>("Transmit"),
+    ];
 
     fn tools() -> Tools {
         Tools::of::<crate::tools::Ops, crate::tools::Queries>()
@@ -54,6 +64,8 @@ impl Program for Crosspond {
             Query::Linked { name } => Ok(Reply::Linked(linked(ctx, &name)?)),
             Query::Holder => Ok(Reply::Holder(holder(ctx)?)),
             Query::Alias(account) => Ok(Reply::Alias(alias(ctx, account)?)),
+            Query::Channel(id) => Ok(Reply::Channel(channel(ctx, &id)?)),
+            Query::Bound { port } => Ok(Reply::Bound(bound(ctx, port)?)),
         }
     }
 }
@@ -86,8 +98,11 @@ impl Awaiting for Crosspond {
             } => {
                 let sending = Sending {
                     to,
-                    port,
-                    op,
+                    body: Body::Op {
+                        via: None,
+                        port,
+                        op,
+                    },
                     deadline,
                 };
                 send(&ctx, sending).await
@@ -99,7 +114,7 @@ impl Awaiting for Crosspond {
                 deadline,
                 account,
             } => {
-                let sending = Sending {
+                let sending = ForRole {
                     to,
                     port,
                     op,
@@ -119,6 +134,28 @@ impl Awaiting for Crosspond {
                 from,
                 acked: answer,
             } => acked(&ctx, &from, answer),
+            Op::Bind { port, callback } => bind(&ctx, port, callback),
+            Op::OpenChannel {
+                port,
+                number,
+                to,
+                to_port,
+                account,
+            } => {
+                let opened = Opened {
+                    port,
+                    number,
+                    to,
+                    to_port,
+                };
+                open_channel(&ctx, opened, account).await
+            }
+            Op::Transmit {
+                channel,
+                data,
+                deadline,
+                account,
+            } => transmit(&ctx, channel, data, deadline, account).await,
         }
     }
 }

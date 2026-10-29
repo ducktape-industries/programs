@@ -26,9 +26,11 @@ fn send_commits_the_packet_at_its_commitment_key_and_returns_its_seq() {
         seq: 1,
         from: ALICE,
         name: "alice".into(),
-        via: None,
-        port: PORT.into(),
-        op,
+        body: Body::Op {
+            via: None,
+            port: PORT.into(),
+            op,
+        },
         sent: 2_000,
         deadline: Some(9_000),
     };
@@ -57,9 +59,11 @@ fn a_packet_past_the_links_max_packet_is_refused_with_capacity() {
         seq: 1,
         from: ALICE,
         name: "alice".into(),
-        via: None,
-        port: PORT.into(),
-        op: Vec::new(),
+        body: Body::Op {
+            via: None,
+            port: PORT.into(),
+            op: Vec::new(),
+        },
         sent: 0,
         deadline: Some(9_000),
     };

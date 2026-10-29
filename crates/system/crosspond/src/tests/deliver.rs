@@ -192,7 +192,11 @@ fn a_port_that_does_not_take_the_network_refuses_its_packets() {
 #[test]
 fn a_port_whose_role_no_program_fills_is_unsupported() {
     let forge = Packet {
-        port: "forge".into(),
+        body: Body::Op {
+            via: None,
+            port: "forge".into(),
+            op: abi::encode(&Note::Post("post 1".into())),
+        },
         ..post(1)
     };
     let (chain, proven) = headed(vec![forge]);
@@ -205,7 +209,11 @@ fn a_port_whose_role_no_program_fills_is_unsupported() {
 #[test]
 fn a_bad_proof_refuses_the_whole_frame() {
     let (chain, mut proven) = headed(vec![post(1), post(2)]);
-    proven[1].packet.op = abi::encode(&Note::Post("forged".into()));
+    proven[1].packet.body = Body::Op {
+        via: None,
+        port: PORT.into(),
+        op: abi::encode(&Note::Post("forged".into())),
+    };
     assert_eq!(
         code_of(deliver(&chain, 1, proven.clone())),
         code::INVALID_INPUT
@@ -232,7 +240,11 @@ fn a_packet_for_another_network_is_refused() {
 #[test]
 fn an_op_the_target_cannot_decode_or_refuses_is_that_packets_receipt() {
     let garbled = Packet {
-        op: vec![0xff],
+        body: Body::Op {
+            via: None,
+            port: PORT.into(),
+            op: vec![0xff],
+        },
         ..post(1)
     };
     let refused = packet(2, &Note::Refuse);

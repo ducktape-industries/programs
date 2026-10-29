@@ -421,6 +421,156 @@
       }
     ],
     [
+      "Callback",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Open",
+              "Callback__Open"
+            ],
+            [
+              1,
+              "Opened",
+              "Callback__Opened"
+            ],
+            [
+              2,
+              "Recv",
+              "Callback__Recv"
+            ],
+            [
+              3,
+              "Ack",
+              "Callback__Ack"
+            ],
+            [
+              4,
+              "Timeout",
+              "Callback__Timeout"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Callback__Ack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "ChannelId"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "data",
+                "Vec<u8>"
+              ],
+              [
+                "result",
+                "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Callback__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "ChannelId"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "network",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Callback__Opened",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "ChannelId"
+              ],
+              [
+                "result",
+                "Result<(), Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Callback__Recv",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "ChannelId"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "data",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Callback__Timeout",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "ChannelId"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "data",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Category",
       {
         "enum": {
@@ -440,6 +590,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ChannelId",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "opener",
+                "[u8; 32]"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "number",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1403,6 +1576,16 @@
               51,
               "FillPostedIn",
               "Op__FillPostedIn"
+            ],
+            [
+              52,
+              "Crosspond",
+              "Op__Crosspond"
+            ],
+            [
+              53,
+              "BindPort",
+              "Op__BindPort"
             ]
           ]
         }
@@ -1470,6 +1653,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__BindPort",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1601,6 +1792,21 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Crosspond",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "callback",
+                "Callback"
               ]
             ]
           }
@@ -4430,6 +4636,25 @@
       }
     ],
     [
+      "Refusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "String"
+              ],
+              [
+                "sentence",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -5151,6 +5376,46 @@
       }
     ],
     [
+      "Result<(), Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "()"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Result<Vec<u8>, Refusal>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              1,
+              "Ok",
+              "Vec<u8>"
+            ],
+            [
+              0,
+              "Err",
+              "Refusal"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -5659,6 +5924,14 @@
               [
                 "attached/",
                 "BlobId"
+              ],
+              [
+                "crossed/",
+                "ChannelId"
+              ],
+              [
+                "crossed-next",
+                "u64"
               ]
             ]
           }

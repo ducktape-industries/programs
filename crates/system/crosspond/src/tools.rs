@@ -2,7 +2,9 @@
 //! defined in abi, so markers carry each variant's words and a working value of it.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Acked, CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, StateProof};
+use crate::{
+    Acked, CertificateKind, ChannelId, Foreign, Header, Holder, NetworkId, Op, Query, StateProof,
+};
 
 pub(crate) struct Ops;
 
@@ -140,6 +142,39 @@ impl Described for Ops {
                     },
                 },
             ),
+            op(
+                "Bind",
+                "Bind a port to the program that sends this, which then opens channels from it and takes the channels other networks open to it. callback is the bytes crosspond puts before each Callback's borsh, so it reads as one of that program's ops. Any program, for itself, except that a port named like a role binds only to the program that fills the role (unauthorized otherwise); refused already_exists for a port bound to another program, and the program a port is bound to binds it again with another callback.",
+                Op::Bind {
+                    port: "chat".into(),
+                    callback: vec![40],
+                },
+            ),
+            op(
+                "OpenChannel",
+                "Open channel number of port to to_port on a linked network. account null sends as the program's own account; an account names one of this network's accounts, which only the program filling the role named like port may do, as with SendFor. The channel is named the same on both networks by this network's id, port and number. It takes Transmit at once; the other network's program bound to to_port takes or refuses it, and crosspond tells this port's program Opened. The program port is bound to alone; refused already_exists for a number the port opened already. Returns the Open packet's sequence number.",
+                Op::OpenChannel {
+                    port: "chat".into(),
+                    number: 1,
+                    to: NETWORK,
+                    to_port: "chat".into(),
+                    account: Some(18),
+                },
+            ),
+            op(
+                "Transmit",
+                "Send data on a channel by deadline (a block time) or with none, as OpenChannel names its account. The other network's program bound to the channel's port gets it as Recv, as that account, and its output is the ack; this port's program gets Ack, or Timeout when the packet arrived past its deadline. The program the channel's port here is bound to alone; refused wrong_state on a refused channel. Returns the packet's sequence number.",
+                Op::Transmit {
+                    channel: ChannelId {
+                        opener: NETWORK,
+                        port: "chat".into(),
+                        number: 1,
+                    },
+                    data: vec![1, 2],
+                    deadline: None,
+                    account: Some(18),
+                },
+            ),
         ]
     }
 }
@@ -224,6 +259,22 @@ impl Described for Queries {
                     }
                     .alias(),
                 ),
+            ),
+            query(
+                "Channel",
+                "A channel's row: this network's port, the other network and its port, and its state (Opening, Accepting, Open or Refused with the refusal); null for a channel this network holds none of.",
+                Query::Channel(ChannelId {
+                    opener: NETWORK,
+                    port: "chat".into(),
+                    number: 1,
+                }),
+            ),
+            query(
+                "Bound",
+                "The program a port is bound to and its callback bytes; null for a port no program bound.",
+                Query::Bound {
+                    port: "chat".into(),
+                },
             ),
         ]
     }

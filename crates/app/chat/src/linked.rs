@@ -169,7 +169,7 @@ pub(crate) fn mentioned(ctx: &ExecCtx, blocks: &[Block]) {
 
 pub(crate) fn admitted(ctx: &QueryCtx, sender: &Principal, op: &Op) -> Result<(), Error> {
     match (sender, op) {
-        (Principal::Foreign(_), Op::FromPeer { .. }) => Ok(()),
+        (Principal::Foreign(_), Op::FromPeer { .. } | Op::Crosspond { .. }) => Ok(()),
         (Principal::Foreign(_), _) => Err(unauthorized(
             "a user of another network writes here only with the FromPeer a linked channel's peer sends",
         )),
@@ -265,6 +265,7 @@ struct Sending {
     home: NetworkId,
     here: String,
     account: AccountNumber,
+    room: String,
 }
 
 fn sending(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<Option<Sending>, Error> {
@@ -282,6 +283,7 @@ fn sending(ctx: &ExecCtx, sender: &Principal, channel_id: &str) -> Result<Option
         home,
         here: String::from_utf8_lossy(&ctx.env().chain_id).into_owned(),
         account: *account,
+        room: channel_id.to_owned(),
     }))
 }
 
@@ -340,7 +342,18 @@ impl Sending {
         Span { text, marks }
     }
 
-    fn send(self, ctx: &ExecCtx, write: PeerWrite) {
+    fn send(self, ctx: &ExecCtx, write: PeerWrite) -> Result<(), Error> {
+        let direct = crate::foreign_dm_peers(&self.room).is_some();
+        if direct {
+            let Sending {
+                crosspond,
+                peer,
+                home,
+                account,
+                ..
+            } = self;
+            return crate::crossed::transmit(ctx, &crosspond, home, peer, account, write);
+        }
         let op = Op::FromPeer {
             channel_id: self.peer.channel_id,
             write,
@@ -353,6 +366,7 @@ impl Sending {
             account: self.account,
         };
         ctx.emit(self.crosspond, &send, Answer::None);
+        Ok(())
     }
 }
 
@@ -383,8 +397,7 @@ pub(crate) fn posted(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<
             thread,
         },
     };
-    sending.send(ctx, write);
-    Ok(())
+    sending.send(ctx, write)
 }
 
 fn about(
@@ -400,8 +413,7 @@ fn about(
         return Ok(());
     };
     let write = write(&sending, message);
-    sending.send(ctx, write);
-    Ok(())
+    sending.send(ctx, write)
 }
 
 pub(crate) fn edited(ctx: &ExecCtx, sender: &Principal, row: &MsgRow) -> Result<(), Error> {

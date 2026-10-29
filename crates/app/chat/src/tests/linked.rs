@@ -58,6 +58,9 @@ pub(super) fn chain() -> MockChain {
         });
     }
     chain.init(crosspond::PROGRAM, &HERE).unwrap();
+    chain
+        .submit(signed(ADA), crate::PROGRAM, &Op::BindPort)
+        .unwrap();
     let open = role::Op::Open {
         network: THERE,
         name: "there".into(),
@@ -137,12 +140,30 @@ fn outbound(chain: &MockChain) -> Vec<Packet> {
     packets
 }
 
+fn sent_direct(packets: &[Packet]) -> (String, PeerWrite) {
+    let [open, sent] = packets else {
+        panic!("a direct room's first write opens chat's channel and sends on it, not {packets:?}");
+    };
+    let role::Body::Open { to_port, .. } = &open.body else {
+        panic!("the first packet opens the channel");
+    };
+    assert_eq!(to_port, crate::ROLE);
+    let role::Body::Data { data, .. } = &sent.body else {
+        panic!("the second packet is the write");
+    };
+    let crate::crossed::DmWrite { channel_id, write } = abi::decode(data).unwrap();
+    (channel_id, write)
+}
+
 fn sent(packet: &Packet) -> (String, PeerWrite) {
+    let role::Body::Op { via, port, op } = &packet.body else {
+        panic!("a linked channel sends an op");
+    };
     assert_eq!(
-        (packet.via.as_deref(), packet.port.as_str()),
+        (via.as_deref(), port.as_str()),
         (Some(crate::ROLE), crate::ROLE)
     );
-    let Op::FromPeer { channel_id, write } = abi::decode(&packet.op).unwrap() else {
+    let Op::FromPeer { channel_id, write } = abi::decode(op).unwrap() else {
         panic!("a linked channel sends FromPeer");
     };
     (channel_id, write)
@@ -547,11 +568,7 @@ fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other()
             &post(&room, "d1", "hello there", None),
         )
         .unwrap();
-    let packets = outbound(&chain);
-    let [packet] = packets.as_slice() else {
-        panic!("one post sends one packet, not {}", packets.len());
-    };
-    let (channel, write) = sent(packet);
+    let (channel, write) = sent_direct(&outbound(&chain));
     let ada_there = Foreign {
         network: HERE,
         account: 1,
@@ -578,7 +595,7 @@ fn a_direct_room_with_a_user_of_another_network_carries_each_side_to_the_other()
     assert_eq!(by_id(&chain, &copy_id(&THERE, "c1")).channel_id, room);
     assert_eq!(
         outbound(&chain).len(),
-        1,
+        2,
         "what came from there is not sent on"
     );
 }
@@ -601,15 +618,11 @@ fn the_first_write_from_another_network_opens_the_direct_room_here() {
             &post(&room, "b1", "hi chief", None),
         )
         .unwrap();
-    let packets = outbound(&chain);
-    let [packet] = packets.as_slice() else {
-        panic!("one post sends one packet, not {}", packets.len());
-    };
     let bo_there = Foreign {
         network: HERE,
         account: 2,
     };
-    let (channel, _) = sent(packet);
+    let (channel, _) = sent_direct(&outbound(&chain));
     assert_eq!(
         channel,
         crate::foreign_dm_channel_id(CHIEF.account, bo_there)

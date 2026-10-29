@@ -618,6 +618,16 @@ A program sends a packet for one of its accounts with crosspond's
 `SendFor { to, port, op, deadline, account }`, which only the program bound
 to `port` here may send (`crates/system/crosspond/README.md`).
 
+A program also exchanges bytes with a program of a linked network over a
+crosspond channel, needing no role and no vote: it binds a port (`Bind`,
+naming the bytes crosspond puts before each callback so it reads as one of
+its ops), opens a channel from it to a port there (`OpenChannel`) and sends
+on it (`Transmit`). crosspond calls the port's program back with
+`Callback::Open` (take or refuse a channel another network opened),
+`Opened`, `Recv` (sent as the packet's author; the output is the ack),
+`Ack` and `Timeout`. chat's direct rooms with users of other networks cross
+this way (`crates/app/chat/README.md`, "Direct rooms across networks").
+
 The same script routes `attribution`. A program sends attribution
 `Register { deliver }` once (harness does in its `init`, which founding runs
 like any frame, so what `init` emits is delivered); `deliver` is the prefix

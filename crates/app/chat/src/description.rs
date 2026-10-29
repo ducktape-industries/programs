@@ -67,6 +67,26 @@ pub fn describe(op: &Op) -> Description {
                 ],
             };
         }
+        Op::BindPort => {
+            return Description {
+                title: "Bind chat's port in crosspond".into(),
+                fields: Vec::new(),
+            };
+        }
+        Op::Crosspond { callback } => {
+            use abi::role::crosspond::Callback;
+            let title = match callback {
+                Callback::Open { .. } => "Take a channel another network opened to chat",
+                Callback::Opened { .. } => "Hear whether another network took chat's channel",
+                Callback::Recv { .. } => "Take a direct room's write from another network",
+                Callback::Ack { .. } => "Hear the ack of a write to another network",
+                Callback::Timeout { .. } => "Hear a write reached another network too late",
+            };
+            return Description {
+                title: title.into(),
+                fields: Vec::new(),
+            };
+        }
         Op::RenameChannel { channel_id, name } => (
             "Rename channel",
             channel_id,

@@ -109,7 +109,10 @@ fn send_takes_the_senders_account_and_refuses_a_keyless_or_foreign_sender() {
     let [sent] = &outbound(&chain, THERE, 0)[..] else {
         panic!("one packet is owed");
     };
-    assert_eq!((sent.from, sent.via.as_deref()), (ALICE, None));
+    let Body::Op { via, .. } = &sent.body else {
+        panic!("Send sends an op");
+    };
+    assert_eq!((sent.from, via.as_deref()), (ALICE, None));
 }
 
 #[test]
@@ -133,7 +136,10 @@ fn send_for_comes_only_from_the_program_bound_to_the_ports_role() {
     let [sent] = &outbound(&chain, THERE, 0)[..] else {
         panic!("one packet is owed");
     };
-    let fields = (sent.from, sent.via.as_deref(), sent.name.as_str());
+    let Body::Op { via, .. } = &sent.body else {
+        panic!("SendFor sends an op");
+    };
+    let fields = (sent.from, via.as_deref(), sent.name.as_str());
     assert_eq!(fields, (ALICE, Some(PORT), "alice"));
 }
 

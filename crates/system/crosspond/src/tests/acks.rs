@@ -138,7 +138,11 @@ fn a_genuine_settled_row_of_another_packet_or_link_is_refused_as_this_packets_ac
     let (chain, owed) = owing(&["one"]);
     let packet = &owed[0];
     let another_packet = Packet {
-        op: abi::encode(&Note::Post("another".into())),
+        body: Body::Op {
+            via: None,
+            port: PORT.into(),
+            op: abi::encode(&Note::Post("another".into())),
+        },
         ..packet.clone()
     };
     let another_link = Settled {

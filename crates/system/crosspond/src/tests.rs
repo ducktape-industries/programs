@@ -31,6 +31,7 @@ use valset::{Genesis, Member, Valset};
 use crate::*;
 
 mod acks;
+mod channels;
 mod deliver;
 mod described;
 mod founding;
@@ -139,6 +140,10 @@ pub(super) fn roles() -> Roles {
 }
 
 pub(super) fn chain_with(roles: Roles) -> MockChain {
+    chain_at(roles, &HERE)
+}
+
+pub(super) fn chain_at(roles: Roles, home: &NetworkId) -> MockChain {
     let mut chain = MockChain::founded(roles);
     chain.seat::<Valset>(VALIDATORS);
     chain.seat::<awaits::Awaits>(awaits::PROGRAM);
@@ -167,7 +172,7 @@ pub(super) fn chain_with(roles: Roles) -> MockChain {
         name: "alice".into(),
         kind: Kind::User,
     });
-    chain.init(PROGRAM, &HERE).unwrap();
+    chain.init(PROGRAM, home).unwrap();
     chain
 }
 
@@ -280,9 +285,11 @@ pub(super) fn packet(seq: u64, note: &Note) -> Packet {
         seq,
         from: SENDER,
         name: "chief".into(),
-        via: None,
-        port: PORT.into(),
-        op: abi::encode(note),
+        body: Body::Op {
+            via: None,
+            port: PORT.into(),
+            op: abi::encode(note),
+        },
         sent: 1_000,
         deadline: None,
     }
@@ -356,7 +363,13 @@ async fn proof_of(
     }
 }
 
-fn certificate(epoch: u64, block: &Block, validators: &[u64], signers: &[u64]) -> Vec<u8> {
+fn certificate(
+    name: &str,
+    epoch: u64,
+    block: &Block,
+    validators: &[u64],
+    signers: &[u64],
+) -> Vec<u8> {
     let set = set_of(validators);
     let proposal = Proposal::new(
         Round::new(Round_epoch::new(epoch), View::new(epoch * 8 + 1)),
@@ -366,7 +379,7 @@ fn certificate(epoch: u64, block: &Block, validators: &[u64], signers: &[u64]) -
     let mut votes: Vec<Finalize<Simplex, node::Digest>> = signers
         .iter()
         .map(|seed| {
-            let roster = consensus::Roster::new(THERE_NAME.as_bytes().to_vec(), Some(key(*seed)));
+            let roster = consensus::Roster::new(name.as_bytes().to_vec(), Some(key(*seed)));
             roster.seat(epoch, set.clone());
             let scheme = roster.scheme(epoch).expect("the signer is seated");
             Finalize::sign(&scheme, proposal.clone()).expect("a seated signer signs")
@@ -390,6 +403,11 @@ fn certificate(epoch: u64, block: &Block, validators: &[u64], signers: &[u64]) -
 }
 
 pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
+    built_by(THERE_NAME, 1, epochs)
+}
+
+pub(super) fn built_by(name: &str, first_epoch: u64, epochs: Vec<Epoch>) -> Vec<Built> {
+    let name = name.to_owned();
     deterministic::Runner::default().start(|context| async move {
         let mut network = Commitment::open(context.child("network"), "there-network", 8)
             .await
@@ -398,7 +416,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             .await
             .unwrap();
         let mut built = Vec::new();
-        for (number, epoch) in (1u64..).zip(epochs) {
+        for (number, epoch) in (first_epoch..).zip(epochs) {
             let first = number * EPOCH_LENGTH;
             let close = first - 1;
             let seated = abi::encode(&seat_keys(&epoch.validators));
@@ -440,7 +458,13 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             let header = Header {
                 kind: CertificateKind::Ed25519SimplexFinalize,
                 block: block.encode().to_vec(),
-                certificate: certificate(number, &block, &epoch.validators, &epoch.signers),
+                certificate: certificate(
+                    &name,
+                    number,
+                    &block,
+                    &epoch.validators,
+                    &epoch.signers,
+                ),
                 roots,
                 validators: seat_keys(&epoch.validators),
                 validators_proof: proof_of(&network, &validators_key, &seated).await,

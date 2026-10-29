@@ -10,13 +10,14 @@ use abi::role::identity;
 use crate::Holder;
 use crate::light::{self, Checked};
 use crate::queries::home;
+use crate::channels;
 use crate::state::{
-    ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED,
-    Parked, RECEIPTS, REPLIES, SETTLED, STATUSES, Trusted,
+    ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OPENING, OUTBOX, PORTS,
+    PRUNED, Parked, RECEIPTS, RECEIVING, REPLIES, SETTLED, STATUSES, Trusted,
 };
 use crate::{
-    AccountNumber, Acked, CertificateKind, Changed, Foreign, Header, NetworkId, Packet, Proven,
-    ProvenLow, Settled, Status, max_packet,
+    AccountNumber, Acked, Body, CertificateKind, Changed, Foreign, Header, NetworkId, Packet,
+    Proven, ProvenLow, Settled, Status, max_packet,
 };
 
 fn hex(id: &NetworkId) -> String {
@@ -207,46 +208,57 @@ fn changed(ctx: &ExecCtx, to: &NetworkId, seq: u64, status: Status) {
 
 pub(crate) struct Sending {
     pub(crate) to: NetworkId,
-    pub(crate) port: String,
-    pub(crate) op: Vec<u8>,
+    pub(crate) body: Body,
     pub(crate) deadline: Option<u64>,
 }
 
 pub(crate) async fn send(ctx: &Ctx, sending: Sending) -> Result<(), Error> {
     let account = ctx.sender_account()?;
-    commit(ctx, sending, account, None).await
+    commit(ctx, sending, account).await
+}
+
+pub(crate) struct ForRole {
+    pub(crate) to: NetworkId,
+    pub(crate) port: String,
+    pub(crate) op: Vec<u8>,
+    pub(crate) deadline: Option<u64>,
 }
 
 pub(crate) async fn send_for(
     ctx: &Ctx,
-    sending: Sending,
+    sending: ForRole,
     account: AccountNumber,
 ) -> Result<(), Error> {
-    let env = ctx.env();
-    let bound = env.roles.get(&sending.port);
-    let by_port = matches!(&env.origin, Origin::Program(sender) if Some(sender) == bound);
-    if !by_port {
-        return Err(unauthorized(format!(
-            "only the program bound to the {} role sends for an account through it, not {:?}",
-            sending.port, env.origin
-        )));
-    }
-    let via = Some(sending.port.clone());
-    commit(ctx, sending, account, via).await
-}
-
-async fn commit(
-    ctx: &Ctx,
-    sending: Sending,
-    from: AccountNumber,
-    via: Option<String>,
-) -> Result<(), Error> {
-    let Sending {
+    let ForRole {
         to,
         port,
         op,
         deadline,
     } = sending;
+    let env = ctx.env();
+    let bound = env.roles.get(&port);
+    let by_port = matches!(&env.origin, Origin::Program(sender) if Some(sender) == bound);
+    if !by_port {
+        return Err(unauthorized(format!(
+            "only the program bound to the {port} role sends for an account through it, not {:?}",
+            env.origin
+        )));
+    }
+    let body = Body::Op {
+        via: Some(port.clone()),
+        port,
+        op,
+    };
+    let sending = Sending { to, body, deadline };
+    commit(ctx, sending, account).await
+}
+
+pub(crate) async fn commit(
+    ctx: &Ctx,
+    sending: Sending,
+    from: AccountNumber,
+) -> Result<(), Error> {
+    let Sending { to, body, deadline } = sending;
     let mut row = open_link(ctx, &to)?;
     let env = ctx.env();
     let seq = row.next_out;
@@ -256,9 +268,7 @@ async fn commit(
         seq,
         from,
         name: name_of(ctx, from)?,
-        via,
-        port,
-        op,
+        body,
         sent: env.time,
         deadline,
     };
@@ -295,7 +305,9 @@ pub(crate) fn acked(ctx: &ExecCtx, to: &NetworkId, answer: Acked) -> Result<(), 
         };
         light::acked(ctx, &home, to, &root, &packet, &proven)?;
         OUTBOX.remove(ctx, &key);
-        changed(ctx, to, seq, Status::Done(proven.settled.result));
+        let result = proven.settled.result;
+        changed(ctx, to, seq, Status::Done(result.clone()));
+        channels::acked(ctx, packet, &result)?;
     }
     LINKS.put(ctx, to, &row);
     lowered(ctx, to, row.next_out)
@@ -515,47 +527,96 @@ fn take(
     let key = (*from, seq);
     let digest = ctx.sha256(abi::encode(&packet));
     heard(ctx, from, packet.from, &packet.name)?;
-    let settled = |result| settle(ctx, &key, home, digest, result);
     RECEIPTS.put(ctx, &key, &None);
-    if packet.deadline.is_some_and(|deadline| env.time > deadline) {
-        return settled(Err(Refusal::new(
+    let arrived = Arrived {
+        key,
+        home: *home,
+        packet: digest,
+        author: Foreign {
+            network: *from,
+            account: packet.from,
+        },
+        late: packet.deadline.is_some_and(|deadline| env.time > deadline),
+    };
+    match packet.body {
+        Body::Op { port, op, .. } => take_op(ctx, &arrived, name, port, op),
+        Body::Open { channel, to_port } => channels::take_open(ctx, &arrived, channel, to_port),
+        Body::Data { channel, data } => channels::take_data(ctx, &arrived, channel, data),
+    }
+}
+
+pub(crate) struct Arrived {
+    pub(crate) key: (NetworkId, u64),
+    pub(crate) home: NetworkId,
+    pub(crate) packet: [u8; 32],
+    pub(crate) author: Foreign,
+    pub(crate) late: bool,
+}
+
+impl Arrived {
+    pub(crate) fn settle(
+        &self,
+        ctx: &ExecCtx,
+        result: Result<Vec<u8>, Refusal>,
+    ) -> Result<(), Error> {
+        settle(ctx, &self.key, &self.home, self.packet, result)
+    }
+
+    pub(crate) fn parked(&self) -> Parked {
+        Parked {
+            key: self.key,
+            packet: self.packet,
+        }
+    }
+}
+
+fn take_op(
+    ctx: &ExecCtx,
+    arrived: &Arrived,
+    name: &str,
+    port: String,
+    op: Vec<u8>,
+) -> Result<(), Error> {
+    if arrived.late {
+        let late = Refusal::new(
             code::STALE,
             "the packet's deadline passed before it arrived",
-        )));
+        );
+        return arrived.settle(ctx, Err(late));
     }
+    let from = &arrived.key.0;
     let open = PORTS
-        .get(ctx, &packet.port)?
+        .get(ctx, &port)?
         .is_some_and(|from_networks| from_networks.contains(from));
     if !open {
-        return settled(Err(Refusal::new(
+        let closed = Refusal::new(
             code::UNAUTHORIZED,
-            format!(
-                "this network takes no packets for {} from {name}",
-                packet.port
-            ),
-        )));
+            format!("this network takes no packets for {port} from {name}"),
+        );
+        return arrived.settle(ctx, Err(closed));
     }
-    let Some(target) = env.roles.get(&packet.port).cloned() else {
-        return settled(Err(Refusal::new(
+    let Some(target) = ctx.env().roles.get(&port).cloned() else {
+        let unfilled = Refusal::new(
             code::UNSUPPORTED,
-            format!("no program fills the {} role on this network", packet.port),
-        )));
+            format!("no program fills the {port} role on this network"),
+        );
+        return arrived.settle(ctx, Err(unfilled));
     };
-    let foreign = Foreign {
-        network: *from,
-        account: packet.from,
-    };
-    let id = ctx.emit_raw_foreign(foreign.into(), target, packet.op, Wanted::Wanted);
-    let parked = Parked {
-        key,
-        packet: digest,
-    };
-    REPLIES.put(ctx, &(id.program, id.seq), &parked);
+    let id = ctx.emit_raw_foreign(arrived.author.into(), target, op, Wanted::Wanted);
+    REPLIES.put(ctx, &(id.program, id.seq), &arrived.parked());
     Ok(())
 }
 
 pub(crate) fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
     let message = (id.program.clone(), id.seq);
+    if let Some(opening) = OPENING.get(ctx, &message)? {
+        OPENING.remove(ctx, &message);
+        return channels::accepted(ctx, opening, outcome);
+    }
+    if let Some(parked) = RECEIVING.get(ctx, &message)? {
+        RECEIVING.remove(ctx, &message);
+        return channels::ran(ctx, parked, outcome);
+    }
     let Some(Parked { key, packet }) = REPLIES.get(ctx, &message)? else {
         return Ok(());
     };
