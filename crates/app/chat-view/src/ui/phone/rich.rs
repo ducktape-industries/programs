@@ -137,13 +137,30 @@ fn block_view(
             .bg(theme.border_strong)
             .into_any_element(),
         Block::Code { lang, text } => code(id, lang.as_deref(), text, cx, theme, ladder),
-        Block::Quote(spans) => div()
-            .border_l_2()
-            .border_color(theme.border_strong)
-            .pl(QUOTE_INSET)
-            .text_color(theme.muted)
-            .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
-            .into_any_element(),
+        Block::Quote(spans) => match chat.quoted(&id, spans) {
+            Some((link, row)) => {
+                let body = match row {
+                    Some(row) => drawn(
+                        chat,
+                        &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
+                        &row.blocks,
+                        Some(&row.author),
+                        cx,
+                        theme,
+                        ladder,
+                    ),
+                    None => Vec::new(),
+                };
+                crate::quoting::card(chat, &id, (link, row), body, cx, theme, ladder)
+            }
+            None => div()
+                .border_l_2()
+                .border_color(theme.border_strong)
+                .pl(QUOTE_INSET)
+                .text_color(theme.muted)
+                .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
+                .into_any_element(),
+        },
         Block::Attachment(file) => crate::ui::attachment::view(chat, id, file, cx, theme, ladder),
         Block::Notice(notice) => div()
             .id(format!("{id}-notice"))

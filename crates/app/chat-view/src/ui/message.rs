@@ -50,6 +50,7 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
+    quotes: (Vec<Option<chat::MsgRow>>, Vec<String>),
 }
 
 #[derive(PartialEq)]
@@ -119,6 +120,7 @@ impl Seen {
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
             specs: crate::specs::revision(chat, &message.id),
+            quotes: chat.quotes_seen(&message.id, &message.blocks),
         }
     }
 }
@@ -1065,14 +1067,31 @@ fn block_view(
                 .child(markdown::desktop::code(&key, lang, text, theme))
                 .into_any_element()
         }
-        Block::Quote(spans) => div()
-            .border_l_2()
-            .border_color(theme.border_strong)
-            .pl_2()
-            .cursor_text()
-            .text_color(theme.muted)
-            .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
-            .into_any_element(),
+        Block::Quote(spans) => match chat.quoted(key, spans) {
+            Some((link, row)) => {
+                let key = format!("{key}-block-{index}");
+                let body = match row {
+                    Some(row) => drawn(
+                        chat,
+                        &format!("{key}{}", crate::quoting::QUOTED_SOURCE),
+                        &row.blocks,
+                        Some(&row.author),
+                        cx,
+                        theme,
+                    ),
+                    None => Vec::new(),
+                };
+                crate::quoting::card(chat, &key, (link, row), body, cx, theme, &design::POINTER)
+            }
+            None => div()
+                .border_l_2()
+                .border_color(theme.border_strong)
+                .pl_2()
+                .cursor_text()
+                .text_color(theme.muted)
+                .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
+                .into_any_element(),
+        },
         Block::Attachment(file) => {
             let id = format!("{key}-block-{index}");
             crate::ui::attachment::view(chat, id, file, cx, theme, &design::POINTER)
