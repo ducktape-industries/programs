@@ -105,6 +105,18 @@ pub(crate) fn image_side(wire: Wire, width: u32, height: u32) -> Result<(), Stri
     }
 }
 
+pub(crate) fn longest_image_side_taken(wire: Wire) -> u32 {
+    match wire {
+        Wire::AnthropicMessages | Wire::Harness => anthropic::IMAGE_SIDE,
+    }
+}
+
+pub(crate) fn longest_image_side_looked_at(wire: Wire) -> u32 {
+    match wire {
+        Wire::AnthropicMessages | Wire::Harness => anthropic::LONGEST_IMAGE_SIDE_LOOKED_AT,
+    }
+}
+
 pub(crate) fn close(wire: Wire, target: &model_wire::Target) -> String {
     match wire {
         Wire::AnthropicMessages => anthropic::CLOSE.to_owned(),
