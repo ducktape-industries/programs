@@ -192,6 +192,11 @@ row of the kind `harness.route` whose ownership policy decides each later `SetRo
 them), with the context window harness learned from the vendor for each model a provider
 serves. A configuration that names no provider (`Configured::Unprovided`, its
 configuration kept so its setup can name one) or a provider with no route asks no model.
+An egress service's owner may keep it for the agents they manage (`ServeManaged { service,
+managed_only }`, taken from the service's owner in egress only): whatever route names it, an
+agent another account manages asks it no model, neither listed in its route nor placed on it, and
+is told why. A service nobody keeps serves every agent. A model reached on someone's own account
+(a relay on their computer) is kept so, or any agent naming a route to it spends that account.
 Before each model call harness places it with resources `Pick` on the kind `model.<provider>`,
 as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answered the
 conversation. Each offer is one account a model gateway holds, reached through an egress

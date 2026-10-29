@@ -232,6 +232,13 @@ pub(crate) fn set_route() -> Op {
     }
 }
 
+pub(crate) fn serve_managed() -> Op {
+    Op::ServeManaged {
+        service: "relay-eddy".into(),
+        managed_only: true,
+    }
+}
+
 pub(crate) fn remove_route() -> Op {
     Op::RemoveRoute {
         provider: "openai".into(),

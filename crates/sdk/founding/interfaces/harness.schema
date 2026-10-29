@@ -3124,6 +3124,11 @@
               52,
               "FillUsageStats",
               "Op__FillUsageStats"
+            ],
+            [
+              53,
+              "ServeManaged",
+              "Op__ServeManaged"
             ]
           ]
         }
@@ -3591,6 +3596,25 @@
               [
                 "made",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ServeManaged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "managed_only",
+                "bool"
               ]
             ]
           }
