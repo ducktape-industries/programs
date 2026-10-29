@@ -318,6 +318,88 @@ fn a_branch_that_ends_a_turn_while_its_call_is_still_open_merges_only_once_it_fi
 }
 
 #[test]
+fn a_branch_whose_result_lands_while_it_says_it_waits_merges_only_after_that_result() {
+    let world = world();
+    let chain = &world.chain;
+    let main = canonical(&world);
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").unwrap();
+
+    chain.at(4, 0);
+    let call = tool_use("toolu_r", "files_read", json!({ "path": "/missing" }));
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(json!([call]), "tool_use", 10)),
+    );
+    let_call_run(chain, "toolu_r");
+    assert!(
+        thread_row(chain, one).held > 0,
+        "the result waits behind the open ask"
+    );
+    chain.at(5, 0);
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says("Waiting for the read."), "end_turn", 10)),
+    );
+    assert_eq!(
+        merged_into(chain, main),
+        Vec::<String>::new(),
+        "a turn its held result follows is not a finished answer"
+    );
+
+    chain.at(6, 0);
+    let essentials = "Read it. Waiting on nobody.";
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says(essentials), "end_turn", 10)),
+    );
+    let [merged] = &merged_into(chain, main)[..] else {
+        panic!("{:?}", merged_into(chain, main));
+    };
+    assert!(merged.ends_with(essentials), "{merged}");
+}
+
+#[test]
+fn a_follow_up_held_while_a_branch_answers_leaves_that_answer_merged() {
+    let world = world();
+    let chain = &world.chain;
+    let main = canonical(&world);
+    mention(&world, "q1", "first question");
+    let one = at(chain, world.agent, "chat/general/2").unwrap();
+    reply_in(&world, "q2", 2, "and a follow-up");
+    assert!(
+        thread_row(chain, one).held > 0,
+        "the follow-up waits behind the ask"
+    );
+
+    chain.at(4, 0);
+    let first = "Answered the first question. Waiting on nobody.";
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says(first), "end_turn", 10)),
+    );
+    let [merged] = &merged_into(chain, main)[..] else {
+        panic!("{:?}", merged_into(chain, main));
+    };
+    assert!(merged.ends_with(first), "{merged}");
+
+    chain.at(5, 0);
+    let second = "Answered the follow-up.";
+    answer(
+        chain,
+        asked_for(chain, one).id,
+        Answer::Output(reply(says(second), "end_turn", 10)),
+    );
+    let merges = merged_into(chain, main);
+    assert_eq!(merges.len(), 2, "{merges:?}");
+    assert!(merges[1].ends_with(second), "{merges:?}");
+}
+
+#[test]
 fn a_branch_that_ends_its_answer_while_a_quiet_post_is_still_open_merges_at_that_end() {
     let world = world();
     let chain = &world.chain;

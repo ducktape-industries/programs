@@ -1754,6 +1754,27 @@ fn acknowledge(
     Ok(quiet)
 }
 
+fn result_follows(ctx: &ExecCtx, thread: &ThreadRow, upto: u64) -> Result<bool, Error> {
+    let result = |body: &Body| body.input() && !matches!(body, Body::Post { .. });
+    for index in 0..thread.held {
+        if HELD
+            .get(ctx, &(thread.id, index))?
+            .is_some_and(|body| result(&body))
+        {
+            return Ok(true);
+        }
+    }
+    for seq in upto + 1..=thread.frames {
+        if FRAMES
+            .get(ctx, &(thread.id, seq))?
+            .is_some_and(|frame| result(&frame.body))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn record(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -1801,6 +1822,7 @@ fn record(
     );
     let answer_finished = reply.stop == Stop::EndTurn
         && asked.is_empty()
+        && !result_follows(ctx, thread, upto)?
         && !crate::calls::waited_open(ctx, thread.id)?;
     let essentials = match answer_finished {
         true => crate::branches::closing_words(&reply.said),
