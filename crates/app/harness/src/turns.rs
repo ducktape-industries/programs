@@ -1799,7 +1799,9 @@ fn record(
             window,
         },
     );
-    let answer_finished = reply.stop == Stop::EndTurn && asked.is_empty();
+    let answer_finished = reply.stop == Stop::EndTurn
+        && asked.is_empty()
+        && !crate::calls::waited_open(ctx, thread.id)?;
     let essentials = match answer_finished {
         true => crate::branches::closing_words(&reply.said),
         false => String::new(),
