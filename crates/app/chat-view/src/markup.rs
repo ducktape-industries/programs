@@ -20,6 +20,7 @@ pub(crate) enum Piece<'a> {
     Markdown(markdown::Block),
     Artifact(String),
     Site(String),
+    Linked(String, usize),
     Spec(&'a str),
 }
 
@@ -70,7 +71,12 @@ pub(crate) fn pieces<'a>(
                 },
             },
         };
+        let whole = matches!(piece, Piece::Artifact(_));
         out.push((at, piece));
+        if pages && !whole {
+            let linked = linked_pages(&blocks[at], chain).into_iter().enumerate();
+            out.extend(linked.map(|(n, link)| (at, Piece::Linked(link, n))));
+        }
         let site = site_page(&blocks[at], chain, sites).filter(|_| pages);
         out.extend(site.map(|link| (at, Piece::Site(link))));
         at += 1;
@@ -108,7 +114,28 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
             None => return None,
         }
     }
-    let url = url?;
+    page_link(url?, chain)
+}
+
+fn linked_pages(block: &Block, chain: &str) -> Vec<String> {
+    let Block::Paragraph(spans) = block else {
+        return Vec::new();
+    };
+    let mut pages: Vec<String> = Vec::new();
+    for span in spans {
+        for mark in &span.marks {
+            if let Mark::Link(target) = mark
+                && let Some(link) = page_link(target, chain)
+                && !pages.contains(&link)
+            {
+                pages.push(link);
+            }
+        }
+    }
+    pages
+}
+
+fn page_link(url: &str, chain: &str) -> Option<String> {
     let link = ducklink::Link::parse(url).ok()?;
     if chain.parse::<ducklink::ChainId>().ok()? != link.chain {
         return None;
@@ -118,7 +145,7 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
         ("blobs", [hex]) => hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()),
         _ => false,
     };
-    page.then(|| url.clone())
+    page.then(|| url.to_owned())
 }
 
 fn spec_source(block: &Block) -> Option<&str> {
@@ -222,6 +249,54 @@ mod tests {
         );
         assert!(matches!(pieces[2].1, Piece::Chat(Block::Paragraph(_))));
         assert!(matches!(pieces[3].1, Piece::Chat(Block::Paragraph(_))));
+    }
+
+    #[test]
+    fn a_page_linked_inside_a_sentence_draws_under_its_paragraph() {
+        let chain = "duckpond-725bcad1";
+        let board = "duck://duckpond-725bcad1/files/shared/design/telegram.html";
+        let linked = |url: &str| Span {
+            text: url.into(),
+            marks: vec![Mark::Link(url.into())],
+        };
+        let sentence = Block::Paragraph(vec![
+            Span::plain("The proposal is "),
+            linked(board),
+            Span::plain(", beside "),
+            linked(board),
+            Span::plain(" and "),
+            linked("duck://duckpond-725bcad1/files/shared/notes.md"),
+            Span::plain("."),
+        ]);
+        let alone = Block::Paragraph(vec![linked(board)]);
+        let blocks = vec![sentence, alone];
+        let pieces = pieces(&blocks, &Names::empty(), chain, None, &|_| false);
+        assert_eq!(
+            pieces.len(),
+            3,
+            "the sentence, its page once, the lone link"
+        );
+        assert!(matches!(pieces[0], (0, Piece::Chat(Block::Paragraph(_)))));
+        let (0, Piece::Linked(link, 0)) = &pieces[1] else {
+            panic!("the sentence's page under it");
+        };
+        assert_eq!(link, board);
+        assert!(
+            matches!(&pieces[2], (1, Piece::Artifact(link)) if link == board),
+            "a link alone on its line is still the page in its place"
+        );
+        let foreign = Principal::Foreign(chat::Foreign {
+            network: [0x22; 32],
+            account: 18,
+        });
+        let pieces = super::pieces(
+            &blocks[..1],
+            &Names::empty(),
+            chain,
+            Some(&foreign),
+            &|_| false,
+        );
+        assert_eq!(pieces.len(), 1, "another network's sentence draws no page");
     }
 
     #[test]

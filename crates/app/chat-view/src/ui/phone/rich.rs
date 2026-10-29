@@ -77,6 +77,9 @@ pub(crate) fn drawn(
                 Piece::Site(link) => artifact(format!("{id}-page"), link)
                     .w_full()
                     .into_any_element(),
+                Piece::Linked(link, n) => artifact(format!("{id}-link-{n}"), link)
+                    .w_full()
+                    .into_any_element(),
                 Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
                 Piece::Markdown(block) => {
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)
