@@ -235,6 +235,7 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<files::Diff>(),
     entry::<image::View>(),
     entry::<chat::Channels>(),
+    entry::<chat::Members>(),
     entry::<chat::Messages>(),
     entry::<chat::Thread>(),
     read_entry::<chat::Search>(),

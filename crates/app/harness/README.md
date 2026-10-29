@@ -15,6 +15,11 @@ The height/position refusal lookup remains a single-frame request.
 `chat_channels` filters one normal chat page at a time, including when `name`
 is supplied. `limit` selects how many channels that page examines. Keep `name`
 when following `next`; an empty filtered page can still have a continuation.
+Each row names the room's owner and `member`: whether the agent, or the `account`
+asked about, holds a member seat there, read with one chat `Seated` query per page;
+`member: true` or `false` filters the page to the rooms that account sits in or not.
+`chat_members` answers a room's owner and a page of its seated members, as chat's
+`Members` reads them for the agent: a direct room's two peers, readable only by them.
 
 `forge_change` retains change metadata and returns a page of reviews with `next`.
 `limit` chooses the review page size on the first call; the continuation keeps it.
