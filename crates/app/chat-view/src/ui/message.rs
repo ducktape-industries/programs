@@ -632,7 +632,7 @@ fn ask_controls(
     let (seq, rev) = (message.seq, message.rev);
     let mut row = div().id(id.clone()).flex().flex_wrap().gap_1().pt_1();
     for (at, choice) in ask.options.iter().enumerate() {
-        let default = at == ask.default;
+        let default = Some(at) == ask.default;
         let control = Control::Pick(at);
         let active = cells.push(control.clone());
         let pick = format!("{id}-{}", at + 1);

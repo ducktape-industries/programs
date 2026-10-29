@@ -427,6 +427,7 @@ fn store_placed(
     }
     note(ctx, &row);
     seat_involved(ctx, &row)?;
+    crate::open_asks::posted(ctx, &row)?;
     report(ctx, sender, None, &row)?;
     MESSAGE_IDS.put(ctx, &message_id, &(channel_id.clone(), seq));
     HEADS.put(ctx, &channel_id, &seq);
@@ -498,6 +499,7 @@ pub(crate) fn edit(
     touch_message_for_author_policy(ctx, &old)?;
     note(ctx, &row);
     seat_involved(ctx, &row)?;
+    crate::open_asks::edited(ctx, &old, &row)?;
     report(ctx, sender, Some(&old), &row)?;
     crate::linked::mentioned(ctx, &row.blocks);
     crate::linked::edited(ctx, sender, &row)
@@ -518,6 +520,7 @@ pub(crate) fn delete(
         true => touch_message_for_author_policy(ctx, &old)?,
         false => touch_channel_for_policy(ctx, &room),
     }
+    crate::open_asks::deleted(ctx, &old)?;
     let reacted = REACTIONS.scan(ctx, REACTIONS.prefix_of(&(channel_id.to_owned(), seq)))?;
     let mut withdrawn = Vec::new();
     for key in reacted {

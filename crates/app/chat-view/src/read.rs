@@ -417,11 +417,6 @@ impl Chat {
         })
     }
 
-    pub(crate) fn any_unread(&self) -> bool {
-        let mut listed = self.channels.ready().into_iter().flatten();
-        listed.any(|info| self.unread(info))
-    }
-
     pub(crate) fn counted_unread(&self, room: &chat::ChannelInfo) -> Option<bool> {
         let places = &self.reads.places;
         let id = &room.channel.id;

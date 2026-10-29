@@ -204,42 +204,47 @@ fn unread_rows(
     position: &ReadPosition,
     seqs: Vec<u64>,
     want: usize,
+    meant_only: bool,
 ) -> Result<(Vec<Unread>, bool), Error> {
     let channel = channel_id.to_owned();
-    let mut seqs = seqs.into_iter().peekable();
-    let mut rows: Vec<MsgRow> = Vec::new();
-    while rows.len() < want {
-        let Some(seq) = seqs.next() else {
-            break;
-        };
-        let Some(held) = stored(ctx, &(channel.clone(), seq))? else {
-            continue;
-        };
-        let row = held.row();
-        let unread =
-            !row.deleted && row.author != Principal::Account(account) && !position.has_read(&row);
-        if unread {
-            rows.push(row);
-        }
-    }
-    let more = seqs.peek().is_some();
-    let roots: BTreeSet<u64> = rows.iter().filter_map(|row| row.thread).collect();
-    let followed = followed(
-        ctx,
-        channel.clone(),
-        account,
-        &roots.into_iter().collect::<Vec<_>>(),
-    )?;
-    let chosen = (account, channel);
+    let chosen = (account, channel.clone());
     let listening = LISTENING.has(ctx, &chosen);
     let cut = NOTICES.get(ctx, &chosen)?;
-    let unread = rows
-        .into_iter()
-        .map(|row| Unread {
+    let mut seqs = seqs.into_iter().peekable();
+    let mut unread: Vec<Unread> = Vec::new();
+    while unread.len() < want {
+        let mut rows: Vec<MsgRow> = Vec::new();
+        while unread.len() + rows.len() < want {
+            let Some(seq) = seqs.next() else {
+                break;
+            };
+            let Some(held) = stored(ctx, &(channel.clone(), seq))? else {
+                continue;
+            };
+            let row = held.row();
+            let mine = row.author == Principal::Account(account);
+            let unread_row = !row.deleted && !mine && !position.has_read(&row);
+            if unread_row {
+                rows.push(row);
+            }
+        }
+        if rows.is_empty() {
+            break;
+        }
+        let roots: BTreeSet<u64> = rows.iter().filter_map(|row| row.thread).collect();
+        let followed = followed(
+            ctx,
+            channel.clone(),
+            account,
+            &roots.into_iter().collect::<Vec<_>>(),
+        )?;
+        let found = rows.into_iter().map(|row| Unread {
             meant: notice::why(&row, account, &followed, listening, cut).is_some(),
             row,
-        })
-        .collect();
+        });
+        unread.extend(found.filter(|one| one.meant || !meant_only));
+    }
+    let more = seqs.peek().is_some();
     Ok((unread, more))
 }
 
@@ -259,7 +264,7 @@ pub(crate) fn counts(
         let unread = match to > position.since {
             true => {
                 let seqs = unread_seqs(ctx, channel, position, to, to)?;
-                unread_rows(ctx, account, channel, position, seqs, usize::MAX)?.0
+                unread_rows(ctx, account, channel, position, seqs, usize::MAX, false)?.0
             }
             false => Vec::new(),
         };
@@ -308,8 +313,13 @@ pub(crate) fn places(
     rooms: &[(String, ReadPosition)],
     rows: u32,
     page: &PageRequest,
+    meant_only: bool,
 ) -> Result<PageResponse<UnreadPlace>, Error> {
-    let listing = page.listing(ctx, abi::encode(&("unreads", account)))?;
+    let named = match meant_only {
+        true => "for-me",
+        false => "unreads",
+    };
+    let listing = page.listing(ctx, abi::encode(&(named, account)))?;
     let budget = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
     let mut order = Vec::new();
     for (channel, position) in rooms {
@@ -335,7 +345,8 @@ pub(crate) fn places(
         };
         let seqs = unread_seqs(ctx, channel, position, *head, top)?;
         let room_left = budget - taken.len();
-        let (found, rest) = unread_rows(ctx, account, channel, position, seqs, room_left)?;
+        let (found, rest) =
+            unread_rows(ctx, account, channel, position, seqs, room_left, meant_only)?;
         let below = found
             .last()
             .map_or(top.saturating_add(1), |oldest| oldest.row.seq);

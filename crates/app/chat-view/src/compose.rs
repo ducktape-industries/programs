@@ -189,9 +189,20 @@ impl Chat {
         let Some(label) = self.option_of(pane, seq, at) else {
             return;
         };
+        let channel = self.room_id();
+        self.post_in_thread(channel, seq, label, cx);
+    }
+
+    pub(crate) fn post_in_thread(
+        &mut self,
+        channel: String,
+        root: u64,
+        body: String,
+        cx: &mut Context<Self>,
+    ) {
         let target = Target::Post {
-            channel: self.room_id(),
-            thread: Some(seq),
+            channel,
+            thread: Some(root),
         };
         let key = target.key();
         let draft = self.drafts.entry(key.clone()).or_default();
@@ -199,7 +210,7 @@ impl Chat {
             return;
         }
         let send = Send {
-            body: label,
+            body,
             quote: None,
             to_channel: false,
         };

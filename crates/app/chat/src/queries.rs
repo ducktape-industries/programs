@@ -368,8 +368,15 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         Reply::Messages(rows) => rows.iter_mut().collect(),
         Reply::Thread { root, replies } => root.iter_mut().chain(&mut replies.items).collect(),
         Reply::Message(row) | Reply::Attention(row) => row.iter_mut().collect(),
-        Reply::Unreads(page) => (page.items.iter_mut())
+        Reply::Unreads(page) | Reply::ForMe(page) => (page.items.iter_mut())
             .flat_map(|place| place.root.iter_mut().chain(&mut place.rows))
+            .collect(),
+        Reply::Asks(page) => (page.items.iter_mut())
+            .flat_map(|place| {
+                (place.root.iter_mut())
+                    .chain(&mut place.asks)
+                    .chain(&mut place.rows)
+            })
             .collect(),
         Reply::Channels(_)
         | Reply::Channel(_)

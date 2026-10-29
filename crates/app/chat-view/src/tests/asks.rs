@@ -20,7 +20,7 @@ fn ask_row(to: Vec<u64>) -> MsgRow {
                 detail: String::new(),
             },
         ],
-        default: 1,
+        default: Some(1),
     };
     let blocks = chat::asking::blocks(&ask);
     MsgRow {
