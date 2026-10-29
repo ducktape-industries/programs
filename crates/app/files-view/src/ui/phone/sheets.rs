@@ -5,7 +5,6 @@
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx`. Reads the page's
 //! writes and the open form; writes the form's fields, `begin`, `submit`
 //! and `close_sheet`.
-use view::Autocapitalize;
 use view::Div;
 use view::design::space;
 
@@ -104,10 +103,7 @@ pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
 fn naming(form: &Form, cx: Cx, k: &Kit) -> Option<impl IntoElement> {
     let naming = form.write.naming()?;
     let label = words::naming(naming);
-    let input = Input::new("files/write/name", &form.name, label)
-        .w_full()
-        .autocapitalize(Autocapitalize::None)
-        .autocorrect(false);
+    let input = Input::new("files/write/name", &form.name, label).w_full();
     let input = match form.write.takes_text() {
         true => input,
         false => input.on_submit(cx.listener(|view: &mut Files, _: &(), _, cx| view.submit(cx))),
@@ -125,9 +121,7 @@ fn text(form: &Form, k: &Kit) -> Option<impl IntoElement> {
     }
     let area = Textarea::new("files/write/text", &form.text, words::TEXT)
         .w_full()
-        .h(TEXT_H)
-        .autocapitalize(Autocapitalize::None)
-        .autocorrect(false);
+        .h(TEXT_H);
     Some(
         design::field(area, &k.ladder, &k.theme)
             .label(words::TEXT)

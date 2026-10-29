@@ -956,7 +956,8 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
 }
 
 #[test]
-fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answered_there() {
+fn a_reply_in_a_thread_the_agent_took_part_in_rides_its_next_turn_and_a_mention_there_is_answered()
+{
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "start a thread", Some(WINDOW));
@@ -978,33 +979,57 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
         "end_turn",
     );
     chain.at(7, 0);
-    let follow_up = chat::Op::PostMessage {
+    let in_adas_thread = |id: &str, text: String| chat::Op::PostMessage {
         channel_id: "general".into(),
-        message_id: "a3".into(),
-        blocks: chat::parse_message("and the second part?"),
+        message_id: id.into(),
+        blocks: chat::parse_message(&text),
         thread: Some(1),
     };
+    let posts = || -> Vec<String> {
+        frames(chain, thread)
+            .into_iter()
+            .chain(held(chain, thread))
+            .filter_map(|body| match body {
+                Body::Post { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    let unmentioned = in_adas_thread("a3", "anyone else?".into());
     chain
-        .submit(signed(ADA), chat::PROGRAM, &follow_up)
+        .submit(signed(ADA), chat::PROGRAM, &unmentioned)
+        .unwrap();
+    assert_eq!(
+        posts().len(),
+        1,
+        "a reply that does not mention it is no post"
+    );
+    let light = frames(chain, thread)
+        .into_iter()
+        .chain(held(chain, thread))
+        .filter(|body| matches!(body, Body::Light { text, .. } if text.ends_with("anyone else?")))
+        .count();
+    assert_eq!(light, 1, "it rides the next turn as a light input");
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "a thread reply starts no turn"
+    );
+    let mentioned = in_adas_thread("a4", format!("<@{}> and the second part?", world.agent));
+    chain
+        .submit(signed(ADA), chat::PROGRAM, &mentioned)
         .unwrap();
     assert_eq!(
         world.threads().len(),
         1,
         "the agent's one conversation continues"
     );
-    let posts: Vec<String> = frames(chain, thread)
-        .into_iter()
-        .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
-            _ => None,
-        })
-        .collect();
+    let posts = posts();
     let [_, heard] = &posts[..] else {
         panic!("{posts:?}")
     };
     assert!(
         heard.starts_with(&format!(
-            "Ada (account {}) continued a thread with you in chat channel general, message 3, \
+            "Ada (account {}) mentioned you in chat channel general, message 4, \
              in the thread of message 1 (reply_to 1):",
             world.ada
         )),

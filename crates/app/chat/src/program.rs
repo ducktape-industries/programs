@@ -332,6 +332,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let shown = crate::queries::in_timeline(ctx, &channel_id, &seqs);
             (Reply::InTimeline(shown), vec![])
         }
+        Query::Attached { path, snapshot } => (
+            Reply::Attached(crate::attached::held(ctx, path, snapshot)?),
+            vec![],
+        ),
         Query::Listening { account, page } => {
             (Reply::Listening(listened(ctx, account, &page)?), vec![])
         }

@@ -92,10 +92,8 @@ fn filter_row(
         view.cursor = None;
         cx.notify();
     });
-    let input = Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
-        .placeholder(words::FILTER_HINT);
+    let input =
+        Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL).placeholder(words::FILTER_HINT);
     let field = design::field(input, ladder, theme).lead("search");
     div()
         .id("members-roster-title")

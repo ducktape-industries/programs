@@ -328,6 +328,32 @@ impl Node {
         self.chain.at(self.height, self.time);
     }
 
+    // A request's whole wait passes unanswered while its node runs: the node signs Serve again
+    // after the request, as a running noded does, so its expiry takes nothing off.
+    fn outwait(&mut self) {
+        self.after(1_000);
+        self.node(&Egress::Serve {
+            services: vec![SERVICE.into()],
+        });
+        for _ in 0..DEFAULT_WAIT {
+            self.after(1_000);
+        }
+    }
+
+    // A request's whole wait passes with its node gone silent: the expiry takes the node off the
+    // service, and what is asked next finds no node serving it.
+    fn outwait_a_silent_node(&mut self) {
+        for _ in 0..=DEFAULT_WAIT {
+            self.after(1_000);
+        }
+    }
+
+    fn serve_again(&self) {
+        self.node(&Egress::Serve {
+            services: vec![SERVICE.into()],
+        });
+    }
+
     fn offer(&self, check: u64) -> Result<Vec<u8>, Error> {
         let from_actions = Origin::Program(actions::PROGRAM.into());
         self.chain
@@ -708,9 +734,7 @@ fn expire_wait_and_read_pod(node: &mut Node) {
         aimed(&first),
         sent("GET", "/v1/pods/duckpond-7/wait?every=64")
     );
-    for _ in 0..=DEFAULT_WAIT {
-        node.after(1_000);
-    }
+    node.outwait();
 }
 
 fn run_status(state: &str, exit_code: Value) -> Value {
@@ -1026,9 +1050,7 @@ fn a_run_an_update_cut_off_is_taken_up_by_a_sweep_and_reports_how_its_pod_ended(
     assert!(before.code.is_some(), "the pod names the code that made it");
     listed(&node.chain, b"2");
     node.chain.cancel_parked(PROGRAM);
-    for _ in 0..=DEFAULT_WAIT {
-        node.after(1_000);
-    }
+    node.outwait();
     assert!(node.idle() && node.reports().is_empty());
     node.sweep();
     node.sweep();
@@ -1147,9 +1169,7 @@ fn an_end_the_cut_off_wait_brings_after_the_check_finished_is_not_read_by_a_late
         aimed(&wait),
         sent("GET", "/v1/pods/duckpond-7/wait?every=64")
     );
-    for _ in 0..=DEFAULT_WAIT {
-        node.after(1_000);
-    }
+    node.outwait();
     assert_eq!(
         aimed(&node.pending()),
         sent("GET", "/v1/pods/duckpond-7"),
@@ -1412,6 +1432,138 @@ fn a_pod_the_cluster_did_not_make_waits_and_the_sweep_it_books_makes_it_again() 
 }
 
 #[test]
+fn a_pod_request_egress_let_expire_waits_and_the_sweep_it_books_asks_again() {
+    let mut node = node();
+    node.offer(1).unwrap();
+    node.after(2_000);
+    node.after(0);
+    assert_eq!(aimed(&node.pending()), sent("POST", "/v1/pods"));
+    node.outwait_a_silent_node();
+    assert!(
+        node.reports().is_empty(),
+        "a request egress did not carry is not the check's end"
+    );
+    assert_eq!(node.waiting(), [1]);
+    assert!(node.held().is_empty());
+    node.serve_again();
+    let mut blocks = 0;
+    while node.idle() {
+        node.after(1_000);
+        blocks += 1;
+        assert!(blocks <= DEFAULT_WAIT + 2, "the booked Sweep asks again");
+    }
+    node.answer_to(500, "POST", "/v1/pods", 201, pod("duckpond-7"));
+    assert!(node.waiting().is_empty() && node.reports().is_empty());
+    assert_eq!(node.held(), [1]);
+}
+
+#[test]
+fn a_pod_request_while_no_node_serves_the_service_waits_until_one_does() {
+    let mut node = node();
+    node.node(&Egress::Serve {
+        services: Vec::new(),
+    });
+    node.offer(1).unwrap();
+    node.after(2_000);
+    node.after(0);
+    assert!(
+        node.reports().is_empty(),
+        "no node serving is not the check's end"
+    );
+    assert_eq!(node.waiting(), [1]);
+    node.serve_again();
+    let mut blocks = 0;
+    while node.idle() {
+        node.after(1_000);
+        blocks += 1;
+        assert!(blocks <= DEFAULT_WAIT + 2, "the booked Sweep asks again");
+    }
+    node.answer_to(500, "POST", "/v1/pods", 201, pod("duckpond-7"));
+    assert_eq!(node.held(), [1]);
+    assert!(node.reports().is_empty());
+}
+
+#[test]
+fn a_pod_whose_wait_expired_with_its_node_gone_is_waited_on_again_an_egress_wait_later() {
+    let mut node = node();
+    waiting_on_its_pod(&mut node);
+    node.outwait_a_silent_node();
+    assert!(
+        node.reports().is_empty(),
+        "a pod egress could not reach is not the check's end"
+    );
+    assert_eq!(node.held(), [1]);
+    assert!(node.idle(), "nothing is asked before the booked Resume");
+    node.serve_again();
+    let mut blocks = 0;
+    while node.idle() {
+        node.after(1_000);
+        blocks += 1;
+        assert!(blocks <= DEFAULT_WAIT + 2, "the booked Resume waits again");
+    }
+    let again = node.pending();
+    assert_eq!(
+        aimed(&again),
+        sent("GET", "/v1/pods/duckpond-7/wait?every=32"),
+        "the Resume beats at the block time it measured"
+    );
+    node.ended(&again, 0, json!(0));
+    copied_and_deleted(&mut node);
+    let line = "pod duckpond-7 ended: exit code 0 (Completed)";
+    let log = format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1/log");
+    assert_eq!(
+        node.reports(),
+        [(1, State::Passed, line.to_owned(), Some(log))]
+    );
+}
+
+#[test]
+fn a_pod_request_its_serving_node_failed_errs_the_check_as_no_blip() {
+    let mut node = node();
+    node.offer(1).unwrap();
+    node.after(2_000);
+    node.after(0);
+    node.after(500);
+    let made = node.pending();
+    assert_eq!(aimed(&made), sent("POST", "/v1/pods"));
+    node.node(&Egress::Answer {
+        id: made.id,
+        answer: Answer::Failed("connection refused".into()),
+    });
+    let reports = node.reports();
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(
+        reports[0].1,
+        State::Errored,
+        "a refusal egress names as no blip errs the check"
+    );
+    assert!(node.waiting().is_empty() && node.held().is_empty());
+}
+
+#[test]
+fn a_pod_read_its_serving_node_failed_after_an_expired_wait_errs_the_check_as_no_blip() {
+    let mut node = node();
+    expire_wait_and_read_pod(&mut node);
+    let read = node.pending();
+    assert_eq!(aimed(&read), sent("GET", "/v1/pods/duckpond-7"));
+    node.after(1_000);
+    node.node(&Egress::Answer {
+        id: read.id,
+        answer: Answer::Failed("connection refused".into()),
+    });
+    let deleted = node.answer(1_000, 200, json!({"deleted": "duckpond-7"}));
+    assert_eq!(deleted, sent("DELETE", "/v1/pods/duckpond-7"));
+    let reports = node.reports();
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    assert_eq!(
+        reports[0].1,
+        State::Errored,
+        "no Resume is booked for a read that is no blip"
+    );
+    assert!(node.held().is_empty());
+}
+
+#[test]
 fn a_waiting_check_that_ended_elsewhere_is_not_counted_as_waiting() {
     let mut node = node();
     node.held_by_owner();
@@ -1507,9 +1659,7 @@ fn a_check_past_its_time_limit_ends_failed_naming_the_limit_and_the_last_lines_o
             sent("GET", &target),
             "under its limit it waits"
         );
-        for _ in 0..=DEFAULT_WAIT {
-            node.after(1_000);
-        }
+        node.outwait();
         let read = node.answer(1_000, 200, run_status("running", Value::Null));
         assert_eq!(read, sent("GET", "/v1/pods/duckpond-7"));
     }

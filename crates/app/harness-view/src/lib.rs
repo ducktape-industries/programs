@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
-use view::methods::{ClipboardWrite, Submitted};
+use view::methods::{ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
 use create::Draft;
@@ -108,6 +108,10 @@ pub struct Agents {
     pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
     results: Option<Entity<results::Results>>,
+    #[serde(skip)]
+    showing: Option<String>,
+    #[serde(skip)]
+    embedded: bool,
 }
 
 pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
@@ -381,6 +385,7 @@ impl Render for Agents {
         self.width = window.viewport_size().width.into();
         self.rem = window.rem_size().into();
         self.settle_title(cx);
+        self.settle_showing(cx);
         self.settle_policies(cx);
         match window.touch() {
             true => ui::phone::render(self, cx),
@@ -791,9 +796,53 @@ impl Agents {
         .detach();
     }
 
+    pub fn embedded() -> Self {
+        Self {
+            embedded: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
+        self.open_route(route, cx);
+    }
+
+    pub fn route(&self) -> String {
+        match self.screen {
+            Screen::Agent(agent) => {
+                let tab = self.usage.tab.word();
+                match self.usage.span.word() {
+                    Some(span) => format!("{agent}/{tab}/{span}"),
+                    None => format!("{agent}/{tab}"),
+                }
+            }
+            Screen::Part(agent, _) => agent.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        if self.embedded {
+            return;
+        }
+        let showing = self.route();
+        if self.showing.as_ref() != Some(&showing) {
+            self.showing = Some(showing.clone());
+            cx.host().notify::<HostShowing>(showing);
+        }
+    }
+
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(agent) = links::create_target(route) {
             return self.continue_create(agent, cx);
+        }
+        if let Some((agent, tab, span)) = links::usage_target(route) {
+            self.routing = None;
+            self.go(Screen::Agent(agent), cx);
+            if let Some(span) = span {
+                self.usage_span(span, cx);
+            }
+            return self.usage_tab(tab, cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
             self.notice = Some(format!(

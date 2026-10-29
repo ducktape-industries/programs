@@ -553,3 +553,51 @@ fn all_held(host: &MockHost) {
         assert_eq!(held.get(&on(&entry.path)), Some(&id), "{}", entry.path);
     }
 }
+
+#[test]
+fn a_path_no_commit_changed_since_an_older_snapshot_reads_there_from_the_head() {
+    let host = host();
+    let first = commit(
+        &host,
+        ada(),
+        None,
+        vec![put(&host, "/shared/a", "1"), put(&host, "/shared/d/b", "2")],
+    )
+    .unwrap();
+    commit(
+        &host,
+        ada(),
+        Some(first),
+        vec![put(&host, "/shared/a", "3")],
+    )
+    .unwrap();
+    assert_eq!(text(&host, "/shared/d/b", Some(first)).unwrap(), "2");
+    let Reply::Stat {
+        snapshot,
+        entry: Some(entry),
+    } = ask(
+        &host,
+        Query::Stat {
+            path: "/shared/d/b".into(),
+            at: Some(first),
+        },
+    )
+    .unwrap()
+    else {
+        panic!("/shared/d/b is at the first snapshot")
+    };
+    assert_eq!(snapshot, Some(first));
+    let file = file_of(&host, "/shared/d/b");
+    assert!(matches!(entry.node, Node::File { file: at_first, .. } if at_first == file));
+    let changed = text(&host, "/shared/a", Some(first)).unwrap_err();
+    assert_eq!(changed.code, code::NOT_FOUND, "{}", changed.message);
+    commit(
+        &host,
+        ada(),
+        head(&host),
+        vec![moved("/shared/d", "/shared/e")],
+    )
+    .unwrap();
+    let moved_away = text(&host, "/shared/d/b", Some(first)).unwrap_err();
+    assert_eq!(moved_away.code, code::NOT_FOUND, "{}", moved_away.message);
+}

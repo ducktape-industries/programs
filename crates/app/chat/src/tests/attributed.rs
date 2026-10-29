@@ -1113,3 +1113,95 @@ fn unreads_lists_each_unread_timeline_and_thread_as_read_counts_counts_them() {
     let rest = places(store::PageRequest::resume(first.next, 2));
     assert_eq!((parts(&rest), rest.next), (vec![(Some(1), 1, 3)], None));
 }
+
+#[test]
+fn unreads_find_the_few_unread_under_a_long_read_history() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, BO, "general", "long1", "an old topic");
+    post(&chain, BO, "general", "long2", "a read topic");
+    post_in(&chain, BO, "general", "long3", "a read reply", Some(2));
+    for n in 4..=300 {
+        post(&chain, BO, "general", &format!("long{n}"), "read long ago");
+    }
+    post_in(
+        &chain,
+        BO,
+        "general",
+        "long301",
+        "the old thread wakes",
+        Some(1),
+    );
+    post(&chain, BO, "general", "long302", "a new topic");
+    let mut position = crate::ReadPosition::at(0);
+    position.advance(None, 300);
+    position.advance(Some(2), 3);
+    let rooms = vec![("general".to_string(), position)];
+    let asked = crate::Query::Unreads {
+        account: 3,
+        rooms: rooms.clone(),
+        rows: 1,
+        page: store::PageRequest::first(200),
+    };
+    let crate::Reply::Unreads(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("Unreads reply")
+    };
+    let parts: Vec<_> = (page.items.iter())
+        .map(|place| (place.thread, place.unread, place.first))
+        .collect();
+    assert_eq!(
+        (parts, page.next),
+        (vec![(None, 1, 302), (Some(1), 1, 301)], None)
+    );
+    let crate::Reply::ReadCounts(counts) = chain
+        .query(
+            crate::PROGRAM,
+            &crate::Query::ReadCounts { account: 3, rooms },
+        )
+        .unwrap()
+    else {
+        panic!("ReadCounts reply")
+    };
+    assert_eq!((counts[0].to, counts[0].unread), (302, 2));
+}
+
+#[test]
+fn unread_replies_under_a_deleted_root_stay_unread_whoever_wrote_the_roots() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, BO, "general", "gone1", "a topic to delete");
+    post(&chain, ADA, "general", "gone2", "another author's topic");
+    post_in(&chain, BO, "general", "gone3", "a reply", Some(2));
+    post_in(&chain, ADA, "general", "gone4", "a reply", Some(1));
+    let delete = crate::Op::DeleteMessage {
+        channel_id: "general".into(),
+        seq: 1,
+    };
+    chain.submit(signed(BO), crate::PROGRAM, &delete).unwrap();
+    let mut position = crate::ReadPosition::at(0);
+    position.advance(None, 2);
+    let rooms = vec![("general".to_string(), position)];
+    let asked = crate::Query::Unreads {
+        account: 3,
+        rooms: rooms.clone(),
+        rows: 1,
+        page: store::PageRequest::first(200),
+    };
+    let crate::Reply::Unreads(page) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+        panic!("Unreads reply")
+    };
+    let parts: Vec<_> = (page.items.iter())
+        .map(|place| (place.thread, place.unread, place.first))
+        .collect();
+    assert_eq!(parts, [(Some(1), 1, 4), (Some(2), 1, 3)]);
+    let crate::Reply::ReadCounts(counts) = chain
+        .query(
+            crate::PROGRAM,
+            &crate::Query::ReadCounts { account: 3, rooms },
+        )
+        .unwrap()
+    else {
+        panic!("ReadCounts reply")
+    };
+    assert_eq!(counts[0].unread, 2);
+}

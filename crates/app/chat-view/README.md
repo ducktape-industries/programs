@@ -12,7 +12,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel its room's own rules list for the reader, then their direct
   rooms. Whether the reader opened, listens to or wrote in a room decides
-  nothing there (only `#` reads it, `Chat::is_in`), and no "N more" row
+  nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
   listed room its name files there. Archived rooms leave both lists. A members-only
   room is listed only where the reader may post (seated, or its owner), and a
@@ -118,6 +118,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   the original message rows in order, including their links and actions. A
   different author, thread context, unread boundary, day, deleted or pending
   row breaks a group. Tag-filtered results are not treated as adjacent output.
+  A group holding a failed typed notice starts open; any other starts closed,
+  and the reader's own toggle is kept.
   A closed group shows only its program, message count and explicit count of
   failed typed notices, including notices accompanied by a body. It does not
   copy message bodies or infer status from legacy text. Expanding restores all
@@ -300,7 +302,8 @@ picked file only to put its chunks, its chip shows progress with no picture, and
 it lands once a block holds it in files, on the snapshot files minted there (the
 commit's own answer is the node's prediction, and files mints its id in the
 block). Every message, the reader's own as anyone else's, draws its files by the
-path and snapshot it names, read at that snapshot. A read there that answers
+file object chat holds for each (`Query::Attached`), and one chat holds nothing
+for by the path and snapshot it names, read at that snapshot. A read there that answers
 `not_found` (files minted no such snapshot, as for a post that recorded the node's
 prediction, or this node pruned it) is read at files' newest instead, once. A
 picture is named by the chunk blobs its file object names, each a blob of its
@@ -393,7 +396,10 @@ Opening a timeline advances only its loaded timeline; a thread advances only whi
 is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
 advances only through a contiguous prefix of loaded, read messages; a missing or unread
 reply stops it. Pending or refused counts do not clear an uncertain unread mark.
-The host tells the notifier when positions change (`store.changes`), and the pane withdraws
+The host tells the notifier and every other pane when positions change (`store.changes`): a pane
+joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
+and keeps the join, so every pane counts from the same positions and no pane's save takes back
+a read made in another. The pane withdraws
 only the read place's notices (`notify.seen`). `host.showing` keeps the existing room[/seq]
 route grammar: a room names the timeline, a thread root names that thread. A simultaneously
 visible desktop timeline also publishes its own read receipt. Screen suppression never treats

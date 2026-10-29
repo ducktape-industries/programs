@@ -120,6 +120,30 @@ impl Chat {
         places.written = Some(places.positions.clone());
     }
 
+    pub(crate) fn merge_reads(&mut self, cx: &mut Context<Self>) {
+        if !self.reads.places.loaded {
+            return;
+        }
+        let asked = load_positions(cx.host(), self.session.signer.clone());
+        cx.land(asked, |chat, loaded, cx| {
+            let kept = match loaded {
+                Ok((kept, _)) => kept,
+                Err(refusal) => return cx.log_refused("the kept read positions", &refusal),
+            };
+            let reads = &mut chat.reads;
+            for (room, other) in &kept {
+                let position = reads.places.positions.entry(room.clone()).or_default();
+                position.join(other);
+                reads.cursors.insert(room.clone(), position.timeline);
+            }
+            reads.places.written = Some(kept);
+            chat.save_reads(cx);
+            chat.count_reads(cx);
+            cx.notify();
+        })
+        .detach();
+    }
+
     pub(crate) fn settle_reads(&mut self, touch: bool, cx: &mut Context<Self>) {
         let page = *self.pages().top();
         let timeline = !touch || page == Page::Room;

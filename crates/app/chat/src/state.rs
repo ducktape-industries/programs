@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use ::program::Range;
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, not_found};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
@@ -81,6 +81,7 @@ pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
     Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
+pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -109,6 +110,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     WRAPS_BY_EPOCH.table(),
     SEALED_BODIES.table(),
     EMOJIS.table(),
+    ATTACHED.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a
@@ -206,6 +208,7 @@ pub(crate) fn messages(
 pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let key = (row.channel_id.clone(), row.seq);
     let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
+    crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::index::rewrite(ctx, before, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     Ok(())

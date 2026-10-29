@@ -53,6 +53,7 @@ fn a_span_ends_at_the_hour_after_now() {
         })
     );
     assert_eq!(ending(Span::Custom, now), None);
+    assert_eq!(ending(Span::Day, 0), None, "no head yet, no range");
 }
 
 #[test]

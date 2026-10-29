@@ -141,8 +141,6 @@ fn field(view: &Explorer, cx: Cx, k: &Look) -> impl IntoElement {
         }
     });
     let input = Input::new("explorer-search", &view.search, words::SEARCH)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .virtual_keyboard(VirtualKeyboard::Search)
         .input_action(TextInputAction::Search)
         .placeholder(words::SEARCH_HINT)

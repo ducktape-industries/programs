@@ -70,8 +70,6 @@ fn filter(forge: &Forge, ladder: &Ladder, theme: &Theme) -> Div {
         &forge.search,
         words::FILTER_BY_NAME,
     )
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(words::FILTER_BY_NAME);
     div()
@@ -297,8 +295,6 @@ fn name_field(
     });
     let create = cx.listener(|forge, _: &(), _, cx| forge.create_repo(cx));
     let input = Input::new(id("forge-new-repo-name"), &form.name, "Name")
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .placeholder(words::REPOSITORY_NAME)
         .on_change(typed)
         .on_submit(create);

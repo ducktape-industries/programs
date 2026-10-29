@@ -572,6 +572,51 @@ fn a_tap_on_a_picture_on_a_phone_hands_it_to_the_host_to_open() {
     assert_eq!(cx.host().requests::<FileSave>(), [opened]);
 }
 
+#[test]
+fn a_file_chat_holds_is_read_by_its_object_without_asking_files_where_it_was() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let _view = cx.open::<Chat>();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    seat(&mut cx);
+    files_host(&mut cx);
+    cx.host().handle::<FileSave>(|_| Ok(true));
+    let picture = chat::Block::Attachment(chat::message::Attachment {
+        path: "/chat/general/m3/tape.png".into(),
+        snapshot: SNAPSHOT,
+        name: "tape.png".into(),
+        size: 3,
+        content_type: "image/png".into(),
+    });
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Roots { .. } => Reply::Roots(page(vec![MsgRow {
+                    blocks: vec![picture.clone()],
+                    ..row(3, 8, "")
+                }])),
+                Query::Attached { .. } => Reply::Attached(Some(BlobId::Sha256(OBJECT))),
+                query => chat_reply(query),
+            })
+        }));
+    cx.simulate_click("chat-rooms-channel-general");
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-m3-block-0");
+    cx.run_until_parked();
+    let opened = SaveFile {
+        name: "tape.png".into(),
+        blobs: vec![CHUNK],
+    };
+    assert_eq!(cx.host().requests::<FileSave>(), [opened]);
+    let asked = cx.host().requests::<Ask<files::Files>>();
+    let stated = asked
+        .iter()
+        .any(|query| matches!(query, files::Query::Stat { .. }));
+    assert!(!stated, "{asked:?}");
+}
+
 const OPENING: &str = "chat-message-m3-block-0/opening";
 
 fn tapped_on_a_phone() -> (TestAppContext, Entity<Chat>) {

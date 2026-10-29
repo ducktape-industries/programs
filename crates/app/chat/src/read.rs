@@ -1,8 +1,10 @@
 //! A reader's independent timeline and thread positions, their unread counts and their unread
 //! places.
-use crate::state::{HEADS, LISTENING, NOTICES, Stored, stored, stored_between};
-use crate::{AccountNumber, MsgRow, listen::followed, notice};
-use ::program::{Error, QueryCtx, invalid};
+use crate::state::{
+    ANSWERED, HEADS, LISTENING, NOTICES, REPLIES, ROOTS, Stored, newest_first, stored,
+};
+use crate::{AccountNumber, MsgRow, Principal, listen::followed, notice};
+use ::program::{Error, QueryCtx, Range, invalid};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
@@ -69,6 +71,17 @@ impl ReadPosition {
         self.threads.retain(|_, cursor| *cursor > self.since);
     }
 
+    pub fn join(&mut self, other: &ReadPosition) {
+        self.since = self.since.max(other.since);
+        self.timeline = self.timeline.max(other.timeline).max(self.since);
+        for (root, cursor) in &other.threads {
+            let held = self.threads.entry(*root).or_insert(*cursor);
+            *held = (*held).max(*cursor);
+        }
+        let since = self.since;
+        self.threads.retain(|_, cursor| *cursor > since);
+    }
+
     pub fn advance(&mut self, thread: Option<u64>, to: u64) -> bool {
         let cursor = match thread {
             None => &mut self.timeline,
@@ -130,19 +143,86 @@ fn head_of(ctx: &QueryCtx, channel_id: &str, position: &ReadPosition) -> Result<
     Ok(head.unwrap_or(position.since).max(position.since))
 }
 
-fn unread_between(
+fn answered_after(
+    ctx: &QueryCtx,
+    channel: &String,
+    since: u64,
+    head: u64,
+) -> Result<Vec<(u64, u64)>, Error> {
+    let room = ANSWERED.prefix_of(channel);
+    let mut start = room.start;
+    let mut threads = Vec::new();
+    loop {
+        let first = ANSWERED.scan(ctx, Range::new(start, room.end.clone()).limit(1))?;
+        let Some(((_, author, _), _)) = first.into_iter().next() else {
+            break;
+        };
+        let at = |last: u64| ANSWERED.key(&(channel.clone(), author.clone(), newest_first(last)));
+        let answered = ANSWERED.scan(ctx, Range::new(at(head), Some(at(since))))?;
+        threads
+            .extend((answered.into_iter()).map(|((_, _, last), root)| (root, newest_first(last))));
+        match ANSWERED.prefix_of(&(channel.clone(), author)).end {
+            Some(next) => start = next,
+            None => break,
+        }
+    }
+    Ok(threads)
+}
+
+fn unread_seqs(
+    ctx: &QueryCtx,
+    channel_id: &str,
+    position: &ReadPosition,
+    head: u64,
+    top: u64,
+) -> Result<Vec<u64>, Error> {
+    let channel = channel_id.to_owned();
+    let mut seqs = BTreeSet::new();
+    let floor = position.cursor(None);
+    if top > floor {
+        let at = |seq: u64| ROOTS.key(&(channel.clone(), newest_first(seq)));
+        let roots = ROOTS.scan(ctx, Range::new(at(top), Some(at(floor))))?;
+        seqs.extend(roots.into_iter().map(|(_, seq)| newest_first(seq)));
+    }
+    for (root, last) in answered_after(ctx, &channel, position.since, head)? {
+        let from = position.cursor(Some(root)).saturating_add(1);
+        let to = last.min(top);
+        if to < from {
+            continue;
+        }
+        let at = |seq: u64| REPLIES.key(&(channel.clone(), root, seq));
+        let replies = REPLIES.scan(ctx, Range::new(at(from), Some(at(to.saturating_add(1)))))?;
+        seqs.extend(replies.into_iter().map(|(_, _, seq)| seq));
+    }
+    Ok(seqs.into_iter().rev().collect())
+}
+
+fn unread_rows(
     ctx: &QueryCtx,
     account: AccountNumber,
     channel_id: &str,
     position: &ReadPosition,
-    lo: u64,
-    hi: u64,
-) -> Result<Vec<Unread>, Error> {
+    seqs: Vec<u64>,
+    want: usize,
+) -> Result<(Vec<Unread>, bool), Error> {
     let channel = channel_id.to_owned();
-    let rows: Vec<MsgRow> = stored_between(ctx, &channel, lo, hi.saturating_add(1))?
-        .into_iter()
-        .map(Stored::row)
-        .collect();
+    let mut seqs = seqs.into_iter().peekable();
+    let mut rows: Vec<MsgRow> = Vec::new();
+    while rows.len() < want {
+        let Some(seq) = seqs.next() else {
+            break;
+        };
+        let Some(held) = stored(ctx, &(channel.clone(), seq))? else {
+            continue;
+        };
+        let row = held.row();
+        let unread =
+            !row.deleted && row.author != Principal::Account(account) && !position.has_read(&row);
+        if unread {
+            rows.push(row);
+        }
+    }
+    let more = seqs.peek().is_some();
     let roots: BTreeSet<u64> = rows.iter().filter_map(|row| row.thread).collect();
     let followed = followed(
         ctx,
@@ -155,17 +235,12 @@ fn unread_between(
     let cut = NOTICES.get(ctx, &chosen)?;
     let unread = rows
         .into_iter()
-        .filter(|row| {
-            !row.deleted
-                && row.author != crate::Principal::Account(account)
-                && !position.has_read(row)
-        })
         .map(|row| Unread {
             meant: notice::why(&row, account, &followed, listening, cut).is_some(),
             row,
         })
         .collect();
-    Ok(unread)
+    Ok((unread, more))
 }
 
 fn tally(unread: &[Unread]) -> (u64, u64) {
@@ -182,7 +257,10 @@ pub(crate) fn counts(
     for (channel, position) in rooms {
         let to = head_of(ctx, channel, position)?;
         let unread = match to > position.since {
-            true => unread_between(ctx, account, channel, position, position.since + 1, to)?,
+            true => {
+                let seqs = unread_seqs(ctx, channel, position, to, to)?;
+                unread_rows(ctx, account, channel, position, seqs, usize::MAX)?.0
+            }
             false => Vec::new(),
         };
         let (unread, meant) = tally(&unread);
@@ -233,7 +311,6 @@ pub(crate) fn places(
 ) -> Result<PageResponse<UnreadPlace>, Error> {
     let listing = page.listing(ctx, abi::encode(&("unreads", account)))?;
     let budget = usize::try_from(listing.limit()).unwrap_or(usize::MAX);
-    let chunk = listing.limit();
     let mut order = Vec::new();
     for (channel, position) in rooms {
         let head = head_of(ctx, channel, position)?;
@@ -248,27 +325,23 @@ pub(crate) fn places(
     let mut taken: Vec<(usize, Unread)> = Vec::new();
     let mut next = None;
     for (at, (room, channel, position, head)) in order.iter().enumerate() {
-        let mut below = match start(listing.after(), room)? {
+        let top = match start(listing.after(), room)? {
             Start::Skip => continue,
-            Start::Head => head.saturating_add(1),
-            Start::Below(seq) => seq,
+            Start::Head => *head,
+            Start::Below(seq) => match seq.checked_sub(1) {
+                Some(top) => top,
+                None => continue,
+            },
         };
-        let floor = position.since + 1;
-        while below > floor && taken.len() < budget {
-            let lo = below.saturating_sub(chunk).max(floor);
-            let mut found = unread_between(ctx, account, channel, position, lo, below - 1)?;
-            found.reverse();
-            let room_left = budget - taken.len();
-            let filled = found.len() >= room_left;
-            found.truncate(room_left);
-            below = match (filled, found.last()) {
-                (true, Some(oldest)) => oldest.row.seq,
-                _ => lo,
-            };
-            taken.extend(found.into_iter().map(|one| (at, one)));
-        }
+        let seqs = unread_seqs(ctx, channel, position, *head, top)?;
+        let room_left = budget - taken.len();
+        let (found, rest) = unread_rows(ctx, account, channel, position, seqs, room_left)?;
+        let below = found
+            .last()
+            .map_or(top.saturating_add(1), |oldest| oldest.row.seq);
+        taken.extend(found.into_iter().map(|one| (at, one)));
         if taken.len() == budget {
-            let more = below > floor || at + 1 < order.len();
+            let more = rest || at + 1 < order.len();
             next = more.then(|| [room.as_slice(), &below.to_be_bytes()].concat());
             break;
         }

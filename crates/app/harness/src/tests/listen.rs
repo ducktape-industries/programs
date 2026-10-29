@@ -196,6 +196,7 @@ impl Program for Heard {
                     next_out: 1,
                     refused: None,
                     closed: false,
+                    validators: Vec::new(),
                 }))
             }
             other => return Err(::program::invalid(format!("not asked here: {other:?}"))),

@@ -572,6 +572,12 @@ impl Input {
             placeholder: String::new(),
             options: wire::InputOptions {
                 label: label.into(),
+                text_input: wire::TextInput {
+                    autocorrect: true,
+                    autocapitalize: wire::Autocapitalize::Sentences,
+                    suggestions: true,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             secure: false,
@@ -628,14 +634,6 @@ impl Input {
         self
     }
 
-    // What a software keyboard is told (`TextInputConfiguration`'s fields
-    // but `secure`, which is `Input::secure`). gpui's default turns every
-    // assistance OFF (no autocorrect, no capitalization, no suggestions),
-    // so a field of free prose sets them on at the call site, and a field
-    // whose text is not prose (a name, a code, an address) says what it is
-    // (rule 7).
-
-    /// The platform may correct what is typed: off for a name, a code, an address.
     pub fn autocorrect(mut self, autocorrect: bool) -> Self {
         self.options.text_input.autocorrect = autocorrect;
         self

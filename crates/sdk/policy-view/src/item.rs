@@ -756,9 +756,7 @@ fn transferring<V: 'static>(
                 PERSON.to_owned(),
             )
             .placeholder("Ada or #12")
-            .disabled(busy)
-            .autocorrect(false)
-            .autocapitalize(Autocapitalize::None);
+            .disabled(busy);
             let input = match busy {
                 true => input,
                 false => input.on_submit(

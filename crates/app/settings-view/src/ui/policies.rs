@@ -455,9 +455,7 @@ fn people(
         PERSON.to_owned(),
     )
     .placeholder(words::ADD_PERSON.prompt)
-    .disabled(busy)
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None);
+    .disabled(busy);
     let input = match busy {
         true => input,
         false => {

@@ -109,12 +109,15 @@ pub(crate) fn attention(
     author: Principal,
 ) -> Result<Option<MsgRow>, Error> {
     let channel_id = channel_id.to_owned();
-    let newest = ANSWERED.prefix_of(&(channel_id.clone(), author)).limit(1);
-    ANSWERED
-        .scan(ctx, newest)?
-        .first()
-        .map(|(_, root)| message(ctx, &channel_id, *root))
-        .transpose()
+    let mut newest = ANSWERED.prefix_of(&(channel_id.clone(), author)).limit(1);
+    while let Some((key, root)) = ANSWERED.scan(ctx, newest.clone())?.into_iter().next() {
+        let row = message(ctx, &channel_id, root)?;
+        if !row.deleted {
+            return Ok(Some(row));
+        }
+        newest = newest.after(ANSWERED.key(&key));
+    }
+    Ok(None)
 }
 
 pub(crate) fn roots(
@@ -397,7 +400,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Quoted(_)
         | Reply::LinkPreviews(_)
         | Reply::InTimeline(_)
-        | Reply::Emojis(_) => vec![],
+        | Reply::Emojis(_)
+        | Reply::Attached(_) => vec![],
     }
 }
 

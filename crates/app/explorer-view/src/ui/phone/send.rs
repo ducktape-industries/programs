@@ -33,8 +33,6 @@ pub(super) fn sheet(view: &Explorer, cx: Cx, k: &Look) -> Option<AnyElement> {
     let reread = cx.listener(|view: &mut Explorer, _: &TextChange, _, cx| view.read_op(cx));
     let input = Input::new("explorer-send-op", &sending.op, words::OP)
         .placeholder(words::OP_HINT)
-        .autocapitalize(Autocapitalize::None)
-        .autocorrect(false)
         .on_change(reread);
     let field = design::field(input, &k.ladder, &k.theme)
         .label(words::OP)

@@ -93,11 +93,12 @@ impl Chat {
             let targeted = messages[range.clone()].iter().any(|message| {
                 self.message_focused(pane, message.seq) || self.find_current() == Some(message.seq)
             });
+            let failures = failures(&messages[range.clone()]);
             let expanded = drawn
                 .burst_disclosures
                 .get(&first.id)
                 .copied()
-                .unwrap_or(targeted);
+                .unwrap_or(targeted || failures > 0);
             groups.insert(
                 first.id.clone(),
                 Burst {
@@ -105,7 +106,7 @@ impl Chat {
                     program: first.author.clone(),
                     count: range.len(),
                     expanded,
-                    failures: failures(&messages[range.clone()]),
+                    failures,
                 },
             );
             original_indices.push(range.start);

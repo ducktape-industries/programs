@@ -175,10 +175,10 @@ fn the_filter_carries_its_keyboard_hints() {
     let Some(Node::Field { options, .. }) = cx.find("members-filter") else {
         panic!("no filter field");
     };
-    assert!(!options.text_input.autocorrect);
+    assert!(options.text_input.autocorrect && options.text_input.suggestions);
     assert_eq!(
         options.text_input.autocapitalize,
-        view::wire::Autocapitalize::None
+        view::wire::Autocapitalize::Sentences
     );
 }
 

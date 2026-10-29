@@ -1,6 +1,6 @@
 //! A draft's files as they go up (picked, pasted or dropped; put, then committed to files under the
-//! draft's message, landed once a block holds them), and the files messages carry, read from files
-//! alone, by the path and snapshot the message names: each one's chunks to save, its picture.
+//! draft's message, landed once a block holds them), and the files messages carry, read by the file
+//! object chat holds for each, else by its path and snapshot: each one's chunks to save, its picture.
 pub(crate) mod gallery;
 
 use chat::Block;
@@ -896,17 +896,16 @@ async fn read_attachment(
     file: &Attachment,
     mut metadata: impl FnMut(Vec<[u8; 32]>),
 ) -> Result<Found, Error> {
-    let stat = |at| files::ask::Stat {
+    let asked = chat::ask::Attached {
         path: file.path.clone(),
-        at,
+        snapshot: file.snapshot,
     };
-    let recorded = Some(BlobId::Sha256(file.snapshot));
-    let (at, entry) = match host.query(stat(recorded)).await {
-        Err(refusal) if refusal.code == program::code::NOT_FOUND => host.query(stat(None)).await?,
-        answer => answer?,
-    };
-    let Some(files::Node::File { file: object, .. }) = entry.map(|entry| entry.node) else {
-        return Ok(Found::Absent(at));
+    let (at, object) = match host.query(asked).await? {
+        Some(object) => (None, object),
+        None => match named_at(&host, file).await? {
+            (at, Some(object)) => (at, object),
+            (at, None) => return Ok(Found::Absent(at)),
+        },
     };
     let object: files::FileObj = abi::decode(&blob(&host, &object).await?)
         .map_err(|refusal| view::host::malformed(refusal.sentence))?;
@@ -936,6 +935,26 @@ async fn read_attachment(
         picture,
         site,
     }))
+}
+
+async fn named_at(
+    host: &Host,
+    file: &Attachment,
+) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
+    let stat = |at| files::ask::Stat {
+        path: file.path.clone(),
+        at,
+    };
+    let recorded = Some(BlobId::Sha256(file.snapshot));
+    let (at, entry) = match host.query(stat(recorded)).await {
+        Err(refusal) if refusal.code == program::code::NOT_FOUND => host.query(stat(None)).await?,
+        answer => answer?,
+    };
+    let object = match entry.map(|entry| entry.node) {
+        Some(files::Node::File { file, .. }) => Some(file),
+        _ => None,
+    };
+    Ok((at, object))
 }
 
 async fn range(

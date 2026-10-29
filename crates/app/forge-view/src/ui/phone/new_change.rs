@@ -145,8 +145,6 @@ fn title_field(
         cx.notify();
     });
     let input = Input::new(id("forge-change-title"), &form.title, "Title")
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
         .placeholder(words::TITLE_PROMPT)
         .on_change(typed);
     design::field(input, ladder, theme)
@@ -157,10 +155,8 @@ fn title_field(
 }
 
 fn body_field(form: &ChangeForm, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
-    let field = Textarea::new(id("forge-change-body"), &form.body, "Body")
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
-        .placeholder(words::BODY_PROMPT);
+    let field =
+        Textarea::new(id("forge-change-body"), &form.body, "Body").placeholder(words::BODY_PROMPT);
     design::field(field, ladder, theme).label("Body")
 }
 

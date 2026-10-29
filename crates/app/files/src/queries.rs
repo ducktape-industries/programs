@@ -10,7 +10,8 @@ use crate::cursor::Walk;
 use crate::objects::{At, digest, file_at, read as read_file, tree_at};
 use crate::paths::{Roots, join, segments};
 use crate::state::{
-    DIFFS, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, minted, newest_first, resolve,
+    DIFFS, HEAD, HISTORY, PINS, RECORDED_FROM, SNAPSHOTS, changed_after, minted, newest_first,
+    recorded_since, resolve,
 };
 use crate::tree::{Followed, follow};
 use crate::{
@@ -55,6 +56,29 @@ fn age(ctx: &QueryCtx, row: &SnapshotRow) -> Result<At, Error> {
     })
 }
 
+fn walk(ctx: &QueryCtx, row: &SnapshotRow, segments: &[String]) -> Result<(Followed, At), Error> {
+    let at = age(ctx, row)?;
+    let unchanged_since_row = match at {
+        At::Head => false,
+        At::Older => {
+            recorded_since(ctx, row.seq)? && changed_after(ctx, segments, row.seq)?.is_none()
+        }
+    };
+    let head = match unchanged_since_row {
+        true => HEAD.get(ctx)?,
+        false => None,
+    };
+    if let Some(head) = head {
+        let followed = follow(ctx, &head.root, segments, At::Head)?;
+        let reached_without_a_symlink =
+            matches!(&followed, Followed::Reached { path, .. } if path.as_slice() == segments);
+        if reached_without_a_symlink {
+            return Ok((followed, At::Head));
+        }
+    }
+    Ok((follow(ctx, &row.root, segments, at)?, at))
+}
+
 fn info(ctx: &QueryCtx, path: String, node: Node, at: At) -> Result<EntryInfo, Error> {
     let meta = match &node {
         Node::File { file: id, .. } => file_at(ctx, id, at)?.meta,
@@ -72,8 +96,8 @@ pub(crate) fn stat(
     let Some(row) = resolve(ctx, at)? else {
         return Ok((None, None));
     };
-    let at = age(ctx, &row)?;
-    let entry = match follow(ctx, &row.root, &segments, at)? {
+    let (followed, at) = walk(ctx, &row, &segments)?;
+    let entry = match followed {
         Followed::Reached { path: real, node } => Some(info(ctx, join(&real), node, at)?),
         Followed::Dangling { path: link, target } => {
             Some(info(ctx, join(&link), Node::Symlink { target }, at)?)
@@ -154,8 +178,8 @@ pub(crate) fn read(
     let segments = segments(path)?;
     let row = resolve(ctx, at)?
         .ok_or_else(|| not_found(format!("nothing is at {path}: no commit yet")))?;
-    let at = age(ctx, &row)?;
-    let (size, bytes) = match follow(ctx, &row.root, &segments, at)? {
+    let (followed, at) = walk(ctx, &row, &segments)?;
+    let (size, bytes) = match followed {
         Followed::Reached {
             node: Node::File { file: id, size, .. },
             ..

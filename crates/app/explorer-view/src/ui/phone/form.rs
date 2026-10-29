@@ -75,10 +75,8 @@ fn labelled(form: &Form, field: FormField, k: &Look) -> AnyElement {
     let input = Input::new(field.id(), form.text(field), field.label()).placeholder(field.hint());
     let input = match field.takes() {
         Takes::Number => input.virtual_keyboard(VirtualKeyboard::Numeric),
-        Takes::Id => input
-            .autocapitalize(Autocapitalize::None)
-            .autocorrect(false),
-        Takes::Hex => input.autocapitalize(Autocapitalize::None),
+        Takes::Id => input,
+        Takes::Hex => input,
     };
     let input = match Problem::of(form.problem.as_ref(), field) {
         Some(sentence) => input

@@ -690,8 +690,6 @@ fn composer(forge: &Forge, cx: &mut Context<Forge>, ladder: &Ladder, theme: &The
     let scope = forge.reply_scope().unwrap_or_default();
     let blank = forge.reply.is_blank();
     let field = Textarea::new(id("forge-reply"), &forge.reply, words::REPLY_IN_CHANGE)
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
         .read_only(!me)
         .placeholder(words::REPLY_IN_CHANGE);
     let row = div()

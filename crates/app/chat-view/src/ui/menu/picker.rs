@@ -325,8 +325,6 @@ fn search(
     ladder: &Ladder,
 ) -> Div {
     let input = Input::new(key, &chat.picker.query, words::FIND_EMOJI)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .placeholder(words::SEARCH_EMOJI)
         .on_change(cx.listener(|chat, _: &view::wire::TextChange, _, _| chat.picker.searched()));
     let first = chat

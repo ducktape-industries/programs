@@ -1,6 +1,7 @@
-//! The links this view opens and is opened by: a thread's place shown by its program, and
-//! the work-record link `duck://<chain>/<script.calls>/<agent>/<place>` chat opens into this
-//! view, for an agent whose script calls harness.
+//! The links this view opens and is opened by: a thread's place shown by its program, the
+//! work-record link `duck://<chain>/<script.calls>/<agent>/<place>` chat opens into this view, and
+//! an agent's tab and range, `<agent>/<tab>[/<range>]`.
+use crate::usage::{Span, Tab};
 
 /// What a route handed to this view names: `<agent>[/<place>]`, delivered decoded and
 /// joined, so `12/chat/general` is agent 12 at harness's place `chat/general`.
@@ -10,6 +11,22 @@ pub fn route_target(route: &str) -> Option<(u64, Option<String>)> {
         None => (route, None),
     };
     Some((agent.parse().ok()?, place.filter(|place| !place.is_empty())))
+}
+
+pub(crate) fn usage_target(route: &str) -> Option<(u64, Tab, Option<Span>)> {
+    let mut parts = route.split('/');
+    let agent = parts.next()?.parse().ok()?;
+    let tab_word = parts.next()?;
+    let tab = Tab::ALL.into_iter().find(|tab| tab.word() == tab_word)?;
+    let span = match parts.next() {
+        None => None,
+        Some(word) => Some(
+            Span::ALL
+                .into_iter()
+                .find(|span| span.word() == Some(word))?,
+        ),
+    };
+    parts.next().is_none().then_some((agent, tab, span))
 }
 
 pub fn create_target(route: &str) -> Option<u64> {
@@ -57,6 +74,24 @@ mod tests {
         assert_eq!(create_target("19"), None);
         assert_eq!(create_target("create/scout"), None);
         assert_eq!(route_target("create/19"), None);
+    }
+
+    #[test]
+    fn an_agent_s_tab_and_range_are_a_route_of_their_own() {
+        assert_eq!(
+            usage_target("17/metrics/7d"),
+            Some((17, Tab::Metrics, Some(Span::Week)))
+        );
+        assert_eq!(usage_target("17/calls"), Some((17, Tab::Calls, None)));
+        assert_eq!(
+            usage_target("17/setup/24h"),
+            Some((17, Tab::Setup, Some(Span::Day)))
+        );
+        assert_eq!(usage_target("17/metrics/1y"), None);
+        assert_eq!(usage_target("17/metrics/7d/more"), None);
+        assert_eq!(usage_target("17/chat/general"), None);
+        assert_eq!(usage_target("17"), None);
+        assert_eq!(usage_target("chief/metrics"), None);
     }
 
     #[test]

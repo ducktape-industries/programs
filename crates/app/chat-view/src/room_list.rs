@@ -20,13 +20,6 @@ pub(crate) enum Entry {
     Folder(String),
 }
 
-// A job's room (`j-…`, under folders too: `jobs/j-097`) or a program's own
-// (a change's review): what `#` offers only once something is typed.
-pub(crate) fn is_work(info: &ChannelInfo) -> bool {
-    chat::namespace::program(&info.channel.id).is_some()
-        || label(&info.channel.name).starts_with("j-")
-}
-
 // A direct room in the list: the room and the other person.
 pub(crate) struct DmEntry<'a> {
     pub info: &'a ChannelInfo,
@@ -421,18 +414,6 @@ impl Chat {
         let mut list = self.held_rooms();
         list.dms.sort_by_key(|dm| Reverse(self.recency(dm)));
         list
-    }
-
-    // Whether the reader is in `info`'s room: opened on this device, listened to, written in, or
-    // theirs.
-    pub(crate) fn is_in(&self, info: &ChannelInfo) -> bool {
-        let id = info.channel.id.as_str();
-        let owner = self.my_account().map(Principal::Account);
-        self.opened.contains(id)
-            || self.seated.as_ref().is_some_and(|seats| seats.contains(id))
-            || self.listening.contains(id)
-            || self.posted.contains(id)
-            || owner.as_ref() == Some(&info.channel.owner)
     }
 
     fn listed_for_me(&self, info: &ChannelInfo) -> bool {

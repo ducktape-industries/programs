@@ -672,8 +672,6 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
             theme,
         ));
     let field = Textarea::new(id("forge-comment-body"), &open.body, "Comment")
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
         .placeholder(words::COMMENT_PROMPT);
     let field = design::field(field, ladder, theme)
         .when(!error.is_empty(), |field| field.problem(error.clone()));

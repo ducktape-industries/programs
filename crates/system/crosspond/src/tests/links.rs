@@ -14,6 +14,11 @@ fn open_pins_the_trusted_set_and_refuses_a_known_id() {
         next_out: 1,
         refused: None,
         closed: false,
+        validators: {
+            let mut keys = seat_keys(&[1, 2, 3, 4]);
+            keys.sort();
+            keys
+        },
     };
     assert_eq!(link, expected);
     let again = Op::Open {
@@ -176,6 +181,11 @@ fn a_closed_link_opens_again_from_fresh_trust_and_keeps_its_sequence_numbers() {
         next_out: 2,
         refused: None,
         closed: false,
+        validators: {
+            let mut keys = seat_keys(&[5, 6, 7]);
+            keys.sort();
+            keys
+        },
     };
     assert_eq!(link_of(&chain, THERE), Some(expected));
     assert_eq!(code_of(vote(&chain, &reopen)), code::ALREADY_EXISTS);

@@ -435,8 +435,6 @@ fn composer(
                 .border_color(theme.surface)
                 .bg(theme.surface)
                 .text_size(px(14.5))
-                .autocorrect(true)
-                .suggestions(true)
                 .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx))),
         )
         .child(

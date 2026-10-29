@@ -49,8 +49,6 @@ fn title_row(
         cx.notify();
     });
     let input = Input::new("search", &chat.search.draft, words::SEARCH_MESSAGES)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .virtual_keyboard(VirtualKeyboard::Search)
         .input_action(TextInputAction::Search)
         .placeholder(words::SEARCH_MESSAGES)

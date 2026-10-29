@@ -6,11 +6,11 @@ use ::program::{Awaiting, Ctx, ExecCtx, MessageId, Outcome};
 use ::program::{Error, Program, QueryCtx};
 
 use crate::queries::{
-    holder, home, link_row, linked, name, named, outbound, ports, receipts, status,
+    alias, holder, home, link_row, linked, name, named, outbound, ports, receipts, status,
 };
 #[cfg(feature = "program")]
 use crate::rules::{
-    Sending, close, deliver, hold, init, open, port, pump, repin, replied, send, send_for,
+    Sending, acked, close, deliver, hold, init, open, port, repin, replied, send, send_for,
     take_header,
 };
 use crate::{Op, PROGRAM, Query, Reply};
@@ -53,6 +53,7 @@ impl Program for Crosspond {
             Query::Home => Ok(Reply::Home(home(ctx)?)),
             Query::Linked { name } => Ok(Reply::Linked(linked(ctx, &name)?)),
             Query::Holder => Ok(Reply::Holder(holder(ctx)?)),
+            Query::Alias(account) => Ok(Reply::Alias(alias(ctx, account)?)),
         }
     }
 }
@@ -106,7 +107,6 @@ impl Awaiting for Crosspond {
                 };
                 send_for(&ctx, sending, account).await
             }
-            Op::Pump { to } => pump(&ctx, to).await,
             Op::Header { from, header } => take_header(&ctx, from, header),
             Op::DeliverProven {
                 from,
@@ -115,6 +115,10 @@ impl Awaiting for Crosspond {
                 packets,
             } => deliver(&ctx, from, epoch, low, packets),
             Op::Hold { holder } => hold(&ctx, holder),
+            Op::Acked {
+                from,
+                acked: answer,
+            } => acked(&ctx, &from, answer),
         }
     }
 }

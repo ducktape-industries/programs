@@ -5,9 +5,10 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "borsh",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -531,7 +532,7 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "borsh",
@@ -748,6 +749,7 @@ dependencies = [
  "describe",
  "design",
  "ducklink",
+ "files",
  "identity",
  "markdown",
  "ownership",
@@ -1211,7 +1213,7 @@ dependencies = [
 [[package]]
 name = "commonware-storage"
 version = "2026.9.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "ahash",
  "anyhow",
@@ -1321,7 +1323,7 @@ dependencies = [
 [[package]]
 name = "consensus"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "arc-swap",
@@ -2443,7 +2445,7 @@ checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 [[package]]
 name = "fixture-wasm"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "serde",
  "serde_json",
@@ -3346,7 +3348,7 @@ dependencies = [
 [[package]]
 name = "host"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "async-trait",
@@ -3816,7 +3818,7 @@ dependencies = [
 [[package]]
 name = "keyscheme"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "base64 0.22.1",
@@ -4206,7 +4208,7 @@ dependencies = [
 [[package]]
 name = "node"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "borsh",
@@ -5559,7 +5561,7 @@ dependencies = [
 [[package]]
 name = "runtime"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "async-trait",
@@ -6118,7 +6120,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 [[package]]
 name = "state"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=39326081b84fbd1963d241b7290b20b09ad65d68#39326081b84fbd1963d241b7290b20b09ad65d68"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=b22e7d0647a5067ed0da88b34f9c2d3c918bd77a#b22e7d0647a5067ed0da88b34f9c2d3c918bd77a"
 dependencies = [
  "abi",
  "borsh",

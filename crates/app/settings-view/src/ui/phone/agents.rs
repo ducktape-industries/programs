@@ -539,9 +539,7 @@ fn people(
         form,
         label.clone(),
         words::ADD_PERSON.prompt,
-    )
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None);
+    );
     let add = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
         v.submit_listed_person(number, cx)
     });
@@ -670,10 +668,7 @@ fn add_key(
         words::KEY_REQUEST,
     )
     .placeholder(words::ADD_KEY.prompt)
-    .read_only(form.busy)
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
-    .suggestions(false);
+    .read_only(form.busy);
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
     let cancel = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.close_sheet(cx));
     add_sheet(

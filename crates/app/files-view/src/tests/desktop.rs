@@ -1498,12 +1498,20 @@ fn a_link_opened_into_files_opens_what_is_at_its_path() {
     routes.send(tail.join("/"));
     cx.run_until_parked();
     assert!(cx.has_text(NOTES), "the file's page: {:?}", cx.texts());
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShowing>().last(),
+        Some(&tail.join("/"))
+    );
     routes.send("home/dev/docs".into());
     cx.run_until_parked();
     assert!(
         cx.has_text("plan.md"),
         "the folder's page: {:?}",
         cx.texts()
+    );
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShowing>().last(),
+        Some(&"home/dev/docs".to_owned())
     );
     routes.send("home/dev/gone.txt".into());
     cx.run_until_parked();

@@ -207,7 +207,7 @@ fn a_view_moved_into_new_code_keeps_what_the_reader_set() {
     cx.update(&view, |chat, _, cx| chat.load_channels(cx));
     cx.run_until_parked();
     assert!(
-        view.read(|chat| chat.is_in(chat.info("random").expect("random"))),
+        view.read(|chat| chat.opened.contains("random")),
         "opened on the device before the swap"
     );
     cx.update(&view, |chat, _, cx| chat.choose("j-075".into(), cx));

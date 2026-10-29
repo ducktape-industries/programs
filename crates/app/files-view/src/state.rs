@@ -419,6 +419,8 @@ pub struct Files {
     pub(crate) path_policy: policy_view::Editing,
     #[serde(skip)]
     pub(crate) source: Option<String>,
+    #[serde(skip)]
+    pub(crate) showing: Option<String>,
 }
 
 fn picture_zoom() -> f32 {
@@ -448,6 +450,7 @@ impl Default for Files {
             picking: false,
             path_policy: policy_view::Editing::default(),
             source: None,
+            showing: None,
         }
     }
 }
