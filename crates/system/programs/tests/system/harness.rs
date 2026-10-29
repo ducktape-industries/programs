@@ -627,23 +627,17 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
             .unwrap()
             .clone();
         assert_eq!(messages.len(), 3);
-        let receipt = &messages[2]["content"][0];
+        let answered = &messages[2]["content"][0];
         assert_eq!(
-            (&receipt["type"], &receipt["tool_use_id"]),
+            (&answered["type"], &answered["tool_use_id"]),
             (&json!("tool_result"), &json!("toolu_1"))
         );
-        let receipt = receipt["content"].as_str().unwrap();
-        assert!(receipt.starts_with("Accepted as call toolu_1"), "{receipt}");
-        let content = messages[2]["content"].as_array().unwrap();
-        assert_eq!(content.len(), 2);
-        assert_eq!(content[1]["type"], json!("text"));
         assert_eq!(
-            content[1]["text"],
-            json!(format!(
-                "Result of tool call toolu_1 (files_write):\n{result}"
-            )),
-            "the completed write accompanies its receipt"
+            answered["content"],
+            json!(result),
+            "the completed write answers its call in place"
         );
+        assert_eq!(messages[2]["content"].as_array().unwrap().len(), 1);
         assert_eq!(
             next.delivery,
             egress::Delivery::Batches {
@@ -800,8 +794,11 @@ fn a_mentioned_agent_commits_files_to_forge_as_itself() {
             },
         }]);
         net.answer(asked.id, model_reply(commit, "tool_use")).await;
-        let [relay] = net.assigned(RELAY).await.try_into().unwrap();
-        net.answer(relay.id, Vec::new()).await;
+        net.tick().await;
+        assert!(
+            net.assigned(RELAY).await.is_empty(),
+            "forge commits on chain"
+        );
         let results = net.results(thread.id).await;
         let [(call, text, failed)] = &results[..] else {
             panic!("the call has one result: {results:?}");
@@ -967,10 +964,10 @@ fn streamed_post(input: ScoutInput) {
         assert!(net.threads(echo).await.is_empty(), "a post still forming wakes no one");
 
         net.stream(asked.id, &events, 3..5).await;
-        let [relay] = net.assigned(RELAY).await.try_into().unwrap();
         net.stream(asked.id, &events, 5..events.len()).await;
         net.end_stream(asked.id, events.len() as u64).await;
-        net.answer(relay.id, Vec::new()).await;
+        net.tick().await;
+        assert!(net.assigned(RELAY).await.is_empty(), "chat posts on chain");
         let whole = message(&net, &id).await.expect("the post lands once its call runs");
         assert_eq!(whole.author, program::Principal::Account(agent));
         assert_eq!(
@@ -978,8 +975,8 @@ fn streamed_post(input: ScoutInput) {
             chat::parse_message(&format!("<@{echo}> please check"))
         );
         let frames = net.frames(thread.id).await;
-        let [.., Body::Turn { .. }, Body::Receipt { call, .. }] = &frames[..] else {
-            panic!("the turn, then its receipt: {frames:?}");
+        let [.., Body::Turn { .. }, Body::Result { call, .. }] = &frames[..] else {
+            panic!("the turn, then its result in place: {frames:?}");
         };
         assert_eq!(call, "toolu_p");
         let results = net.results(thread.id).await;
