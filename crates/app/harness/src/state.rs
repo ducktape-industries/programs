@@ -410,8 +410,9 @@ pub fn written(key: &[u8]) -> Option<Written> {
     if let Some((agent, thread)) = under::<(AccountNumber, u64)>(&FINAL_ERRORS.key(&()), key) {
         return Some(Written::FinalError { agent, thread });
     }
-    let threads: [(Vec<u8>, OfThread); 9] = [
+    let threads: [(Vec<u8>, OfThread); 10] = [
         (THREADS.key(&()), Written::Thread),
+        (crate::external::EXTERNAL.key(&()), Written::Thread),
         (HELD.key(&()), Written::Held),
         (WITHHELD.key(&()), Written::Withheld),
         (PARTIALS.key(&()), Written::Partial),
@@ -434,6 +435,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         PLACES.key(&()),
         BOUND.key(&()),
         OPENERS.key(&()),
+        crate::external::EXTERNAL_AGENTS.key(&()),
     ];
     for prefix in agents {
         if let Some(agent) = under::<AccountNumber>(&prefix, key) {

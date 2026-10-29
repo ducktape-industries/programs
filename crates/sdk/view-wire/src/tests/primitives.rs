@@ -162,6 +162,7 @@ fn an_undeclared_piece_is_found_in_the_tree_a_patch_and_a_tooltip() {
         id: ElementIdWire::Name("artifact".into()),
         link: "duck://dognet-b5b6ea90/files/shared/plan.html".into(),
         style: StyleId(0),
+        open: false,
     };
     let in_tree = Frame {
         root: Some(column(vec![text("a"), column(vec![web])])),

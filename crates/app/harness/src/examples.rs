@@ -1,6 +1,6 @@
 //! A working value of each harness op and query an agent or a person sends, as `#[tool_op]` and
 //! `#[tool_query]` name them; the ops other programs deliver take the example the schema makes.
-use crate::{Op, PageRequest, Place, Query, Wire};
+use crate::{Body, Op, PageRequest, Partial, Place, Principal, Query, Said, Wire};
 
 fn page() -> PageRequest {
     PageRequest {
@@ -361,5 +361,37 @@ pub(crate) fn tool() -> Query {
     Query::Tool {
         thread: 7,
         call: "toolu_1".into(),
+    }
+}
+
+pub(crate) fn open_external() -> Op {
+    Op::OpenExternal {
+        agent: 24,
+        place: "chat/j-111".into(),
+        topic: "Fixing the flaky test".into(),
+    }
+}
+
+pub(crate) fn record() -> Op {
+    Op::Record {
+        thread: 144,
+        from: 0,
+        bodies: vec![
+            Body::Post {
+                author: Principal::Account(18),
+                text: "Fix the flaky test".into(),
+            },
+            Body::Notice {
+                text: "Session started on a cloud VM".into(),
+            },
+        ],
+        forming: Some(Partial {
+            said: vec![Said::ToolUse {
+                id: "toolu_1".into(),
+                name: "Bash".into(),
+                input: "{\"command\":\"cargo test\"}".into(),
+            }],
+            ..Partial::new(Wire::Harness)
+        }),
     }
 }

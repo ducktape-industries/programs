@@ -41,7 +41,9 @@ fn adopted(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Er
         let later = newest
             .as_ref()
             .is_none_or(|newest| row.last_height > newest.last_height);
-        if canonical && open_and_idle && later {
+        let harness_runs_it = !crate::external::is_external(ctx, row.id);
+        let adoptable = canonical && open_and_idle && later && harness_runs_it;
+        if adoptable {
             newest = Some(row);
         }
     }
@@ -216,14 +218,15 @@ pub(crate) fn bound_at(
     Ok(None)
 }
 
-enum Opening {
+pub(crate) enum Opening {
     Fresh,
     Fork { from: u64 },
     Bound(Place),
     Branch { from: u64, place: Place },
+    External,
 }
 
-fn open(
+pub(crate) fn open(
     ctx: &ExecCtx,
     agent: &Agent,
     place: String,
@@ -239,6 +242,7 @@ fn open(
             "conversation {id}, a branch of conversation {from}, bound to {}",
             place.words()
         ),
+        Opening::External => format!("conversation {id}, kept outside harness by its agent"),
     };
     let row = ThreadRow {
         id,
@@ -265,7 +269,10 @@ fn open(
         last_time: 0,
     };
     COUNT.put(ctx, &id);
-    crate::kept::opened(ctx, agent, id)?;
+    let harness_runs_it = !matches!(opening, Opening::External);
+    if harness_runs_it {
+        crate::kept::opened(ctx, agent, id)?;
+    }
     BY_AGENT.insert(ctx, &(agent.number, newest_first(id)));
     crate::sessions::opened(ctx, agent.number, id);
     let predecessor = match opening {
@@ -285,6 +292,7 @@ fn open(
             VACATED.remove(ctx, &key);
             vacated
         }
+        Opening::External => None,
     };
     if let Some(from) = predecessor {
         took_over(ctx, from, id)?;

@@ -56,6 +56,11 @@ pub fn holds_by_name(name: &str) -> Holds {
     }
 }
 
+pub fn is_page(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.ends_with(".html") || name.ends_with(".htm")
+}
+
 /// The glyph an entry's row leads with: a folder's, a link's, else what
 /// its name says the file holds.
 pub fn entry_glyph(entry: &EntryInfo) -> &'static str {
@@ -412,6 +417,8 @@ pub struct Files {
     pub(crate) picking: bool,
     #[serde(skip)]
     pub(crate) path_policy: policy_view::Editing,
+    #[serde(skip)]
+    pub(crate) source: Option<String>,
 }
 
 fn picture_zoom() -> f32 {
@@ -440,6 +447,7 @@ impl Default for Files {
             picture_zoom: picture_zoom(),
             picking: false,
             path_policy: policy_view::Editing::default(),
+            source: None,
         }
     }
 }
@@ -447,6 +455,21 @@ impl Default for Files {
 impl Files {
     pub(crate) fn page(&self) -> &Route {
         self.pages.top()
+    }
+
+    pub(crate) fn shows_source(&self, path: &str) -> bool {
+        self.source.as_deref() == Some(path)
+    }
+
+    pub(crate) fn show_source(&mut self, path: &str, source: bool) {
+        self.source = source.then(|| path.to_owned());
+    }
+
+    pub(crate) fn page_link(&self, path: &str) -> Option<String> {
+        let drawn = is_page(path) && !self.shows_source(path);
+        drawn
+            .then(|| crate::actions::link(&self.chain, path))
+            .flatten()
     }
 
     pub(crate) fn is_root(&self, path: &str) -> bool {

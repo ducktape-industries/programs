@@ -53,7 +53,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `socket.send`, `host.random` and the manifest's `hosts` line. Level 10:
 // `Event::WebSocket` and `WebCommand::SocketAccept`, `SocketSend` and
 // `SocketClose`: a view serves a socket the page in its web pane opens.
-pub const WIRE_LEVEL: u32 = 12;
+// Level 13: `Node::Artifact`'s `open`.
+pub const WIRE_LEVEL: u32 = 13;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

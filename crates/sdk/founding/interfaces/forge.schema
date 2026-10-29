@@ -467,6 +467,214 @@
       }
     ],
     [
+      "CollectPhase",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Roots",
+              "CollectPhase__Roots"
+            ],
+            [
+              1,
+              "Walking",
+              "CollectPhase__Walking"
+            ],
+            [
+              2,
+              "WalkingStaged",
+              "CollectPhase__WalkingStaged"
+            ],
+            [
+              3,
+              "Marked",
+              "CollectPhase__Marked"
+            ],
+            [
+              4,
+              "Clearing",
+              "CollectPhase__Clearing"
+            ],
+            [
+              5,
+              "Finished",
+              "CollectPhase__Finished"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CollectPhase__Clearing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__Finished",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__Marked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__Roots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "RootTable"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectPhase__Walking",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__WalkingStaged",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectStep",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mark",
+              "CollectStep__Mark"
+            ],
+            [
+              1,
+              "Release",
+              "CollectStep__Release"
+            ],
+            [
+              2,
+              "Finish",
+              "CollectStep__Finish"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CollectStep__Finish",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectStep__Mark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectStep__Release",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "BlobId"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Collection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "phase",
+                "CollectPhase"
+              ],
+              [
+                "kept",
+                "u64"
+              ],
+              [
+                "released",
+                "u64"
+              ],
+              [
+                "released_bytes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CommitInfo",
       {
         "struct": {
@@ -1238,6 +1446,33 @@
       }
     ],
     [
+      "ListPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listed",
+                "u64"
+              ],
+              [
+                "unkept",
+                "u64"
+              ],
+              [
+                "unkept_bytes",
+                "u64"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Listed",
       {
         "struct": {
@@ -1533,6 +1768,11 @@
               29,
               "RequireReview",
               "Op__RequireReview"
+            ],
+            [
+              30,
+              "Collect",
+              "Op__Collect"
             ]
           ]
         }
@@ -1828,6 +2068,21 @@
               [
                 "from",
                 "Revision"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Collect",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "step",
+                "CollectStep"
               ]
             ]
           }
@@ -2287,6 +2542,26 @@
       }
     ],
     [
+      "Option<Collection>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Collection"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<EntryKind>",
       {
         "enum": {
@@ -2301,6 +2576,26 @@
               1,
               "Some",
               "EntryKind"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ListPage>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ListPage"
             ]
           ]
         }
@@ -3001,6 +3296,11 @@
               32,
               "Entries",
               "Query__Entries"
+            ],
+            [
+              33,
+              "Collection",
+              "Query__Collection"
             ]
           ]
         }
@@ -3145,6 +3445,29 @@
               [
                 "walk",
                 "Walk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Collection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "Option<BlobId>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -3742,6 +4065,11 @@
               29,
               "Entries",
               "Reply__Entries"
+            ],
+            [
+              30,
+              "Collection",
+              "Reply__Collection"
             ]
           ]
         }
@@ -3890,6 +4218,29 @@
               [
                 "next",
                 "Walk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Collection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "collection",
+                "Option<Collection>"
+              ],
+              [
+                "page",
+                "Option<ListPage>"
               ]
             ]
           }
@@ -4355,6 +4706,10 @@
               [
                 "AdoptOwners",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "Collect",
+                "Collection"
               ]
             ]
           }
@@ -4491,6 +4846,81 @@
               "Vec<u8>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "RootTable",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Refs",
+              "RootTable__Refs"
+            ],
+            [
+              1,
+              "Changes",
+              "RootTable__Changes"
+            ],
+            [
+              2,
+              "Reviews",
+              "RootTable__Reviews"
+            ],
+            [
+              3,
+              "Statuses",
+              "RootTable__Statuses"
+            ],
+            [
+              4,
+              "Staged",
+              "RootTable__Staged"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RootTable__Changes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Refs",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Reviews",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Staged",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Statuses",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

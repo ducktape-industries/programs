@@ -48,6 +48,7 @@ pub struct ChatNotices {
     reading: BTreeMap<String, u64>,
     counting: BTreeSet<String>,
     unsure: BTreeSet<String>,
+    unreadable: BTreeSet<String>,
     screen: BTreeSet<String>,
     badge: Option<i64>,
 }
@@ -385,7 +386,8 @@ impl ChatNotices {
             }
             let pending = self.counting.contains(&room);
             let unsure = self.unsure.contains(&room);
-            let queued = head > count.to && !pending && !unsure;
+            let unreadable = self.unreadable.contains(&room);
+            let queued = head > count.to && !pending && !unsure && !unreadable;
             if queued {
                 uncounted.push((room.clone(), position));
             }
@@ -436,6 +438,12 @@ impl ChatNotices {
                 }
                 match result {
                     Ok(counts) => {
+                        for (room, _) in &rooms {
+                            let answered = counts.iter().any(|count| &count.channel_id == room);
+                            if !answered {
+                                notices.unreadable.insert(room.clone());
+                            }
+                        }
                         for counted in counts {
                             let Some((_, position)) =
                                 rooms.iter().find(|(room, _)| room == &counted.channel_id)

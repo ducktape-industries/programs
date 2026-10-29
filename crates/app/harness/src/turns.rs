@@ -917,6 +917,9 @@ impl Step {
 }
 
 pub(crate) async fn converse(ctx: &Ctx, id: u64) {
+    if crate::external::is_external(ctx, id) {
+        return;
+    }
     let driven = match resume::recover(ctx, id).await {
         Ok(calls) => drive(ctx, id, calls).await,
         Err(error) => Err(error),
@@ -1084,7 +1087,8 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         unready @ (Configured::Unreadable { .. }
         | Configured::Malformed { .. }
         | Configured::NoRoute { .. }
-        | Configured::Unprovided { .. }) => {
+        | Configured::Unprovided { .. }
+        | Configured::External) => {
             let text = unready.problem(&agent.path).unwrap_or_default();
             give_up(ctx, thread, text)?;
             return Ok(None);

@@ -394,6 +394,7 @@ fn first_nodes() -> Vec<Node> {
             id: id("artifact"),
             link: "duck://dognet-b5b6ea90/files/shared/artifacts/plan.html".into(),
             style: style(),
+            open: true,
         },
         text("plain"),
         Node::Text(TextNode {

@@ -615,6 +615,9 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     let mut fronts = crate::kept::Fronts::default();
     let mut wakes = Vec::new();
     for (id, _) in THREADS.all(ctx)? {
+        if crate::external::is_external(ctx, id) {
+            continue;
+        }
         adopt(ctx, id)?;
         let mut row = thread(ctx, id)?;
         row.open_calls = CALLS
@@ -876,6 +879,11 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
     if row.closed {
         return Err(wrong_state("a closed conversation cannot be retried"));
     }
+    if crate::external::is_external(&ctx, id) {
+        return Err(wrong_state(
+            "a conversation its agent keeps outside harness runs its loop there: harness has nothing to retry",
+        ));
+    }
     let active = running(&ctx, row.agent)?.is_some();
     if !active {
         return Err(wrong_state(
@@ -898,6 +906,9 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
 
 pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     thread(&ctx, id)?;
+    if crate::external::is_external(&ctx, id) {
+        return Ok(());
+    }
     adopt(&ctx, id)?;
     rewatch(&ctx, id).await;
     repace(&ctx, id).await;

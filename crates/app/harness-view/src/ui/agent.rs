@@ -24,7 +24,7 @@ use crate::words::{
     quoted, reach, read_at, removes, renames, revokes, starts, thinking_words, thread_words,
     threshold_source, tools_words, upper_first, wait_words, window_words,
 };
-use crate::words::{configured_words, listen_words, server_tools_words};
+use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
 use crate::{
     AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle, thread_state,
 };
@@ -82,6 +82,7 @@ fn detail(
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
     let acts = setup.standing != identity::Standing::Revoked;
+    let edits = runs_here(&setup.configured);
     let rename =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
     let opens = |id: &'static str, label: &'static str, link: Option<String>| {
@@ -135,10 +136,12 @@ fn detail(
                                     .kind(design::Kind::Outline),
                             )
                         })
-                        .child(
-                            design::button("agent-edit", "Edit…", ladder, theme, edit)
-                                .kind(design::Kind::Outline),
-                        )
+                        .when(edits, |actions| {
+                            actions.child(
+                                design::button("agent-edit", "Edit…", ladder, theme, edit)
+                                    .kind(design::Kind::Outline),
+                            )
+                        })
                         .child(more(view, agent, cx, theme, ladder))
                 }),
         );
@@ -257,19 +260,22 @@ fn setup_fold(
         .config_writers
         .as_ref()
         .map(|writers| format!(" · {}", may_change(writers, &setup.path, roster)));
-    facts = facts.child(
-        fact_of(
-            "Configuration file",
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .child(file)
-                .children(writers.map(muted)),
-            &theme,
+    let has_file = runs_here(&setup.configured);
+    facts = facts.when(has_file, |facts| {
+        facts.child(
+            fact_of(
+                "Configuration file",
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .child(file)
+                    .children(writers.map(muted)),
+                &theme,
+            )
+            .w(px(300.)),
         )
-        .w(px(300.)),
-    );
+    });
     if let Some(reached) = setup.configured.reached() {
         facts = facts.child(fact("Window", window_words(reached.window), &theme).w(FACT));
     }

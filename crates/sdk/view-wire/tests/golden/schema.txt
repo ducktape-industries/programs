@@ -1183,6 +1183,7 @@ Node enum
     id: TypeName("WireRepr")
     link: Str
     style: U32
+    open: Bool
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

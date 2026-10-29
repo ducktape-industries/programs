@@ -87,6 +87,7 @@ struct World {
     refuse_accounts: Rc<Cell<bool>>,
     refuse_unread: Rc<Cell<bool>>,
     refuse_messages: Rc<Cell<bool>>,
+    unreadable: Rc<RefCell<Vec<String>>>,
     choices: Rc<RefCell<BTreeMap<String, Choice>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
 }
@@ -195,6 +196,7 @@ impl World {
                 Query::ReadCounts { account, rooms } => Reply::ReadCounts(
                     rooms
                         .into_iter()
+                        .filter(|(channel_id, _)| !world.unreadable.borrow().contains(channel_id))
                         .map(|(channel_id, position)| {
                             let held = world.rooms.borrow();
                             let head = held
@@ -792,6 +794,33 @@ fn a_relaunch_counts_every_room_in_one_read_and_reads_no_message() {
     assert_eq!(counts, [ids.len()], "not one count for every room");
     assert!(posts(&notifier).is_empty(), "announced before");
     assert_eq!(badge(&notifier), Some(2 * ids.len() as i64));
+}
+
+#[test]
+fn a_room_the_count_leaves_out_is_asked_once_and_never_told() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![
+        room("general", "General", 1),
+        room("dm-1-2", "ada and bo", 1),
+    ];
+    world.rows.borrow_mut().push(row("general", 1, 8, say_hi()));
+    world.rows.borrow_mut().push(mention("dm-1-2", 1));
+    world.unreadable.borrow_mut().push("dm-1-2".into());
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asked_for = |notifier: &TestNotifier<ChatNotices>| {
+        let asked = notifier.host().requests::<Ask<chat::Chat>>();
+        let counted = asked.iter().filter(|query| match query {
+            Query::ReadCounts { rooms, .. } => rooms.iter().any(|(room, _)| room == "dm-1-2"),
+            _ => false,
+        });
+        counted.count()
+    };
+    assert_eq!(asked_for(&notifier), 1);
+    world.post(&mut notifier, vec![row("general", 2, 8, say_hi())]);
+    world.post(&mut notifier, vec![mention("dm-1-2", 2)]);
+    assert_eq!(asked_for(&notifier), 1, "the left-out room is asked again");
+    assert!(posts(&notifier).is_empty(), "a left-out room is told");
 }
 
 #[test]

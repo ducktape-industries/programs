@@ -14,6 +14,7 @@ pub mod config;
 mod conversations;
 mod deploy;
 mod examples;
+mod external;
 mod failures;
 mod gate;
 mod gather;
@@ -202,6 +203,19 @@ pub enum Op {
         description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
     )]
     FillUsageHours { limit: u64 },
+    #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else its manager, or whom its claimed conversations row's policy lists, as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
+    OpenExternal {
+        agent: AccountNumber,
+        place: String,
+        topic: String,
+    },
+    #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, light inputs, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or whom that row's policy lists, as for Close. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
+    Record {
+        thread: u64,
+        from: u64,
+        bodies: Vec<Body>,
+        forming: Option<Partial>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -348,6 +362,7 @@ pub enum Configured {
         snapshot: BlobId,
         config: Config,
     },
+    External,
 }
 
 impl Configured {
@@ -365,7 +380,7 @@ impl Configured {
             Configured::Unprovided { .. } => Some(format!(
                 "the agent's configuration {path} names no provider: add a line like provider = \"anthropic\", whose route reaches its model"
             )),
-            Configured::Routed { .. } => None,
+            Configured::Routed { .. } | Configured::External => None,
         }
     }
 
@@ -378,7 +393,9 @@ impl Configured {
                 snapshot, config, ..
             }
             | Configured::Unprovided { snapshot, config } => Some((*snapshot, config)),
-            Configured::Unreadable { .. } | Configured::Malformed { .. } => None,
+            Configured::Unreadable { .. } | Configured::Malformed { .. } | Configured::External => {
+                None
+            }
         }
     }
 
@@ -1692,6 +1709,20 @@ pub fn describe(op: &Op) -> describe::Description {
             "Fill the hourly usage sums".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::OpenExternal { agent, place, .. } => (
+            format!("Open a conversation agent {agent} keeps outside harness"),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("place", Value::text(place.as_str())),
+            ],
+        ),
+        Op::Record { thread, bodies, .. } => (
+            format!("Record {} frames in conversation {thread}", bodies.len()),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("frames", Value::count(bodies.len() as u64)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1753,6 +1784,8 @@ fn op_variants_only_append() {
             "RetireWaits",
             "Bind",
             "FillUsageHours",
+            "OpenExternal",
+            "Record",
         ]
     );
 }

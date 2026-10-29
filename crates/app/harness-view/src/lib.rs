@@ -220,11 +220,11 @@ pub(crate) fn thread_state(thread: &ThreadRow) -> State {
 }
 
 pub(crate) fn agent_state(card: &read::Card) -> State {
-    let Some(serving) = card.serving else {
-        return State::Unconfigured;
-    };
-    if serving == 0 {
-        return State::NoNode;
+    let asks_a_model = crate::words::runs_here(&card.setup.configured);
+    match (asks_a_model, card.serving) {
+        (true, None) => return State::Unconfigured,
+        (true, Some(0)) => return State::NoNode,
+        _ => {}
     }
     let states = card.asking.iter().map(|said| thread_state(&said.thread));
     states.fold(State::Idle, |state, next| match (state, next) {

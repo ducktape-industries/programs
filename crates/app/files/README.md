@@ -68,7 +68,8 @@ where a removed or moved folder is one entry. `files-view` browses it: a folder 
 head (a folder or file read again from the head when a later read of its snapshot
 answers pruned, as harness-view and chat-view read a file's chunks), a file's text (a
 `.md` file drawn as its document by the SDK's `markdown`, its relative links opening the
-files they name), the history and its pins, who writes a path (the access program's
+files they name; an `.html` or `.htm` file drawn as its page, an artifact the host opens
+at once, with Preview and Code to show what it is written as), the history and its pins, who writes a path (the access program's
 `Writers`), and the writes the reader may make there (a new folder or a new text file,
 an edit, a rename or move, a removal), each one commit with a message; a new folder or
 file may carry a write list of its own, which files-view sets in the access program once

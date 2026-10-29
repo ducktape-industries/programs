@@ -15,17 +15,6 @@ fn place_id(place: &UnreadPlace) -> String {
     }
 }
 
-fn count(id: String, unread: u64, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
-    design::badge(
-        id,
-        unread.to_string(),
-        ladder,
-        theme.background,
-        theme.accent,
-    )
-    .rounded_full()
-}
-
 pub(crate) fn sidebar_row(
     chat: &Chat,
     cx: &mut Context<Chat>,
@@ -70,8 +59,8 @@ pub(crate) fn sidebar_row(
                 .child(words::UNREADS),
         )
         .when(unread > 0, |row| {
-            row.child(count(
-                "chat-sidebar-unreads-count".into(),
+            row.child(design::count(
+                "chat-sidebar-unreads-count",
                 unread,
                 ladder,
                 theme,
@@ -116,8 +105,8 @@ pub(crate) fn phone_row(
             }),
         )
         .when(unread > 0, |row| {
-            row.child(count(
-                "chat-rooms-unreads-count".into(),
+            row.child(design::count(
+                "chat-rooms-unreads-count",
                 unread,
                 ladder,
                 theme,
@@ -295,7 +284,12 @@ fn card(
         .when(place.meant > 0, |head| {
             head.child(design::icon("at-sign", ladder.icon_row).text_color(theme.accent))
         })
-        .child(count(format!("{id}-count"), place.unread, ladder, theme));
+        .child(design::count(
+            format!("{id}-count"),
+            place.unread,
+            ladder,
+            theme,
+        ));
     let (room_id, thread, first, last) = (
         place.channel_id.clone(),
         place.thread,

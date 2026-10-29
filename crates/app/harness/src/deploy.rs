@@ -1,5 +1,6 @@
 //! Agent Sets, direct or as the validators' vote, preserve the source ancestry of the code
-//! running under their name, unless an explicit rollback names an ancestor of it.
+//! running under their name, unless an explicit rollback names an ancestor of it; unstamped live
+//! code takes a stamped candidate, which gives it the ancestry every later Set preserves.
 use ::program::{Error, QueryCtx, code, section, source, unexpected_reply};
 use abi::role::validators::{Motion, Op as Validators};
 
@@ -33,14 +34,18 @@ pub(crate) fn validate(
     if live.code == candidate.code {
         return Ok(());
     }
-    let programs::Provenance::Commit(live_source) = live.source else {
-        return Err(Error::new(
-            code::WRONG_STATE,
-            format!(
-                "Set {} refused: live Sources has no readable source commit",
-                candidate.program
-            ),
-        ));
+    let live_source = match live.source {
+        programs::Provenance::Commit(live_source) => Some(live_source),
+        programs::Provenance::Unstamped => None,
+        programs::Provenance::Unread(_) => {
+            return Err(Error::new(
+                code::WRONG_STATE,
+                format!(
+                    "Set {} refused: live Sources has no readable source commit",
+                    candidate.program
+                ),
+            ));
+        }
     };
     let Some(bytes) = section::read(ctx, candidate.code, source::SECTION)? else {
         return Err(Error::new(
@@ -53,6 +58,9 @@ pub(crate) fn validate(
     };
     let candidate_source: source::Source =
         abi::decode(&bytes).map_err(|fault| Error::new(code::WRONG_STATE, fault.sentence))?;
+    let Some(live_source) = live_source else {
+        return Ok(());
+    };
     if candidate_source.repo != live_source.repo {
         return Err(Error::new(
             code::WRONG_STATE,

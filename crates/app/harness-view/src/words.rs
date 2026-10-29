@@ -319,8 +319,15 @@ pub(crate) fn about(setup: &AgentSetup, detail: &Detail, roster: &Roster) -> Str
 
 pub(crate) const PROBLEM_CAPTION: &str = "Harness says so in a thread once for each message that reaches the agent, and asks no model until the file is fixed.";
 
+pub(crate) const KEPT_OUTSIDE: &str = "Kept outside harness: its agent runs its own loop and records its conversations here, and harness asks no model for it";
+
+pub(crate) fn runs_here(configured: &Configured) -> bool {
+    !matches!(configured, Configured::External)
+}
+
 pub(crate) fn read_at(configured: &Configured) -> String {
     match configured {
+        Configured::External => "recorded by its agent".to_owned(),
         Configured::Unreadable { .. } => "read at each model call".to_owned(),
         Configured::Malformed { snapshot, .. }
         | Configured::Routed { snapshot, .. }
@@ -369,6 +376,7 @@ pub(crate) fn configured_words(configured: &Configured) -> String {
         }
         Configured::Malformed { malformed, .. } => format!("Malformed: {malformed}"),
         Configured::Unreadable { reason } => format!("Unreadable: {reason}"),
+        Configured::External => KEPT_OUTSIDE.to_owned(),
     }
 }
 
@@ -429,6 +437,7 @@ pub(crate) fn prompt(configured: &Configured) -> Result<&str, &'static str> {
         Configured::Unreadable { .. } | Configured::Malformed { .. } => {
             Err("No system prompt is read until the file is fixed.")
         }
+        Configured::External => Err("Its loop runs outside harness, with a prompt of its own."),
     }
 }
 
@@ -542,10 +551,14 @@ pub(crate) struct Status {
 }
 
 pub(crate) fn conversation_state(shown: &Transcript) -> State {
-    match shown.serving {
-        None => State::Unconfigured,
-        Some(0) => State::NoNode,
-        Some(_) => thread_state(&shown.thread),
+    let asks_a_model = shown
+        .setup
+        .as_ref()
+        .is_none_or(|setup| runs_here(&setup.configured));
+    match (asks_a_model, shown.serving) {
+        (true, None) => State::Unconfigured,
+        (true, Some(0)) => State::NoNode,
+        _ => thread_state(&shown.thread),
     }
 }
 

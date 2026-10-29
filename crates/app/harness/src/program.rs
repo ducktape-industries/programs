@@ -252,6 +252,17 @@ impl Awaiting for Harness {
             }
             Op::RetireWaits { ids } => waits::retire_unreadable(&ctx, ids),
             Op::Bind { thread, place } => crate::conversations::bind(&ctx, thread, place),
+            Op::OpenExternal {
+                agent,
+                place,
+                topic,
+            } => crate::external::open_external(&ctx, agent, place, topic),
+            Op::Record {
+                thread,
+                from,
+                bodies,
+                forming,
+            } => crate::external::record(&ctx, thread, from, bodies, forming),
         }
     }
 }
