@@ -117,6 +117,7 @@ pub fn describe(op: &Op) -> describe::Description {
             .flatten()
             .collect(),
         ),
+        Op::Pump { to } => ("Ask for a relay".to_owned(), vec![network(to)]),
         Op::Header { from, header } => (
             "Take another network's header".to_owned(),
             vec![
@@ -142,10 +143,6 @@ pub fn describe(op: &Op) -> describe::Description {
             .into_iter()
             .flatten()
             .collect(),
-        ),
-        Op::Acked { from, acked } => (
-            format!("Take {} acks", acked.acks.len()),
-            vec![network(from), field("epoch", Value::count(acked.epoch))],
         ),
     };
     describe::Description { title, fields }

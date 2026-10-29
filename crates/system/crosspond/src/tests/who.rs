@@ -138,6 +138,17 @@ fn send_for_comes_only_from_the_program_bound_to_the_ports_role() {
 }
 
 #[test]
+fn pump_runs_only_as_crossponds_own_scheduled_run() {
+    let chain = chain();
+    open(&chain, &[1, 2, 3, 4]);
+    let pump = Op::Pump { to: THERE };
+    assert_eq!(code_of(submit(&chain, USER, &pump)), code::UNAUTHORIZED);
+    let by_itself = chain.submit(Origin::Program(PROGRAM.into()), PROGRAM, &pump);
+    assert_eq!(code_of(by_itself), code::UNAUTHORIZED);
+    assert_eq!(code_of(vote(&chain, &pump)), code::UNAUTHORIZED);
+}
+
+#[test]
 fn anyone_submits_a_header_or_a_delivery_and_the_checks_decide() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);

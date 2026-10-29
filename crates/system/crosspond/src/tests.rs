@@ -1,5 +1,5 @@
 //! crosspond on a MockChain beside valset, the awaits, scheduler and egress roles, a board that
-//! fills the `chat` role and a parker that waits on an egress relay, and another network from core's
+//! fills the `chat` role and a parker that waits on egress, and another network built from core's
 //! state, block and certificate code: the headers, packet, ack and low-water proofs it hands over.
 use std::collections::BTreeMap;
 
@@ -9,9 +9,9 @@ use ::program::{
 };
 use ::state::{Commitment, Slot};
 use abi::Root;
-use abi::role;
 use abi::role::egress::Answer;
 use abi::role::identity::{Kind, Profile};
+use abi::role::{self, scheduler as scheduled};
 use borsh::{BorshDeserialize, BorshSerialize};
 use commonware_codec::Encode as _;
 use commonware_consensus::simplex::scheme::ed25519::Scheme as Simplex;
@@ -37,6 +37,7 @@ mod founding;
 mod header;
 mod links;
 mod low;
+mod pump;
 mod send;
 mod tags;
 mod who;
@@ -111,7 +112,7 @@ impl Program for Parker {
 impl Awaiting for Parker {
     async fn execute(ctx: Ctx, (): ()) -> Result<(), Error> {
         let request = egress::Op::Request {
-            request: egress::Request::Relay { note: Vec::new() },
+            request: egress::Request::Crosspond { link: ELSEWHERE },
             delivery: egress::Delivery::Whole,
             wait: None,
         };
@@ -514,17 +515,13 @@ pub(super) fn settled_of(packet: &Packet, result: Result<Vec<u8>, abi::Refusal>)
     }
 }
 
-pub(super) fn acked(epoch: u64, header: Option<&Header>, acks: Vec<ProvenAck>) -> Acked {
-    Acked {
+pub(super) fn acked(epoch: u64, header: Option<&Header>, acks: Vec<ProvenAck>) -> Answer {
+    let answer = Acked {
         epoch,
         header: header.cloned(),
         acks,
-    }
-}
-
-pub(super) fn ack(chain: &MockChain, acked: Acked) -> Result<Vec<u8>, Error> {
-    let op = Op::Acked { from: THERE, acked };
-    chain.submit(Origin::Signed(STRANGER.to_vec()), PROGRAM, &op)
+    };
+    Answer::Output(abi::encode(&answer))
 }
 
 pub(super) fn raw(chain: &MockChain, key: &[u8]) -> Option<Vec<u8>> {
@@ -537,7 +534,7 @@ pub(super) fn settled_row(chain: &MockChain, from: NetworkId, seq: u64) -> Optio
 
 pub(super) fn serve(chain: &MockChain, node: [u8; 32]) {
     let serve = egress::Op::Serve {
-        services: vec![egress::RELAY.into()],
+        services: vec![egress::CROSSPOND.into()],
     };
     chain
         .submit(Origin::Signed(node.to_vec()), egress::PROGRAM, &serve)
@@ -570,4 +567,20 @@ pub(super) fn answer_next(chain: &MockChain, answer_of: Answer) -> Result<Vec<u8
     let height = chain.env(PROGRAM).height;
     chain.at(height + 1, 0);
     answer(chain, ADA, row.id, answer_of)
+}
+
+pub(super) fn pumps_due(chain: &MockChain, height: u64) -> usize {
+    let asked = scheduled::Query::Due {
+        height,
+        after: None,
+        limit: None,
+    };
+    let pump = abi::encode(&Op::Pump { to: THERE });
+    match chain.query(::scheduler::PROGRAM, &asked).unwrap() {
+        scheduled::Reply::Due { entries, .. } => entries
+            .iter()
+            .filter(|entry| entry.target == PROGRAM && entry.payload == pump)
+            .count(),
+        _ => panic!("the scheduler answered another reply"),
+    }
 }

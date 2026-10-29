@@ -2,7 +2,7 @@
 //! defined in abi, so markers carry each variant's words and a working value of it.
 use ::program::tools::{Described, Tool, example};
 
-use crate::{Acked, CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, StateProof};
+use crate::{CertificateKind, Foreign, Header, Holder, NetworkId, Op, Query, StateProof};
 
 pub(crate) struct Ops;
 
@@ -94,6 +94,11 @@ impl Described for Ops {
                 },
             ),
             op(
+                "Pump",
+                "Ask a node serving crosspond to relay what this network owes to, and take back the other network's acks: its settled rows, each taken only with an op proof under that network's crosspond root at a header the link holds or the answer carries, and only for the very packet still owed. crosspond's own scheduled run alone.",
+                Op::Pump { to: NETWORK },
+            ),
+            op(
                 "Header",
                 "Move a link's trust to a later epoch of the other network, by the first block of that epoch, its validators' finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Anyone; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet. A kind this network's crosspond does not name does not decode.",
                 Op::Header {
@@ -128,18 +133,6 @@ impl Described for Ops {
                     holder: Holder::Account(17),
                 },
             ),
-            op(
-                "Acked",
-                "Take the other network's acks of packets this network owes it: its settled rows, each taken only with an op proof under that network's crosspond root at the epoch of a header the link holds or the acks carry, and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Anyone; the proofs decide.",
-                Op::Acked {
-                    from: NETWORK,
-                    acked: Acked {
-                        epoch: 3,
-                        header: None,
-                        acks: Vec::new(),
-                    },
-                },
-            ),
         ]
     }
 }
@@ -149,7 +142,7 @@ impl Described for Queries {
         vec![
             query(
                 "Link",
-                "A link's row: the other network's name and epoch length, the epoch trusted and the header held, the next sequence numbers in and out, why an earlier build's scheduled relay last failed (no op writes it now), whether it is closed, and the validator set it trusts; null for a network not linked.",
+                "A link's row: the other network's name and epoch length, the epoch trusted and the header held, the next sequence numbers in and out, the reason the last relay was refused, and whether it is closed; null for a network not linked.",
                 Query::Link { network: NETWORK },
             ),
             query(
@@ -213,17 +206,6 @@ impl Described for Queries {
                 "Holder",
                 "Who, beside the validators' vote, opens, repins and closes links and sets ports: Vote until a Hold names another.",
                 Query::Holder,
-            ),
-            query(
-                "Alias",
-                "The user of another network an account number here stands for, as Foreign::alias names it; null until a packet of theirs was taken.",
-                Query::Alias(
-                    Foreign {
-                        network: NETWORK,
-                        account: 18,
-                    }
-                    .alias(),
-                ),
             ),
         ]
     }

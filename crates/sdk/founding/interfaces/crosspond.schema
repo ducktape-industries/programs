@@ -30,29 +30,6 @@
       }
     ],
     [
-      "Acked",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "epoch",
-                "u64"
-              ],
-              [
-                "header",
-                "Option<Header>"
-              ],
-              [
-                "acks",
-                "Vec<ProvenAck>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "BTreeMap<String, Vec<[u8; 32]>>",
       {
         "sequence": {
@@ -263,10 +240,6 @@
               [
                 "closed",
                 "bool"
-              ],
-              [
-                "validators",
-                "Vec<Vec<u8>>"
               ]
             ]
           }
@@ -310,6 +283,11 @@
               "Op__SendFor"
             ],
             [
+              6,
+              "Pump",
+              "Op__Pump"
+            ],
+            [
               7,
               "Header",
               "Op__Header"
@@ -323,32 +301,8 @@
               10,
               "Hold",
               "Op__Hold"
-            ],
-            [
-              11,
-              "Acked",
-              "Op__Acked"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Op__Acked",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "from",
-                "[u8; 32]"
-              ],
-              [
-                "acked",
-                "Acked"
-              ]
-            ]
-          }
         }
       }
     ],
@@ -483,6 +437,21 @@
       }
     ],
     [
+      "Op__Pump",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "to",
+                "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Repin",
       {
         "struct": {
@@ -564,46 +533,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Option<Foreign>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Foreign"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Header>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Header"
-            ]
-          ]
         }
       }
     ],
@@ -798,25 +727,6 @@
       }
     ],
     [
-      "ProvenAck",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "settled",
-                "Settled"
-              ],
-              [
-                "proof",
-                "StateProof"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "ProvenLow",
       {
         "struct": {
@@ -890,25 +800,8 @@
               9,
               "Holder",
               "Query__Holder"
-            ],
-            [
-              10,
-              "Alias",
-              "Query__Alias"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Query__Alias",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "u64"
-            ]
-          }
         }
       }
     ],
@@ -1147,25 +1040,8 @@
               9,
               "Holder",
               "Reply__Holder"
-            ],
-            [
-              10,
-              "Alias",
-              "Reply__Alias"
             ]
           ]
-        }
-      }
-    ],
-    [
-      "Reply__Alias",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Foreign>"
-            ]
-          }
         }
       }
     ],
@@ -1341,37 +1217,6 @@
       }
     ],
     [
-      "Settled",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "source",
-                "[u8; 32]"
-              ],
-              [
-                "destination",
-                "[u8; 32]"
-              ],
-              [
-                "seq",
-                "u64"
-              ],
-              [
-                "packet",
-                "[u8; 32]"
-              ],
-              [
-                "result",
-                "Result<Vec<u8>, Refusal>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "StateProof",
       {
         "struct": {
@@ -1494,19 +1339,6 @@
       {
         "sequence": {
           "elements": "Proven",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<ProvenAck>",
-      {
-        "sequence": {
-          "elements": "ProvenAck",
           "length_range": {
             "end": 4294967295,
             "start": 0

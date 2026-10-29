@@ -1,21 +1,22 @@
 //! The rules: who may call each op, and what each op checks and writes.
 use ::program::Principal;
 use ::program::{
-    Ctx, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, code, invalid,
-    not_found, stale, unauthorized, unexpected_reply, wrong_state,
+    Cause, Ctx, Env, Error, ExecCtx, MessageId, Origin, Outcome, QueryCtx, Reply as Wanted, code,
+    invalid, not_found, stale, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::Refusal;
+use abi::role::egress::{self, DEFAULT_WAIT, Delivery, Request};
 use abi::role::identity;
 
 use crate::Holder;
 use crate::light::{self, Checked};
 use crate::queries::home;
 use crate::state::{
-    ALIASES, HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED,
-    Parked, RECEIPTS, REPLIES, SETTLED, STATUSES, Trusted,
+    HOLDER, HOME, LINKED, LINKS, LOWS, LinkRow, NAMED, NAMES, OUTBOX, PORTS, PRUNED, Parked,
+    RECEIPTS, REPLIES, SETTLED, STATUSES, Trusted,
 };
 use crate::{
-    AccountNumber, Acked, CertificateKind, Changed, Foreign, Header, NetworkId, Packet, Proven,
+    AccountNumber, Acked, CertificateKind, Changed, Foreign, Header, NetworkId, Op, Packet, Proven,
     ProvenLow, Settled, Status, max_packet,
 };
 
@@ -278,25 +279,92 @@ async fn commit(
             "the link has sent its last sequence number",
         )
     })?;
+    let pumping = row
+        .asked
+        .is_some_and(|asked| asked.saturating_add(DEFAULT_WAIT) >= env.height);
+    if !pumping {
+        let next = env
+            .height
+            .checked_add(1)
+            .ok_or_else(|| Error::new(code::EXHAUSTED, "no height follows this one"))?;
+        ctx.schedule(next, env.program.clone(), &Op::Pump { to })
+            .await?;
+        row.asked = Some(env.height);
+    }
     LINKS.put(ctx, &to, &row);
     ctx.set_return_data(abi::encode(&seq));
     Ok(())
 }
 
-pub(crate) fn acked(ctx: &ExecCtx, to: &NetworkId, answer: Acked) -> Result<(), Error> {
+fn its_own_scheduled_run(env: &Env) -> Result<(), Error> {
+    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
+    let from_itself = env.origin == Origin::Program(env.program.clone());
+    let its_own = scheduled && from_itself;
+    if its_own {
+        return Ok(());
+    }
+    Err(unauthorized(
+        "a relay is asked only by crosspond's own scheduled run",
+    ))
+}
+
+fn owed(ctx: &QueryCtx, to: &NetworkId) -> Result<Vec<Packet>, Error> {
+    Ok(OUTBOX
+        .scan(ctx, OUTBOX.prefix_of(to))?
+        .into_iter()
+        .map(|(_, packet)| packet)
+        .collect())
+}
+
+fn idle(ctx: &ExecCtx, to: &NetworkId) -> Result<(), Error> {
+    let mut row = link(ctx, to)?;
+    row.asked = None;
+    LINKS.put(ctx, to, &row);
+    Ok(())
+}
+
+fn refused(ctx: &ExecCtx, to: &NetworkId, reason: String) -> Result<(), Error> {
+    let mut row = link(ctx, to)?;
+    for packet in owed(ctx, to)? {
+        let status = Status::Refused {
+            reason: reason.clone(),
+        };
+        changed(ctx, to, packet.seq, status);
+    }
+    row.refused = Some(reason);
+    LINKS.put(ctx, to, &row);
+    Ok(())
+}
+
+fn unacked(ctx: &ExecCtx, to: &NetworkId, reason: String) -> Result<(), Error> {
+    let mut row = link(ctx, to)?;
+    row.refused = Some(reason);
+    LINKS.put(ctx, to, &row);
+    Ok(())
+}
+
+fn acked(ctx: &ExecCtx, to: &NetworkId, answer: Acked) -> Result<(), Error> {
     let home = home(ctx)?;
     let mut row = link(ctx, to)?;
-    let root = ack_root(ctx, &mut row, answer.epoch, answer.header.as_ref())?;
+    let root = match ack_root(ctx, &mut row, answer.epoch, answer.header.as_ref()) {
+        Ok(root) => root,
+        Err(unchecked) => return unacked(ctx, to, unchecked.message),
+    };
+    let mut refused = None;
     for proven in answer.acks {
         let seq = proven.settled.seq;
         let key = (*to, seq);
         let Some(packet) = OUTBOX.get(ctx, &key)? else {
             continue;
         };
-        light::acked(ctx, &home, to, &root, &packet, &proven)?;
+        if let Err(unproven) = light::acked(ctx, &home, to, &root, &packet, &proven) {
+            refused.get_or_insert(unproven.message);
+            continue;
+        }
         OUTBOX.remove(ctx, &key);
         changed(ctx, to, seq, Status::Done(proven.settled.result));
     }
+    row.refused = refused;
     LINKS.put(ctx, to, &row);
     lowered(ctx, to, row.next_out)
 }
@@ -353,6 +421,46 @@ fn lowered(ctx: &ExecCtx, to: &NetworkId, next_out: u64) -> Result<(), Error> {
         LOWS.insert(ctx, &(*to, lowest));
     }
     Ok(())
+}
+
+pub(crate) async fn pump(ctx: &Ctx, to: NetworkId) -> Result<(), Error> {
+    its_own_scheduled_run(&ctx.env())?;
+    loop {
+        if owed(ctx, &to)?.is_empty() {
+            return idle(ctx, &to);
+        }
+        let asked = ctx.env().height;
+        let mut row = link(ctx, &to)?;
+        row.asked = Some(asked);
+        LINKS.put(ctx, &to, &row);
+        let request = egress::Op::Request {
+            request: Request::Crosspond { link: to },
+            delivery: Delivery::Whole,
+            wait: None,
+        };
+        let answered = match ctx.env().role(abi::role::EGRESS) {
+            Ok(egress) => ctx.call_raw(egress.clone(), abi::encode(&request)).await,
+            Err(unbound) => Err(unbound),
+        };
+        let now = ctx.env().height;
+        let expired = now >= asked.saturating_add(DEFAULT_WAIT);
+        match answered {
+            Ok(output) => match abi::decode::<Acked>(&output) {
+                Ok(answer) => acked(ctx, &to, answer)?,
+                Err(refusal) => unacked(
+                    ctx,
+                    &to,
+                    format!("the relay answered with no acks: {}", refusal.sentence),
+                )?,
+            },
+            Err(refusal) if now == asked => {
+                refused(ctx, &to, refusal.message)?;
+                return idle(ctx, &to);
+            }
+            Err(_) if expired => {}
+            Err(refusal) => refused(ctx, &to, refusal.message)?,
+        }
+    }
 }
 
 pub(crate) fn take_header(ctx: &ExecCtx, from: NetworkId, header: Header) -> Result<(), Error> {
@@ -495,11 +603,6 @@ fn heard(ctx: &ExecCtx, from: &NetworkId, account: AccountNumber, name: &str) ->
     }
     NAMES.put(ctx, &key, &name.to_owned());
     NAMED.insert(ctx, &(*from, name.to_owned(), account));
-    let foreign = Foreign {
-        network: *from,
-        account,
-    };
-    ALIASES.put(ctx, &foreign.alias(), &foreign);
     Ok(())
 }
 

@@ -99,18 +99,6 @@ fn packets_delivered_in_order_run_as_their_foreign_senders() {
     assert_eq!(next_in(&chain), Some(3));
     assert_eq!(name_of(&chain), Some("chief".into()));
     assert_eq!(named(&chain, "chief"), [SENDER]);
-    let sender = Foreign {
-        network: THERE,
-        account: SENDER,
-    };
-    let alias = |account| {
-        ask(&chain, &Query::Alias(account), |reply| match reply {
-            Reply::Alias(foreign) => Some(foreign),
-            _ => None,
-        })
-    };
-    assert_eq!(alias(sender.alias()), Some(sender));
-    assert_eq!(alias(SENDER), None);
 }
 
 #[test]
