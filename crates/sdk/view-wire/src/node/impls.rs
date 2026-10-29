@@ -53,6 +53,18 @@ impl Node {
         }
     }
 
+    pub fn interactivity_mut(&mut self) -> Option<&mut crate::Interactivity> {
+        match self {
+            Self::Container(crate::ContainerNode { interactivity, .. })
+            | Self::UniformList { interactivity, .. }
+            | Self::List { interactivity, .. }
+            | Self::ResizeHandle { interactivity, .. }
+            | Self::Image { interactivity, .. }
+            | Self::Svg { interactivity, .. } => interactivity.as_deref_mut(),
+            _ => None,
+        }
+    }
+
     /// The style the node was authored with, by its id in the tree's
     /// table; `Anchored`, `Deferred` and `Space` carry none.
     pub fn style(&self) -> Option<StyleId> {

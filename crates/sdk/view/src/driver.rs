@@ -465,7 +465,10 @@ impl<V: View> Driver<V> {
             spent.render += started.elapsed();
             let started = Clock::now();
             let mut lowering = Lowering::new(&mut window, app);
-            let root = lowering.entity(entity.id, |lowering| lowering.lower_element(element));
+            let mut root = lowering.entity(entity.id, |lowering| lowering.lower_element(element));
+            if lacking {
+                back_at_the_root(&mut root);
+            }
             spent.lowered += lowering.lowered();
             spent.lower += started.elapsed();
             root
@@ -554,6 +557,21 @@ fn older_host(view: crate::AnyElement, theme: &Theme, touch: bool) -> crate::Any
         .child(line)
         .child(div().flex_1().min_h_0().flex().flex_col().child(view))
         .into_any_element()
+}
+
+fn back_at_the_root(root: &mut wire::Node) {
+    let Some(back) = root
+        .children_mut()
+        .get_mut(1)
+        .and_then(|frame| frame.children_mut().first_mut())
+        .and_then(wire::Node::interactivity_mut)
+        .and_then(|interactivity| interactivity.on_back.take())
+    else {
+        return;
+    };
+    if let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root {
+        interactivity.get_or_insert_default().on_back = Some(back);
+    }
 }
 
 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
