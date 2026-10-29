@@ -203,7 +203,7 @@ pub enum Op {
         description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
     )]
     FillUsageHours { limit: u64 },
-    #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there (Record) and what it is forming now (Forming), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else its manager, or whom its claimed conversations row's policy lists, as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
+    #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else its manager, or whom its claimed conversations row's policy lists, as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
     OpenExternal {
         agent: AccountNumber,
         place: String,

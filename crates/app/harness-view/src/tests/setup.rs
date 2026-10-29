@@ -243,6 +243,7 @@ fn an_agent_kept_outside_harness_shows_no_configuration_to_edit() {
     net.setups[0].path = String::new();
     let (mut cx, _) = seated(net, EDDY);
     files_take(&cx);
+    assert!(!cx.has_text("Not configured"), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     assert!(cx.has_text(crate::words::KEPT_OUTSIDE), "{:?}", cx.texts());

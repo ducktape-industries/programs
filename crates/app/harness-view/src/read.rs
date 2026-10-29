@@ -421,8 +421,10 @@ pub(crate) async fn detail(
     let ownership = ownership.unwrap_or(Ownership::Anyone);
     let config_writers = async {
         Ok::<_, Error>(match &setup {
-            Some(setup) => Some(file_writers(&host, &setup.path).await?),
-            None => None,
+            Some(setup) if crate::words::runs_here(&setup.configured) => {
+                Some(file_writers(&host, &setup.path).await?)
+            }
+            _ => None,
         })
     };
     let conversation_writers = async {

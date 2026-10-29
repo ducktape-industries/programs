@@ -551,10 +551,14 @@ pub(crate) struct Status {
 }
 
 pub(crate) fn conversation_state(shown: &Transcript) -> State {
-    match shown.serving {
-        None => State::Unconfigured,
-        Some(0) => State::NoNode,
-        Some(_) => thread_state(&shown.thread),
+    let asks_a_model = shown
+        .setup
+        .as_ref()
+        .is_none_or(|setup| runs_here(&setup.configured));
+    match (asks_a_model, shown.serving) {
+        (true, None) => State::Unconfigured,
+        (true, Some(0)) => State::NoNode,
+        _ => thread_state(&shown.thread),
     }
 }
 

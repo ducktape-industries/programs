@@ -1,6 +1,6 @@
-//! Conversations an agent keeps itself, outside harness: it opens one (`OpenExternal`), records
-//! its frames (`Record`) and what it is forming now (`Forming`), and harness keeps and shows them
-//! as its own but runs no model turn for them.
+//! Conversations an agent keeps itself, outside harness: it opens one (`OpenExternal`) and records
+//! its frames and what it is forming now (`Record`), and harness keeps and shows them as its own
+//! but runs no model turn for them.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, wrong_state};
 use abi::role::identity::{AccountNumber, Kind, Profile, Standing};
 use store::Set;
@@ -68,7 +68,9 @@ pub(crate) fn open_external(
     if !crate::gate::sent_by_agent(ctx, number) {
         crate::gate::stewarded(ctx, number, agent.manager)?;
     }
-    let row = open(ctx, &agent, place, &Opening::External)?;
+    let mut row = open(ctx, &agent, place, &Opening::External)?;
+    row.last_height = ctx.env().height;
+    row.last_time = ctx.env().time;
     THREADS.put(ctx, &row.id, &row);
     TALLIES.put(ctx, &row.id, &Tally::default());
     EXTERNAL.insert(ctx, &row.id);

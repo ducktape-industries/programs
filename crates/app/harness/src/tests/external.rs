@@ -122,6 +122,16 @@ fn tally(world: &World, thread: u64) -> Tally {
 }
 
 #[test]
+fn a_conversation_kept_outside_harness_last_moved_when_it_opened() {
+    let world = world();
+    let claude = keeper(&world);
+    world.chain.at(7, 70);
+    let thread = opened_outside(&world, ADA, claude);
+    let opened = row(&world, thread);
+    assert_eq!((opened.last_height, opened.last_time), (7, 70));
+}
+
+#[test]
 fn an_agent_records_its_own_conversation_and_what_it_is_forming() {
     let world = world();
     let claude = keeper(&world);
