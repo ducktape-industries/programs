@@ -208,6 +208,29 @@ pub fn describe(op: &Op) -> Description {
             };
             (verb, repo, Vec::new())
         }
+        Op::Collect { step } => {
+            let (title, fields) = match step {
+                crate::contract::CollectStep::Mark { limit } => (
+                    "Mark forge's roots",
+                    vec![field("limit", Value::count(*limit))],
+                ),
+                crate::contract::CollectStep::Release { from, limit, .. } => (
+                    "Release unmarked objects",
+                    vec![
+                        field("from", Value::count(*from)),
+                        field("limit", Value::count(*limit)),
+                    ],
+                ),
+                crate::contract::CollectStep::Finish { limit } => (
+                    "Finish the collection",
+                    vec![field("limit", Value::count(*limit))],
+                ),
+            };
+            return Description {
+                title: title.into(),
+                fields,
+            };
+        }
         Op::AdoptOwners { kind, .. } => {
             return Description {
                 title: format!("Record the owners of {kind} items"),

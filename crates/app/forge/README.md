@@ -42,7 +42,8 @@ only.
   rows with it. Git objects are the one exception: an object is either the entry
   `PLACES` names in a pack blob (the pack, the entry's byte range, its kind and
   size, and a delta's base oid) or, with no row there, the blob whose id is its oid
-  (`src/objects.rs`).
+  (`src/objects.rs`). Forge holds an object until a collection lets it go
+  ("Collecting objects no root reaches").
 - Forge emits chat creation for `forge:<repo>:<n>`, named `pr/<repo>#<n> <title>` and
   listed for who takes part (see "Who a change's room is listed for"), and a
   notice (chat `NotifyWith` naming the account that acted, and a review's words under it) for opening, closing, merging and
@@ -429,6 +430,45 @@ is refused, telling no one. It answers to the gate a `Push` answers to (the same
 need on the repository, and its custody written again for the ownership guard), so whoever
 may push may dispatch and nobody else. `payload` reaches the watchers as given; actions runs
 the workflows whose `on.dispatch` names `event_type` at that commit.
+
+### Collecting objects no root reaches
+
+Anyone may send `Collect { step }`; it lets go of forge's own hold on a git object no root
+reaches. The roots are every ref of every repository, archived ones included; each change's
+oid source, merge commit and merged heads; each closed change's two heads as
+`change_heads::load` answers them (`CLOSED_HEADS`, or a legacy close's `INITIAL_REF_TARGETS`),
+so a closed change keeps its commits and diff after its branch is deleted; each review's commit
+and base; each commit a status names; and each object a `Stage` stored (`STAGED`, with the height it was staged at) for
+`STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after. Only the height ends a
+row, never a mark, so no sequence of `Mark`, `Finish` and `Release` takes a stage out from under
+its push or merge within that day; a mark reading an older row removes it. A multi-part push or
+a merge that lands after its stage's day may find objects released, and lands on them as on
+any missing object. From a root the mark keeps a commit's tree and
+parents, a tree's entries, a tag's object and a packed entry's delta base.
+
+Every step's `limit`, and the query's, is at least 1 and at most `Bounds.push_walk`.
+
+- `Mark { limit }` opens a generation (one more than a finished one) and spends `limit` rows a
+  block: first the root tables a batch at a time, then the walk into `KEPT`. It runs again the
+  next block (`ownership::again_next_block`) until its phase is `Marked`. While a generation is
+  open, a ref set or deleted, a change saved or closed, a review, a status and an admitted pack
+  add what they name to the walk, and a `Marked` generation goes back to `Walking`.
+- `Release { list, from, limit }` is refused `wrong_state` until the phase is `Marked`. `list`
+  is a blob of ids, one `sha1:<hex>` or `sha256:<hex>` a line; a line that is not one is
+  refused `invalid`. It reads `limit` lines from byte `from`, and for each id the mark left out
+  whose blob is a git object it calls `blob_release`, counting them and their bytes; every
+  other id is skipped. It runs again the next block from the line after, until the list ends.
+  Pack blobs and their `PLACES` rows are not released.
+- `Finish { limit }` clears the generation's rows, again each block until the phase is
+  `Finished`. A `Mark` while it clears, and a `Finish` of a finished
+  collection, are refused `wrong_state`.
+
+`Collection { list, from, limit }` answers the collection and, once it is `Marked` and given a
+list, a `ListPage` of `limit` lines from byte `from`: how many ids it listed, how many of them
+`Release` would let go of and their bytes, and the byte the next page starts at. What a release can still take is what no ref, change, review,
+status or stage reaches: a `Merge` lands only a commit forge holds, and a ref moved back onto an
+object while a release runs reopens the mark, but the pages released before it are gone, and a
+push or merge onto such an object brings its objects again.
 
 ### Archiving a repository
 

@@ -170,7 +170,8 @@ impl<'a> ObjectWriter<'a> {
     }
 
     /// Stores every object the admitted pack brought.
-    pub fn flush(self) -> Result<(), Error> {
+    pub fn flush(self) -> Result<Vec<Oid>, Error> {
+        let admitted: Vec<Oid> = self.pending.keys().copied().collect();
         for (id, object) in self.pending {
             let stored = self.sandbox.blob_put(
                 hash_kind_of(self.hash),
@@ -182,7 +183,8 @@ impl<'a> ObjectWriter<'a> {
                 return Err(misnamed(&id, &stored));
             }
         }
-        Ok(())
+        crate::collect::reached(self.sandbox, &admitted)?;
+        Ok(admitted)
     }
 }
 

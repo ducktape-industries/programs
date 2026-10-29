@@ -198,6 +198,20 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
+pub(crate) fn collect() -> Op {
+    Op::Collect {
+        step: CollectStep::Mark { limit: 2000 },
+    }
+}
+
+pub(crate) fn collection() -> Query {
+    Query::Collection {
+        list: Some(BlobId::Sha256([7; 32])),
+        from: 0,
+        limit: 2000,
+    }
+}
+
 pub(crate) fn archive() -> Op {
     Op::Archive {
         repo: repo(),
