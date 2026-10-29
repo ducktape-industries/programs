@@ -190,11 +190,7 @@ impl Forge {
     }
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let showing = match (&self.nav.repo, self.nav.change) {
-            (None, _) => String::new(),
-            (Some(repo), None) => repo.clone(),
-            (Some(repo), Some(n)) => format!("{repo}/{n}"),
-        };
+        let showing = self.shown_route();
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
             self.showing = Some(showing);

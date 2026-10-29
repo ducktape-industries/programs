@@ -52,6 +52,7 @@ impl Render for Files {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
         self.settle_policy(cx);
+        self.settle_showing(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

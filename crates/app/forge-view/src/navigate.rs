@@ -178,9 +178,12 @@ impl Forge {
     }
 
     pub(crate) fn blob_route(&self, path: &str) -> Vec<String> {
-        let path: Vec<String> = path.split('/').map(str::to_owned).collect();
+        self.route_at_head("blob", path.split('/').map(str::to_owned).collect())
+    }
+
+    fn route_at_head(&self, kind: &str, path: Vec<String>) -> Vec<String> {
         let rev = self.head_name();
-        if rev == self.default_head() {
+        if rev == self.default_head() && !bare_path_reads_otherwise(&path) {
             return path;
         }
         let named: Vec<String> = words::ref_label(&rev)
@@ -196,10 +199,48 @@ impl Forge {
             (false, Some(oid)) => vec![oid],
             _ => named,
         };
-        std::iter::once("blob".to_owned())
+        std::iter::once(kind.to_owned())
             .chain(first)
             .chain(path)
             .collect()
+    }
+
+    pub(crate) fn shown_route(&self) -> String {
+        let Some(repo) = &self.nav.repo else {
+            return String::new();
+        };
+        let tail = match self.nav.change {
+            Some(n) => vec![n.to_string()],
+            None => self.code_route(),
+        };
+        std::iter::once(repo.clone())
+            .chain(tail)
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
+    fn code_route(&self) -> Vec<String> {
+        let off_default = self.head_name() != self.default_head();
+        if self.nav.tab == RepoTab::Readme && off_default {
+            return match self.readme() {
+                Some((name, _)) => self.blob_route(&String::from_utf8_lossy(&name)),
+                None => self.route_at_head("tree", Vec::new()),
+            };
+        }
+        if self.nav.tab != RepoTab::Code {
+            return Vec::new();
+        }
+        if let Some((path, _)) = &self.nav.blob {
+            return self.blob_route(&String::from_utf8_lossy(path));
+        }
+        let folder = self.nav.folder.as_ref().filter(|folder| !folder.is_empty());
+        let path = folder.map_or_else(Vec::new, |folder| {
+            String::from_utf8_lossy(folder)
+                .split('/')
+                .map(str::to_owned)
+                .collect()
+        });
+        self.route_at_head("tree", path)
     }
 
     fn land_path(&mut self, path: String, cx: &mut Context<Self>) {
@@ -567,5 +608,13 @@ fn oid_hex(hash: abi::HashKind) -> usize {
     match hash {
         abi::HashKind::Sha1 => 40,
         abi::HashKind::Sha256 => 64,
+    }
+}
+
+fn bare_path_reads_otherwise(path: &[String]) -> bool {
+    match path {
+        [one] => ducklink::number(one).is_some(),
+        [first, _, ..] => first == "blob" || first == "tree",
+        [] => false,
     }
 }

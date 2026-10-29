@@ -243,3 +243,63 @@ fn copy_link_names_the_ref_only_off_the_default_branch() {
         "duck://testnet-0a1b2c3d/forge/project/empty.txt"
     );
 }
+
+#[test]
+fn the_route_on_screen_is_the_one_that_opens_it() {
+    let (mut cx, view) = desktop();
+    let showing = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<view::methods::HostShowing>()
+            .last()
+            .cloned()
+    };
+    for to in [
+        "project/blob/j-177/manual/empty.txt",
+        "project/tree/feature",
+        "project/tree/j-177",
+        format!("project/tree/{COMMIT}").as_str(),
+        "project/empty.txt",
+        "project/1",
+        "project",
+    ] {
+        route(&mut cx, &view, to);
+        assert_eq!(showing(&cx).as_deref(), Some(to));
+    }
+    route(&mut cx, &view, "project");
+    cx.update(&view, |forge, _, cx| {
+        forge.pick_ref(b"refs/heads/feature".to_vec(), cx)
+    });
+    cx.run_until_parked();
+    view.read(|forge| assert_eq!(forge.nav().tab, RepoTab::Readme));
+    assert_eq!(
+        showing(&cx).as_deref(),
+        Some("project/blob/feature/README.md"),
+        "the Readme tab at a picked ref names that ref's README"
+    );
+    route(&mut cx, &view, "project/blob/feature/README.md");
+    view.read(|forge| assert_eq!(forge.nav().rev.as_deref(), Some(&b"refs/heads/feature"[..])));
+    assert_eq!(
+        showing(&cx).as_deref(),
+        Some("project/blob/feature/README.md"),
+        "the link opens that README at that ref"
+    );
+    route(&mut cx, &view, "project/tree/feature");
+    cx.update(&view, |forge, _, cx| {
+        forge.pick_ref(b"refs/tags/v1".to_vec(), cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        showing(&cx),
+        Some(format!("project/tree/{V1_TAG}")),
+        "branch v1 would take the tag's name"
+    );
+    cx.update(&view, |forge, _, cx| forge.open_repos(cx));
+    cx.run_until_parked();
+    assert_eq!(showing(&cx).as_deref(), Some(""));
+    route(&mut cx, &view, "project/empty.txt");
+    view.read(|forge| {
+        assert_eq!(forge.blob_route("src/lib.rs"), ["src", "lib.rs"]);
+        assert_eq!(forge.blob_route("7")[0], "blob");
+        assert_eq!(forge.blob_route("tree/lib.rs")[0], "blob");
+    });
+}
