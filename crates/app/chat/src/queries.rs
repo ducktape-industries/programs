@@ -397,7 +397,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Quoted(_)
         | Reply::LinkPreviews(_)
         | Reply::InTimeline(_)
-        | Reply::Emojis(_) => vec![],
+        | Reply::Emojis(_)
+        | Reply::Attached(_) => vec![],
     }
 }
 

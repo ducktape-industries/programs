@@ -680,3 +680,10 @@ pub(crate) fn unreads() -> Query {
         page: twenty(),
     }
 }
+
+pub(crate) fn attached() -> Query {
+    Query::Attached {
+        path: "/chat/general/m1/plan.txt".into(),
+        snapshot: [0; 32],
+    }
+}

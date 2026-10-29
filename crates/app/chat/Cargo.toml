@@ -27,6 +27,8 @@ design = { path = "../../sdk/design" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { path = "../../sdk/ducklink" }
 attribution = { path = "../attribution" }
+# `files::Query::Stat` and `files::FileObj`: the objects an attachment names, held as it posts
+files = { path = "../files" }
 describe = { path = "../../sdk/describe" }
 identity = { path = "../../system/identity" }
 markdown = { path = "../../sdk/markdown", optional = true }

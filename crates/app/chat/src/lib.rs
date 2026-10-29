@@ -25,6 +25,7 @@
 //! its wasm exports.
 mod adopt;
 pub mod asking;
+mod attached;
 pub mod attributed;
 pub mod citations;
 mod custom_emoji;
@@ -695,6 +696,10 @@ pub enum Query {
         rows: u32,
         page: PageRequest,
     },
+    #[ask(Reply::Attached(Option<BlobId>))]
+    #[reads(state::ATTACHED)]
+    #[tool_query(description = "The file object chat holds for an attachment naming path at snapshot, or null. Chat holds it and its chunks while a message names them, so the file reads by blob after files lets that snapshot go.", example = examples::attached)]
+    Attached { path: String, snapshot: [u8; 32] },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -745,6 +750,7 @@ pub enum Reply {
     InTimeline(Vec<u64>),
     Emojis(PageResponse<Emoji>),
     Unreads(PageResponse<UnreadPlace>),
+    Attached(Option<BlobId>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

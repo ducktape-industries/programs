@@ -14,7 +14,8 @@ use crate::objects::{
 };
 use crate::paths::{Roots, change_path, join};
 use crate::state::{
-    CHANGED, COUNT, DIFFS, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED, minted, newest_first,
+    CHANGED, COUNT, DIFFS, HEAD, HISTORY, RECORDED_FROM, SNAPSHOTS, TOUCHED, changed_after, minted,
+    newest_first, recorded_since,
 };
 use crate::tree::{TreeEdit, node_at};
 use crate::{Change, Content, DiffEntry, DiffKind, Node, SnapshotRow};
@@ -256,22 +257,13 @@ fn unchanged_since_base(
     if base == head.seq {
         return Ok(());
     }
-    let recorded = RECORDED_FROM
-        .get(ctx)?
-        .is_some_and(|first| base + 1 >= first);
-    if !recorded {
+    if !recorded_since(ctx, base)? {
         return Err(stale(
             "the base snapshot is older than the changes files records: read again and retry",
         ));
     }
-    let after = |seq: Option<u64>| seq.filter(|seq| *seq > base);
     for segments in touched {
-        let mut newest = after(CHANGED.get(ctx, &join(segments))?).map(|seq| (seq, segments.len()));
-        for len in 1..segments.len() {
-            let folder = after(TOUCHED.get(ctx, &join(&segments[..len]))?).map(|seq| (seq, len));
-            newest = newest.max(folder);
-        }
-        if let Some((seq, len)) = newest {
+        if let Some((seq, len)) = changed_after(ctx, segments, base)? {
             return Err(moved_since(ctx, segments, &segments[..len], seq)?);
         }
     }

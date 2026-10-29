@@ -56,7 +56,9 @@ older than the records, are refused naming no commit. `HoldHead { after }` puts 
 on their lines, then books the next call a block later, so the one-time step for objects
 put before files held them there runs as a chain of bounded calls. Reads (stat, list,
 read, find, grep) take the head or any snapshot it minted, and an object a newer commit
-let go answers `not_found`, pruned on this node. A read follows symlinks: a target is
+let go answers `not_found`, pruned on this node. Stat and read at an older snapshot of a
+path no commit has changed since (the `changed/` and `touched/` rows a base is checked by)
+read it from the head, where its objects stay held, when no link is on the way. A read follows symlinks: a target is
 absolute or relative to the link's folder, and a path follows at most 40 links, so a
 loop is refused. Stat, list and read answer what a path reaches, at its real path; a
 link that reaches nothing stats as itself and reads as `not_found`. A find or grep

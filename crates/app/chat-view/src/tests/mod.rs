@@ -487,6 +487,7 @@ fn chat_reply(query: Query) -> Reply {
         ),
         Query::LinkPreviews { .. } => Reply::LinkPreviews(page(Vec::new())),
         Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
+        Query::Attached { .. } => Reply::Attached(None),
         query => panic!("unexpected chat query: {query:?}"),
     }
 }

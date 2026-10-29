@@ -134,6 +134,17 @@ harness's: every runtime and every person reads the same meta through `Query::Ch
 - chat-view shows them in the room's details, where they are set and cleared, and says "This room
   has rules" over the composer.
 
+## Attachments
+
+An `Attachment` block names a file of files by `path` and `snapshot`, and files lets a
+snapshot's objects go once the path gets a newer commit. So as a message is posted or edited,
+chat asks files (`Stat` at that snapshot) for each attachment it newly names and holds the file
+object and its chunks on a line of the message's, noting them under `attached/`; an edit that
+drops the attachment, or deleting the message, lets go of them. One files can no longer name
+posts as before with nothing held. `Query::Attached { path, snapshot }` answers the held file
+object, or null, so a view reads the file by blob whatever files has let go since. Posters send
+the same blocks.
+
 ## Custom emoji
 
 The network keeps one set of custom emoji: `:name:` names a picture blob. `AddEmoji { name,
