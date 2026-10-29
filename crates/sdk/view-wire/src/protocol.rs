@@ -270,10 +270,12 @@ pub enum Event {
         socket: u32,
         event: crate::web::SocketEvent,
     },
-    /// The host drew the frame asked for, answering requests up to `requests_through`: `elapsed_micros` since the draw before when it answered that, else since the asking tick began.
+    /// The host drew the frame asked for at `at_micros`, answering requests up to `requests_through`: `elapsed_micros` since the draw before when it answered that, else since the asking tick began.
     AnimationFrame {
         elapsed_micros: u64,
         requests_through: u64,
+        #[serde(default)]
+        at_micros: u64,
     },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know

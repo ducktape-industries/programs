@@ -147,18 +147,23 @@ pub fn every_event() -> Vec<Event> {
                 state: key_state(),
                 repeat: false,
                 prefer_character_input: false,
+                at_micros: 1_000,
             },
         },
         Event::KeyUp {
             handler: 12,
             phase: DispatchPhase::Capture,
-            event: interactivity::KeyUp { state: key_state() },
+            event: interactivity::KeyUp {
+                state: key_state(),
+                at_micros: 2_000,
+            },
         },
         Event::KeyUp {
             handler: 12,
             phase: DispatchPhase::Capture,
             event: interactivity::KeyUp {
                 state: key_state_on(keyboard::NativeCode::Android(1)),
+                at_micros: 0,
             },
         },
         Event::KeyUp {
@@ -166,6 +171,7 @@ pub fn every_event() -> Vec<Event> {
             phase: DispatchPhase::Capture,
             event: interactivity::KeyUp {
                 state: key_state_on(keyboard::NativeCode::Windows(2)),
+                at_micros: 0,
             },
         },
         Event::KeyUp {
@@ -173,6 +179,7 @@ pub fn every_event() -> Vec<Event> {
             phase: DispatchPhase::Capture,
             event: interactivity::KeyUp {
                 state: key_state_on(keyboard::NativeCode::Xkb(3)),
+                at_micros: 0,
             },
         },
         Event::ModifiersChanged {
@@ -180,6 +187,7 @@ pub fn every_event() -> Vec<Event> {
             event: interactivity::ModifiersChanged {
                 modifiers,
                 capslock: true,
+                at_micros: 3_000,
             },
         },
         Event::Hover {
@@ -415,6 +423,7 @@ pub fn every_event() -> Vec<Event> {
         Event::AnimationFrame {
             elapsed_micros: 16_667,
             requests_through: 7,
+            at_micros: 18_667,
         },
     ]
 }

@@ -180,10 +180,26 @@ impl<V: View> Driver<V> {
                 self.route(handler, &event.into_gpui())
             }
             wire::Event::Pinch { handler, event, .. } => self.route(handler, &event.into_gpui()),
-            wire::Event::KeyDown { handler, event, .. } => self.route(handler, &event.into_gpui()),
-            wire::Event::KeyUp { handler, event, .. } => self.route(handler, &event.into_gpui()),
+            wire::Event::KeyDown { handler, event, .. } => {
+                let at = std::time::Duration::from_micros(event.at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.event_at.set(None);
+                callback
+            }
+            wire::Event::KeyUp { handler, event, .. } => {
+                let at = std::time::Duration::from_micros(event.at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.event_at.set(None);
+                callback
+            }
             wire::Event::ModifiersChanged { handler, event } => {
-                self.route(handler, &event.into_gpui())
+                let at = std::time::Duration::from_micros(event.at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.event_at.set(None);
+                callback
             }
             wire::Event::Hover { handler, hovered } => self.route(handler, &hovered),
             wire::Event::Back { handler } => self.route(handler, &crate::BackEvent),
@@ -318,9 +334,13 @@ impl<V: View> Driver<V> {
             wire::Event::AnimationFrame {
                 elapsed_micros,
                 requests_through,
+                at_micros,
             } => {
-                let elapsed = std::time::Duration::from_micros(elapsed_micros);
-                self.animation_frame(elapsed, requests_through);
+                let frame = crate::AnimationFrame {
+                    at: std::time::Duration::from_micros(at_micros),
+                    elapsed: std::time::Duration::from_micros(elapsed_micros),
+                };
+                self.animation_frame(frame, requests_through);
                 None
             }
             wire::Event::Unknown { .. } => None,
@@ -546,7 +566,7 @@ impl<V: View> Driver<V> {
         None
     }
 
-    fn animation_frame(&mut self, elapsed: std::time::Duration, requests_through: u64) {
+    fn animation_frame(&mut self, frame: crate::AnimationFrame, requests_through: u64) {
         let answered = {
             let mut standing = self.app.inner.animation_frames.borrow_mut();
             let (answered, later): (Vec<_>, Vec<_>) = std::mem::take(&mut *standing)
@@ -555,10 +575,12 @@ impl<V: View> Driver<V> {
             *standing = later;
             answered
         };
+        self.app.inner.event_at.set(Some(frame.at));
         for (_, callback) in answered {
             let mut window = self.app.window();
-            callback(&elapsed, &mut window, &mut self.app);
+            callback(&frame, &mut window, &mut self.app);
         }
+        self.app.inner.event_at.set(None);
     }
 
     fn settle(&mut self) {

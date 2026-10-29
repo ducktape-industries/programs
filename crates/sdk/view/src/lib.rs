@@ -118,7 +118,7 @@ pub use context::{App, AppContext, AsyncApp, Callback, Context, Entity, Released
 mod executor;
 pub use executor::Task;
 pub use host::Host;
-pub use window::{AnimationFrameRequest, Window};
+pub use window::{AnimationFrame, AnimationFrameRequest, Window};
 mod slots;
 
 mod driver;
