@@ -21,6 +21,7 @@ pub fn bytes(program: &str, payload: &[u8]) -> Description {
 }
 
 pub fn sized(program: &str, size: u64) -> String {
+    let program = abi::shown_name(program);
     format!("{program} · {}", plural(size, "byte", "bytes"))
 }
 

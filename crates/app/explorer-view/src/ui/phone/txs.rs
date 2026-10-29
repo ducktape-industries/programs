@@ -14,7 +14,7 @@ pub(super) fn transactions(view: &Explorer, program: &str, cx: Cx, k: &Look) -> 
         .unwrap_or_else(|| pages::transactions(view, Some(program), cx, k));
     over(
         "explorer-program-transactions",
-        program.to_owned(),
+        abi::shown_name(program).to_owned(),
         view,
         cx,
         k,

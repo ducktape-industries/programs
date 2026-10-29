@@ -232,6 +232,12 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
             "{id:?} is not a program id: a name or owner/name, each name 1..=64 of [a-z0-9_-]"
         )));
     }
+    if let Some(id) = landing.filter(|id| ::program::abi::owned_by_the_kernel(id)) {
+        return Err(invalid(format!(
+            "{id} is under the kernel's owner {}/, whose names are the kernel's own namespaces",
+            ::program::abi::KERNEL_OWNER
+        )));
+    }
     let free = match landing {
         Some(id) => holder_of(ctx, id)?.is_none(),
         None => false,

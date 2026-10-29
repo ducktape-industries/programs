@@ -804,7 +804,7 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
                             .flex_1()
                             .min_w(px(0.))
                             .truncate()
-                            .child(signed.target.clone()),
+                            .child(abi::shown_name(&signed.target).to_owned()),
                     )
                     .child(
                         design::link(

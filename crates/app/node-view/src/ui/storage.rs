@@ -168,7 +168,12 @@ fn namespaces(
     let lines = rows.rows.iter().enumerate().map(|(index, row)| {
         let owner = match row.programs.is_empty() {
             true => "host".to_owned(),
-            false => row.programs.join(", "),
+            false => row
+                .programs
+                .iter()
+                .map(|program| abi::shown_name(program))
+                .collect::<Vec<_>>()
+                .join(", "),
         };
         div()
             .id(ElementId::Name(
@@ -176,7 +181,7 @@ fn namespaces(
             ))
             .child(format!(
                 "{} ({owner}) · {} keys · {}",
-                row.namespace,
+                abi::shown_name(&row.namespace),
                 design::grouped(row.keys),
                 bytes(row.key_bytes + row.value_bytes)
             ))

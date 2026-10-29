@@ -89,7 +89,7 @@ pub(super) fn tx(
     let program = div()
         .flex()
         .gap_2()
-        .child(mono(tx.target.clone()))
+        .child(mono(abi::shown_name(&tx.target).to_owned()))
         .children(code.map(|code| mono(format!("code {code}")).text_color(theme.faint)));
     let title = clip(&tx.title());
     let copy = copy_button(view, &Route::Tx { height, position }, cx, theme);
@@ -235,7 +235,7 @@ fn nested(
                 .pl(NEST_W * depth as f32)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(mono(run.program.clone()).flex_shrink_0())
+                .child(mono(abi::shown_name(&run.program).to_owned()).flex_shrink_0())
                 .child(status(run, &id, theme, ladder))
                 .into_any_element(),
         );

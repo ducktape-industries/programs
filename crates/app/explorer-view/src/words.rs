@@ -203,6 +203,7 @@ pub(crate) fn device(index: usize) -> String {
 }
 
 pub(crate) fn transactions_to(program: &str) -> String {
+    let program = abi::shown_name(program);
     format!("Transactions · {program}")
 }
 
@@ -351,6 +352,7 @@ pub(crate) const READING_OP: &str = "Reading the op…";
 pub(crate) const NOT_AN_OP: &str = "This reads as neither JSON, hex nor base64.";
 
 pub(crate) fn send_to(program: &str) -> String {
+    let program = abi::shown_name(program);
     format!("Send an op to {program}")
 }
 

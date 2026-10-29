@@ -541,7 +541,7 @@ fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let applied = tx.applied;
     let label = match applied {
         Some(applied) => activity::view::label(&tx.target, applied, &grouped(height), position),
-        None => format!("{}, block {place}", tx.target),
+        None => format!("{}, block {place}", abi::shown_name(&tx.target)),
     };
     let color = applied.map(|applied| verdict(applied, theme).1);
     let mark = div()
@@ -557,7 +557,12 @@ fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
         }));
     row(ElementId::Name(id), label, tx_route(tx), cx, theme)
         .child(mark)
-        .child(div().flex_1().truncate().child(tx.target.clone()))
+        .child(
+            div()
+                .flex_1()
+                .truncate()
+                .child(abi::shown_name(&tx.target).to_owned()),
+        )
         .child(signer(view, &tx.signer, cx, theme))
         .child(mono(place).text_color(theme.muted))
 }
@@ -699,7 +704,12 @@ fn frame_row(view: &Explorer, frame: &activity::Frame, cx: Cx, theme: &Theme) ->
         .bg(color);
     row(ElementId::Name(id), label, frame_route(frame), cx, theme)
         .child(mark)
-        .child(div().flex_1().truncate().child(frame.target.clone()))
+        .child(
+            div()
+                .flex_1()
+                .truncate()
+                .child(abi::shown_name(&frame.target).to_owned()),
+        )
         .child(signer(view, &frame.signer, cx, theme))
         .child(mono(grouped(height)).text_color(theme.muted))
         .child(

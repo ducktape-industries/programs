@@ -32,7 +32,7 @@ pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) 
     let copy = copy_link(view, &Route::Tx { height, position }, cx, k);
     let page = over("explorer-tx", "Transaction", view, cx, k).caption(format!(
         "{} · {}",
-        tx.target,
+        abi::shown_name(&tx.target),
         clip(&title_of(tx))
     ));
     let page = match copy {
@@ -136,7 +136,7 @@ fn program(view: &Explorer, tx: &TxRow, k: &Look) -> Div {
     div()
         .flex()
         .flex_col()
-        .child(data(tx.target.clone()))
+        .child(data(abi::shown_name(&tx.target).to_owned()))
         .children(code)
 }
 
@@ -195,7 +195,7 @@ fn nested(runs: &[Receipt], depth: usize, at: &str, k: &Look, lines: &mut Vec<An
                 .min_h(k.ladder.row)
                 .pl(NEST_STEP * depth as f32)
                 .child(
-                    data(run.program.clone())
+                    data(abi::shown_name(&run.program).to_owned())
                         .text_type(k.ladder.small)
                         .flex_none(),
                 )

@@ -24,7 +24,13 @@ use super::parts::{
 pub(super) fn program(view: &Explorer, name: &str, cx: Cx, k: &Look) -> AnyElement {
     let code = view.code_of(name);
     let copy = copy_link(view, &Route::Program(name.to_owned()), cx, k);
-    let page = over("explorer-program", name.to_owned(), view, cx, k);
+    let page = over(
+        "explorer-program",
+        abi::shown_name(name).to_owned(),
+        view,
+        cx,
+        k,
+    );
     let page = if code.is_some() {
         page.caption(words::entry_kind(view.runs(name).is_none()))
     } else {
