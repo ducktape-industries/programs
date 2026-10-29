@@ -12,6 +12,7 @@ fn configure(chain: &MockChain, instruction: Option<&str>, provider: &str) {
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: false,
         single_conversation: false,
+        also_posts_in: Vec::new(),
     };
     commit(chain, ADA, CONFIG, &parsed.write());
 }
@@ -288,6 +289,7 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: false,
         single_conversation: false,
+        also_posts_in: Vec::new(),
     };
     commit(chain, ADA, second_path, &second_config.write());
     let second = number(

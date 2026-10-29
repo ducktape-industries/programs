@@ -153,6 +153,7 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: false,
         single_conversation: false,
+        also_posts_in: Vec::new(),
     };
     prompt.write()
 }

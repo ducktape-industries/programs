@@ -171,6 +171,7 @@ pub(crate) fn configured_file(
         tool_continuation,
         branches: _,
         single_conversation: _,
+        also_posts_in: _,
     } = parsed;
     let configured = match &pin.provider {
         Some(provider) => routed(ctx, snapshot, config, provider.clone())?,
@@ -190,6 +191,13 @@ pub(crate) fn keeps_one(ctx: &QueryCtx, path: &str) -> bool {
     match prompt(ctx, path) {
         Some(parsed) => parsed.single_conversation,
         None => false,
+    }
+}
+
+pub(crate) fn also_posts_in(ctx: &QueryCtx, path: &str) -> Vec<String> {
+    match prompt(ctx, path) {
+        Some(parsed) => parsed.also_posts_in,
+        None => Vec::new(),
     }
 }
 

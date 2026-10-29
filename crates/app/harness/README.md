@@ -285,8 +285,10 @@ goes to the conversation bound to its place, else to a branch or the canonical o
 A conversation bound to a place posts, reacts, listens and waits for messages there alone:
 a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
 wait, for another channel is
-refused naming its places (a change room it opened counts as its own). The canonical
-conversation speaks everywhere.
+refused naming its places (a change room it opened counts as its own). It also posts, edits
+and deletes messages (no more) in each channel its agent's front matter lists in
+`also_posts_in = [channel ids]` (default empty), such as a network's release log. The
+canonical conversation speaks everywhere.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and

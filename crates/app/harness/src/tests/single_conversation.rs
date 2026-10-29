@@ -11,6 +11,7 @@ fn single(config: &Config) -> String {
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: true,
         single_conversation: true,
+        also_posts_in: Vec::new(),
     };
     prompt.write()
 }
