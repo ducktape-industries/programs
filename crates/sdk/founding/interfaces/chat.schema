@@ -1358,6 +1358,11 @@
               49,
               "RemoveEmoji",
               "Op__RemoveEmoji"
+            ],
+            [
+              50,
+              "Migrate",
+              "Op__Migrate"
             ]
           ]
         }
@@ -1678,6 +1683,29 @@
               [
                 "listening",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Migrate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "first",
+                "Option<String>"
+              ],
+              [
+                "last",
+                "Option<String>"
               ]
             ]
           }

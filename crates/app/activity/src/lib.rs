@@ -14,7 +14,7 @@ pub use store::{PageRequest, PageResponse};
 use ::program::{AccountNumber, ProgramId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub const PROGRAM: &str = "activity";
+pub const PROGRAM: &str = "ducktape-industries/activity";
 
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,

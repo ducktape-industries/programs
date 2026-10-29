@@ -505,11 +505,14 @@ fn an_agent_relays_no_booked_run_to_harness_under_any_id_harness_is_seated_at() 
 #[test]
 fn an_agent_sends_attribution_nothing_as_harness() {
     refused_to_an_agent("network_call", |_, _| {
-        call("attribution", json!({ "register": { "deliver": "" } }))
+        call(
+            attribution::PROGRAM,
+            json!({ "register": { "deliver": "" } }),
+        )
     });
     refused_to_an_agent("network_call", |_, _| {
         call(
-            "attribution",
+            attribution::PROGRAM,
             json!({ "attribute_batch": { "updates": [] } }),
         )
     });

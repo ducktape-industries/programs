@@ -881,7 +881,7 @@ fn left_open_on_a_pod(world: &World, name: &str) -> u64 {
 
 fn moved(id: u64, name: &str) -> String {
     format!(
-        "Wake {id} is over: wake no longer follows pods, so it stopped waiting on pod {name}: wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one."
+        "Wake {id} is over: {PROGRAM} no longer follows pods, so it stopped waiting on pod {name}: wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one."
     )
 }
 

@@ -351,6 +351,12 @@ pub enum Op {
     AddEmoji { name: String, image: BlobId },
     #[tool_op(description = "Remove a custom emoji: only whoever added it may. Reactions and text naming it read as :name: again.", example = examples::remove_emoji)]
     RemoveEmoji { name: String },
+    #[tool_op(description = "Rewrite the program ids chat stores by the programs role's Renames at height: each renamed place watcher (WatchPlaces) hears places clear under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    Migrate {
+        height: u64,
+        first: Option<::program::ProgramId>,
+        last: Option<::program::ProgramId>,
+    },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1337,6 +1343,7 @@ fn op_variants_only_append() {
             "CreateForeignDm",
             "AddEmoji",
             "RemoveEmoji",
+            "Migrate",
         ]
     );
 }

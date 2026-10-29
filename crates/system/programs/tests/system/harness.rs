@@ -13,16 +13,22 @@ const SERVICE: &str = "models";
 const CONFIG: &str = "/home/Ada/agents/scout.md";
 
 fn apps() -> Vec<Founding> {
-    ["egress", "attribution", "harness", "files", "chat"]
-        .into_iter()
-        .map(|name| {
-            let mut app = founding(name, &program(name));
-            if name == chat::PROGRAM {
-                app.params = abi::encode(&vec![harness::PROGRAM.to_owned()]);
-            }
-            app
-        })
-        .collect()
+    [
+        ("egress", "egress"),
+        (attribution::PROGRAM, "attribution"),
+        ("harness", "harness"),
+        ("files", "files"),
+        ("chat", "chat"),
+    ]
+    .into_iter()
+    .map(|(id, name)| {
+        let mut app = founding(id, &program(name));
+        if id == chat::PROGRAM {
+            app.params = abi::encode(&vec![harness::PROGRAM.to_owned()]);
+        }
+        app
+    })
+    .collect()
 }
 
 fn with_forge() -> Vec<Founding> {

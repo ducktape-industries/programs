@@ -17,7 +17,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{BY_ACCOUNT, WAKES};
 
-pub const PROGRAM: &str = "wake";
+pub const PROGRAM: &str = "ducktape-industries/wake";
 pub const KIND: &str = "wake";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

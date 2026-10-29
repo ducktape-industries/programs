@@ -3,7 +3,7 @@
 //! it, `Busy` names who else is there and `Holders` everyone, and each end is told to watchers.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, QueryCtx, Reply, wrong_state};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
 
 use crate::ops::touch_channel_for_policy;
 use crate::rules;
@@ -178,6 +178,32 @@ pub(crate) fn cleared(ctx: &ExecCtx, channel_id: &str, thread: Option<u64>) -> R
         let mut payload = deliver;
         payload.extend_from_slice(&encoded);
         ctx.emit_raw(program, payload, Reply::Wanted);
+    }
+    Ok(())
+}
+
+pub(crate) fn migrate(
+    ctx: &ExecCtx,
+    height: u64,
+    first: Option<ProgramId>,
+    last: Option<ProgramId>,
+) -> Result<(), Error> {
+    let renamed = ctx.renames(height)?;
+    let mut range = PLACE_WATCHERS.prefix_of(&());
+    if let Some(first) = first {
+        range.start = PLACE_WATCHERS.key(&first);
+    }
+    if let Some(last) = last {
+        range.end = Some([PLACE_WATCHERS.key(&last), vec![0]].concat());
+    }
+    for (program, deliver) in PLACE_WATCHERS.scan(ctx, range)? {
+        let Some(to) = renamed.moved(&program) else {
+            continue;
+        };
+        PLACE_WATCHERS.remove(ctx, &program);
+        if !PLACE_WATCHERS.has(ctx, to) {
+            PLACE_WATCHERS.put(ctx, to, &deliver);
+        }
     }
     Ok(())
 }

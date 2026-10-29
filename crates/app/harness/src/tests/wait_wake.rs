@@ -197,7 +197,7 @@ fn wait_cancel_keeps_the_wait_when_its_wake_cannot_be_read() {
     let chain = &world.chain;
     let (thread, wait) = cancelled_with(&world, |_| Some(b"not a wake row".to_vec()));
     let text = refused(chain, thread, "c1");
-    assert!(text.contains(wake::PROGRAM), "{text}");
+    assert!(text.contains("corrupt: wake/"), "{text}");
     let kept = wait_row(chain, wait).expect("the wait stays");
     assert_eq!(kept.ended, None);
 }
