@@ -170,6 +170,7 @@ pub(crate) fn configured_file(
         compaction_instruction,
         tool_continuation,
         branches: _,
+        single_conversation: _,
     } = parsed;
     let configured = match &pin.provider {
         Some(provider) => routed(ctx, snapshot, config, provider.clone())?,
@@ -179,13 +180,22 @@ pub(crate) fn configured_file(
 }
 
 pub(crate) fn opens_branches(ctx: &QueryCtx, path: &str) -> bool {
-    let Ok((_, bytes)) = read(ctx, path, None) else {
-        return false;
-    };
-    match crate::config::PromptConfig::parse(&bytes) {
-        Ok(parsed) => parsed.branches,
-        Err(_) => false,
+    match prompt(ctx, path) {
+        Some(parsed) => parsed.branches && !parsed.single_conversation,
+        None => false,
     }
+}
+
+pub(crate) fn keeps_one(ctx: &QueryCtx, path: &str) -> bool {
+    match prompt(ctx, path) {
+        Some(parsed) => parsed.single_conversation,
+        None => false,
+    }
+}
+
+fn prompt(ctx: &QueryCtx, path: &str) -> Option<crate::config::PromptConfig> {
+    let (_, bytes) = read(ctx, path, None).ok()?;
+    crate::config::PromptConfig::parse(&bytes).ok()
 }
 
 pub(crate) fn routed(
@@ -347,12 +357,19 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     if !crate::gate::sent_by_agent(ctx, old.agent) {
         crate::gate::stewarded(ctx, old.agent, old.manager)?;
     }
-    let Some(place) = binding(ctx, &old)? else {
-        return Err(wrong_state(format!(
-            "conversation {id} is bound to no place: NewThread renews a canonical conversation"
-        )));
+    let one = match running(ctx, old.agent)? {
+        Some(agent) => keeps_one(ctx, &agent.path),
+        None => false,
     };
-    let mut heir = crate::conversations::rebound(ctx, &old, place)?;
+    let mut heir = match binding(ctx, &old)? {
+        Some(place) => crate::conversations::rebound(ctx, &old, place)?,
+        None if one => crate::conversations::renewed(ctx, &old)?,
+        None => {
+            return Err(wrong_state(format!(
+                "conversation {id} is bound to no place: NewThread renews a canonical conversation"
+            )));
+        }
+    };
     old.closed = true;
     crate::sessions::closed(ctx, &old);
     crate::routes::released(ctx, old.id)?;
@@ -437,7 +454,7 @@ fn conversation_words(
     )
 }
 
-fn listed(places: &[&Place]) -> String {
+pub(crate) fn listed(places: &[&Place]) -> String {
     let words: Vec<String> = places.iter().map(|place| place.words()).collect();
     match words.split_last() {
         Some((last, [])) => last.clone(),
@@ -775,7 +792,14 @@ fn said_in(
 }
 
 pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
-    let Hearing { told, woke } = heard(&ctx, change)?;
+    let Hearing {
+        told,
+        woke,
+        reported,
+    } = heard(&ctx, change)?;
+    if let Some(manager) = reported {
+        resume::book_report(&ctx, manager).await;
+    }
     // a wait the message ends wakes its conversation at once, as a direct input does
     if let Some(thread) = woke {
         converse(&ctx, thread).await;
@@ -838,6 +862,13 @@ fn own_post(
     writer: u64,
     row: chat::MsgRow,
 ) -> Result<Option<u64>, Error> {
+    let one = match running(ctx, agent)? {
+        Some(runs) => keeps_one(ctx, &runs.path),
+        None => false,
+    };
+    if one {
+        return Ok(None);
+    }
     let places = chat_places(&row.channel_id, row.thread);
     let Some((mut thread, reached)) = bound_at(ctx, agent, &places)? else {
         return Ok(None);
@@ -879,7 +910,10 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     }
     if crate::woken::from_wake(&change) {
         let woke = crate::woken::told(ctx, &change)?;
-        return Ok(Hearing { told: None, woke });
+        return Ok(Hearing {
+            woke,
+            ..Hearing::default()
+        });
     }
     let added = change.kind == Changed::Added;
     let actor = match &change.actor {
@@ -909,14 +943,24 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         if woke.is_some() {
             LAST.put(ctx, &agent.number, &seen);
         }
-        return Ok(Hearing { told: None, woke });
+        return Ok(Hearing {
+            woke,
+            ..Hearing::default()
+        });
     };
     if !answers(ctx, &agent, &actor)? {
-        match woke {
-            Some(_) => LAST.put(ctx, &agent.number, &seen),
+        let reported = match woke {
+            Some(_) => {
+                LAST.put(ctx, &agent.number, &seen);
+                None
+            }
             None => dropped(ctx, &agent, &actor, why, &change)?,
-        }
-        return Ok(Hearing { told: None, woke });
+        };
+        return Ok(Hearing {
+            told: None,
+            woke,
+            reported,
+        });
     }
     LAST.put(ctx, &agent.number, &seen);
     let Designation {
@@ -926,13 +970,23 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         pictures,
         room,
     } = designation(ctx, &change, &actor, why)?;
+    let queued = posted.as_ref().filter(|_| why.addressed());
+    if let Some(waiter) = woke {
+        if let Some(row) = queued {
+            crate::unanswered::kept(ctx, agent.number, change.seq, row, &text, waiter);
+        }
+        crate::unanswered::deliver(ctx, agent.number)?;
+        return Ok(Hearing {
+            woke,
+            ..Hearing::default()
+        });
+    }
     let review = match &posted {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
     };
     let branch_at = posted
         .as_ref()
-        .filter(|_| woke.is_none())
         .filter(|row| why.opens_a_branch(row.thread.is_some()))
         .filter(|row| !chat::is_direct(&row.channel_id))
         .map(|row| Place::Thread {
@@ -944,13 +998,8 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         None => route(ctx, &agent, &places, place, branch_at)?,
     };
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
-    let queued = posted.as_ref().filter(|_| why.addressed());
     if let Some(row) = queued {
         crate::unanswered::kept(ctx, agent.number, change.seq, row, &text, thread.id);
-    }
-    // the wake that conversation heard already quotes the message
-    if woke == Some(thread.id) {
-        return Ok(Hearing { told: None, woke });
     }
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
@@ -969,14 +1018,17 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     Ok(Hearing {
         told: Some((thread.id, why)),
         woke,
+        reported: None,
     })
 }
 
-// what a change brought: the conversation it reached as an input, and the one whose wait it ended
+// what a change brought: the conversation it reached as an input, the one whose wait it ended,
+// and the manager a dropped direct message is reported to
 #[derive(Default)]
 struct Hearing {
     told: Option<(u64, Heard)>,
     woke: Option<u64>,
+    reported: Option<AccountNumber>,
 }
 
 fn posted(ctx: &QueryCtx, change: &Change) -> Result<Option<chat::MsgRow>, Error> {
@@ -1103,7 +1155,7 @@ fn dropped(
     actor: &Principal,
     heard: Heard,
     change: &Change,
-) -> Result<(), Error> {
+) -> Result<Option<AccountNumber>, Error> {
     let what = match heard {
         Heard::Mention => "a mention",
         Heard::Direct => "a direct message",
@@ -1116,19 +1168,35 @@ fn dropped(
         | Heard::Waited
         | Heard::Own
         | Heard::Reaction => {
-            return Ok(());
+            return Ok(None);
         }
     };
     let Source { program, object } = &change.source;
-    let text = format!(
-        "dropped {what} from {} ({program} {} {}): this agent doesn't answer it (identity: Answers)",
-        from_whom(ctx, actor),
-        object.kind,
-        object.id
+    let from = from_whom(ctx, actor);
+    let mut text = format!(
+        "dropped {what} from {from} ({program} {} {}): this agent doesn't answer it (identity: Answers)",
+        object.kind, object.id
     );
+    let direct = match heard {
+        Heard::Direct => posted(ctx, change)?,
+        _ => None,
+    };
+    let mut reported = None;
+    if let Some(row) = direct {
+        let line = format!(
+            "agent {} (account {}) dropped a direct message from {from} in chat channel {}, message {}, as it doesn't answer them (identity: Answers):\n{}",
+            agent.name, agent.number, row.channel_id, row.seq, row.text
+        );
+        resume::dropped(ctx, agent.manager, agent.number, change.seq, line);
+        let manager = agent.manager;
+        reported = Some(manager);
+        text.push_str(&format!(
+            "; its text went to this agent's manager, account {manager}"
+        ));
+    }
     let Designation { place, .. } = designation(ctx, change, actor, heard)?;
     let mut row = conversation(ctx, agent, &place)?;
     say(ctx, &mut row, Body::Notice { text })?;
     THREADS.put(ctx, &row.id, &row);
-    Ok(())
+    Ok(reported)
 }

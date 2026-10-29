@@ -257,6 +257,12 @@ whoever wrote it (a user of a linked network too, named `name@network`) and wher
 and the model answers each where it came from), when identity says the agent hears its
 author (`identity::Query::Hears`: its manager always, anyone else as its `Answers`
 allows; a user of a linked network as its `Answers` allows `Party::Foreign` of them).
+A direct message from an author it doesn't hear reaches none of the agent's conversations:
+its canonical conversation gets a notice naming who wrote and where, and the message's
+text goes to the agent's manager in harness's manager report (`Report`, booked for the next
+block as turn reports are, so a block's dropped messages reach the manager as one):
+into the manager's current conversation when harness runs the manager, else as a chat
+notice in the manager's direct room with harness.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
 A message in a chat thread, or a channel message that mentions the agent, that would
@@ -273,12 +279,27 @@ messages the agent only listens to, and the first input when no thread is curren
 with the current thread. Each turn of a branch that finishes an answer (`end_turn` with no
 tool call) gives its closing text, the essentials that input asks for, to the agent's
 current thread as one light input, which rides that thread's next turn.
-`Renew { thread }` closes a bound conversation and opens its heir at the same place in
-one op (the agent, its manager, or whom its claimed conversations row's policy lists, as
+Each message reaches one conversation of the agent: one that ends a message wait reaches
+the waiting conversation alone, as its wake, and no other conversation is told it; else it
+goes to the conversation bound to its place, else to a branch or the canonical one.
+A conversation bound to a place posts, reacts, listens and waits for messages there alone:
+a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
+wait, for another channel is
+refused naming its places (a change room it opened counts as its own). The canonical
+conversation speaks everywhere.
+`Renew { thread }` closes a bound conversation, or the current conversation of an agent
+that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and
 unanswered messages and starts its turn with a post naming the one it renews. A
-conversation bound to no place, or closed already, is refused and stays as it is, so a
+conversation that is neither, or closed already, is refused and stays as it is, so a
 renew never leaves its place without a conversation.
+An agent whose front matter says `single_conversation = true` (default false) keeps one
+conversation, its canonical one: every input it hears goes there, whatever the place (a
+room another conversation is bound to, a Forge review request, a chat thread), no branch
+opens, and harness refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
+while it has a current conversation; `Renew` of that conversation starts it afresh. A
+conversation bound before the setting was turned on hears nothing more, and what it
+holds unanswered moves on when it closes.
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names

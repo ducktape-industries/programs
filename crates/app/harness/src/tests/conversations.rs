@@ -968,12 +968,12 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
-    let before = frames(chain, canonical);
     room(&world, "j-a");
     room(&world, "j-b");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
     let b = bind(&world, ADA, in_room("j-b")).unwrap();
-    say_in(&world, "j-a", "a1", "hand j-b a note");
+    say_in(&world, "j-a", "a1", "note it here");
+    world.mention("m2", "hand j-b a note");
     chain.at(4, 0);
     let note = tool_use(
         "toolu_h",
@@ -981,10 +981,15 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
         json!({ "channel": "j-b", "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
-    answer(chain, asked_for(chain, a).id, Answer::Output(handing));
+    answer(
+        chain,
+        asked_for(chain, canonical).id,
+        Answer::Output(handing),
+    );
     chain.at(5, 0);
     let_call_run(chain, "toolu_h");
-    assert!(!result_of(chain, a, "toolu_h").1);
+    assert!(!result_of(chain, canonical, "toolu_h").1);
+    let before = frames(chain, canonical);
     let [heard] = &posts(chain, b)[..] else {
         panic!("{:?}", posts(chain, b));
     };
@@ -1032,7 +1037,9 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     let_call_run(chain, "toolu_m");
     let_call_run(chain, "toolu_g");
     assert!(!result_of(chain, a, "toolu_m").1);
-    assert!(!result_of(chain, a, "toolu_g").1);
+    let (outside, refused) = result_of(chain, a, "toolu_g");
+    assert!(refused, "a bound conversation posts in its own place alone");
+    assert!(outside.contains("bound to chat channel j-a"), "{outside}");
     assert_eq!(
         posts(chain, a).len(),
         1,

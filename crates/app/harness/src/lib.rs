@@ -108,11 +108,11 @@ pub enum Op {
         description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
     )]
     Streamed { thread: u64, event: Event } = 4,
-    #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself, its manager, or whom its conversation list allows. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+    #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself, its manager, or whom its conversation list allows. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
     NewThread { agent: AccountNumber },
-    #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Its manager, or whom its conversation list allows. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
+    #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Its manager, or whom its conversation list allows. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
     ForkThread { agent: AccountNumber },
-    #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
+    #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there, and for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
     OpenThread { agent: AccountNumber, place: Place },
     #[tool_op(description = "As an agent harness runs: run an op of target as yourself at a later height, waking thread with what it did. Returns the booking's entry.", example = examples::book)]
     Book {
@@ -165,7 +165,7 @@ pub enum Op {
     HoldSealed = 33,
     #[tool_op(description = "Book every model retry no booking holds (the scheduler refused it in a frame at the kernel's nesting cap), each at its block or the next, then book the next Sweep DEFAULT_WAIT (64) blocks on unless one is booked already. Anyone may.", example = examples::sweep)]
     Sweep = 38,
-    #[tool_op(description = "Close a conversation bound to a place and open its heir there in one op: the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists may, as for Close; a conversation bound to no place, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
+    #[tool_op(description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists may, as for Close; a conversation that is neither, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
     Renew { thread: u64 },
     #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
     RetirePromises { after: Option<u64>, limit: u64 },
@@ -200,7 +200,7 @@ pub enum Op {
     },
     #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
     RetireWaits { ids: Vec<u64> },
-    #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists, as for Close. Refused for a conversation bound to no place, and while the agent has a conversation open there; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
+    #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists, as for Close. Refused for a conversation bound to no place, while the agent has a conversation open there, and for an agent whose configuration says single_conversation; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
     Bind { thread: u64, place: Place },
     #[tool_op(
         description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
