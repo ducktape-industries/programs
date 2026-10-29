@@ -136,6 +136,13 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             ],
         ),
         (
+            "chat_members",
+            vec![
+                json!({ "channel": "j-738" }),
+                json!({ "channel": "dm-17-21", "limit": 5, "cursor": null }),
+            ],
+        ),
+        (
             "chat_messages",
             vec![
                 json!({ "channel": "channel-18df9127f1a3eef4-1792310773949584", "cursor": null }),
