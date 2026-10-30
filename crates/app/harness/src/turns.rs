@@ -500,7 +500,7 @@ fn withheld(seq: u64, body: Body) -> Body {
     }
 }
 
-fn shown(ctx: &ExecCtx, thread: u64, frame: Frame) -> Frame {
+pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
     match WITHHELD.has(ctx, &(thread, frame.seq)) {
         true => Frame {
             body: withheld(frame.seq, frame.body),

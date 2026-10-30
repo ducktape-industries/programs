@@ -12,6 +12,27 @@ pub(crate) struct Opened {
     raw_open: bool,
 }
 
+impl Opened {
+    pub(crate) fn frame(frame: &harness::Frame) -> Opened {
+        let (read, failed) = match &frame.body {
+            harness::Body::Read { blob, .. } => (Some(*blob), false),
+            harness::Body::Result { failed, .. } | harness::Body::Arrived { failed, .. } => {
+                (None, *failed)
+            }
+            harness::Body::Refused { .. } => (None, true),
+            _ => (None, false),
+        };
+        Opened {
+            key: format!("context-{}", frame.seq),
+            title: format!("Frame {}", frame.seq),
+            raw: frame.body.text(),
+            read,
+            failed,
+            raw_open: false,
+        }
+    }
+}
+
 pub(super) enum Raw<'a> {
     Text(&'a str),
     Read(&'a str, harness::BlobId),
