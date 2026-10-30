@@ -44,6 +44,9 @@ impl Telegram {
                     | Rpc::Onlines(_)
                     | Rpc::Pinned(_)
                     | Rpc::File(_, _)
+                    | Rpc::RecentStickers
+                    | Rpc::StickerSets
+                    | Rpc::StickerSet(_)
             )
         })
     }
@@ -235,6 +238,7 @@ impl Telegram {
         self.live.transfer = None;
         self.history = None;
         self.forum = Default::default();
+        self.stickers = Default::default();
         self.compose.reset("");
         self.live.calls.clear();
         self.live.password = None;

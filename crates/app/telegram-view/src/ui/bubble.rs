@@ -12,6 +12,8 @@ const WIDEST: f32 = 440.;
 const PHONE_WIDEST: f32 = 290.;
 const PHOTO_WIDTH: f32 = 300.;
 const PHONE_PHOTO_WIDTH: f32 = 260.;
+const STICKER: f32 = 160.;
+const PHONE_STICKER: f32 = 140.;
 const SENDER_PHOTO: f32 = 30.;
 const SENDER_GUTTER: f32 = 38.;
 const WAVE_BARS: usize = 34;
@@ -318,6 +320,24 @@ fn bubble(
                     .children(quote)
                     .child(words_and_time(text, time())),
             )
+        }
+        Some(Media::Sticker(sticker)) => {
+            let side = match narrow {
+                true => PHONE_STICKER,
+                false => STICKER,
+            };
+            let time = stamp(view, history, message, theme.muted, &ladder);
+            let above = (sender.is_some() || quote.is_some())
+                .then(|| shape.child(body.children(sender).children(quote)));
+            div()
+                .flex()
+                .flex_col()
+                .when(mine, |column| column.items_end())
+                .when(!mine, |column| column.items_start())
+                .gap(design::space::XXS)
+                .children(above)
+                .child(super::stickers::drawn(view, sticker, sticker.whole(), side))
+                .child(div().px(design::space::XS).bg(theme.surface).child(time))
         }
         None => shape.child(
             body.children(sender)

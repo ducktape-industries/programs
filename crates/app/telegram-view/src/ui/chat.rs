@@ -432,6 +432,17 @@ fn composer(
             .enabled(can_send),
         )
         .child(
+            design::icon_button(
+                "stickers",
+                design::icon("sticker", ladder.icon),
+                words::STICKERS,
+                ladder,
+                theme,
+                cx.listener(|view: &mut Telegram, _, _, cx| view.open_stickers(cx)),
+            )
+            .enabled(can_send),
+        )
+        .child(
             div().ml_auto().child(
                 design::button(
                     "send",

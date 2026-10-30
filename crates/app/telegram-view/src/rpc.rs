@@ -35,6 +35,9 @@ pub(crate) enum Rpc {
     TopicMuted(crate::chats::Peer, i32, i32),
     TopicDeleted(crate::chats::Peer, i32),
     ReadTopic(crate::topics::TopicRead),
+    RecentStickers,
+    StickerSets,
+    StickerSet(i64),
 }
 
 #[derive(Clone)]
@@ -147,6 +150,10 @@ impl Telegram {
                     | Rpc::TopicMuted(_, _, _)
                     | Rpc::TopicDeleted(_, _) => {
                         self.topic_refused(error.error_message, cx);
+                        return;
+                    }
+                    Rpc::RecentStickers | Rpc::StickerSets | Rpc::StickerSet(_) => {
+                        self.stickers_refused(&call.kind, cx);
                         return;
                     }
                     _ => {}
@@ -341,6 +348,9 @@ impl Telegram {
             Rpc::Onlines(peer) => self.onlines_reply(peer, body)?,
             Rpc::Pinned(peer) => self.pinned_reply(peer, body, cx)?,
             Rpc::File(key, offset) => self.file_reply(key, offset, body, cx)?,
+            Rpc::RecentStickers => self.recent_stickers_reply(body, cx)?,
+            Rpc::StickerSets => self.sticker_sets_reply(body, cx)?,
+            Rpc::StickerSet(id) => self.sticker_set_reply(id, body, cx)?,
             Rpc::Logout => {
                 let _: tl::enums::auth::LoggedOut = decode(body)?;
                 self.forget(Some(words::SIGNED_OUT), cx);

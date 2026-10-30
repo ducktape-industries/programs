@@ -392,6 +392,14 @@ pub(super) fn gist(view: &Telegram, message: &Message) -> (Option<&'static str>,
         Some(Media::Voice { .. }) => (Some("mic"), words::VOICE.into()),
         Some(Media::Photo(_)) => (Some("image"), caption.unwrap_or(words::PHOTO_WORD.into())),
         Some(Media::File { name, .. }) => (Some("file-text"), caption.unwrap_or(name.clone())),
+        Some(Media::Sticker(sticker)) => (
+            None,
+            caption.unwrap_or(format!(
+                "{} {}",
+                sticker.alt,
+                words::capitalised(words::STICKER)
+            )),
+        ),
         Some(Media::Other(kind)) => (None, caption.unwrap_or(words::capitalised(kind))),
         Some(Media::Link { .. }) | None => (None, caption.unwrap_or_default()),
     }

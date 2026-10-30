@@ -5,6 +5,7 @@ mod chat;
 mod list;
 mod photo;
 mod sign_in;
+mod stickers;
 mod topics;
 
 use crate::chats::{Peer, Seen};
@@ -22,6 +23,7 @@ pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram
     let page = page(view, window, cx);
     let page = photo::over(view, page, window, cx);
     let below_the_chat_list = view.shown_photo().is_some()
+        || view.picking_stickers()
         || view.account_menu.is_some()
         || view.forum.menu.is_some()
         || view.forum.editing.is_some()
@@ -81,7 +83,9 @@ fn page(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElem
                 root.child(topics::pane(view, forum, false, touch, &ladder, &theme, cx))
             }
         };
-        let page = page.children(topics::sheet(view, &ladder, &theme, cx));
+        let page = page
+            .children(topics::sheet(view, &ladder, &theme, cx))
+            .children(stickers::picker(view, &ladder, &theme, cx));
         return topics::with_menu(view, page.into_any_element(), &ladder, &theme, cx);
     }
     let both_fit = docked(view, window);
@@ -101,6 +105,7 @@ fn page(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElem
         }
         (false, None) => root.child(list::pane(view, false, touch, &ladder, &theme, cx)),
     };
+    let page = page.children(stickers::picker(view, &ladder, &theme, cx));
     match view.account_menu {
         Some(at) => list::with_account_menu(view, page.into_any_element(), at, &ladder, &theme, cx),
         None => page.into_any_element(),

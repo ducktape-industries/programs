@@ -1,5 +1,5 @@
 //! Profile photos and photo messages read from Telegram, one picture at a time per lane, held as images.
-use crate::{Telegram, auth::decode, chats::Peer, history::Picture, rpc::Rpc};
+use crate::{Telegram, auth::decode, chats::Peer, history::Picture, rpc::Rpc, stickers::Sticker};
 use grammers_tl_types::{self as tl, Serializable};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -13,6 +13,7 @@ const LANES: usize = 4;
 pub(crate) enum FileKey {
     Face(Peer, i64),
     Picture(i64),
+    Sticker(i64, String),
 }
 
 /// Where reading a picture stands.
@@ -30,6 +31,7 @@ pub(crate) struct Files {
     pub(crate) all: BTreeMap<FileKey, Fetch>,
     queue: VecDeque<FileKey>,
     pictures: BTreeMap<i64, Picture>,
+    stickers: BTreeMap<i64, Sticker>,
     parts: BTreeMap<FileKey, Vec<u8>>,
 }
 
@@ -44,6 +46,22 @@ impl Telegram {
 
     pub(crate) fn picture(&self, id: i64) -> Option<&Fetch> {
         self.files.all.get(&FileKey::Picture(id))
+    }
+
+    pub(crate) fn sticker_image(&self, sticker: &Sticker, size: &str) -> Option<Arc<Image>> {
+        match self
+            .files
+            .all
+            .get(&FileKey::Sticker(sticker.id, size.to_owned()))
+        {
+            Some(Fetch::Ready(image)) => Some(image.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn want_sticker(&mut self, sticker: &Sticker, size: &str, cx: &mut Context<Self>) {
+        self.files.stickers.insert(sticker.id, sticker.clone());
+        self.want(FileKey::Sticker(sticker.id, size.to_owned()), cx);
     }
 
     pub(crate) fn want_face(&mut self, peer: Peer, photo: i64, cx: &mut Context<Self>) {
@@ -111,6 +129,17 @@ impl Telegram {
                         access_hash: picture.access_hash,
                         file_reference: picture.file_reference.clone(),
                         thumb_size: picture.size.clone(),
+                    },
+                )
+            }
+            FileKey::Sticker(id, size) => {
+                let sticker = self.files.stickers.get(id)?;
+                tl::enums::InputFileLocation::InputDocumentFileLocation(
+                    tl::types::InputDocumentFileLocation {
+                        id: sticker.id,
+                        access_hash: sticker.access_hash,
+                        file_reference: sticker.file_reference.clone(),
+                        thumb_size: size.clone(),
                     },
                 )
             }

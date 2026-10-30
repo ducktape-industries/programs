@@ -10,6 +10,7 @@ mod protocol;
 mod random;
 mod rpc;
 mod send;
+mod stickers;
 mod topics;
 mod transport;
 mod ui;
@@ -137,6 +138,8 @@ pub struct Telegram {
     width: f32,
     #[serde(skip)]
     account_menu: Option<view::Point<Pixels>>,
+    #[serde(skip)]
+    stickers: stickers::Picker,
     #[serde(skip)]
     show_password: bool,
     #[serde(skip)]
@@ -326,6 +329,7 @@ impl Telegram {
         self.sync = Default::default();
         self.history = None;
         self.forum = Default::default();
+        self.stickers = Default::default();
         self.files = Default::default();
         self.uploads = Default::default();
         self.screen = Default::default();

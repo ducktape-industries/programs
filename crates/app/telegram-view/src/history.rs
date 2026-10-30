@@ -60,6 +60,7 @@ pub(crate) enum Media {
         title: String,
         description: String,
     },
+    Sticker(crate::stickers::Sticker),
     Other(&'static str),
 }
 
@@ -109,6 +110,7 @@ pub(crate) struct History {
     pub(crate) loaded: bool,
     pub(crate) unread_after: Option<i32>,
     pub(crate) enlarged: Option<Picture>,
+    pub(crate) picking: bool,
     rows: ListState,
     drawn: RefCell<Vec<i32>>,
     follow: Cell<bool>,
@@ -129,6 +131,7 @@ impl History {
             loaded: false,
             unread_after,
             enlarged: None,
+            picking: false,
             rows,
             drawn: RefCell::default(),
             follow: Cell::new(false),
@@ -325,16 +328,12 @@ pub(crate) fn media(media: &tl::enums::MessageMedia, unplayed: bool) -> Option<M
             if let Some(voice) = voice {
                 return Some(voice);
             }
+            if let Some(sticker) = crate::stickers::sticker(document) {
+                return Some(Media::Sticker(sticker));
+            }
             let moving_picture = media.video || media.round;
             if moving_picture {
                 return Some(Media::Other(words::VIDEO));
-            }
-            let sticker = document
-                .attributes
-                .iter()
-                .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Sticker(_)));
-            if sticker {
-                return Some(Media::Other(words::STICKER));
             }
             document
                 .attributes
@@ -442,6 +441,8 @@ impl Telegram {
             .filter(|history| history.enlarged.is_some())
         {
             history.enlarged = None;
+        } else if let Some(history) = self.history.as_mut().filter(|history| history.picking) {
+            history.picking = false;
         } else if self.account_menu.is_some() {
             self.account_menu = None;
         } else if self.forum.editing.is_some() {
@@ -605,13 +606,17 @@ impl Telegram {
         if !history.shows(&row) {
             return;
         }
-        let shown_picture = match &row.media {
-            Some(Media::Photo(picture)) => Some(picture.clone()),
-            _ => None,
-        };
+        let wanted = row.media.clone();
         history.messages.insert(row.id, row);
-        if let Some(picture) = shown_picture {
-            self.want_picture(picture, cx);
+        match wanted {
+            Some(Media::Photo(picture)) => self.want_picture(picture, cx),
+            Some(Media::Sticker(sticker)) => {
+                if let Some(size) = sticker.whole() {
+                    let size = size.to_owned();
+                    self.want_sticker(&sticker, &size, cx);
+                }
+            }
+            _ => {}
         }
     }
 
