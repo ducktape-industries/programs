@@ -398,8 +398,18 @@ A notice's title is the sender and why (`<sender> mentioned you`), its body the 
 its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
 `/thread/<root>`, so reading one place withdraws only that place's notices.
 
-The tab badge counts messages meant for the reader in unread places. `Query::ReadCounts`
-batches the supplied room positions and returns summaries, not message bodies. The panes keep
+An ask put to the reader is told off Desk (`notifier/asks.rs`): the notifier reads `Query::Asks` as
+chat's heads move, as Waiting on you does, tells each open ask once (`<asker> asks you in #room`,
+its question, tag `ask/<room>/<seq>`, its link the ask) and takes it down (`notify.seen`) once
+chat closes it; reading its thread leaves it up. A room cut to Off tells no ask, an ask whose
+place is on screen is not bannered, and both still count on the badge; nothing is told before
+the names, rooms and choices have been read, so a title never lacks its asker or room. The message that carries the ask is not told
+again as a mention, so an ask is one notice wherever it is carried. The asks it told it keeps
+under `asked/<signer>`; a device's very first run tells none of those already open.
+
+The tab badge counts the asks waiting on the reader, not those it asked back on, as Follow up's
+row does; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
+returns summaries, not message bodies, which say which rooms hold news to read for a notice. The panes keep
 independent timeline and thread positions under `read-places/<signer>`. Existing `reads/<signer>`
 cursors seed that state only when the new store is absent. Only the new positions are written.
 Opening a timeline advances only its loaded timeline; a thread advances only while its pane
@@ -457,8 +467,8 @@ switch of key) leaves them to the next run. A run that starts (a launch, a recon
 deployment) posts, once, what came for the reader past both that and their cursor while nothing
 ran, reading only those messages; a room it never saw is new, read from its start. The very first
 run on a device has nothing kept: what is there is history, not news. A room with no read cursor
-on this device (never opened here) is counted for the badge from where this device first saw it,
-kept under `unread-since/<signer>`, not from what was announced, so its count outlives a launch.
+on this device (never opened here) is counted from where this device first saw it, kept under
+`unread-since/<signer>`, not from what was announced, so its count outlives a launch.
 
 ## Human live typing
 
