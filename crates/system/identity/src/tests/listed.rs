@@ -1,10 +1,10 @@
-// view::listed: a revoked program account is the one account no list shows, and every view that
-// reads a list of accounts filters it through listed (J-381).
+// view::listed: a revoked account is the one account no list shows, and every view that reads a
+// list of accounts filters it through listed, or account_listed where it holds the account.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::{Category, Kind, Standing, view};
+use crate::{Account, Card, Category, Control, Kind, Life, Standing, view};
 
 const READS: [&str; 4] = [
     "identity::ask::List {",
@@ -13,7 +13,11 @@ const READS: [&str; 4] = [
     "harness::ask::Cards {",
 ];
 
-const FILTERS: [&str; 2] = ["view::listed(", "view::standing_listed("];
+const FILTERS: [&str; 3] = [
+    "view::listed(",
+    "view::standing_listed(",
+    "view::account_listed",
+];
 
 const LOOKUPS: [(&str, &str); 3] = [
     (
@@ -52,6 +56,44 @@ fn only_a_revoked_program_account_goes_unlisted() {
         "scout (revoked)"
     );
     assert_eq!(view::named("ada", &Kind::User), "ada");
+}
+
+fn account(control: Control) -> Account {
+    Account {
+        number: 112,
+        card: Card {
+            name: "j733-we".into(),
+            avatar: None,
+            bio: None,
+            updated_at: 0,
+        },
+        control,
+    }
+}
+
+#[test]
+fn a_revoked_user_or_program_account_goes_unlisted() {
+    let key = crate::Key {
+        scheme: ::program::Scheme::Ed25519,
+        key: b"k".to_vec(),
+        label: None,
+        added_at: 0,
+    };
+    let revoked_user = account(Control::User { keys: Vec::new() });
+    let user = account(Control::User { keys: vec![key] });
+    let revoked_agent = account(Control::Program {
+        manager: 1,
+        category: Category::Agent,
+        life: Life::Revoked,
+        script: None,
+    });
+    let system = account(Control::System {
+        program: "forge".into(),
+    });
+    assert!(!view::account_listed(&revoked_user));
+    assert!(!view::account_listed(&revoked_agent));
+    assert!(view::account_listed(&user));
+    assert!(view::account_listed(&system));
 }
 
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {

@@ -34,8 +34,10 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 ## Delivery
 
 - This repository lives on duckpond's forge as `programs`, and forge's `dev`
-  and `main` are its branches of record. It has no CI workflow: its checks
-  run in pods, by whoever lands a change (docs/development.md § Building).
+  and `main` are its branches of record. Its CI (`.forge/workflows`) runs the
+  interfaces check and gates (no test file names the live node: tests found a
+  local network); its other checks run in pods, by whoever lands a change
+  (docs/development.md § Building).
   Nothing is mirrored to GitHub, and nobody opens or merges a pull request
   there. Issues stay on GitHub.
 - Nobody pushes to forge's `dev` or `main`. Every piece of work, from anyone,

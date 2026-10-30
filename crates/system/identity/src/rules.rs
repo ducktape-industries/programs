@@ -288,6 +288,12 @@ fn not_managed(number: AccountNumber) -> Error {
     wrong_state(format!("account {number} is not a program account"))
 }
 
+fn revoked_only_by_the_vote(number: AccountNumber) -> Error {
+    unauthorized(format!(
+        "account {number} is a user's: only the validators' vote revokes it"
+    ))
+}
+
 fn self_managed(number: AccountNumber) -> Error {
     unauthorized(format!(
         "account {number} manages itself: only the validators' vote changes its standing"
@@ -322,6 +328,9 @@ pub(crate) fn add_key(
             .map(|key| key.scheme)
     };
     let (keys, key, consenting_scheme) = match &mut account.control {
+        Control::User { keys } if keys.is_empty() => {
+            return Err(revoked(consent.account));
+        }
         Control::User { keys } => {
             let consenting_scheme = consenting(keys)
                 .ok_or_else(|| unauthorized("the consenting key is not on this account: sign the consent with a key currently held by the account"))?;
@@ -537,14 +546,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
 fn editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error> {
     let account = account(ctx, number)?;
     stewarded(ctx, &account)?;
-    let revoked_for_good = matches!(
-        account.control,
-        Control::Program {
-            life: Life::Revoked,
-            ..
-        }
-    );
-    if revoked_for_good {
+    if account.revoked() {
         return Err(revoked(number));
     }
     Ok(account)
@@ -564,6 +566,10 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::Revoke { account }
         | Op::SetScript { account, .. }
         | Op::SetOwnership { account, .. } => vec![Need::write(account_key(*account))],
+        Op::RevokeMany { accounts } => accounts
+            .iter()
+            .map(|account| Need::write(account_key(*account)))
+            .collect(),
         Op::RegisterProgram { .. }
         | Op::RenameProgram { .. }
         | Op::Migrate { .. }
@@ -583,10 +589,32 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
         return Ok(Resource::default());
     };
     let (owner, default) = stewards(ctx, &account)?;
+    let default = with_the_vote(ctx, &account, &owner, default)?;
     Ok(Resource {
         owner: Some(owner),
         default: Some(default),
     })
+}
+
+fn with_the_vote(
+    ctx: &QueryCtx,
+    account: &Account,
+    owner: &Party,
+    default: Ownership,
+) -> Result<Ownership, Error> {
+    let vote = Party::Program(ctx.env().role(abi::role::VALIDATORS)?.clone());
+    let is_system_account = matches!(account.control, Control::System { .. });
+    let vote_already_owns_it = *owner == vote;
+    let vote_revokes_it = !is_system_account && !vote_already_owns_it;
+    if !vote_revokes_it {
+        return Ok(default);
+    }
+    let listed = match default {
+        Ownership::Owner => vec![vote],
+        Ownership::Listed(listed) => listed.into_iter().chain([vote]).collect(),
+        Ownership::Anyone => return Ok(Ownership::Anyone),
+    };
+    Ok(Ownership::Listed(listed).settled(Some(owner)))
 }
 
 fn stewards(ctx: &QueryCtx, account: &Account) -> Result<(Party, Ownership), Error> {
@@ -677,14 +705,41 @@ pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> 
 }
 
 pub(crate) fn revoke(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    relive(ctx, number, |life| match life {
-        Life::Active { keys } | Life::Suspended { keys } => {
-            drop_keys_preserving_generations(ctx, &keys);
-            forget_removal_agreements(ctx, number, |_, _| true)?;
-            Ok(Life::Revoked)
-        }
-        Life::Revoked => Err(revoked(number)),
-    })
+    revoke_many(ctx, vec![number])
+}
+
+pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result<(), Error> {
+    let numbers: std::collections::BTreeSet<AccountNumber> = accounts.into_iter().collect();
+    let revocations = numbers
+        .into_iter()
+        .map(|number| revocation(ctx, number))
+        .collect::<Result<Vec<_>, Error>>()?;
+    for (account, keys) in revocations {
+        drop_keys_preserving_generations(ctx, &keys);
+        forget_removal_agreements(ctx, account.number, |_, _| true)?;
+        save(ctx, account);
+    }
+    Ok(())
+}
+
+fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<(Account, Vec<Key>), Error> {
+    let mut account = account(ctx, number)?;
+    let voted = ctx.env().authority().is_ok();
+    if !voted {
+        governed(ctx, &account)?;
+        stewarded(ctx, &account)?;
+    }
+    let keys = match &mut account.control {
+        Control::User { keys } if keys.is_empty() => return Err(revoked(number)),
+        Control::User { .. } if !voted => return Err(revoked_only_by_the_vote(number)),
+        Control::User { keys } => std::mem::take(keys),
+        Control::Program { life, .. } => match std::mem::replace(life, Life::Revoked) {
+            Life::Active { keys } | Life::Suspended { keys } => keys,
+            Life::Revoked => return Err(revoked(number)),
+        },
+        Control::System { .. } => return Err(not_managed(number)),
+    };
+    Ok((account, keys))
 }
 
 pub(crate) fn set_script(
@@ -813,14 +868,7 @@ pub(crate) fn set_manager(
     let named = ACCOUNTS
         .get(ctx, &manager)?
         .ok_or_else(|| not_found(format!("account {manager}")))?;
-    let gone = matches!(
-        named.control,
-        Control::Program {
-            life: Life::Revoked,
-            ..
-        }
-    );
-    if gone {
+    if named.revoked() {
         return Err(wrong_state(format!(
             "account {manager} is revoked and manages nothing"
         )));

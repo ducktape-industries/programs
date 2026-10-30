@@ -114,7 +114,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
     };
     Ok(accounts
         .into_iter()
-        .filter(|account| identity::view::listed(&account.kind()))
+        .filter(identity::view::account_listed)
         .map(agent)
         .collect())
 }

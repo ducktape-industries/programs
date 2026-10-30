@@ -91,6 +91,10 @@ pub fn listed(kind: &crate::Kind) -> bool {
     }
 }
 
+pub fn account_listed(account: &Account) -> bool {
+    !account.revoked()
+}
+
 pub fn standing_listed(standing: crate::Standing) -> bool {
     standing != crate::Standing::Revoked
 }

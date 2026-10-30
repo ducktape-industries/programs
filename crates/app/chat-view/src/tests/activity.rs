@@ -192,7 +192,7 @@ fn activity_failure_stays_out_of_the_conversation_in_both_shells() {
         let changed = cx.host().stream::<Changes<harness::Harness>>();
         cx.host().refuse::<Ask<harness::Harness>>(
             "offline",
-            "rpc_client: error sending request for url (https://duckpond.ducktape.industries/v1/query)",
+            "rpc_client: error sending request for url (http://127.0.0.1:9100/v1/query)",
         );
         let _view = cx.open::<Chat>();
         if phone {

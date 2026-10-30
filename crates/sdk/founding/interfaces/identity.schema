@@ -537,6 +537,11 @@
               15,
               "SetStatus",
               "Op__SetStatus"
+            ],
+            [
+              16,
+              "RevokeMany",
+              "Op__RevokeMany"
             ]
           ]
         }
@@ -699,6 +704,21 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RevokeMany",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -2107,6 +2127,19 @@
       {
         "sequence": {
           "elements": "RemovalAgreement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0
