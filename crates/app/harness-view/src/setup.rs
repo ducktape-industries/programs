@@ -135,6 +135,7 @@ impl SetupDraft {
             listen: self.listen.clone(),
             compact_at,
             system: String::new(),
+            single_conversation: false,
         })
     }
 }

@@ -39,6 +39,7 @@ fn server_tools_write_and_parse_back() {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Search.".into(),
     };
     assert!(!plain.write(&Pin::default()).contains("server_tools"));

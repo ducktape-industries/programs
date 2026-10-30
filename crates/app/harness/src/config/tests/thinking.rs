@@ -36,6 +36,7 @@ fn every_thinking_level_writes_and_parses_back() {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Think.".into(),
     };
     assert!(!plain.write(&Pin::default()).contains("thinking"));

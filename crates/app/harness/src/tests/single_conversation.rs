@@ -5,12 +5,14 @@ use super::*;
 
 fn single(config: &Config) -> String {
     let prompt = crate::config::PromptConfig {
-        config: config.clone(),
+        config: Config {
+            single_conversation: true,
+            ..config.clone()
+        },
         pin: pin_of(PROVIDER),
         compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: true,
-        single_conversation: true,
         also_posts_in: Vec::new(),
     };
     prompt.write()
@@ -53,6 +55,26 @@ fn posts(chain: &MockChain, thread: u64) -> Vec<String> {
             _ => None,
         })
         .collect()
+}
+
+#[test]
+fn the_agent_query_answers_single_conversation_in_its_config() {
+    let world = world();
+    let chain = &world.chain;
+    let agent = world.agent;
+    let answered = |chain: &MockChain| {
+        let Reply::Agent(Some(setup)) = chain.query(PROGRAM, &Query::Agent { agent }).unwrap()
+        else {
+            panic!()
+        };
+        setup
+            .configured
+            .config()
+            .map(|(_, config)| config.single_conversation)
+    };
+    assert_eq!(answered(chain), Some(false));
+    commit(chain, ADA, CONFIG, &single(&scout()));
+    assert_eq!(answered(chain), Some(true));
 }
 
 #[test]
