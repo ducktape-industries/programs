@@ -26,6 +26,7 @@ fn start(cx: &mut TestAppContext, view: &Entity<Telegram>, size: usize) -> i64 {
                 },
                 host: cx.host(),
             },
+            false,
             cx,
         );
         *view.uploads.files.keys().next().unwrap()

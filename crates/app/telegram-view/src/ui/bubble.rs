@@ -128,7 +128,7 @@ fn bubble(
         .overflow_hidden()
         .flex()
         .flex_col();
-    let sender = (run.group && !mine && run.first).then(|| {
+    let name = (run.group && !mine && run.first).then(|| {
         div()
             .text_type(ladder.caption)
             .font_weight(FontWeight::MEDIUM)
@@ -139,17 +139,49 @@ fn bubble(
                     .unwrap_or_else(|| view.peer_name(message.sender)),
             )
     });
-    let quote = message.reply_to.as_ref().map(|reply| {
-        quote(
-            view,
-            history,
-            reply.id,
-            reply.quote.as_deref(),
-            edge,
-            quiet,
-            &ladder,
-        )
+    let forwarded = message.forward.as_ref().map(|forward| {
+        let from = forward
+            .from
+            .map(|peer| view.peer_name(peer))
+            .or_else(|| forward.name.clone())
+            .unwrap_or_default();
+        div()
+            .text_type(ladder.caption)
+            .text_color(quiet)
+            .child(words::forwarded(&from))
     });
+    let sender = (name.is_some() || forwarded.is_some())
+        .then(|| div().flex().flex_col().children(name).children(forwarded));
+    let thread_root = history.comments.and(history.topic);
+    let quote = message
+        .reply_to
+        .as_ref()
+        .filter(|reply| Some(reply.id) != thread_root)
+        .map(|reply| {
+            let quoted = reply.id;
+            div()
+                .id(format!("quote-{}", message.id))
+                .min_w_0()
+                .cursor_pointer()
+                .role(Role::Button)
+                .aria_label(words::GO_TO_QUOTED)
+                .focusable()
+                .on_click(
+                    cx.listener(move |view: &mut Telegram, _: &ClickEvent, _, cx| {
+                        view.jump_to(quoted, cx)
+                    }),
+                )
+                .child(quote(
+                    view,
+                    history,
+                    reply.id,
+                    reply.quote.as_deref(),
+                    edge,
+                    quiet,
+                    &ladder,
+                ))
+        });
+    let comments = comments_bar(view, message, ground, edge, &ladder, theme, cx);
     let time = || stamp(view, history, message, quiet, &ladder);
     let body = div()
         .px(design::space::LG)
@@ -157,7 +189,7 @@ fn bubble(
         .flex()
         .flex_col()
         .gap(design::space::XXS);
-    match &message.media {
+    let drawn = match &message.media {
         Some(Media::Photo(picture)) => {
             let photo_width = match narrow {
                 true => PHONE_PHOTO_WIDTH,
@@ -177,12 +209,16 @@ fn bubble(
                         .children(quote)
                         .child(words_and_time(message.text.clone(), time())),
                 ),
-                true => shape.child(
-                    div()
-                        .relative()
-                        .child(picture)
-                        .child(div().absolute().right(px(8.)).bottom(px(6.)).child(time())),
-                ),
+                true => {
+                    let above = (sender.is_some() || quote.is_some())
+                        .then(|| body.children(sender).children(quote));
+                    shape.children(above).child(
+                        div()
+                            .relative()
+                            .child(picture)
+                            .child(div().absolute().right(px(8.)).bottom(px(6.)).child(time())),
+                    )
+                }
             }
         }
         Some(Media::File { name, size }) => shape.child(
@@ -344,7 +380,52 @@ fn bubble(
                 .children(quote)
                 .child(words_and_time(message.text.clone(), time())),
         ),
-    }
+    };
+    drawn.children(comments)
+}
+
+fn comments_bar(
+    view: &Telegram,
+    message: &Message,
+    ground: Hsla,
+    edge: Hsla,
+    ladder: &design::Ladder,
+    theme: &Theme,
+    cx: &mut Context<Telegram>,
+) -> Option<Stateful<Div>> {
+    let comments = message.comments.as_ref()?;
+    let post = message.id;
+    let label = words::comments(comments.count);
+    Some(
+        div()
+            .id(format!("comments-{post}"))
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .px(design::space::LG)
+            .py(design::space::SM)
+            .border_t_1()
+            .border_color(edge)
+            .text_type(ladder.caption)
+            .font_weight(FontWeight::MEDIUM)
+            .cursor_pointer()
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .focusable()
+            .on_click(
+                cx.listener(move |view: &mut Telegram, _: &ClickEvent, _, cx| {
+                    view.open_comments(post, cx)
+                }),
+            )
+            .children(
+                comments
+                    .repliers
+                    .iter()
+                    .map(|peer| face(view, *peer, ladder.avatar_inline, ground, theme)),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(design::icon("chevron-right", ladder.icon_row)),
+    )
 }
 
 fn words_and_time(text: String, stamp: Div) -> Div {

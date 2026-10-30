@@ -158,6 +158,7 @@ impl View for Telegram {
         Capability::Store,
         Capability::Socket,
         Capability::File,
+        Capability::Clipboard,
     ];
     const HOSTS: &'static [&'static str] = HOSTS;
     const MIN_WINDOW_WIDTH: view::Rems = {

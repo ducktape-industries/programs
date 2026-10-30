@@ -25,6 +25,15 @@ pub(crate) struct Message {
     pub(crate) media: Option<Media>,
     pub(crate) service: Option<Service>,
     pub(crate) topic: Option<i32>,
+    pub(crate) thread: Option<i32>,
+    pub(crate) comments: Option<Comments>,
+    pub(crate) forward: Option<Forward>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Forward {
+    pub(crate) from: Option<Peer>,
+    pub(crate) name: Option<String>,
 }
 
 /// The message a reply quotes: its id, and the quoted words when Telegram sends them.
@@ -32,6 +41,26 @@ pub(crate) struct Message {
 pub(crate) struct Reply {
     pub(crate) id: i32,
     pub(crate) quote: Option<String>,
+}
+
+#[derive(Clone)]
+pub(crate) struct Comments {
+    pub(crate) count: i32,
+    pub(crate) repliers: Vec<Peer>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Post {
+    pub(crate) channel: Peer,
+    pub(crate) id: i32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Page {
+    Latest,
+    Older(i32),
+    Around(i32),
+    Newer(i32),
 }
 
 /// One reaction under a message: the emoji, how many chose it, and whether you did.
@@ -111,9 +140,12 @@ pub(crate) struct History {
     pub(crate) unread_after: Option<i32>,
     pub(crate) enlarged: Option<Picture>,
     pub(crate) picking: bool,
+    pub(crate) comments: Option<Post>,
+    pub(crate) newer: bool,
     rows: ListState,
     drawn: RefCell<Vec<i32>>,
     follow: Cell<bool>,
+    reveal: Cell<Option<i32>>,
 }
 
 const OVERDRAW: f32 = 600.;
@@ -132,9 +164,12 @@ impl History {
             unread_after,
             enlarged: None,
             picking: false,
+            comments: None,
+            newer: false,
             rows,
             drawn: RefCell::default(),
             follow: Cell::new(false),
+            reveal: Cell::new(None),
         }
     }
 
@@ -143,8 +178,26 @@ impl History {
     }
 
     pub(crate) fn shows(&self, message: &Message) -> bool {
-        self.topic
-            .is_none_or(|topic| message.topic.unwrap_or(crate::topics::GENERAL) == topic)
+        match (self.comments, self.topic) {
+            (Some(_), Some(root)) => message.id == root || message.thread == Some(root),
+            (_, topic) => {
+                topic.is_none_or(|topic| message.topic.unwrap_or(crate::topics::GENERAL) == topic)
+            }
+        }
+    }
+
+    pub(crate) fn takes(&self, message: &Message) -> bool {
+        let past_the_window = self.newer
+            && self
+                .messages
+                .keys()
+                .next_back()
+                .is_some_and(|newest| message.id > *newest);
+        self.shows(message) && !past_the_window
+    }
+
+    pub(crate) fn reveal(&self, id: i32) {
+        self.reveal.set(Some(id));
     }
 
     pub(crate) fn drawn(&self, keys: Vec<i32>) -> ListState {
@@ -167,6 +220,14 @@ impl History {
         }
         if self.follow.take() {
             self.rows.scroll_to_end();
+        }
+        let revealed = self
+            .reveal
+            .get()
+            .and_then(|id| drawn.iter().position(|key| *key == id));
+        if let Some(index) = revealed {
+            self.reveal.set(None);
+            self.rows.scroll_to_reveal_item(index);
         }
         self.rows.clone()
     }
@@ -209,6 +270,9 @@ impl Message {
                         .and_then(|media| self::media(media, message.media_unread)),
                     service: None,
                     topic,
+                    thread: message.reply_to.as_ref().and_then(thread),
+                    comments: message.replies.as_ref().and_then(comments),
+                    forward: message.fwd_from.as_ref().map(forward),
                 }
             }
             tl::enums::Message::Service(message) => Self {
@@ -228,6 +292,9 @@ impl Message {
                 media: None,
                 service: Some(service(&message.action)),
                 topic,
+                thread: message.reply_to.as_ref().and_then(thread),
+                comments: None,
+                forward: None,
             },
             tl::enums::Message::Empty(message) => Self {
                 id: message.id,
@@ -242,6 +309,9 @@ impl Message {
                 media: None,
                 service: None,
                 topic,
+                thread: None,
+                comments: None,
+                forward: None,
             },
         }
     }
@@ -260,6 +330,9 @@ impl Message {
             media: None,
             service: None,
             topic: None,
+            thread: None,
+            comments: None,
+            forward: None,
         }
     }
 }
@@ -275,6 +348,34 @@ pub(crate) fn reply(header: &tl::enums::MessageReplyHeader) -> Option<Reply> {
     Some(Reply {
         id: header.reply_to_msg_id?,
         quote: header.quote_text.clone(),
+    })
+}
+
+fn thread(header: &tl::enums::MessageReplyHeader) -> Option<i32> {
+    let tl::enums::MessageReplyHeader::Header(header) = header else {
+        return None;
+    };
+    header.reply_to_top_id.or(header.reply_to_msg_id)
+}
+
+fn forward(header: &tl::enums::MessageFwdHeader) -> Forward {
+    let tl::enums::MessageFwdHeader::Header(header) = header;
+    Forward {
+        from: header.from_id.as_ref().map(Peer::from_tl),
+        name: header.from_name.clone(),
+    }
+}
+
+fn comments(replies: &tl::enums::MessageReplies) -> Option<Comments> {
+    let tl::enums::MessageReplies::Replies(replies) = replies;
+    replies.comments.then(|| Comments {
+        count: replies.replies,
+        repliers: replies
+            .recent_repliers
+            .iter()
+            .flatten()
+            .map(Peer::from_tl)
+            .collect(),
     })
 }
 
@@ -412,8 +513,76 @@ fn service(action: &tl::enums::MessageAction) -> Service {
 
 impl Telegram {
     pub(crate) fn close_chat(&mut self, cx: &mut Context<Self>) {
-        self.history = None;
+        let post = self.history.take().and_then(|history| history.comments);
+        if let Some(post) = post {
+            self.open_chat(post.channel, cx);
+            self.jump_to(post.id, cx);
+        }
         cx.notify();
+    }
+
+    pub(crate) fn back_to_latest(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.messages.clear();
+            history.newer = false;
+            history.more = false;
+            history.before = None;
+            history.loaded = false;
+        }
+        self.read_history(false, cx);
+    }
+
+    pub(crate) fn open_comments(&mut self, post: i32, cx: &mut Context<Self>) {
+        let Some(channel) = self.history.as_ref().map(|history| history.peer) else {
+            return;
+        };
+        let input = match self.input_peer(channel) {
+            Ok(input) => input,
+            Err(why) => {
+                self.failed = Some(why);
+                cx.notify();
+                return;
+            }
+        };
+        let body = tl::functions::messages::GetDiscussionMessage {
+            peer: input,
+            msg_id: post,
+        }
+        .to_bytes();
+        self.call(Rpc::Discussion(Post { channel, id: post }), body, cx);
+    }
+
+    pub(crate) fn discussion_reply(
+        &mut self,
+        post: Post,
+        body: &[u8],
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let tl::enums::messages::DiscussionMessage::Message(thread) = decode(body)?;
+        self.cache_peers(thread.users, thread.chats, cx);
+        let still_on_the_post = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == post.channel && history.comments.is_none());
+        let root = thread.messages.iter().min_by_key(|message| message.id());
+        let group = root.and_then(|root| message_peer(root, self.live.session.user));
+        let (Some(root), Some(group), true) =
+            (root.map(tl::enums::Message::id), group, still_on_the_post)
+        else {
+            return Ok(());
+        };
+        let unread_after = thread.read_inbox_max_id.filter(|_| thread.unread_count > 0);
+        let mut history = History::new(group, Some(root), unread_after);
+        history.comments = Some(post);
+        self.history = Some(history);
+        self.failed = None;
+        self.compose.reset("");
+        for message in thread.messages {
+            self.cache_message(message, cx);
+        }
+        self.read_history(false, cx);
+        cx.notify();
+        Ok(())
     }
 
     pub(crate) fn enlarge(&mut self, picture: Picture, cx: &mut Context<Self>) {
@@ -450,7 +619,7 @@ impl Telegram {
         } else if self.forum.menu.is_some() {
             self.forum.menu = None;
         } else if self.history.is_some() {
-            self.history = None;
+            return self.close_chat(cx);
         } else {
             self.forum.open = None;
         }
@@ -481,24 +650,58 @@ impl Telegram {
         let Some(history) = &self.history else {
             return;
         };
-        let history_request_is_unavailable_or_pending = !self.live.ready
-            || self
-                .live
-                .calls
-                .values()
-                .any(|call| matches!(call.kind, Rpc::History(peer, topic, _) if peer == history.peer && topic == history.topic));
-        if history_request_is_unavailable_or_pending {
-            return;
-        }
         let older_history_is_exhausted = older && !history.more;
         if older_history_is_exhausted {
             return;
         }
+        let page = match older {
+            true => Page::Older(history.before.unwrap_or(0)),
+            false => Page::Latest,
+        };
+        self.read_page(page, cx);
+    }
+
+    pub(crate) fn read_newer(&mut self, cx: &mut Context<Self>) {
+        let newest = self
+            .history
+            .as_ref()
+            .filter(|history| history.newer)
+            .and_then(|history| history.messages.keys().next_back().copied());
+        if let Some(newest) = newest {
+            self.read_page(Page::Newer(newest), cx);
+        }
+    }
+
+    pub(crate) fn jump_to(&mut self, id: i32, cx: &mut Context<Self>) {
+        let Some(history) = &self.history else {
+            return;
+        };
+        match history.messages.contains_key(&id) {
+            true => {
+                history.reveal(id);
+                cx.notify();
+            }
+            false => self.read_page(Page::Around(id), cx),
+        }
+    }
+
+    fn read_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        let Some(history) = &self.history else {
+            return;
+        };
+        let pending = !matches!(page, Page::Around(_))
+            && self.live.calls.values().any(|call| {
+                matches!(call.kind, Rpc::History(peer, topic, _) if peer == history.peer && topic == history.topic)
+            });
+        if !self.live.ready || pending {
+            return;
+        }
         let (peer, topic) = (history.peer, history.topic);
-        let before = if older {
-            history.before.unwrap_or(0)
-        } else {
-            0
+        let (offset_id, add_offset) = match page {
+            Page::Latest => (0, 0),
+            Page::Older(before) => (before, 0),
+            Page::Around(id) => (id, -(LOCAL_FIRST_PAGE_SIZE / 2)),
+            Page::Newer(newest) => (newest, -LOCAL_FIRST_PAGE_SIZE),
         };
         let input = match self.input_peer(peer) {
             Ok(input) => input,
@@ -512,9 +715,9 @@ impl Telegram {
             Some(topic) => tl::functions::messages::GetReplies {
                 peer: input,
                 msg_id: topic,
-                offset_id: before,
+                offset_id,
                 offset_date: 0,
-                add_offset: 0,
+                add_offset,
                 limit: LOCAL_FIRST_PAGE_SIZE,
                 max_id: 0,
                 min_id: 0,
@@ -523,9 +726,9 @@ impl Telegram {
             .to_bytes(),
             None => tl::functions::messages::GetHistory {
                 peer: input,
-                offset_id: before,
+                offset_id,
                 offset_date: 0,
-                add_offset: 0,
+                add_offset,
                 limit: LOCAL_FIRST_PAGE_SIZE,
                 max_id: 0,
                 min_id: 0,
@@ -533,14 +736,14 @@ impl Telegram {
             }
             .to_bytes(),
         };
-        self.call(Rpc::History(peer, topic, before), body, cx);
+        self.call(Rpc::History(peer, topic, page), body, cx);
     }
 
     pub(crate) fn history_reply(
         &mut self,
         peer: Peer,
         topic: Option<i32>,
-        offset: i32,
+        page: Page,
         body: &[u8],
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
@@ -560,35 +763,74 @@ impl Telegram {
             tl::enums::messages::Messages::NotModified(_) => return Ok(()),
         };
         self.cache_peers(users, chats, cx);
-        if self
+        let Some(history) = self
             .history
-            .as_ref()
-            .is_none_or(|history| history.peer != peer || history.topic != topic)
-        {
+            .as_mut()
+            .filter(|history| history.peer == peer && history.topic == topic)
+        else {
+            return Ok(());
+        };
+        let stale = match page {
+            Page::Latest => history.newer,
+            Page::Older(before) => history.before.unwrap_or(0) != before,
+            Page::Around(_) => false,
+            Page::Newer(newest) => {
+                !history.newer || history.messages.keys().next_back() != Some(&newest)
+            }
+        };
+        if stale {
+            if !history.loaded {
+                self.read_history(false, cx);
+            }
             return Ok(());
         }
         let count = messages.len();
-        let before = messages.iter().map(tl::enums::Message::id).min();
-        let newest = messages.iter().map(tl::enums::Message::id).max();
+        let ids: Vec<i32> = messages.iter().map(tl::enums::Message::id).collect();
+        let before = ids.iter().min().copied();
+        let newest = ids.iter().max().copied();
+        let half = (LOCAL_FIRST_PAGE_SIZE / 2) as usize;
+        let beyond = |mark: i32| ids.iter().filter(|id| **id > mark).count();
+        let short_of = |mark: i32| ids.iter().filter(|id| **id < mark).count();
+        let newer = match page {
+            Page::Around(target) => {
+                let joins = history.loaded
+                    && !history.newer
+                    && newest
+                        .zip(history.before)
+                        .is_some_and(|(newest, oldest)| newest >= oldest);
+                if !joins {
+                    history.messages.clear();
+                }
+                !joins && beyond(target) + 1 >= half
+            }
+            Page::Newer(newest) => beyond(newest) + 1 >= LOCAL_FIRST_PAGE_SIZE as usize,
+            Page::Latest | Page::Older(_) => history.newer,
+        };
+        history.newer = false;
         for message in messages {
             self.cache_message(message, cx);
         }
         let history = self.history.as_mut().unwrap();
+        history.newer = newer;
         let more = before.is_some()
             && (count == LOCAL_FIRST_PAGE_SIZE as usize
                 || total.is_some_and(|total| total > history.messages.len() as i32));
-        history.more = if offset == 0 {
-            more || history.more
-        } else {
-            more && before != history.before
+        history.more = match page {
+            Page::Latest => more || history.more,
+            Page::Older(_) => more && before != history.before,
+            Page::Around(target) => short_of(target) + 1 >= half,
+            Page::Newer(_) => history.more,
         };
         history.before = history.messages.keys().next().copied();
         let first_page = !history.loaded;
-        if first_page {
-            history.to_end();
+        match page {
+            Page::Around(target) => history.reveal(target),
+            _ if first_page => history.to_end(),
+            _ => {}
         }
         history.loaded = true;
-        if let (true, Some(newest)) = (first_page, newest) {
+        let reads_the_end = first_page && !history.newer;
+        if let (true, Some(newest)) = (reads_the_end, newest) {
             self.mark_read(peer, newest, cx);
         }
         cx.notify();
@@ -603,7 +845,7 @@ impl Telegram {
             return;
         }
         let row = Message::parse(&message, self.live.session.user, history.peer);
-        if !history.shows(&row) {
+        if !history.takes(&row) {
             return;
         }
         let wanted = row.media.clone();

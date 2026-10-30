@@ -16,7 +16,8 @@ pub(crate) enum Rpc {
     State,
     Difference,
     ChannelDifference(i64),
-    History(crate::chats::Peer, Option<i32>, i32),
+    History(crate::chats::Peer, Option<i32>, crate::history::Page),
+    Discussion(crate::history::Post),
     Send {
         peer: crate::chats::Peer,
         text: String,
@@ -321,9 +322,8 @@ impl Telegram {
             Rpc::Difference => self.difference_reply(body, cx)?,
             Rpc::ChannelDifference(id) => self.channel_reply(id, body, cx)?,
             Rpc::Dialogs => self.dialogs_reply(body, cx)?,
-            Rpc::History(peer, topic, offset) => {
-                self.history_reply(peer, topic, offset, body, cx)?
-            }
+            Rpc::History(peer, topic, page) => self.history_reply(peer, topic, page, body, cx)?,
+            Rpc::Discussion(post) => self.discussion_reply(post, body, cx)?,
             Rpc::Topics(peer, older) => self.topics_reply(peer, older, body, cx)?,
             Rpc::TopicIcons => self.icons_reply(body)?,
             Rpc::TopicChange => self.topic_changed(body, cx)?,

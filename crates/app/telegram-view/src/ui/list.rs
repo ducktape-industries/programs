@@ -10,7 +10,7 @@ use crate::words;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-const PREVIEW_LINES: usize = 2;
+pub(super) const PREVIEW_LINES: usize = 2;
 
 pub(super) fn pane(
     view: &Telegram,

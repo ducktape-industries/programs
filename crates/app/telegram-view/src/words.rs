@@ -163,6 +163,8 @@ pub(crate) const VOICE: &str = "Voice message";
 pub(crate) const PHOTO_WORD: &str = "Photo";
 pub(crate) const OPEN_PHOTO: &str = "Open photo";
 pub(crate) const CLOSE_PHOTO: &str = "Close photo";
+pub(crate) const COMMENTS: &str = "Comments";
+pub(crate) const GO_TO_QUOTED: &str = "Go to the quoted message";
 pub(crate) const VIDEO: &str = "video";
 pub(crate) const STICKER: &str = "sticker";
 pub(crate) const STICKERS: &str = "Stickers";
@@ -276,3 +278,18 @@ pub(crate) const COUNTRY_FROM_CODE: &str = "From the number's code";
 pub(crate) const NEXT: &str = "Next";
 pub(crate) const SEND_BY_SMS: &str = "Send the code by SMS";
 pub(crate) const SHOW_PASSWORD: &str = "Show password";
+
+pub(crate) fn comments(count: i32) -> String {
+    match count {
+        0 => "Leave a comment".into(),
+        1 => "1 comment".into(),
+        count => format!("{count} comments"),
+    }
+}
+
+pub(crate) fn forwarded(from: &str) -> String {
+    match from.is_empty() {
+        true => "Forwarded message".into(),
+        false => format!("Forwarded from {from}"),
+    }
+}

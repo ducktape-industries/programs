@@ -29,6 +29,7 @@ impl Telegram {
                 call.kind,
                 Rpc::Dialogs
                     | Rpc::History(_, _, _)
+                    | Rpc::Discussion(_)
                     | Rpc::Topics(_, _)
                     | Rpc::TopicIcons
                     | Rpc::TopicChange

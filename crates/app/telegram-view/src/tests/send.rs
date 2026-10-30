@@ -38,7 +38,7 @@ fn sending_text_uses_random_ids_and_draws_the_confirmed_message() {
     server.reply(&mut cx, id, sent(11));
     assert!(cx.has_text("Hello Telegram"));
     cx.simulate_input("compose", "Second message");
-    cx.simulate_submit("compose");
+    cx.simulate_field_key("compose", "enter");
     server.pump(&mut cx);
     let (id, second) = server.take::<tl::functions::messages::SendMessage>();
     assert_ne!(request.random_id, second.random_id);
@@ -299,4 +299,31 @@ fn repeated_import_errors_fail_send_until_explicit_connect_opens_old_home_withou
     server.pump(&mut cx);
     let (_, request) = server.take::<tl::functions::messages::SendMessage>();
     assert_eq!(request.message, "Across DCs");
+}
+
+#[test]
+fn a_pasted_picture_is_sent_as_a_photo() {
+    let (mut cx, mut server) = opened();
+    cx.host().handle::<ClipboardFiles>(|()| {
+        Ok(Pasted {
+            files: vec![Picked {
+                name: "Screenshot.png".into(),
+                size: 3,
+                file: 5,
+            }],
+            text: String::new(),
+        })
+    });
+    cx.host()
+        .handle::<FileRead>(|read| Ok(vec![7; read.len.min(3) as usize]));
+    cx.simulate_field_key("compose", "cmd-v");
+    server.pump(&mut cx);
+    let (id, part) = server.take::<tl::functions::upload::SaveFilePart>();
+    assert_eq!(part.bytes, vec![7; 3]);
+    server.reply(&mut cx, id, tl::Serializable::to_bytes(&true));
+    let (_, sent) = server.take::<tl::functions::messages::SendMedia>();
+    assert!(
+        matches!(sent.media, tl::enums::InputMedia::UploadedPhoto(_)),
+        "a pasted picture goes as a photo"
+    );
 }
