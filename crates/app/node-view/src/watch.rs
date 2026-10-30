@@ -15,12 +15,11 @@ impl Nodes {
                             return;
                         }
                         match answer {
-                            Ok(head) => {
+                            Ok(_) => {
                                 view.heads_error = None;
-                                view.last_block = Some(head.time);
                                 view.read_status(cx);
                                 view.read_network(cx);
-                                view.follow_section(cx);
+                                view.follow(cx);
                             }
                             Err(refusal) => view.heads_error = Some(refusal),
                         }
@@ -45,7 +44,6 @@ impl Nodes {
     pub(crate) fn network_changed(&mut self, cx: &mut Context<Self>) {
         self.generation = self.generation.wrapping_add(1);
         self.health = Default::default();
-        self.recent = Default::default();
         self.status = Loadable::Idle;
         self.network = Loadable::Idle;
         self.nodes = Default::default();
@@ -53,12 +51,11 @@ impl Nodes {
         self.traffic = Default::default();
         self.storage = Default::default();
         self.heads_error = None;
-        self.last_block = None;
         self.watch_heads(cx);
         self.read(cx);
         self.read_status(cx);
         self.read_network(cx);
-        self.follow_section(cx);
+        self.follow(cx);
         cx.notify();
     }
 }

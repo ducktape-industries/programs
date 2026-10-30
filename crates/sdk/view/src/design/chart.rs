@@ -7,7 +7,9 @@ use gpui::{Size, point, relative, size};
 use std::rc::Rc;
 
 const PLOT: Rems = rem(96.);
-const LABELS: Rems = rem(36.);
+const LABELS: Rems = rem(56.);
+const CENTERED: Rems = rem(-8.);
+const ABOVE: Rems = rem(-16.);
 const AXIS: Rems = rem(16.);
 const LINE: f32 = 1.5;
 const AREA: f32 = 0.07;
@@ -199,6 +201,19 @@ pub fn stacked(
     drawn
 }
 
+fn shaded(gaps: &[(u64, u64)], span: Span, area: Size<Pixels>, theme: &Theme) -> Canvas {
+    let (width, height) = (f32::from(area.width), f32::from(area.height));
+    let length = span.to.saturating_sub(span.from).max(1) as f64;
+    let x = |time: u64| {
+        (time.clamp(span.from, span.to).saturating_sub(span.from) as f64 / length) as f32 * width
+    };
+    gaps.iter().fold(canvas().size_full(), |drawn, (from, to)| {
+        let (left, right) = (x(*from), x(*to));
+        let column = Bounds::new(point(px(left), px(0.)), size(px(right - left), px(height)));
+        drawn.rect(column, theme.surface)
+    })
+}
+
 fn tick(span: Span, time: u64) -> String {
     match span.to.saturating_sub(span.from) > DAY {
         true => design::day(time),
@@ -225,6 +240,8 @@ pub fn chart(
         span,
         grid: Vec::new(),
         limit: None,
+        gaps: Vec::new(),
+        ticks: None,
         plotted: None,
         on_bounds: None,
         on_pick: None,
@@ -249,6 +266,8 @@ pub struct Chart {
     span: Span,
     grid: Vec<(f64, SharedString)>,
     limit: Option<(f64, SharedString)>,
+    gaps: Vec<(u64, u64)>,
+    ticks: Option<fn(u64) -> String>,
     plotted: Option<Bounds<Pixels>>,
     on_bounds: Option<Bounded>,
     on_pick: Option<Picked>,
@@ -257,6 +276,16 @@ pub struct Chart {
 }
 
 impl Chart {
+    pub fn gaps(mut self, gaps: impl IntoIterator<Item = (u64, u64)>) -> Self {
+        self.gaps = gaps.into_iter().collect();
+        self
+    }
+
+    pub fn ticks(mut self, ticks: fn(u64) -> String) -> Self {
+        self.ticks = Some(ticks);
+        self
+    }
+
     pub fn reading(mut self, now: impl Into<SharedString>, aside: impl Into<SharedString>) -> Self {
         self.now = now.into();
         self.aside = aside.into();
@@ -318,12 +347,14 @@ impl IntoElement for Chart {
         let label = |text: SharedString| {
             div()
                 .absolute()
+                .whitespace_nowrap()
                 .text_type(ladder.tiny)
                 .text_color(theme.faint)
                 .child(text)
         };
         let head = div()
             .flex()
+            .flex_wrap()
             .items_baseline()
             .gap(space::SM)
             .text_type(ladder.secondary)
@@ -343,13 +374,17 @@ impl IntoElement for Chart {
             );
         let values = self.grid.iter().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
-            label(text.clone()).right_0().top(relative(1. - fraction))
+            label(text.clone())
+                .right_0()
+                .top(relative(1. - fraction))
+                .mt(CENTERED)
         });
         let limit_label = self.limit.as_ref().map(|(value, text)| {
             let fraction = (*value / top).clamp(0., 1.) as f32;
             label(text.clone())
                 .right_0()
                 .top(relative(1. - fraction))
+                .mt(ABOVE)
                 .text_color(theme.warning)
         });
         let grid: Vec<f64> = self.grid.iter().map(|(value, _)| *value).collect();
@@ -367,6 +402,15 @@ impl IntoElement for Chart {
                 }
             }
         });
+        let shaded = self
+            .plotted
+            .filter(|_| !self.gaps.is_empty())
+            .map(|plotted| {
+                shaded(&self.gaps, span, plotted.size, &theme)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+            });
         let mut area = div()
             .id(SharedString::from(format!("{}-plot", self.id)))
             .relative()
@@ -374,6 +418,7 @@ impl IntoElement for Chart {
             .h(PLOT)
             .role(Role::Image)
             .aria_label(described)
+            .children(shaded)
             .children(drawn)
             .children(limit_label);
         if let Some(pick) = self.on_pick {
@@ -401,7 +446,11 @@ impl IntoElement for Chart {
         let length = span.to.saturating_sub(span.from);
         let ticks = (1..TICKS).map(|index| {
             let time = span.from + length * index / TICKS;
-            label(tick(span, time).into()).left(relative(index as f32 / TICKS as f32))
+            let words = match self.ticks {
+                Some(ticks) => ticks(time),
+                None => tick(span, time),
+            };
+            label(words.into()).left(relative(index as f32 / TICKS as f32))
         });
         div()
             .id(self.id.clone())

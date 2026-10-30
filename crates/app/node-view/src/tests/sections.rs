@@ -1,9 +1,9 @@
-//! The Network and Storage sections: read only while open, follow heads, page on their own
-//! cursors, keep growth to this session's observations and leave the members in place.
+//! This node's Storage and Network: read as the view opens and at every head, paged on their own
+//! cursors, growth kept to this session's observations, and the paths shown on the members' rows.
 use super::*;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use view::methods::{ChainStorage, ChainTraffic, storage, traffic};
+use view::methods::{storage, traffic};
 
 fn lane() -> traffic::HaloKey {
     traffic::HaloKey {
@@ -127,19 +127,28 @@ fn serve_storage(cx: &TestAppContext, refused_counts: u64) {
         });
 }
 
-fn shows(cx: &TestAppContext, text: &str) -> bool {
-    cx.texts().iter().any(|shown| shown.contains(text))
+fn opened(refused_counts: u64) -> (TestAppContext, StreamSender<ChainHeads>) {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    cx.host().handle::<ChainTraffic>(traffic_page);
+    serve_storage(&cx, refused_counts);
+    let heads = cx.host().stream::<ChainHeads>();
+    respond(&mut cx);
+    cx.open::<Nodes>();
+    cx.run_until_parked();
+    (cx, heads)
+}
+
+fn counted() -> storage::StorageAsk {
+    storage::StorageAsk {
+        namespace_after: None,
+        namespace_limit: crate::storage::ROWS,
+    }
 }
 
 #[test]
-fn network_reads_traffic_only_while_open_and_shows_connection_apart_from_signed_height() {
-    let (mut cx, heads) = ready();
-    cx.host().handle::<ChainTraffic>(traffic_page);
-    heads.send(head());
-    cx.run_until_parked();
-    assert!(cx.host().requests::<ChainTraffic>().is_empty());
-    cx.simulate_click("nodes-section-network");
-    cx.run_until_parked();
+fn traffic_is_read_at_open_and_each_head_and_shows_connection_apart_from_signed_height() {
+    let (mut cx, heads) = opened(0);
     assert_eq!(
         cx.host().requests::<ChainTraffic>(),
         vec![traffic::Ask {
@@ -149,52 +158,76 @@ fn network_reads_traffic_only_while_open_and_shows_connection_apart_from_signed_
             ..traffic::Ask::default()
         }]
     );
-    assert!(shows(&cx, "connected direct · signed 4,100"));
-    assert!(shows(&cx, "not connected · signed 4,199"));
-    assert!(shows(&cx, "blocks · "));
-    assert!(shows(&cx, "2 failures"));
-    assert!(shows(&cx, "3 failed"));
+    assert!(texts_of(&cx, "nodes-row-1")[2].ends_with("· direct"));
+    click(&mut cx, "nodes-row-0");
+    assert_eq!(
+        texts_of(&cx, "nodes-traffic-row-0"),
+        ["9c1e", "direct", "4,100", "—", "—"]
+    );
+    assert_eq!(
+        texts_of(&cx, "nodes-traffic-row-1"),
+        ["5f0a", "not connected", "4,199", "—", "—"]
+    );
+    click(&mut cx, "nodes-traffic-services-tab");
+    assert!(shows(&cx, "fetching 0 started, 3 failed"));
     assert!(shows(&cx, "1 5xx"));
-    assert!(cx.find("nodes-row-0").is_some());
+    click(&mut cx, "nodes-traffic-lanes-tab");
+    assert_eq!(texts_of(&cx, "nodes-traffic-row-0")[0], "blocks");
     heads.send(head());
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<ChainTraffic>().len(), 2);
-    cx.simulate_click("nodes-traffic-lanes-next");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-traffic-next");
     let asked = cx.host().requests::<ChainTraffic>();
     assert_eq!(asked.last().unwrap().halo_after, Some(lane()));
     assert_eq!(asked.last().unwrap().peer_after, None);
-    cx.simulate_click("nodes-section-health");
-    heads.send(head());
-    cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainTraffic>().len(), asked.len());
+    assert!(
+        cx.find("nodes-row-0").is_some(),
+        "the members stay beside it"
+    );
+}
+
+#[test]
+fn a_peer_reads_its_payload_once_every_lane_is_read() {
+    let (mut cx, _) = opened(0);
+    click(&mut cx, "nodes-row-1");
+    assert_eq!(
+        texts_of(&cx, "nodes-peer-in")[1],
+        "—",
+        "a lane page is still unread"
+    );
+    click(&mut cx, "nodes-row-0");
+    click(&mut cx, "nodes-traffic-lanes-tab");
+    click(&mut cx, "nodes-traffic-next");
+    click(&mut cx, "nodes-row-1");
+    assert_eq!(
+        texts_of(&cx, "nodes-peer-in")[1],
+        "—",
+        "the second page alone is not every lane"
+    );
 }
 
 #[test]
 fn storage_counts_state_on_open_observes_physical_figures_at_heads_and_forecasts_from_them() {
-    let (mut cx, heads) = ready();
-    serve_storage(&cx, 0);
-    cx.simulate_click("nodes-section-storage");
-    cx.run_until_parked();
-    let counted = storage::StorageAsk {
-        namespace_after: None,
-        namespace_limit: crate::storage::ROWS,
-    };
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted.clone()]);
-    assert!(shows(&cx, "Growth needs a second observation"));
-    assert!(shows(&cx, "chat (chat) · 12 keys · 1.0 KiB"));
-    assert!(shows(&cx, "100.0 GiB total · 80.0 GiB used"));
+    let (mut cx, heads) = opened(0);
+    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted()]);
+    assert!(texts_of(&cx, "nodes-row-0").contains(&"80%".to_owned()));
+    click(&mut cx, "nodes-row-0");
+    assert!(cx.has_text("80.0 GiB of 100.0 GiB"));
+    assert!(shows(&cx, "Needs a second observation"));
+    assert_eq!(
+        texts_of(&cx, "nodes-storage-namespace-0"),
+        ["chat", "chat", "12", "1.0 KiB"]
+    );
     heads.send(head());
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<ChainStorage>().last(),
         Some(&storage::StorageAsk::default())
     );
-    assert!(shows(&cx, "filesystem used +1.0 GiB"));
-    assert!(shows(&cx, "the available space lasts about 9 minutes"));
-    assert!(shows(&cx, "chat (chat) · 12 keys"));
-    cx.simulate_click("nodes-storage-next");
-    cx.run_until_parked();
+    assert!(cx.has_text("+60.0 GiB / h"), "{:?}", cx.texts());
+    assert!(shows(&cx, "full in 9 minutes at that rate"));
+    assert!(cx.find("nodes-storage-namespace-0").is_some());
+    click(&mut cx, "nodes-storage-next");
     assert_eq!(
         cx.host().requests::<ChainStorage>().last(),
         Some(&storage::StorageAsk {
@@ -202,61 +235,28 @@ fn storage_counts_state_on_open_observes_physical_figures_at_heads_and_forecasts
             namespace_limit: crate::storage::ROWS,
         })
     );
-    assert!(cx.find("nodes-row-0").is_some());
 }
 
 #[test]
 fn a_failed_count_is_asked_again_at_each_next_head_and_never_in_a_loop() {
-    let (mut cx, heads) = ready();
-    serve_storage(&cx, 2);
-    cx.simulate_click("nodes-section-storage");
-    cx.run_until_parked();
-    let counted = storage::StorageAsk {
-        namespace_after: None,
-        namespace_limit: crate::storage::ROWS,
-    };
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted.clone()]);
+    let (mut cx, heads) = opened(2);
+    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted()]);
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<ChainStorage>(),
-        vec![counted.clone(); 2]
-    );
-    assert!(!shows(&cx, "chat (chat) · 12 keys"));
+    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted(); 2]);
+    click(&mut cx, "nodes-row-0");
+    assert!(cx.find("nodes-storage-namespace-0").is_none());
     heads.send(head());
     cx.run_until_parked();
-    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted; 3]);
-    assert!(shows(&cx, "chat (chat) · 12 keys"));
+    assert_eq!(cx.host().requests::<ChainStorage>(), vec![counted(); 3]);
+    assert!(cx.find("nodes-storage-namespace-0").is_some());
 }
 
 #[test]
 fn a_node_without_traffic_or_storage_shows_them_unreported_not_zero() {
     let (mut cx, _) = ready();
-    cx.host()
-        .refuse::<ChainTraffic>(methods::refusal::UNKNOWN_REQUEST, "unknown");
-    cx.host()
-        .refuse::<ChainStorage>(methods::refusal::UNKNOWN_REQUEST, "unknown");
-    cx.simulate_click("nodes-section-network");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-row-0");
     assert!(shows(&cx, crate::words::NO_TRAFFIC));
-    cx.simulate_click("nodes-section-storage");
-    cx.run_until_parked();
     assert!(shows(&cx, crate::words::NO_STORAGE));
     assert!(!shows(&cx, "0 B"));
-}
-
-#[test]
-fn the_phone_opens_the_same_sections_above_its_members() {
-    let (mut cx, _) = ready();
-    serve_storage(&cx, 0);
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
-    cx.run_until_parked();
-    cx.simulate_click("nodes-section-storage");
-    cx.run_until_parked();
-    assert!(cx.find("nodes-storage-disk").is_some());
-    assert!(shows(&cx, "chat (chat) · 12 keys"));
-    cx.simulate_click("nodes-section-health");
-    cx.run_until_parked();
-    assert!(cx.find("nodes-health").is_some());
 }

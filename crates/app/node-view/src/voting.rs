@@ -189,12 +189,12 @@ impl Nodes {
     fn vote(&mut self, motion: Motion, cx: &mut Context<Self>) {
         self.voting.busy = true;
         self.voting.outcome = None;
-        self.voting.pressed_on = self.open.clone();
+        self.voting.pressed_on = self.open();
         let ask = cx.host().ask::<Submit<Valset>>(Op::Vote(motion));
         cx.land(ask, |view, answer, cx| {
             view.voting.busy = false;
             let said = said(answer);
-            let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open;
+            let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open();
             view.voting.outcome = (said.is_err() || !closed).then_some(said);
             view.read_voices(cx);
             cx.notify();
