@@ -123,6 +123,7 @@ pub(crate) fn changes_settings(op: &Op) -> bool {
     matches!(
         op,
         Op::RequireReview { .. }
+            | Op::RequireStatus { .. }
             | Op::Configure { .. }
             | Op::Protect { .. }
             | Op::SetTrain { .. }
@@ -133,6 +134,7 @@ pub(crate) fn changes_settings(op: &Op) -> bool {
 pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
     match op {
         Op::RequireReview { repo, .. }
+        | Op::RequireStatus { repo, .. }
         | Op::Configure { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }
@@ -166,6 +168,7 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     let needs = match op {
         Op::RequireReview { repo, .. }
+        | Op::RequireStatus { repo, .. }
         | Op::Configure { repo, .. }
         | Op::Protect { repo, .. }
         | Op::SetTrain { repo, .. }

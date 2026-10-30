@@ -58,7 +58,7 @@ The legacy `Preview` operation always refuses.
 ## Repository overview
 
 CI on forge.
-`actions` watches pushes and dispatches, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches and `on.dispatch` event types).
+`actions` watches pushes and dispatches, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, and `on.dispatch` event types).
 Manual `Trigger` reads the named commit.
 Each dispatched job receives its payload as `DISPATCH_PAYLOAD`.
 Legacy `on.change` metadata does not schedule work.

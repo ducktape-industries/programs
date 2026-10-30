@@ -79,6 +79,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::ArchivedRepos { page, .. } => page.next.as_ref(),
         Reply::ReviewRequests { page, .. } => page.next.as_ref(),
         Reply::Lines { page, .. } => page.next.as_ref(),
+        Reply::StatusRequired { page, .. } => page.next.as_ref(),
         // a log is never read whole: `log_page`
         Reply::Log { .. }
         | Reply::Repo { .. }
@@ -122,6 +123,9 @@ fn extend(into: &mut Reply, more: Reply) {
             absorb(reviews, more)
         }
         (Reply::Statuses { page, .. }, Reply::Statuses { page: more, .. }) => absorb(page, more),
+        (Reply::StatusRequired { page, .. }, Reply::StatusRequired { page: more, .. }) => {
+            absorb(page, more)
+        }
         (Reply::ReviewRequests { page, .. }, Reply::ReviewRequests { page: more, .. }) => {
             absorb(page, more)
         }

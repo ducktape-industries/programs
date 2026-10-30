@@ -69,6 +69,14 @@ impl Program for Forge {
                 }
                 Ok(None)
             }
+            Op::RequireStatus {
+                repo,
+                context,
+                reporter,
+                required,
+            } => {
+                crate::checks::set_required(ctx, &repo, context, reporter, required).map(|()| None)
+            }
             Op::Watch { deliver } => return watch(ctx, deliver),
             Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
             Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
@@ -381,6 +389,10 @@ impl Program for Forge {
                     required: crate::state::REVIEW_REQUIRED.has(ctx, repo),
                 }
             }
+            Query::StatusRequired { repo, page } => Reply::StatusRequired {
+                height,
+                page: crate::checks::required_statuses(ctx, repo, &listing(page)?)?,
+            },
             Query::Bounds => Reply::Bounds { height, bounds },
             Query::Collection { list, from, limit } => Reply::Collection {
                 height,

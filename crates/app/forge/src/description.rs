@@ -31,6 +31,20 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![field("required", Value::Text(required.to_string()))],
         ),
+        Op::RequireStatus {
+            repo,
+            context,
+            reporter,
+            required,
+        } => (
+            "Require status",
+            repo,
+            vec![
+                field("context", Value::text(context)),
+                field("reporter", principal(reporter)),
+                field("required", Value::Text(required.to_string())),
+            ],
+        ),
         Op::Configure { repo, settings } => (
             "Configure",
             repo,

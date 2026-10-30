@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(String, Principal)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Principal"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u32)",
       {
         "tuple": {
@@ -1846,6 +1857,11 @@
               30,
               "Collect",
               "Op__Collect"
+            ],
+            [
+              31,
+              "RequireStatus",
+              "Op__RequireStatus"
             ]
           ]
         }
@@ -2405,6 +2421,33 @@
       }
     ],
     [
+      "Op__RequireStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "context",
+                "String"
+              ],
+              [
+                "reporter",
+                "Principal"
+              ],
+              [
+                "required",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__ReviewSubmit",
       {
         "struct": {
@@ -2906,6 +2949,29 @@
               [
                 "items",
                 "Vec<(LineRead, Option<FileLines>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(String, Principal)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, Principal)>"
               ],
               [
                 "next",
@@ -3422,6 +3488,11 @@
               34,
               "Lines",
               "Query__Lines"
+            ],
+            [
+              35,
+              "StatusRequired",
+              "Query__StatusRequired"
             ]
           ]
         }
@@ -3951,6 +4022,25 @@
       }
     ],
     [
+      "Query__StatusRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Statuses",
       {
         "struct": {
@@ -4215,6 +4305,11 @@
               31,
               "Lines",
               "Reply__Lines"
+            ],
+            [
+              32,
+              "StatusRequired",
+              "Reply__StatusRequired"
             ]
           ]
         }
@@ -4731,6 +4826,25 @@
               [
                 "unshallow",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__StatusRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<(String, Principal)>"
               ]
             ]
           }
@@ -5350,6 +5464,19 @@
       {
         "sequence": {
           "elements": "(LineRead, Option<FileLines>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Principal)>",
+      {
+        "sequence": {
+          "elements": "(String, Principal)",
           "length_range": {
             "end": 4294967295,
             "start": 0

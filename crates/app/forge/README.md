@@ -19,7 +19,10 @@ only.
   operations then require an open change and an `Approve` by a named reviewer
   other than the author, with `commit_oid` equal to the source; the target may
   have moved since the review. Each reviewer's latest non-comment decision controls;
-  a later comment does not revoke it. Repositories default to no review gate. `Rebase` builds the same kind of commit for an open change on
+  a later comment does not revoke it. Repositories default to no review gate. A repository
+  can also `RequireStatus`: both merge operations then refuse unless the source head carries
+  that context's status `Passed`, reported by the account the requirement names (anyone
+  reports a status under their own account). Repositories default to none. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
   number through a rebase. Callers review and test the source they pass to a
   merge; statuses report evidence without moving a branch.
@@ -32,7 +35,7 @@ only.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `Protect`, `RequireReview` and `Archive` write that row, so the
+  `Configure`, `Protect`, `RequireReview`, `RequireStatus` and `Archive` write that row, so the
   settings' own policy decides them. A repository created before the settings row has none,
   and those three write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
@@ -263,7 +266,7 @@ A repository's writers are whoever its list in the access program allows, at
 (`access::Op::Set`). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
-`Protect`, `RequireReview` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
+`Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
 repository's list unless the owner sets one of its own. While the ownership role is bound
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
@@ -286,6 +289,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
+| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` at the source head for both merge APIs (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
@@ -338,6 +342,12 @@ saying PASS nor an approval of a different source permits the merge. A head
 that moves between reading `expected_into`/`expected_from` and the merge
 retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
+
+With `RequireStatus { context, reporter, required: true }`, both merge APIs refuse
+`wrong_state` unless `expected_from` carries a status in `context` reported by
+`reporter` whose state is `Passed`, naming the state they found (or `absent`). A
+status of the same context from anyone else does not count. The target may have
+moved since; a rebase makes a new source head, which needs the status again.
 
 An author opens with `reviewers` naming who should review; Forge sends those
 reviewers a notice directly. A passing reviewer submits `ReviewSubmit` with

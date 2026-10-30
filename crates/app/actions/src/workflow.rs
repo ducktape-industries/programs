@@ -1,4 +1,4 @@
-//! A workflow file, `.forge/workflows/<name>.toml`: the events that run it (`on.push` branches,
+//! A workflow file, `.forge/workflows/<name>.toml`: the events that run it (`on.push` branches, a trailing `*` taking every branch that starts so,
 //! `on.change` "opened"/"updated", `on.dispatch`; `on.trigger`, `on.supersede`), its jobs, each one
 //! check (`needs`, `image`, `cpu`, `memory`, `scratch`, `runners`, `timeout-minutes`), and `notify.channel`.
 use std::collections::{BTreeMap, BTreeSet};
@@ -224,9 +224,10 @@ impl Workflow {
         match event {
             Event::Push { reference } => {
                 let branch = reference.strip_prefix(b"refs/heads/".as_slice());
-                self.push
-                    .iter()
-                    .any(|named| branch == Some(named.as_bytes()))
+                self.push.iter().any(|named| match named.strip_suffix('*') {
+                    Some(head) => branch.is_some_and(|branch| branch.starts_with(head.as_bytes())),
+                    None => branch == Some(named.as_bytes()),
+                })
             }
             Event::Opened { .. } => self.opened,
             Event::Updated { .. } => self.updated,

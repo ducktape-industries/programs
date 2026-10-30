@@ -1309,6 +1309,22 @@ needs = ["build"]
 steps = ["make publish"]
 "#;
 
+#[test]
+fn a_push_branch_ending_in_a_star_takes_every_branch_that_starts_so() {
+    let text = "[on]\npush = [\"j-*\", \"dev\"]\n\n[[jobs]]\nid = \"schema\"\nruns-on = [\"pods\"]\nimage = \"toolchain\"\nsteps = [\"make schema\"]\n";
+    let workflow = crate::workflow::parse(text).unwrap();
+    let pushed = |branch: &str| Event::Push {
+        reference: format!("refs/heads/{branch}").into_bytes(),
+    };
+    assert!(workflow.starts_on(&pushed("j-762/charts")));
+    assert!(workflow.starts_on(&pushed("dev")));
+    assert!(!workflow.starts_on(&pushed("main")));
+    assert!(!workflow.starts_on(&pushed("devs")));
+    assert!(!workflow.starts_on(&Event::Push {
+        reference: b"refs/tags/j-1".to_vec()
+    }));
+}
+
 const NIGHTLY: &str = r#"
 [on]
 dispatch = ["nightly"]

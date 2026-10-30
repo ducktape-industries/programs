@@ -105,6 +105,7 @@ fn op_variants_only_append() {
             "SetTrain",
             "RequireReview",
             "Collect",
+            "RequireStatus",
         ]
     );
 }
