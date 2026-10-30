@@ -28,7 +28,6 @@ pub mod asking;
 mod attached;
 pub mod attributed;
 pub mod citations;
-pub mod crossed;
 mod custom_emoji;
 mod description;
 #[cfg(feature = "document")]
@@ -364,12 +363,6 @@ pub enum Op {
     },
     #[tool_op(description = "List in PostedIn the rooms accounts wrote in before chat kept that list: reads the first posts chat keeps of the next limit (room, author) pairs after after (null: the first), adds each author account's room PostedIn misses, and walks on by itself, a run a block, until the last, which marks the list filled: a run after that does nothing. Anyone may; running it again adds nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_posted_in)]
     FillPostedIn { after: Option<Vec<u8>>, limit: u64 },
-    #[tool_op(description = "What crosspond tells chat on one of its channels: a channel another network opened to chat's port (chat sends a direct room's writes to that network on it while it has none of its own), whether a channel chat opened was taken, a direct room's write from another network (run as its author there, as FromPeer runs), or the ack or timeout of a write chat sent; a refused or late write is told as an Undelivered event. Only crosspond sends it.", example = examples::crosspond_callback)]
-    Crosspond {
-        callback: abi::role::crosspond::Callback,
-    } = 52,
-    #[tool_op(description = "Bind chat's port in crosspond, so another network's chat may open a channel to it and the direct rooms between the two networks' users cross on it. Anyone; binding it again changes nothing.", example = examples::bind_port)]
-    BindPort = 53,
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1425,8 +1418,6 @@ fn op_variants_only_append() {
             "RemoveEmoji",
             "Migrate",
             "FillPostedIn",
-            "Crosspond",
-            "BindPort",
         ]
     );
 }

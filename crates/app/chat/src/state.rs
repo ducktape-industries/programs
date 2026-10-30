@@ -85,9 +85,6 @@ pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
-// the crosspond channel chat sends a network's direct rooms on, and the next number it opens
-pub const CROSSED: Map<NetworkId, abi::role::crosspond::ChannelId> = Map::new("crossed/");
-pub const CROSSED_NEXT: Item<u64> = Item::new("crossed-next");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -119,8 +116,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_BODIES.table(),
     EMOJIS.table(),
     ATTACHED.table(),
-    CROSSED.table(),
-    CROSSED_NEXT.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a

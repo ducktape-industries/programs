@@ -2,8 +2,6 @@
 //! networks, the packets this network's accounts send over them and the relay that carries them,
 //! and the light client that checks each packet another network delivers before it runs.
 #[cfg(feature = "program")]
-mod channels;
-#[cfg(feature = "program")]
 mod light;
 mod program;
 mod queries;
@@ -15,9 +13,9 @@ mod tests;
 mod tools;
 
 pub use abi::role::crosspond::{
-    Ack, Acked, Body, Bound, Callback, CertificateKind, Channel, ChannelId, ChannelState, Header,
-    Holder, Link, Op, Packet, Proven, ProvenAck, ProvenLow, Query, RELAY_FRAME_ROOM, Receipt,
-    Received, Reply, Settled, StateProof, Status, commitment_key, low_key, max_packet, settled_key,
+    Ack, Acked, CertificateKind, Header, Holder, Link, Op, Packet, Proven, ProvenAck, ProvenLow,
+    Query, RELAY_FRAME_ROOM, Receipt, Reply, Settled, StateProof, Status, commitment_key, low_key,
+    max_packet, settled_key,
 };
 pub use abi::role::identity::AccountNumber;
 pub use abi::{Foreign, NetworkId};
@@ -140,43 +138,6 @@ pub fn describe(op: &Op) -> describe::Description {
                 Some(field("epoch", Value::count(*epoch))),
                 low.as_ref()
                     .map(|low| field("acked below", Value::count(low.n))),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-        ),
-        Op::Bind { port, callback } => (
-            format!("Bind port {port}"),
-            vec![field("callback", Value::bytes(callback))],
-        ),
-        Op::OpenChannel {
-            port,
-            number,
-            to,
-            to_port,
-            account,
-        } => (
-            format!("Open channel {number} from {port} to {to_port} on another network"),
-            [
-                Some(network(to)),
-                account.map(|account| field("account", Value::Account(account))),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-        ),
-        Op::Transmit {
-            channel,
-            data,
-            deadline: until,
-            account,
-        } => (
-            format!("Send on channel {} of {}", channel.number, channel.port),
-            [
-                Some(field("opener", Value::Hash(channel.opener.to_vec()))),
-                account.map(|account| field("account", Value::Account(account))),
-                Some(field("data", Value::bytes(data))),
-                deadline(until),
             ]
             .into_iter()
             .flatten()

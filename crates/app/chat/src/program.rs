@@ -218,8 +218,6 @@ impl Program for Chat {
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
-            Op::Crosspond { callback } => crate::crossed::called(ctx, &sender, callback),
-            Op::BindPort => crate::crossed::bind(ctx),
         }
     }
 

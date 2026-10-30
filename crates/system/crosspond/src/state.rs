@@ -6,10 +6,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
 #[cfg(feature = "program")]
-use crate::{ChannelId, Settled};
-use crate::{
-    AccountNumber, Bound, CertificateKind, Channel, Foreign, Holder, NetworkId, Packet, Status,
-};
+use crate::Settled;
+use crate::{AccountNumber, CertificateKind, Foreign, Holder, NetworkId, Packet, Status};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Trusted {
@@ -46,13 +44,6 @@ pub(crate) struct Parked {
     pub(crate) packet: [u8; 32],
 }
 
-#[cfg(feature = "program")]
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub(crate) struct Opening {
-    pub(crate) parked: Parked,
-    pub(crate) channel: ChannelId,
-}
-
 pub(crate) const HOME: Item<NetworkId> = Item::new("home");
 pub(crate) const HOLDER: Item<Holder> = Item::new("holder");
 pub(crate) const LINKS: Map<NetworkId, LinkRow> = Map::new("link/");
@@ -72,19 +63,3 @@ pub(crate) const NAMED: Set<(NetworkId, String, AccountNumber)> = Set::new("name
 pub(crate) const ALIASES: Map<AccountNumber, Foreign> = Map::new("alias/");
 #[cfg(feature = "program")]
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("reply/");
-pub(crate) const BOUND: Map<String, Bound> = Map::new("bound/");
-pub(crate) const CHANNELS: Map<(NetworkId, String, u64), Channel> = Map::new("channel/");
-#[cfg(feature = "program")]
-pub(crate) const OPENING: Map<(String, u64), Opening> = Map::new("opening/");
-#[cfg(feature = "program")]
-pub(crate) const RECEIVING: Map<(String, u64), Parked> = Map::new("receiving/");
-#[cfg(feature = "program")]
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
-pub(crate) struct Held {
-    pub(crate) parked: Parked,
-    pub(crate) author: Foreign,
-    pub(crate) data: Vec<u8>,
-}
-
-#[cfg(feature = "program")]
-pub(crate) const HELD: Map<(NetworkId, String, u64, u64), Held> = Map::new("held/");

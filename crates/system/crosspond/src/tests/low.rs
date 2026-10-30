@@ -41,11 +41,8 @@ fn low_of(built: &Built, n: u64) -> ProvenLow {
 
 fn parked(seq: u64) -> Packet {
     Packet {
-        body: Body::Op {
-            via: None,
-            port: PARK.into(),
-            op: abi::encode(&()),
-        },
+        port: PARK.into(),
+        op: abi::encode(&()),
         ..post(seq)
     }
 }

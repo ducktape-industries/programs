@@ -3,10 +3,7 @@
 //! the owner writes it unless the owner lists others, and a channel's owner deletes its messages.
 use ::program::{Error, Need, Ownership, Party, Principal, QueryCtx, Resource};
 
-use abi::role::crosspond::Callback;
-
 use crate::Op;
-use crate::crossed::DmWrite;
 use crate::state::{CHANNELS, stored};
 
 pub fn message_key(channel_id: &str, seq: u64) -> String {
@@ -24,12 +21,6 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SetPostPolicy { channel_id, .. }
         | Op::Link { channel_id, .. } => vec![Need::write(channel_id.clone())],
         Op::FromPeer { channel_id, write } => crate::linked::needs(ctx, channel_id, write)?,
-        Op::Crosspond {
-            callback: Callback::Recv { data, .. },
-        } => {
-            let DmWrite { channel_id, write } = crate::crossed::written(data)?;
-            crate::linked::needs(ctx, &channel_id, &write)?
-        }
         Op::EditMessage {
             channel_id, seq, ..
         } => vec![Need::write(message_key(channel_id, *seq))],
@@ -66,9 +57,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
         | Op::Migrate { .. }
-        | Op::FillPostedIn { .. }
-        | Op::Crosspond { .. }
-        | Op::BindPort => Vec::new(),
+        | Op::FillPostedIn { .. } => Vec::new(),
     })
 }
 

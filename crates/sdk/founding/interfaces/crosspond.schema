@@ -66,111 +66,6 @@
       }
     ],
     [
-      "Body",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Op",
-              "Body__Op"
-            ],
-            [
-              1,
-              "Open",
-              "Body__Open"
-            ],
-            [
-              2,
-              "Data",
-              "Body__Data"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Body__Data",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "ChannelId"
-              ],
-              [
-                "data",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Body__Op",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "via",
-                "Option<String>"
-              ],
-              [
-                "port",
-                "String"
-              ],
-              [
-                "op",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Body__Open",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "ChannelId"
-              ],
-              [
-                "to_port",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Bound",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "owner",
-                "String"
-              ],
-              [
-                "callback",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "CertificateKind",
       {
         "enum": {
@@ -190,122 +85,6 @@
       {
         "struct": {
           "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Channel",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "port",
-                "String"
-              ],
-              [
-                "network",
-                "[u8; 32]"
-              ],
-              [
-                "counterparty_port",
-                "String"
-              ],
-              [
-                "state",
-                "ChannelState"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ChannelId",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "opener",
-                "[u8; 32]"
-              ],
-              [
-                "port",
-                "String"
-              ],
-              [
-                "number",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "ChannelState",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Opening",
-              "ChannelState__Opening"
-            ],
-            [
-              1,
-              "Accepting",
-              "ChannelState__Accepting"
-            ],
-            [
-              2,
-              "Open",
-              "ChannelState__Open"
-            ],
-            [
-              3,
-              "Refused",
-              "ChannelState__Refused"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "ChannelState__Accepting",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "ChannelState__Open",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "ChannelState__Opening",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "ChannelState__Refused",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Refusal"
-            ]
-          }
         }
       }
     ],
@@ -549,21 +328,6 @@
               11,
               "Acked",
               "Op__Acked"
-            ],
-            [
-              12,
-              "Bind",
-              "Op__Bind"
-            ],
-            [
-              13,
-              "OpenChannel",
-              "Op__OpenChannel"
-            ],
-            [
-              14,
-              "Transmit",
-              "Op__Transmit"
             ]
           ]
         }
@@ -582,25 +346,6 @@
               [
                 "acked",
                 "Acked"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__Bind",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "port",
-                "String"
-              ],
-              [
-                "callback",
-                "Vec<u8>"
               ]
             ]
           }
@@ -719,37 +464,6 @@
       }
     ],
     [
-      "Op__OpenChannel",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "port",
-                "String"
-              ],
-              [
-                "number",
-                "u64"
-              ],
-              [
-                "to",
-                "[u8; 32]"
-              ],
-              [
-                "to_port",
-                "String"
-              ],
-              [
-                "account",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "Op__Port",
       {
         "struct": {
@@ -850,73 +564,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Op__Transmit",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "channel",
-                "ChannelId"
-              ],
-              [
-                "data",
-                "Vec<u8>"
-              ],
-              [
-                "deadline",
-                "Option<u64>"
-              ],
-              [
-                "account",
-                "Option<u64>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Option<Bound>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Bound"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<Channel>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "Channel"
-            ]
-          ]
         }
       }
     ],
@@ -1107,8 +754,16 @@
                 "String"
               ],
               [
-                "body",
-                "Body"
+                "via",
+                "Option<String>"
+              ],
+              [
+                "port",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
               ],
               [
                 "sent",
@@ -1240,16 +895,6 @@
               10,
               "Alias",
               "Query__Alias"
-            ],
-            [
-              11,
-              "Channel",
-              "Query__Channel"
-            ],
-            [
-              12,
-              "Bound",
-              "Query__Bound"
             ]
           ]
         }
@@ -1262,33 +907,6 @@
           "fields": {
             "unnamed_fields": [
               "u64"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Bound",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "port",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Query__Channel",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "ChannelId"
             ]
           }
         }
@@ -1534,16 +1152,6 @@
               10,
               "Alias",
               "Reply__Alias"
-            ],
-            [
-              11,
-              "Channel",
-              "Reply__Channel"
-            ],
-            [
-              12,
-              "Bound",
-              "Reply__Bound"
             ]
           ]
         }
@@ -1556,30 +1164,6 @@
           "fields": {
             "unnamed_fields": [
               "Option<Foreign>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Bound",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Bound>"
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reply__Channel",
-      {
-        "struct": {
-          "fields": {
-            "unnamed_fields": [
-              "Option<Channel>"
             ]
           }
         }
@@ -1737,14 +1321,6 @@
               ],
               [
                 "SendFor",
-                "u64"
-              ],
-              [
-                "OpenChannel",
-                "u64"
-              ],
-              [
-                "Transmit",
                 "u64"
               ]
             ]
