@@ -626,12 +626,21 @@ fn a_run_that_failed_fails_the_check_and_one_whose_log_was_not_kept_links_none()
 }
 
 #[test]
-fn an_output_the_machine_names_wrongly_is_said_in_the_summary_and_the_check_still_ends() {
+fn a_passed_run_whose_log_and_out_were_not_kept_errs_its_check() {
+    let mut unkept = end("passed", PASSED);
+    unkept["kept"] = Value::Null;
+    let node = ran_to_its_end(unkept);
+    let reports = node.reports();
+    assert_eq!((reports[0].1, reports[0].3.clone()), (State::Errored, None));
+}
+
+#[test]
+fn a_passed_run_whose_outputs_were_not_recorded_errs_its_check_and_says_why() {
     let mut kept = end("passed", PASSED);
     kept["outputs"] = json!([{"path": "summary.txt", "blob": "sha256:zz"}]);
     let node = ran_to_its_end(kept);
     let reports = node.reports();
-    assert_eq!(reports[0].1, State::Passed);
+    assert_eq!(reports[0].1, State::Errored);
     let said = &reports[0].2;
     assert!(said.contains("the outputs were not recorded"), "{said}");
     assert!(node.outputs().is_empty());

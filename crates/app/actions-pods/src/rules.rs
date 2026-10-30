@@ -665,13 +665,16 @@ async fn waited_out(
 }
 
 async fn pod_ended(ctx: &Ctx, check: &CheckRow, ended: Value) -> Ending {
-    let state = match ended["outcome"].as_str() {
+    let mut state = match ended["outcome"].as_str() {
         Some("passed") => State::Passed,
         Some("failed") => State::Failed,
         _ => State::Errored,
     };
     let mut summary = ended["line"].as_str().unwrap_or_default().to_owned();
     let log = (!ended["kept"].is_null()).then(|| log_at(ctx, check));
+    if log.is_none() && state == State::Passed {
+        state = State::Errored;
+    }
     let outputs = ended["outputs"]
         .as_array()
         .map(Vec::as_slice)
@@ -680,6 +683,9 @@ async fn pod_ended(ctx: &Ctx, check: &CheckRow, ended: Value) -> Ending {
         && let Err(why) = record(ctx, check.id, outputs).await
     {
         summary.push_str(&format!("; the outputs were not recorded: {why}"));
+        if state == State::Passed {
+            state = State::Errored;
+        }
     }
     Ending {
         state,

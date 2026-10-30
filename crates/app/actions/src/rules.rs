@@ -182,6 +182,14 @@ fn start_matching_workflows(ctx: &ExecCtx, started: &Started) -> Result<(), Erro
                     record(ctx, started, &file, named, Some(why))?;
                     continue;
                 };
+                if let Some(answering) = answering_run(ctx, started, &file, handed.as_deref())? {
+                    let why = format!(
+                        "run {answering} already answers this dispatch at {}",
+                        short(started.commit)
+                    );
+                    stored(ctx, started, &file, named, Some(why))?;
+                    continue;
+                }
                 let run = record(ctx, started, &file, named, None)?;
                 for mut planned in workflow.jobs {
                     if let Some(text) = &handed {
@@ -263,7 +271,7 @@ struct Named {
     keeps_started: bool,
 }
 
-fn record(
+fn stored(
     ctx: &ExecCtx,
     started: &Started,
     workflow: &str,
@@ -291,6 +299,17 @@ fn record(
             KEEP_STARTED.insert(ctx, &id);
         }
     }
+    Ok(run)
+}
+
+fn record(
+    ctx: &ExecCtx,
+    started: &Started,
+    workflow: &str,
+    named: Named,
+    error: Option<String>,
+) -> Result<RunRow, Error> {
+    let run = stored(ctx, started, workflow, named, error)?;
     if let Some(error) = &run.error {
         let op = forge::Op::Status {
             repo: run.repo.clone(),
@@ -626,6 +645,56 @@ fn dispatch_line(event_type: &str) -> Vec<u8> {
 
 fn short(commit: &str) -> &str {
     commit.get(..12).unwrap_or(commit)
+}
+
+fn answering_run(
+    ctx: &ExecCtx,
+    started: &Started,
+    workflow: &str,
+    payload: Option<&str>,
+) -> Result<Option<u64>, Error> {
+    let Some(payload) = payload else {
+        return Ok(None);
+    };
+    let at = (started.repo.to_owned(), started.commit.to_owned());
+    let mut newest_attempt: std::collections::BTreeMap<(u64, String), (u32, State)> =
+        Default::default();
+    for (_, _, id) in BY_COMMIT.scan(ctx, BY_COMMIT.prefix_of(&at))? {
+        let check = load(ctx, id)?;
+        let handed = check
+            .job
+            .env
+            .iter()
+            .find(|(name, _)| name == DISPATCH_PAYLOAD)
+            .map(|(_, text)| text.as_str());
+        if check.workflow != workflow || handed != Some(payload) {
+            continue;
+        }
+        let newest = newest_attempt
+            .entry((check.run, check.job.id.clone()))
+            .or_insert((check.attempt, check.state));
+        if check.attempt > newest.0 {
+            *newest = (check.attempt, check.state);
+        }
+    }
+    let mut answers: std::collections::BTreeMap<u64, bool> = Default::default();
+    for ((run, _), (_, state)) in newest_attempt {
+        let still_answers = matches!(
+            state,
+            State::Queued | State::Waiting | State::Running | State::Passed
+        );
+        *answers.entry(run).or_insert(true) &= still_answers;
+    }
+    for (run, still_answers) in answers {
+        if still_answers
+            && RUNS
+                .get(ctx, &run)?
+                .is_some_and(|row| row.event == started.event)
+        {
+            return Ok(Some(run));
+        }
+    }
+    Ok(None)
 }
 
 fn branch(reference: &[u8]) -> String {

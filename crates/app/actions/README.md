@@ -29,7 +29,8 @@ for every attempt of its check. actions reads none of them: what they mean is th
 A job's `timeout-minutes` is how many minutes its check may run, at least 1 (a workflow stating
 0 is an errored run). It is kept and answered by `Query::TimeLimit` for every attempt of the check.
 A job that leaves it out has no limit: actions sets no default and no cap of its own. Ending a
-check that runs past it is the runner's: actions-pods reports it failed.
+check that runs past it is the runner's: actions-pods, the mac relay and the signer report it
+failed.
 
 ## What it tells chat
 
@@ -92,7 +93,10 @@ listed. A check still queued or running ends superseded, posting nothing, when t
 push to its branch or the next dispatch of its event type starts; forge hears it as errored. A workflow with
 `on.supersede = "unstarted"` gives way on its line only while no runner has claimed a
 check of its run: a run a runner took goes on to its end, its waiting and queued jobs
-included. `Trigger { repo, commit }` runs every workflow at a commit but those with
+included. A dispatch starts no jobs in a workflow whose run at the same commit, of the
+same event type and payload, still answers it (each job's newest attempt passed, or is
+waiting, queued or running in a run that went on): its run is recorded with `error`
+naming the run that answers it, and nothing is told or reported to forge. `Trigger { repo, commit }` runs every workflow at a commit but those with
 `on.trigger = false`. `actions-pods` is a runner: it books each offer and claims it in
 its own run the block after, so how deep the offer arrived never matters; it runs a
 claimed check as a run of a compute machine through egress, hears it end on the run's
@@ -100,7 +104,9 @@ claimed check as a run of a compute machine through egress, hears it end on the 
 `/home/<its program id>/checks/<repo>/<commit>/<workflow>/<job>-<attempt>/log`, the
 runner's own home, which the report links and which is all that folder holds, and puts
 every file of `$OUT` as a blob of kind `output`, which the runner records as the check's
-outputs, found with actions `Query::Outputs`), places what the jobs a check needs
+outputs, found with actions `Query::Outputs`; a run that passed but whose log and out were
+not kept, or whose outputs were not recorded, errs its check, since a job that needs it
+would find nothing), places what the jobs a check needs
 produced at `$NEEDS/<job>/<path>` as blob inputs of its one run (every runner exports
 `OUT` and `NEEDS` naming its outputs and needs folders, so a workflow's steps write
 `"$OUT/…"` and read `"$NEEDS/<job>/…"` whatever runner claims them) (an output path that
