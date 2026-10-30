@@ -1,5 +1,5 @@
 //! Chat's notifier: the notices it hands the host's centre (`chat::notice::why` says what is meant
-//! for the reader), the tab badge as chat counts it (`Query::Unread`), and what it announced, kept
+//! for the reader, `asks.rs` the asks waiting on them and the badge), and what it announced, kept
 //! under `notified/<signer>` so a run posts what came while none ran, once (README, "The notifier").
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -54,6 +54,7 @@ pub struct ChatNotices {
     whole: bool,
     dirty: BTreeSet<String>,
     unsaved: bool,
+    asked: asks::Asked,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,6 +85,7 @@ impl Notifier for ChatNotices {
                 let change = change.as_ref();
                 notices.moved.heard(change);
                 notices.load_rooms(cx);
+                notices.load_asks(cx);
                 let foreigners = chat::ask::Foreigners {
                     page: PageRequest::every(),
                 };
@@ -157,6 +159,8 @@ impl ChatNotices {
         self.load_since(cx);
         self.load_choices(cx);
         self.load_rooms(cx);
+        self.load_asked(cx);
+        self.load_asks(cx);
     }
 
     fn load<T: 'static>(
@@ -342,6 +346,7 @@ impl ChatNotices {
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {
+        self.settle_asks(cx);
         let Some(me) = self.session.account else {
             return self.settle_badge(cx);
         };
@@ -591,6 +596,7 @@ impl ChatNotices {
                 let meant: Vec<(&MsgRow, Why)> = rows
                     .iter()
                     .filter(|row| row.seq > from && row.seq <= head)
+                    .filter(|row| !asks::asks_me(row, me))
                     .filter_map(|row| Some((row, notification_reason(row, me, &followed, choice)?)))
                     .collect();
                 let position = notices
@@ -632,14 +638,21 @@ impl ChatNotices {
         }
     }
 
-    fn settle_badge(&mut self, cx: &mut Context<Self>) {
-        let count: i64 = self
-            .rooms
-            .iter()
-            .flatten()
+    #[cfg(test)]
+    fn meant(&self) -> i64 {
+        (self.rooms.iter().flatten())
             .filter_map(|info| self.counted.get(&info.channel.id))
             .map(|count| count.meant)
-            .sum();
+            .sum()
+    }
+
+    fn settle_badge(&mut self, cx: &mut Context<Self>) {
+        let signed_in = self.session.connected && self.session.account.is_some();
+        let count = match (self.asked.waiting, signed_in) {
+            (Some(waiting), true) => waiting,
+            (_, false) => 0,
+            (None, true) => return,
+        };
         if self.badge != Some(count) {
             self.badge = Some(count);
             cx.host().notify::<HostBadge>(count);
@@ -790,6 +803,7 @@ pub(crate) fn choices_moved(change: &Change, me: u64) -> bool {
         .any(|key| mine.iter().any(|head| key.starts_with(head)))
 }
 
+mod asks;
 #[cfg(test)]
 mod tests;
 
