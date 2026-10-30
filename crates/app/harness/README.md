@@ -45,6 +45,12 @@ source data into chat citation blocks on the first post and subsequent streamed 
 A native provider citation marker without recorded source metadata stays unavailable;
 the reader does not infer a URL from its provider reference ID.
 
+`chat_ask` posts an ask as the agent: `to` (account numbers), a one-line `question`, no
+`options` or 2 to 4 (`label`, optional `detail`), and an optional `default` counted from 0.
+It writes the blocks `chat::asking::blocks` writes, so chat lists the ask in each addressee's
+`Asks` until they reply in its thread; input `chat::asking::check` refuses is refused at the
+call's check and never posted. It answers the ask's `channel` and `seq`.
+
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is

@@ -169,6 +169,13 @@ pub(super) fn all() -> Vec<(&'static str, Vec<Value>)> {
             ],
         ),
         (
+            "chat_ask",
+            vec![
+                json!({ "channel": "j-066", "to": [18], "question": "Which cache do we keep?", "options": [{ "label": "redis", "detail": "what runs now" }, { "label": "none" }], "default": 0 }),
+                json!({ "channel": "j-066", "reply_to": 2, "to": [18, 15], "question": "Anything else before it ships?", "options": null, "default": null }),
+            ],
+        ),
+        (
             "chat_react",
             vec![json!({ "channel": "j-066", "seq": 2, "emoji": "👀" })],
         ),
