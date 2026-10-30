@@ -355,11 +355,13 @@ fn figures(
     rows_of(figures, per_row, space::LG)
 }
 
+type Column = (Interval, Vec<(f64, Hsla)>, Vec<String>);
+
 struct Plot {
     key: &'static str,
     label: &'static str,
     now: String,
-    columns: Vec<(Interval, Vec<(f64, Hsla)>)>,
+    columns: Vec<Column>,
     top: f64,
     keys: Vec<(&'static str, Hsla)>,
 }
@@ -384,6 +386,7 @@ fn buckets(data: &Dashboard) -> Vec<(Interval, UsageStat)> {
 
 fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
     let shade = |opacity: f32| theme.foreground.opacity(opacity);
+    let when = |at: &Interval| axis_words(at.from, data.step);
     let buckets = buckets(data);
     let tokens: Vec<_> = buckets
         .iter()
@@ -395,7 +398,21 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
                 (usage.cache_write as f64, shade(0.4)),
                 (usage.cache_read as f64, shade(0.18)),
             ];
-            (*at, layers)
+            let lines = vec![
+                when(at),
+                format!("{} tokens", short(stat.tokens())),
+                format!(
+                    "output {} · input {}",
+                    short(usage.output),
+                    short(usage.input)
+                ),
+                format!(
+                    "cache write {} · cache read {}",
+                    short(usage.cache_write),
+                    short(usage.cache_read)
+                ),
+            ];
+            (*at, layers, lines)
         })
         .collect();
     let times: Vec<_> = buckets
@@ -406,6 +423,14 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
             (
                 *at,
                 vec![(p50, shade(1.)), ((p95 - p50).max(0.), shade(0.25))],
+                vec![
+                    when(at),
+                    format!(
+                        "p50 {} · p95 {}",
+                        quantile(&stat.response_time, 500),
+                        quantile(&stat.response_time, 950)
+                    ),
+                ],
             )
         })
         .collect();
@@ -417,6 +442,14 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
             (
                 *at,
                 vec![(failed as f64, theme.danger), (fine as f64, shade(0.7))],
+                vec![
+                    when(at),
+                    format!(
+                        "{} calls · {} failed",
+                        design::grouped(stat.calls()),
+                        design::grouped(failed)
+                    ),
+                ],
             )
         })
         .collect();
@@ -424,13 +457,17 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
         .iter()
         .map(|(at, stat)| {
             let (hit, read) = cache_hit(stat);
-            (*at, vec![(share(hit, read).unwrap_or(0.), shade(0.6))])
+            (
+                *at,
+                vec![(share(hit, read).unwrap_or(0.), shade(0.6))],
+                vec![when(at), format!("{} cache hit", percent(hit, read))],
+            )
         })
         .collect();
-    let height = |columns: &[(Interval, Vec<(f64, Hsla)>)]| {
+    let height = |columns: &[Column]| {
         columns
             .iter()
-            .map(|(_, layers)| layers.iter().map(|(value, _)| value).sum::<f64>())
+            .map(|(_, layers, _)| layers.iter().map(|(value, _)| value).sum::<f64>())
             .fold(0., f64::max)
     };
     let whole = &data.whole;
@@ -480,6 +517,28 @@ fn plots(data: &Dashboard, theme: &Theme) -> Vec<Plot> {
     ]
 }
 
+struct ColumnTip {
+    lines: Vec<String>,
+    theme: Theme,
+}
+
+impl Render for ColumnTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("usage-column-tip")
+            .flex()
+            .flex_col()
+            .px(space::SM)
+            .py(space::XXS)
+            .border_1()
+            .border_color(self.theme.border_strong)
+            .bg(self.theme.background)
+            .text_color(self.theme.foreground)
+            .text_size(design::text::CAPTION)
+            .children(self.lines.clone())
+    }
+}
+
 fn axis_words(at: u64, step: u64) -> String {
     match step < DAY {
         true => format!("{} {}", design::day(at), design::clock(at)),
@@ -495,13 +554,14 @@ fn chart(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let top = if plot.top > 0. { plot.top } else { 1. };
-    let first = plot.columns.first().map(|(at, _)| at.from);
-    let last = plot.columns.last().map(|(at, _)| at.from);
+    let first = plot.columns.first().map(|(at, _, _)| at.from);
+    let last = plot.columns.last().map(|(at, _, _)| at.from);
     let columns: Vec<_> = plot
         .columns
         .into_iter()
-        .map(|(at, layers)| {
+        .map(|(at, layers, lines)| {
             let label = format!("Calls from {}", axis_words(at.from, step));
+            let theme = *theme;
             let named = SharedString::from(label.clone());
             let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 let filter = Filter {
@@ -527,6 +587,13 @@ fn chart(
                 .focusable()
                 .aria_label(named)
                 .on_click(open)
+                .tooltip(move |_, cx| {
+                    cx.new(|_| ColumnTip {
+                        lines: lines.clone(),
+                        theme,
+                    })
+                    .into()
+                })
                 .children(layers.into_iter().map(|(value, colour)| {
                     grown(
                         div().w_full().bg(colour),
