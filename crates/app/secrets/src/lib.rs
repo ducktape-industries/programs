@@ -16,7 +16,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT, SECRETS};
 
-pub const PROGRAM: &str = "secrets";
+pub const PROGRAM: &str = "ducktape-industries/secrets";
 
 pub fn row_key(owner: AccountNumber, name: &str) -> Vec<u8> {
     SECRETS.key(&(owner, name.to_owned()))
