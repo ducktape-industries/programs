@@ -735,6 +735,24 @@ whose usage was reported. Records with `attribution_known: false` stay out, as t
 additive total, and `IndexUsage` adds a historical record into its own hour once. One read of an
 hour covers every agent, so a monitor needs no `Usage` read per agent. Anyone may read it.
 
+## What fills a context
+
+`Context { thread, largest }` answers what a conversation's context holds now, in tokens, from
+its frames since its last summary. Each call's prompt grew over the call before by what was added
+between them: the turn before it, which takes its own output tokens, and the frames that arrived
+since, which share the rest by size. The conversation's own measure, the one it compacts on
+(`measured`), closes the last growth. A turn's usage sums every pass of its reply, so a reply that
+took several passes (server tools) is no measuring point and its frames join the next growth; a
+prompt that fell (a frame withheld or images turned to words after they were sent) starts the
+measuring again. `start` is the prompt measuring starts from less the frames it carried: the
+system prompt and the tool list. With no call since the summary, the measure is the summary's own
+size and goes to it. The frames before it and those after the last call (`unsent`)
+are estimated at the tokens per byte the other frames measured; `other` is what no frame accounts
+for. It answers the tokens by kind (summary, posts, light posts, replies, thinking,
+tool calls, results), by tool (calls and results), and the `largest` frames, each with its kind and
+tool. A withheld frame counts as the note that stands in for it. Anyone may read it; the Agents
+view shows it on a conversation.
+
 ## Conversations kept outside harness
 
 An agent whose loop runs elsewhere (a Claude Code cloud session, Codex, another CLI) keeps its

@@ -1,0 +1,284 @@
+//! What fills a conversation's context, beside its transcript: one bar of where the window goes,
+//! the tokens by kind and by tool, and its largest frames, each opening beside it on a click.
+use harness::{ContextKind, ContextReport, FrameShare};
+use view::design::{Ladder, space};
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use super::tokens::short;
+use crate::Agents;
+
+struct Part {
+    key: &'static str,
+    label: &'static str,
+    tokens: u64,
+    kinds: Vec<(ContextKind, u64)>,
+}
+
+fn kind_words(kind: ContextKind) -> &'static str {
+    match kind {
+        ContextKind::Summary => "summary",
+        ContextKind::Post => "messages heard",
+        ContextKind::Light => "light messages",
+        ContextKind::Reply => "replies",
+        ContextKind::Thinking => "thinking",
+        ContextKind::Call => "tool calls",
+        ContextKind::Result => "tool results",
+    }
+}
+
+fn part_of(kind: ContextKind) -> usize {
+    match kind {
+        ContextKind::Summary => 1,
+        ContextKind::Post | ContextKind::Light => 2,
+        ContextKind::Reply | ContextKind::Thinking | ContextKind::Call => 3,
+        ContextKind::Result => 4,
+    }
+}
+
+fn parts(report: &ContextReport) -> Vec<Part> {
+    let part = |key, label, tokens| Part {
+        key,
+        label,
+        tokens,
+        kinds: Vec::new(),
+    };
+    let mut parts = vec![
+        part("start", "System prompt and tools", report.start),
+        part("summary", "Summary", 0),
+        part("heard", "Messages heard", 0),
+        part("turns", "Its own turns", 0),
+        part("results", "Tool results", 0),
+        part("other", "Not accounted for", report.other),
+    ];
+    for share in &report.kinds {
+        let part = &mut parts[part_of(share.kind)];
+        part.tokens += share.tokens;
+        part.kinds.push((share.kind, share.tokens));
+    }
+    parts
+}
+
+fn percent(tokens: u64, total: u64) -> String {
+    format!("{:.0}%", tokens as f64 * 100. / total.max(1) as f64)
+}
+
+fn bar(parts: &[Part], theme: &Theme) -> Stateful<Div> {
+    div()
+        .id("context-bar")
+        .flex()
+        .w_full()
+        .h(px(10.))
+        .rounded_sm()
+        .overflow_hidden()
+        .bg(theme.border)
+        .children(
+            parts
+                .iter()
+                .enumerate()
+                .filter(|(_, part)| part.tokens > 0)
+                .map(|(layer, part)| {
+                    let mut shown = div().h_full().bg(design::shade(theme, layer));
+                    shown.style().flex_grow = Some(part.tokens as f32);
+                    shown
+                }),
+        )
+}
+
+fn part_row(
+    layer: usize,
+    part: &Part,
+    total: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let detail = part
+        .kinds
+        .iter()
+        .filter(|(_, tokens)| *tokens > 0)
+        .map(|(kind, tokens)| format!("{} {}", kind_words(*kind), short(*tokens)))
+        .collect::<Vec<_>>();
+    div()
+        .id(SharedString::from(format!("context-{}", part.key)))
+        .flex()
+        .flex_col()
+        .text_type(ladder.secondary)
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(space::SM)
+                .h(ladder.row)
+                .child(
+                    div()
+                        .flex_none()
+                        .size(design::rem(10.))
+                        .rounded_sm()
+                        .bg(design::shade(theme, layer)),
+                )
+                .child(div().flex_1().min_w_0().truncate().child(part.label))
+                .child(div().flex_none().text_color(theme.muted).child(format!(
+                    "{} · {}",
+                    short(part.tokens),
+                    percent(part.tokens, total)
+                ))),
+        )
+        .when(detail.len() > 1, |row| {
+            row.child(design::row_caption(detail.join(" · "), ladder, theme))
+        })
+}
+
+fn tool_row(
+    tool: &harness::ToolShare,
+    total: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(SharedString::from(format!("context-tool-{}", tool.tool)))
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .h(ladder.row)
+        .text_type(ladder.secondary)
+        .child(div().flex_1().min_w_0().truncate().child(tool.tool.clone()))
+        .child(div().flex_none().text_color(theme.muted).child(format!(
+            "{} · {} · {}",
+            design::plural(tool.frames, "frame", "frames"),
+            short(tool.tokens),
+            percent(tool.tokens, total)
+        )))
+}
+
+fn frame_row(
+    frame: &FrameShare,
+    total: u64,
+    cx: &mut Context<Agents>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let seq = frame.seq;
+    let what = match &frame.tool {
+        Some(tool) => format!("{} · {tool}", kind_words(frame.kind)),
+        None => kind_words(frame.kind).to_owned(),
+    };
+    let open = cx
+        .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.open_context_frame(seq, cx));
+    div()
+        .id(SharedString::from(format!("payload-context-{seq}")))
+        .role(Role::Button)
+        .aria_label(format!("Open frame {seq}"))
+        .focusable()
+        .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .min_h(ladder.hit)
+        .text_type(ladder.secondary)
+        .on_click(open)
+        .map(|row| design::pressed(row, ladder))
+        .child(
+            div()
+                .flex_none()
+                .text_color(theme.muted)
+                .child(format!("#{seq}")),
+        )
+        .child(div().flex_1().min_w_0().truncate().child(what))
+        .child(div().flex_none().text_color(theme.muted).child(format!(
+            "{} · {}",
+            short(frame.tokens),
+            percent(frame.tokens, total)
+        )))
+        .child(div().flex_none().text_color(theme.muted).child("›"))
+}
+
+pub(crate) fn panel(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let block = div()
+        .id("context-panel")
+        .flex()
+        .flex_col()
+        .gap(space::LG)
+        .min_w_0();
+    let report = match view.context.report.ready() {
+        Some(Some(report)) => report,
+        Some(None) => {
+            return block
+                .child(design::row_title("Context", ladder, theme))
+                .child(design::quiet("Harness holds no such conversation.", theme))
+                .into_any_element();
+        }
+        None => {
+            let words = match view.context.report.failed() {
+                Some(error) => format!("Context not read: {}", error.message),
+                None => "Reading the context…".to_owned(),
+            };
+            return block
+                .child(design::row_title("Context", ladder, theme))
+                .child(design::quiet(words, theme))
+                .into_any_element();
+        }
+    };
+    let total = report.measured + report.unsent;
+    let parts = parts(report);
+    let mut legend = div().flex().flex_col().gap(space::XS);
+    for (layer, part) in parts.iter().enumerate() {
+        if part.tokens > 0 {
+            legend = legend.child(part_row(layer, part, total, ladder, theme));
+        }
+    }
+    let mut summary = format!(
+        "{} since frame {}",
+        design::plural(report.calls, "model call", "model calls"),
+        report.from
+    );
+    if report.unsent > 0 {
+        summary.push_str(&format!(
+            "; about {} arrived after the last one",
+            short(report.unsent)
+        ));
+    }
+    let mut tools = div().flex().flex_col().gap(space::XS);
+    for tool in report.tools.iter().filter(|tool| tool.tokens > 0) {
+        tools = tools.child(tool_row(tool, total, ladder, theme));
+    }
+    let mut largest = div().flex().flex_col();
+    for frame in &report.largest {
+        largest = largest.child(frame_row(frame, total, cx, ladder, theme));
+    }
+    block
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::XS)
+                .child(design::row_title(
+                    format!("Context · {}", short(total)),
+                    ladder,
+                    theme,
+                ))
+                .child(design::row_caption(summary, ladder, theme)),
+        )
+        .child(bar(&parts, theme))
+        .child(legend)
+        .when(!report.tools.is_empty(), |block| {
+            block
+                .child(design::row_title("By tool", ladder, theme))
+                .child(tools)
+        })
+        .when(!report.largest.is_empty(), |block| {
+            block
+                .child(design::row_title("Largest frames", ladder, theme))
+                .child(largest)
+        })
+        .child(design::row_caption(
+            "Each call's prompt grew by the turn before it and what arrived since; the frames share that growth by size, up to harness's own measure of the context. The system prompt, the summary and what arrived after the last call are estimated from it.",
+            ladder,
+            theme,
+        ))
+        .into_any_element()
+}

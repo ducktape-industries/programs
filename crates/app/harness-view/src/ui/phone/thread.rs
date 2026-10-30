@@ -283,6 +283,12 @@ pub(super) fn usage(
                     theme,
                     ladder,
                 ))
+                .child(
+                    div()
+                        .px(space::BLOCK)
+                        .py(space::LG)
+                        .child(crate::ui::context::panel(view, cx, theme, ladder)),
+                )
                 .child(design::section_head("usage-turns", "Turns", ladder, theme))
                 .children(turns.map(|(frame, usage)| {
                     design::row(format!("turn-{}", frame.seq), ladder, theme)

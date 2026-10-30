@@ -105,6 +105,9 @@ impl Program for Harness {
             } => Ok(Reply::UsageCalls(crate::usage::stats::calls(
                 ctx, agent, from, to, facet, &page,
             )?)),
+            Query::Context { thread, largest } => Ok(Reply::Context(crate::context_shares::read(
+                ctx, thread, largest,
+            )?)),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),

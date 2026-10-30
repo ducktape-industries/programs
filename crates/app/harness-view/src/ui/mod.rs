@@ -3,6 +3,7 @@
 //! with each other's; their words are `words`'. Colour says something: an agent's tint, a state.
 mod agent;
 pub(crate) mod budget;
+mod context;
 mod create;
 mod list;
 pub(crate) mod payload;

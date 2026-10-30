@@ -9,6 +9,13 @@ fn page() -> PageRequest {
     }
 }
 
+pub(crate) fn context() -> Query {
+    Query::Context {
+        thread: 144,
+        largest: 10,
+    }
+}
+
 pub(crate) fn close() -> Op {
     Op::Close { thread: 144 }
 }
