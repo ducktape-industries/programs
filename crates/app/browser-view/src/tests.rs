@@ -1,0 +1,274 @@
+use super::*;
+use view::testing::TestAppContext;
+use view::wire;
+
+fn page_at(cx: &TestAppContext, name: &str) -> String {
+    let wire::Node::Web { url, .. } = cx.node(name).clone() else {
+        panic!("{name:?} is no web piece: {:?}", cx.texts());
+    };
+    url
+}
+
+fn opened() -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    cx.open::<Browser>();
+    cx.run_until_parked();
+    cx
+}
+
+fn typed(cx: &mut TestAppContext, text: &str) {
+    cx.simulate_input("address", text);
+    cx.simulate_submit("address");
+    cx.run_until_parked();
+}
+
+fn visit(url: &str, title: &str) -> Visit {
+    Visit {
+        url: url.into(),
+        title: title.into(),
+    }
+}
+
+#[test]
+fn a_bare_host_opens_as_https_and_words_open_nothing() {
+    let open = |url: &str| Address::Open(url.into());
+    assert_eq!(classify("example.com"), open("https://example.com"));
+    assert_eq!(
+        classify(" https://example.com/a?b "),
+        open("https://example.com/a?b")
+    );
+    assert_eq!(
+        classify("www.rust-lang.org/learn"),
+        open("https://www.rust-lang.org/learn")
+    );
+    assert_eq!(classify("localhost:8080"), open("https://localhost:8080"));
+    assert_eq!(
+        classify("http://localhost:8080/"),
+        open("http://localhost:8080/")
+    );
+    assert_eq!(classify("http://127.0.0.1/"), open("http://127.0.0.1/"));
+    assert_eq!(
+        classify("http://neverssl.com/"),
+        Address::NotHttps("http://neverssl.com/".into())
+    );
+    assert_eq!(
+        classify("http://127.example.com/"),
+        Address::NotHttps("http://127.example.com/".into())
+    );
+    for words in [
+        "rust borrow checker",
+        "example",
+        "ftp://example.com",
+        "a..b",
+        "duck://duckpond-725bcad1/chat/general",
+        "https://user:pass@example.com/",
+        "http://user@localhost/",
+    ] {
+        assert_eq!(
+            classify(words),
+            Address::NotAnAddress(words.into()),
+            "{words}"
+        );
+    }
+    assert_eq!(shown("https://example.com/a?b", true), "example.com");
+    assert_eq!(
+        shown("https://example.com/a?b", false),
+        "https://example.com/a?b"
+    );
+}
+
+#[test]
+fn a_typed_host_opens_its_https_page_in_the_tab() {
+    let mut cx = opened();
+    typed(&mut cx, "example.com");
+    assert_eq!(page_at(&cx, "page-0"), "https://example.com");
+    assert!(!cx.has_text("Recent · on this device"), "{:?}", cx.texts());
+}
+
+#[test]
+fn words_open_no_page_and_say_why() {
+    let mut cx = opened();
+    typed(&mut cx, "rust borrow checker");
+    assert!(cx.has_text("Can't open this address"), "{:?}", cx.texts());
+    typed(&mut cx, "http://neverssl.com/");
+    assert!(
+        cx.has_text("Only https pages open here"),
+        "{:?}",
+        cx.texts()
+    );
+    typed(&mut cx, "example.com");
+    assert!(
+        !cx.has_text("Only https pages open here"),
+        "{:?}",
+        cx.texts()
+    );
+    assert_eq!(page_at(&cx, "page-0"), "https://example.com");
+}
+
+#[test]
+fn a_page_asking_for_a_new_window_opens_a_tab_that_shows() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    cx.simulate_web_open("page-0", "https://example.org/new");
+    cx.run_until_parked();
+    assert_eq!(page_at(&cx, "page-1"), "https://example.org/new");
+    assert_eq!(page_at(&cx, "page-0"), "https://example.com");
+    cx.update(&browser, |browser, _, _| {
+        assert_eq!(browser.at, 1);
+        assert_eq!(browser.address.text(), "https://example.org/new");
+    });
+}
+
+#[test]
+fn a_link_the_app_opens_lands_in_a_tab_and_the_pages_visited_are_kept() {
+    let mut cx = TestAppContext::new();
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Browser>();
+    cx.run_until_parked();
+    routes.send("https://example.com/a".to_owned());
+    cx.run_until_parked();
+    assert_eq!(page_at(&cx, "page-0"), "https://example.com/a");
+    cx.simulate_web_state(
+        "page-0",
+        WebState {
+            url: "https://example.com/b".into(),
+            title: "B".into(),
+            ..WebState::default()
+        },
+    );
+    cx.run_until_parked();
+    let kept: Kept = cx.host().kept(KEPT).expect("kept");
+    assert_eq!(kept.tabs, [visit("https://example.com/b", "B")]);
+    assert_eq!(kept.recent, [visit("https://example.com/b", "B")]);
+}
+
+#[test]
+fn the_tabs_kept_on_this_device_open_again() {
+    let mut cx = TestAppContext::new();
+    let kept = Kept {
+        tabs: vec![visit("https://example.com/", "A"), visit("", "")],
+        at: 0,
+        recent: vec![visit("https://example.com/", "A")],
+    };
+    cx.host().keep(KEPT, &kept);
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    assert_eq!(page_at(&cx, "page-0"), "https://example.com/");
+    cx.update(&browser, |browser, _, _| {
+        assert_eq!(browser.tabs.len(), 2);
+        assert_eq!(browser.address.text(), "https://example.com/");
+    });
+    cx.simulate_click("tab-1");
+    cx.run_until_parked();
+    assert!(cx.has_text("Recent · on this device"), "{:?}", cx.texts());
+    cx.simulate_click("recent-0");
+    cx.run_until_parked();
+    assert_eq!(page_at(&cx, "page-1"), "https://example.com/");
+}
+
+#[test]
+fn closing_the_last_tab_leaves_a_new_one() {
+    let mut cx = opened();
+    typed(&mut cx, "example.com");
+    cx.simulate_click("close-0");
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing visited yet") || cx.has_text("Recent · on this device"));
+}
+
+#[test]
+fn on_a_phone_the_tabs_button_lists_the_tabs() {
+    let mut cx = opened();
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    assert!(cx.has_text("example.com"), "{:?}", cx.texts());
+    cx.simulate_click("tabs");
+    cx.run_until_parked();
+    assert!(cx.has_text("Tabs"), "{:?}", cx.texts());
+    assert_eq!(page_at(&cx, "page-0"), "https://example.com");
+    cx.simulate_click("listed-0");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Tabs"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_page_moving_leaves_what_the_person_is_typing() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    cx.simulate_input("address", "rust-lang.or");
+    cx.simulate_web_state(
+        "page-0",
+        WebState {
+            url: "https://example.com/moved".into(),
+            ..WebState::default()
+        },
+    );
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, _| {
+        assert_eq!(browser.address.text(), "rust-lang.or");
+        assert_eq!(browser.tabs[0].url, "https://example.com/moved");
+    });
+}
+
+#[test]
+fn the_pages_visited_keep_the_newest() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    for page in 0..=RECENT {
+        cx.simulate_web_state(
+            "page-0",
+            WebState {
+                url: format!("https://example.com/{page}"),
+                ..WebState::default()
+            },
+        );
+    }
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, _| {
+        assert_eq!(browser.recent.len(), RECENT);
+        assert_eq!(
+            browser.recent[0].url,
+            format!("https://example.com/{RECENT}")
+        );
+    });
+}
+
+#[test]
+fn a_refused_read_of_the_kept_tabs_writes_nothing_over_them() {
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .refuse::<StoreGet>("host_fault", "the disk is away");
+    cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    assert_eq!(cx.host().kept::<Kept>(KEPT), None);
+}
+
+#[test]
+fn after_a_load_the_address_follows_the_page_where_it_lands() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    typed(&mut cx, "https://example.org");
+    for landed in ["https://example.org/", "https://example.org/next"] {
+        cx.simulate_web_state(
+            "page-0",
+            WebState {
+                url: landed.into(),
+                ..WebState::default()
+            },
+        );
+        cx.run_until_parked();
+        cx.update(&browser, |browser, _, _| {
+            assert_eq!(browser.address.text(), landed)
+        });
+    }
+}

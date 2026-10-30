@@ -1393,7 +1393,7 @@ methods! {
     /// tab (the app words it "N unread").
     HostBadge, "host.badge", i64, ();
     /// `link.open`: a `duck://` link, opened in the app, or an `https://`
-    /// one, opened in the view that declares [`Capability::Web`] (as its
+    /// one, opened in the view that declares [`Capability::Browse`] (as its
     /// `host.route`) when the app has one and a web view, else handed to
     /// the system browser. Any other scheme is refused
     /// (`malformed_request`). Only a person's press or key in the view
@@ -1416,7 +1416,7 @@ methods! {
     /// and holds no `/` and no control character; the whole route is at most
     /// 256 bytes. A link that mounted the view is its first item.
     ///
-    /// The view that declares [`Capability::Web`] gets, besides, each http(s)
+    /// The view that declares [`Capability::Browse`] gets, besides, each http(s)
     /// link the app opens into it, as the WHOLE address
     /// (`https://example.com/a?b`), at most 2048 bytes, held to the web
     /// piece's rule ([`crate::Node::Web`]): `https://`, or `http://` on this
@@ -1662,12 +1662,7 @@ pub enum Capability {
     Clipboard,
     Notify,
     Store,
-    /// The view draws web pages ([`crate::Node::Web`]) and opens the
-    /// http(s) links the app opens: the app hands such a link to the view
-    /// that declares this, as its `host.route` (the whole address; see
-    /// [`HostRoute`]), and to the system browser when none does or the app
-    /// has no web view. When more than one installed view declares it, the
-    /// first by program name gets the links. No method starts with it.
+    /// The view draws web pages ([`crate::Node::Web`]). No method starts with it.
     Web,
     /// Tracks through the connected node, off consensus (`live.*`): the
     /// node lets an account publish or subscribe in a room only as the
@@ -1708,10 +1703,12 @@ pub enum Capability {
     Vault,
     /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
     Screen,
+    /// The view opens the http(s) links the app opens: the app hands each to the view that declares this, as its `host.route` (the whole address; see [`HostRoute`]), and to the system browser when none does or the app has no web view; when more than one installed view declares it, the first by program name gets them. No method starts with it.
+    Browse,
 }
 
 impl Capability {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1736,6 +1733,7 @@ impl Capability {
         Self::Perf,
         Self::Vault,
         Self::Screen,
+        Self::Browse,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1765,6 +1763,7 @@ impl Capability {
             Self::Perf => "perf",
             Self::Vault => "vault",
             Self::Screen => "screen",
+            Self::Browse => "browse",
         }
     }
 
@@ -1911,7 +1910,10 @@ mod tests {
             .filter(|capability| {
                 !matches!(
                     capability,
-                    Capability::Web | Capability::Artifact | Capability::Screen
+                    Capability::Web
+                        | Capability::Artifact
+                        | Capability::Screen
+                        | Capability::Browse
                 )
             })
             .map(Capability::as_str)
@@ -1922,6 +1924,7 @@ mod tests {
         assert_eq!(Capability::parse("web"), Some(Capability::Web));
         assert_eq!(Capability::parse("artifact"), Some(Capability::Artifact));
         assert_eq!(Capability::parse("screen"), Some(Capability::Screen));
+        assert_eq!(Capability::parse("browse"), Some(Capability::Browse));
         for name in ["rpc", "chat", "program.query", "", "Chain"] {
             assert_eq!(Capability::parse(name), None, "{name:?}");
         }

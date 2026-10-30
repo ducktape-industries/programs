@@ -337,6 +337,8 @@ pub enum Node {
         serves: Vec<String>,
         #[serde(default)]
         on_socket: Option<u32>,
+        #[serde(default)]
+        on_open: Option<u32>,
     },
     /// A camera's picture, drawn by the host in the node's box as an
     /// image's is by `object_fit` (`Contain`: the whole picture, centred,

@@ -1,0 +1,847 @@
+//! Browser: web pages in tabs, each one page of the app's browser engine, with an address bar,
+//! back, forward, reload and stop. The open tabs and the pages visited stay on this device.
+mod address;
+#[cfg(test)]
+mod tests;
+
+use borsh::{BorshDeserialize, BorshSerialize};
+use serde::{Deserialize, Serialize};
+use view::design::{self, Ladder, space};
+use view::prelude::*;
+use view::wire::TextChange;
+use view::{Div, Stateful};
+
+pub use address::{Address, classify, shown};
+
+const KEPT: &str = "tabs";
+
+const RECENT: usize = 50;
+
+/// The browser: its tabs, the one shown, and the pages visited on this device, newest first.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Browser {
+    tabs: Vec<Tab>,
+    at: usize,
+    recent: Vec<Visit>,
+    next: u64,
+    address: TextField,
+    editing: bool,
+    typed: bool,
+    listing: bool,
+    kept_read: bool,
+    #[serde(skip)]
+    reading: Option<Task<()>>,
+}
+
+/// One tab: where its page is, as the page last said, and what it says in the page's place.
+#[derive(Default, Serialize, Deserialize)]
+struct Tab {
+    id: u64,
+    url: String,
+    title: String,
+    loading: bool,
+    can_go_back: bool,
+    can_go_forward: bool,
+    notice: Option<Address>,
+    #[serde(skip)]
+    nav: WebHandle,
+}
+
+impl Tab {
+    fn blank(&self) -> bool {
+        let no_page = self.url.is_empty();
+        no_page && self.notice.is_none()
+    }
+
+    fn label(&self) -> String {
+        match (self.title.is_empty(), self.url.is_empty()) {
+            (false, _) => self.title.clone(),
+            (true, false) => shown(&self.url, true),
+            (true, true) => "New tab".to_owned(),
+        }
+    }
+}
+
+/// A page visited: its address and its title.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+struct Visit {
+    url: String,
+    title: String,
+}
+
+/// What this device keeps between runs: the tabs (an empty address is a new tab), the one shown,
+/// and the pages visited, newest first.
+#[derive(Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+struct Kept {
+    tabs: Vec<Visit>,
+    at: u32,
+    recent: Vec<Visit>,
+}
+
+impl View for Browser {
+    const NAME: &'static str = "Browser";
+    const DESCRIPTION: &'static str =
+        "Web pages in tabs. The tabs and the pages you visit stay on this device.";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Web,
+        Capability::Browse,
+        Capability::Store,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+        let mut browser = Self::default();
+        browser.add_tab(String::new());
+        browser
+    }
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.kept_read {
+            let read = cx.store().get::<Kept>(KEPT);
+            self.reading = Some(cx.land(read, |view, kept, cx| {
+                view.reading = None;
+                match kept {
+                    Ok(kept) => {
+                        view.kept_read = true;
+                        view.restore(kept.unwrap_or_default());
+                        view.keep(cx);
+                    }
+                    Err(refusal) => cx.log_refused("the kept tabs", &refusal),
+                }
+                cx.notify();
+            }));
+        }
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(route) => view.routed(&route, cx),
+            Err(refusal) => cx.log_refused("the links opened here", &refusal),
+        })
+        .detach();
+    }
+}
+
+impl Browser {
+    fn shown(&self) -> Option<&Tab> {
+        self.tabs.get(self.at)
+    }
+
+    fn add_tab(&mut self, url: String) -> usize {
+        self.tabs.push(Tab {
+            id: self.next,
+            url,
+            ..Tab::default()
+        });
+        self.next += 1;
+        self.tabs.len() - 1
+    }
+
+    fn select(&mut self, at: usize) {
+        self.at = at.min(self.tabs.len().saturating_sub(1));
+        self.listing = false;
+        self.editing = false;
+        let url = self.shown().map(|tab| tab.url.clone()).unwrap_or_default();
+        self.show_address(&url);
+    }
+
+    fn blank_or_new(&mut self) -> usize {
+        let shown_is_blank = self.shown().is_some_and(Tab::blank);
+        match shown_is_blank {
+            true => self.at,
+            false => self.add_tab(String::new()),
+        }
+    }
+
+    fn restore(&mut self, kept: Kept) {
+        let opened: Vec<Tab> = std::mem::take(&mut self.tabs)
+            .into_iter()
+            .filter(|tab| !tab.blank())
+            .collect();
+        if opened.is_empty() {
+            self.next = 0;
+        }
+        for visit in kept.tabs {
+            let at = self.add_tab(visit.url);
+            self.tabs[at].title = visit.title;
+        }
+        let at = match opened.is_empty() {
+            true => usize::try_from(kept.at).unwrap_or_default(),
+            false => self.tabs.len(),
+        };
+        self.tabs.extend(opened);
+        if self.tabs.is_empty() {
+            self.add_tab(String::new());
+        }
+        for visit in kept.recent {
+            let known = self.recent.iter().any(|seen| seen.url == visit.url);
+            if !known {
+                self.recent.push(visit);
+            }
+        }
+        self.recent.truncate(RECENT);
+        self.select(at);
+    }
+
+    fn keep(&self, cx: &mut Context<Self>) {
+        if !self.kept_read {
+            return;
+        }
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|tab| Visit {
+                url: tab.url.clone(),
+                title: tab.title.clone(),
+            })
+            .collect();
+        let kept = Kept {
+            tabs,
+            at: u32::try_from(self.at).unwrap_or_default(),
+            recent: self.recent.clone(),
+        };
+        cx.store().set(KEPT, &kept);
+    }
+
+    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
+        let route = route.trim();
+        if route.is_empty() {
+            return;
+        }
+        let at = self.blank_or_new();
+        match classify(route) {
+            Address::Open(url) => self.tabs[at].url = url,
+            refused => self.tabs[at].notice = Some(refused),
+        }
+        self.select(at);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn go(&mut self, url: &str, cx: &mut Context<Self>) {
+        let at = self.blank_or_new();
+        self.tabs[at].url = url.to_owned();
+        self.tabs[at].notice = None;
+        self.select(at);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn submit(&mut self, cx: &mut Context<Self>) {
+        let typed = self.address.text().trim().to_owned();
+        if typed.is_empty() {
+            return;
+        }
+        self.editing = false;
+        let Some(tab) = self.tabs.get_mut(self.at) else {
+            return;
+        };
+        match classify(&typed) {
+            Address::Open(url) => {
+                tab.notice = None;
+                match tab.url.is_empty() {
+                    true => tab.url = url.clone(),
+                    false => tab.nav.load(url.clone()),
+                }
+                self.show_address(&url);
+            }
+            refused => tab.notice = Some(refused),
+        }
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn stated(&mut self, id: u64, state: &WebState, cx: &mut Context<Self>) {
+        let Some(at) = self.tabs.iter().position(|tab| tab.id == id) else {
+            return;
+        };
+        let tab = &mut self.tabs[at];
+        let moved = !state.url.is_empty() && tab.url != state.url;
+        if moved {
+            tab.url = state.url.clone();
+            tab.notice = None;
+        }
+        tab.title = state.title.clone();
+        tab.loading = state.loading;
+        tab.can_go_back = state.can_go_back;
+        tab.can_go_forward = state.can_go_forward;
+        let landed = !state.loading && !state.url.is_empty();
+        if landed {
+            self.visited(Visit {
+                url: state.url.clone(),
+                title: state.title.clone(),
+            });
+        }
+        let retype = moved && at == self.at && !self.editing && !self.typed;
+        if retype {
+            self.show_address(&state.url);
+        }
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn show_address(&mut self, url: &str) {
+        self.address.reset(url);
+        self.typed = false;
+    }
+
+    fn visited(&mut self, visit: Visit) {
+        self.recent.retain(|seen| seen.url != visit.url);
+        self.recent.insert(0, visit);
+        self.recent.truncate(RECENT);
+    }
+
+    fn opened(&mut self, url: &str, cx: &mut Context<Self>) {
+        let Address::Open(url) = classify(url) else {
+            return;
+        };
+        let at = self.add_tab(url);
+        self.select(at);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn pick(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(at) = self.tabs.iter().position(|tab| tab.id == id) else {
+            return;
+        };
+        self.select(at);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn pick_at(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.tabs.get(index).map(|tab| tab.id) else {
+            return;
+        };
+        self.pick(id, cx);
+    }
+
+    fn close(&mut self, id: u64, cx: &mut Context<Self>) {
+        let Some(at) = self.tabs.iter().position(|tab| tab.id == id) else {
+            return;
+        };
+        self.tabs.remove(at);
+        if self.tabs.is_empty() {
+            self.add_tab(String::new());
+        }
+        let shown = match at < self.at {
+            true => self.at - 1,
+            false => self.at,
+        };
+        self.select(shown);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self.blank_or_new();
+        self.select(at);
+        window.focus("address");
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing = true;
+        window.focus("address");
+        cx.notify();
+    }
+
+    fn navigate(&mut self, go: fn(&WebHandle), cx: &mut Context<Self>) {
+        if let Some(tab) = self.shown() {
+            go(&tab.nav);
+        }
+        cx.notify();
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        match self.listing {
+            true => self.listing = false,
+            false => self.navigate(WebHandle::back, cx),
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Browser {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.global::<Theme>();
+        let ladder = design::ladder(window.touch());
+        let pages = self.pages(cx);
+        let body = self.body(pages, &ladder, &theme, cx);
+        let root = div()
+            .id("browser")
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_type(ladder.body);
+        if !ladder.touch {
+            return root
+                .child(self.tab_bar(&ladder, &theme, cx))
+                .child(self.bar(&ladder, &theme, cx))
+                .child(body);
+        }
+        let goes_back = self.listing || self.shown().is_some_and(|tab| tab.can_go_back);
+        let back = cx.listener(|view: &mut Browser, _: &BackEvent, _, cx| view.back(cx));
+        let root = root.when(goes_back, |root| root.on_back(back));
+        match self.listing {
+            true => root
+                .child(self.tab_list(&ladder, &theme, cx))
+                .child(body.hidden()),
+            false => root
+                .child(self.header(&ladder, &theme, cx))
+                .child(body)
+                .child(self.toolbar(&ladder, &theme, cx)),
+        }
+    }
+}
+
+impl Browser {
+    fn pages(&self, cx: &mut Context<Self>) -> Div {
+        let covered = self.shown().is_some_and(|tab| tab.notice.is_some());
+        let pieces: Vec<Div> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .filter(|(_, tab)| !tab.url.is_empty())
+            .map(|(index, tab)| {
+                let id = tab.id;
+                let hidden = index != self.at || covered;
+                let state = cx.listener(move |view: &mut Browser, state: &WebState, _, cx| {
+                    view.stated(id, state, cx)
+                });
+                let open =
+                    cx.listener(|view: &mut Browser, url: &String, _, cx| view.opened(url, cx));
+                let page = web(SharedString::from(format!("page-{id}")), tab.url.clone())
+                    .track(&tab.nav)
+                    .on_state(state)
+                    .on_open(open)
+                    .size_full();
+                div()
+                    .absolute()
+                    .inset_0()
+                    .when(hidden, |piece| piece.hidden())
+                    .child(page)
+            })
+            .collect();
+        div().size_full().relative().children(pieces)
+    }
+
+    fn body(&self, pages: Div, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .child(pages)
+            .children(self.cover(ladder, theme, cx))
+    }
+
+    fn cover(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let tab = self.shown()?;
+        let content = match &tab.notice {
+            Some(Address::NotHttps(url)) => design::empty_state(
+                "not-https",
+                "shield",
+                "Only https pages open here",
+                format!("{url} isn't https, so it stays closed."),
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+            Some(_) => design::empty_state(
+                "refused",
+                "link-2-off",
+                "Can't open this address",
+                "Type an https address, or a host like example.com. There is no search.",
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+            None if tab.url.is_empty() => self.recent_list(ladder, theme, cx).into_any_element(),
+            None => return None,
+        };
+        let cover = div()
+            .id("cover")
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .bg(theme.background)
+            .child(content);
+        Some(cover)
+    }
+
+    fn recent_list(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let head = design::section_head("recent", "Recent · on this device", ladder, theme);
+        if self.recent.is_empty() {
+            let empty = design::empty_state(
+                "no-recent",
+                "clock",
+                "Nothing visited yet",
+                "Type an address, or a host like example.com.",
+                ladder,
+                theme,
+            );
+            return div().child(head).child(empty);
+        }
+        let rows: Vec<Stateful<Div>> = self
+            .recent
+            .iter()
+            .enumerate()
+            .map(|(index, visit)| {
+                let url = visit.url.clone();
+                let go =
+                    cx.listener(move |view: &mut Browser, _: &ClickEvent, _, cx| view.go(&url, cx));
+                let title = match visit.title.is_empty() {
+                    true => visit.url.clone(),
+                    false => visit.title.clone(),
+                };
+                let words = design::row_words(design::row_title(title.clone(), ladder, theme))
+                    .child(design::row_caption(visit.url.clone(), ladder, theme));
+                design::row(SharedString::from(format!("recent-{index}")), ladder, theme)
+                    .min_h(ladder.row_tall)
+                    .role(Role::Button)
+                    .aria_label(title)
+                    .focusable()
+                    .cursor_pointer()
+                    .on_click(go)
+                    .child(design::lead(
+                        design::icon("clock", ladder.icon_row).text_color(theme.muted),
+                    ))
+                    .child(words)
+            })
+            .collect();
+        div().child(head).children(rows)
+    }
+
+    fn tab_bar(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        let tabs: Vec<Stateful<Div>> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| {
+                let id = tab.id;
+                let chosen = index == self.at;
+                let pick =
+                    cx.listener(move |view: &mut Browser, _: &ClickEvent, _, cx| view.pick(id, cx));
+                let close = cx
+                    .listener(move |view: &mut Browser, _: &ClickEvent, _, cx| view.close(id, cx));
+                let close = design::icon_button(
+                    SharedString::from(format!("close-{id}")),
+                    design::icon("x", ladder.icon_row),
+                    "Close tab",
+                    ladder,
+                    theme,
+                    close,
+                );
+                let label = tab.label();
+                let tab_id = SharedString::from(format!("tab-{id}"));
+                let tab = design::tab(tab_id, label, chosen, ladder, theme, pick).flex_none();
+                div()
+                    .id(SharedString::from(format!("tab-entry-{id}")))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .child(design::item(tab, Role::Tab, chosen))
+                    .child(close)
+            })
+            .collect();
+        let bar = design::composite("tabs", Role::TabList, "Tabs")
+            .orientation(design::Orientation::Horizontal)
+            .wrap()
+            .active(self.at, self.tabs.len())
+            .on_move(
+                cx.processor(|view: &mut Browser, index: usize, _, cx| view.pick_at(index, cx)),
+            )
+            .on_press(
+                cx.processor(|view: &mut Browser, index: usize, _, cx| view.pick_at(index, cx)),
+            )
+            .build();
+        let new_tab =
+            cx.listener(|view: &mut Browser, _: &ClickEvent, window, cx| view.new_tab(window, cx));
+        let new_tab = design::icon_button(
+            "new-tab",
+            design::icon("plus", ladder.icon),
+            "New tab",
+            ladder,
+            theme,
+            new_tab,
+        );
+        design::strip(bar, ladder, theme)
+            .children(tabs)
+            .child(new_tab)
+    }
+
+    fn bar(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let field = div()
+            .flex_1()
+            .min_w_0()
+            .child(self.field(ladder, theme, cx));
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(space::XS)
+            .px(space::SM)
+            .py(space::XS)
+            .border_b_1()
+            .border_color(theme.border)
+            .children(self.controls(ladder, theme, cx))
+            .child(field)
+    }
+
+    fn controls(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> [AnyElement; 3] {
+        let tab = self.shown();
+        let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
+        let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
+        let has_page = tab.is_some_and(|tab| !tab.url.is_empty());
+        let loading = tab.is_some_and(|tab| tab.loading);
+        let back = design::icon_button(
+            "back",
+            design::icon("arrow-left", ladder.icon),
+            "Back",
+            ladder,
+            theme,
+            cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| {
+                view.navigate(WebHandle::back, cx)
+            }),
+        )
+        .enabled(can_go_back)
+        .into_any_element();
+        let forward = design::icon_button(
+            "forward",
+            design::icon("arrow-right", ladder.icon),
+            "Forward",
+            ladder,
+            theme,
+            cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| {
+                view.navigate(WebHandle::forward, cx)
+            }),
+        )
+        .enabled(can_go_forward)
+        .into_any_element();
+        let reload = match loading {
+            true => design::icon_button(
+                "stop",
+                design::icon("x", ladder.icon),
+                "Stop",
+                ladder,
+                theme,
+                cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| {
+                    view.navigate(WebHandle::stop, cx)
+                }),
+            )
+            .into_any_element(),
+            false => design::icon_button(
+                "reload",
+                design::icon("rotate-cw", ladder.icon),
+                "Reload",
+                ladder,
+                theme,
+                cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| {
+                    view.navigate(WebHandle::reload, cx)
+                }),
+            )
+            .enabled(has_page)
+            .into_any_element(),
+        };
+        [back, forward, reload]
+    }
+
+    fn field(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let secure = self
+            .shown()
+            .is_some_and(|tab| tab.url.starts_with("https://"));
+        let input = Input::new("address", &self.address, "Address")
+            .placeholder("Address")
+            .virtual_keyboard(VirtualKeyboard::Url)
+            .input_action(TextInputAction::Go)
+            .autocorrect(false)
+            .autocapitalize(Autocapitalize::None)
+            .suggestions(false)
+            .on_change(
+                cx.listener(|view: &mut Browser, change: &TextChange, _, cx| {
+                    let typed = change.edit.is_some();
+                    if typed {
+                        view.typed = true;
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_submit(cx.listener(|view: &mut Browser, _: &(), _, cx| view.submit(cx)));
+        design::field(input, ladder, theme)
+            .mono()
+            .when(secure, |field| field.lead("lock"))
+    }
+
+    fn header(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let typing = self.editing || self.shown().is_none_or(|tab| tab.url.is_empty());
+        let address = match typing {
+            true => div()
+                .flex_1()
+                .min_w_0()
+                .child(self.field(ladder, theme, cx))
+                .into_any_element(),
+            false => self.chip(ladder, theme, cx).into_any_element(),
+        };
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .min_h(ladder.header)
+            .px(space::BLOCK)
+            .pr(design::CAPSULE_CLEARANCE)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(address)
+    }
+
+    fn chip(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
+        let url = self.shown().map(|tab| tab.url.clone()).unwrap_or_default();
+        let secure = url.starts_with("https://");
+        let edit =
+            cx.listener(|view: &mut Browser, _: &ClickEvent, window, cx| view.edit(window, cx));
+        let host = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_family(design::fonts::FAMILY_MONO)
+            .child(shown(&url, true));
+        div()
+            .id("address-shown")
+            .flex_1()
+            .min_w_0()
+            .h(ladder.control)
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .px(space::MD)
+            .border_1()
+            .border_color(theme.border_strong)
+            .role(Role::Button)
+            .aria_label("Address")
+            .focusable()
+            .cursor_pointer()
+            .on_click(edit)
+            .when(secure, |chip| {
+                chip.child(design::icon("lock", ladder.icon_row).text_color(theme.muted))
+            })
+            .child(host)
+    }
+
+    fn toolbar(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let count = self.tabs.len();
+        let named = match count {
+            1 => "1 tab".to_owned(),
+            count => format!("{count} tabs"),
+        };
+        let glyph = div()
+            .flex()
+            .items_center()
+            .gap(space::XXS)
+            .child(design::icon("layers", ladder.icon))
+            .child(count.to_string());
+        let list = cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| {
+            view.listing = true;
+            cx.notify();
+        });
+        let list = design::icon_button("tabs", glyph, named, ladder, theme, list);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_around()
+            .min_h(ladder.header)
+            .border_t_1()
+            .border_color(theme.border)
+            .children(self.controls(ladder, theme, cx))
+            .child(list)
+    }
+
+    fn tab_list(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Div {
+        let new_tab =
+            cx.listener(|view: &mut Browser, _: &ClickEvent, window, cx| view.new_tab(window, cx));
+        let new_tab = design::icon_button(
+            "new-tab",
+            design::icon("plus", ladder.icon),
+            "New tab",
+            ladder,
+            theme,
+            new_tab,
+        );
+        let head = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .min_h(ladder.header)
+            .px(space::BLOCK)
+            .pr(design::CAPSULE_CLEARANCE)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(div().text_type(ladder.title).child("Tabs"))
+            .child(new_tab);
+        let rows: Vec<Stateful<Div>> = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let id = tab.id;
+                let pick =
+                    cx.listener(move |view: &mut Browser, _: &ClickEvent, _, cx| view.pick(id, cx));
+                let close = cx
+                    .listener(move |view: &mut Browser, _: &ClickEvent, _, cx| view.close(id, cx));
+                let close = design::icon_button(
+                    SharedString::from(format!("close-{id}")),
+                    design::icon("x", ladder.icon),
+                    "Close tab",
+                    ladder,
+                    theme,
+                    close,
+                );
+                let label = tab.label();
+                let words = design::row_words(design::row_title(label.clone(), ladder, theme))
+                    .when(!tab.url.is_empty(), |words| {
+                        words.child(design::row_caption(shown(&tab.url, true), ladder, theme))
+                    });
+                let open = div()
+                    .id(SharedString::from(format!("listed-{id}")))
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .focusable()
+                    .cursor_pointer()
+                    .on_click(pick)
+                    .child(words);
+                let row_id = SharedString::from(format!("listed-row-{id}"));
+                design::row(row_id, ladder, theme)
+                    .min_h(ladder.row_tall)
+                    .child(open)
+                    .child(close)
+            })
+            .collect();
+        let listed = div()
+            .id("listed")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .children(rows);
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(listed)
+    }
+}
+
+export_view!(Browser);
