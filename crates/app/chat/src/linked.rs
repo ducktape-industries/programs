@@ -39,7 +39,7 @@ pub(crate) fn network_id(hex: &str) -> Option<NetworkId> {
     (abi::hex(&id) == hex).then_some(id)
 }
 
-fn crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
+pub(crate) fn crosspond(ctx: &QueryCtx) -> Option<ProgramId> {
     ctx.env().role(abi::role::CROSSPOND).ok().cloned()
 }
 
@@ -47,7 +47,7 @@ fn ask(ctx: &QueryCtx, crosspond: &ProgramId, query: &role::Query) -> Result<rol
     ctx.query::<role::Query, role::Reply>(crosspond, query)
 }
 
-fn home(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<NetworkId, Error> {
+pub(crate) fn home(ctx: &QueryCtx, crosspond: &ProgramId) -> Result<NetworkId, Error> {
     match ask(ctx, crosspond, &role::Query::Home)? {
         role::Reply::Home(home) => Ok(home),
         other => Err(unexpected_reply(crosspond, "Home", &other)),

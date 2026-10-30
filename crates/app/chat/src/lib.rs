@@ -54,6 +54,7 @@ mod origin;
 mod previews;
 mod program;
 mod queries;
+mod quoted;
 mod reader;
 mod rules;
 mod sealed;

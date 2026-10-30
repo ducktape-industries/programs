@@ -958,6 +958,31 @@ fn copy_text_puts_the_words_on_the_clipboard() {
 }
 
 #[test]
+fn copy_quote_copies_the_quote_and_says_so_until_dismissed() {
+    let (mut cx, _) = in_general();
+    let copied = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let seen = copied.clone();
+    cx.host()
+        .handle::<view::methods::ClipboardWrite>(move |text| {
+            *seen.borrow_mut() = text;
+            Ok(())
+        });
+    long_press(&mut cx, "chat-message-m1-row");
+    cx.simulate_click("Copy quote");
+    cx.run_until_parked();
+    assert!(
+        copied.borrow().starts_with("> [Quoted message](duck://"),
+        "{}",
+        copied.borrow()
+    );
+    assert!(cx.find("chat-actions-sheet").is_none());
+    assert!(cx.has_text("Copied message quote"), "{:?}", cx.texts());
+    cx.simulate_click("chat-room-confirmation-dismiss");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Copied message quote"));
+}
+
+#[test]
 fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
     let (mut cx, view) = in_general();
     cx.update(&view, |chat, _, cx| {
