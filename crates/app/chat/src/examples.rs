@@ -58,23 +58,6 @@ pub(crate) fn foreign_dm() -> Op {
     }
 }
 
-pub(crate) fn bind_port() -> Op {
-    Op::BindPort
-}
-
-pub(crate) fn crosspond_callback() -> Op {
-    Op::Crosspond {
-        callback: abi::role::crosspond::Callback::Opened {
-            channel: abi::role::crosspond::ChannelId {
-                opener: [0x11; 32],
-                port: crate::ROLE.into(),
-                number: 0,
-            },
-            result: Ok(()),
-        },
-    }
-}
-
 pub(crate) fn rename() -> Op {
     Op::RenameChannel {
         channel_id: room(),

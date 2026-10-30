@@ -20,10 +20,7 @@ state-proof = { path = "../../lib/state-proof", optional = true }
 store = { path = "../../sdk/store" }
 
 [dev-dependencies]
-access = { path = "../access" }
-attribution = { path = "../../app/attribution" }
 awaits = { path = "../awaits" }
-chat = { path = "../../app/chat" }
 crosspond = { path = ".", features = ["program"] }
 commonware-codec = { workspace = true, features = ["std"] }
 commonware-consensus = { workspace = true }

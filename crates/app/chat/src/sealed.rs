@@ -79,9 +79,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::AddEmoji { .. }
         | Op::RemoveEmoji { .. }
         | Op::Migrate { .. }
-        | Op::FillPostedIn { .. }
-        | Op::Crosspond { .. }
-        | Op::BindPort => return None,
+        | Op::FillPostedIn { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }

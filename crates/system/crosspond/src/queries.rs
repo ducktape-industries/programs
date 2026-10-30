@@ -5,13 +5,9 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx, wrong_state};
 
 use crate::state::{
-    ALIASES, BOUND, CHANNELS, HOLDER, HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS,
-    STATUSES,
+    ALIASES, HOLDER, HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS, STATUSES,
 };
-use crate::{
-    AccountNumber, Bound, Channel, ChannelId, Foreign, Holder, Link, NetworkId, Packet, Receipt,
-    Status,
-};
+use crate::{AccountNumber, Foreign, Holder, Link, NetworkId, Packet, Receipt, Status};
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
     HOME.get(ctx)?
@@ -94,12 +90,4 @@ pub(crate) fn named(
         .into_iter()
         .map(|(_, _, account)| account)
         .collect())
-}
-
-pub(crate) fn channel(ctx: &QueryCtx, channel: &ChannelId) -> Result<Option<Channel>, Error> {
-    CHANNELS.get(ctx, &(channel.opener, channel.port.clone(), channel.number))
-}
-
-pub(crate) fn bound(ctx: &QueryCtx, port: String) -> Result<Option<Bound>, Error> {
-    BOUND.get(ctx, &port)
 }

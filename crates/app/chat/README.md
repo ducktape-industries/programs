@@ -374,8 +374,7 @@ never takes a chain from the path, so a path can't point at another network.
 ## Users of other networks
 
 crosspond runs a user of a linked network here as `Principal::Foreign { network, account }`. chat
-takes from them only `FromPeer`, which a linked channel's peer sends, and `Crosspond`, which
-crosspond sends on chat's channels ("Direct rooms across networks"), and refuses every other op
+takes from them only `FromPeer`, which a linked channel's peer sends, and refuses every other op
 from them `unauthorized`, so they write only in a channel linked to their network. There a room
 takes them as it takes an account: an open room lets them post, a members-only room once its owner
 seats them with `SetMembership`, and a message they post is theirs (`Party::Foreign` owns its key),
@@ -422,30 +421,6 @@ is tag 33 and `FromPeer` tag 34, written in the enum so an op another change add
 (`src/tests/tags.rs`). A variant one side lacks, such as a `Mark` or `Block` appended on one network
 only, makes that side refuse the packet: the write stands where it was made and is missing on the
 other side.
-
-## Direct rooms across networks
-
-`CreateForeignDm { counterpart, name }` opens `dm-<you>-<their account>@<their network id>`, and the
-first write to arrive from the other network opens it there. A direct room's writes cross on a
-crosspond channel, not as `SendFor` packets: `BindPort` binds chat's port (`chat`) in crosspond with
-`Crosspond`'s tag as its callback, and the room's first write to a network opens channel `n` from
-chat's port to chat's port there (binding chat's port first, then `OpenChannel` for the writer's
-account, `n` counting from 0 in `CROSSED_NEXT`), keeps it in
-`CROSSED` for that network, and transmits the write on it as `DmWrite { channel_id: <the room
-there>, write }`. A network whose chat opened a channel first is answered on that one: crosspond's
-`Open` callback keeps it in `CROSSED` while chat holds none. Every write of every direct room to
-that network goes on the one channel.
-
-A network whose users have not yet written anywhere takes another network's channel only once chat's
-port is bound there: run `BindPort` once after chat is deployed. A channel to chat is taken only
-from a network crosspond's `Port { role: "chat", from }` lists, as a linked channel's packets are. chat takes an `Open` or `Recv` only
-on a channel opened from chat's port (`chat`), which only the program filling the `chat` role binds.
-
-`Crosspond { callback }` is crosspond's callback (`abi::role::crosspond::Callback`), taken only from
-crosspond: `Recv` runs the `DmWrite` as `FromPeer` runs (the author's checks and the room's rules
-included), and its result is the packet's ack; `Opened` with a refusal drops the channel from
-`CROSSED`, so the next write opens another; `Ack` with a refusal and `Timeout` are told as an
-`Undelivered { channel_id, write, refusal }` event, the write standing where it was made.
 
 ## Sealed rooms
 
