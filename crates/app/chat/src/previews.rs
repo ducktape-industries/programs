@@ -1,5 +1,6 @@
 //! Reader-scoped labels for links to chat messages.
 use crate::reader::Reader;
+use crate::{MsgRow, Principal};
 use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
@@ -42,15 +43,24 @@ fn label(ctx: &QueryCtx, reader: &Reader, path: &[String]) -> Result<Option<Stri
     let Some(info) = crate::queries::channel(ctx, room)? else {
         return Ok(None);
     };
+    let first = first_line(&row);
+    let author = author_name(ctx, &row.author)?;
+    Ok(Some(format!("#{} · {author}: {first}", info.channel.name)))
+}
+
+pub(crate) fn first_line(row: &MsgRow) -> String {
     let body = crate::plain_text(
         row.blocks
             .first()
             .map(std::slice::from_ref)
             .unwrap_or_default(),
     );
-    let first = body.lines().next().unwrap_or_default();
+    body.lines().next().unwrap_or_default().to_owned()
+}
+
+pub(crate) fn author_name(ctx: &QueryCtx, author: &Principal) -> Result<String, Error> {
     let mut profiles = Vec::new();
-    if let Some(number) = row.author.account() {
+    if let Some(number) = author.account() {
         let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
         if let abi::role::identity::Reply::Profile(Some(profile)) = ctx
             .query::<abi::role::identity::Query, abi::role::identity::Reply>(
@@ -61,6 +71,7 @@ fn label(ctx: &QueryCtx, reader: &Reader, path: &[String]) -> Result<Option<Stri
             profiles.push(profile);
         }
     }
-    let author = crate::view::Names::from_roster(profiles).author(&row.author);
-    Ok(Some(format!("#{} · {author}: {first}", info.channel.name)))
+    Ok(crate::view::Names::from_roster(profiles)
+        .author(author)
+        .to_string())
 }
