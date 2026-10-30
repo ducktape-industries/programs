@@ -41,6 +41,7 @@ mod line_slices;
 mod listen;
 mod manager_reports;
 mod model_change;
+mod models;
 mod network;
 mod node_activity;
 mod notices;

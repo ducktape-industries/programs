@@ -1,6 +1,7 @@
 //! The `harness` program: agents that consensus runs. An agent is a program account whose script
 //! calls harness and names its configuration in files (`config.rs`); what it hears reaches harness
 //! through `attribution`, its model through the egress role (`wire/`, the account by `routes.rs`).
+mod adapted;
 mod adopt;
 mod agents;
 mod bookings;
@@ -26,6 +27,7 @@ mod listening;
 mod meter;
 pub use meter::MeterRow;
 mod model_change;
+mod models;
 mod network_list;
 mod pairing;
 mod pasted_code;
@@ -208,6 +210,8 @@ pub enum Op {
         description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
     )]
     FillUsageHours { limit: u64 },
+    #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers lists them (through model-adapter, so not a service of the Harness wire), and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
+    ListModels { provider: String },
     #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else its manager, or whom its claimed conversations row's policy lists, as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
     OpenExternal {
         agent: AccountNumber,
@@ -263,16 +267,22 @@ impl Place {
 pub enum Wire {
     AnthropicMessages,
     Harness,
+    Adapted,
 }
 
 impl Wire {
-    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness];
+    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness, Wire::Adapted];
 
     pub fn label(self) -> &'static str {
         match self {
             Wire::AnthropicMessages => "Anthropic Messages",
             Wire::Harness => "Harness",
+            Wire::Adapted => "Adapted",
         }
+    }
+
+    pub fn lanes(self) -> bool {
+        matches!(self, Wire::Harness | Wire::Adapted)
     }
 }
 
@@ -296,6 +306,13 @@ impl Window {
 pub struct RouteService {
     pub service: String,
     pub wire: Wire,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProviderModel {
+    pub provider: String,
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1457,6 +1474,10 @@ pub enum Query {
         to: u64,
         page: PageRequest,
     },
+    #[ask(Reply::ProviderModels(PageResponse<ProviderModel>))]
+    #[reads(state::PROVIDER_MODELS)]
+    #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks.", example = examples::provider_models)]
+    ProviderModels { provider: String, page: PageRequest },
     #[ask(Reply::UsageStats(UsageStats))]
     #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
     #[tool_query(
@@ -1539,6 +1560,7 @@ pub enum Reply {
     Placed(PageResponse<PlacedTurn>),
     UsageHours(PageResponse<UsageHour>),
     UsageThreadHours(PageResponse<ThreadHour>),
+    ProviderModels(PageResponse<ProviderModel>),
     UsageStats(UsageStats),
     UsageCalls(UsagePage),
     Context(Option<ContextReport>),
@@ -1767,6 +1789,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Fill the hourly usage sums".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::ListModels { provider } => (
+            format!("List provider {provider}'s models"),
+            vec![field("provider", Value::text(provider))],
+        ),
         Op::OpenExternal { agent, place, .. } => (
             format!("Open a conversation agent {agent} keeps outside harness"),
             vec![
@@ -1856,6 +1882,7 @@ fn op_variants_only_append() {
             "RetireWaits",
             "Bind",
             "FillUsageHours",
+            "ListModels",
             "OpenExternal",
             "Record",
             "FillUsageStats",
@@ -1928,6 +1955,7 @@ fn query_variants_only_append() {
             "Placed",
             "UsageHours",
             "UsageThreadHours",
+            "ProviderModels",
             "UsageStats",
             "UsageCalls",
             "Context",

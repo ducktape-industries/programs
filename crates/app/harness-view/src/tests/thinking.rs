@@ -20,7 +20,7 @@ fn the_create_form_writes_the_thinking_level_it_picks() {
     assert_eq!(
         commits(&cx),
         [edit_of(
-            "/home/Eddy/agents/rover.md",
+            "/shared/agents/rover/agent.md",
             &thinks,
             None,
             "Configure agent Rover (account 31)".into()

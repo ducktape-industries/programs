@@ -106,7 +106,7 @@ fn fields(
             .caption("Chat shows it with the agent badge."),
         );
     }
-    let proposed = proposed_path(view.home(), &draft.name.text()).unwrap_or_default();
+    let proposed = proposed_path(&draft.name.text());
     form.child(
         design::field(
             Input::new("create-path", &draft.path, "Configuration file").placeholder(proposed),
@@ -117,11 +117,12 @@ fn fields(
         .caption("Read at each model call. Only you may change it."),
     )
     .when(!draft.again, |form| {
-        let set = |view: &mut Agents, provider: String, _: &mut Context<Agents>| {
-            view.draft.provider = Some(provider);
+        let set = |view: &mut Agents, provider: String, cx: &mut Context<Agents>| {
+            view.pick_provider(provider, cx);
         };
         let picked = draft.provider.as_deref();
         let providers = providers(view, picked, "create-provider", set, cx, theme, ladder);
+        let offered = crate::ui::create::offered(view, cx, theme, ladder);
         form.child(
             design::field(
                 Input::new("create-model", &draft.vendor, "Model").placeholder("claude-opus-5-5"),
@@ -131,6 +132,7 @@ fn fields(
             .label("Model")
             .caption(VENDOR_HINT),
         )
+        .children(offered)
         .child(labelled(
             "Provider",
             div()

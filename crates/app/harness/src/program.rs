@@ -185,6 +185,9 @@ impl Program for Harness {
             Query::ProviderRoute { provider } => Ok(Reply::ProviderRoute(crate::providers::route(
                 ctx, &provider,
             )?)),
+            Query::ProviderModels { provider, page } => Ok(Reply::ProviderModels(
+                crate::models::listed(ctx, &provider, &page)?,
+            )),
             Query::ProviderRoutes { page } => {
                 Ok(Reply::ProviderRoutes(crate::providers::routes(ctx, &page)?))
             }
@@ -268,6 +271,7 @@ impl Awaiting for Harness {
                 crate::providers::set_route(&ctx, provider, services)
             }
             Op::RemoveRoute { provider } => crate::providers::remove_route(&ctx, provider),
+            Op::ListModels { provider } => crate::models::list(&ctx, provider).await,
             Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
             Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
             Op::Sweep => crate::sweep::sweep(&ctx).await,

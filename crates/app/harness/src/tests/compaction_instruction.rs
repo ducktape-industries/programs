@@ -165,9 +165,11 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
 }
 
 #[test]
-fn claude_summaries_apply_the_exact_instruction_on_both_wires() {
-    for wire in [Wire::Harness, Wire::AnthropicMessages] {
-        let world = world();
+fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
+    for wire in [Wire::Harness, Wire::AnthropicMessages, Wire::Adapted] {
+        let mut world = world();
+        let seated = model_adapter::PROGRAM;
+        world.chain.seat::<model_adapter::ModelAdapter>(seated);
         let chain = &world.chain;
         let route = set_route(&[(SERVICE, wire)]);
         chain.submit(signed(ADA), PROGRAM, &route).unwrap();
@@ -177,11 +179,12 @@ fn claude_summaries_apply_the_exact_instruction_on_both_wires() {
         let (request, _) = open_request(chain);
         let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
         answer(chain, request.id, Answer::Output(response(200, info)));
+        chain.answer_reads().unwrap();
         chain.at(3, 0);
         let (request, head) = open_request(chain);
         let expected = match wire {
             Wire::Harness => model_wire::TURN,
-            Wire::AnthropicMessages => "/v1/messages",
+            Wire::AnthropicMessages | Wire::Adapted => "/v1/messages",
         };
         assert_eq!(path(&head), expected);
         let said = reply(
@@ -192,16 +195,17 @@ fn claude_summaries_apply_the_exact_instruction_on_both_wires() {
         answer(chain, request.id, Answer::Output(said));
         chain.at(4, 0);
         world.mention("m2", "continue");
+        chain.answer_reads().unwrap();
         let (request, head) = open_request(chain);
         let expected = match wire {
             Wire::Harness => model_wire::SUMMARY,
-            Wire::AnthropicMessages => "/v1/messages",
+            Wire::AnthropicMessages | Wire::Adapted => "/v1/messages",
         };
         assert_eq!(path(&head), expected);
         let sent = body(chain, &request);
         let instruction = match wire {
             Wire::Harness => &sent["compaction_instruction"],
-            Wire::AnthropicMessages => &sent["compaction"]["instructions"],
+            Wire::AnthropicMessages | Wire::Adapted => &sent["compaction"]["instructions"],
         };
         assert_eq!(instruction, " \nKeep \"decisions\" — 雪\n ");
         assert!(matches!(
@@ -215,14 +219,26 @@ fn claude_summaries_apply_the_exact_instruction_on_both_wires() {
             "stop_reason":"compaction", "usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":1500,"output_tokens":276}]}
         });
         answer(chain, request.id, Answer::Output(response(200, summary)));
+        chain.answer_reads().unwrap();
         let (request, head) = open_request(chain);
         assert_eq!(
             path(&head),
             match wire {
                 Wire::Harness => model_wire::TURN,
-                Wire::AnthropicMessages => "/v1/messages",
+                Wire::AnthropicMessages | Wire::Adapted => "/v1/messages",
             }
         );
+        if wire == Wire::Adapted {
+            let beta = model_wire::anthropic::COMPACTION_BETA.to_owned();
+            let beta = ("anthropic-beta".to_owned(), beta);
+            assert!(
+                head.headers.contains(&beta),
+                "a sealed summary asks for its beta"
+            );
+            let sent = body(chain, &request);
+            let identity = model_wire::adapt::CLAUDE_AGENT_IDENTITY;
+            assert_eq!(sent["system"][0]["text"], identity);
+        }
         assert!(!body(chain, &request).to_string().contains("decisions"));
     }
 }

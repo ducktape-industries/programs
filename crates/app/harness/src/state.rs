@@ -10,8 +10,8 @@ use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture};
 use crate::{
-    Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderRouteRow, Sealed, Tally,
-    ThreadRow, WaitRow, Window,
+    Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderModel, ProviderRouteRow,
+    Sealed, Tally, ThreadRow, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -32,6 +32,8 @@ pub const MANAGED_SERVICES: Set<String> = Set::new("managed-service/");
 // the context window a turn learned for a provider's model: any agent's turn writes it, so it lives
 // beside the owned route
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
+// the models a provider listed when last asked: anyone may ask, so it lives beside the owned route
+pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
 pub const THREADS: Map<u64, ThreadRow> = Map::new("thread/");
 pub const BY_AGENT: Set<(AccountNumber, u64)> = Set::new("by-agent/");
@@ -458,6 +460,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         PROVIDER_ROUTES.key(&()),
         PROVIDER_WINDOWS.key(&()),
         MANAGED_SERVICES.key(&()),
+        PROVIDER_MODELS.key(&()),
     ];
     let route = routes.iter().any(|prefix| key.starts_with(prefix));
     route.then_some(Written::Route)
@@ -475,6 +478,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     CONVERSATIONS.table(),
     PROVIDER_ROUTES.table(),
     PROVIDER_WINDOWS.table(),
+    PROVIDER_MODELS.table(),
     LAST.table(),
     THREADS.table(),
     PLACES.table(),
@@ -557,6 +561,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::promises::ENTRIES.table(),
     crate::promises::COUNT.table(),
     crate::summaries::STREAMS_TABLE,
+    crate::adapted::ADAPTING_TABLE,
     crate::usage::RECORDS.table(),
     crate::usage::COMPLETE.table(),
     crate::usage::ENDS.table(),

@@ -63,7 +63,7 @@ pub(crate) struct Learned {
 pub(crate) fn header(wire: Wire, header: &Header) -> String {
     match wire {
         Wire::AnthropicMessages => anthropic::header(header),
-        Wire::Harness => harness::header(header),
+        Wire::Harness | Wire::Adapted => harness::header(header),
     }
 }
 
@@ -80,7 +80,9 @@ pub(crate) fn message(
 ) -> String {
     match wire {
         Wire::AnthropicMessages => anthropic::message(role, frames, (looks, foreign), first, last),
-        Wire::Harness => harness::message(role, frames, (looks, foreign), lanes, first),
+        Wire::Harness | Wire::Adapted => {
+            harness::message(role, frames, (looks, foreign), lanes, first)
+        }
     }
 }
 
@@ -88,46 +90,50 @@ pub(crate) type Foreign = std::collections::BTreeSet<u64>;
 
 pub(crate) fn answers(block: &str) -> Option<String> {
     Wire::ALL.iter().find_map(|wire| match wire {
-        Wire::AnthropicMessages | Wire::Harness => anthropic::answers(block),
+        Wire::AnthropicMessages | Wire::Harness | Wire::Adapted => anthropic::answers(block),
     })
 }
 
 // whether the model takes one image of `size` bytes, else why not
 pub(crate) fn image_size(wire: Wire, size: u64) -> Result<(), String> {
     match wire {
-        Wire::AnthropicMessages | Wire::Harness => anthropic::image_size(size),
+        Wire::AnthropicMessages | Wire::Harness | Wire::Adapted => anthropic::image_size(size),
     }
 }
 
 pub(crate) fn image_side(wire: Wire, width: u32, height: u32) -> Result<(), String> {
     match wire {
-        Wire::AnthropicMessages | Wire::Harness => anthropic::image_side(width, height),
+        Wire::AnthropicMessages | Wire::Harness | Wire::Adapted => {
+            anthropic::image_side(width, height)
+        }
     }
 }
 
 pub(crate) fn longest_image_side_taken(wire: Wire) -> u32 {
     match wire {
-        Wire::AnthropicMessages | Wire::Harness => anthropic::IMAGE_SIDE,
+        Wire::AnthropicMessages | Wire::Harness | Wire::Adapted => anthropic::IMAGE_SIDE,
     }
 }
 
 pub(crate) fn longest_image_side_looked_at(wire: Wire) -> u32 {
     match wire {
-        Wire::AnthropicMessages | Wire::Harness => anthropic::LONGEST_IMAGE_SIDE_LOOKED_AT,
+        Wire::AnthropicMessages | Wire::Harness | Wire::Adapted => {
+            anthropic::LONGEST_IMAGE_SIDE_LOOKED_AT
+        }
     }
 }
 
 pub(crate) fn close(wire: Wire, target: &model_wire::Target) -> String {
     match wire {
         Wire::AnthropicMessages => anthropic::CLOSE.to_owned(),
-        Wire::Harness => harness::close(target),
+        Wire::Harness | Wire::Adapted => harness::close(target),
     }
 }
 
 pub(crate) fn summarize(wire: Wire, target: &model_wire::Target) -> String {
     match wire {
         Wire::AnthropicMessages => anthropic::SUMMARIZE.to_owned(),
-        Wire::Harness => harness::close(target),
+        Wire::Harness | Wire::Adapted => harness::close(target),
     }
 }
 
@@ -138,68 +144,70 @@ pub(crate) fn summarize_with_instruction(
 ) -> String {
     match wire {
         Wire::AnthropicMessages => anthropic::summarize(instruction),
-        Wire::Harness => harness::summarize(target, instruction),
+        Wire::Harness | Wire::Adapted => harness::summarize(target, instruction),
     }
 }
 
 pub(crate) fn summary(wire: Wire, written: Wire, block: &str, text: &str) -> String {
     match (wire, written) {
         (Wire::AnthropicMessages, Wire::AnthropicMessages) => anthropic::summary_message(block),
-        (Wire::AnthropicMessages, Wire::Harness) => anthropic::summary_text(text),
-        (Wire::Harness, Wire::AnthropicMessages) => {
+        (Wire::AnthropicMessages, Wire::Harness | Wire::Adapted) => anthropic::summary_text(text),
+        (Wire::Harness | Wire::Adapted, Wire::AnthropicMessages) => {
             let lane = model_wire::Lane::of(model_wire::anthropic::PROVIDER, "");
             harness::summary_message(lane, text, Some(block.to_owned()))
         }
-        (Wire::Harness, Wire::Harness) => harness::own_summary(block),
+        (Wire::Harness | Wire::Adapted, Wire::Harness | Wire::Adapted) => {
+            harness::own_summary(block)
+        }
     }
 }
 
 pub(crate) fn summary_words(written: Wire, block: &str) -> String {
     match written {
         Wire::AnthropicMessages => anthropic::summary_words(block),
-        Wire::Harness => harness::summary_words(block),
+        Wire::Harness | Wire::Adapted => harness::summary_words(block),
     }
 }
 
 pub(crate) fn turn_head(wire: Wire) -> Head {
     match wire {
         Wire::AnthropicMessages => anthropic::head(),
-        Wire::Harness => harness::turn_head(),
+        Wire::Harness | Wire::Adapted => harness::turn_head(),
     }
 }
 
 pub(crate) fn summary_head(wire: Wire) -> Head {
     match wire {
         Wire::AnthropicMessages => anthropic::head(),
-        Wire::Harness => harness::summary_head(),
+        Wire::Harness | Wire::Adapted => harness::summary_head(),
     }
 }
 
 pub(crate) fn model_head(wire: Wire, name: &str) -> Head {
     match wire {
         Wire::AnthropicMessages => anthropic::model(name),
-        Wire::Harness => harness::model(name),
+        Wire::Harness | Wire::Adapted => harness::model(name),
     }
 }
 
 pub(crate) fn awaited(head: &Head) -> Option<Awaited> {
     Wire::ALL.iter().find_map(|wire| match wire {
         Wire::AnthropicMessages => anthropic::awaited(head),
-        Wire::Harness => harness::awaited(head),
+        Wire::Harness | Wire::Adapted => harness::awaited(head),
     })
 }
 
 pub(crate) fn answered(wire: Wire, response: &Response) -> Answered {
     match wire {
         Wire::AnthropicMessages => anthropic::answered(response),
-        Wire::Harness => harness::answered(response),
+        Wire::Harness | Wire::Adapted => harness::answered(response),
     }
 }
 
 pub(crate) fn summarized(wire: Wire, response: &Response) -> Summarized {
     match wire {
         Wire::AnthropicMessages => anthropic::summarized(response),
-        Wire::Harness => harness::summarized(response),
+        Wire::Harness | Wire::Adapted => harness::summarized(response),
     }
 }
 
@@ -209,28 +217,49 @@ pub(crate) fn learned(wire: Wire, response: &Response) -> Result<Learned, String
             window,
             provider: model_wire::anthropic::PROVIDER.into(),
         }),
-        Wire::Harness => {
+        Wire::Harness | Wire::Adapted => {
             harness::learned(response).map(|(window, provider)| Learned { window, provider })
         }
     }
 }
 
 pub(crate) fn fold(partial: &mut Partial, data: &[u8]) {
-    let Some(data) = model_wire::event_data(data) else {
-        return;
-    };
     match partial.wire {
-        Wire::AnthropicMessages => anthropic::fold(partial, &data),
-        Wire::Harness => harness::fold(partial, &data),
+        Wire::AnthropicMessages => {
+            if let Some(data) = model_wire::event_data(data) {
+                anthropic::fold(partial, &data);
+            }
+        }
+        Wire::Harness => {
+            if let Some(data) = model_wire::event_data(data) {
+                harness::fold(partial, &data);
+            }
+        }
+        Wire::Adapted => {
+            for data in adapted(data) {
+                harness::fold(partial, &data);
+            }
+        }
     }
 }
 
 pub(crate) fn last_pass(wire: Wire, data: &[u8]) -> Option<u64> {
-    let data = model_wire::event_data(data)?;
     match wire {
-        Wire::AnthropicMessages => anthropic::last_pass(&data),
-        Wire::Harness => harness::last_pass(&data),
+        Wire::AnthropicMessages => anthropic::last_pass(&model_wire::event_data(data)?),
+        Wire::Harness => harness::last_pass(&model_wire::event_data(data)?),
+        Wire::Adapted => adapted(data)
+            .iter()
+            .filter_map(|data| harness::last_pass(data))
+            .next_back(),
     }
+}
+
+fn adapted(data: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(data);
+    let events = text.split("\n\n");
+    events
+        .filter_map(|event| model_wire::event_data(event.as_bytes()))
+        .collect()
 }
 
 pub(crate) fn folded(partial: Partial) -> Answered {

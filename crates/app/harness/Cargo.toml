@@ -47,6 +47,8 @@ symbols = { path = "../../sdk/symbols" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { path = "../../lib/borsh-json" }
 model-wire = { path = "../../lib/model-wire" }
+# a route of wire `adapted`: its asks spelled and its answers read by the model-adapter program
+model-adapter = { path = "../model-adapter" }
 # what a model is shown of an image: its bytes as base64
 base64 = { workspace = true }
 # an image is shown scaled to the side the model looks at, as a JPEG when that is fewer bytes
