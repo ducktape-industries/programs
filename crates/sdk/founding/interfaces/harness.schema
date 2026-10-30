@@ -1786,6 +1786,10 @@
               [
                 "system",
                 "String"
+              ],
+              [
+                "single_conversation",
+                "bool"
               ]
             ]
           }

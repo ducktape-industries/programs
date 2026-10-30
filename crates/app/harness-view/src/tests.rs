@@ -140,6 +140,7 @@ fn config_of(name: &str) -> Config {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: format!("You are {name}."),
     }
 }
@@ -1514,6 +1515,7 @@ fn rover() -> Config {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Answer about deploys.".into(),
     }
 }

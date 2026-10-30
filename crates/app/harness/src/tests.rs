@@ -154,7 +154,6 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::default(),
         branches: false,
-        single_conversation: false,
         also_posts_in: Vec::new(),
     };
     prompt.write()
@@ -187,6 +186,7 @@ fn scout() -> Config {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Keep notes in /shared.".into(),
     }
 }

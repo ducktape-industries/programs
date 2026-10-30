@@ -14,6 +14,7 @@ fn switched(chain: &MockChain, model: &str, provider: &str) {
         max_tokens: 2048,
         thinking: Some(Thinking::High),
         compact_at: Some(1000),
+        single_conversation: false,
         ..scout()
     };
     commit(

@@ -322,7 +322,8 @@ room another conversation is bound to, a Forge review request, a chat thread), n
 opens, and harness refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
 while it has a current conversation; `Renew` of that conversation starts it afresh. A
 conversation bound before the setting was turned on hears nothing more, and what it
-holds unanswered moves on when it closes.
+holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
+as the configuration's `single_conversation`.
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
