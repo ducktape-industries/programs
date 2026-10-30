@@ -467,6 +467,14 @@ pub enum Node {
         #[serde(default)]
         open: bool,
     },
+    /// A screen of the person's device, shared: drawn as a camera's picture is, published into `publish`.
+    Screen {
+        id: ElementIdWire,
+        style: StyleId,
+        object_fit: ImageObjectFit,
+        on_state: Option<u32>,
+        publish: Option<crate::methods::LiveTrack>,
+    },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). A host draws nothing for it and logs `what`;

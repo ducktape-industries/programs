@@ -361,6 +361,78 @@ impl RemoteAudio {
     }
 }
 
+/// A screen of the person's device, shared: drawn by the host in the element's box, published with [`Screen::publish`].
+pub struct Screen {
+    id: ElementId,
+    object_fit: ObjectFit,
+    publish: Option<LiveTrack>,
+    on_state: Option<EventListener<MediaState>>,
+    style: Box<StyleRefinement>,
+}
+
+pub fn screen(id: impl Into<ElementId>) -> Screen {
+    Screen {
+        id: id.into(),
+        object_fit: ObjectFit::Contain,
+        publish: None,
+        on_state: None,
+        style: Box::default(),
+    }
+}
+
+impl Screen {
+    pub fn object_fit(mut self, object_fit: ObjectFit) -> Self {
+        self.object_fit = object_fit;
+        self
+    }
+
+    pub fn publish(mut self, track: LiveTrack) -> Self {
+        self.publish = Some(track);
+        self
+    }
+
+    pub fn on_state(
+        mut self,
+        listener: impl Fn(&MediaState, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_state = Some(Box::new(listener));
+        self
+    }
+}
+
+impl Element for Screen {
+    fn id(&self) -> Option<ElementId> {
+        Some(self.id.clone())
+    }
+
+    fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
+        wire::Node::Screen {
+            id: wire_id(self.id),
+            style: lowering.style(&self.style),
+            object_fit: self.object_fit.into(),
+            on_state: self
+                .on_state
+                .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
+            publish: self.publish,
+        }
+    }
+}
+
+impl IntoElement for Screen {
+    type Element = Self;
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Styled for Screen {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl gpui::prelude::FluentBuilder for Screen {}
+
 impl Element for Camera {
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())

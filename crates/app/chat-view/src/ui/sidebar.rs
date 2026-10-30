@@ -256,6 +256,13 @@ fn rooms_list(
     // the Menu key or Shift+F10 opens the active room's menu, under its row
     let asked = spots.get(at).cloned();
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
+        if let Some((pane, own)) = chat.own_message_pointed()
+            && let Some(mode) = own.mode_for(&event.keystroke)
+        {
+            chat.layout.press = chat.key_spot(pane);
+            chat.open_menu(pane, own.seq, own.rev, mode, window, cx);
+            return cx.notify();
+        }
         let Some(spot) = &asked else {
             return;
         };

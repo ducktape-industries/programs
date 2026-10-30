@@ -53,10 +53,14 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `socket.send`, `host.random` and the manifest's `hosts` line. Level 10:
 // `Event::WebSocket` and `WebCommand::SocketAccept`, `SocketSend` and
 // `SocketClose`: a view serves a socket the page in its web pane opens.
-// Level 13: `Node::Artifact`'s `open`. Level 14: `Frame::animation_frame` and
-// `Event::AnimationFrame`. Level 15: `Notification`'s `attention` and
-// `answers`, and `notify.answered`.
-pub const WIRE_LEVEL: u32 = 15;
+// Level 13: `Node::Artifact`'s `open`. Level 14: `Frame::animation_frame`,
+// `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and
+// `ModifiersChanged`:
+// when the host took each, on one monotonic clock. Level 15: `Notification`'s
+// `attention` and `answers`, and `notify.answered`. Level 16: the `vault`
+// capability and `vault.call`; the `screen` capability and `Node::Screen`.
+// Level 17: `clipboard.image`.
+pub const WIRE_LEVEL: u32 = 17;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

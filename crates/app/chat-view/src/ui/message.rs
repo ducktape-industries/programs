@@ -13,6 +13,7 @@ use chat::view::Names;
 use chat::{Block, Principal, Span};
 mod controls;
 pub(crate) mod rich;
+use crate::copy_picture::Holder;
 use crate::find::Found;
 use crate::markup::{Piece, opens, pieces};
 use crate::words;
@@ -582,7 +583,7 @@ fn content(
         true => Some(header(&message, cells, theme, ladder)),
         false => None,
     };
-    let blocks = blocks(chat, &message, cells, cx, theme);
+    let blocks = blocks(chat, &message, pane, cells, cx, theme);
     let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
     let reactions = match message.reactions.is_empty() {
@@ -663,6 +664,7 @@ fn ask_controls(
 fn blocks(
     chat: &Chat,
     message: &ChatMessage,
+    pane: Pane,
     cells: &mut Cells,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -683,11 +685,20 @@ fn blocks(
         chat,
         &key,
         &message.blocks,
-        Some(&message.from),
+        Whose {
+            author: Some(&message.from),
+            holder: crate::copy_picture::holder(pane, message),
+        },
         &found,
         cx,
         theme,
     )
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Whose<'a> {
+    pub(crate) author: Option<&'a Principal>,
+    pub(crate) holder: Option<Holder>,
 }
 
 pub(crate) fn drawn(
@@ -698,14 +709,18 @@ pub(crate) fn drawn(
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    found_drawn(chat, key, blocks, author, &Found::default(), cx, theme)
+    let whose = Whose {
+        author,
+        holder: None,
+    };
+    found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
 }
 
 fn found_drawn(
     chat: &Chat,
     key: &str,
     blocks: &[Block],
-    author: Option<&Principal>,
+    whose: Whose<'_>,
     found: &Found,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -713,14 +728,18 @@ fn found_drawn(
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
-    pieces(blocks, names, &chat.session.chain_id, author, &sites)
+    pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| match piece {
-            Piece::Chat(block) => block_view(chat, key, index, block, found, cx, theme),
+            Piece::Chat(block) => {
+                let key = format!("{key}-block-{index}");
+                block_view(chat, key, block, found, whose.holder, cx, theme)
+            }
             Piece::Gallery(files) => crate::ui::attachment::gallery::view(
                 chat,
                 format!("{key}-gallery"),
                 &files,
+                whose.holder,
                 cx,
                 theme,
                 &design::POINTER,
@@ -995,16 +1014,16 @@ fn reactions(
 
 fn block_view(
     chat: &Chat,
-    key: &str,
-    index: usize,
+    key: String,
     block: &Block,
     found: &Found,
+    holder: Option<Holder>,
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> AnyElement {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let id = ElementId::from(format!("{key}-block-{index}"));
+    let id = ElementId::from(key.clone());
     match block {
         Block::Citations(citations) => {
             let rows = citations
@@ -1013,10 +1032,7 @@ fn block_view(
                 .map(|(number, citation)| {
                     let spans = crate::message::citation_spans(citation, number);
                     rich_line(
-                        ElementId::from(format!(
-                            "{key}-block-{index}-source-{}",
-                            citation.reference
-                        )),
+                        ElementId::from(format!("{key}-source-{}", citation.reference)),
                         &spans,
                         names,
                         &chat.custom,
@@ -1049,7 +1065,6 @@ fn block_view(
         // its language and Copy over the shared code panel, coloured by it
         Block::Code { lang, text } => {
             let lang = lang.as_deref().unwrap_or_default();
-            let key = format!("{key}-block-{index}");
             let copied = text.clone();
             let copy = design::icon_button(
                 format!("{key}-copy"),
@@ -1078,9 +1093,8 @@ fn block_view(
                 .child(markdown::desktop::code(&key, lang, text, theme))
                 .into_any_element()
         }
-        Block::Quote(spans) => match chat.quoted(key, spans) {
+        Block::Quote(spans) => match chat.quoted(&key, spans) {
             Some((link, row)) => {
-                let key = format!("{key}-block-{index}");
                 let body = match row {
                     Some(row) => drawn(
                         chat,
@@ -1104,11 +1118,10 @@ fn block_view(
                 .into_any_element(),
         },
         Block::Attachment(file) => {
-            let id = format!("{key}-block-{index}");
-            crate::ui::attachment::view(chat, id, file, cx, theme, &design::POINTER)
+            crate::ui::attachment::view(chat, key, file, holder, cx, theme, &design::POINTER)
         }
         Block::Notice(notice) => div()
-            .id(format!("{key}-block-{index}-notice"))
+            .id(format!("{key}-notice"))
             .flex()
             .gap_2()
             .cursor_text()
@@ -1136,7 +1149,7 @@ fn block_view(
             .into_any_element(),
         Block::Paragraph(spans) => match chat::list_item(spans) {
             Some((marker, item)) => div()
-                .id(format!("{key}-block-{index}-item"))
+                .id(format!("{key}-item"))
                 .cursor_text()
                 .flex()
                 .gap_2()

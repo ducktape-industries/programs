@@ -1522,6 +1522,11 @@
     "reply": null
   },
   {
+    "kind": "vault.call",
+    "request": "{\"route\":\"shared\"}",
+    "reply": "{\"items\":[],\"next\":null}"
+  },
+  {
     "kind": "host.debug",
     "request": null,
     "reply": true
@@ -1768,6 +1773,49 @@
     "kind": "sound.play",
     "request": {
       "name": "quack.wav",
+      "blobs": [
+        [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17
+        ]
+      ]
+    },
+    "reply": null
+  },
+  {
+    "kind": "clipboard.image",
+    "request": {
+      "name": "tape.png",
       "blobs": [
         [
           17,
@@ -3481,7 +3529,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3527,7 +3577,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3573,7 +3625,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3619,7 +3673,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3665,7 +3721,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3711,7 +3769,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3757,7 +3817,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3803,7 +3865,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3849,7 +3913,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3895,7 +3961,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [
@@ -3941,7 +4009,9 @@
             "Key",
             "Voice",
             "Sound",
-            "Perf"
+            "Perf",
+            "Vault",
+            "Screen"
           ],
           "min_width": 480,
           "targets": [

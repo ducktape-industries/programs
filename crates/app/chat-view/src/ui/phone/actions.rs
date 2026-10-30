@@ -282,6 +282,19 @@ fn rows(
             Box::new(copy),
         ));
     }
+    if let Some(file) = chat.picture_to_copy(pane, seq) {
+        let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.copy_picture(file.clone(), cx);
+        });
+        rows.push(row(
+            "chat-actions-copy-image",
+            "image",
+            words::COPY_IMAGE,
+            false,
+            Box::new(copy),
+        ));
+    }
     let reopen = |mode: Mode, cx: &mut Context<Chat>| -> Press {
         Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {
             cx.notify();
@@ -320,7 +333,14 @@ fn rows(
     rows
 }
 
-fn open(chat: &mut Chat, pane: Pane, seq: u64, rev: u32, mode: Mode, window: &mut Window) {
+pub(super) fn open(
+    chat: &mut Chat,
+    pane: Pane,
+    seq: u64,
+    rev: u32,
+    mode: Mode,
+    window: &mut Window,
+) {
     if !chat.show_menu(pane, seq, rev, mode) {
         return;
     }

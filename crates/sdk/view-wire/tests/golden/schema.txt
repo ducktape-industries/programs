@@ -14,6 +14,7 @@ chain.traffic None Ask -> Page
 chain.tx None TxAsk -> Option<Located>
 chain.txs None TxRange -> TxPage
 clipboard.files None () -> Pasted
+clipboard.image None SaveFile -> ()
 clipboard.read None () -> Clipboard
 clipboard.write None String -> ()
 clock.ticks None i64 -> ()
@@ -70,6 +71,7 @@ store.list None String -> Vec<String>
 store.secret_get None String -> Option<Vec<u8>>
 store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
+vault.call None String -> String
 voice.answer None VoiceAnswer -> ()
 voice.mute None VoiceMute -> ()
 voice.open None VoiceOpen -> VoiceItem
@@ -101,7 +103,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Vault", "Capability__Vault"), (23, "Screen", "Capability__Screen")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Camera = Struct { fields: Empty }
@@ -119,9 +121,11 @@ Capability__Notify = Struct { fields: Empty }
 Capability__Op = Struct { fields: Empty }
 Capability__Perf = Struct { fields: Empty }
 Capability__Program = Struct { fields: Empty }
+Capability__Screen = Struct { fields: Empty }
 Capability__Socket = Struct { fields: Empty }
 Capability__Sound = Struct { fields: Empty }
 Capability__Store = Struct { fields: Empty }
+Capability__Vault = Struct { fields: Empty }
 Capability__Voice = Struct { fields: Empty }
 Capability__Web = Struct { fields: Empty }
 CarriedView = Struct { fields: NamedFields([("size", "u64"), ("manifest", "Option<Manifest>")]) }
@@ -738,6 +742,7 @@ Event enum
   40 AnimationFrame struct
     elapsed_micros: U64
     requests_through: U64
+    at_micros: U64
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit
@@ -863,6 +868,7 @@ KeyDown struct
   state: TypeName("KeyState")
   repeat: Bool
   prefer_character_input: Bool
+  at_micros: U64
 KeyState struct
   key: TypeName("Key")
   modified_key: TypeName("Key")
@@ -871,6 +877,7 @@ KeyState struct
   modifiers: TypeName("Modifiers")
 KeyUp struct
   state: TypeName("KeyState")
+  at_micros: U64
 KeyboardButton enum
   0 Enter: Unit
   1 Space: Unit
@@ -952,6 +959,7 @@ Modifiers struct
 ModifiersChanged struct
   modifiers: TypeName("Modifiers")
   capslock: Bool
+  at_micros: U64
 MouseButton enum
   0 Left: Unit
   1 Right: Unit
@@ -1204,6 +1212,12 @@ Node enum
     link: Str
     style: U32
     open: Bool
+  21 Screen struct
+    id: TypeName("WireRepr")
+    style: U32
+    object_fit: TypeName("ImageObjectFit")
+    on_state: Option(U32)
+    publish: Option(TypeName("LiveTrack"))
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

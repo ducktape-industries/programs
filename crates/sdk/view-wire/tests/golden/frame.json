@@ -654,6 +654,20 @@
             }
           },
           {
+            "Screen": {
+              "id": {
+                "Name": "screen"
+              },
+              "style": 0,
+              "object_fit": "Contain",
+              "on_state": 22,
+              "publish": {
+                "room": "lobby",
+                "name": "screen/3"
+              }
+            }
+          },
+          {
             "Text": {
               "id": {
                 "Name": "plain"
@@ -2217,7 +2231,8 @@
             }
           },
           "repeat": false,
-          "prefer_character_input": false
+          "prefer_character_input": false,
+          "at_micros": 1000
         }
       }
     },
@@ -2246,7 +2261,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 2000
         }
       }
     },
@@ -2275,7 +2291,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 0
         }
       }
     },
@@ -2304,7 +2321,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 0
         }
       }
     },
@@ -2333,7 +2351,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 0
         }
       }
     },
@@ -2348,7 +2367,8 @@
             "platform": false,
             "function": false
           },
-          "capslock": true
+          "capslock": true,
+          "at_micros": 3000
         }
       }
     },
@@ -2770,7 +2790,8 @@
     {
       "AnimationFrame": {
         "elapsed_micros": 16667,
-        "requests_through": 7
+        "requests_through": 7,
+        "at_micros": 18667
       }
     }
   ],

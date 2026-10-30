@@ -46,6 +46,19 @@ pub(super) fn row(
         cx.notify();
         chat.show_menu(pane, seq, rev, Mode::More);
     });
+    let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
+        let own = {
+            let messages = chat.messages(pane);
+            let message = messages.iter().find(|message| message.seq == seq);
+            message.and_then(|message| chat.own_message(pane, message))
+        };
+        let Some((own, mode)) = own.and_then(|own| Some((own, own.mode_for(&event.keystroke)?)))
+        else {
+            return;
+        };
+        cx.notify();
+        super::actions::open(chat, pane, seq, own.rev, mode, window);
+    });
     let picture = message
         .from
         .account()
@@ -76,6 +89,7 @@ pub(super) fn row(
         .active(|row| row.bg(theme.accent_soft))
         .on_click(actions)
         .on_aux_click(held)
+        .on_key_down(keys)
         .child(
             div()
                 .w(ladder.avatar.side)
@@ -167,7 +181,7 @@ fn content(
                 .then(|| byline(message, cx, theme, ladder)),
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
-        .child(body(chat, message, cx, theme, ladder))
+        .child(body(chat, message, pane, cx, theme, ladder))
         .children(crate::activity::draw_under(
             chat, pane, message, theme, ladder,
         ))
@@ -321,6 +335,7 @@ fn byline(
 fn body(
     chat: &Chat,
     message: &ChatMessage,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -334,7 +349,7 @@ fn body(
                 .into_any_element(),
         ],
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
-        (None, false) => rich::blocks(chat, message, cx, theme, ladder),
+        (None, false) => rich::blocks(chat, message, pane, cx, theme, ladder),
     };
     div()
         .flex()

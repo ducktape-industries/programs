@@ -11,6 +11,7 @@ use view::prelude::*;
 use super::button;
 use super::dialogs::INSET;
 use crate::attach::{Enlarged, Picture, Unread};
+use crate::copy_picture::Holder;
 use crate::{Chat, words};
 
 const FILE_W: Pixels = px(360.);
@@ -37,6 +38,7 @@ pub(crate) fn view(
     chat: &Chat,
     id: String,
     file: &Attachment,
+    holder: Option<Holder>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -77,7 +79,7 @@ pub(crate) fn view(
         let picture = drawn(picture, (FILE_W.into(), PICTURE_H.into()), name, theme)
             .max_w_full()
             .id(format!("{id}/picture"));
-        return div()
+        let button = div()
             .id(id)
             .relative()
             .self_start()
@@ -88,8 +90,14 @@ pub(crate) fn view(
             .focusable()
             .on_click(open)
             .child(picture)
-            .children(note)
-            .into_any_element();
+            .children(note);
+        return match holder {
+            Some(holder) => {
+                crate::copy_picture::opens_its_menu(button, key.clone(), holder, touch, cx)
+                    .into_any_element()
+            }
+            None => button.into_any_element(),
+        };
     }
     let saves = shown.is_some_and(|shown| shown.chunks.is_some());
     let save = {

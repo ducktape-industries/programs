@@ -250,15 +250,26 @@ existing access checks, and the view must declare `Capability::Artifact`.
   names an element by its own id, and the SDK sends the host the whole path
   the frame it renders gives it (`focus_path` when two scopes hold the id);
   `focus_next`/`focus_prev` move as Tab does.
-- `Window::request_animation_frame(callback)` runs `callback` once, with the
-  time since the tick that asked (or since the frame before, for a request
-  that frame's callback made), when the host next draws: a view that moves
+- `Window::request_animation_frame(callback)` runs `callback` once with an
+  `AnimationFrame { at, elapsed }` when the host next draws: `at` when it
+  drew, `elapsed` the time since the tick that asked (or since the frame
+  before, for a request that frame's callback made): a view that moves
   for as long as a key is held asks again from the callback and stops
   asking on the key's KeyUp. `cancel_animation_frame` takes a request back;
   a frame drawn for an older request runs none made after it. Tests ask with
   `wants_animation_frame()` and draw with `simulate_animation_frame(elapsed)`.
   The desktop host draws them; a host without them leaves the request
   waiting.
+- `Window::event_at()`, inside a key or modifier listener or an animation
+  frame's callback, is when the host took that input or drew that frame, as a time on
+  one monotonic clock for everything the view hears (as a DOM event's
+  `timeStamp`). A KeyUp the host made up as the keyboard left the node
+  (the window went to the back, focus moved, the pane was let go) carries
+  the moment it left. Events reach the view in the order the host took
+  them, a tick's batch included, and the times never go back in that order.
+  `None` elsewhere. In tests every simulated key, modifier change and
+  frame carries `TestAppContext::input_clock()`, which starts at zero and
+  moves only by `set_input_clock` and `advance_input_clock`.
 
 ## The methods
 
@@ -376,11 +387,13 @@ let keys = store.list("rooms/");
 
 A secret (a sign-in's key, anything that acts as the person somewhere
 else) never goes in that file. `store.secret_get` and `store.secret_set`
-keep it in the OS's key store instead: the Keychain on macOS and iOS
-(this device only, never synced), Secret Service on Linux, and on
-Android a file sealed by a Keystore key. Each
-secret is scoped as the store is, per program, network and seated key,
-and both calls answer once the key store has:
+keep it in the network's vault instead, through the gateway the secrets
+program's params name (crates/app/secrets README): the seated
+account owns it, as `view.<program>.<key>` among its secrets, so it follows
+the person to every device they sign in on and shows in the Secrets view
+beside the secrets they keep by hand. A secret an older host kept in the
+OS's key store moves over to the vault on its first read. Both calls
+answer once the vault has:
 
 ```rust
 store.secret_set("dc/2", Some(&key)).await?;
@@ -388,10 +401,9 @@ let key = store.secret_get::<DcKey>("dc/2").await?;
 store.secret_set::<DcKey>("dc/2", None).await?;
 ```
 
-With no key seated they are refused `session_locked`. On a device with no
-key store they are refused `no_secret_store`, and when the key store says
-no (locked, a prompt dismissed) `secret_store_refused`, each with the
-OS's own words. A host from before them refuses `unknown_request`. A view
+With no key seated they are refused `session_locked`, with no node
+`not_connected`, on a network that names no gateway `no_secret_store`, and
+when the vault says no `secret_store_refused`, with the gateway's own words. A host from before them refuses `unknown_request`. A view
 that can't keep a secret holds it in memory for this run and says so; it
 never falls back to `store.set`.
 
@@ -729,7 +741,7 @@ under `host`), the manifest's hosts line, and `store.secret_get` and
 `program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame` and `Event::AnimationFrame` (`Window::request_animation_frame`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive) and `answers` (what the person may answer on the notice itself, each a key, a label and whether it takes typed words), and `notify.answered`, a subscription to the answers picked on this program's notices: the host opens the notice's link and hands the answer (its tag, the answer's key, the words) to the view it opened into. Only the person's gesture on the notice makes one, never a link; a notifier still never signs, the view does. The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive) and `answers` (what the person may answer on the notice itself, each a key, a label and whether it takes typed words), and `notify.answered`, a subscription to the answers picked on this program's notices: the host opens the notice's link and hands the answer (its tag, the answer's key, the words) to the view it opened into. Only the person's gesture on the notice makes one, never a link; a notifier still never signs, the view does; level 16, the `vault` capability and `vault.call`, by which the Secrets view alone asks the vault gateway (a host refuses any other view `undeclared_capability`). The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before J-085 refuses `host.methods`, and `hosted()` answers `None`: ask the
@@ -737,12 +749,17 @@ kind, and fall back on `unknown_request`.
 
 The first time the host refuses a request `unknown_request`, the SDK asks
 `host.methods` once. When the host refuses that too (a host before J-085),
-or does not list the refused kind, the view has asked for something the
-host lacks, and from then on the SDK draws one line above the view's root:
+or does not list the refused kind while its level is below the view's, the
+view has asked for something the host lacks, and from then on the SDK draws
+one line above the view's root:
 "This app is older than this view. Update the app to see everything." A
 refusal of a kind the host lists is that request's own (no reader's account
 to show), and a host whose level is below the view's says nothing while the
-view asks for nothing it lacks. A view no host refused asks nothing more.
+view asks for nothing it lacks. A host at the view's level or above that
+does not list a kind has none of it on its platform (a phone or a web page
+floats no pane, so `host.placement` is neither listed nor answered): no line,
+and the view's own `unknown_request` handling stands. A view no host refused
+asks nothing more.
 
 What still needs a new app: a new ability of the host's own (a method it
 answers, a node it draws, a style it applies, an event it makes). The view
