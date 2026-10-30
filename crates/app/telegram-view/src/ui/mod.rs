@@ -4,6 +4,7 @@ mod bubble;
 mod chat;
 mod list;
 mod sign_in;
+mod topics;
 
 use crate::chats::{Peer, Seen};
 use crate::{Telegram, login::Screen, words};
@@ -40,6 +41,28 @@ pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram
         return root
             .child(sign_in::page(view, &ladder, &theme, cx))
             .into_any_element();
+    }
+    if let Some(forum) = view.forum.open.as_ref() {
+        let both_fit = design::docks(view.width, CHAT_KEEPS, LIST_WIDTH + topics::RAIL_WIDTH);
+        let page = match (both_fit, view.history.as_ref()) {
+            (true, history) => root
+                .child(topics::rail(view, forum.peer, &theme, cx))
+                .child(topics::pane(view, forum, true, touch, &ladder, &theme, cx))
+                .child(match history {
+                    Some(history) => chat::pane(view, history, false, touch, &ladder, &theme, cx),
+                    None => div()
+                        .flex_1()
+                        .child(centred(lone_line(words::PICK_A_TOPIC, &theme))),
+                }),
+            (false, Some(history)) => {
+                root.child(chat::pane(view, history, true, touch, &ladder, &theme, cx))
+            }
+            (false, None) => {
+                root.child(topics::pane(view, forum, false, touch, &ladder, &theme, cx))
+            }
+        };
+        let page = page.children(topics::sheet(view, &ladder, &theme, cx));
+        return topics::with_menu(view, page.into_any_element(), &ladder, &theme, cx);
     }
     let both_fit = design::docks(view.width, CHAT_KEEPS, LIST_WIDTH);
     let page = match (both_fit, view.history.as_ref()) {

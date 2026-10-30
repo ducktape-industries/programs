@@ -40,14 +40,10 @@ pub(super) fn pane(
             connect_button(view, ladder, theme, cx)
                 .map(|button| div().mx(px(16.)).mb(px(8.)).child(button)),
         )
-        .child(composer(
-            view,
-            history.peer,
-            alone || touch,
-            ladder,
-            theme,
-            cx,
-        ))
+        .child(match view.open_topic_row().filter(|topic| topic.closed) {
+            Some(topic) => super::topics::closed_bar(view, topic, ladder, theme, cx),
+            None => composer(view, history.peer, alone || touch, ladder, theme, cx),
+        })
 }
 
 fn head(
@@ -59,12 +55,21 @@ fn head(
     theme: &Theme,
     cx: &mut Context<Telegram>,
 ) -> Div {
-    let muted = view
-        .chats
-        .dialogs
-        .iter()
-        .find(|dialog| dialog.peer == peer)
-        .is_some_and(|dialog| dialog.state.muted_until > super::now(view));
+    let topic = view.open_topic_row();
+    let muted = match topic {
+        Some(topic) => topic.muted_until > super::now(view),
+        None => view
+            .chats
+            .dialogs
+            .iter()
+            .find(|dialog| dialog.peer == peer)
+            .is_some_and(|dialog| dialog.state.muted_until > super::now(view)),
+    };
+    let title = topic.map_or_else(|| view.peer_name(peer), |topic| topic.title.clone());
+    let status = match topic {
+        Some(_) => Some(view.peer_name(peer)),
+        None => status_line(view, peer),
+    };
     let quiet = theme.muted;
     let head = div()
         .h(HEAD_HEIGHT)
@@ -89,7 +94,18 @@ fn head(
                 cx.listener(|view: &mut Telegram, _, _, cx| view.close_chat(cx)),
             )
         }))
-        .child(face(view, peer, 40., theme.background, theme))
+        .child(match topic {
+            Some(topic) => super::topics::icon(
+                view,
+                topic.id,
+                &topic.title,
+                topic.color,
+                topic.emoji,
+                40.,
+                theme,
+            ),
+            None => face(view, peer, 40., theme.background, theme),
+        })
         .child(
             div()
                 .flex_1()
@@ -108,19 +124,22 @@ fn head(
                                 .truncate()
                                 .text_size(px(16.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .child(view.peer_name(peer)),
+                                .child(title),
                         )
                         .when(muted, |line| {
                             line.child(design::icon("bell-off", design::rem(14.)).text_color(quiet))
                         }),
                 )
-                .children(status_line(view, peer).map(|status| {
+                .children(status.map(|status| {
                     div()
                         .truncate()
                         .text_size(px(13.))
                         .text_color(quiet)
                         .child(status)
                 })),
+        )
+        .children(
+            topic.map(|topic| super::topics::menu_button(view, topic.id, touch, ladder, theme, cx)),
         );
     match touch {
         true => head.pr(design::CAPSULE_CLEARANCE),

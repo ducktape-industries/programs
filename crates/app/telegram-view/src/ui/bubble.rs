@@ -498,6 +498,10 @@ pub(crate) fn service_words(view: &Telegram, by: Peer, service: &Service) -> Str
         Service::Created(title) => words::created(&actor, title),
         Service::Renamed(title) => words::renamed(&actor, title),
         Service::Pinned => words::pinned(&actor),
+        Service::TopicRenamed(title) => words::topic_renamed(&actor, title),
+        Service::TopicClosed => words::topic_closed(&actor),
+        Service::TopicReopened => words::topic_reopened(&actor),
+        Service::TopicIcon => words::topic_icon(&actor),
         Service::Other => words::SERVICE.into(),
     }
 }

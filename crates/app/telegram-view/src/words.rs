@@ -228,6 +228,42 @@ pub(crate) fn renamed(who: &str, title: &str) -> String {
 pub(crate) fn pinned(who: &str) -> String {
     format!("{who} pinned a message")
 }
+pub(crate) fn topic_renamed(who: &str, title: &str) -> String {
+    format!("{who} renamed the topic to “{title}”")
+}
+pub(crate) fn topic_closed(who: &str) -> String {
+    format!("{who} closed the topic")
+}
+pub(crate) fn topic_reopened(who: &str) -> String {
+    format!("{who} reopened the topic")
+}
+pub(crate) fn topic_icon(who: &str) -> String {
+    format!("{who} changed the topic icon")
+}
+pub(crate) const TOPICS: &str = "Topics";
+pub(crate) const NEW_TOPIC: &str = "New topic";
+pub(crate) const EDIT_TOPIC: &str = "Edit topic";
+pub(crate) const TOPIC_NAME: &str = "Topic name";
+pub(crate) const TOPIC_COLOR: &str = "Colour";
+pub(crate) const TOPIC_ICON: &str = "Icon";
+pub(crate) const NO_ICON: &str = "No icon";
+pub(crate) const CREATE: &str = "Create";
+pub(crate) const SAVE: &str = "Save";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const TOPIC_ACTIONS: &str = "Topic actions";
+pub(crate) const PIN: &str = "Pin";
+pub(crate) const UNPIN: &str = "Unpin";
+pub(crate) const MUTE: &str = "Mute";
+pub(crate) const UNMUTE: &str = "Unmute";
+pub(crate) const CLOSE_TOPIC: &str = "Close topic";
+pub(crate) const REOPEN_TOPIC: &str = "Reopen topic";
+pub(crate) const DELETE_TOPIC: &str = "Delete topic";
+pub(crate) const TOPIC_IS_CLOSED: &str = "This topic is closed.";
+pub(crate) const REOPEN: &str = "Reopen";
+pub(crate) const READING_TOPICS: &str = "Reading topics…";
+pub(crate) const NO_TOPICS: &str = "No topics yet";
+pub(crate) const PICK_A_TOPIC: &str = "Choose a topic to read it.";
+pub(crate) const COLOR_NAMES: [&str; 5] = ["Blue", "Yellow", "Violet", "Green", "Red"];
 pub(crate) const COUNTRY_LABEL: &str = "Country";
 pub(crate) const COUNTRY_FROM_CODE: &str = "From the number's code";
 pub(crate) const NEXT: &str = "Next";

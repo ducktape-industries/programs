@@ -10,6 +10,7 @@ mod protocol;
 mod random;
 mod rpc;
 mod send;
+mod topics;
 mod transport;
 mod ui;
 mod updates;
@@ -112,6 +113,8 @@ pub struct Telegram {
     sync: updates::Sync,
     #[serde(skip)]
     history: Option<history::History>,
+    #[serde(skip)]
+    forum: topics::Forum,
     #[serde(skip)]
     files: files::Files,
     #[serde(skip)]
@@ -322,6 +325,7 @@ impl Telegram {
         self.chats = Default::default();
         self.sync = Default::default();
         self.history = None;
+        self.forum = Default::default();
         self.files = Default::default();
         self.uploads = Default::default();
         self.screen = Default::default();

@@ -28,7 +28,13 @@ impl Telegram {
             !matches!(
                 call.kind,
                 Rpc::Dialogs
-                    | Rpc::History(_, _)
+                    | Rpc::History(_, _, _)
+                    | Rpc::Topics(_, _)
+                    | Rpc::TopicIcons
+                    | Rpc::TopicChange
+                    | Rpc::TopicMuted(_, _, _)
+                    | Rpc::TopicDeleted(_, _)
+                    | Rpc::ReadTopic(_)
                     | Rpc::Send { .. }
                     | Rpc::State
                     | Rpc::Difference
@@ -228,6 +234,7 @@ impl Telegram {
         self.uploads = Default::default();
         self.live.transfer = None;
         self.history = None;
+        self.forum = Default::default();
         self.compose.reset("");
         self.live.calls.clear();
         self.live.password = None;

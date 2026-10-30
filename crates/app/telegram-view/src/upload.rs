@@ -29,6 +29,7 @@ pub(crate) struct Uploads {
 struct Upload {
     source: OwnedFile,
     peer: Peer,
+    topic: Option<i32>,
     part: i32,
     parts: i32,
     hash: Md5,
@@ -48,7 +49,11 @@ impl Telegram {
         if !can_send {
             return;
         }
-        let Some(peer) = self.history.as_ref().map(|history| history.peer) else {
+        let Some((peer, topic)) = self
+            .history
+            .as_ref()
+            .map(|history| (history.peer, history.topic))
+        else {
             return;
         };
         let host = cx.host();
@@ -71,7 +76,7 @@ impl Telegram {
                 match result {
                     Ok(files) => {
                         for file in files {
-                            view.start_upload(peer, file, cx);
+                            view.start_upload(peer, topic, file, cx);
                         }
                     }
                     Err(error) => view.failed = Some(design::sentence(&error)),
@@ -81,7 +86,13 @@ impl Telegram {
         ));
     }
 
-    fn start_upload(&mut self, peer: Peer, source: OwnedFile, cx: &mut Context<Self>) {
+    fn start_upload(
+        &mut self,
+        peer: Peer,
+        topic: Option<i32>,
+        source: OwnedFile,
+        cx: &mut Context<Self>,
+    ) {
         if source.picked.size == 0 {
             self.failed = Some("Telegram cannot send an empty file.".into());
             return;
@@ -97,6 +108,7 @@ impl Telegram {
             Upload {
                 source,
                 peer,
+                topic,
                 part: 0,
                 parts,
                 hash: Md5::new(),
@@ -262,9 +274,9 @@ impl Telegram {
             ttl_seconds: None,
         }
         .into();
-        let peer = upload.peer;
+        let (peer, topic) = (upload.peer, upload.topic);
         upload.phase = Phase::Sending;
-        self.send_media(peer, media, Some(id), cx)
+        self.send_media(peer, topic, media, Some(id), cx)
             .inspect_err(|_| self.abandon_upload(id))
     }
 }

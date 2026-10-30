@@ -13,6 +13,7 @@ impl Telegram {
     pub(crate) fn send_media(
         &mut self,
         peer: Peer,
+        topic: Option<i32>,
         media: tl::enums::InputMedia,
         upload: Option<i64>,
         cx: &mut Context<Self>,
@@ -26,7 +27,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: self.input_peer(peer)?,
-            reply_to: None,
+            reply_to: crate::topics::reply_to(topic),
             media,
             message: String::new(),
             random_id: i64::from_le_bytes(random::bytes()),
@@ -57,7 +58,7 @@ impl Telegram {
         if text.trim().is_empty() {
             return;
         }
-        let peer = history.peer;
+        let (peer, topic) = (history.peer, history.topic);
         let input = match self.input_peer(peer) {
             Ok(input) => input,
             Err(why) => {
@@ -76,7 +77,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: input,
-            reply_to: None,
+            reply_to: crate::topics::reply_to(topic),
             message: text.clone(),
             random_id: i64::from_le_bytes(random::bytes()),
             reply_markup: None,
@@ -139,6 +140,7 @@ impl Telegram {
     ) {
         if let Some(peer) = message_peer(&message, self.live.session.user) {
             let row = Message::parse(&message, self.live.session.user, peer);
+            self.topic_arrived(peer, &message, &row, new);
             self.arrived(peer, row, new, cx);
             self.cache_message(message, cx);
         }
@@ -161,7 +163,7 @@ impl Telegram {
         let open = self
             .history
             .as_ref()
-            .is_some_and(|history| history.peer == peer);
+            .is_some_and(|history| history.peer == peer && history.shows(&row));
         if open {
             if let Some(history) = &mut self.history {
                 history.messages.insert(id, row);

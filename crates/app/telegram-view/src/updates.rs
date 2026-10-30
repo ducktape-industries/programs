@@ -414,6 +414,14 @@ impl Telegram {
                     message.reactions = reactions(&change.reactions);
                 }
             }
+            tl::enums::Update::PinnedForumTopic(change) => {
+                self.topic_pinned(Peer::from_tl(&change.peer), change.topic_id, change.pinned)
+            }
+            tl::enums::Update::ReadChannelDiscussionInbox(change) => self.topic_read(
+                Peer::Channel(change.channel_id),
+                change.top_msg_id,
+                change.read_max_id,
+            ),
             _ => {}
         }
         cx.notify();
