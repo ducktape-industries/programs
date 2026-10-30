@@ -344,6 +344,9 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Perf => {
             "sees what every open view costs this device: memory, work, bytes and calls"
         }
+        Capability::Vault => {
+            "reads and changes your secrets in the network's vault, each as its sharing allows"
+        }
     }
 }
 

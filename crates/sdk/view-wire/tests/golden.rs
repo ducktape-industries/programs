@@ -658,6 +658,10 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),
+        exchange::<methods::VaultCall>(
+            r#"{"route":"shared"}"#.into(),
+            r#"{"items":[],"next":null}"#.into(),
+        ),
         exchange::<methods::HostDebug>((), true),
         exchange::<methods::PerfViews>(methods::PerfAsk::default(), methods::PerfPage::default()),
         exchange::<methods::PerfViews>(

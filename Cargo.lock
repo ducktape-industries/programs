@@ -2642,6 +2642,7 @@ dependencies = [
  "programs",
  "resources",
  "scheduler",
+ "secrets",
  "serde_json",
  "tempfile",
  "toml 0.9.12+spec-1.1.0",
@@ -5755,6 +5756,29 @@ dependencies = [
  "hybrid-array",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "secrets"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "program",
+ "store",
+]
+
+[[package]]
+name = "secrets-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "ownership",
+ "secrets",
+ "serde",
+ "serde_json",
+ "view",
 ]
 
 [[package]]

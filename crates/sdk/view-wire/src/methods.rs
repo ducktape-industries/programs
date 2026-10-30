@@ -1606,6 +1606,12 @@ methods! {
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
+    // `vault.call`: one gateway request as its JSON (services `secrets/` README, Routes), signed by
+    // the seated key under `ducktape:secrets` and sent straight to the gateway; the answer is the
+    // gateway's JSON. Refused [`refusal::SECRET_STORE_REFUSED`] with the gateway's words when it
+    // refused, [`refusal::NODE_FAILED`] when it was not reached, [`refusal::SESSION_LOCKED`] with no
+    // key unlocked.
+    VaultCall, "vault.call", String, String;
     NotifyNeeds, "notify.needs", Needs, ();
     HostDebug, "host.debug", (), bool;
     PerfViews, "perf.views", PerfAsk, PerfPage;
@@ -1696,10 +1702,13 @@ pub enum Capability {
     /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
     /// perf counters on while it shows them (`perf.record`).
     Perf,
+    /// The view asks the network's vault gateway (`vault.call`) in the person's name: a request
+    /// the seated key signs, sent straight to the gateway, answered with what the gateway said.
+    Vault,
 }
 
 impl Capability {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1722,6 +1731,7 @@ impl Capability {
         Self::Voice,
         Self::Sound,
         Self::Perf,
+        Self::Vault,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1749,6 +1759,7 @@ impl Capability {
             Self::Voice => "voice",
             Self::Sound => "sound",
             Self::Perf => "perf",
+            Self::Vault => "vault",
         }
     }
 

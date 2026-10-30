@@ -1,0 +1,130 @@
+//! What each op writes and each query answers: a secret's row is its owner's, under the owner's
+//! own name; removing it drops its offers on both sides.
+use ::program::{Error, ExecCtx, QueryCtx, already_exists, invalid, not_found};
+
+use crate::state::{Name, OFFERS_OF_SECRET, OFFERS_TO_ACCOUNT, SECRETS};
+use crate::{
+    Access, AccountNumber, PageRequest, PageResponse, RefRow, SecretKind, SecretRef, SecretRow,
+};
+
+fn stored(ctx: &QueryCtx, name: &Name) -> Result<SecretRow, Error> {
+    SECRETS.get(ctx, name)?.ok_or_else(|| {
+        not_found(format!(
+            "account {} has no secret named {:?}",
+            name.0, name.1
+        ))
+    })
+}
+
+pub(crate) fn create(
+    ctx: &ExecCtx,
+    name: Name,
+    kind: SecretKind,
+    label: String,
+    access: Access,
+) -> Result<(), Error> {
+    if name.1.is_empty() {
+        return Err(invalid("a secret needs a name"));
+    }
+    if SECRETS.has(ctx, &name) {
+        return Err(already_exists(format!(
+            "account {} already has a secret named {:?}",
+            name.0, name.1
+        )));
+    }
+    let row = SecretRow {
+        kind,
+        label,
+        access,
+        created: ctx.env().time,
+    };
+    SECRETS.put(ctx, &name, &row);
+    Ok(())
+}
+
+pub(crate) fn set_access(ctx: &ExecCtx, name: Name, access: Access) -> Result<(), Error> {
+    let mut row = stored(ctx, &name)?;
+    if row.access == access {
+        return Ok(());
+    }
+    row.access = access;
+    SECRETS.put(ctx, &name, &row);
+    Ok(())
+}
+
+pub(crate) fn relabel(ctx: &ExecCtx, name: Name, label: String) -> Result<(), Error> {
+    let mut row = stored(ctx, &name)?;
+    if row.label == label {
+        return Ok(());
+    }
+    row.label = label;
+    SECRETS.put(ctx, &name, &row);
+    Ok(())
+}
+
+pub(crate) fn remove(ctx: &ExecCtx, name: Name) -> Result<(), Error> {
+    stored(ctx, &name)?;
+    for (owner, secret, account) in OFFERS_OF_SECRET.scan(ctx, OFFERS_OF_SECRET.prefix_of(&name))? {
+        OFFERS_TO_ACCOUNT.remove(ctx, &(account, owner, secret.clone()));
+        OFFERS_OF_SECRET.remove(ctx, &(owner, secret, account));
+    }
+    SECRETS.remove(ctx, &name);
+    Ok(())
+}
+
+pub(crate) fn offer(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {
+    stored(ctx, &name)?;
+    let (owner, secret) = name;
+    for &account in accounts {
+        OFFERS_OF_SECRET.insert(ctx, &(owner, secret.clone(), account));
+        OFFERS_TO_ACCOUNT.insert(ctx, &(account, owner, secret.clone()));
+    }
+    Ok(())
+}
+
+pub(crate) fn withdraw(ctx: &ExecCtx, name: Name, accounts: &[AccountNumber]) -> Result<(), Error> {
+    let (owner, secret) = name;
+    for &account in accounts {
+        OFFERS_OF_SECRET.remove(ctx, &(owner, secret.clone(), account));
+        OFFERS_TO_ACCOUNT.remove(ctx, &(account, owner, secret.clone()));
+    }
+    Ok(())
+}
+
+pub(crate) fn secret(ctx: &QueryCtx, name: &Name) -> Result<Option<SecretRow>, Error> {
+    SECRETS.get(ctx, name)
+}
+
+pub(crate) fn refs(
+    ctx: &QueryCtx,
+    owner: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<RefRow>, Error> {
+    Ok(SECRETS
+        .range_of(ctx, &owner, page)?
+        .map(|((owner, name), secret)| RefRow {
+            owner,
+            name,
+            secret,
+        }))
+}
+
+pub(crate) fn offered(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<SecretRef>, Error> {
+    Ok(OFFERS_TO_ACCOUNT
+        .range_of(ctx, &account, page)?
+        .map(|(_, owner, name)| SecretRef { owner, name }))
+}
+
+pub(crate) fn offered_to(
+    ctx: &QueryCtx,
+    name: &Name,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    Ok(OFFERS_OF_SECRET
+        .range_of(ctx, name, page)?
+        .map(|(_, _, account)| account))
+}
