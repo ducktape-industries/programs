@@ -626,6 +626,7 @@ impl Chat {
         if !text.is_empty() {
             cx.host().notify::<ClipboardWrite>(text);
             self.confirmation = format!("Copied {label}");
+            cx.notify();
         }
     }
 

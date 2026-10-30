@@ -106,3 +106,84 @@ fn deleted_missing_and_duplicate_sources_do_not_borrow_text() {
     );
     assert!(rows.items.iter().all(|(_, row)| row.is_none()));
 }
+
+fn roots_text(chat: &Chat, who: &Principal) -> Vec<String> {
+    let env = Env {
+        roles: MockHost::roles_with(abi::role::CROSSPOND, "crosspond"),
+        ..chat.env(signer(who), None)
+    };
+    let ctx = chat.store.query(env);
+    let asked = Query::Roots {
+        channel_id: "general".into(),
+        viewer: vec![],
+        page: PageRequest::every(),
+    };
+    let Reply::Roots(page) = crate::Chat::query(&ctx, asked).unwrap() else {
+        panic!("roots page");
+    };
+    page.items.into_iter().map(|row| row.text).collect()
+}
+
+#[test]
+fn a_quote_reads_as_its_sources_author_and_text_for_a_reader_of_its_room() {
+    let mut chat = Chat::default();
+    chat.store.identity(::program::Roster {
+        keys: (1u64..=7).map(|n| (n.to_be_bytes().to_vec(), n)).collect(),
+        profiles: roster().into_iter().map(|p| (p.number, p)).collect(),
+    });
+    let mut genesis = [0u8; 32];
+    genesis[..4].copy_from_slice(&[0x72, 0x5b, 0xca, 0xd1]);
+    chat.store.borrow_mut().siblings.insert(
+        "crosspond".into(),
+        Box::new(
+            move |_: Env, _: &[u8]| -> Result<Vec<u8>, ::program::Error> {
+                Ok(abi::encode(&abi::role::crosspond::Reply::Home(genesis)))
+            },
+        ),
+    );
+    chat.ok(
+        &ADA,
+        Op::CreateDmChannel {
+            counterpart: 2,
+            name: "private".into(),
+        },
+    );
+    chat.ok(&ADA, create("general", PostPolicy::Open));
+    chat.ok(&ADA, post("dm-1-2", "private", "do not disclose", None));
+    chat.post(&ADA, "public", "public text\n\nsecond paragraph", None);
+    let public = "duck://net-725bcad1/chat/general/1";
+    let private = "duck://net-725bcad1/chat/dm-1-2/1";
+    let elsewhere = "duck://net-00000000/chat/general/1";
+    let quoting = format!(
+        "> [Quoted message]({public})\n\n> [Quoted message]({private})\n\n> [Quoted message]({elsewhere})\n\nlook"
+    );
+    chat.post(&ADA, "quoting", &quoting, None);
+    let quoting_row = |who: &Principal| {
+        roots_text(&chat, who)
+            .into_iter()
+            .find(|text| text.ends_with("look"))
+            .expect("the quoting message")
+    };
+    let outsider = quoting_row(&CY);
+    assert!(
+        outsider.ends_with("), unavailable Quoted message look"),
+        "{outsider}"
+    );
+    assert!(!outsider.contains("second paragraph"), "{outsider}");
+    assert!(
+        outsider.contains(&format!("({public}): public text")),
+        "{outsider}"
+    );
+    assert!(outsider.contains("Quoted message from "), "{outsider}");
+    assert!(
+        outsider.contains(&format!("Quoted message ({private}), unavailable")),
+        "{outsider}"
+    );
+    assert!(!outsider.contains("do not disclose"), "{outsider}");
+    assert!(outsider.contains(" look"), "{outsider}");
+    let peer = roots_text(&chat, &BO).join("\n");
+    assert!(
+        peer.contains(&format!("({private}): do not disclose")),
+        "{peer}"
+    );
+}

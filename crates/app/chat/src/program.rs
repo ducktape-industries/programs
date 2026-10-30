@@ -499,7 +499,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             ));
         }
     };
-    seen_by(ctx, reply, viewer)
+    seen_by(ctx, reader, reply, viewer)
 }
 
 #[cfg(feature = "program")]
