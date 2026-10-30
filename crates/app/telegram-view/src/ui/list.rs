@@ -11,6 +11,17 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 const ROW_HEIGHT: f32 = 72.;
+const PHONE_PREVIEW_LINES: usize = 3;
+const PHONE_ROW_PADDING: f32 = 10.;
+const NAME_GAP: f32 = 3.;
+
+fn phone_row_height(ladder: &design::Ladder) -> f32 {
+    let line = |role: design::Type| role.line.map_or(0., |line| line.0 * design::ROOT as f32);
+    line(ladder.body)
+        + NAME_GAP
+        + PHONE_PREVIEW_LINES as f32 * line(ladder.caption)
+        + 2. * PHONE_ROW_PADDING
+}
 const PHOTO: f32 = 50.;
 const PHOTO_GAP: f32 = 12.;
 
@@ -92,7 +103,7 @@ pub(super) fn pane(
             .flex_none()
             .border_r_1()
             .border_color(theme.border),
-        false => pane.flex_1(),
+        false => pane.flex_1().min_w_0(),
     };
     pane.child(head(view, touch, theme, cx))
         .child(
@@ -267,12 +278,15 @@ fn row(
         theme,
     );
     let preview_lines = match touch {
-        true => 2,
+        true => PHONE_PREVIEW_LINES,
         false => 1,
     };
     let row = div()
         .id(format!("chat-{}", peer.key()))
-        .h(px(ROW_HEIGHT))
+        .h(px(match touch {
+            true => phone_row_height(&ladder),
+            false => ROW_HEIGHT,
+        }))
         .flex_none()
         .px(design::space::BLOCK)
         .bg(ground)
@@ -299,7 +313,7 @@ fn row(
             .flex()
             .flex_col()
             .justify_center()
-            .gap(px(3.))
+            .gap(px(NAME_GAP))
             .when(ruled, |text| text.border_b_1().border_color(theme.border))
             .child(
                 div()

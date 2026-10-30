@@ -153,7 +153,7 @@ pub(super) fn pane(
             .flex_none()
             .border_r_1()
             .border_color(theme.border),
-        false => pane.flex_1(),
+        false => pane.flex_1().min_w_0(),
     };
     pane.child(head(view, topics, touch, ladder, theme, cx))
         .children(super::strips(view, theme))

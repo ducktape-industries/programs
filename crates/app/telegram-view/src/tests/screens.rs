@@ -38,8 +38,20 @@ fn dialogs() -> Vec<u8> {
     tl::types::messages::Dialogs {
         dialogs: vec![dialog(8, 13, 12, 1, 0), dialog(9, 20, 17, 3, 1)],
         messages: vec![
-            said(13, 8, false, now - 60, "See you then"),
-            said(20, 9, false, now - 600, "@Me are you in for Saturday?"),
+            said(
+                13,
+                8,
+                false,
+                now - 60,
+                "See you then, I'll bring the printed schedule, both spare tickets and the list of questions we never got to last time, plus the notes from Tuesday's call and the new venue map",
+            ),
+            said(
+                20,
+                9,
+                false,
+                now - 600,
+                "조사 업데이트: 초기 조사 결과 보안 사고가 손상된 노트북과 관련되었을 가능성이 높습니다",
+            ),
         ],
         chats: vec![],
         users: vec![login::user(8, "Bob", 88), login::user(9, "Alice", 89)],
