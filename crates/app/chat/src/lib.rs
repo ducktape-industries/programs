@@ -55,6 +55,7 @@ mod program;
 mod queries;
 mod quoted;
 mod reader;
+mod room_names;
 mod rules;
 mod sealed;
 mod state;
@@ -93,8 +94,8 @@ pub mod tables {
         ACCOUNT_DEVICES, ANSWERED, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES,
         EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
         MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
-        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS,
-        SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
+        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
+        ROOTS, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -141,7 +142,7 @@ pub fn device_statement(
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members.", example = examples::create)]
+    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless channel_id is a program's own.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
@@ -155,7 +156,7 @@ pub enum Op {
         counterpart: AccountNumber,
         name: String,
     },
-    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room.", example = examples::rename)]
+    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless the channel's id is a program's own.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String },
     #[tool_op(description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool },
@@ -363,6 +364,8 @@ pub enum Op {
     },
     #[tool_op(description = "List in PostedIn the rooms accounts wrote in before chat kept that list: reads the first posts chat keeps of the next limit (room, author) pairs after after (null: the first), adds each author account's room PostedIn misses, and walks on by itself, a run a block, until the last, which marks the list filled: a run after that does nothing. Anyone may; running it again adds nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_posted_in)]
     FillPostedIn { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Set the names this network's rooms take: each pattern an exact name, or one where * stands for any run of characters (draft/*). CreateChannel, CreateChannelWithMeta and RenameChannel then refuse a name no pattern matches, naming the patterns. A direct room, and a room whose id is a program's own (a ':' id such as forge:<repo>:<n>), is named by what opens it and never checked. The empty list, the default, takes any name. Only the validators' vote or an account holding chat's name (programs Owner) may.", example = examples::set_room_names)]
+    SetRoomNames { patterns: Vec<String> },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1418,6 +1421,7 @@ fn op_variants_only_append() {
             "RemoveEmoji",
             "Migrate",
             "FillPostedIn",
+            "SetRoomNames",
         ]
     );
 }

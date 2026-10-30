@@ -215,6 +215,7 @@ impl Program for Chat {
                 last,
             } => crate::leases::migrate(ctx, height, first, last),
             Op::FillPostedIn { after, limit } => crate::order::fill_posted_in(ctx, after, limit),
+            Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }

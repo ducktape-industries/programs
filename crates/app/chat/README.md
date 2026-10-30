@@ -54,6 +54,17 @@ seat in, in the order asked, so a reader that lists its rooms learns its seats i
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
 what `Seated` says.
 
+## Room names
+
+A network may name the rooms it keeps. `SetRoomNames { patterns }` sets the list: each pattern
+is an exact name, or one where `*` stands for any run of characters (`draft/*`, `jobs/j-*`).
+While the list holds a pattern, `CreateChannel`, `CreateChannelWithMeta` and `RenameChannel`
+refuse `invalid_input` a name no pattern matches, and the refusal names the patterns. A direct
+room, and a room whose id is a program's own (a `:` id such as `forge:<repo>:<n>`, which only
+that program opens), is named by what opens it and never checked. The empty list, where every
+network starts, takes any name, and a room already open keeps its name until it is renamed.
+Only the validators' vote or an account holding chat's name (programs `Owner`) sets it.
+
 ## Message quotes
 
 A linked quote is a Markdown quote containing only `[Quoted message](duck://<chain>/chat/<channel>/<seq>)`.
