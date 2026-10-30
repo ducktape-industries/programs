@@ -870,6 +870,34 @@ pub struct Notification {
     /// program. What that hang-up means is the program's to decide, as
     /// `link` decides what Answer means. Empty: nothing is opened.
     pub end_link: String,
+    #[serde(default)]
+    pub attention: bool,
+    #[serde(default)]
+    pub answers: Vec<NoticeAnswer>,
+}
+/// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
+/// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
+/// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
+/// a level for that (iOS Time Sensitive).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeAnswer {
+    pub key: String,
+    pub label: String,
+    pub typed: bool,
+}
+/// One answer the person picked on a notice this program posted (`notify.answered`): its `tag`,
+/// the [`NoticeAnswer`]'s `key`, and the words typed with it (empty when it took none).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Answered {
+    pub tag: String,
+    pub key: String,
+    pub text: String,
 }
 /// What a [`Notification`] is to the app and to a push server that carry
 /// it: they know a call from a notice by this alone, never by its program.
@@ -1590,6 +1618,10 @@ methods! {
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
     SoundPlay, "sound.play", SaveFile, ();
+    /// `notify.answered`: a subscription, one item per answer the person picked on a notice this
+    /// program posted. The host opens the notice's link first and hands the answer to the view it
+    /// opened into; only the person's gesture on the notice makes one, never a link.
+    NotifyAnswered, "notify.answered", (), Answered;
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest

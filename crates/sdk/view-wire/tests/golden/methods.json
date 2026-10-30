@@ -1947,7 +1947,9 @@
       "link": "duck://chat/room",
       "kind": "Notice",
       "until": 0,
-      "end_link": ""
+      "end_link": "",
+      "attention": false,
+      "answers": []
     },
     "reply": "Banner"
   },
@@ -1960,7 +1962,9 @@
       "link": "duck://chat/room",
       "kind": "Notice",
       "until": 0,
-      "end_link": ""
+      "end_link": "",
+      "attention": false,
+      "answers": []
     },
     "reply": "Logged"
   },
@@ -1973,7 +1977,9 @@
       "link": "duck://chat/room",
       "kind": "Notice",
       "until": 0,
-      "end_link": ""
+      "end_link": "",
+      "attention": false,
+      "answers": []
     },
     "reply": "Blocked"
   },
@@ -1986,9 +1992,46 @@
       "link": "duck://local/huddle/call/c-1",
       "kind": "Call",
       "until": 1700000045,
-      "end_link": "duck://local/huddle/call/c-1/leave"
+      "end_link": "duck://local/huddle/call/c-1/leave",
+      "attention": false,
+      "answers": []
     },
     "reply": "Banner"
+  },
+  {
+    "kind": "notify.post",
+    "request": {
+      "title": "tech asks you in #j-212",
+      "body": "Which cache size?",
+      "tag": "ask/j-212/12",
+      "link": "duck://local/chat/j-212/12",
+      "kind": "Notice",
+      "until": 0,
+      "end_link": "",
+      "attention": true,
+      "answers": [
+        {
+          "key": "pick:0",
+          "label": "128 MB",
+          "typed": false
+        },
+        {
+          "key": "words",
+          "label": "Answer…",
+          "typed": true
+        }
+      ]
+    },
+    "reply": "Banner"
+  },
+  {
+    "kind": "notify.answered",
+    "request": null,
+    "reply": {
+      "tag": "ask/j-212/12",
+      "key": "words",
+      "text": "256 MB"
+    }
   },
   {
     "kind": "store.get",

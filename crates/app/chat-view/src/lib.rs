@@ -17,6 +17,7 @@
 mod actions;
 #[cfg(not(feature = "notifier"))]
 mod activity;
+mod answered;
 #[cfg(not(feature = "notifier"))]
 mod asks;
 #[cfg(not(feature = "notifier"))]

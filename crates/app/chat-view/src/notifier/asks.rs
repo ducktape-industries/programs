@@ -28,7 +28,7 @@ pub(super) struct Asked {
 }
 
 pub(super) fn tag(room: &str, seq: u64) -> String {
-    format!("ask/{room}/{seq}")
+    crate::answered::tag(room, seq)
 }
 
 pub(super) fn asks_me(row: &MsgRow, me: u64) -> bool {
@@ -41,12 +41,20 @@ fn notice(row: &MsgRow, me: u64, room: &str, chain: &str, names: &Names) -> Noti
         Some(_) => format!("{asker} asks you"),
         None => format!("{asker} asks you in #{room}"),
     };
-    let question = asking::read(&row.blocks).map_or_else(|| row.text.clone(), |ask| ask.question);
+    let ask = asking::read(&row.blocks);
+    let root = row.thread.unwrap_or(row.seq);
+    let asker_mention = crate::names::mention_token(&row.author);
+    let answers = (ask.as_ref())
+        .map(|ask| crate::answered::offered(root, &asker_mention, ask))
+        .unwrap_or_default();
+    let question = ask.map_or_else(|| row.text.clone(), |ask| ask.question);
     Notification {
         title,
         body: question,
         tag: tag(&row.channel_id, row.seq),
         link: links::channel_link(chain, &row.channel_id, Some(row.seq)).unwrap_or_default(),
+        attention: true,
+        answers,
         ..Notification::default()
     }
 }

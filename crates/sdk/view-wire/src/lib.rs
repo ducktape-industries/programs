@@ -56,8 +56,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 13: `Node::Artifact`'s `open`. Level 14: `Frame::animation_frame`,
 // `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and
 // `ModifiersChanged`:
-// when the host took each, on one monotonic clock.
-pub const WIRE_LEVEL: u32 = 14;
+// when the host took each, on one monotonic clock. Level 15: `Notification`'s
+// `attention` and `answers`, and `notify.answered`.
+pub const WIRE_LEVEL: u32 = 15;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

@@ -247,3 +247,17 @@ fn ask_back_asks_the_open_cards_asker_and_names_every_other_asker_of_the_thread(
         "the open card's asker first, then the thread's other asker so their ask stays open"
     );
 }
+
+#[test]
+fn an_answer_picked_on_the_asks_notice_posts_in_its_thread() {
+    let (mut cx, _view) = waiting();
+    cx.host()
+        .stream::<view::methods::NotifyAnswered>()
+        .send(view::methods::Answered {
+            tag: "ask/general/3".into(),
+            key: "pick/3/128 MB".into(),
+            text: String::new(),
+        });
+    cx.run_until_parked();
+    assert_eq!(posted_in_thread(&cx), ["128 MB"]);
+}

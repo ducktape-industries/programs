@@ -407,6 +407,13 @@ the names, rooms and choices have been read, so a title never lacks its asker or
 again as a mention, so an ask is one notice wherever it is carried. The asks it told it keeps
 under `asked/<signer>`; a device's very first run tells none of those already open.
 
+An ask's notice needs the reader (`attention`: Time Sensitive on iOS) and offers its answers on
+the notice itself (`answered.rs`): each option, then "Answer…" and "Ask back…", both typed. Each
+answer's key names what it posts and in which thread (`pick/<root>/<label>`, `words/<root>`,
+`back/<root>/<asker>`). Picked on the notice, the host opens the ask and hands the pane
+`notify.answered`: the pane posts the option's label, the words, or the words asked back of the
+asker (`<@asker> **words** #ask`) in the ask's thread, as the Desk does.
+
 The tab badge counts the asks waiting on the reader, not those it asked back on, as Follow up's
 row does; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
 returns summaries, not message bodies, which say which rooms hold news to read for a notice. The panes keep
