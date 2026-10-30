@@ -444,6 +444,21 @@ impl Draft {
         claims
     }
 
+    fn on_enter(&self) -> &'static str {
+        let range = self.field.selection();
+        let text = self.field.text();
+        let line = text[..range.start.min(text.len())]
+            .rfind('\n')
+            .map_or(0, |at| at + 1);
+        let sent = (self.cleared.iter())
+            .any(|piece| piece.range().end > line && piece.range().start <= range.start);
+        match numbered(&text, range.start).filter(|_| range.is_empty() && !sent) {
+            Some((_, _, _, words)) if words == range.start => "list-end",
+            Some(_) => "list-next",
+            None => "send",
+        }
+    }
+
     /// What a claimed key does; `None` leaves the draft as it is.
     pub(super) fn key_tag(
         &self,
@@ -468,7 +483,7 @@ impl Draft {
                     Some("mention".into())
                 }
                 _ if repeat => None,
-                _ => Some("send".into()),
+                _ => Some(self.on_enter().into()),
             },
             // the arrows and Escape are claimed only while the menu is open;
             // one from a frame before it shut is the engine's to have had
@@ -531,6 +546,27 @@ impl Draft {
                 self.cleared = vec![wire::TextRange::from(0..len)];
                 let clear = field.replace_all(target, "");
                 return (vec![clear], Outcome::Action("send".into()));
+            }
+            "list-next" | "list-end" if self.on_enter() != tag => Vec::new(),
+            "list-next" | "list-end" => {
+                let range = field.selection();
+                let text = field.text();
+                match numbered(&text, range.start).filter(|_| range.is_empty()) {
+                    Some((start, _, _, words)) if tag == "list-end" && words == range.start => {
+                        vec![field.replace(target, start..range.start, String::new(), None, start)]
+                    }
+                    Some((_, indent, number, _)) if tag == "list-next" => {
+                        match number.checked_add(1) {
+                            Some(next) => {
+                                let insert = format!("\n{indent}{next}. ");
+                                let caret = range.start + insert.len();
+                                vec![field.replace(target, range, insert, None, caret)]
+                            }
+                            None => Vec::new(),
+                        }
+                    }
+                    _ => Vec::new(),
+                }
             }
             "to-channel" => {
                 self.to_channel = !self.to_channel;
@@ -734,9 +770,88 @@ pub(super) mod host {
     }
 }
 
+fn numbered(text: &str, caret: usize) -> Option<(usize, &str, u64, usize)> {
+    let rest = text.get(caret..)?;
+    if !rest.is_empty() && !rest.starts_with('\n') {
+        return None;
+    }
+    let start = text[..caret].rfind('\n').map_or(0, |at| at + 1);
+    let line = &text[start..caret];
+    let words = line.trim_start_matches(' ');
+    let indent = &line[..line.len() - words.len()];
+    let digits = words.len() - words.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let number = words[..digits].parse().ok()?;
+    let after = start + indent.len() + digits + 2;
+    words[digits..]
+        .starts_with(". ")
+        .then_some((start, indent, number, after))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enter_after_a_numbered_line_starts_the_next_number_and_on_an_empty_one_ends_the_list() {
+        let mut draft = Draft::from_body("1. milk", &[]);
+        host::selects(&draft.field, 7..7);
+        assert_eq!(draft.on_enter(), "list-next");
+        let (asks, _) = draft.act("list-next", "c/editor", &[]);
+        let [
+            wire::WidgetCommand::Replace {
+                range,
+                text,
+                cursor,
+                ..
+            },
+        ] = asks.as_slice()
+        else {
+            panic!("one insert: {asks:?}")
+        };
+        assert_eq!(
+            (range.range(), text.as_str(), cursor.range()),
+            (7..7, "\n2. ", 11..11)
+        );
+        assert!(draft.submitted.is_none(), "the list went on, nothing sent");
+
+        let mut draft = Draft::from_body("1. milk\n  9. ", &[]);
+        host::selects(&draft.field, 13..13);
+        assert_eq!(draft.on_enter(), "list-end");
+        let (asks, _) = draft.act("list-end", "c/editor", &[]);
+        let [
+            wire::WidgetCommand::Replace {
+                range,
+                text,
+                cursor,
+                ..
+            },
+        ] = asks.as_slice()
+        else {
+            panic!("one removal: {asks:?}")
+        };
+        assert_eq!(
+            (range.range(), text.as_str(), cursor.range()),
+            (8..13, "", 8..8)
+        );
+
+        let mut draft = Draft::from_body("1. milk", &[]);
+        host::selects(&draft.field, 7..7);
+        draft.act("send", "c/editor", &[]);
+        assert!(draft.submitted.take().is_some());
+        assert_eq!(
+            draft.on_enter(),
+            "send",
+            "a line a send spoke for, before its clear lands, is no list to go on"
+        );
+        let (asks, _) = draft.act("list-next", "c/editor", &[]);
+        assert!(asks.is_empty(), "no insert into the text already sent");
+
+        for (body, at) in [("milk", 4), ("1.milk", 6), ("1. milk", 3), ("x 1. milk", 9)] {
+            let draft = Draft::from_body(body, &[]);
+            host::selects(&draft.field, at..at);
+            assert_eq!(draft.on_enter(), "send", "{body:?} at {at}");
+        }
+    }
 
     fn roster() -> Vec<MentionChoice> {
         vec![MentionChoice {
