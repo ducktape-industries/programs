@@ -267,6 +267,7 @@ pub(crate) fn merge_heads(
         .map(|n| open_change_on_endpoints(ctx, repo, hash, n, ends))
         .transpose()?;
     require_review(ctx, repo, change.as_ref(), expected_from)?;
+    crate::checks::require_statuses(ctx, repo, &expected_from.to_hex())?;
     if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
@@ -428,6 +429,7 @@ pub(crate) fn squash(
         None => None,
     };
     require_review(ctx, repo, change.as_ref(), expected_from)?;
+    crate::checks::require_statuses(ctx, repo, &expected_from.to_hex())?;
     let message = squash_message(squash.message, change.as_ref())?;
     let bounds = load_bounds(ctx)?;
     let objects = ObjectWriter::new(ctx, hash);

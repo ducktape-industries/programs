@@ -17,6 +17,7 @@
 mod actions;
 #[cfg(not(feature = "notifier"))]
 mod activity;
+mod answered;
 #[cfg(not(feature = "notifier"))]
 mod asks;
 #[cfg(not(feature = "notifier"))]
@@ -26,11 +27,17 @@ mod bursts;
 #[cfg(not(feature = "notifier"))]
 mod channel_meta;
 #[cfg(not(feature = "notifier"))]
+mod code_cards;
+#[cfg(not(feature = "notifier"))]
 mod compose;
 #[cfg(not(feature = "notifier"))]
 mod composer;
 #[cfg(not(feature = "notifier"))]
+mod copy_picture;
+#[cfg(not(feature = "notifier"))]
 mod custom;
+#[cfg(not(feature = "notifier"))]
+mod desk;
 #[cfg(not(feature = "notifier"))]
 mod emoji;
 #[cfg(not(feature = "notifier"))]
@@ -78,6 +85,8 @@ mod sealing;
 mod search;
 #[cfg(not(feature = "notifier"))]
 mod session;
+#[cfg(not(feature = "notifier"))]
+mod shortcuts;
 #[cfg(not(feature = "notifier"))]
 mod specs;
 #[cfg(not(feature = "notifier"))]
@@ -149,6 +158,7 @@ impl View for Chat {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
         }
@@ -182,12 +192,14 @@ impl Render for Chat {
         self.seat_drafts();
         self.settle_quotes(cx);
         self.settle_previews(cx);
+        self.settle_code_cards(cx);
         self.stand_post_facts(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_opened(cx);
         self.settle_reads(window.touch(), cx);
         self.settle_unreads(window.touch(), cx);
+        self.settle_asks(window.touch(), cx);
         self.settle_showing(cx);
         self.settle_dm_heads(cx);
         self.settle_files(cx);

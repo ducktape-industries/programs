@@ -870,6 +870,34 @@ pub struct Notification {
     /// program. What that hang-up means is the program's to decide, as
     /// `link` decides what Answer means. Empty: nothing is opened.
     pub end_link: String,
+    #[serde(default)]
+    pub attention: bool,
+    #[serde(default)]
+    pub answers: Vec<NoticeAnswer>,
+}
+/// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
+/// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
+/// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
+/// a level for that (iOS Time Sensitive).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeAnswer {
+    pub key: String,
+    pub label: String,
+    pub typed: bool,
+}
+/// One answer the person picked on a notice this program posted (`notify.answered`): its `tag`,
+/// the [`NoticeAnswer`]'s `key`, and the words typed with it (empty when it took none).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Answered {
+    pub tag: String,
+    pub key: String,
+    pub text: String,
 }
 /// What a [`Notification`] is to the app and to a push server that carry
 /// it: they know a call from a notice by this alone, never by its program.
@@ -1578,6 +1606,12 @@ methods! {
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
+    // `vault.call`: one gateway request as its JSON (services `secrets/` README, Routes), signed by
+    // the seated key under `ducktape:secrets` and sent straight to the gateway; the answer is the
+    // gateway's JSON. Refused [`refusal::SECRET_STORE_REFUSED`] with the gateway's words when it
+    // refused, [`refusal::NODE_FAILED`] when it was not reached, [`refusal::SESSION_LOCKED`] with no
+    // key unlocked.
+    VaultCall, "vault.call", String, String;
     NotifyNeeds, "notify.needs", Needs, ();
     HostDebug, "host.debug", (), bool;
     PerfViews, "perf.views", PerfAsk, PerfPage;
@@ -1590,6 +1624,11 @@ methods! {
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
     SoundPlay, "sound.play", SaveFile, ();
+    /// `notify.answered`: a subscription, one item per answer the person picked on a notice this
+    /// program posted. The host opens the notice's link first and hands the answer to the view it
+    /// opened into; only the person's gesture on the notice makes one, never a link.
+    NotifyAnswered, "notify.answered", (), Answered;
+    ClipboardImage, "clipboard.image", SaveFile, ();
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
@@ -1664,10 +1703,15 @@ pub enum Capability {
     /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
     /// perf counters on while it shows them (`perf.record`).
     Perf,
+    /// The view asks the network's vault gateway (`vault.call`) in the person's name: a request
+    /// the seated key signs, sent straight to the gateway, answered with what the gateway said.
+    Vault,
+    /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
+    Screen,
 }
 
 impl Capability {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 24] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1690,6 +1734,8 @@ impl Capability {
         Self::Voice,
         Self::Sound,
         Self::Perf,
+        Self::Vault,
+        Self::Screen,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1717,6 +1763,8 @@ impl Capability {
             Self::Voice => "voice",
             Self::Sound => "sound",
             Self::Perf => "perf",
+            Self::Vault => "vault",
+            Self::Screen => "screen",
         }
     }
 
@@ -1856,11 +1904,16 @@ mod tests {
             .collect();
         prefixes.sort_unstable();
         prefixes.dedup();
-        // `web` and `artifact` gate a node (`Node::Web`, `Node::Artifact`),
-        // not a method
+        // `web`, `artifact` and `screen` gate a node (`Node::Web`,
+        // `Node::Artifact`, `Node::Screen`), not a method
         let mut known: Vec<&str> = Capability::ALL
             .into_iter()
-            .filter(|capability| !matches!(capability, Capability::Web | Capability::Artifact))
+            .filter(|capability| {
+                !matches!(
+                    capability,
+                    Capability::Web | Capability::Artifact | Capability::Screen
+                )
+            })
             .map(Capability::as_str)
             .collect();
         known.sort_unstable();
@@ -1868,6 +1921,7 @@ mod tests {
         assert_eq!(Capability::parse("link"), Some(Capability::Link));
         assert_eq!(Capability::parse("web"), Some(Capability::Web));
         assert_eq!(Capability::parse("artifact"), Some(Capability::Artifact));
+        assert_eq!(Capability::parse("screen"), Some(Capability::Screen));
         for name in ["rpc", "chat", "program.query", "", "Chain"] {
             assert_eq!(Capability::parse(name), None, "{name:?}");
         }

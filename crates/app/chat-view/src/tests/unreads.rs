@@ -1,5 +1,6 @@
-//! Unreads: one list of every unread timeline and thread, asked by the device's read positions,
-//! opened from the sidebar or the phone's rooms; each place opens on its first unread or is read.
+//! Follow up's Unread: the timelines and threads holding a message meant for the reader, asked by
+//! the device's read positions, opened from the sidebar or the phone's rooms; each place opens on
+//! its first unread or is read.
 use super::*;
 
 fn heads(room: &str) -> u64 {
@@ -65,9 +66,10 @@ fn answering(cx: &TestAppContext) {
                     })
                     .collect(),
             ),
-            Query::Unreads { rooms, rows, .. } => Reply::Unreads(page(
+            Query::ForMe { rooms, rows, .. } => Reply::ForMe(page(
                 (rooms.iter())
                     .flat_map(|(room, position)| places_of(room, position))
+                    .filter(|place| place.meant > 0)
                     .map(|mut place| {
                         let skipped = place.rows.len().saturating_sub(rows as usize);
                         place.rows.drain(..skipped);
@@ -100,7 +102,7 @@ fn unread() -> (TestAppContext, Entity<Chat>) {
 fn asked(cx: &TestAppContext) -> Vec<(Vec<String>, u32)> {
     let asks = cx.host().requests::<Ask<::chat::Chat>>().into_iter();
     let unreads = asks.filter_map(|query| match query {
-        Query::Unreads { rooms, rows, .. } => {
+        Query::ForMe { rooms, rows, .. } => {
             Some((rooms.into_iter().map(|(room, _)| room).collect(), rows))
         }
         _ => None,
@@ -108,7 +110,7 @@ fn asked(cx: &TestAppContext) -> Vec<(Vec<String>, u32)> {
     unreads.collect()
 }
 
-fn export(cx: &mut TestAppContext, name: &str) {
+pub(super) fn export(cx: &mut TestAppContext, name: &str) {
     let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") else {
         return;
     };
@@ -130,7 +132,7 @@ fn export(cx: &mut TestAppContext, name: &str) {
 fn the_sidebars_unreads_lists_each_unread_place_and_reads_what_is_marked() {
     let (mut cx, view) = unread();
     assert!(cx.find("chat-sidebar-unreads").is_some());
-    assert!(cx.has_text("Unreads"));
+    assert!(cx.has_text("Follow up"));
     assert!(asked(&cx).is_empty(), "the list is asked once it opens");
     cx.simulate_click("chat-sidebar-unreads");
     cx.run_until_parked();
@@ -157,16 +159,17 @@ fn the_sidebars_unreads_lists_each_unread_place_and_reads_what_is_marked() {
 }
 
 #[test]
-fn for_me_keeps_the_places_meant_for_the_reader() {
+fn unread_lists_only_the_places_meant_for_the_reader() {
     let (mut cx, _view) = unread();
     cx.simulate_click("chat-sidebar-unreads");
     cx.run_until_parked();
-    let thread = "chat-unreads-general-1";
-    assert!(cx.find(thread).is_some());
-    cx.simulate_click("chat-unreads-for-me");
-    cx.run_until_parked();
-    assert!(cx.find(thread).is_none());
     assert!(cx.find("chat-unreads-dm-7-8").is_some());
+    assert!(
+        cx.find("chat-unreads-general-1").is_none(),
+        "a thread with nothing meant for the reader"
+    );
+    assert!(cx.find("chat-unreads-filter").is_none(), "no All to pick");
+    assert!(cx.has_text("1 for you"));
 }
 
 #[test]
@@ -218,18 +221,18 @@ fn paged(cx: &TestAppContext) {
                     .map(|(room, _)| chat::ReadCount {
                         to: heads(&room),
                         unread: 1,
-                        meant: 0,
+                        meant: 1,
                         channel_id: room,
                     })
                     .collect(),
             ),
-            Query::Unreads { page, .. } => {
+            Query::ForMe { page, .. } => {
                 let thread = |unread, first, rows| chat::UnreadPlace {
                     channel_id: "general".into(),
                     thread: Some(1),
                     root: Some(row(1, 7, "hello")),
                     unread,
-                    meant: 0,
+                    meant: unread,
                     first,
                     newest: first,
                     rows,
@@ -249,7 +252,7 @@ fn paged(cx: &TestAppContext) {
                         (dm, None)
                     }
                 };
-                Reply::Unreads(chat::PageResponse {
+                Reply::ForMe(chat::PageResponse {
                     height: 1,
                     items,
                     next,
@@ -279,7 +282,7 @@ fn unreads_reads_a_page_of_messages_at_a_time_and_joins_a_place_a_page_cut() {
     cx.run_until_parked();
     let limits: Vec<_> = (cx.host().requests::<Ask<::chat::Chat>>().into_iter())
         .filter_map(|query| match query {
-            Query::Unreads { page, .. } => Some((page.limit, page.after.is_some())),
+            Query::ForMe { page, .. } => Some((page.limit, page.after.is_some())),
             _ => None,
         })
         .collect();

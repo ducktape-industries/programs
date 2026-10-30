@@ -79,7 +79,7 @@ pub struct RemovalAgreement {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Control {
-    /// A user: their own keys, which they add and remove.
+    /// A user: their own keys, which they add and remove; none once the validators' vote revoked it.
     User { keys: Vec<Key> },
     Program {
         manager: AccountNumber,
@@ -115,6 +115,14 @@ impl Account {
                 ..
             }
             | Control::System { .. } => &[],
+        }
+    }
+
+    pub fn revoked(&self) -> bool {
+        match &self.control {
+            Control::User { keys } => keys.is_empty(),
+            Control::Program { life, .. } => *life == Life::Revoked,
+            Control::System { .. } => false,
         }
     }
 
@@ -227,7 +235,7 @@ pub enum Op {
     Resume { account: AccountNumber },
     /// A program account stops for good: its keys are dropped. Its
     /// manager's.
-    #[tool_op(description = "Stop a program account for good: its keys are dropped. Its manager or the account itself. For an account that manages itself, only the validators' vote.", example = examples::revoke)]
+    #[tool_op(description = "Stop an account for good: its keys are dropped, its number, card and history stay. A program account's manager or the account itself, and the validators' vote for any user or program account; only the vote revokes a user's account or one that manages itself.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
@@ -257,6 +265,8 @@ pub enum Op {
         account: AccountNumber,
         text: Option<String>,
     },
+    #[tool_op(description = "Revoke each of accounts as Revoke does, all or none: one validators' vote revokes a whole list.", example = examples::revoke_many)]
+    RevokeMany { accounts: Vec<AccountNumber> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -463,6 +473,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Suspend { account: number } => ("Suspend".into(), vec![account(number)]),
         Op::Resume { account: number } => ("Resume".into(), vec![account(number)]),
         Op::Revoke { account: number } => ("Revoke".into(), vec![account(number)]),
+        Op::RevokeMany { accounts } => (
+            format!("Revoke {} accounts", accounts.len()),
+            vec![field(
+                "accounts",
+                Value::List(accounts.iter().copied().map(Value::Account).collect()),
+            )],
+        ),
         Op::SetOwnership {
             account: number,
             ownership,
@@ -542,6 +559,7 @@ fn op_variants_only_append() {
             "Migrate",
             "SetManager",
             "SetStatus",
+            "RevokeMany",
         ]
     );
 }

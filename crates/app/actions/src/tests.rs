@@ -1309,6 +1309,22 @@ needs = ["build"]
 steps = ["make publish"]
 "#;
 
+#[test]
+fn a_push_branch_ending_in_a_star_takes_every_branch_that_starts_so() {
+    let text = "[on]\npush = [\"j-*\", \"dev\"]\n\n[[jobs]]\nid = \"schema\"\nruns-on = [\"pods\"]\nimage = \"toolchain\"\nsteps = [\"make schema\"]\n";
+    let workflow = crate::workflow::parse(text).unwrap();
+    let pushed = |branch: &str| Event::Push {
+        reference: format!("refs/heads/{branch}").into_bytes(),
+    };
+    assert!(workflow.starts_on(&pushed("j-762/charts")));
+    assert!(workflow.starts_on(&pushed("dev")));
+    assert!(!workflow.starts_on(&pushed("main")));
+    assert!(!workflow.starts_on(&pushed("devs")));
+    assert!(!workflow.starts_on(&Event::Push {
+        reference: b"refs/tags/j-1".to_vec()
+    }));
+}
+
 const NIGHTLY: &str = r#"
 [on]
 dispatch = ["nightly"]
@@ -1815,4 +1831,61 @@ fn opening_and_updating_a_change_never_schedules_synthetic_checks() {
     assert_eq!(jobs(&world.checks(later)), [("review", State::Queued)]);
     assert_eq!(world.run(1).event, Event::Manual);
     assert!(world.checks(feature).is_empty());
+}
+
+#[test]
+fn a_dispatch_a_taken_or_passed_run_at_its_commit_already_answers_starts_nothing() {
+    let mut world = world();
+    let root = world.commit(&[], &[("nightly.toml", NIGHTLY)]);
+    world.push(None, root, "dev");
+    world.forge(&dispatch("dev", b"")).unwrap();
+    let build = job_check(&world, root, "build").id;
+    world.act(&Op::Claim { check: build }).unwrap();
+    world.forge(&dispatch("dev", b"")).unwrap();
+    assert_eq!(
+        states(&world.checks(root)),
+        [State::Running, State::Waiting],
+        "a taken run answers the same dispatch at its commit"
+    );
+    let passed = Op::Report {
+        check: build,
+        state: State::Passed,
+        summary: String::new(),
+        log: None,
+    };
+    world.act(&passed).unwrap();
+    end(&world, job_check(&world, root, "publish").id, State::Passed);
+    world.forge(&dispatch("dev", b"")).unwrap();
+    assert_eq!(
+        states(&world.checks(root)),
+        [State::Passed, State::Passed],
+        "a passed run answers it too"
+    );
+    let runs = dispatched_runs(&world);
+    let short = &root.to_hex()[..12];
+    let answered = format!(
+        "run {} already answers this dispatch at {short}",
+        runs[0].id
+    );
+    let errors: Vec<Option<&str>> = runs.iter().map(|run| run.error.as_deref()).collect();
+    assert_eq!(
+        errors,
+        [None, Some(answered.as_str()), Some(answered.as_str())]
+    );
+    assert!(
+        !world
+            .statuses(root)
+            .iter()
+            .any(|(_, state)| *state == forge::CheckState::Errored),
+        "an answered dispatch tells forge nothing"
+    );
+    world.forge(&dispatch("dev", b"another")).unwrap();
+    assert_eq!(
+        world.checks(root).len(),
+        4,
+        "another payload is another dispatch"
+    );
+    end(&world, 3, State::Failed);
+    world.forge(&dispatch("dev", b"another")).unwrap();
+    assert_eq!(world.checks(root).len(), 6, "a failed run answers nothing");
 }

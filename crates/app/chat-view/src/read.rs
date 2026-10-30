@@ -13,8 +13,12 @@ use view::prelude::*;
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Places {
     pub(crate) positions: BTreeMap<String, ReadPosition>,
+    #[serde(default)]
+    pub(crate) seen: BTreeMap<String, u64>,
     #[serde(skip)]
     written: Option<BTreeMap<String, ReadPosition>>,
+    #[serde(skip)]
+    seen_written: Option<BTreeMap<String, u64>>,
     #[serde(skip)]
     loaded: bool,
     #[serde(skip)]
@@ -22,9 +26,11 @@ pub(crate) struct Places {
     #[serde(skip)]
     pending: Option<std::rc::Rc<()>>,
     #[serde(skip)]
-    attempted: BTreeMap<String, (ReadPosition, u64)>,
+    attempted: BTreeMap<String, (ReadPosition, ReadPosition, u64)>,
     #[serde(skip)]
     counts: BTreeMap<String, (ReadPosition, ReadCount)>,
+    #[serde(skip)]
+    dots: BTreeMap<String, (ReadPosition, ReadCount)>,
     #[serde(skip)]
     pub(crate) screen: String,
 }
@@ -44,7 +50,19 @@ impl Places {
         self.pending = None;
         self.attempted.clear();
         self.counts.clear();
+        self.dots.clear();
     }
+}
+
+#[cfg(not(feature = "notifier"))]
+fn dot_position(position: &ReadPosition, seen: Option<u64>) -> ReadPosition {
+    let mut dot = position.clone();
+    dot.join(&ReadPosition::at(seen.unwrap_or(0)));
+    dot
+}
+
+pub(crate) fn seen_key(signer: &str) -> String {
+    format!("read-seen/{signer}")
 }
 
 pub(crate) fn key(signer: &str) -> String {
@@ -95,7 +113,10 @@ impl Chat {
                 .iter()
                 .map(|(room, position)| (room.clone(), position.timeline))
                 .collect();
+            let seen = std::mem::take(&mut chat.reads.places.seen);
             chat.reads.places = Places::loaded(positions, persisted);
+            chat.reads.places.seen = seen;
+            chat.load_seen(cx);
             if let Some(list) = chat.channels.ready().cloned() {
                 chat.channels_landed(list, cx);
             }
@@ -118,6 +139,40 @@ impl Chat {
             Some(&places.positions),
         );
         places.written = Some(places.positions.clone());
+    }
+
+    pub(crate) fn load_seen(&mut self, cx: &mut Context<Self>) {
+        let key = seen_key(&self.session.signer);
+        let asked = view::store::get::<BTreeMap<String, u64>>(&cx.host(), &key);
+        cx.land(asked, |chat, kept, cx| {
+            let kept = match kept {
+                Ok(kept) => kept.unwrap_or_default(),
+                Err(refusal) => return cx.log_refused("the heads each room was seen at", &refusal),
+            };
+            let places = &mut chat.reads.places;
+            for (room, head) in &kept {
+                let held = places.seen.entry(room.clone()).or_default();
+                *held = (*held).max(*head);
+            }
+            places.seen_written = Some(kept);
+            chat.save_seen(cx);
+            chat.count_reads(cx);
+            cx.notify();
+        })
+        .detach();
+    }
+
+    fn save_seen(&mut self, cx: &mut Context<Self>) {
+        let places = &mut self.reads.places;
+        let Some(written) = &places.seen_written else {
+            return;
+        };
+        if *written == places.seen {
+            return;
+        }
+        let key = seen_key(&self.session.signer);
+        view::store::set(&cx.host(), &key, Some(&places.seen));
+        places.seen_written = Some(places.seen.clone());
     }
 
     pub(crate) fn merge_reads(&mut self, cx: &mut Context<Self>) {
@@ -173,6 +228,15 @@ impl Chat {
             let listed: std::collections::HashSet<&str> =
                 listed.iter().map(|info| info.channel.id.as_str()).collect();
             positions.retain(|room, _| listed.contains(room.as_str()));
+            (self.reads.places.seen).retain(|room, _| listed.contains(room.as_str()));
+        }
+        let on_screen = (self.room.as_ref())
+            .filter(|_| self.reads.visible)
+            .and_then(|room| self.info(&room.id))
+            .map(|info| (info.channel.id.clone(), info.head_seq));
+        if let Some((room, head)) = on_screen {
+            let held = self.reads.places.seen.entry(room).or_default();
+            *held = (*held).max(head);
         }
         let mut seen = Vec::new();
         if let Some(room) = self
@@ -237,6 +301,7 @@ impl Chat {
             self.read_place_notices(&room, root, cx);
         }
         self.save_reads(cx);
+        self.save_seen(cx);
         self.count_reads(cx);
     }
 
@@ -247,39 +312,37 @@ impl Chat {
         if self.reads.places.pending.is_some() {
             return;
         }
-        let rooms: Vec<_> = self
-            .channels
-            .ready()
-            .into_iter()
-            .flatten()
-            .filter_map(|info| {
-                let position = self.reads.places.positions.get(&info.channel.id)?;
-                if info.head_seq <= position.since {
-                    return None;
-                }
-                let fresh = self.reads.places.attempted.get(&info.channel.id)
-                    == Some(&(position.clone(), info.head_seq));
-                (!fresh).then_some((info.channel.id.clone(), position.clone()))
-            })
-            .collect();
-        if rooms.is_empty() {
+        let places = &self.reads.places;
+        let mut rooms = Vec::new();
+        let mut tried = Vec::new();
+        for info in self.channels.ready().into_iter().flatten() {
+            let id = &info.channel.id;
+            let Some(position) = places.positions.get(id) else {
+                continue;
+            };
+            if info.head_seq <= position.since {
+                continue;
+            }
+            let dot = dot_position(position, places.seen.get(id).copied());
+            let at = (position.clone(), dot.clone(), info.head_seq);
+            if places.attempted.get(id) == Some(&at) {
+                continue;
+            }
+            rooms.push((id.clone(), position.clone()));
+            if dot != *position {
+                rooms.push((id.clone(), dot));
+            }
+            tried.push((id.clone(), at));
+        }
+        if tried.is_empty() {
             return;
         }
-        for (room, position) in &rooms {
-            if let Some(info) = self.info(room) {
-                let head = info.head_seq;
-                self.reads
-                    .places
-                    .attempted
-                    .insert(room.clone(), (position.clone(), head));
-            }
+        for (room, at) in &tried {
+            (self.reads.places.attempted).insert(room.clone(), at.clone());
         }
         let pending = std::rc::Rc::new(());
         self.reads.places.pending = Some(pending.clone());
-        let asked = cx.host().query(chat::ask::ReadCounts {
-            account,
-            rooms: rooms.clone(),
-        });
+        let asked = cx.host().query(chat::ask::ReadCounts { account, rooms });
         cx.land(asked, move |chat, counts, cx| {
             let current = chat
                 .reads
@@ -294,16 +357,26 @@ impl Chat {
             match counts {
                 Ok(counts) => {
                     let mut moved = false;
+                    let mut taken = std::collections::BTreeSet::new();
                     for count in counts {
-                        let before = chat.info(&count.channel_id).map(|info| chat.unread(info));
                         let room = count.channel_id.clone();
-                        if let Some((_, position)) =
-                            rooms.iter().find(|(room, _)| room == &count.channel_id)
-                        {
-                            chat.reads
-                                .places
+                        let before = chat.info(&room).map(|info| chat.unread(info));
+                        let Some((_, (position, dot, _))) =
+                            tried.iter().find(|(id, _)| *id == room)
+                        else {
+                            continue;
+                        };
+                        let places = &mut chat.reads.places;
+                        let first = taken.insert(room.clone());
+                        if !first || dot == position {
+                            places
+                                .dots
+                                .insert(room.clone(), (dot.clone(), count.clone()));
+                        }
+                        if first {
+                            places
                                 .counts
-                                .insert(count.channel_id.clone(), (position.clone(), count));
+                                .insert(room.clone(), (position.clone(), count));
                         }
                         moved |= before != chat.info(&room).map(|info| chat.unread(info));
                     }
@@ -344,23 +417,16 @@ impl Chat {
         })
     }
 
-    pub(crate) fn any_unread(&self) -> bool {
-        let mut listed = self.channels.ready().into_iter().flatten();
-        listed.any(|info| self.unread(info))
-    }
-
     pub(crate) fn counted_unread(&self, room: &chat::ChannelInfo) -> Option<bool> {
-        let position = self.reads.places.positions.get(&room.channel.id)?;
-        let counted = self
-            .reads
-            .places
-            .counts
-            .get(&room.channel.id)
-            .filter(|(was, count)| was == position && count.to == room.head_seq);
+        let places = &self.reads.places;
+        let id = &room.channel.id;
+        let dot = dot_position(places.positions.get(id)?, places.seen.get(id).copied());
+        let counted =
+            (places.dots.get(id)).filter(|(was, count)| *was == dot && count.to == room.head_seq);
         Some(
             counted
                 .map(|(_, count)| count.unread > 0)
-                .unwrap_or(room.head_seq > position.since),
+                .unwrap_or(room.head_seq > dot.since),
         )
     }
 }

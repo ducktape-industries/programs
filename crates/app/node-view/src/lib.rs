@@ -1,6 +1,7 @@
-//! Nodes health, members and voting for the connected network.
+//! Nodes: the connected network, its members and the validators' vote, laid out as Compute is.
 use programs::Programs;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use valset::Valset;
 use view::methods;
 use view::prelude::*;
@@ -8,10 +9,8 @@ use view::prelude::*;
 mod health;
 mod motions;
 mod queries;
-mod recent;
 mod row;
 mod storage;
-mod table;
 mod traffic;
 mod ui;
 mod voting;
@@ -19,7 +18,6 @@ mod watch;
 mod words;
 
 use queries::Node;
-use recent::Recent;
 use row::Row;
 use view::design::Pages;
 use voting::Voting;
@@ -33,22 +31,16 @@ pub struct Nodes {
     pub(crate) status: Loadable<NodeStatus>,
     pub(crate) nodes: Reread<Vec<Node>>,
     pub(crate) network: Loadable<NetworkStatus>,
-    pub(crate) recent: Recent,
-    pub(crate) open: Option<Vec<u8>>,
-    #[serde(skip)]
-    pub(crate) door: bool,
+    #[serde(default)]
+    pub(crate) pick: Pick,
+    #[serde(default)]
+    pub(crate) opened: bool,
     #[serde(skip)]
     pub(crate) chain: Option<String>,
     #[serde(skip)]
     pub(crate) heads_error: Option<Error>,
     #[serde(skip)]
     pub(crate) heads: Option<Task<()>>,
-    #[serde(skip)]
-    pub(crate) last_block: Option<u64>,
-    #[serde(skip)]
-    pub(crate) width: f32,
-    #[serde(skip)]
-    pub(crate) rem: f32,
     #[serde(skip)]
     pub(crate) asking: Asking,
     #[serde(skip)]
@@ -60,45 +52,24 @@ pub struct Nodes {
     #[serde(skip)]
     pub(crate) voting: Voting,
     #[serde(skip)]
-    pub(crate) section: Section,
-    #[serde(skip)]
     pub(crate) traffic: traffic::Traffic,
     #[serde(skip)]
     pub(crate) storage: storage::Storage,
+    #[serde(skip)]
+    pub(crate) plots: HashMap<String, Bounds<Pixels>>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Section {
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Pick {
     #[default]
-    Health,
     Network,
-    Storage,
-}
-
-impl Section {
-    pub(crate) const ALL: [Section; 3] = [Section::Health, Section::Network, Section::Storage];
-
-    pub(crate) fn id(self) -> &'static str {
-        match self {
-            Section::Health => "nodes-section-health",
-            Section::Network => "nodes-section-network",
-            Section::Storage => "nodes-section-storage",
-        }
-    }
-
-    pub(crate) fn label(self) -> &'static str {
-        match self {
-            Section::Health => "Health",
-            Section::Network => "Network",
-            Section::Storage => "Storage",
-        }
-    }
+    Member(Vec<u8>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Screen {
     Nodes,
-    Node(Vec<u8>),
+    Picked(Pick),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,7 +82,6 @@ pub(crate) enum Unheard {
 pub(crate) struct Asking {
     status: Read,
     network: Read,
-    blocks: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -124,7 +94,7 @@ enum Read {
 
 impl View for Nodes {
     const NAME: &'static str = "Nodes";
-    const DESCRIPTION: &'static str = "The network this app talks to: its height and epoch, every member, with how far each validator's signature is from the tip, and the validators' vote.";
+    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, this node's storage and traffic, and the validators' vote.";
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
     const CAPABILITIES: &'static [Capability] = &[
@@ -158,18 +128,14 @@ impl View for Nodes {
         self.read(cx);
         self.read_status(cx);
         self.read_network(cx);
+        self.read_traffic(cx);
+        self.read_storage(true, cx);
     }
 }
 
 impl Render for Nodes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.width = window.viewport_size().width.into();
-        self.rem = window.rem_size().into();
-        if window.touch() {
-            ui::phone::render(self, cx).into_any_element()
-        } else {
-            ui::render(self, cx).into_any_element()
-        }
+        ui::render(self, window.touch(), cx)
     }
 }
 
@@ -207,7 +173,6 @@ impl Nodes {
             Ok(status) => {
                 self.status = Loadable::Ready(status);
                 self.read_health(cx);
-                self.pull(cx);
             }
             Err(refusal) => self.status = Loadable::Failed(refusal),
         }
@@ -252,62 +217,44 @@ impl Nodes {
         .detach();
     }
 
-    fn pull(&mut self, cx: &mut Context<Self>) {
-        let Some(head) = self.status.ready().map(|status| status.height) else {
-            return;
-        };
-        if self.asking.blocks {
-            return;
-        }
-        let Some(page) = self.recent.next(head) else {
-            return;
-        };
-        self.asking.blocks = true;
-        let generation = self.generation;
-        let ask = cx.host().ask::<ChainBlocks>(page.clone());
-        cx.land(ask, move |view, answer, cx| {
-            if view.generation != generation {
-                return;
-            }
-            view.asking.blocks = false;
-            match answer {
-                Ok(blocks) => {
-                    view.recent.land(head, blocks);
-                    let wanted = page.before.map_or(head, |before| before - 1);
-                    if view.recent.led.contains_key(&wanted) {
-                        view.pull(cx);
-                    }
-                }
-                Err(refusal) => cx.log_refused("the recent blocks", &refusal),
-            }
-            cx.notify();
-        })
-        .detach();
-    }
-
     pub(crate) fn pages(&self) -> Pages<Screen> {
         let mut pages = Pages::root(Screen::Nodes);
-        if let Some(key) = &self.open {
-            pages.push(Screen::Node(key.clone()));
+        if self.opened {
+            pages.push(Screen::Picked(self.pick.clone()));
         }
         pages
     }
 
-    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        if self.voting.confirming.is_some() {
-            self.voting.confirming = None;
-        } else if self.door {
-            self.door = false;
-        } else {
+    pub(crate) fn open(&self) -> Option<Vec<u8>> {
+        match (&self.pick, self.opened) {
+            (Pick::Member(key), true) => Some(key.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn choose(&mut self, pick: Pick, cx: &mut Context<Self>) {
+        if self.pick != pick {
             self.close_page();
+        }
+        self.pick = pick;
+        self.opened = true;
+        cx.notify();
+    }
+
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        match self.voting.confirming.is_some() {
+            true => self.voting.confirming = None,
+            false => self.close_page(),
         }
         cx.notify();
     }
 
     pub(crate) fn close_page(&mut self) {
-        let Some(page) = self.open.take() else {
+        let Some(page) = self.open() else {
+            self.opened = false;
             return;
         };
+        self.opened = false;
         let landed_here = matches!(self.voting.outcome, Some(Ok(_)))
             && self.voting.pressed_on.as_ref() == Some(&page);
         if landed_here {
@@ -340,14 +287,6 @@ impl Nodes {
             .is_some_and(|status| status.identity == node.key)
     }
 
-    pub(crate) fn address_line(&self, node: &Node) -> String {
-        let address = node.shown_address();
-        match self.is_this(node) {
-            true => format!("{address} · {}", words::THIS_NODE),
-            false => address.to_owned(),
-        }
-    }
-
     pub(crate) fn scheduled_ahead(&self) -> Option<Vec<&programs::Pending>> {
         let schedule = self.voting.scheduled.ready()?;
         let tip = self.status.ready().map_or(0, |status| status.height);
@@ -355,21 +294,41 @@ impl Nodes {
         Some(ahead.collect())
     }
 
-    pub(crate) fn pick_section(&mut self, section: Section, cx: &mut Context<Self>) {
-        self.section = section;
-        match section {
-            Section::Health => {}
-            Section::Network => self.read_traffic(cx),
-            Section::Storage => self.read_storage(true, cx),
+    pub(crate) fn follow(&mut self, cx: &mut Context<Self>) {
+        self.read_traffic(cx);
+        self.read_storage(false, cx);
+    }
+
+    pub(crate) fn pick_moment(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {
+        let points = self
+            .health
+            .data
+            .ready()
+            .map(|window| window.points.as_slice());
+        let height = picked.zip(points).and_then(|(picked, points)| {
+            points
+                .iter()
+                .min_by_key(|point| point.height.abs_diff(picked))
+                .map(|point| point.height)
+        });
+        if self.health.pointed == height {
+            return;
+        }
+        self.health.pointed = height;
+        if height.is_some() {
+            self.health.selected = height;
         }
         cx.notify();
     }
 
-    pub(crate) fn follow_section(&mut self, cx: &mut Context<Self>) {
-        match self.section {
-            Section::Health => {}
-            Section::Network => self.read_traffic(cx),
-            Section::Storage => self.read_storage(false, cx),
+    pub(crate) fn plotted(&mut self, plot: String, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let drawn_alike = self
+            .plots
+            .get(&plot)
+            .is_some_and(|known| known.size == bounds.size && known.origin.x == bounds.origin.x);
+        self.plots.insert(plot, bounds);
+        if !drawn_alike {
+            cx.notify();
         }
     }
 
@@ -380,6 +339,7 @@ impl Nodes {
         self.health.data = Loadable::Idle;
         self.read_status(cx);
         self.read_network(cx);
+        self.follow(cx);
         cx.notify();
     }
 

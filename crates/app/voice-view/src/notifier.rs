@@ -59,6 +59,7 @@ pub fn notice(listed: &Listed, chain: &str) -> Notification {
         kind: NoticeKind::Call,
         until: 0,
         end_link: String::new(),
+        ..Notification::default()
     }
 }
 

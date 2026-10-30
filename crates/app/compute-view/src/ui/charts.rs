@@ -1,16 +1,17 @@
-//! A provider's History block: CPU, Memory, Storage and Runs running over the chosen range, for
+//! A provider's History block: CPU, Memory, Storage, Runs running and Network over the chosen range, for
 //! all its nodes or one, every chart reading the moment picked on any of them.
 use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::history::{Load, Range, load};
+use crate::history::{Load, Range, Sample, Traffic, load, traffic};
 use crate::{Compute, Offer};
 
 const HIGH: f64 = 85.;
 
 type Measure = (&'static str, &'static str, fn(&Load) -> Option<f64>);
 const SECOND: u64 = 1_000;
+const BITS_PER_BYTE: f64 = 8.;
 
 pub(super) fn section(
     view: &Compute,
@@ -60,6 +61,7 @@ pub(super) fn section(
         return block.child(design::quiet(words, theme));
     };
     let node = view.node.as_deref();
+    let samples = &series.samples;
     let loads: Vec<(u64, Load)> = series
         .samples
         .iter()
@@ -91,7 +93,7 @@ pub(super) fn section(
             };
             let grid =
                 [0., 50., 100.].map(|value| (value, SharedString::from(format!("{value:.0}%"))));
-            let shown = drawn(view, id, title, series, span, true, ladder, theme, cx)
+            let shown = drawn(view, id, title, series, span, percent, ladder, theme, cx)
                 .grid(grid)
                 .limit(HIGH, "High 85%");
             charts.push(shown.into_any_element());
@@ -115,13 +117,39 @@ pub(super) fn section(
         "Runs running",
         series,
         span,
-        false,
+        count,
         ladder,
         theme,
         cx,
     )
     .grid(grid);
     charts.push(runs.into_any_element());
+    let networked = match network(view, samples, span, ladder, theme, cx) {
+        Some(network) => {
+            charts.push(network.into_any_element());
+            true
+        }
+        None => false,
+    };
+    let network_unread = measured && !networked;
+    let sends_network = samples.last().is_some_and(|sample| {
+        sample
+            .nodes
+            .iter()
+            .filter(|seen| node.is_none_or(|node| seen.name == node))
+            .any(|seen| seen.network_received.is_some())
+    });
+    let network_words = match sends_network {
+        true => "No network history in this range yet.".to_owned(),
+        false => format!(
+            "No network history: {}'s beat sends no network readings.",
+            offer.name
+        ),
+    };
+    let block = match network_unread {
+        true => block.child(design::quiet(network_words, theme)),
+        false => block,
+    };
     let block = match measured {
         true => block,
         false => block.child(design::quiet(
@@ -163,15 +191,11 @@ fn drawn(
     title: &'static str,
     series: Series,
     span: Span,
-    percent: bool,
+    words: fn(f64) -> String,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> design::Chart {
-    let words = move |value: f64| match percent {
-        true => format!("{value:.0}%"),
-        false => format!("{value:.0}"),
-    };
     let now = series
         .points
         .last()
@@ -187,10 +211,20 @@ fn drawn(
             format!("peak {} at {}", words(value), when(view.range, time))
         }),
     };
+    let chart = design::chart(format!("history-{id}"), title, series, span, ladder, theme)
+        .reading(now, aside);
+    picking(view, id, chart, cx)
+}
+
+fn picking(
+    view: &Compute,
+    id: &'static str,
+    chart: design::Chart,
+    cx: &mut Context<Compute>,
+) -> design::Chart {
     let plot = format!("history-{id}");
     let plotted = view.plots.get(&plot).copied();
-    design::chart(plot.clone(), title, series, span, ladder, theme)
-        .reading(now, aside)
+    chart
         .plotted(plotted)
         .on_bounds(
             cx.listener(move |view: &mut Compute, bounds: &Bounds<Pixels>, _, cx| {
@@ -200,6 +234,84 @@ fn drawn(
         .on_pick(
             cx.listener(|view: &mut Compute, picked: &Option<u64>, _, cx| view.pick(*picked, cx)),
         )
+}
+
+fn percent(value: f64) -> String {
+    format!("{value:.0}%")
+}
+
+fn count(value: f64) -> String {
+    format!("{value:.0}")
+}
+
+fn bits(bits_per_second: f64) -> String {
+    let scales = [(1e9, "Gb/s"), (1e6, "Mb/s"), (1e3, "kb/s")];
+    match scales
+        .into_iter()
+        .find(|(scale, _)| bits_per_second >= *scale)
+    {
+        Some((scale, unit)) => format!("{:.1} {unit}", bits_per_second / scale),
+        None => format!("{bits_per_second:.0} b/s"),
+    }
+}
+
+fn ceiling(most: f64) -> f64 {
+    let magnitude = 10f64.powf(most.max(1.).log10().floor());
+    [1., 2., 5., 10.]
+        .into_iter()
+        .map(|step| step * magnitude)
+        .find(|top| *top >= most)
+        .unwrap_or(10. * magnitude)
+}
+
+fn network(
+    view: &Compute,
+    samples: &[Sample],
+    span: Span,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Compute>,
+) -> Option<design::Chart> {
+    let rates = traffic(samples, view.node.as_deref());
+    let (_, latest) = rates.last()?;
+    let louder = |rate: &Traffic| rate.received.max(rate.sent);
+    let most = rates
+        .iter()
+        .map(|(_, rate)| louder(rate))
+        .fold(0., f64::max);
+    let top = ceiling(most * BITS_PER_BYTE);
+    let line = |side: fn(&Traffic) -> f64| Series {
+        points: rates
+            .iter()
+            .map(|(time, rate)| (*time, side(rate) * BITS_PER_BYTE))
+            .collect(),
+        top,
+        step: false,
+    };
+    let both = |rate: &Traffic| {
+        let received = bits(rate.received * BITS_PER_BYTE);
+        let sent = bits(rate.sent * BITS_PER_BYTE);
+        format!("{received} in · {sent} out")
+    };
+    let picked = span
+        .picked
+        .and_then(|time| rates.iter().min_by_key(|(at, _)| at.abs_diff(time)));
+    let aside = match picked {
+        Some((time, rate)) => format!("{} at {}", both(rate), when(view.range, *time)),
+        None => {
+            let (time, rate) = rates
+                .iter()
+                .max_by(|one, other| louder(&one.1).total_cmp(&louder(&other.1)))?;
+            format!("peak {} at {}", both(rate), when(view.range, *time))
+        }
+    };
+    let grid = [0., top / 2., top].map(|value| (value, SharedString::from(bits(value))));
+    let received = line(|rate| rate.received);
+    let chart = design::chart("history-network", "Network", received, span, ladder, theme)
+        .beside(line(|rate| rate.sent))
+        .reading(both(latest), aside)
+        .grid(grid);
+    Some(picking(view, "network", chart, cx))
 }
 
 fn ranges(

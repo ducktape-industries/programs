@@ -75,6 +75,12 @@ pub(crate) fn revoke() -> Op {
     Op::Revoke { account: 40 }
 }
 
+pub(crate) fn revoke_many() -> Op {
+    Op::RevokeMany {
+        accounts: vec![112, 113, 114],
+    }
+}
+
 pub(crate) fn set_ownership() -> Op {
     Op::SetOwnership {
         account: 40,

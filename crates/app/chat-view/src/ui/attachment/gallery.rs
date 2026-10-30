@@ -1,5 +1,6 @@
 //! Shared message thumbnails and image-gallery overlay.
 use crate::attach::gallery::{Gallery, Step};
+use crate::copy_picture::Holder;
 use crate::{Chat, words};
 use chat::message::Attachment;
 use view::design::Ladder;
@@ -11,6 +12,7 @@ pub(crate) fn view(
     chat: &Chat,
     id: String,
     files: &[&Attachment],
+    holder: Option<Holder>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -65,7 +67,8 @@ pub(crate) fn view(
                         true => chat.preview_gallery(files.clone(), selected, cx),
                         false => chat.open_gallery(files.clone(), selected, cx),
                     });
-                    div()
+                    let picture_key = (file.path.clone(), file.snapshot);
+                    let tile = div()
                         .id(key)
                         .flex_1()
                         .min_w(px(0.))
@@ -81,8 +84,18 @@ pub(crate) fn view(
                         .focus_visible(|style| style.border_2().border_color(theme.accent))
                         .when(touch && !ready, |tile| tile.aria_busy(true))
                         .when(!touch || ready, |tile| tile.consumes_click().on_click(open))
-                        .child(content)
-                        .into_any_element()
+                        .child(content);
+                    match holder {
+                        Some(holder) => crate::copy_picture::opens_its_menu(
+                            tile,
+                            picture_key,
+                            holder,
+                            touch,
+                            cx,
+                        )
+                        .into_any_element(),
+                        None => tile.into_any_element(),
+                    }
                 })
                 .collect::<Vec<_>>();
             div()
@@ -127,7 +140,15 @@ pub(crate) fn whole(
         .role(Role::Image)
         .aria_label(file.name.clone())
         .into_any_element(),
-        None => super::view(chat, "chat-gallery/file".into(), file, cx, theme, ladder),
+        None => super::view(
+            chat,
+            "chat-gallery/file".into(),
+            file,
+            None,
+            cx,
+            theme,
+            ladder,
+        ),
     };
     let previous = cx.listener(|chat, _: &ClickEvent, _, cx| chat.gallery_step(Step::Previous, cx));
     let next = cx.listener(|chat, _: &ClickEvent, _, cx| chat.gallery_step(Step::Next, cx));

@@ -186,7 +186,7 @@ impl Explorer {
         if me == account.number {
             return None;
         }
-        if !identity::view::listed(&account.kind()) {
+        if !identity::view::account_listed(account) {
             return None;
         }
         let room = chat::dm_channel_id(me, account.number);

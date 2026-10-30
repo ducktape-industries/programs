@@ -513,3 +513,60 @@ fn history_commands(cx: &view::testing::TestAppContext) -> Vec<view::wire::ListC
         _ => panic!("no history list"),
     }
 }
+
+#[test]
+fn a_photo_opens_whole_and_back_the_backdrop_or_its_close_button_shuts_it() {
+    let (mut cx, mut server) = listed();
+    cx.simulate_click("chat-u8");
+    server.pump(&mut cx);
+    let (id, _) = server.take::<tl::functions::messages::GetHistory>();
+    let mut photo = message(11, peer(8), peer(8), server::UNIX as i32, "");
+    if let tl::enums::Message::Message(message) = &mut photo {
+        message.media = Some(tl::enums::MessageMedia::Photo(
+            tl::types::MessageMediaPhoto {
+                spoiler: false,
+                live_photo: false,
+                photo: Some(tl::enums::Photo::Photo(tl::types::Photo {
+                    has_stickers: false,
+                    id: 5,
+                    access_hash: 55,
+                    file_reference: vec![],
+                    date: server::UNIX as i32,
+                    sizes: vec![tl::enums::PhotoSize::Size(tl::types::PhotoSize {
+                        r#type: "x".into(),
+                        w: 800,
+                        h: 600,
+                        size: 1000,
+                    })],
+                    video_sizes: None,
+                    dc_id: 2,
+                })),
+                ttl_seconds: None,
+                video: None,
+            },
+        ));
+    }
+    let history = tl::types::messages::Messages {
+        messages: vec![photo],
+        topics: vec![],
+        chats: vec![],
+        users: vec![],
+    };
+    server.reply(&mut cx, id, history.boxed());
+    assert!(cx.find("photo-whole").is_none());
+    cx.simulate_click("photo-11");
+    assert!(cx.find("photo-whole").is_some(), "{:?}", cx.texts());
+    cx.simulate_back();
+    assert!(cx.find("photo-whole").is_none());
+    assert!(
+        cx.find("photo-11").is_some(),
+        "Back shuts the photo, not the chat"
+    );
+    cx.simulate_click("photo-11");
+    cx.simulate_dismiss("photo-overlay");
+    assert!(cx.find("photo-whole").is_none());
+    cx.simulate_click("photo-11");
+    cx.simulate_click("photo-whole/close");
+    assert!(cx.find("photo-whole").is_none());
+    assert!(cx.find("photo-11").is_some());
+}

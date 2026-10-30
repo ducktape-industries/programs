@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn op_variants_keep_their_places_and_tag_8_stays_retired() {
+fn op_variants_keep_their_places_and_tags_6_and_8_stay_retired() {
     assert_eq!(
         ::describe::variants::<Op>(),
         [
@@ -11,11 +11,12 @@ fn op_variants_keep_their_places_and_tag_8_stays_retired() {
             "Port",
             "Send",
             "SendFor",
-            "Pump",
+            "-",
             "Header",
             "-",
             "DeliverProven",
-            "Hold"
+            "Hold",
+            "Acked"
         ]
     );
 }

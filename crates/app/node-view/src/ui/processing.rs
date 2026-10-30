@@ -1,16 +1,93 @@
-//! Slow-block phase bars and the same selected-block inspector on phone and desktop.
-use crate::Nodes;
-use crate::health::{Series, processing::phases};
+//! Slow blocks' processing as stacked phases on the History's block axis, and the selected
+//! block's timing, slowest transaction and slowest commit step beneath the charts.
+use view::design::{Ladder, Series, Span, Stacks};
 use view::methods::{SlowBlock, SlowBlocksPage};
 use view::prelude::*;
 
-pub(super) fn render(
+use super::network::{ceiling, grid, millis, picking, scale};
+use crate::Nodes;
+use crate::health::{Series as Window, processing::phases};
+
+pub(super) fn chart(
     view: &Nodes,
-    series: &Series,
-    cx: &mut Context<Nodes>,
+    window: &Window,
+    span: Span,
+    cadence: f64,
+    ladder: &Ladder,
     theme: &Theme,
-) -> AnyElement {
-    let page = match &series.processing {
+    cx: &mut Context<Nodes>,
+) -> Option<design::Chart> {
+    let Some(Ok(page)) = &window.processing else {
+        return None;
+    };
+    let range = window.range.first..=window.range.last;
+    let columns: Vec<(u64, Vec<f64>)> = page
+        .blocks
+        .iter()
+        .filter(|block| range.contains(&block.height))
+        .filter_map(|block| {
+            let parts = phases(block)?;
+            Some((
+                block.height,
+                parts.iter().map(|(_, ms)| *ms as f64).collect(),
+            ))
+        })
+        .collect();
+    let slowest = page
+        .blocks
+        .iter()
+        .filter(|block| range.contains(&block.height))
+        .max_by_key(|block| block.total_ms);
+    let top = ceiling(
+        slowest
+            .map_or(0., |block| block.total_ms as f64)
+            .max(2. * cadence),
+    );
+    let picked = view
+        .health
+        .selected
+        .and_then(|height| page.blocks.iter().find(|block| block.height == height));
+    let aside = match (picked, slowest) {
+        (Some(block), _) => format!(
+            "{} at {}",
+            millis(block.total_ms as f64),
+            design::grouped(block.height)
+        ),
+        (None, Some(block)) => format!(
+            "peak {} at {}",
+            millis(block.total_ms as f64),
+            design::grouped(block.height)
+        ),
+        (None, None) => "no slow block in this window".to_owned(),
+    };
+    let stacks = Stacks {
+        columns,
+        width: 1,
+        top,
+    };
+    let base = Series {
+        points: Vec::new(),
+        top,
+        step: false,
+    };
+    let chart = design::chart(
+        "history-processing",
+        "Processing · slow blocks only",
+        base,
+        span,
+        ladder,
+        theme,
+    )
+    .stacked(stacks)
+    .reading("", aside)
+    .grid(grid(top, scale))
+    .limit(cadence, format!("Cadence {}", millis(cadence)))
+    .ticks(design::grouped);
+    Some(picking(view, "processing", chart, cx))
+}
+
+pub(super) fn details(view: &Nodes, window: &Window, theme: &Theme) -> AnyElement {
+    let page = match &window.processing {
         Some(Ok(page)) => page,
         Some(Err(error)) => {
             return design::quiet(
@@ -27,89 +104,35 @@ pub(super) fn render(
                 .into_any_element();
         }
     };
-    let maximum = page
-        .blocks
-        .iter()
-        .filter(|block| (series.range.first..=series.range.last).contains(&block.height))
-        .map(|block| block.total_ms)
-        .max()
-        .unwrap_or(0);
-    let columns = (series.range.first..=series.range.last).map(|height| {
-        let block = page.blocks.iter().find(|block| block.height == height);
-        let stack = block.and_then(phases).map(|parts| {
-            div().flex().flex_col().justify_end().w_full().children(
-                parts.into_iter().enumerate().map(|(index, (_, ms))| {
-                    div()
-                        .w_full()
-                        .h(rems(if maximum == 0 {
-                            0.
-                        } else {
-                            (6. * ms as f64 / maximum as f64) as f32
-                        }))
-                        .bg(color(index, theme))
-                }),
-            )
-        });
-        div()
-            .id(ElementId::Name(format!("nodes-processing-{height}").into()))
-            .flex()
-            .flex_col()
-            .justify_end()
-            .flex_1()
-            .min_w(px(0.))
-            .h_full()
-            .bg(if block.is_some() {
-                theme.background
-            } else {
-                theme.border
-            })
-            .when(Some(height) == view.health.selected, |column| {
-                column.border_b_2().border_color(theme.foreground)
-            })
-            .when(block.is_some(), |column| {
-                column
-                    .role(Role::Button)
-                    .aria_label(format!("Inspect slow block {height}"))
-                    .focusable()
-                    .on_click(cx.listener(move |view: &mut Nodes, _, _, cx| {
-                        view.health.selected = Some(height);
-                        cx.notify();
-                    }))
-            })
-            .children(stack)
-    });
-    div().id("nodes-processing").flex().flex_col().gap_2()
-        .child(format!("Slow-block processing (ms) · 0–{maximum}"))
-        .child(div().flex().h(rems(6.)).children(columns))
-        .child(design::quiet("Only slow blocks remembered by this node. Shaded or absent records are unknown, not zero or proof a block was fast. Tap a measured bar or use the shared Previous/Next controls.", theme))
+    div()
+        .id("nodes-processing")
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(design::quiet(
+            "Processing shows only the slow blocks this node remembers; an absent block is unknown, not fast.",
+            theme,
+        ))
         .child(metadata(page, theme))
         .child(inspector(view.health.selected, page, theme))
         .into_any_element()
 }
 
-fn color(index: usize, theme: &Theme) -> Hsla {
-    [
-        theme.accent,
-        theme.agent,
-        theme.link,
-        theme.foreground,
-        theme.muted,
-        theme.primary,
-        theme.agent,
-        theme.link,
-        theme.faint,
-    ][index]
-}
-
 fn metadata(page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
     let oldest = page
         .oldest_remembered
-        .map_or("none".into(), |height| height.to_string());
-    design::quiet(format!(
-        "Observed {} · node started {} at block {} · oldest remembered slow block {oldest} · threshold >{} ms",
-        design::date(page.observed_at_ms), design::date(page.node_started_at_ms),
-        page.node_started_at_height, page.block_time_ms,
-    ), theme).into_any_element()
+        .map_or("none".into(), design::grouped);
+    design::quiet(
+        format!(
+            "Observed {} · node started {} at block {} · oldest remembered slow block {oldest} · threshold >{} ms",
+            design::date(page.observed_at_ms),
+            design::date(page.node_started_at_ms),
+            design::grouped(page.node_started_at_height),
+            page.block_time_ms,
+        ),
+        theme,
+    )
+    .into_any_element()
 }
 
 fn inspector(selected: Option<u64>, page: &SlowBlocksPage, theme: &Theme) -> AnyElement {
@@ -122,25 +145,64 @@ fn inspector(selected: Option<u64>, page: &SlowBlocksPage, theme: &Theme) -> Any
         .into_any_element();
     };
     let parts = phases(block);
-    let detail = div().id("nodes-processing-detail").flex().flex_col().gap_1()
-        .child(format!("Block {} · processing {} ms", block.height, block.total_ms))
-        .children(parts.as_ref().map(|parts| parts.iter().enumerate().map(|(index, (name, ms))| {
-            div().flex().gap_2()
-                .child(div().w_2().h_2().bg(color(index, theme)))
-                .child(format!("{name}: {ms} ms"))
-        }).collect::<Vec<_>>()).unwrap_or_default())
-        .children(parts.is_none().then(|| design::quiet(
-            "Reported phases exceed the total; this measurement is not stacked.", theme,
-        )))
-        .child(design::quiet(format!(
-            "Block age at delivery {} ms (outside processing) · preceding {} commands: {} ms (outside processing)",
-            block.behind_ms, block.commands, block.commands_ms,
-        ), theme))
-        .child(design::quiet(format!(
-            "Within recording: proposer {} ms · history {} ms (not added to the stack again)",
-            block.proposer_ms, block.history_ms,
-        ), theme));
-    detail.child(slowest(block, theme)).into_any_element()
+    let legend = parts.as_ref().map(|parts| {
+        parts
+            .iter()
+            .enumerate()
+            .map(|(index, (name, ms))| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(design::space::XS)
+                    .child(
+                        div()
+                            .size(design::space::SM)
+                            .bg(design::shade(theme, index)),
+                    )
+                    .child(format!("{name}: {ms} ms"))
+            })
+            .collect::<Vec<_>>()
+    });
+    div()
+        .id("nodes-processing-detail")
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(format!(
+            "Block {} · processing {} ms",
+            design::grouped(block.height),
+            block.total_ms
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(design::space::MD)
+                .gap_y(design::space::XXS)
+                .children(legend.unwrap_or_default()),
+        )
+        .children(parts.is_none().then(|| {
+            design::quiet(
+                "Reported phases exceed the total; this measurement is not stacked.",
+                theme,
+            )
+        }))
+        .child(design::quiet(
+            format!(
+                "Block age at delivery {} ms (outside processing) · preceding {} commands: {} ms (outside processing)",
+                block.behind_ms, block.commands, block.commands_ms,
+            ),
+            theme,
+        ))
+        .child(design::quiet(
+            format!(
+                "Within recording: proposer {} ms · history {} ms (not added to the stack again)",
+                block.proposer_ms, block.history_ms,
+            ),
+            theme,
+        ))
+        .child(slowest(block, theme))
+        .into_any_element()
 }
 
 fn slowest(block: &SlowBlock, theme: &Theme) -> AnyElement {
@@ -169,7 +231,7 @@ fn slowest(block: &SlowBlock, theme: &Theme) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(design::space::XXS)
         .child(design::quiet(transaction, theme))
         .child(design::quiet(step, theme))
         .into_any_element()

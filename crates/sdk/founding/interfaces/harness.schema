@@ -430,6 +430,37 @@
       }
     ],
     [
+      "Adapting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "ask",
+                "Ask"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "next_seq",
+                "u64"
+              ],
+              [
+                "fold",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AgentCard",
       {
         "struct": {
@@ -573,6 +604,75 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Ask",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Turn",
+              "Ask__Turn"
+            ],
+            [
+              1,
+              "Summary",
+              "Ask__Summary"
+            ],
+            [
+              2,
+              "Model",
+              "Ask__Model"
+            ],
+            [
+              3,
+              "Models",
+              "Ask__Models"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Ask__Model",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ask__Models",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ask__Summary",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ask__Turn",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -3112,21 +3212,26 @@
             ],
             [
               50,
+              "ListModels",
+              "Op__ListModels"
+            ],
+            [
+              51,
               "OpenExternal",
               "Op__OpenExternal"
             ],
             [
-              51,
+              52,
               "Record",
               "Op__Record"
             ],
             [
-              52,
+              53,
               "FillUsageStats",
               "Op__FillUsageStats"
             ],
             [
-              53,
+              54,
               "ServeManaged",
               "Op__ServeManaged"
             ]
@@ -3372,6 +3477,21 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ListModels",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
               ]
             ]
           }
@@ -4781,6 +4901,29 @@
       }
     ],
     [
+      "PageResponse<ProviderModel>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ProviderModel>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<ProviderRouteRow>",
       {
         "struct": {
@@ -5416,6 +5559,29 @@
       }
     ],
     [
+      "ProviderModel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ProviderRouteRow",
       {
         "struct": {
@@ -5691,11 +5857,16 @@
             ],
             [
               59,
+              "ProviderModels",
+              "Query__ProviderModels"
+            ],
+            [
+              60,
               "UsageStats",
               "Query__UsageStats"
             ],
             [
-              60,
+              61,
               "UsageCalls",
               "Query__UsageCalls"
             ]
@@ -6194,6 +6365,25 @@
               [
                 "thread",
                 "Option<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ProviderModels",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
               ],
               [
                 "page",
@@ -6996,11 +7186,16 @@
             ],
             [
               50,
+              "ProviderModels",
+              "Reply__ProviderModels"
+            ],
+            [
+              51,
               "UsageStats",
               "Reply__UsageStats"
             ],
             [
-              51,
+              52,
               "UsageCalls",
               "Reply__UsageCalls"
             ]
@@ -7279,6 +7474,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<PostedWork>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ProviderModels",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ProviderModel>"
             ]
           }
         }
@@ -7682,6 +7889,10 @@
               [
                 "RetireWaits",
                 "Vec<u64>"
+              ],
+              [
+                "ListModels",
+                "u64"
               ],
               [
                 "OpenExternal",
@@ -8723,6 +8934,10 @@
                 "Window"
               ],
               [
+                "provider-model/",
+                "ProviderModel"
+              ],
+              [
                 "last/",
                 "(Source, u64)"
               ],
@@ -8903,6 +9118,10 @@
                 "String"
               ],
               [
+                "report-dropped/",
+                "String"
+              ],
+              [
                 "budget/",
                 "Budget"
               ],
@@ -9045,6 +9264,10 @@
               [
                 "summary-stream/",
                 "SummaryStream"
+              ],
+              [
+                "adapting/",
+                "Adapting"
               ],
               [
                 "usage/",
@@ -10760,6 +10983,19 @@
       }
     ],
     [
+      "Vec<ProviderModel>",
+      {
+        "sequence": {
+          "elements": "ProviderModel",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ProviderRouteRow>",
       {
         "sequence": {
@@ -11595,8 +11831,21 @@
               1,
               "Harness",
               "Wire__Harness"
+            ],
+            [
+              2,
+              "Adapted",
+              "Wire__Adapted"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Wire__Adapted",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

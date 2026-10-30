@@ -12,7 +12,7 @@ fn file(index: usize, image: bool) -> chat::message::Attachment {
     }
 }
 
-fn gallery_room(touch: bool, count: usize) -> (TestAppContext, Entity<Chat>) {
+pub(super) fn gallery_room(touch: bool, count: usize) -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = opened();
     if touch {
         cx.simulate_touch(true);

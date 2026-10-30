@@ -38,7 +38,7 @@ pub mod placeholder;
 mod web_tests;
 mod words;
 pub use chart::{
-    Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at,
+    Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,
 };
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, clock, date, day, grouped, initial, local, plural};

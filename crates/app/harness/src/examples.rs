@@ -255,6 +255,19 @@ pub(crate) fn provider_routes() -> Query {
     Query::ProviderRoutes { page: page() }
 }
 
+pub(crate) fn list_models() -> Op {
+    Op::ListModels {
+        provider: "anthropic".into(),
+    }
+}
+
+pub(crate) fn provider_models() -> Query {
+    Query::ProviderModels {
+        provider: "anthropic".into(),
+        page: page(),
+    }
+}
+
 pub(crate) fn final_errors() -> Query {
     Query::FinalErrors {
         agent: 21,

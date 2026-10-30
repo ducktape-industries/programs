@@ -178,6 +178,8 @@ pub struct Node {
     pub memory: u64,
     pub disk_used: u64,
     pub disk: u64,
+    pub network_received: Option<u64>,
+    pub network_sent: Option<u64>,
 }
 
 pub fn nodes_of(readings: &[(String, u64)]) -> Vec<Node> {
@@ -196,6 +198,8 @@ pub fn nodes_of(readings: &[(String, u64)]) -> Vec<Node> {
             "memory" => |node, value| node.memory = value,
             "disk_used" => |node, value| node.disk_used = value,
             "disk" => |node, value| node.disk = value,
+            "network_received" => |node, value| node.network_received = Some(value),
+            "network_sent" => |node, value| node.network_sent = Some(value),
             _ => continue,
         };
         let at = match nodes.iter().position(|node| node.name == name) {

@@ -88,6 +88,12 @@ offers the same path on the default branch, split where the default branch's
 root holds the path's first name. A file's Copy link mints `<repo>/<path>` on the
 default branch and `<repo>/blob/<ref>/<path>` on any other.
 
+A `blob` or `tree` link may end in `L<a>` or `L<a>-L<b>` (`forge::line_range`), a
+segment of its own since a duck link carries no fragment:
+`<repo>/blob/<commit>/<path>/L120-L148` opens the file scrolled to line 120 with
+lines 120 to 148 marked, on the desktop and the phone. Opening another file drops
+the mark.
+
 ## Tests
 `tests.rs` replays the forge program's own reply bytes
 (`crates/app/forge/fixtures/replies.bin`); its `configure` answers chat, access

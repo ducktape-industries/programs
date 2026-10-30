@@ -131,6 +131,29 @@ pub(super) fn adapted(events: &[Vec<u8>]) -> Vec<Vec<u8>> {
     each.collect()
 }
 
+fn spelled_by_model_adapter(chain: &MockChain, row: &RequestRow) -> bool {
+    let host = chain.host(egress::PROGRAM).borrow();
+    let mut parts = row.request.parts().iter();
+    let first = parts.next();
+    let read =
+        first.is_some_and(|part| host.blobs.get(part).is_some_and(|blob| blob.kind == "read"));
+    read && parts.next().is_none()
+}
+
+fn provider_stream(response: http::Response, output: Vec<u8>) -> Adapted {
+    let message: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
+    let streams = response.status == 200 && message["content"].is_array();
+    let compacted = message["stop_reason"] == "compaction";
+    let whole = !streams || compacted;
+    if whole {
+        return Adapted::Whole(output);
+    }
+    Adapted::Streamed {
+        events: streamed(&message),
+        headers: response.headers,
+    }
+}
+
 fn from_node(chain: &MockChain, op: &egress::Op) {
     chain.submit(signed(&NODE), egress::PROGRAM, op).unwrap();
 }
@@ -223,6 +246,9 @@ pub(super) fn adapt(chain: &MockChain, id: u64, output: Vec<u8>) -> Adapted {
         return Adapted::Whole(output);
     }
     let asked = target(&row).unwrap_or_default();
+    if spelled_by_model_adapter(chain, &row) {
+        return provider_stream(response, output);
+    }
     match asked {
         model_wire::TURN => turn(response, output),
         model_wire::SUMMARY => summary(chain, &row, response),

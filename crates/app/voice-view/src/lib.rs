@@ -99,6 +99,10 @@ pub struct Voice {
     pub room: Option<String>,
     pub rooms: Vec<String>,
     pub names: BTreeMap<u64, String>,
+    #[serde(default)]
+    pub agents: BTreeMap<u64, bool>,
+    #[serde(skip)]
+    pub unread: Option<String>,
     pub answers: Option<String>,
     pub stage: Stage,
     pub talk: Talk,
@@ -189,13 +193,23 @@ pub fn route_parts(route: &str) -> (Option<String>, Option<String>) {
     (room, ring)
 }
 
-pub fn agent_of(room: &str, me: u64) -> Option<u64> {
+pub fn other_of(room: &str, me: u64) -> Option<u64> {
     let rest = room.strip_prefix("dm-")?;
     let (low, high) = rest.split_once('-')?;
     let (low, high): (u64, u64) = (low.parse().ok()?, high.parse().ok()?);
     let other = if low == me { high } else { low };
     let mine = [low, high].contains(&me);
     mine.then_some(other)
+}
+
+pub fn is_agent(profile: &identity::Profile) -> bool {
+    matches!(
+        profile.kind,
+        identity::Kind::Program {
+            category: identity::Category::Agent,
+            ..
+        }
+    )
 }
 
 pub fn cents(billed_ms: u64) -> f64 {
@@ -230,56 +244,67 @@ impl Voice {
         cx.notify();
     }
 
-    pub fn agent(&self) -> Option<u64> {
+    pub fn other(&self) -> Option<u64> {
         let me = self.account?;
-        agent_of(self.room.as_deref()?, me)
+        other_of(self.room.as_deref()?, me)
+    }
+
+    pub fn agent(&self) -> Option<u64> {
+        self.other()
+            .filter(|other| self.agents.get(other) == Some(&true))
     }
 
     pub fn agent_name(&self) -> String {
-        let agent = self.agent();
-        let named = agent.and_then(|agent| self.names.get(&agent).cloned());
-        named.unwrap_or_else(|| match agent {
-            Some(agent) => format!("Account {agent}"),
+        let other = self.other();
+        let named = other.and_then(|other| self.names.get(&other).cloned());
+        named.unwrap_or_else(|| match other {
+            Some(other) => format!("Account {other}"),
             None => "Agent".to_owned(),
         })
     }
 
     fn read_name(&mut self, cx: &mut Context<Self>) {
-        let Some(agent) = self.agent() else {
+        let Some(other) = self.other() else {
             return;
         };
-        self.read_names(vec![agent], cx);
+        self.read_names(vec![other], cx);
     }
 
     fn read_names(&mut self, accounts: Vec<u64>, cx: &mut Context<Self>) {
         let wanted: Vec<u64> = accounts
             .into_iter()
-            .filter(|account| !self.names.contains_key(account))
+            .filter(|account| !self.agents.contains_key(account))
             .collect();
         if wanted.is_empty() {
             return;
         }
         let host = cx.host();
         let reading = async move {
-            let mut named = Vec::new();
+            let mut read = Vec::new();
             for number in wanted {
-                let profile = host.query(identity::ask::Profile { number }).await?;
-                if let Some(profile) = profile {
-                    named.push((number, profile.name));
+                let profile = host.query(identity::ask::Profile { number }).await;
+                read.push((number, profile));
+            }
+            Ok::<_, Error>(read)
+        };
+        type Read = Vec<(u64, Result<Option<identity::Profile>, Error>)>;
+        cx.land(reading, |view, read: Result<Read, Error>, cx| {
+            for (number, profile) in read.into_iter().flatten() {
+                match profile {
+                    Ok(profile) => {
+                        view.agents
+                            .insert(number, profile.as_ref().is_some_and(is_agent));
+                        view.names
+                            .extend(profile.map(|profile| (number, profile.name)));
+                    }
+                    Err(refusal) => {
+                        cx.log_refused("names", &refusal);
+                        view.unread = Some(sentence(&refusal));
+                    }
                 }
             }
-            Ok(named)
-        };
-        cx.land(
-            reading,
-            |view, named: Result<Vec<(u64, String)>, Error>, cx| match named {
-                Ok(named) => {
-                    view.names.extend(named);
-                    cx.notify();
-                }
-                Err(refusal) => cx.log_refused("names", &refusal),
-            },
-        )
+            cx.notify();
+        })
         .detach();
     }
 
@@ -313,17 +338,21 @@ impl Voice {
                 Ok(rooms) => {
                     view.rooms = rooms
                         .into_iter()
-                        .filter(|room| agent_of(room, me).is_some())
+                        .filter(|room| other_of(room, me).is_some())
                         .collect();
                     let others = view
                         .rooms
                         .iter()
-                        .filter_map(|room| agent_of(room, me))
+                        .filter_map(|room| other_of(room, me))
                         .collect();
                     view.read_names(others, cx);
                     cx.notify();
                 }
-                Err(refusal) => cx.log_refused("the rooms you write in", &refusal),
+                Err(refusal) => {
+                    cx.log_refused("the rooms you write in", &refusal);
+                    view.unread = Some(sentence(&refusal));
+                    cx.notify();
+                }
             },
         )
         .detach();
@@ -368,6 +397,15 @@ impl Voice {
         self.room = Some(room);
         self.answers = None;
         self.read_name(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) {
+        self.unread = None;
+        match self.room {
+            Some(_) => self.read_name(cx),
+            None => self.read_rooms(cx),
+        }
         cx.notify();
     }
 

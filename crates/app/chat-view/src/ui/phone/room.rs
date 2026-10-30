@@ -37,6 +37,7 @@ pub(super) fn screen(
     };
     page.children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
+        .children(parts::confirmation(chat, cx, theme, ladder))
         .children(crate::ui::widget::line(chat, theme, ladder))
         .children(crate::sealing::header_line(chat).map(|line| {
             div()

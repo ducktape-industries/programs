@@ -1,13 +1,14 @@
-//! The node-less screen dumps: each state of the sheet, light and dark, for
-//! the app's renderer (`ducktape-app --render-tree <json>`). A network like
-//! the design's: five validators (in sync, one block short, 12 behind, two
-//! short, stopped at 3,871) and three residents, at 4,295.
+//! The Nodes screens for the design canvas, light and dark: a network like the design's (five
+//! validators, three residents) on a desktop with the network, this node and a peer picked, and on
+//! a phone the list and each page.
 use super::*;
-use view::Theme;
+use view::methods::{SlowBlock, SlowBlocksAsk, SlowBlocksPage, storage, traffic};
+use view::testing::{Screen, export_screens};
 
 const HEIGHT: u64 = 4295;
 const VALIDATORS: usize = 5;
 const MEMBERS: usize = 8;
+const GIB: u64 = 1 << 30;
 
 fn key(index: usize) -> Vec<u8> {
     (0..32u32)
@@ -15,7 +16,7 @@ fn key(index: usize) -> Vec<u8> {
         .collect()
 }
 
-fn sheet_status(this: usize) -> NodeStatus {
+fn sheet_status() -> NodeStatus {
     NodeStatus {
         chain_id: "testkit".into(),
         time: 1_790_121_600_000,
@@ -25,32 +26,8 @@ fn sheet_status(this: usize) -> NodeStatus {
         tip: [0xb2; 32],
         root: [0x41; 32],
         epoch: 67,
-        identity: key(this),
+        identity: key(0),
         contract: 1,
-    }
-}
-
-fn leader(height: u64) -> Vec<u8> {
-    let turn = match height > 4250 {
-        true => height % 3,
-        false => height % 4,
-    };
-    key(turn as usize)
-}
-
-fn sheet_blocks(page: BlockPage) -> BlockList {
-    let below = page.before.unwrap_or(HEIGHT + 1);
-    let blocks = (below.saturating_sub(page.limit as u64)..below)
-        .rev()
-        .map(|height| Block {
-            height,
-            proposer: Some(leader(height)),
-            ..Block::default()
-        })
-        .collect();
-    BlockList {
-        blocks,
-        listed_from: Some(0),
     }
 }
 
@@ -68,130 +45,229 @@ fn sheet_valset(cx: &TestAppContext) {
     serve_identity(cx, Vec::new(), Vec::new());
 }
 
-const SYNCED: [Option<u64>; VALIDATORS] = [
+const SIGNED: [Option<u64>; VALIDATORS] = [
     Some(HEIGHT),
     Some(HEIGHT - 1),
     Some(HEIGHT - 12),
     Some(HEIGHT - 2),
     Some(3871),
 ];
-const BEHIND: [Option<u64>; VALIDATORS] = [
-    Some(HEIGHT),
-    Some(HEIGHT - 5),
-    Some(HEIGHT - 19),
-    Some(HEIGHT - 20),
-    None,
-];
 
-fn sheet_network(signed: [Option<u64>; VALIDATORS]) -> NetworkStatus {
+fn sheet_network() -> NetworkStatus {
     NetworkStatus {
         height: HEIGHT,
         members: (0..MEMBERS)
             .map(|index| Peer {
                 key: key(index),
-                signed: signed.get(index).copied().flatten(),
+                signed: SIGNED.get(index).copied().flatten(),
             })
             .collect(),
     }
 }
 
-fn sheet_health(cx: &TestAppContext) {
-    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
-    cx.host().refuse::<methods::ChainSlowBlocks>(
-        "unknown_request",
-        "This host does not report slow blocks",
-    );
+fn sheet_facts(page: FactsAsk) -> FactsPage {
+    let end = page.before.unwrap_or(HEIGHT + 1);
+    let mut time = 1_790_121_000_000;
+    let mut blocks: Vec<Facts> = (end.saturating_sub(u64::from(page.limit))..end)
+        .map(|height| {
+            time += 1000 + (height % 7) * 40 + if height % 23 == 0 { 800 } else { 0 };
+            Facts {
+                height,
+                time,
+                id: [height as u8; 32],
+                parent: [height.wrapping_sub(1) as u8; 32],
+                txs: (2 + height % 9) as u32,
+                ..Facts::default()
+            }
+        })
+        .filter(|block| block.height % 31 != 0)
+        .collect();
+    blocks.reverse();
+    FactsPage {
+        blocks,
+        listed_from: Some(0),
+    }
 }
 
-fn sheet(
-    network: Option<NetworkStatus>,
-    this: usize,
-) -> (TestAppContext, StreamSender<ChainHeads>) {
+fn sheet_slow(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
+    let last = ask.before.unwrap_or(HEIGHT + 1) - 1;
+    let blocks = (ask.since..=last)
+        .filter(|height| height % 23 == 0)
+        .map(|height| SlowBlock {
+            height,
+            total_ms: 1400 + height % 5 * 60,
+            executing_ms: 600,
+            committing_ms: 500,
+            verifying_ms: 150,
+            ..Default::default()
+        })
+        .collect();
+    Ok(SlowBlocksPage {
+        observed_at_ms: 1_790_121_600_000,
+        node_started_at_ms: 1_790_100_000_000,
+        node_started_at_height: 4000,
+        tip_height: last,
+        block_time_ms: 1000,
+        oldest_remembered: Some(4100),
+        blocks,
+        next_before: None,
+    })
+}
+
+fn sheet_traffic(_: traffic::Ask) -> Result<traffic::Page, Error> {
+    let counts = |sent: u64, received: u64| traffic::HaloCounts {
+        bytes_sent: sent,
+        bytes_received: received,
+        streams_opened: 12,
+        streams_active: 3,
+        ..Default::default()
+    };
+    let peers: Vec<usize> = (1..MEMBERS).collect();
+    Ok(traffic::Page {
+        node_key: key(0),
+        observed_at_ms: 1_790_121_600_000,
+        node_started_at_ms: 1_790_100_000_000,
+        node_started_at_height: 4000,
+        tip_height: HEIGHT,
+        halo: traffic::HaloPage {
+            total: counts(150 * GIB, 140 * GIB),
+            rows: peers
+                .iter()
+                .map(|index| traffic::HaloRow {
+                    key: traffic::HaloKey {
+                        lane: "blocks".into(),
+                        peer: key(*index),
+                    },
+                    counts: counts(*index as u64 * 5 * GIB, *index as u64 * 4 * GIB),
+                })
+                .collect(),
+            next: None,
+        },
+        peers: traffic::PeerPage {
+            total: peers.len() as u64,
+            rows: peers
+                .iter()
+                .map(|index| traffic::PeerObservation {
+                    status: Peer {
+                        key: key(*index),
+                        signed: SIGNED.get(*index).copied().flatten(),
+                    },
+                    local: false,
+                    paths: Some(match index % 3 {
+                        0 => vec![traffic::PeerPath::Relayed],
+                        _ => vec![traffic::PeerPath::Direct],
+                    }),
+                })
+                .collect(),
+            next: None,
+        },
+        blobs: traffic::BlobTransfers {
+            fetching: Default::default(),
+            serving: Default::default(),
+        },
+        http: Default::default(),
+        egress: traffic::EgressPage {
+            total: Default::default(),
+            rows: vec![],
+            next: None,
+        },
+    })
+}
+
+fn sheet_storage(ask: storage::StorageAsk) -> Result<storage::StoragePage, Error> {
+    let counted = ask.namespace_limit > 0;
+    let namespace = |name: &str, keys: u64, bytes: u64| storage::Namespace {
+        namespace: name.into(),
+        programs: vec![name.into()],
+        keys,
+        key_bytes: bytes / 10,
+        value_bytes: bytes - bytes / 10,
+    };
+    Ok(storage::StoragePage {
+        node_key: key(0),
+        observed_at_ms: 1_790_121_600_000,
+        tip_height: HEIGHT,
+        disk: Some(storage::Disk {
+            total_bytes: 1800 * GIB,
+            free_bytes: 1388 * GIB,
+            available_bytes: 1300 * GIB,
+        }),
+        workspace: vec![storage::WorkspaceEntry {
+            name: "state".into(),
+            allocated_bytes: Some(324 * GIB),
+        }],
+        blobs: storage::BlobLog {
+            segments: 400,
+            segment_bytes: 100 * GIB,
+            live_bytes: 96 * GIB,
+            dead_bytes: 3 * GIB,
+            records: 2_100_000,
+            framed_files: 12,
+            framed_bytes: GIB,
+        },
+        namespaces: storage::NamespacePage {
+            total: 3,
+            rows: match counted {
+                true => vec![
+                    namespace("chat", 812_400, 3 * GIB),
+                    namespace("files", 604_118, 2 * GIB),
+                    namespace("forge", 201_330, GIB),
+                ],
+                false => vec![],
+            },
+            next: None,
+        },
+    })
+}
+
+fn sheet(touch: bool) -> TestAppContext {
     let mut cx = TestAppContext::new();
-    let heads = cx.host().stream::<ChainHeads>();
-    sheet_health(&cx);
-    cx.host()
-        .handle::<ChainStatus>(move |()| Ok(sheet_status(this)));
-    cx.host()
-        .handle::<ChainBlocks>(|page| Ok(sheet_blocks(page)));
-    match network {
-        Some(network) => cx
-            .host()
-            .handle::<ChainNetwork>(move |()| Ok(network.clone())),
-        None => cx
-            .host()
-            .refuse::<ChainNetwork>(methods::refusal::UNKNOWN_REQUEST, crate::words::NO_NETWORK),
-    }
+    let _heads = cx.host().stream::<ChainHeads>();
+    cx.host().handle::<ChainStatus>(|()| Ok(sheet_status()));
+    cx.host().handle::<ChainFacts>(|page| Ok(sheet_facts(page)));
+    cx.host().handle::<methods::ChainSlowBlocks>(sheet_slow);
+    cx.host().handle::<ChainTraffic>(sheet_traffic);
+    cx.host().handle::<ChainStorage>(sheet_storage);
+    cx.host().handle::<ChainNetwork>(|()| Ok(sheet_network()));
     sheet_valset(&cx);
     cx.open::<Nodes>();
-    cx.run_until_parked();
-    (cx, heads)
-}
-
-fn silent((mut cx, heads): (TestAppContext, StreamSender<ChainHeads>)) -> TestAppContext {
-    heads.close();
+    cx.simulate_touch(touch);
     cx.run_until_parked();
     cx
 }
 
-fn screen(state: &str) -> TestAppContext {
-    let quiet_unsigned = [SYNCED[0], SYNCED[1], SYNCED[2], SYNCED[3], None];
-    let resident = || sheet(Some(sheet_network([None; VALIDATORS])), VALIDATORS);
+fn pressed(mut cx: TestAppContext, id: &str) -> TestAppContext {
+    click(&mut cx, id);
+    cx
+}
+
+fn laid(mut cx: TestAppContext, width: f32) -> TestAppContext {
+    for chart in ["interval", "count", "throughput", "processing"] {
+        let sensor = format!("history-{chart}-sensor");
+        if cx.find(&sensor).is_some() {
+            cx.simulate_bounds(&sensor, (0., 0.), (width, 118.));
+        }
+    }
+    cx.run_until_parked();
+    cx
+}
+
+fn open(state: &str) -> TestAppContext {
     match state {
-        "synced" | "synced-680" | "synced-narrow" => sheet(Some(sheet_network(SYNCED)), 0).0,
-        "quiet-unsigned" => sheet(Some(sheet_network(quiet_unsigned)), 0).0,
-        "unknown-request" => sheet(None, 0).0,
-        "not-answering" => silent(sheet(Some(sheet_network(SYNCED)), 0)),
-        "behind-quiet" => sheet(Some(sheet_network(BEHIND)), 0).0,
-        "resident" => resident().0,
-        "resident-not-answering" => silent(resident()),
-        "promoted" => {
-            let own = [None, SYNCED[1], SYNCED[2], SYNCED[3], SYNCED[4]];
-            sheet(Some(sheet_network(own)), 0).0
-        }
-        "refused-after-answer" => {
-            let (mut cx, heads) = sheet(Some(sheet_network(SYNCED)), 0);
-            cx.host()
-                .refuse::<ChainNetwork>("unavailable", "The node could not be reached.");
-            heads.send(head());
-            cx.run_until_parked();
-            cx
-        }
+        "network" => laid(sheet(false), 339.),
+        "this-node" => pressed(sheet(false), "nodes-row-0"),
+        "peer" => pressed(sheet(false), "nodes-row-2"),
+        "phone-list" => sheet(true),
+        "phone-network" => laid(pressed(sheet(true), "nodes-network"), 281.),
+        "phone-this-node" => pressed(sheet(true), "nodes-row-0"),
+        "phone-peer" => pressed(sheet(true), "nodes-row-2"),
         "loading" => {
             let mut cx = TestAppContext::new();
             cx.host().never::<ChainStatus>();
             cx.host().never::<ChainNetwork>();
+            cx.host().never::<ChainTraffic>();
+            cx.host().never::<ChainStorage>();
             cx.host().never::<Query<Valset>>();
-            cx.open::<Nodes>();
-            cx.run_until_parked();
-            cx
-        }
-        "status-refused" => {
-            let mut cx = TestAppContext::new();
-            cx.host()
-                .refuse::<ChainStatus>("unavailable", "The node is unavailable. Try again.");
-            cx.host().never::<ChainNetwork>();
-            sheet_health(&cx);
-            sheet_valset(&cx);
-            cx.open::<Nodes>();
-            cx.run_until_parked();
-            cx
-        }
-        "members-refused" | "members-empty" => {
-            let mut cx = TestAppContext::new();
-            cx.host().handle::<ChainStatus>(|()| Ok(sheet_status(0)));
-            cx.host()
-                .handle::<ChainBlocks>(|page| Ok(sheet_blocks(page)));
-            cx.host()
-                .handle::<ChainNetwork>(|()| Ok(sheet_network(SYNCED)));
-            sheet_health(&cx);
-            match state {
-                "members-refused" => cx
-                    .host()
-                    .refuse::<Query<Valset>>("unavailable", "valset is not running here"),
-                _ => serve_set(&cx, Vec::new(), Vec::new()),
-            }
-            serve_identity(&cx, Vec::new(), Vec::new());
             cx.open::<Nodes>();
             cx.run_until_parked();
             cx
@@ -200,106 +276,43 @@ fn screen(state: &str) -> TestAppContext {
     }
 }
 
-const SCREENS: [(&str, u32, u32); 15] = [
-    ("synced", 1100, 680),
-    ("synced-680", 680, 620),
-    ("synced-narrow", 320, 800),
-    ("quiet-unsigned", 1100, 680),
-    ("unknown-request", 1100, 680),
-    ("not-answering", 1100, 680),
-    ("loading", 1100, 680),
-    ("status-refused", 1100, 680),
-    ("members-refused", 1100, 680),
-    ("members-empty", 1100, 680),
-    ("behind-quiet", 1100, 680),
-    ("resident", 1100, 680),
-    ("resident-not-answering", 1100, 680),
-    ("promoted", 1100, 680),
-    ("refused-after-answer", 1100, 680),
-];
-
-const SWEEP: [&str; 4] = ["synced", "resident", "not-answering", "behind-quiet"];
-const WIDTHS: [u32; 8] = [480, 560, 680, 768, 960, 1000, 1064, 1280];
-
-const APP_MIN_WIDTH: f32 = 480.;
-
-fn in_app_frame(mut frame: view::wire::Frame) -> view::wire::Frame {
-    use view::wire::{ContainerNode, ElementIdWire, Node, Style, StyleId};
-    use view::{StyleRefinement, Styled, px};
-    let inner = StyleRefinement::default()
-        .size_full()
-        .min_w(px(APP_MIN_WIDTH));
-    let mut outer = StyleRefinement::default().size_full().overflow_hidden();
-    outer.overflow.x = serde_json::from_value(serde_json::json!("Scroll")).unwrap();
-    let first = frame.styles.len() as u32;
-    frame
-        .styles
-        .extend([Style::new(&inner), Style::new(&outer)]);
-    let inner = ContainerNode {
-        id: None,
-        style: StyleId(first),
-        interactivity: Default::default(),
-        children: frame.root.take().into_iter().collect(),
-    };
-    frame.root = Some(Node::Container(ContainerNode {
-        id: Some(ElementIdWire::Name("app-frame".into())),
-        style: StyleId(first + 1),
-        interactivity: Default::default(),
-        children: vec![Node::Container(inner)],
-    }));
-    frame
+const fn screen(name: &'static str, state: &'static str, touch: bool, height: u32) -> Screen {
+    let width = if touch { 390 } else { 1280 };
+    Screen {
+        name,
+        state,
+        width,
+        height,
+        touch,
+    }
 }
+
+const SCREENS: [Screen; 8] = [
+    screen("desktop-network", "network", false, 1250),
+    screen("desktop-this-node", "this-node", false, 1000),
+    screen("desktop-peer", "peer", false, 800),
+    screen("desktop-loading", "loading", false, 800),
+    screen("phone-list", "phone-list", true, 1000),
+    screen("phone-network", "phone-network", true, 1900),
+    screen("phone-this-node", "phone-this-node", true, 1500),
+    screen("phone-peer", "phone-peer", true, 844),
+];
 
 #[test]
 fn export_node_screens() {
-    let Some(out) = ::view::testing::screens("NODE_SCREEN_EXPORT", "node-screens") else {
-        return;
-    };
-    let screens = SCREENS
-        .iter()
-        .enumerate()
-        .map(|(index, (state, width, height))| {
-            (format!("{:02}-{state}", index + 1), *state, *width, *height)
-        })
-        .chain(SWEEP.iter().flat_map(|state| {
-            WIDTHS
-                .iter()
-                .map(move |width| (format!("w{width}-{state}"), *state, *width, 800))
-        }));
-    let mut manifest = Vec::new();
-    for (name, state, width, height) in screens {
-        let framed = (width as f32) < APP_MIN_WIDTH;
-        for dark in [false, true] {
-            let mut cx = screen(state);
-            let laid_out = (width as f32).max(APP_MIN_WIDTH);
-            cx.simulate_resize(laid_out, height as f32);
-            cx.run_until_parked();
-            if dark {
-                cx.set_global(Theme::dark());
-            }
-            let theme = if dark { "dark" } else { "light" };
-            let name = format!("{name}-{theme}");
-            let tree = match framed {
-                true => in_app_frame(cx.whole_frame()),
-                false => cx.whole_frame(),
-            };
-            std::fs::write(
-                out.join(format!("{name}.json")),
-                serde_json::to_vec(&tree).unwrap(),
-            )
-            .unwrap();
-            manifest.push(serde_json::json!({
-                "name": name,
-                "theme": theme,
-                "width": width,
-                "height": height,
-                "how": "TestAppContext + FakeHost over canned node answers",
-            }));
-        }
+    export_screens(
+        "NODE_SCREEN_EXPORT",
+        "node-screens",
+        &SCREENS,
+        open,
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
+}
+
+#[test]
+fn every_screen_opens() {
+    for screen in SCREENS {
+        let cx = open(screen.state);
+        assert!(cx.find("nodes").is_some(), "{}", screen.name);
     }
-    std::fs::write(
-        out.join("manifest.json"),
-        serde_json::to_vec_pretty(&manifest).unwrap(),
-    )
-    .unwrap();
 }

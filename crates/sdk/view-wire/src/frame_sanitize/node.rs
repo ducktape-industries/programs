@@ -149,6 +149,7 @@ fn sanitize_fields(
         | Node::Camera { style, .. }
         | Node::Microphone { style, .. }
         | Node::Remote { style, .. }
+        | Node::Screen { style, .. }
         | Node::Artifact { style, .. } => walk.style(*style)?,
         Node::Anchored {
             fit,

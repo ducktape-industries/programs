@@ -12,6 +12,8 @@ fn measure(separate: bool, sync: bool, single: bool) {
             compaction_instruction: None,
             tool_continuation: crate::config::ToolContinuation::Sync,
             branches: false,
+            single_conversation: false,
+            also_posts_in: Vec::new(),
         };
         commit(chain, ADA, CONFIG, &prompt.write());
     }

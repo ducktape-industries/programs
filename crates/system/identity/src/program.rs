@@ -7,8 +7,8 @@ use ::program::{Error, ExecCtx, Program, QueryCtx};
 use crate::rules::{
     ACCOUNTS, ANSWERS, MANAGED, OF_PROGRAM, STATUSES, account, add_key, answers, create,
     create_agent, generation, hears, migrate, needs, of_key, profiles, register_program,
-    removal_agreements, remove_key, rename_program, resolve, resource, resume, revoke, runs,
-    set_manager, set_name, set_ownership, set_profile, set_script, set_status, suspend,
+    removal_agreements, remove_key, rename_program, resolve, resource, resume, revoke, revoke_many,
+    runs, set_manager, set_name, set_ownership, set_profile, set_script, set_status, suspend,
 };
 use crate::{Op, Query, Reply};
 
@@ -55,6 +55,7 @@ impl Program for Identity {
             } => migrate(ctx, height, first, last),
             Op::SetManager { account, manager } => set_manager(ctx, account, manager),
             Op::SetStatus { account, text } => set_status(ctx, account, text),
+            Op::RevokeMany { accounts } => revoke_many(ctx, accounts),
         }
     }
 

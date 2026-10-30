@@ -215,6 +215,7 @@ impl Program for Chat {
                 last,
             } => crate::leases::migrate(ctx, height, first, last),
             Op::FillPostedIn { after, limit } => crate::order::fill_posted_in(ctx, after, limit),
+            Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
@@ -467,8 +468,31 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
                     readable.push((room, position));
                 }
             }
-            let places = crate::read::places(ctx, account, &readable, rows, &page)?;
+            let places = crate::read::places(ctx, account, &readable, rows, &page, false)?;
             (Reply::Unreads(places), vec![])
+        }
+        Query::ForMe {
+            account,
+            rooms,
+            rows,
+            page,
+        } => {
+            let mut readable = Vec::new();
+            for (room, position) in rooms {
+                if reader.may_read(ctx, &room)? {
+                    readable.push((room, position));
+                }
+            }
+            let places = crate::read::places(ctx, account, &readable, rows, &page, true)?;
+            (Reply::ForMe(places), vec![])
+        }
+        Query::Asks {
+            account,
+            rows,
+            page,
+        } => {
+            let places = crate::open_asks::places(ctx, reader, account, rows, &page)?;
+            (Reply::Asks(places), vec![])
         }
         Query::As { .. } => {
             return Err(invalid(
@@ -476,7 +500,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             ));
         }
     };
-    seen_by(ctx, reply, viewer)
+    seen_by(ctx, reader, reply, viewer)
 }
 
 #[cfg(feature = "program")]

@@ -45,6 +45,7 @@ pub(super) enum Ground {
     Plain,
     Added,
     Deleted,
+    Marked,
 }
 
 pub(super) struct Line {
@@ -175,18 +176,27 @@ fn marker(kind: LineKind) -> char {
     }
 }
 
-pub(super) fn file_lines(texts: &[String], tokens: &[Vec<(Range<usize>, Token)>]) -> Vec<Item> {
+pub(super) fn file_lines(
+    texts: &[String],
+    tokens: &[Vec<(Range<usize>, Token)>],
+    marked: Option<(usize, usize)>,
+) -> Vec<Item> {
     texts
         .iter()
         .enumerate()
         .map(|(at, text)| {
+            let marked_here =
+                marked.is_some_and(|(first, last)| (first..=last).contains(&(at + 1)));
             Item::Line(Line {
                 number: Some(at as u64 + 1),
                 anchor: None,
                 marker: None,
                 text: text.clone(),
                 tokens: tokens.get(at).cloned().unwrap_or_default(),
-                ground: Ground::Plain,
+                ground: match marked_here {
+                    true => Ground::Marked,
+                    false => Ground::Plain,
+                },
             })
         })
         .collect()
@@ -320,7 +330,18 @@ pub(super) fn block(
     let reveal = rows
         .iter()
         .position(|row| matches!(row, Item::Composer(_)))
-        .map(|at| at.saturating_sub(1));
+        .map(|at| at.saturating_sub(1))
+        .or_else(|| {
+            rows.iter().position(|row| {
+                matches!(
+                    row,
+                    Item::Line(Line {
+                        ground: Ground::Marked,
+                        ..
+                    })
+                )
+            })
+        });
     let state = forge
         .lines
         .state(page, signature(&rows), rows.len(), reveal);
@@ -416,6 +437,7 @@ fn line_row(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> 
         Ground::Plain => theme.background,
         Ground::Added => theme.success_soft,
         Ground::Deleted => theme.danger_soft,
+        Ground::Marked => theme.accent_soft,
     };
     let code = document::code_line(
         id(format!("{}-code-{index}", look.key)),

@@ -8,6 +8,28 @@
       }
     ],
     [
+      "(LineRead, Option<FileLines>)",
+      {
+        "tuple": {
+          "elements": [
+            "LineRead",
+            "Option<FileLines>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Principal)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Principal"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u32)",
       {
         "tuple": {
@@ -1076,6 +1098,37 @@
       }
     ],
     [
+      "FileLines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "String"
+              ],
+              [
+                "content",
+                "Content"
+              ],
+              [
+                "total",
+                "u64"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "lines",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "FileStat",
       {
         "struct": {
@@ -1394,6 +1447,37 @@
               ],
               [
                 "count",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LineRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "at",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<u8>"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "last",
                 "u64"
               ]
             ]
@@ -1773,6 +1857,11 @@
               30,
               "Collect",
               "Op__Collect"
+            ],
+            [
+              31,
+              "RequireStatus",
+              "Op__RequireStatus"
             ]
           ]
         }
@@ -2332,6 +2421,33 @@
       }
     ],
     [
+      "Op__RequireStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "context",
+                "String"
+              ],
+              [
+                "reporter",
+                "Principal"
+              ],
+              [
+                "required",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__ReviewSubmit",
       {
         "struct": {
@@ -2582,6 +2698,26 @@
       }
     ],
     [
+      "Option<FileLines>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "FileLines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ListPage>",
       {
         "enum": {
@@ -2794,6 +2930,52 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(LineRead, Option<FileLines>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(LineRead, Option<FileLines>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(String, Principal)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, Principal)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -3301,6 +3483,16 @@
               33,
               "Collection",
               "Query__Collection"
+            ],
+            [
+              34,
+              "Lines",
+              "Query__Lines"
+            ],
+            [
+              35,
+              "StatusRequired",
+              "Query__StatusRequired"
             ]
           ]
         }
@@ -3621,6 +3813,25 @@
       }
     ],
     [
+      "Query__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reads",
+                "Vec<LineRead>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkPreviews",
       {
         "struct": {
@@ -3804,6 +4015,25 @@
               [
                 "walk",
                 "DeepWalk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__StatusRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4070,6 +4300,16 @@
               30,
               "Collection",
               "Reply__Collection"
+            ],
+            [
+              31,
+              "Lines",
+              "Reply__Lines"
+            ],
+            [
+              32,
+              "StatusRequired",
+              "Reply__StatusRequired"
             ]
           ]
         }
@@ -4371,6 +4611,25 @@
       }
     ],
     [
+      "Reply__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<(LineRead, Option<FileLines>)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkPreviews",
       {
         "struct": {
@@ -4567,6 +4826,25 @@
               [
                 "unshallow",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__StatusRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<(String, Principal)>"
               ]
             ]
           }
@@ -5182,6 +5460,32 @@
       }
     ],
     [
+      "Vec<(LineRead, Option<FileLines>)>",
+      {
+        "sequence": {
+          "elements": "(LineRead, Option<FileLines>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Principal)>",
+      {
+        "sequence": {
+          "elements": "(String, Principal)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, u32)>",
       {
         "sequence": {
@@ -5316,6 +5620,19 @@
       {
         "sequence": {
           "elements": "LineComment",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LineRead>",
+      {
+        "sequence": {
+          "elements": "LineRead",
           "length_range": {
             "end": 4294967295,
             "start": 0

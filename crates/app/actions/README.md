@@ -24,12 +24,13 @@ Every query is answered for anyone.
 
 A job's `cpu`, `memory` and `scratch` keys are kept as written and answered by `Query::Asks`
 for every attempt of its check. actions reads none of them: what they mean is the runner's
-(actions-pods reads `cpu` and `memory` as Kubernetes quantities).
+(actions-pods honors none of them: a compute run has its machine's CPU and memory).
 
 A job's `timeout-minutes` is how many minutes its check may run, at least 1 (a workflow stating
 0 is an errored run). It is kept and answered by `Query::TimeLimit` for every attempt of the check.
 A job that leaves it out has no limit: actions sets no default and no cap of its own. Ending a
-check that runs past it is the runner's: actions-pods reports it failed.
+check that runs past it is the runner's: actions-pods, the mac relay and the signer report it
+failed.
 
 ## What it tells chat
 
@@ -57,13 +58,14 @@ The legacy `Preview` operation always refuses.
 ## Repository overview
 
 CI on forge.
-`actions` watches pushes and dispatches, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches and `on.dispatch` event types).
+`actions` watches pushes and dispatches, reads `.forge/workflows/*.toml` at that exact commit and starts matching workflows (`on.push` branches, where a name ending in `*` takes every branch that starts with what comes before it, and `on.dispatch` event types).
 Manual `Trigger` reads the named commit.
 Each dispatched job receives its payload as `DISPATCH_PAYLOAD`.
 Legacy `on.change` metadata does not schedule work.
 `on.trigger` (false: `Trigger` passes the file over), `on.supersede` ("unstarted",
-below), `[notify] channel`, `[[jobs]]` with `id`, `runs-on`, `image` (for a runner that
-makes a container; none for one that is its own environment), `steps`, `env`, `inputs`,
+below), `[notify] channel`, `[[jobs]]` with `id`, `runs-on`, `image` (what the job runs in, as
+its runner reads it: for actions-pods the name of a toolchain the compute machine holds;
+none for a runner that is its own environment), `steps`, `env`, `inputs`,
 `needs`: the jobs of the file that must pass first, where a need that names no job, the
 job itself or a loop makes the run errored, and `runners`: the accounts whose claim and
 report count for the job, offered to no other runner and claimed, reported and given
@@ -91,24 +93,28 @@ listed. A check still queued or running ends superseded, posting nothing, when t
 push to its branch or the next dispatch of its event type starts; forge hears it as errored. A workflow with
 `on.supersede = "unstarted"` gives way on its line only while no runner has claimed a
 check of its run: a run a runner took goes on to its end, its waiting and queued jobs
-included. `Trigger { repo, commit }` runs every workflow at a commit but those with
+included. A dispatch starts no jobs in a workflow whose run at the same commit, of the
+same event type and payload, still answers it (each job's newest attempt passed, or is
+waiting, queued or running in a run that went on): its run is recorded with `error`
+naming the run that answers it, and nothing is told or reported to forge. `Trigger { repo, commit }` runs every workflow at a commit but those with
 `on.trigger = false`. `actions-pods` is a runner: it books each offer and claims it in
 its own run the block after, so how deep the offer arrived never matters; it runs a
-claimed check as a pod of the pods service through egress, hears it end on the pod's
-`wait` stream, keeps its `/out` in two requests (its `log` copied into files at
+claimed check as a run of a compute machine through egress, hears it end on the run's
+`wait` stream (the machine keeps its `log` in files at
 `/home/<its program id>/checks/<repo>/<commit>/<workflow>/<job>-<attempt>/log`, the
-runner's own home, which the report links and which is all that folder holds; every
-other file put as a blob of kind `output` with one `/blob {paths}` and recorded as the
-check's outputs, found with actions `Query::Outputs`), places what the jobs a check
-needs produced at `/needs/<job>/<path>` as blob inputs of its one pod (every runner
-exports `OUT` and `NEEDS` naming its outputs and needs folders, here `/out` and
-`/needs`, so a workflow's steps write `"$OUT/…"` and read `"$NEEDS/<job>/…"` whatever
-runner claims them) (an output path that would leave that folder errs the check),
-reports and deletes the pod; before it counts the pods it holds, it deletes those of
-checks that ended (a superseded one among them); a pod the pods service answers it did
-not make (a 5xx, such as the cluster's apiserver timing out) leaves the check queued,
-never errored, tried again when one of its pods ends or at a `Sweep`, and while such a
-check waits it books itself a `Sweep` a whole egress wait (`DEFAULT_WAIT`) out; a 4xx
-still errs the check at once; `Waiting` lists only the checks still queued, so one that
+runner's own home, which the report links and which is all that folder holds, and puts
+every file of `$OUT` as a blob of kind `output`, which the runner records as the check's
+outputs, found with actions `Query::Outputs`; a run that passed but whose log and out were
+not kept, or whose outputs were not recorded, errs its check, since a job that needs it
+would find nothing), places what the jobs a check needs
+produced at `$NEEDS/<job>/<path>` as blob inputs of its one run (every runner exports
+`OUT` and `NEEDS` naming its outputs and needs folders, so a workflow's steps write
+`"$OUT/…"` and read `"$NEEDS/<job>/…"` whatever runner claims them) (an output path that
+would leave that folder errs the check), reports and lets the run go; before it counts
+the runs it holds, it stops those of checks that ended (a superseded one among them); a
+run no machine started (a 5xx, or egress not carrying the request) leaves the check
+queued, never errored, tried again when one of its runs ends or at a `Sweep`, and while
+such a check waits it books itself a `Sweep` a whole egress wait (`DEFAULT_WAIT`) out; a
+4xx still errs the check at once; `Waiting` lists only the checks still queued, so one that
 ended elsewhere is not counted before its retry drops it; waiting checks take free room
 oldest first.

@@ -203,6 +203,13 @@ pub enum Op {
     RequireReview { repo: String, required: bool },
     #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, change endpoints, closed changes' heads, review pins and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Release reads a list blob (one sha1:<hex> or sha256:<hex> id a line) limit lines a block from byte from and lets go of forge's own hold on each listed object the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Anyone may. Returns the collection.", returns = Collection, example = crate::examples::collect)]
     Collect { step: CollectStep },
+    #[tool_op(description = "Require, for both merge APIs in this repository, that the source head carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose), or stop requiring it with required false. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
+    RequireStatus {
+        repo: String,
+        context: String,
+        reporter: Principal,
+        required: bool,
+    },
 }
 
 impl Op {
@@ -210,6 +217,7 @@ impl Op {
         match self {
             Op::Create { repo, .. }
             | Op::RequireReview { repo, .. }
+            | Op::RequireStatus { repo, .. }
             | Op::Configure { repo, .. }
             | Op::Push { repo, .. }
             | Op::Merge { repo, .. }
@@ -479,6 +487,17 @@ pub enum Query {
         from: u64,
         limit: u64,
     },
+    #[reads(REFS)]
+    #[ask(Reply::Lines { height: u64, page: PageResponse<(LineRead, Option<FileLines>)> })]
+    #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, a commit or tree at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
+    Lines {
+        reads: Vec<LineRead>,
+        page: PageRequest,
+    },
+    #[reads(REPOS, crate::state::STATUS_REQUIRED)]
+    #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
+    #[tool_query(description = "The statuses both merge APIs require at the source head in this repository: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
+    StatusRequired { repo: String, page: PageRequest },
 }
 
 impl Query {
@@ -495,7 +514,8 @@ impl Query {
     /// The page a listing asks for; an unpaged query has none.
     pub fn page(&self) -> Option<&PageRequest> {
         match self {
-            Query::Repos { page }
+            Query::StatusRequired { page, .. }
+            | Query::Repos { page }
             | Query::Refs { page, .. }
             | Query::Log { page, .. }
             | Query::Tree { page, .. }
@@ -508,7 +528,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. } => Some(page),
+            | Query::LinkPreviews { page, .. }
+            | Query::Lines { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -529,7 +550,8 @@ impl Query {
     /// [`Query::page`], to continue a listing with its `next` cursor.
     pub fn page_mut(&mut self) -> Option<&mut PageRequest> {
         match self {
-            Query::Repos { page }
+            Query::StatusRequired { page, .. }
+            | Query::Repos { page }
             | Query::Refs { page, .. }
             | Query::Log { page, .. }
             | Query::Tree { page, .. }
@@ -542,7 +564,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. } => Some(page),
+            | Query::LinkPreviews { page, .. }
+            | Query::Lines { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -717,6 +740,14 @@ pub enum Reply {
         height: u64,
         collection: Option<Collection>,
         page: Option<ListPage>,
+    },
+    Lines {
+        height: u64,
+        page: PageResponse<(LineRead, Option<FileLines>)>,
+    },
+    StatusRequired {
+        height: u64,
+        page: PageResponse<(String, Principal)>,
     },
 }
 

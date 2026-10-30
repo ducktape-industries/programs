@@ -1,9 +1,12 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use view::prelude::*;
+use view::{AnimationFrame, AnimationFrameRequest};
 
 mod movement;
-use movement::{Direction, FOOT_LINE, HERO_SIZE, Hero, WORLD_HEIGHT, WORLD_WIDTH, camera_axis};
+mod walking;
+use movement::{FOOT_LINE, HERO_SIZE, Hero, WORLD_HEIGHT, WORLD_WIDTH, camera_axis};
+use walking::Walking;
 
 const WALK_KEYS: [&str; 16] = [
     "left",
@@ -72,6 +75,10 @@ pub struct Town {
     hero: Hero,
     #[serde(skip)]
     pictures: Pictures,
+    #[serde(skip)]
+    walking: Walking,
+    #[serde(skip)]
+    animation_frame: Option<AnimationFrameRequest>,
 }
 
 impl View for Town {
@@ -86,23 +93,105 @@ impl View for Town {
 }
 
 impl Town {
-    fn step(&mut self, direction: Direction, cx: &mut Context<Self>) {
-        if self.hero.step(direction) {
+    fn cancel_frame(&mut self, window: &mut Window) {
+        if let Some(request) = self.animation_frame.take() {
+            window.cancel_animation_frame(request);
+        }
+    }
+
+    fn stop_walking(&mut self, window: &mut Window) {
+        self.walking.cancel();
+        self.cancel_frame(window);
+    }
+
+    fn request_walk_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = self.animation_frame.is_none() && self.walking.can_move(&self.hero);
+        if request {
+            self.animation_frame =
+                Some(window.request_animation_frame(cx.listener(Self::walk_frame)));
+        }
+    }
+
+    fn walk_frame(&mut self, frame: &AnimationFrame, window: &mut Window, cx: &mut Context<Self>) {
+        self.animation_frame = None;
+        if window.touch() {
+            self.stop_walking(window);
+            return;
+        }
+        if self
+            .walking
+            .advance_to(&mut self.hero, frame.at.as_micros() as u64)
+        {
+            cx.notify();
+        }
+        self.request_walk_frame(window, cx);
+    }
+
+    fn changed_input(&mut self, before: (i8, i8), window: &mut Window, cx: &mut Context<Self>) {
+        if self.walking.vector() != before {
+            self.cancel_frame(window);
+        }
+        if self.walking.face(&mut self.hero) {
+            cx.notify();
+        }
+        self.request_walk_frame(window, cx);
+    }
+
+    fn advance_input(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if let Some(at) = window.event_at()
+            && self
+                .walking
+                .advance_to(&mut self.hero, at.as_micros() as u64)
+        {
             cx.notify();
         }
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if window.touch() {
+            self.stop_walking(window);
             return;
         }
+        self.advance_input(window, cx);
         let modifiers = event.keystroke.modifiers;
         let shortcut = modifiers.control || modifiers.alt || modifiers.platform;
         if shortcut {
+            self.stop_walking(window);
             return;
         }
-        if let Some(direction) = Direction::from_key(&event.keystroke.key) {
-            self.step(direction, cx);
+        let before = self.walking.vector();
+        if self.walking.press(&event.keystroke.key, event.is_held) {
+            self.changed_input(before, window, cx);
+        }
+    }
+
+    fn key_up(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if window.touch() {
+            self.stop_walking(window);
+            return;
+        }
+        self.advance_input(window, cx);
+        let before = self.walking.vector();
+        if self.walking.release(&event.keystroke.key) {
+            self.changed_input(before, window, cx);
+        }
+    }
+
+    fn modifiers_changed(
+        &mut self,
+        event: &ModifiersChangedEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if window.touch() {
+            self.stop_walking(window);
+            return;
+        }
+        self.advance_input(window, cx);
+        let modifiers = event.modifiers;
+        let shortcut = modifiers.control || modifiers.alt || modifiers.platform;
+        if shortcut {
+            self.stop_walking(window);
         }
     }
 }
@@ -110,6 +199,7 @@ impl Town {
 impl Render for Town {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if window.touch() {
+            self.stop_walking(window);
             let theme = *cx.global::<Theme>();
             return div()
                 .id("town-desktop-only")
@@ -166,6 +256,8 @@ impl Render for Town {
             .aria_label("Town. Arrow keys or WASD walk. Click the field to use the keyboard.")
             .consumes_keys(WALK_KEYS)
             .on_key_down(cx.listener(Self::key_down))
+            .on_key_up(cx.listener(Self::key_up))
+            .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .on_click(|_, window, _| window.focus("town-scene"))
             .child(ground);
         div()

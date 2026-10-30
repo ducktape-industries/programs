@@ -63,6 +63,26 @@ pub enum Content {
     Oversize,
     Gitlink,
 }
+/// One read of a `Lines` batch: the file at `path` in the commit or tree `at`, lines `first..=last`.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct LineRead {
+    pub repo: String,
+    pub at: String,
+    pub path: Vec<u8>,
+    pub first: u64,
+    pub last: u64,
+}
+/// A file's lines `first..` as `Lines` answers them, with its blob and line count.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct FileLines {
+    pub blob: String,
+    pub content: Content,
+    pub total: u64,
+    pub first: u64,
+    pub lines: Vec<String>,
+}
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct BlobView {
     pub oid: String,

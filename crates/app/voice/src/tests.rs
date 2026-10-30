@@ -23,6 +23,7 @@ struct World {
     time: u64,
     eddy: AccountNumber,
     chief: AccountNumber,
+    stranger: AccountNumber,
 }
 
 fn account(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
@@ -38,6 +39,28 @@ fn account(chain: &MockChain, key: &[u8], name: &str) -> AccountNumber {
     else {
         panic!("the key acts as the account it created");
     };
+    number
+}
+
+fn agent(chain: &MockChain, manager: &[u8], key: &[u8], name: &str) -> AccountNumber {
+    let as_manager = Origin::Signed(manager.to_vec());
+    let create = identity::Op::CreateAgent { name: name.into() };
+    let made = chain
+        .submit(as_manager.clone(), identity::PROGRAM, &create)
+        .unwrap();
+    let number: AccountNumber = abi::decode(&made).unwrap();
+    chain.host(identity::PROGRAM).borrow_mut().verifier = Some(Box::new(|_, _, _, _, _| true));
+    let add = identity::Op::AddKey {
+        scheme: Scheme::Ed25519,
+        label: None,
+        consent: identity::Consent {
+            key: key.to_vec(),
+            account: number,
+            expires_at: u64::MAX,
+            proof: vec![0; 64],
+        },
+    };
+    chain.submit(as_manager, identity::PROGRAM, &add).unwrap();
     number
 }
 
@@ -62,8 +85,8 @@ fn world() -> World {
     };
     chain.init("valset", &genesis).unwrap();
     let eddy = account(&chain, EDDY, "Eddy");
-    let chief = account(&chain, CHIEF, "Chief");
-    account(&chain, STRANGER, "Stranger");
+    let chief = agent(&chain, EDDY, CHIEF, "Chief");
+    let stranger = account(&chain, STRANGER, "Stranger");
     let as_eddy = Origin::Signed(EDDY.to_vec());
     let register = Egress::Register {
         service: SERVICE.into(),
@@ -95,6 +118,7 @@ fn world() -> World {
         time: 1_000_000,
         eddy,
         chief,
+        stranger,
     }
 }
 
@@ -110,10 +134,20 @@ impl World {
     }
 
     fn open(&self, key: &[u8], session: &str, answers: Option<&str>) -> Result<Vec<u8>, Error> {
+        self.open_with(key, session, answers, self.chief)
+    }
+
+    fn open_with(
+        &self,
+        key: &[u8],
+        session: &str,
+        answers: Option<&str>,
+        with: AccountNumber,
+    ) -> Result<Vec<u8>, Error> {
         let open = Op::Open {
             session: session.into(),
             room: "dm-17-18".into(),
-            with: self.chief,
+            with,
             offer: "v=0 offer".into(),
             answers: answers.map(str::to_owned),
         };
@@ -294,6 +328,19 @@ fn only_the_owner_or_whom_the_sessions_list_names_opens_a_session() {
 }
 
 #[test]
+fn a_session_opens_only_with_an_agent() {
+    let world = world();
+    for with in [world.stranger, world.eddy, 404] {
+        let refused = world.open_with(EDDY, "person", None, with).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{with}");
+    }
+    assert!(world.in_flight().is_empty());
+    assert!(world.session("person").is_none());
+    world.open_with(EDDY, "person", None, world.chief).unwrap();
+    assert_eq!(world.session("person").unwrap().with, world.chief);
+}
+
+#[test]
 fn a_session_id_is_opened_once_and_closed_only_by_its_opener() {
     let mut world = world();
     world.open(EDDY, "talk", None).unwrap();
@@ -325,6 +372,15 @@ fn an_agent_rings_a_person_who_answers_it_with_a_session() {
     assert_eq!(ring.by, world.chief);
     assert_eq!(ring.answer, Some(Answer::Session("talk".into())));
     assert_eq!(world.session("talk").unwrap().answers, Some("back".into()));
+    assert!(world.ringing(world.eddy).is_empty());
+}
+
+#[test]
+fn only_an_agent_rings() {
+    let world = world();
+    let refused = world.ring(STRANGER, "back", world.eddy).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    assert!(world.ring_row("back").is_none());
     assert!(world.ringing(world.eddy).is_empty());
 }
 

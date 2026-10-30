@@ -1,22 +1,47 @@
-//! Nodes desktop health, network members and voting.
-use abi::hex;
-use view::FontWeight;
-use view::prelude::*;
-
-use crate::words::{self, EpochPlace};
-use crate::{Nodes, motions, table};
+//! How Nodes reads on screen, in Compute's form: on a desktop the network and its members beside
+//! the one picked; on a phone the list, and the one picked as its own page with Back.
 use valset::Motion;
-use view::design::{Ladder, Tone};
+use view::design::{Ladder, Nav};
+use view::prelude::*;
+use view::{Div, Stateful};
 
-mod health;
-pub(crate) mod phone;
+use crate::row::Status;
+use crate::{Nodes, Pick, Screen, motions, words};
+
+mod list;
+mod network;
+mod node;
+mod parts;
+mod peer;
 mod processing;
-mod storage;
-mod traffic;
 
-pub(crate) fn render(view: &Nodes, cx: &mut Context<Nodes>) -> impl IntoElement {
+pub(crate) fn render(view: &mut Nodes, touch: bool, cx: &mut Context<Nodes>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
-    let ladder = &design::POINTER;
+    let ladder = &design::ladder(touch);
+    let pages = view.pages();
+    let page = match (touch, pages.top().clone()) {
+        (true, Screen::Picked(pick)) => {
+            let close = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.back(cx));
+            design::page(
+                "nodes-picked",
+                title(view, &pick),
+                Nav::back(1, close),
+                ladder,
+                &theme,
+            )
+            .caption(subtitle(view, &pick))
+            .child(scroller("nodes-pane").child(pane(view, &pick, ladder, &theme, cx)))
+            .into_any_element()
+        }
+        (true, Screen::Nodes) => root(view, ladder, &theme, cx)
+            .child(list::render(view, ladder, &theme, cx))
+            .into_any_element(),
+        (false, _) => root(view, ladder, &theme, cx)
+            .child(desktop(view, ladder, &theme, cx))
+            .into_any_element(),
+    };
+    let back = (touch && (pages.depth() > 0 || view.voting.confirming.is_some()))
+        .then(|| cx.listener(|view: &mut Nodes, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("nodes")
         .flex()
@@ -24,209 +49,172 @@ pub(crate) fn render(view: &Nodes, cx: &mut Context<Nodes>) -> impl IntoElement 
         .size_full()
         .bg(theme.background)
         .text_color(theme.foreground)
-        .text_size(design::text::BODY)
-        .child(head(view, cx, &theme, ladder))
-        .child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .gap_3()
-                .px(px(table::INSET))
-                .pb(px(table::INSET))
-                .child(numbers(view, cx, &theme, ladder))
-                .children(motions::confirm(view, cx, &theme, ladder))
-                .children(motions::outcome(view, cx, &theme, ladder))
-                .child(
-                    div()
-                        .id("nodes-scroll")
-                        .flex_1()
-                        .min_h(px(0.))
-                        .overflow_scroll()
-                        .child(health::render(view, cx, &theme, ladder))
-                        .child(body(view, cx, &theme, ladder))
-                        .children(motions::sections(view, cx, &theme, ladder)),
-                ),
+        .text_type(ladder.body)
+        .when_some(back, |root, back| root.on_back(back))
+        .children(motions::confirm(view, cx, &theme, ladder))
+        .children(
+            outcome_here(view)
+                .then(|| motions::outcome(view, cx, &theme, ladder))
+                .flatten(),
         )
+        .child(page)
 }
 
-fn head(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
-    let status = view.status.ready();
-    let title = status.map_or(words::NODES.into(), |status| status.chain_id.clone());
-    let door = view.voting.votes().then(|| {
-        let press = |open: bool| {
-            cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
-                view.press(Motion::Door { open }, cx)
-            })
+fn outcome_here(view: &Nodes) -> bool {
+    let refused = matches!(view.voting.outcome, Some(Err(_)));
+    let pressed_here = view.voting.pressed_on == view.open();
+    refused || pressed_here
+}
+
+fn root(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> design::Page {
+    design::page("nodes-page", words::NODES, Nav::Child, ladder, theme)
+        .caption(state(view))
+        .when_some(door(view, ladder, theme, cx), |page, door| {
+            page.trailing(door)
+        })
+}
+
+fn state(view: &Nodes) -> String {
+    let Some(nodes) = view.nodes.ready() else {
+        return view.status.ready().map_or(String::new(), |status| {
+            format!("block {}", design::grouped(status.height))
+        });
+    };
+    let validators: Vec<_> = nodes.iter().filter(|node| node.validator).collect();
+    let synced = validators
+        .iter()
+        .filter(|node| view.cells(node).status == Status::InSync)
+        .count() as u64;
+    let residents = (nodes.len() - validators.len()) as u64;
+    let mut parts = Vec::new();
+    if view.heard().is_some() {
+        parts.push(format!(
+            "{} of {} validators in sync",
+            design::grouped(synced),
+            design::grouped(validators.len() as u64)
+        ));
+    } else {
+        parts.push(design::plural(
+            validators.len() as u64,
+            "validator",
+            "validators",
+        ));
+    }
+    parts.push(design::plural(residents, "resident", "residents"));
+    if let Some(status) = view.status.ready() {
+        parts.push(format!("block {}", design::grouped(status.height)));
+    }
+    parts.join(" · ")
+}
+
+fn door(
+    view: &Nodes,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> Option<Stateful<Div>> {
+    if !view.voting.votes() {
+        return None;
+    }
+    let button = |open: bool, cx: &mut Context<Nodes>| {
+        let press = cx.listener(move |view: &mut Nodes, _: &ClickEvent, _, cx| {
+            view.press(Motion::Door { open }, cx)
+        });
+        let id = if open {
+            "nodes-door-open"
+        } else {
+            "nodes-door-close"
         };
+        design::button(id, words::door(open).label, ladder, theme, press)
+            .kind(design::Kind::Outline)
+            .small()
+            .enabled(view.voting.pressable())
+    };
+    Some(
         div()
             .id("nodes-door")
             .flex()
-            .gap_1()
-            .child(
-                design::button(
-                    "nodes-door-open",
-                    words::door(true).label,
-                    ladder,
-                    theme,
-                    press(true),
-                )
-                .kind(design::Kind::Outline)
-                .enabled(view.voting.pressable()),
-            )
-            .child(
-                design::button(
-                    "nodes-door-close",
-                    words::door(false).label,
-                    ladder,
-                    theme,
-                    press(false),
-                )
-                .kind(design::Kind::Outline)
-                .enabled(view.voting.pressable()),
-            )
-    });
-    design::page_header("nodes", title, ladder, theme)
-        .when_some(status, |header, status| {
-            header.state(pulse(view.answering(), status, theme))
-        })
-        .when_some(door, |header, door| header.action(door))
+            .gap(design::space::XS)
+            .child(button(true, cx))
+            .child(button(false, cx)),
+    )
 }
 
-fn pulse(answering: bool, status: &NodeStatus, theme: &Theme) -> impl IntoElement {
-    let tone = match answering {
-        true => Tone::Good,
-        false => Tone::Danger,
-    };
+fn desktop(view: &mut Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Div {
+    let left = list::render(view, ladder, theme, cx)
+        .w(design::rem(300.))
+        .flex_none()
+        .border_r_1()
+        .border_color(theme.border);
+    let pick = view.pick.clone();
+    let right = scroller("nodes-pane")
+        .flex_1()
+        .min_w(px(0.))
+        .child(pane(view, &pick, ladder, theme, cx));
+    div().flex().flex_1().min_h(px(0.)).child(left).child(right)
+}
+
+fn scroller(id: &'static str) -> Stateful<Div> {
     div()
-        .id("nodes-pulse")
+        .id(id)
         .flex()
-        .items_center()
-        .gap(design::space::XS)
-        .child(design::status(
-            "nodes-pulse-word",
-            words::pulse(answering),
-            tone,
-            theme,
-        ))
-        .child(format!("· {}", words::THIS_NODE))
-        .child(design::mono(design::short_hex(&hex(&status.identity))))
+        .flex_col()
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
 }
 
-fn numbers(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let status = match &view.status {
-        Loadable::Ready(status) | Loadable::Reloading(status, _) => status,
-        Loadable::Failed(refusal) => {
-            let retry =
-                cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.retry_status(cx));
-            return design::refused(
-                "nodes-status",
-                design::sentence(refusal),
-                ladder,
-                theme,
-                retry,
-            )
-            .into_any_element();
-        }
-        Loadable::Idle | Loadable::Loading(_) => {
-            return design::quiet(words::READING_STATUS, theme)
-                .id("nodes-status-loading")
-                .into_any_element();
-        }
+fn pane(
+    view: &mut Nodes,
+    pick: &Pick,
+    ladder: &Ladder,
+    theme: &Theme,
+    cx: &mut Context<Nodes>,
+) -> AnyElement {
+    let member = match pick {
+        Pick::Network => return network::render(view, ladder, theme, cx).into_any_element(),
+        Pick::Member(key) => view
+            .nodes
+            .ready()
+            .and_then(|nodes| nodes.iter().find(|node| node.key == *key))
+            .cloned(),
     };
-    let last = view.last_block.map(|time| {
-        design::figure(
-            "nodes-status-last-block",
-            "Last block",
-            design::clock(time),
-            ladder,
-            theme,
-        )
-    });
-    let block_time = format!("{:.1} s", status.block_time_ms as f64 / 1000.);
-    let epoch = EpochPlace::of(status).map(|epoch| {
-        design::figure(
-            "nodes-status-epoch",
-            format!("Epoch {}", design::grouped(epoch.epoch)),
-            format!("{} / {}", epoch.into, epoch.length),
-            ladder,
-            theme,
-        )
-        .note(epoch.next())
-    });
-    div()
-        .id("nodes-status")
-        .flex()
-        .flex_wrap()
-        .gap_x(design::space::XL)
-        .gap_y(design::space::SM)
-        .py(design::space::LG)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(design::figure(
-            "nodes-status-height",
-            words::HEIGHT,
-            design::grouped(status.height),
-            ladder,
-            theme,
-        ))
-        .children(last)
-        .child(design::figure(
-            "nodes-status-block-time",
-            words::BLOCK_TIME,
-            block_time,
-            ladder,
-            theme,
-        ))
-        .children(epoch)
-        .into_any_element()
-}
-
-fn body(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    match &*view.nodes {
-        Loadable::Idle | Loadable::Loading(_) => design::quiet(words::READING_MEMBERS, theme)
-            .id("nodes-loading")
+    match member {
+        Some(member) if view.is_this(&member) => {
+            node::render(view, &member, ladder, theme, cx).into_any_element()
+        }
+        Some(member) => peer::render(view, &member, ladder, theme, cx).into_any_element(),
+        None => parts::block(theme)
+            .id("nodes-gone")
+            .child(design::quiet(words::NOT_A_MEMBER, theme))
             .into_any_element(),
-        Loadable::Failed(refusal) => {
-            let retry = cx.listener(|view: &mut Nodes, _: &ClickEvent, _, cx| view.read(cx));
-            design::refused("nodes", design::sentence(refusal), ladder, theme, retry)
-                .into_any_element()
-        }
-        Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) if nodes.is_empty() => {
-            design::empty_state(
-                "nodes-empty",
-                "server",
-                words::NO_MEMBERS,
-                words::NO_MEMBERS_WHY,
-                ladder,
-                theme,
-            )
-            .into_any_element()
-        }
-        Loadable::Ready(_) | Loadable::Reloading(_, _) if view.status.ready().is_none() => {
-            div().into_any_element()
-        }
-        Loadable::Ready(nodes) | Loadable::Reloading(nodes, _) => {
-            table::table(view, nodes, cx, theme, ladder).into_any_element()
-        }
     }
 }
 
-pub(crate) fn section(id: &'static str, label: String, theme: &Theme) -> impl IntoElement {
-    div()
-        .id(id)
-        .role(Role::Heading)
-        .aria_level(2)
-        .h(design::size::CONTROL)
-        .flex()
-        .items_end()
-        .pb_1()
-        .px_2()
-        .border_b_1()
-        .border_color(theme.border)
-        .text_size(design::text::SECONDARY)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.muted)
-        .child(label)
+fn title(view: &Nodes, pick: &Pick) -> String {
+    match pick {
+        Pick::Network => view
+            .status
+            .ready()
+            .map_or(words::NETWORK.to_owned(), |status| status.chain_id.clone()),
+        Pick::Member(key) => design::short_hex(&abi::hex(key)),
+    }
+}
+
+fn subtitle(view: &Nodes, pick: &Pick) -> String {
+    match pick {
+        Pick::Network => words::NETWORK.to_owned(),
+        Pick::Member(key) => {
+            let node = view
+                .nodes
+                .ready()
+                .and_then(|nodes| nodes.iter().find(|node| node.key == *key));
+            match node {
+                Some(node) if view.is_this(node) => words::THIS_NODE.to_owned(),
+                Some(node) if node.validator => words::VALIDATOR.to_owned(),
+                Some(_) => words::RESIDENT.to_owned(),
+                None => words::NOT_A_MEMBER.to_owned(),
+            }
+        }
+    }
 }

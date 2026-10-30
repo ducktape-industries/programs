@@ -19,7 +19,10 @@ only.
   operations then require an open change and an `Approve` by a named reviewer
   other than the author, with `commit_oid` equal to the source; the target may
   have moved since the review. Each reviewer's latest non-comment decision controls;
-  a later comment does not revoke it. Repositories default to no review gate. `Rebase` builds the same kind of commit for an open change on
+  a later comment does not revoke it. Repositories default to no review gate. A repository
+  can also `RequireStatus`: both merge operations then refuse unless the source head carries
+  that context's status `Passed`, reported by the account the requirement names (anyone
+  reports a status under their own account). Repositories default to none. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
   number through a rebase. Callers review and test the source they pass to a
   merge; statuses report evidence without moving a branch.
@@ -32,7 +35,7 @@ only.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `Protect`, `RequireReview` and `Archive` write that row, so the
+  `Configure`, `Protect`, `RequireReview`, `RequireStatus` and `Archive` write that row, so the
   settings' own policy decides them. A repository created before the settings row has none,
   and those three write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
@@ -122,6 +125,7 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Log { repo: r, from: feature, cursor: None, limit: 20 }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
 | `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
 | `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |
+| `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
 | `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes |
 | `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
@@ -262,7 +266,7 @@ A repository's writers are whoever its list in the access program allows, at
 (`access::Op::Set`). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
-`Protect`, `RequireReview` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
+`Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
 repository's list unless the owner sets one of its own. While the ownership role is bound
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
@@ -285,6 +289,7 @@ not independent object-retention roots; a surviving change is what needs its OID
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
 | `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
+| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` at the source head for both merge APIs (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
@@ -337,6 +342,12 @@ saying PASS nor an approval of a different source permits the merge. A head
 that moves between reading `expected_into`/`expected_from` and the merge
 retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
+
+With `RequireStatus { context, reporter, required: true }`, both merge APIs refuse
+`wrong_state` unless `expected_from` carries a status in `context` reported by
+`reporter` whose state is `Passed`, naming the state they found (or `absent`). A
+status of the same context from anyone else does not count. The target may have
+moved since; a rebase makes a new source head, which needs the status again.
 
 An author opens with `reviewers` naming who should review; Forge sends those
 reviewers a notice directly. A passing reviewer submits `ReviewSubmit` with

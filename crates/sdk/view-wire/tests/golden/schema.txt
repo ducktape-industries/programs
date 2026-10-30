@@ -14,6 +14,7 @@ chain.traffic None Ask -> Page
 chain.tx None TxAsk -> Option<Located>
 chain.txs None TxRange -> TxPage
 clipboard.files None () -> Pasted
+clipboard.image None SaveFile -> ()
 clipboard.read None () -> Clipboard
 clipboard.write None String -> ()
 clock.ticks None i64 -> ()
@@ -49,6 +50,7 @@ live.subscribe None LiveSubscribe -> LiveItem
 live.tracks None String -> Watching
 microphone.chime None Option<String> -> ()
 microphone.devices None () -> AudioDevices
+notify.answered None () -> Answered
 notify.needs None Needs -> ()
 notify.post None Notification -> Delivery
 notify.seen None String -> ()
@@ -69,6 +71,7 @@ store.list None String -> Vec<String>
 store.secret_get None String -> Option<Vec<u8>>
 store.secret_set None (String, Option<Vec<u8>>) -> ()
 store.set None (String, Option<Vec<u8>>) -> ()
+vault.call None String -> String
 voice.answer None VoiceAnswer -> ()
 voice.mute None VoiceMute -> ()
 voice.open None VoiceOpen -> VoiceItem
@@ -78,6 +81,7 @@ voice.send None VoiceSend -> ()
 () = Primitive(0)
 (String, Option<Vec<u8>>) = Tuple { elements: ["String", "Option<Vec<u8>>"] }
 (String, Vec<u8>) = Tuple { elements: ["String", "Vec<u8>"] }
+Answered = Struct { fields: NamedFields([("tag", "String"), ("key", "String"), ("text", "String")]) }
 Ask = Struct { fields: NamedFields([("halo_after", "Option<HaloKey>"), ("halo_limit", "u32"), ("peer_after", "Option<Vec<u8>>"), ("peer_limit", "u32"), ("egress_after", "Option<String>"), ("egress_limit", "u32")]) }
 AudioDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("kind", "AudioKind")]) }
 AudioDevices = Struct { fields: NamedFields([("inputs", "Vec<AudioDevice>"), ("outputs", "Vec<AudioDevice>")]) }
@@ -99,7 +103,7 @@ BlockRef = Enum { tag_width: 1, variants: [(0, "Height", "BlockRef__Height"), (1
 BlockRef__Height = Struct { fields: UnnamedFields(["u64"]) }
 BlockRef__Id = Struct { fields: UnnamedFields(["[u8; 32]"]) }
 CameraDevice = Struct { fields: NamedFields([("id", "String"), ("name", "String"), ("default", "bool"), ("facing", "Facing")]) }
-Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf")] }
+Capability = Enum { tag_width: 1, variants: [(0, "Chain", "Capability__Chain"), (1, "Program", "Capability__Program"), (2, "Op", "Capability__Op"), (3, "Invite", "Capability__Invite"), (4, "Link", "Capability__Link"), (5, "Blob", "Capability__Blob"), (6, "Host", "Capability__Host"), (7, "Clock", "Capability__Clock"), (8, "Clipboard", "Capability__Clipboard"), (9, "Notify", "Capability__Notify"), (10, "Store", "Capability__Store"), (11, "Web", "Capability__Web"), (12, "Live", "Capability__Live"), (13, "Camera", "Capability__Camera"), (14, "Microphone", "Capability__Microphone"), (15, "File", "Capability__File"), (16, "Artifact", "Capability__Artifact"), (17, "Socket", "Capability__Socket"), (18, "Key", "Capability__Key"), (19, "Voice", "Capability__Voice"), (20, "Sound", "Capability__Sound"), (21, "Perf", "Capability__Perf"), (22, "Vault", "Capability__Vault"), (23, "Screen", "Capability__Screen")] }
 Capability__Artifact = Struct { fields: Empty }
 Capability__Blob = Struct { fields: Empty }
 Capability__Camera = Struct { fields: Empty }
@@ -117,9 +121,11 @@ Capability__Notify = Struct { fields: Empty }
 Capability__Op = Struct { fields: Empty }
 Capability__Perf = Struct { fields: Empty }
 Capability__Program = Struct { fields: Empty }
+Capability__Screen = Struct { fields: Empty }
 Capability__Socket = Struct { fields: Empty }
 Capability__Sound = Struct { fields: Empty }
 Capability__Store = Struct { fields: Empty }
+Capability__Vault = Struct { fields: Empty }
 Capability__Voice = Struct { fields: Empty }
 Capability__Web = Struct { fields: Empty }
 CarriedView = Struct { fields: NamedFields([("size", "u64"), ("manifest", "Option<Manifest>")]) }
@@ -180,10 +186,11 @@ Needs = Struct { fields: NamedFields([("items", "Vec<Need>")]) }
 NetworkStatus = Struct { fields: NamedFields([("height", "u64"), ("members", "Vec<Peer>")]) }
 NewBlob = Struct { fields: NamedFields([("kind", "String"), ("body", "BlobBody")]) }
 NodeStatus = Struct { fields: NamedFields([("chain_id", "String"), ("time", "u64"), ("block_time_ms", "u64"), ("epoch_length", "u64"), ("height", "u64"), ("tip", "[u8; 32]"), ("root", "[u8; 32]"), ("epoch", "u64"), ("identity", "Vec<u8>"), ("contract", "u32")]) }
+NoticeAnswer = Struct { fields: NamedFields([("key", "String"), ("label", "String"), ("typed", "bool")]) }
 NoticeKind = Enum { tag_width: 1, variants: [(0, "Notice", "NoticeKind__Notice"), (1, "Call", "NoticeKind__Call")] }
 NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
-Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String")]) }
+Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
 Option<Block> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Block")] }
 Option<CarriedView> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "CarriedView")] }
 Option<Change> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Change")] }
@@ -308,6 +315,7 @@ Vec<HostCalls> = Sequence { length_width: 4, length_range: 0..=4294967295, eleme
 Vec<Namespace> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Namespace" }
 Vec<Need> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Need" }
 Vec<NewBlob> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NewBlob" }
+Vec<NoticeAnswer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "NoticeAnswer" }
 Vec<Peer> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "Peer" }
 Vec<PeerObservation> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerObservation" }
 Vec<PeerPath> = Sequence { length_width: 4, length_range: 0..=4294967295, elements: "PeerPath" }
@@ -1204,6 +1212,12 @@ Node enum
     link: Str
     style: U32
     open: Bool
+  21 Screen struct
+    id: TypeName("WireRepr")
+    style: U32
+    object_fit: TypeName("ImageObjectFit")
+    on_state: Option(U32)
+    publish: Option(TypeName("LiveTrack"))
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

@@ -11,6 +11,16 @@ last-message previews, newest first, with More chats and Refresh chats. Opening
 a chat reads its history and shows its newest message; reaching the first loaded
 message reads the page before it, which lands above without moving the message
 being read. Text can be sent from the message field. Media appears as a short label.
+A forum group opens to its topics instead of one history: pinned topics above
+the rest, each with its icon, last message, time and unread count. On a desktop
+the chat list folds to a rail of chat photos beside the topics. A topic reads
+and sends in its own thread (`messages.getReplies`, `top_msg_id`) and marks
+itself read with `messages.readDiscussion`. New topic sets a name, a colour and
+an optional icon from Telegram's topic icon set, drawn by its emoji. A topic's
+menu edits, pins, mutes, closes, reopens or deletes it, as the account's rights
+allow, and a closed topic shows a closed bar with Reopen for whoever may change
+it. Telegram's six topic colours draw in the kit's five tones: blue in the
+neutral tone, rose and red in danger.
 Live updates change the history and previews; missing updates are fetched after
 a gap or reconnect, including a channel's separate update counter.
 

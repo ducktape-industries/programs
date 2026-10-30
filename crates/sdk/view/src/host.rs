@@ -104,7 +104,7 @@ struct Registry {
     pending: HashMap<u64, Rc<RefCell<Slot>>>,
     cancels: Vec<u64>,
     diagnostics: HashMap<u64, String>,
-    hosted: Option<Vec<String>>,
+    hosted: Option<methods::Hosted>,
     asked_hosted: bool,
     unknown: std::collections::BTreeSet<String>,
     stands_no_question: Option<Error>,
@@ -270,7 +270,7 @@ impl Host {
         async move { asked.await.ok() }
     }
     pub(crate) fn learn(&self, hosted: methods::Hosted) {
-        self.0.borrow_mut().hosted = Some(hosted.kinds);
+        self.0.borrow_mut().hosted = Some(hosted);
     }
     pub(crate) fn wants_hosted(&self) -> bool {
         let mut registry = self.0.borrow_mut();
@@ -287,7 +287,7 @@ impl Host {
     pub(crate) fn lacked(&self) -> Vec<String> {
         let registry = self.0.borrow();
         let unlisted = |kind: &&String| match &registry.hosted {
-            Some(kinds) => !kinds.contains(*kind),
+            Some(hosted) => hosted.level < crate::wire::WIRE_LEVEL && !hosted.has(kind),
             None => kind.as_str() == <methods::HostMethods as Method>::KIND,
         };
         registry.unknown.iter().filter(unlisted).cloned().collect()

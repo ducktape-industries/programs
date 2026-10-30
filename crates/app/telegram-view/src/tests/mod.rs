@@ -7,6 +7,8 @@ mod screens;
 mod security;
 mod send;
 mod server;
+mod stickers;
+mod topics;
 mod updates;
 use super::*;
 use server::Boxed;

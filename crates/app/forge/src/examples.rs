@@ -432,9 +432,38 @@ pub(crate) fn require_review() -> Op {
     }
 }
 
+pub(crate) fn require_status() -> Op {
+    Op::RequireStatus {
+        repo: "project".into(),
+        context: "ci/test".into(),
+        reporter: Principal::Account(17),
+        required: true,
+    }
+}
+
+pub(crate) fn status_required() -> Query {
+    Query::StatusRequired {
+        repo: repo(),
+        page: page(),
+    }
+}
+
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews {
         paths: vec![vec![repo(), "1".into()]],
+        page: page(),
+    }
+}
+
+pub(crate) fn lines() -> Query {
+    Query::Lines {
+        reads: vec![LineRead {
+            repo: repo(),
+            at: oid(),
+            path: b"src/lib.rs".to_vec(),
+            first: 120,
+            last: 148,
+        }],
         page: page(),
     }
 }

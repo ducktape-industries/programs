@@ -277,10 +277,15 @@ fn body(
                 .into_any_element()
         }
         false => {
+            let marked = forge
+                .nav()
+                .blob
+                .as_ref()
+                .and_then(|(path, _)| forge.marked_lines(path));
             let shown = Shown {
                 key: "forge-blob-lines",
-                page: lines::page_of(oid),
-                rows: lines::file_lines(&shown.rows, &shown.tokens),
+                page: lines::page_of((oid, marked)),
+                rows: lines::file_lines(&shown.rows, &shown.tokens, marked),
                 head: None,
                 wrapped: forge.wrap,
             };

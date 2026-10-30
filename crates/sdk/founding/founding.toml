@@ -96,6 +96,10 @@ code = "wake.wasm"
 id = "harness"
 code = "harness.wasm"
 
+[[programs]]
+id = "ducktape-industries/model-adapter"
+code = "model-adapter.wasm"
+
 [[views]]
 name = "explorer"
 code = "explorer_view.wasm"

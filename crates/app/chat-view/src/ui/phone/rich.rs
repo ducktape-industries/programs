@@ -11,9 +11,12 @@ use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
 use crate::Chat;
+use crate::Pane;
+use crate::copy_picture::Holder;
 use crate::custom::Custom;
 use crate::markup::{Piece, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
+use crate::ui::message::Whose;
 use chat::view::Names;
 use chat::{Block, Principal, Span};
 use view::design::Ladder;
@@ -25,6 +28,7 @@ const CODE_LANG: Rems = design::rem(10.);
 pub(super) fn blocks(
     chat: &Chat,
     message: &ChatMessage,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -36,15 +40,11 @@ pub(super) fn blocks(
         return vec![text.into_any_element()];
     }
     let key = format!("chat-message-{}", message.id);
-    drawn(
-        chat,
-        &key,
-        &message.blocks,
-        Some(&message.from),
-        cx,
-        theme,
-        ladder,
-    )
+    let whose = Whose {
+        author: Some(&message.from),
+        holder: crate::copy_picture::holder(pane, message),
+    };
+    whose_drawn(chat, &key, &message.blocks, whose, cx, theme, ladder)
 }
 
 pub(crate) fn drawn(
@@ -56,19 +56,36 @@ pub(crate) fn drawn(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
+    let whose = Whose {
+        author,
+        holder: None,
+    };
+    whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
+}
+
+fn whose_drawn(
+    chat: &Chat,
+    key: &str,
+    blocks: &[Block],
+    whose: Whose<'_>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<AnyElement> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
-    pieces(blocks, names, &chat.session.chain_id, author, &sites)
+    pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| {
             let id = format!("{key}-block-{index}");
             match piece {
-                Piece::Chat(block) => block_view(chat, id, block, names, cx, theme, ladder),
+                Piece::Chat(block) => block_view(chat, id, block, whose.holder, cx, theme, ladder),
                 Piece::Gallery(files) => crate::ui::attachment::gallery::view(
                     chat,
                     format!("{key}-gallery"),
                     &files,
+                    whose.holder,
                     cx,
                     theme,
                     ladder,
@@ -80,6 +97,14 @@ pub(crate) fn drawn(
                 Piece::Linked(link, n) => artifact(format!("{id}-link-{n}"), link)
                     .w_full()
                     .into_any_element(),
+                Piece::Code(url, link, n) => crate::code_cards::card(
+                    chat,
+                    &format!("{id}-code-{n}"),
+                    (url.as_str(), &link),
+                    true,
+                    cx,
+                    (theme, ladder),
+                ),
                 Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
                 Piece::Markdown(block) => {
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)
@@ -93,11 +118,13 @@ fn block_view(
     chat: &Chat,
     id: String,
     block: &Block,
-    names: &Names,
+    holder: Option<Holder>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let empty = Names::empty();
+    let names = chat.names.ready().unwrap_or(&empty);
     match block {
         Block::Citations(citations) => {
             let rows = citations
@@ -161,7 +188,9 @@ fn block_view(
                 .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
                 .into_any_element(),
         },
-        Block::Attachment(file) => crate::ui::attachment::view(chat, id, file, cx, theme, ladder),
+        Block::Attachment(file) => {
+            crate::ui::attachment::view(chat, id, file, holder, cx, theme, ladder)
+        }
         Block::Notice(notice) => div()
             .id(format!("{id}-notice"))
             .flex()

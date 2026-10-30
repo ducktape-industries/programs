@@ -101,6 +101,7 @@ pub(super) fn screen(
     };
     page.caption(caption)
         .children(parts::room_notice(chat, cx, theme, ladder))
+        .children(parts::confirmation(chat, cx, theme, ladder))
         .child(body)
         .into_any_element()
 }

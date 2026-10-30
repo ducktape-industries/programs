@@ -199,6 +199,7 @@ pub(crate) fn relayable(
     crate::deploy::validate(ctx, target, payload, rollback)?;
     if target == chat::PROGRAM {
         crate::citations::validate(ctx, payload)?;
+        crate::pasted_code::validate(payload)?;
     }
     let env = ctx.env();
     let bound = |role: &str| env.roles.get(role).is_some_and(|program| program == target);
@@ -1059,6 +1060,9 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), Some(step)),
             Err(error) => return Ok(Performed::Result((refusal(&error), true))),
         };
+        if let Err(error) = crate::conversations::in_place(ctx, &owner, &writes) {
+            return Ok(Performed::Result((refusal(&error), true)));
+        }
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call, &writes).await;
         let arming = crate::woken::arming(&writes);

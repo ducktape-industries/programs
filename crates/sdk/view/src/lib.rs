@@ -46,7 +46,7 @@ pub use interactivity::{
 pub use list::{List, ListState, list};
 pub use media::{
     Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
-    TrackState, camera, microphone, remote_audio, remote_video,
+    Screen, TrackState, camera, microphone, remote_audio, remote_video, screen,
 };
 pub use primitives::{
     Anchored, Canvas, Deferred, ImageSource, ImageStyle, Img, StyledImage, Svg, Transformation,
@@ -86,7 +86,7 @@ pub mod prelude {
         TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState, Window,
         anchored, artifact, blob_img, camera, canvas, deferred, design, div, export_notifier,
         export_view, hsla, img, list, memo, microphone, modal_overlay, px, remote_audio,
-        remote_video, rems, resize_handle, rgb, sensor, sheet, svg, uniform_list, web,
+        remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg, uniform_list, web,
     };
 }
 mod text;

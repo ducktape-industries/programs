@@ -1,5 +1,5 @@
-//! The Network section's traffic read: one current page, each list on its own cursor, the
-//! newest ask always the one shown.
+//! This node's traffic read: one current page, each list on its own cursor, the newest ask always
+//! the one shown.
 use view::methods::ChainTraffic;
 use view::methods::traffic::{Ask, HaloKey, Page};
 use view::prelude::*;
@@ -11,6 +11,7 @@ pub(crate) const ROWS: u32 = 20;
 pub(crate) struct Traffic {
     pub(crate) page: Loadable<Page>,
     pub(crate) ask: Ask,
+    pub(crate) shown: Shown,
     reading: Read,
 }
 
@@ -24,9 +25,22 @@ impl Default for Traffic {
                 egress_limit: ROWS,
                 ..Ask::default()
             },
+            shown: Shown::Peers,
             reading: Read::Idle,
         }
     }
+}
+
+/// Which of the node's tables its Network block shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shown {
+    Peers,
+    Lanes,
+    Services,
+}
+
+impl Shown {
+    pub(crate) const ALL: [Shown; 3] = [Shown::Peers, Shown::Lanes, Shown::Services];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

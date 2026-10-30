@@ -4,18 +4,25 @@ use std::ops::Range;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::{Block, Mark, Notice};
+use crate::{Block, Mark, Notice, Span};
 
 /// The message as one line of text, blocks joined by a space. A block's
 /// spans are runs of one text split where a mark starts or ends, so they
 /// join as they are.
 pub fn plain_text(blocks: &[Block]) -> String {
+    plain_text_quoting(blocks, |_| None)
+}
+
+pub(crate) fn plain_text_quoting(
+    blocks: &[Block],
+    mut quoted: impl FnMut(&[Span]) -> Option<String>,
+) -> String {
+    let joined = |spans: &[Span]| spans.iter().map(|s| s.text.as_str()).collect::<String>();
     let mut out = String::new();
     for block in blocks {
         let piece = match block {
-            Block::Paragraph(spans) | Block::Quote(spans) => {
-                spans.iter().map(|s| s.text.as_str()).collect::<String>()
-            }
+            Block::Paragraph(spans) => joined(spans),
+            Block::Quote(spans) => quoted(spans).unwrap_or_else(|| joined(spans)),
             Block::Code { text, .. } => text.clone(),
             Block::Attachment(file) => file.name.clone(),
             Block::Notice(notice) => notice_text(notice),

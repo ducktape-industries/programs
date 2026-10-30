@@ -33,6 +33,7 @@ impl Chat {
         .detach();
         cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
             Ok(key) if key == crate::read::key(&chat.session.signer) => chat.merge_reads(cx),
+            Ok(key) if key == crate::read::seen_key(&chat.session.signer) => chat.load_seen(cx),
             Ok(_) => {}
             Err(refusal) => cx.log_refused("the store's changes", &refusal),
         })
@@ -66,6 +67,16 @@ impl Chat {
             Err(refusal) => cx.log_refused("the route", &refusal),
         })
         .detach();
+        let hosted = cx.host().hosted();
+        cx.spawn(async move |this, cx| {
+            let answers_hosted = (hosted.await).is_some_and(|hosted| {
+                hosted.has(<view::methods::NotifyAnswered as view::methods::Method>::KIND)
+            });
+            if answers_hosted {
+                let _ = this.update(cx, |chat, cx| chat.follow_answers(cx));
+            }
+        })
+        .detach();
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
             Ok(head) => {
                 chat.widgets_ticked(head.time, cx);
@@ -94,6 +105,19 @@ impl Chat {
         cx.follow::<Changes<ownership::Ownership>>((), |chat, head, cx| match head {
             Ok(change) => chat.ownership_moved(change, cx),
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
+        })
+        .detach();
+    }
+
+    fn follow_answers(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<view::methods::NotifyAnswered>((), |chat, answered, cx| match answered {
+            Ok(answered) => {
+                if let Some(reply) = crate::answered::reply(&answered) {
+                    chat.post_in_thread(reply.room, reply.root, reply.body, cx);
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("answers on notices", &refusal),
         })
         .detach();
     }

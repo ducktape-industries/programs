@@ -34,12 +34,12 @@ fn measured(ask: SlowBlocksAsk) -> Result<SlowBlocksPage, Error> {
 fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     let (mut cx, _) = ready();
     cx.host().handle::<ChainSlowBlocks>(measured);
-    cx.simulate_click("nodes-health-refresh");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-health-refresh");
     let detail = texts_of(&cx, "nodes-processing-detail").join(" ");
-    assert!(detail.contains("Block 4200 · processing 2000 ms"));
+    assert!(detail.contains("Block 4,200 · processing 2000 ms"));
     assert!(detail.contains("Committing: 1000 ms"));
     assert!(detail.contains("harness · position 2 · 600 ms · abcdef"));
+    assert!(cx.find("history-processing").is_some());
     assert_eq!(
         cx.host().requests::<ChainSlowBlocks>().last(),
         Some(&SlowBlocksAsk {
@@ -48,27 +48,18 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
             limit: 101,
         })
     );
-    cx.simulate_click("nodes-point-previous");
-    cx.run_until_parked();
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text == "No retained processing measurement for the selected block.")
-    );
+    click(&mut cx, "nodes-point-previous");
+    assert!(cx.has_text("No retained processing measurement for the selected block."));
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.starts_with("Slow-block processing (ms)"))
-    );
-    cx.simulate_click("nodes-processing-4200");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-network");
+    assert!(cx.has_text("Processing · slow blocks only"));
+    click(&mut cx, "nodes-point-next");
     assert!(
         texts_of(&cx, "nodes-health-detail")
             .join(" ")
-            .contains("Block 4200 at")
+            .contains("Block 4,200 at")
     );
     assert!(
         texts_of(&cx, "nodes-processing-detail")
@@ -80,20 +71,13 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
 #[test]
 fn older_hosts_do_not_turn_unavailable_processing_into_zero() {
     let (cx, _) = ready();
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.starts_with("Slow-block processing unavailable:"))
-    );
-    assert!(
-        !cx.texts()
-            .iter()
-            .any(|text| text.contains("processing 0 ms"))
-    );
+    assert!(shows(&cx, "Slow-block processing unavailable:"));
+    assert!(cx.find("history-processing").is_none());
+    assert!(!shows(&cx, "processing 0 ms"));
     assert!(
         texts_of(&cx, "nodes-health-detail")
             .join(" ")
-            .contains("Block 4200 at")
+            .contains("Block 4,200 at")
     );
 }
 
@@ -104,7 +88,7 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
     cx.host().never::<ChainSlowBlocks>();
     let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
-    cx.open::<Nodes>();
+    let nodes = cx.open::<Nodes>();
     cx.run_until_parked();
     for height in 4201..=4204 {
         cx.host()
@@ -121,20 +105,21 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
         cx.run_until_parked();
         let last = height - 1;
         assert!(cx.has_text(&format!(
-            "Blocks {}–{last} · one epoch-sized window · gaps are unknown",
-            last - 99
+            "Blocks {}–{}",
+            design::grouped(last - 99),
+            design::grouped(last)
         )));
-        cx.simulate_click(&format!("nodes-processing-{last}"));
+        cx.update(&nodes, |view, _, cx| view.pick_moment(Some(last), cx));
         cx.run_until_parked();
         assert!(
             texts_of(&cx, "nodes-health-detail")
                 .join(" ")
-                .contains(&format!("Block {} at", height - 1))
+                .contains(&format!("Block {} at", design::grouped(last)))
         );
         assert!(
             texts_of(&cx, "nodes-processing-detail")
                 .join(" ")
-                .contains(&format!("Block {} · processing", height - 1))
+                .contains(&format!("Block {} · processing", design::grouped(last)))
         );
     }
 }
@@ -143,21 +128,19 @@ fn delayed_processing_finishes_each_live_read_instead_of_being_cancelled_by_head
 fn changing_range_discards_the_old_processing_request() {
     let (mut cx, _) = ready();
     cx.host().never::<ChainSlowBlocks>();
-    cx.simulate_click("nodes-history-older");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-history-older");
     cx.host().handle::<ChainSlowBlocks>(measured);
-    cx.simulate_click("nodes-history-live");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-history-live");
     cx.host().answer_held::<ChainSlowBlocks>();
     cx.run_until_parked();
     assert!(
         texts_of(&cx, "nodes-processing-detail")
             .join(" ")
-            .contains("Block 4200 · processing")
+            .contains("Block 4,200 · processing")
     );
     assert!(
         texts_of(&cx, "nodes-health-detail")
             .join(" ")
-            .contains("Block 4200 at")
+            .contains("Block 4,200 at")
     );
 }

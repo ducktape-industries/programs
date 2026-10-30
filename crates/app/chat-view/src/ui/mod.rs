@@ -5,6 +5,7 @@ pub(crate) mod answering;
 pub(crate) mod attachment;
 pub(crate) mod bursts;
 pub(crate) mod channel_meta;
+pub(crate) mod desk;
 pub mod dialogs;
 pub(crate) mod emoji_add;
 pub(crate) mod filters;

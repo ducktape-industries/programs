@@ -17,6 +17,7 @@ fn start(cx: &mut TestAppContext, view: &Entity<Telegram>, size: usize) -> i64 {
     let id = cx.update(view, |view, _, cx| {
         view.start_upload(
             Peer::Group(4),
+            None,
             OwnedFile {
                 picked: methods::Picked {
                     name: "notes.bin".into(),

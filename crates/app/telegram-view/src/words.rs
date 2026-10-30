@@ -139,6 +139,7 @@ pub(crate) const CODE_LEAD: &str = "We sent a code to the Telegram app on your o
 pub(crate) const SMS_CODE_LEAD: &str = "We sent a code to this number by SMS.";
 pub(crate) const EMAIL_CODE_LEAD: &str = "We sent a code to your email.";
 pub(crate) const CODE_LABEL: &str = "Code";
+pub(crate) const CODE_TITLE: &str = "Enter the code";
 pub(crate) const PASSWORD_TITLE: &str = "Enter your password";
 pub(crate) const PASSWORD_LEAD: &str =
     "Two-step verification is on, so this account needs its password as well as the code.";
@@ -160,8 +161,14 @@ pub(crate) const EDITED: &str = "edited";
 pub(crate) const TYPING: &str = "typing…";
 pub(crate) const VOICE: &str = "Voice message";
 pub(crate) const PHOTO_WORD: &str = "Photo";
+pub(crate) const OPEN_PHOTO: &str = "Open photo";
+pub(crate) const CLOSE_PHOTO: &str = "Close photo";
 pub(crate) const VIDEO: &str = "video";
 pub(crate) const STICKER: &str = "sticker";
+pub(crate) const STICKERS: &str = "Stickers";
+pub(crate) const RECENT: &str = "Recent";
+pub(crate) const NO_STICKERS: &str = "No stickers";
+pub(crate) const READING_STICKERS: &str = "Reading stickers…";
 pub(crate) const BOT: &str = "bot";
 pub(crate) const ONLINE: &str = "online";
 pub(crate) const SEEN_RECENTLY: &str = "last seen recently";
@@ -228,6 +235,42 @@ pub(crate) fn renamed(who: &str, title: &str) -> String {
 pub(crate) fn pinned(who: &str) -> String {
     format!("{who} pinned a message")
 }
+pub(crate) fn topic_renamed(who: &str, title: &str) -> String {
+    format!("{who} renamed the topic to “{title}”")
+}
+pub(crate) fn topic_closed(who: &str) -> String {
+    format!("{who} closed the topic")
+}
+pub(crate) fn topic_reopened(who: &str) -> String {
+    format!("{who} reopened the topic")
+}
+pub(crate) fn topic_icon(who: &str) -> String {
+    format!("{who} changed the topic icon")
+}
+pub(crate) const TOPICS: &str = "Topics";
+pub(crate) const NEW_TOPIC: &str = "New topic";
+pub(crate) const EDIT_TOPIC: &str = "Edit topic";
+pub(crate) const TOPIC_NAME: &str = "Topic name";
+pub(crate) const TOPIC_COLOR: &str = "Colour";
+pub(crate) const TOPIC_ICON: &str = "Icon";
+pub(crate) const NO_ICON: &str = "No icon";
+pub(crate) const CREATE: &str = "Create";
+pub(crate) const SAVE: &str = "Save";
+pub(crate) const CANCEL: &str = "Cancel";
+pub(crate) const TOPIC_ACTIONS: &str = "Topic actions";
+pub(crate) const PIN: &str = "Pin";
+pub(crate) const UNPIN: &str = "Unpin";
+pub(crate) const MUTE: &str = "Mute";
+pub(crate) const UNMUTE: &str = "Unmute";
+pub(crate) const CLOSE_TOPIC: &str = "Close topic";
+pub(crate) const REOPEN_TOPIC: &str = "Reopen topic";
+pub(crate) const DELETE_TOPIC: &str = "Delete topic";
+pub(crate) const TOPIC_IS_CLOSED: &str = "This topic is closed.";
+pub(crate) const REOPEN: &str = "Reopen";
+pub(crate) const READING_TOPICS: &str = "Reading topics…";
+pub(crate) const NO_TOPICS: &str = "No topics yet";
+pub(crate) const PICK_A_TOPIC: &str = "Choose a topic to read it.";
+pub(crate) const COLOR_NAMES: [&str; 5] = ["Blue", "Yellow", "Violet", "Green", "Red"];
 pub(crate) const COUNTRY_LABEL: &str = "Country";
 pub(crate) const COUNTRY_FROM_CODE: &str = "From the number's code";
 pub(crate) const NEXT: &str = "Next";

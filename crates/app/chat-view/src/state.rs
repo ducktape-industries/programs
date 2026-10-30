@@ -54,6 +54,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
+    pub(crate) code_cards: crate::code_cards::CodeCards,
+    #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
@@ -165,6 +167,12 @@ pub struct Chat {
     // press, not under the strip's ⋯
     #[serde(skip)]
     pub(crate) menu_at_pointer: bool,
+    #[serde(skip)]
+    pub(crate) host_copies_pictures: bool,
+    #[serde(skip)]
+    pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
+    #[serde(skip)]
+    pub(crate) menu_picture: Option<crate::attach::FileKey>,
     // the menu of a room in the sidebar, while one is open
     #[serde(skip)]
     pub(crate) room_menu: Option<RoomMenu>,
@@ -247,6 +255,8 @@ pub struct Chat {
     pub(crate) posted_question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) unreads: crate::unreads::Unreads,
+    #[serde(skip)]
+    pub(crate) desk: crate::desk::Desk,
 }
 
 /// A page of the view's [`Pages`]: the room list, search, the new-channel
@@ -256,6 +266,8 @@ pub struct Chat {
 pub enum Page {
     Rooms,
     Unreads,
+    /// an ask's card, opened from Follow up's Waiting on you
+    DeskCard,
     /// message search, over the rooms (the phone's own page)
     Search,
     /// the create-channel form (the phone's own page; the desktop's
@@ -279,6 +291,10 @@ impl Chat {
         let mut pages = Pages::root(Page::Rooms);
         if self.unreads.shown {
             pages.push(Page::Unreads);
+        }
+        let card_open = self.unreads.shown && self.desk.card_open;
+        if card_open {
+            pages.push(Page::DeskCard);
         }
         if self.search.shown {
             pages.push(Page::Search);
@@ -360,6 +376,7 @@ impl Chat {
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             Page::Unreads => self.close_unreads(),
+            Page::DeskCard => self.close_desk_card(),
             // a dialog above: closed first
             Page::New | Page::NewMessage | Page::Rooms => {}
         }

@@ -56,6 +56,8 @@ mod tests;
 pub(crate) struct History {
     pub(crate) end: Option<u64>,
     pub(crate) selected: Option<u64>,
+    #[serde(skip)]
+    pub(crate) pointed: Option<u64>,
     pub(crate) data: Loadable<Series>,
     #[serde(skip)]
     pub(crate) wanted: Option<(u64, Range)>,

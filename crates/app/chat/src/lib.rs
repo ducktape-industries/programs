@@ -43,6 +43,8 @@ mod live;
 mod mentions;
 pub mod message;
 pub mod notice;
+pub mod open_asks;
+pub use open_asks::AskPlace;
 pub mod read;
 pub use read::{ReadCount, ReadPosition, UnreadPlace};
 mod ops;
@@ -51,7 +53,9 @@ mod origin;
 mod previews;
 mod program;
 mod queries;
+mod quoted;
 mod reader;
+mod room_names;
 mod rules;
 mod sealed;
 mod state;
@@ -87,11 +91,11 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, EMOJIS,
-        FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
-        MESSAGE_IDS, MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN,
-        POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS,
-        WRAPS, WRAPS_BY_EPOCH,
+        ACCOUNT_DEVICES, ANSWERED, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES,
+        EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
+        MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
+        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
+        ROOTS, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -138,7 +142,7 @@ pub fn device_statement(
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members.", example = examples::create)]
+    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless channel_id is a program's own.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
@@ -152,7 +156,7 @@ pub enum Op {
         counterpart: AccountNumber,
         name: String,
     },
-    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room.", example = examples::rename)]
+    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless the channel's id is a program's own.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String },
     #[tool_op(description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool },
@@ -360,6 +364,8 @@ pub enum Op {
     },
     #[tool_op(description = "List in PostedIn the rooms accounts wrote in before chat kept that list: reads the first posts chat keeps of the next limit (room, author) pairs after after (null: the first), adds each author account's room PostedIn misses, and walks on by itself, a run a block, until the last, which marks the list filled: a run after that does nothing. Anyone may; running it again adds nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_posted_in)]
     FillPostedIn { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Set the names this network's rooms take: each pattern an exact name, or one where * stands for any run of characters (draft/*). CreateChannel, CreateChannelWithMeta and RenameChannel then refuse a name no pattern matches, naming the patterns. A direct room, and a room whose id is a program's own (a ':' id such as forge:<repo>:<n>), is named by what opens it and never checked. The empty list, the default, takes any name. Only the validators' vote or an account holding chat's name (programs Owner) may.", example = examples::set_room_names)]
+    SetRoomNames { patterns: Vec<String> },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -706,6 +712,40 @@ pub enum Query {
     #[reads(state::ATTACHED)]
     #[tool_query(description = "The file object chat holds for an attachment naming path at snapshot, or null. Chat holds it and its chunks while a message names them, so the file reads by blob after files lets that snapshot go.", example = examples::attached)]
     Attached { path: String, snapshot: [u8; 32] },
+    #[ask(Reply::Asks(PageResponse<AskPlace>))]
+    #[reads(
+        state::WAITING_SINCE,
+        state::OPEN_ASKS,
+        state::MESSAGES,
+        state::REPLIES,
+        state::CHANNELS,
+        state::MEMBERS
+    )]
+    #[tool_query(description = "The asks still open for account, one place per asking thread, the thread waiting longest first, a page at a time. An ask is open for an account it names, in a room that account may post in, from when it is posted, or edited to name them, until they reply in its thread with anything but an ask back to its asker; reading it leaves it open. Each place holds its thread's root, the open asks put to account there, since the time the oldest was put, and rows the thread's newest rows replies after that one. A room its reader may not read, or account may not post in (archived, or members only and account unseated), is left out.", example = examples::asks)]
+    Asks {
+        account: AccountNumber,
+        rows: u32,
+        page: PageRequest,
+    },
+    #[ask(Reply::ForMe(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Unreads with only the unread messages meant for account, by the rule ReadCounts' meant counts by: a mention, a reply in a thread account follows, a notice whose concerns name account, a direct message, or a post in a room account listens to or follows. A page holds at most limit of those messages, walked as Unreads walks; each place's unread and meant count them, first is its oldest on the page and rows its newest rows of them.", example = examples::for_me)]
+    ForMe {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -757,6 +797,8 @@ pub enum Reply {
     Emojis(PageResponse<Emoji>),
     Unreads(PageResponse<UnreadPlace>),
     Attached(Option<BlobId>),
+    Asks(PageResponse<AskPlace>),
+    ForMe(PageResponse<UnreadPlace>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1379,6 +1421,7 @@ fn op_variants_only_append() {
             "RemoveEmoji",
             "Migrate",
             "FillPostedIn",
+            "SetRoomNames",
         ]
     );
 }

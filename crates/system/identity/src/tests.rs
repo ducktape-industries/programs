@@ -4,6 +4,7 @@ mod agreement;
 mod listed;
 mod managers;
 mod renames;
+mod revoke;
 mod status;
 
 use ::program::{Env, Origin, Principal, Scheme, code};

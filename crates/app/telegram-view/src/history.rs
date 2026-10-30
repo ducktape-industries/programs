@@ -24,6 +24,7 @@ pub(crate) struct Message {
     pub(crate) reactions: Vec<Reaction>,
     pub(crate) media: Option<Media>,
     pub(crate) service: Option<Service>,
+    pub(crate) topic: Option<i32>,
 }
 
 /// The message a reply quotes: its id, and the quoted words when Telegram sends them.
@@ -59,6 +60,7 @@ pub(crate) enum Media {
         title: String,
         description: String,
     },
+    Sticker(crate::stickers::Sticker),
     Other(&'static str),
 }
 
@@ -92,16 +94,23 @@ pub(crate) enum Service {
     Created(String),
     Renamed(String),
     Pinned,
+    TopicRenamed(String),
+    TopicClosed,
+    TopicReopened,
+    TopicIcon,
     Other,
 }
 
 pub(crate) struct History {
     pub(crate) peer: Peer,
+    pub(crate) topic: Option<i32>,
     pub(crate) messages: BTreeMap<i32, Message>,
     pub(crate) before: Option<i32>,
     pub(crate) more: bool,
     pub(crate) loaded: bool,
     pub(crate) unread_after: Option<i32>,
+    pub(crate) enlarged: Option<Picture>,
+    pub(crate) picking: bool,
     rows: ListState,
     drawn: RefCell<Vec<i32>>,
     follow: Cell<bool>,
@@ -110,16 +119,19 @@ pub(crate) struct History {
 const OVERDRAW: f32 = 600.;
 
 impl History {
-    fn new(peer: Peer, unread_after: Option<i32>) -> Self {
+    pub(crate) fn new(peer: Peer, topic: Option<i32>, unread_after: Option<i32>) -> Self {
         let rows = ListState::new(0, ListAlignment::Bottom, px(OVERDRAW));
         rows.set_follow_mode(FollowMode::Tail);
         Self {
             peer,
+            topic,
             messages: BTreeMap::new(),
             before: None,
             more: false,
             loaded: false,
             unread_after,
+            enlarged: None,
+            picking: false,
             rows,
             drawn: RefCell::default(),
             follow: Cell::new(false),
@@ -128,6 +140,11 @@ impl History {
 
     pub(crate) fn to_end(&self) {
         self.follow.set(true);
+    }
+
+    pub(crate) fn shows(&self, message: &Message) -> bool {
+        self.topic
+            .is_none_or(|topic| message.topic.unwrap_or(crate::topics::GENERAL) == topic)
     }
 
     pub(crate) fn drawn(&self, keys: Vec<i32>) -> ListState {
@@ -160,6 +177,7 @@ const PICTURE_SIZES: [&str; 4] = ["x", "m", "y", "s"];
 impl Message {
     pub(crate) fn parse(message: &tl::enums::Message, me: Option<i64>, chat: Peer) -> Self {
         let mine = me.map(Peer::User);
+        let topic = crate::topics::topic_of(message);
         match message {
             tl::enums::Message::Message(message) => {
                 let sender = message
@@ -190,6 +208,7 @@ impl Message {
                         .as_ref()
                         .and_then(|media| self::media(media, message.media_unread)),
                     service: None,
+                    topic,
                 }
             }
             tl::enums::Message::Service(message) => Self {
@@ -208,6 +227,7 @@ impl Message {
                     .unwrap_or_default(),
                 media: None,
                 service: Some(service(&message.action)),
+                topic,
             },
             tl::enums::Message::Empty(message) => Self {
                 id: message.id,
@@ -221,6 +241,7 @@ impl Message {
                 reactions: Vec::new(),
                 media: None,
                 service: None,
+                topic,
             },
         }
     }
@@ -238,6 +259,7 @@ impl Message {
             reactions: Vec::new(),
             media: None,
             service: None,
+            topic: None,
         }
     }
 }
@@ -246,6 +268,10 @@ pub(crate) fn reply(header: &tl::enums::MessageReplyHeader) -> Option<Reply> {
     let tl::enums::MessageReplyHeader::Header(header) = header else {
         return None;
     };
+    let only_names_its_topic = header.forum_topic && header.reply_to_top_id.is_none();
+    if only_names_its_topic {
+        return None;
+    }
     Some(Reply {
         id: header.reply_to_msg_id?,
         quote: header.quote_text.clone(),
@@ -302,16 +328,12 @@ pub(crate) fn media(media: &tl::enums::MessageMedia, unplayed: bool) -> Option<M
             if let Some(voice) = voice {
                 return Some(voice);
             }
+            if let Some(sticker) = crate::stickers::sticker(document) {
+                return Some(Media::Sticker(sticker));
+            }
             let moving_picture = media.video || media.round;
             if moving_picture {
                 return Some(Media::Other(words::VIDEO));
-            }
-            let sticker = document
-                .attributes
-                .iter()
-                .any(|attribute| matches!(attribute, tl::enums::DocumentAttribute::Sticker(_)));
-            if sticker {
-                return Some(Media::Other(words::STICKER));
             }
             document
                 .attributes
@@ -371,6 +393,9 @@ fn picture(photo: &tl::types::Photo) -> Option<Picture> {
 
 fn service(action: &tl::enums::MessageAction) -> Service {
     use tl::enums::MessageAction as Action;
+    if let Some(topic) = crate::topics::service(action) {
+        return topic;
+    }
     match action {
         Action::ChatAddUser(added) => {
             Service::Added(added.users.iter().map(|id| Peer::User(*id)).collect())
@@ -391,7 +416,52 @@ impl Telegram {
         cx.notify();
     }
 
+    pub(crate) fn enlarge(&mut self, picture: Picture, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.enlarged = Some(picture);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn shrink(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.enlarged = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn shown_photo(&self) -> Option<&Picture> {
+        self.history.as_ref()?.enlarged.as_ref()
+    }
+
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = self
+            .history
+            .as_mut()
+            .filter(|history| history.enlarged.is_some())
+        {
+            history.enlarged = None;
+        } else if let Some(history) = self.history.as_mut().filter(|history| history.picking) {
+            history.picking = false;
+        } else if self.account_menu.is_some() {
+            self.account_menu = None;
+        } else if self.forum.editing.is_some() {
+            self.forum.editing = None;
+        } else if self.forum.menu.is_some() {
+            self.forum.menu = None;
+        } else if self.history.is_some() {
+            self.history = None;
+        } else {
+            self.forum.open = None;
+        }
+        cx.notify();
+    }
+
     pub(crate) fn open_chat(&mut self, peer: Peer, cx: &mut Context<Self>) {
+        if self.is_forum(peer) {
+            return self.open_forum(peer, cx);
+        }
+        self.forum.open = None;
         let unread_after = self
             .chats
             .dialogs
@@ -399,7 +469,7 @@ impl Telegram {
             .find(|dialog| dialog.peer == peer)
             .filter(|dialog| dialog.state.unread > 0)
             .map(|dialog| dialog.state.read_inbox);
-        self.history = Some(History::new(peer, unread_after));
+        self.history = Some(History::new(peer, None, unread_after));
         self.failed = None;
         self.compose.reset("");
         self.read_history(false, cx);
@@ -416,7 +486,7 @@ impl Telegram {
                 .live
                 .calls
                 .values()
-                .any(|call| matches!(call.kind,Rpc::History(peer, _) if peer==history.peer));
+                .any(|call| matches!(call.kind, Rpc::History(peer, topic, _) if peer == history.peer && topic == history.topic));
         if history_request_is_unavailable_or_pending {
             return;
         }
@@ -424,7 +494,7 @@ impl Telegram {
         if older_history_is_exhausted {
             return;
         }
-        let peer = history.peer;
+        let (peer, topic) = (history.peer, history.topic);
         let before = if older {
             history.before.unwrap_or(0)
         } else {
@@ -438,9 +508,20 @@ impl Telegram {
                 return;
             }
         };
-        self.call(
-            Rpc::History(peer, before),
-            tl::functions::messages::GetHistory {
+        let body = match topic {
+            Some(topic) => tl::functions::messages::GetReplies {
+                peer: input,
+                msg_id: topic,
+                offset_id: before,
+                offset_date: 0,
+                add_offset: 0,
+                limit: LOCAL_FIRST_PAGE_SIZE,
+                max_id: 0,
+                min_id: 0,
+                hash: 0,
+            }
+            .to_bytes(),
+            None => tl::functions::messages::GetHistory {
                 peer: input,
                 offset_id: before,
                 offset_date: 0,
@@ -451,13 +532,14 @@ impl Telegram {
                 hash: 0,
             }
             .to_bytes(),
-            cx,
-        );
+        };
+        self.call(Rpc::History(peer, topic, before), body, cx);
     }
 
     pub(crate) fn history_reply(
         &mut self,
         peer: Peer,
+        topic: Option<i32>,
         offset: i32,
         body: &[u8],
         cx: &mut Context<Self>,
@@ -481,7 +563,7 @@ impl Telegram {
         if self
             .history
             .as_ref()
-            .is_none_or(|history| history.peer != peer)
+            .is_none_or(|history| history.peer != peer || history.topic != topic)
         {
             return Ok(());
         }
@@ -521,17 +603,32 @@ impl Telegram {
             return;
         }
         let row = Message::parse(&message, self.live.session.user, history.peer);
-        let shown_picture = match &row.media {
-            Some(Media::Photo(picture)) => Some(picture.clone()),
-            _ => None,
-        };
+        if !history.shows(&row) {
+            return;
+        }
+        let wanted = row.media.clone();
         history.messages.insert(row.id, row);
-        if let Some(picture) = shown_picture {
-            self.want_picture(picture, cx);
+        match wanted {
+            Some(Media::Photo(picture)) => self.want_picture(picture, cx),
+            Some(Media::Sticker(sticker)) => {
+                if let Some(size) = sticker.whole() {
+                    let size = size.to_owned();
+                    self.want_sticker(&sticker, &size, cx);
+                }
+            }
+            _ => {}
         }
     }
 
     pub(crate) fn mark_read(&mut self, peer: Peer, newest: i32, cx: &mut Context<Self>) {
+        let open_topic = self
+            .history
+            .as_ref()
+            .filter(|history| history.peer == peer)
+            .and_then(|history| history.topic);
+        if let Some(topic) = open_topic {
+            return self.read_topic(peer, topic, newest, cx);
+        }
         let Some(dialog) = self
             .chats
             .dialogs

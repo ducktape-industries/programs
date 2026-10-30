@@ -1,4 +1,4 @@
-use super::schedule::{answered, refused, schemed, schemed_as, turn};
+use super::schedule::{answered, refused, schemed, schemed_as, succeeded, turn};
 use super::*;
 
 fn waited(chain: &MockChain, thread: u64, call: &str) -> u64 {
@@ -658,4 +658,103 @@ fn a_wait_the_replaced_conversation_arms_while_it_finishes_its_turn_moves_to_its
     chain.at(21, 0);
     assert_eq!(over(chain, heir, wait), 1, "{:?}", wakes(chain, heir));
     assert!(!undelivered(chain, thread), "{:?}", frames(chain, thread));
+}
+
+#[test]
+fn a_message_that_ends_a_wait_reaches_the_waiting_conversation_alone() {
+    let world = schemed();
+    let chain = &world.chain;
+    let canonical = world.opened("m1", "wait for Ada in ops", Some(WINDOW));
+    channel(&world, "ops");
+    let ops = opened_at(&world, "ops");
+    let event = json!({ "event": { "message": { "channel": "ops", "mentions_me": true } } });
+    turn(&world, 3, &[("w1", "wait_for", event)]);
+    let wait = waited(chain, canonical, "w1");
+
+    chain.at(5, 0);
+    let said = format!("<@{}> here it is", world.agent);
+    world.post(ADA, "ops", "o1", &said);
+    assert_eq!(
+        over(chain, canonical, wait),
+        1,
+        "{:?}",
+        wakes(chain, canonical)
+    );
+    let heard: Vec<String> = frames(chain, ops)
+        .into_iter()
+        .chain(held(chain, ops))
+        .map(|body| body.text())
+        .filter(|text| text.contains("here it is"))
+        .collect();
+    assert_eq!(heard, Vec::<String>::new(), "the bound one is not told");
+    assert_eq!(asking(chain), 1, "only the waiting conversation asks");
+}
+
+#[test]
+fn a_bound_conversation_posts_listens_and_waits_in_its_own_place_alone() {
+    let world = schemed();
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    channel(&world, "ops");
+    let ops = opened_at(&world, "ops");
+    let ask = format!("<@{}> keep to ops", world.agent);
+    world.post(ADA, "ops", "o1", &ask);
+    let listen = json!({ "program": "chat", "op": { "listen": { "channel_id": "general", "listening": true } } });
+    turn(&world, 4, &[("n1", "network_call", listen)]);
+    let words = refused(chain, ops, "n1");
+    assert!(words.contains("bound to chat channel ops"), "{words}");
+    let elsewhere = json!({ "event": { "message": { "channel": "general" } } });
+    turn(&world, 6, &[("w1", "wait_for", elsewhere)]);
+    let words = refused(chain, ops, "w1");
+    assert!(words.contains("not in chat channel general"), "{words}");
+    let post = json!({ "post": { "channel_id": "general", "message_id": "b1", "text": "later", "thread": null } });
+    let booked = json!({ "program": "chat", "op": post, "in": 2 });
+    turn(&world, 8, &[("b1", "schedule_run", booked)]);
+    let words = refused(chain, ops, "b1");
+    assert!(words.contains("not in chat channel general"), "{words}");
+    let here = json!({ "event": { "message": { "channel": "ops" } } });
+    turn(&world, 10, &[("w2", "wait_for", here)]);
+    assert!(waited(chain, ops, "w2") > 0);
+}
+
+#[test]
+fn a_bound_conversation_also_posts_in_the_channels_its_configuration_names_and_nothing_more() {
+    let world = schemed();
+    let chain = &world.chain;
+    let posting = crate::config::PromptConfig {
+        also_posts_in: vec!["release".into()],
+        ..crate::config::PromptConfig::parse(md(&scout()).as_bytes()).unwrap()
+    };
+    commit(chain, ADA, CONFIG, &posting.write());
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    channel(&world, "ops");
+    channel(&world, "release");
+    let ops = opened_at(&world, "ops");
+    let ask = format!("<@{}> post the entry", world.agent);
+    world.post(ADA, "ops", "o1", &ask);
+    let entry = json!({ "post": { "channel_id": "release", "message_id": "r1", "text": "live", "thread": null } });
+    let call = json!({ "program": "chat", "op": entry });
+    turn(&world, 4, &[("p1", "network_call", call)]);
+    succeeded(chain, ops, "p1");
+    let listen = json!({ "program": "chat", "op": { "listen": { "channel_id": "release", "listening": true } } });
+    turn(&world, 6, &[("n1", "network_call", listen)]);
+    let words = refused(chain, ops, "n1");
+    assert!(words.contains("not in chat channel release"), "{words}");
+    let elsewhere = json!({ "post": { "channel_id": "general", "message_id": "g1", "text": "no", "thread": null } });
+    let call = json!({ "program": "chat", "op": elsewhere });
+    turn(&world, 8, &[("p2", "network_call", call)]);
+    let words = refused(chain, ops, "p2");
+    assert!(words.contains("not in chat channel general"), "{words}");
 }

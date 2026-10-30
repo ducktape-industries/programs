@@ -16,7 +16,7 @@ pub(crate) enum Rpc {
     State,
     Difference,
     ChannelDifference(i64),
-    History(crate::chats::Peer, i32),
+    History(crate::chats::Peer, Option<i32>, i32),
     Send {
         peer: crate::chats::Peer,
         text: String,
@@ -29,6 +29,15 @@ pub(crate) enum Rpc {
     UploadPart(i64, i32),
     SendMedia(crate::chats::Peer, Option<i64>),
     Resend,
+    Topics(crate::chats::Peer, bool),
+    TopicIcons,
+    TopicChange,
+    TopicMuted(crate::chats::Peer, i32, i32),
+    TopicDeleted(crate::chats::Peer, i32),
+    ReadTopic(crate::topics::TopicRead),
+    RecentStickers,
+    StickerSets,
+    StickerSet(i64),
 }
 
 #[derive(Clone)]
@@ -127,8 +136,24 @@ impl Telegram {
                         cx.notify();
                         return;
                     }
-                    Rpc::Details(_) | Rpc::Onlines(_) | Rpc::Pinned(_) => {
+                    Rpc::Details(_) | Rpc::Onlines(_) | Rpc::Pinned(_) | Rpc::TopicIcons => {
                         cx.notify();
+                        return;
+                    }
+                    Rpc::ReadTopic(refused) => {
+                        self.topic_read_refused(refused);
+                        cx.notify();
+                        return;
+                    }
+                    Rpc::Topics(_, _)
+                    | Rpc::TopicChange
+                    | Rpc::TopicMuted(_, _, _)
+                    | Rpc::TopicDeleted(_, _) => {
+                        self.topic_refused(error.error_message, cx);
+                        return;
+                    }
+                    Rpc::RecentStickers | Rpc::StickerSets | Rpc::StickerSet(_) => {
+                        self.stickers_refused(&call.kind, cx);
                         return;
                     }
                     _ => {}
@@ -296,7 +321,20 @@ impl Telegram {
             Rpc::Difference => self.difference_reply(body, cx)?,
             Rpc::ChannelDifference(id) => self.channel_reply(id, body, cx)?,
             Rpc::Dialogs => self.dialogs_reply(body, cx)?,
-            Rpc::History(peer, offset) => self.history_reply(peer, offset, body, cx)?,
+            Rpc::History(peer, topic, offset) => {
+                self.history_reply(peer, topic, offset, body, cx)?
+            }
+            Rpc::Topics(peer, older) => self.topics_reply(peer, older, body, cx)?,
+            Rpc::TopicIcons => self.icons_reply(body)?,
+            Rpc::TopicChange => self.topic_changed(body, cx)?,
+            Rpc::TopicMuted(peer, topic, until) => {
+                let _: bool = decode(body)?;
+                self.topic_muted(peer, topic, until);
+            }
+            Rpc::TopicDeleted(peer, topic) => self.topic_deleted(peer, topic, body, cx)?,
+            Rpc::ReadTopic(_) => {
+                let _: bool = decode(body)?;
+            }
             Rpc::Send { peer, text } => self.sent(peer, text, body, cx)?,
             Rpc::UploadPart(id, part) => self.upload_part_saved(id, part, body, cx)?,
             Rpc::SendMedia(peer, upload) => {
@@ -310,6 +348,9 @@ impl Telegram {
             Rpc::Onlines(peer) => self.onlines_reply(peer, body)?,
             Rpc::Pinned(peer) => self.pinned_reply(peer, body, cx)?,
             Rpc::File(key, offset) => self.file_reply(key, offset, body, cx)?,
+            Rpc::RecentStickers => self.recent_stickers_reply(body, cx)?,
+            Rpc::StickerSets => self.sticker_sets_reply(body, cx)?,
+            Rpc::StickerSet(id) => self.sticker_set_reply(id, body, cx)?,
             Rpc::Logout => {
                 let _: tl::enums::auth::LoggedOut = decode(body)?;
                 self.forget(Some(words::SIGNED_OUT), cx);

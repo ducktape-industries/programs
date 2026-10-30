@@ -48,15 +48,6 @@ fn send_commits_the_packet_at_its_commitment_key_and_returns_its_seq() {
 }
 
 #[test]
-fn sends_schedule_one_pump_while_one_is_pending() {
-    let chain = chain();
-    open(&chain, &[1, 2, 3, 4]);
-    send(&chain, Vec::new()).unwrap();
-    send(&chain, Vec::new()).unwrap();
-    assert_eq!(pumps_due(&chain, 2), 1);
-}
-
-#[test]
 fn a_packet_past_the_links_max_packet_is_refused_with_capacity() {
     let chain = chain();
     open(&chain, &[1, 2, 3, 4]);

@@ -84,6 +84,12 @@ Code examples are literal, not citations. A link to an unrelated message does
 not cover a bare citation. This check covers chat tools, raw agent chat writes
 and booked writes; human chat posting never passes through it.
 
+The same writes cite code by a forge link to its lines,
+`duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`
+with the full commit id, rather than paste it: a fenced block over 10 lines is
+refused, naming that form (`pasted_code.rs`). A `spec` or `json-render` fence, which
+chat draws as a spec, and plain text pass at any length.
+
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads in blobs held by harness. Their state rows contain content identities; ordinary
 commitment maintenance never copies the transcript text. Transcript holds are independent
@@ -190,7 +196,11 @@ with the wire it speaks; the first account to set a provider's route owns it, an
 row of the kind `harness.route` whose ownership policy decides each later `SetRoute` and
 `RemoveRoute`; `Query::ProviderRoute { provider }` and `Query::ProviderRoutes` read
 them), with the context window harness learned from the vendor for each model a provider
-serves. A configuration that names no provider (`Configured::Unprovided`, its
+serves. `ListModels { provider }` asks the provider for its own list of models through the
+first service of its route that answers (model-adapter's `Models` ask: Anthropic's
+`/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the
+one `Query::ProviderModels { provider, page }` read before (`provider-model/`, beside the
+route), so a create form or a founding picks a model by its id. A configuration that names no provider (`Configured::Unprovided`, its
 configuration kept so its setup can name one) or a provider with no route asks no model.
 An egress service's owner may keep it for the agents they manage (`ServeManaged { service,
 managed_only }`, taken from the service's owner in egress only): whatever route names it, an
@@ -202,6 +212,13 @@ as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answ
 conversation. Each offer is one account a model gateway holds, reached through an egress
 service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
 the gateway neither falls over nor hides that account's 429.
+A service of wire `adapted` reaches a provider model-adapter speaks, named by the route's provider
+(`anthropic` or `openai`): harness writes the harness wire as for wire `harness`, asks
+model-adapter in the frame for the provider's request line and headers (`Head`, from the header
+part) and through `$reads` for its body (`Body`, whose read blob is the egress body, let go once
+egress answers), and folds each streamed provider event back with `Translate` (a whole answer
+with `Read`, usage headers with `Budget`), so the node serving it relays bytes and speaks no
+provider's wire.
 harness ends the placement with the call: an answer passes it, a 429 reports it `Missed` so
 resources passes that account over until its gateway beats it ready, and any other failure
 fails it. A failed call is asked again at the next block, placed again: after a 429 on another
@@ -251,6 +268,12 @@ whoever wrote it (a user of a linked network too, named `name@network`) and wher
 and the model answers each where it came from), when identity says the agent hears its
 author (`identity::Query::Hears`: its manager always, anyone else as its `Answers`
 allows; a user of a linked network as its `Answers` allows `Party::Foreign` of them).
+A direct message from an author it doesn't hear reaches none of the agent's conversations:
+its canonical conversation gets a notice naming who wrote and where, and the message's
+text goes to the agent's manager in harness's manager report (`Report`, booked for the next
+block as turn reports are, so a block's dropped messages reach the manager as one):
+into the manager's current conversation when harness runs the manager, else as a chat
+notice in the manager's direct room with harness.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
 A message in a chat thread, or a channel message that mentions the agent, that would
@@ -267,12 +290,29 @@ messages the agent only listens to, and the first input when no thread is curren
 with the current thread. Each turn of a branch that finishes an answer (`end_turn` with no
 tool call) gives its closing text, the essentials that input asks for, to the agent's
 current thread as one light input, which rides that thread's next turn.
-`Renew { thread }` closes a bound conversation and opens its heir at the same place in
-one op (the agent, its manager, or whom its claimed conversations row's policy lists, as
+Each message reaches one conversation of the agent: one that ends a message wait reaches
+the waiting conversation alone, as its wake, and no other conversation is told it; else it
+goes to the conversation bound to its place, else to a branch or the canonical one.
+A conversation bound to a place posts, reacts, listens and waits for messages there alone:
+a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
+wait, for another channel is
+refused naming its places (a change room it opened counts as its own). It also posts, edits
+and deletes messages (no more) in each channel its agent's front matter lists in
+`also_posts_in = [channel ids]` (default empty), such as a network's release log. The
+canonical conversation speaks everywhere.
+`Renew { thread }` closes a bound conversation, or the current conversation of an agent
+that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and
 unanswered messages and starts its turn with a post naming the one it renews. A
-conversation bound to no place, or closed already, is refused and stays as it is, so a
+conversation that is neither, or closed already, is refused and stays as it is, so a
 renew never leaves its place without a conversation.
+An agent whose front matter says `single_conversation = true` (default false) keeps one
+conversation, its canonical one: every input it hears goes there, whatever the place (a
+room another conversation is bound to, a Forge review request, a chat thread), no branch
+opens, and harness refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
+while it has a current conversation; `Renew` of that conversation starts it afresh. A
+conversation bound before the setting was turned on hears nothing more, and what it
+holds unanswered moves on when it closes.
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
@@ -427,8 +467,8 @@ back to JSON where the schema names its type. Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
 allows where it allows the agent's account or harness (in `files`, any path no write
 list in the access program covers, and a listed path whose list names the agent or
-harness; not its configuration file, which harness-view proposes in its manager's home,
-makes, and then gives the list `Owner`, its manager's account number alone).
+harness; not its configuration file, which harness-view proposes at
+`/shared/agents/<name>/agent.md`, makes, and then gives the list `Owner`, its manager's account number alone).
 `files_set_list { path, write }` sets a path's list in the access program
 (`access::Op::Set`, which the access program takes only from the path's owner; `write`:
 its owner alone, its owner and the accounts and programs listed, or anyone, and none

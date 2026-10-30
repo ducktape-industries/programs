@@ -16,11 +16,14 @@ use crate::{ChannelInfo, ChannelRow, MsgRow, Principal, ReactedBy, Reply, plain_
 
 pub(crate) fn seen_by(
     ctx: &QueryCtx,
+    reader: &Reader,
     mut reply: Reply,
     viewer: Vec<Principal>,
 ) -> Result<Reply, Error> {
+    let mut quoting = crate::quoted::Quoting::new(ctx, reader);
     for row in rows_in(&mut reply) {
         mark_reacted(ctx, &viewer, row);
+        quoting.fill(row)?;
     }
     Ok(reply)
 }
@@ -368,8 +371,15 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         Reply::Messages(rows) => rows.iter_mut().collect(),
         Reply::Thread { root, replies } => root.iter_mut().chain(&mut replies.items).collect(),
         Reply::Message(row) | Reply::Attention(row) => row.iter_mut().collect(),
-        Reply::Unreads(page) => (page.items.iter_mut())
+        Reply::Unreads(page) | Reply::ForMe(page) => (page.items.iter_mut())
             .flat_map(|place| place.root.iter_mut().chain(&mut place.rows))
+            .collect(),
+        Reply::Asks(page) => (page.items.iter_mut())
+            .flat_map(|place| {
+                (place.root.iter_mut())
+                    .chain(&mut place.asks)
+                    .chain(&mut place.rows)
+            })
             .collect(),
         Reply::Channels(_)
         | Reply::Channel(_)

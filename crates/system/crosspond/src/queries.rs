@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx, wrong_state};
 
-use crate::state::{HOLDER, HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS, STATUSES};
+use crate::state::{
+    ALIASES, HOLDER, HOME, LINKED, LINKS, NAMED, NAMES, OUTBOX, PORTS, RECEIPTS, STATUSES,
+};
 use crate::{AccountNumber, Foreign, Holder, Link, NetworkId, Packet, Receipt, Status};
 
 pub(crate) fn home(ctx: &QueryCtx) -> Result<NetworkId, Error> {
@@ -26,6 +28,7 @@ pub(crate) fn link_row(ctx: &QueryCtx, network: &NetworkId) -> Result<Option<Lin
         next_out: row.next_out,
         refused: row.refused,
         closed: row.closed,
+        validators: row.trusted.validators,
     }))
 }
 
@@ -71,6 +74,10 @@ pub(crate) fn ports(ctx: &QueryCtx) -> Result<BTreeMap<String, Vec<NetworkId>>, 
 
 pub(crate) fn name(ctx: &QueryCtx, foreign: Foreign) -> Result<Option<String>, Error> {
     NAMES.get(ctx, &(foreign.network, foreign.account))
+}
+
+pub(crate) fn alias(ctx: &QueryCtx, alias: AccountNumber) -> Result<Option<Foreign>, Error> {
+    ALIASES.get(ctx, &alias)
 }
 
 pub(crate) fn named(

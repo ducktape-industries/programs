@@ -34,6 +34,8 @@ use setup::SetupDraft;
 pub struct Agents {
     screen: Screen,
     draft: Draft,
+    #[serde(skip)]
+    team: Vec<Draft>,
     #[serde(default)]
     route_draft: RouteDraft,
     #[serde(default)]
@@ -67,6 +69,8 @@ pub struct Agents {
     routes: Loadable<Vec<Route>>,
     #[serde(skip)]
     offers: Loadable<Vec<Offer>>,
+    #[serde(skip)]
+    models: Loadable<read::Offered>,
     #[serde(skip)]
     notice: Option<String>,
     #[serde(skip)]
@@ -581,7 +585,13 @@ impl Agents {
         let me = self.me;
         match self.screen {
             Screen::List => {}
-            Screen::Create => cx.load(self, read::routes(host, me), |view| &mut view.routes),
+            Screen::Create => {
+                if let Some(provider) = self.draft.provider.clone() {
+                    let models = read::models(host.clone(), provider);
+                    cx.load(self, models, |view| &mut view.models);
+                }
+                cx.load(self, read::routes(host, me), |view| &mut view.routes)
+            }
             Screen::Routes => {
                 cx.load(self, read::routes(host.clone(), me), |view| {
                     &mut view.routes
@@ -836,6 +846,9 @@ impl Agents {
         if let Some(agent) = links::create_target(route) {
             return self.continue_create(agent, cx);
         }
+        if let Some(team) = links::team_target(route) {
+            return self.start_team(team, cx);
+        }
         if let Some((agent, tab, span)) = links::usage_target(route) {
             self.routing = None;
             self.go(Screen::Agent(agent), cx);
@@ -916,6 +929,19 @@ impl Agents {
                 }
             }
         }));
+    }
+
+    pub(crate) fn pick_provider(&mut self, provider: String, cx: &mut Context<Self>) {
+        self.draft.provider = Some(provider.clone());
+        let listed = self
+            .models
+            .ready()
+            .is_some_and(|offered| offered.provider == provider);
+        if !listed {
+            let host = cx.host();
+            cx.load(self, read::listed(host, provider), |view| &mut view.models);
+        }
+        cx.notify();
     }
 
     pub(crate) fn begin_rename(&mut self, agent: u64, cx: &mut Context<Self>) {

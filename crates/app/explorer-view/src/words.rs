@@ -344,6 +344,12 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Perf => {
             "sees what every open view costs this device: memory, work, bytes and calls"
         }
+        Capability::Vault => {
+            "reads and changes your secrets in the network's vault, each as its sharing allows"
+        }
+        Capability::Screen => {
+            "shares your screen when you ask it to: the app captures and sends it, the view never sees it"
+        }
     }
 }
 

@@ -146,9 +146,16 @@ pub struct AdmittedRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OpenRow {
+    pub by: AccountNumber,
+    pub height: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Selector {
     Is(String, String),
     Has(String),
+    Provider(PolicyId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -424,6 +431,7 @@ pub enum Passed {
     NotPinned,
     NoNotary,
     Overflow,
+    NotTrusted,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -442,7 +450,7 @@ pub enum Choice {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's resource controller: what each provider offers, who asked for what, which provider each request was placed on and why, and the use each placement met. A kind's owner sets its policy and which providers it admits; providers offer and beat; anyone requests; placement follows the kind's policy alone."
+    "The network's resource controller: what each provider offers, who asked for what, which provider each request was placed on and why, and the use each placement met. A kind's owner sets its policy and which providers it admits, or opens it to every provider; providers offer and beat; anyone requests; placement follows the kind's policy alone."
 )]
 pub enum Op {
     #[tool_op(description = "Register a kind under a name nobody holds, which you then own: what one use is measured in, what one slot of capacity means, how many blocks an offer may be silent before its work is lost (none: the egress wait, DEFAULT_WAIT) and which kind notarizes its uses (none: no request of it can ask for a notarized use). `walk` is how many queued requests one step of a walk of its queue examines before the walk goes on at the next block (0 is refused). A meter whose checker is its own reporter is refused. Naming a notary kind needs its consent: whom that kind's row ownership policy lists, its owner always. As its owner, or whom the kind row's ownership policy lists, replace that spec.", example = crate::examples::register_kind)]
@@ -535,6 +543,8 @@ pub enum Op {
         kind: String,
         keeping: Option<Keeping>,
     },
+    #[tool_op(description = "Open a kind to every provider, or close it again (open false): while it is open every offer of the kind takes work, its provider admitted or not, and Admit and Evict change only the admitted list, which placement reads again once it is closed. Closing it books a Lapse at the next block of each offer whose provider isn't admitted, which loses what it holds. The kind's owner, or whom the kind row's ownership policy lists.", example = crate::examples::set_open)]
+    SetOpen { kind: String, open: bool },
 }
 
 #[derive(
@@ -603,7 +613,7 @@ pub enum Query {
     #[tool_query(description = "A kind as another placer reads it at this height: its row, the policy in force (one set in this block rules from the next) and the height it has ruled since, which a share window with no length counts from.", example = crate::examples::in_force)]
     InForce { kind: String },
     #[ask(Reply::Admission(Option<Admission>))]
-    #[tool_query(description = "Whether a kind admits one provider: its admitted row and the tier its owner ranked it in (0 unless ranked), or none.", example = crate::examples::admission)]
+    #[tool_query(description = "Whether a kind admits one provider: its admitted row (in an open kind, for a provider with none, who opened the kind and when) and the tier its owner ranked it in (0 unless ranked), or none.", example = crate::examples::admission)]
     Admission {
         kind: String,
         provider: AccountNumber,
@@ -628,6 +638,9 @@ pub enum Query {
     #[ask(Reply::Choice(Choice))]
     #[tool_query(description = "What Pick would do now for a spec asked by account `by`, writing nothing: the offer it would take and the rule that chose it, or what keeps every offer from taking it. It runs Pick's own choice, so a reader's next placement and the placement itself agree within a block.", example = crate::examples::choice)]
     Choice { spec: Spec, by: AccountNumber },
+    #[ask(Reply::Open(Option<OpenRow>))]
+    #[tool_query(description = "Whether a kind is open to every provider: who opened it and when, or none.", example = crate::examples::open)]
+    Open { kind: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -654,6 +667,7 @@ pub enum Reply {
     Card(Option<BlobId>),
     Beats(Vec<Logged>),
     Choice(Choice),
+    Open(Option<OpenRow>),
 }
 
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -792,6 +806,13 @@ pub fn describe(op: &Op) -> describe::Description {
             },
             vec![kind(name)],
         ),
+        Op::SetOpen { kind: name, open } => (
+            match open {
+                true => format!("Open {name} to every provider"),
+                false => format!("Close {name} to providers it hasn't admitted"),
+            },
+            vec![kind(name)],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -831,7 +852,8 @@ mod tests {
                 "Rank",
                 "Took",
                 "Describe",
-                "KeepBeats"
+                "KeepBeats",
+                "SetOpen"
             ]
         );
     }
@@ -862,7 +884,8 @@ mod tests {
                 "Runs",
                 "Card",
                 "Beats",
-                "Choice"
+                "Choice",
+                "Open"
             ]
         );
         assert_eq!(
@@ -889,7 +912,8 @@ mod tests {
                 "Runs",
                 "Card",
                 "Beats",
-                "Choice"
+                "Choice",
+                "Open"
             ]
         );
     }

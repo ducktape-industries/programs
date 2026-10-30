@@ -58,6 +58,9 @@ pub const POSTED_IN_FILLED: Item<()> = Item::new("posted-in-filled");
 // each principal's first mention in each thread's replies (its root says its own):
 // `(channel, root, principal)` → the seq of the reply that mentioned it
 pub const MENTIONED: Map<(ChannelId, Seq, Principal), Seq> = Map::new("mentioned/");
+pub const OPEN_ASKS: Map<(AccountNumber, ChannelId, Seq, Seq), u64> = Map::new("open-ask/");
+pub const ASK_THREADS: Map<(AccountNumber, ChannelId, Seq), u64> = Map::new("ask-thread/");
+pub const WAITING_SINCE: Set<(AccountNumber, u64, ChannelId, Seq)> = Set::new("waiting-since/");
 // what of each channel still tells an account that cut its notices: `(account, channel)`
 pub const NOTICES: Map<(AccountNumber, ChannelId), Notices> = Map::new("notices/");
 // who watches each channel for a wait, and the height each began: `(channel, account)` → height
@@ -82,6 +85,7 @@ pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
+pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -97,6 +101,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     POSTED.table(),
     POSTED_IN_FILLED.table(),
     MENTIONED.table(),
+    OPEN_ASKS.table(),
+    ASK_THREADS.table(),
     NOTICES.table(),
     WATCHERS.table(),
     LEASES.table(),
@@ -111,6 +117,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_BODIES.table(),
     EMOJIS.table(),
     ATTACHED.table(),
+    ROOM_NAMES.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a

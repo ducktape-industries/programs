@@ -1,0 +1,84 @@
+mod common;
+use common::story::*;
+use common::*;
+use forge::{CheckState, Principal};
+
+const CONTEXT: &str = "interfaces#schema";
+
+fn squash(story: &Story) -> Op {
+    Op::SquashMerge {
+        repo: REPO.into(),
+        into: b"refs/heads/main".to_vec(),
+        from: reference("feature"),
+        expected_into: story.root.clone(),
+        expected_from: story.feature.clone(),
+        message: Some("Checked delivery".into()),
+        change: None,
+    }
+}
+
+fn report(rig: &mut Rig, story: &Story, actor: &[u8], state: CheckState) {
+    rig.actor = actor.to_vec();
+    rig.execute(&Op::Status {
+        repo: REPO.into(),
+        commit: story.feature.clone(),
+        context: CONTEXT.into(),
+        state,
+        url: None,
+    })
+    .unwrap();
+    rig.actor = TESTER.to_vec();
+}
+
+fn require(reporter: Principal, required: bool) -> Op {
+    Op::RequireStatus {
+        repo: REPO.into(),
+        context: CONTEXT.into(),
+        reporter,
+        required,
+    }
+}
+
+fn required(rig: &mut Rig) -> Vec<(String, Principal)> {
+    let query = Query::StatusRequired {
+        repo: REPO.into(),
+        page: PageRequest::default(),
+    };
+    match abi::decode::<Reply>(&rig.query(&query).unwrap()).unwrap() {
+        Reply::StatusRequired { page, .. } => page.items,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_merge_waits_for_a_passed_status_from_the_required_reporter() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    let checker = rig.principal(b"talker");
+    rig.execute(&require(checker, true)).unwrap();
+    rig.refused(&squash(&story));
+    report(&mut rig, &story, b"reviewer", CheckState::Passed);
+    rig.refused(&squash(&story));
+    report(&mut rig, &story, b"talker", CheckState::Failed);
+    rig.refused(&squash(&story));
+    report(&mut rig, &story, b"talker", CheckState::Passed);
+    rig.execute(&squash(&story)).unwrap();
+}
+
+#[test]
+fn the_requirement_is_the_settings_writers_and_reads_back() {
+    let mut rig = Rig::start(bounds(), HashKind::Sha1);
+    let story = Story::pushed(&mut rig);
+    let checker = rig.principal(b"talker");
+    rig.actor = b"reviewer".to_vec();
+    rig.refused(&require(checker.clone(), true));
+    rig.actor = TESTER.to_vec();
+    rig.execute(&require(checker.clone(), true)).unwrap();
+    assert_eq!(
+        required(&mut rig),
+        vec![(CONTEXT.to_owned(), checker.clone())]
+    );
+    rig.execute(&require(checker, false)).unwrap();
+    assert!(required(&mut rig).is_empty());
+    rig.execute(&squash(&story)).unwrap();
+}

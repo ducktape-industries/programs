@@ -1,0 +1,19 @@
+# forge requires interfaces.toml#schema passed at a change's source head (RequireStatus), so a change
+# that moves a program's interface carries its regenerated interfaces/; one that changes no
+# program code passes without building. A branch outside j-* runs it with actions Trigger.
+name = "interfaces"
+
+[on]
+push = ["j-*"]
+
+[[jobs]]
+id = "schema"
+runs-on = ["pods"]
+timeout-minutes = 15
+image = "rust-1.96.1"
+steps = ["""
+base=$(git merge-base HEAD origin/dev)
+changed=$(git diff --name-only "$base" HEAD | grep -v '[.]md$' | grep -E '^(crates/|Cargo[.](toml|lock)$)' || true)
+if [ -z "$changed" ]; then echo "no program code changed since $base"; exit 0; fi
+cargo test --locked -p founding --test schema
+"""]

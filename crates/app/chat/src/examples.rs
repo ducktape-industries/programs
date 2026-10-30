@@ -186,6 +186,12 @@ pub(crate) fn fill_posted_in() -> Op {
     }
 }
 
+pub(crate) fn set_room_names() -> Op {
+    Op::SetRoomNames {
+        patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],
+    }
+}
+
 pub(crate) fn watch() -> Op {
     Op::Watch {
         channel_id: room(),
@@ -685,5 +691,22 @@ pub(crate) fn attached() -> Query {
     Query::Attached {
         path: "/chat/general/m1/plan.txt".into(),
         snapshot: [0; 32],
+    }
+}
+
+pub(crate) fn asks() -> Query {
+    Query::Asks {
+        account: 1,
+        rows: 3,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn for_me() -> Query {
+    Query::ForMe {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+        rows: 3,
+        page: twenty(),
     }
 }

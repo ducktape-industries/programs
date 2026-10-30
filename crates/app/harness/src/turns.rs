@@ -301,6 +301,29 @@ async fn call_model(
     purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
     let prompted = !parts.is_empty();
+    let spelled = match asked.wire {
+        Wire::Adapted => {
+            let spelling = crate::adapted::spell(
+                ctx,
+                asked.thread,
+                &asked.provider,
+                &head,
+                &parts,
+                &asked.target(),
+            )
+            .await
+            .map_err(|error| Failure::unreached(&error))?;
+            match spelling {
+                crate::adapted::Spelling::Known(response) => return Ok(response),
+                crate::adapted::Spelling::Send(spelled) => Some(spelled),
+            }
+        }
+        Wire::AnthropicMessages | Wire::Harness => None,
+    };
+    let (head, parts) = match &spelled {
+        Some(spelled) => (spelled.head.clone(), spelled.parts.clone()),
+        None => (head, parts),
+    };
     let request_ = egress::Request::Http {
         service: asked.service.clone(),
         head,
@@ -308,6 +331,9 @@ async fn call_model(
     };
     let started = ctx.env().time;
     let answer = request(ctx, request_.clone(), delivery, asked.wait).await;
+    if let Some(spelled) = &spelled {
+        crate::adapted::sent(ctx, asked.thread, spelled);
+    }
     if let Some(purpose) = purpose {
         let execution = crate::usage::model_execution(ctx, asked.thread, purpose)
             .map_err(|error| Failure::unreached(&error))?;
@@ -324,8 +350,12 @@ async fn call_model(
         }
     }
     let bytes = answer.map_err(|error| Failure::unreached(&error))?;
-    let response: http::Response = abi::decode(&bytes)
+    let mut response: http::Response = abi::decode(&bytes)
         .map_err(|_| Failure::last("the egress answer is not an HTTP response"))?;
+    if let Some(spelled) = &spelled {
+        response = crate::adapted::answered(ctx, &asked.provider, spelled, response)
+            .map_err(|error| Failure::unreached(&error))?;
+    }
     crate::budget::seen(ctx, &asked.service, &asked.provider, &response);
     routes::heard(ctx, asked.thread, &response);
     let answered_a_prompt = prompted && response.status == 200;
@@ -418,7 +448,7 @@ fn summary_part(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<
 
 fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lanes, Error> {
     let mut lanes = Lanes::new();
-    if wire != Wire::Harness {
+    if !wire.lanes() {
         return Ok(lanes);
     }
     for frame in frames
@@ -1754,6 +1784,27 @@ fn acknowledge(
     Ok(quiet)
 }
 
+fn result_follows(ctx: &ExecCtx, thread: &ThreadRow, upto: u64) -> Result<bool, Error> {
+    let result = |body: &Body| body.input() && !matches!(body, Body::Post { .. });
+    for index in 0..thread.held {
+        if HELD
+            .get(ctx, &(thread.id, index))?
+            .is_some_and(|body| result(&body))
+        {
+            return Ok(true);
+        }
+    }
+    for seq in upto + 1..=thread.frames {
+        if FRAMES
+            .get(ctx, &(thread.id, seq))?
+            .is_some_and(|frame| result(&frame.body))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 fn record(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -1799,7 +1850,10 @@ fn record(
             window,
         },
     );
-    let answer_finished = reply.stop == Stop::EndTurn && asked.is_empty();
+    let answer_finished = reply.stop == Stop::EndTurn
+        && asked.is_empty()
+        && !result_follows(ctx, thread, upto)?
+        && !crate::calls::waited_open(ctx, thread.id)?;
     let essentials = match answer_finished {
         true => crate::branches::closing_words(&reply.said),
         false => String::new(),

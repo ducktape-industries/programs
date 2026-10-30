@@ -39,10 +39,12 @@ forge-review-chat = { path = "../../app/forge-review-chat" }
 halo = { path = "../../system/halo" }
 harness = { path = "../../app/harness" }
 identity = { path = "../../system/identity" }
+model-adapter = { path = "../../app/model-adapter" }
 model-routing = { path = "../../app/model-routing" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 resources = { path = "../../app/resources" }
+secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
 voice = { path = "../../app/voice" }

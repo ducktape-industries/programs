@@ -21,6 +21,7 @@ pub(crate) enum Piece<'a> {
     Artifact(String),
     Site(String),
     Linked(String, usize),
+    Code(String, forge::CodeLink, usize),
     Spec(&'a str),
 }
 
@@ -63,19 +64,24 @@ pub(crate) fn pieces<'a>(
         let heading = document::heading(&blocks[at], names, Mentions::PressThroughToAccount);
         let piece = match heading {
             Some((level, text)) => Piece::Markdown(markdown::Block::Heading(level, text)),
-            None => match artifact(&blocks[at], chain).filter(|_| pages) {
-                Some(link) => Piece::Artifact(link),
-                None => match spec_source(&blocks[at]) {
-                    Some(source) => Piece::Spec(source),
-                    None => Piece::Chat(&blocks[at]),
+            None => match lone_code_link(&blocks[at], chain).filter(|_| pages) {
+                Some((url, link)) => Piece::Code(url, link, 0),
+                None => match artifact(&blocks[at], chain).filter(|_| pages) {
+                    Some(link) => Piece::Artifact(link),
+                    None => match spec_source(&blocks[at]) {
+                        Some(source) => Piece::Spec(source),
+                        None => Piece::Chat(&blocks[at]),
+                    },
                 },
             },
         };
-        let whole = matches!(piece, Piece::Artifact(_));
+        let whole = matches!(piece, Piece::Artifact(_) | Piece::Code(..));
         out.push((at, piece));
         if pages && !whole {
             let linked = linked_pages(&blocks[at], chain).into_iter().enumerate();
             out.extend(linked.map(|(n, link)| (at, Piece::Linked(link, n))));
+            let code = code_links(&blocks[at], chain).into_iter().enumerate();
+            out.extend(code.map(|(n, (url, link))| (at, Piece::Code(url, link, n))));
         }
         let site = site_page(&blocks[at], chain, sites).filter(|_| pages);
         out.extend(site.map(|link| (at, Piece::Site(link))));
@@ -101,6 +107,10 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
         }
         _ => return None,
     };
+    page_link(lone_link(spans)?, chain)
+}
+
+fn lone_link(spans: &[chat::Span]) -> Option<&String> {
     let mut url = None;
     for span in spans {
         let link = span.marks.iter().find_map(|mark| match mark {
@@ -114,7 +124,45 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
             None => return None,
         }
     }
-    page_link(url?, chain)
+    url
+}
+
+fn lone_code_link(block: &Block, chain: &str) -> Option<(String, forge::CodeLink)> {
+    let Block::Paragraph(spans) = block else {
+        return None;
+    };
+    let url = lone_link(spans)?;
+    Some((url.clone(), code_link(url, chain)?))
+}
+
+pub(crate) fn code_links(block: &Block, chain: &str) -> Vec<(String, forge::CodeLink)> {
+    let Block::Paragraph(spans) = block else {
+        return Vec::new();
+    };
+    let mut found: Vec<(String, forge::CodeLink)> = Vec::new();
+    let targets = spans
+        .iter()
+        .flat_map(|span| &span.marks)
+        .filter_map(|mark| match mark {
+            Mark::Link(target) => Some(target),
+            _ => None,
+        });
+    for target in targets {
+        let seen = found.iter().any(|(url, _)| url == target);
+        let link = code_link(target, chain).filter(|_| !seen);
+        found.extend(link.map(|link| (target.clone(), link)));
+    }
+    found
+}
+
+fn code_link(url: &str, chain: &str) -> Option<forge::CodeLink> {
+    let link = ducklink::Link::parse(url).ok()?;
+    let on_this_chain = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
+    let to_forge = link.program == forge::PROGRAM;
+    match on_this_chain && to_forge {
+        true => forge::code_link(&link.tail),
+        false => None,
+    }
 }
 
 fn linked_pages(block: &Block, chain: &str) -> Vec<String> {
@@ -297,6 +345,44 @@ mod tests {
             &|_| false,
         );
         assert_eq!(pieces.len(), 1, "another network's sentence draws no page");
+    }
+
+    #[test]
+    fn a_code_link_is_a_card_in_its_place_alone_and_under_its_sentence() {
+        let chain = "duckpond-725bcad1";
+        let code = "duck://duckpond-725bcad1/forge/programs/blob/26607f522099476177a45a8058a93108fba5a84d/src/lib.rs/L3-L9";
+        let linked = |url: &str| Span {
+            text: url.into(),
+            marks: vec![Mark::Link(url.into())],
+        };
+        let sentence = Block::Paragraph(vec![
+            Span::plain("See "),
+            linked(code),
+            Span::plain(" and "),
+            linked(code),
+            Span::plain("."),
+        ]);
+        let alone = Block::Paragraph(vec![linked(code)]);
+        let elsewhere = Block::paragraph(
+            "duck://duckpond-725bcad2/forge/programs/blob/26607f522099476177a45a8058a93108fba5a84d/src/lib.rs/L3",
+        );
+        let blocks = vec![sentence, alone, elsewhere];
+        let pieces = pieces(&blocks, &Names::empty(), chain, None, &|_| false);
+        assert_eq!(
+            pieces.len(),
+            4,
+            "the sentence, its card once, the lone card, the other chain's line"
+        );
+        assert!(matches!(pieces[0], (0, Piece::Chat(Block::Paragraph(_)))));
+        let (0, Piece::Code(url, link, 0)) = &pieces[1] else {
+            panic!("the sentence's card under it");
+        };
+        assert_eq!((url.as_str(), link.first, link.last), (code, 3, 9));
+        let (1, Piece::Code(url, _, 0)) = &pieces[2] else {
+            panic!("the lone link's card in its place");
+        };
+        assert_eq!(url, code);
+        assert!(matches!(pieces[3], (2, Piece::Chat(Block::Paragraph(_)))));
     }
 
     #[test]

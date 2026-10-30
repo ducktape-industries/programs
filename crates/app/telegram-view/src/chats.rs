@@ -77,6 +77,8 @@ pub(crate) struct Profile {
     pub(crate) members: Option<i32>,
     pub(crate) online: Option<i32>,
     pub(crate) pinned_message: Option<Message>,
+    pub(crate) forum: bool,
+    pub(crate) manages_topics: bool,
 }
 
 /// When a person was last online, as Telegram tells it.
@@ -220,6 +222,17 @@ impl Telegram {
                 ),
                 _ => (None, false, None),
             };
+            let (forum, manages_topics) = match &chat {
+                tl::enums::Chat::Channel(chat) => (
+                    chat.forum,
+                    chat.creator
+                        || matches!(
+                            &chat.admin_rights,
+                            Some(tl::enums::ChatAdminRights::Rights(rights)) if rights.manage_topics
+                        ),
+                ),
+                _ => (false, false),
+            };
             let (peer, name, hash, min) = match chat {
                 tl::enums::Chat::Chat(chat) => (Peer::Group(chat.id), chat.title, None, false),
                 tl::enums::Chat::Forbidden(chat) => (Peer::Group(chat.id), chat.title, None, false),
@@ -239,9 +252,11 @@ impl Telegram {
             };
             changed |= self.cache_peer(peer, name, hash, min);
             let profile = self.chats.profiles.entry(peer).or_default();
+            profile.forum = forum;
             if !min {
                 profile.photo = photo;
                 profile.verified = verified;
+                profile.manages_topics = manages_topics;
                 profile.members = members.or(profile.members);
             }
             if let Some(photo) = profile.photo {

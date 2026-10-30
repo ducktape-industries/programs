@@ -135,6 +135,27 @@ fn a_kind_the_host_does_not_list_refused_as_unknown_is_told_to_update() {
 }
 
 #[test]
+fn a_kind_a_host_at_the_views_level_does_not_list_is_its_platforms() {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<HostMethods>(|_| {
+        Ok(Hosted {
+            level: wire::WIRE_LEVEL,
+            ..hosting_without(HostRandom::KIND)
+        })
+    });
+    cx.host().refuse::<HostRandom>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "unknown request `host.random`",
+    );
+    cx.open::<Draws>();
+    cx.simulate_click("Draw");
+    assert_eq!(cx.host().requests::<HostMethods>().len(), 1);
+    assert!(!cx.has_text(OLDER), "{:?}", cx.texts());
+    cx.simulate_click("Draw");
+    assert!(!cx.has_text(OLDER), "{:?}", cx.texts());
+}
+
+#[test]
 fn under_touch_the_line_clears_the_hosts_capsule() {
     let mut cx = TestAppContext::new();
     cx.host()

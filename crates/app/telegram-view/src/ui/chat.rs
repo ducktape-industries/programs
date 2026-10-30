@@ -9,12 +9,12 @@ use crate::chats::Peer;
 use crate::history::{History, Message};
 use crate::words;
 use view::prelude::*;
-use view::{Div, FontWeight};
+use view::{Div, FontWeight, Stateful};
 
-const SIDE_PADDING: f32 = 44.;
-const PHONE_SIDE_PADDING: f32 = 12.;
-const RUN_GAP: f32 = 14.;
-const IN_RUN_GAP: f32 = 3.;
+const SIDE_PADDING: f32 = design::spacing::XL as f32;
+const PHONE_SIDE_PADDING: f32 = design::spacing::SM as f32;
+const RUN_GAP: f32 = design::spacing::LG as f32;
+const IN_RUN_GAP: f32 = design::spacing::HAIR as f32;
 const RUN_GAP_SECONDS: i32 = 5 * 60;
 
 pub(super) fn pane(
@@ -33,21 +33,17 @@ pub(super) fn pane(
         .flex()
         .flex_col()
         .child(head(view, history.peer, alone, touch, ladder, theme, cx))
-        .children(pinned_bar(view, history.peer, theme))
+        .children(pinned_bar(view, history.peer, ladder, theme))
         .child(messages(view, history, alone, touch, ladder, theme, cx))
         .children(strips(view, theme))
         .children(
             connect_button(view, ladder, theme, cx)
                 .map(|button| div().mx(px(16.)).mb(px(8.)).child(button)),
         )
-        .child(composer(
-            view,
-            history.peer,
-            alone || touch,
-            ladder,
-            theme,
-            cx,
-        ))
+        .child(match view.open_topic_row().filter(|topic| topic.closed) {
+            Some(topic) => super::topics::closed_bar(view, topic, ladder, theme, cx),
+            None => composer(view, history.peer, alone || touch, ladder, theme, cx),
+        })
 }
 
 fn head(
@@ -59,19 +55,33 @@ fn head(
     theme: &Theme,
     cx: &mut Context<Telegram>,
 ) -> Div {
-    let muted = view
-        .chats
-        .dialogs
-        .iter()
-        .find(|dialog| dialog.peer == peer)
-        .is_some_and(|dialog| dialog.state.muted_until > super::now(view));
+    let topic = view.open_topic_row();
+    let photo = match touch {
+        true => ladder.avatar,
+        false => design::Face::of(40.),
+    };
+    let muted = match topic {
+        Some(topic) => topic.muted_until > super::now(view),
+        None => view
+            .chats
+            .dialogs
+            .iter()
+            .find(|dialog| dialog.peer == peer)
+            .is_some_and(|dialog| dialog.state.muted_until > super::now(view)),
+    };
+    let title = topic.map_or_else(|| view.peer_name(peer), |topic| topic.title.clone());
+    let status = match topic {
+        Some(_) => Some(view.peer_name(peer)),
+        None => status_line(view, peer),
+    };
+    let online_now = topic.is_none() && status.as_deref() == Some(words::ONLINE);
     let quiet = theme.muted;
     let head = div()
         .h(HEAD_HEIGHT)
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(12.))
+        .gap(design::space::SM)
         .pl(px(match alone {
             true => 8.,
             false => 24.,
@@ -89,7 +99,18 @@ fn head(
                 cx.listener(|view: &mut Telegram, _, _, cx| view.close_chat(cx)),
             )
         }))
-        .child(face(view, peer, 40., theme.background, theme))
+        .child(match topic {
+            Some(topic) => super::topics::icon(
+                view,
+                topic.id,
+                &topic.title,
+                topic.color,
+                topic.emoji,
+                photo.side.0 * design::ROOT as f32,
+                theme,
+            ),
+            None => face(view, peer, photo, theme.background, theme),
+        })
         .child(
             div()
                 .flex_1()
@@ -103,24 +124,32 @@ fn head(
                         .items_center()
                         .gap(px(6.))
                         .child(
-                            div()
+                            design::heading("chat-title", title, 1, theme)
                                 .min_w_0()
-                                .truncate()
-                                .text_size(px(16.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(view.peer_name(peer)),
+                                .truncate(),
                         )
                         .when(muted, |line| {
-                            line.child(design::icon("bell-off", design::rem(14.)).text_color(quiet))
+                            line.child(
+                                design::icon("bell-off", ladder.icon_row).text_color(theme.faint),
+                            )
                         }),
                 )
-                .children(status_line(view, peer).map(|status| {
-                    div()
-                        .truncate()
-                        .text_size(px(13.))
-                        .text_color(quiet)
-                        .child(status)
+                .children(status.map(|status| {
+                    match online_now {
+                        true => design::status("chat-status", status, design::Tone::Good, theme)
+                            .text_type(ladder.secondary)
+                            .into_any_element(),
+                        false => div()
+                            .truncate()
+                            .text_type(ladder.secondary)
+                            .text_color(quiet)
+                            .child(status)
+                            .into_any_element(),
+                    }
                 })),
+        )
+        .children(
+            topic.map(|topic| super::topics::menu_button(view, topic.id, touch, ladder, theme, cx)),
         );
     match touch {
         true => head.pr(design::CAPSULE_CLEARANCE),
@@ -128,41 +157,28 @@ fn head(
     }
 }
 
-fn pinned_bar(view: &Telegram, peer: Peer, theme: &Theme) -> Option<Div> {
+fn pinned_bar(
+    view: &Telegram,
+    peer: Peer,
+    ladder: &design::Ladder,
+    theme: &Theme,
+) -> Option<Stateful<Div>> {
     let pinned = view.chats.profiles.get(&peer)?.pinned_message.as_ref()?;
     let (_, text) = super::list::gist(view, pinned);
     Some(
-        div()
+        design::row("pinned", ladder, theme)
             .flex_none()
-            .h(px(50.))
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .px(px(24.))
-            .border_b_1()
-            .border_color(theme.border)
-            .child(div().w(px(2.)).h(px(30.)).bg(theme.foreground))
+            .min_h(ladder.row_tall)
+            .child(design::lead(
+                design::icon("pin", ladder.icon_row).text_color(theme.muted),
+            ))
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(words::PINNED_MESSAGE),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_size(px(13.))
-                            .text_color(theme.muted)
-                            .child(text),
-                    ),
-            )
-            .child(design::icon("pin", design::rem(16.)).text_color(theme.muted)),
+                design::row_words(
+                    design::row_title(words::PINNED_MESSAGE, ladder, theme)
+                        .font_weight(FontWeight::MEDIUM),
+                )
+                .child(design::row_caption(text, ladder, theme)),
+            ),
     )
 }
 
@@ -189,8 +205,7 @@ fn messages(
             .flex_col()
             .justify_end()
             .px(px(side))
-            .pt(px(16.))
-            .pb(px(20.))
+            .py(design::space::BLOCK)
             .child(child)
             .into_any_element()
     };
@@ -216,6 +231,7 @@ fn messages(
     let first = first.filter(|_| history.more);
     let last = lines.len() - 1;
     let theme = *theme;
+    let ladder = *ladder;
     view::list(
         "history",
         state,
@@ -225,14 +241,14 @@ fn messages(
             let bubble = seen.history.as_ref().and_then(|history| {
                 let message = history.messages.get(&line.id)?;
                 Some(bubble::line(
-                    seen, history, message, line.run, narrow, touch, &theme,
+                    seen, history, message, line.run, narrow, touch, cx,
                 ))
             });
             let drawn = div()
                 .flex()
                 .flex_col()
-                .children(line.day.map(|date| day_chip(seen, date, &theme)))
-                .children(line.unread.then(|| unread_divider(side, &theme)))
+                .children(line.day.map(|date| day_chip(seen, date, &ladder, &theme)))
+                .children(line.unread.then(|| unread_divider(side, &ladder, &theme)))
                 .child(div().pt(px(line.gap)).children(bubble))
                 .into_any_element();
             let drawn = match (index, first) {
@@ -246,8 +262,9 @@ fn messages(
                 }
                 _ => drawn,
             };
-            let top = if index == 0 { 16. } else { 0. };
-            let bottom = if index == last { 20. } else { 0. };
+            let edge = design::spacing::BLOCK as f32;
+            let top = if index == 0 { edge } else { 0. };
+            let bottom = if index == last { edge } else { 0. };
             div()
                 .id(format!("row-{}", line.id))
                 .px(px(side))
@@ -325,35 +342,28 @@ fn joined(view: &Telegram, earlier: &Message, later: &Message) -> bool {
         && same_day(view, earlier.date, later.date)
 }
 
-fn day_chip(view: &Telegram, date: i32, theme: &Theme) -> Div {
+fn day_chip(view: &Telegram, date: i32, ladder: &design::Ladder, theme: &Theme) -> Div {
     let label = match days_before_now(view, date) {
         0 => words::TODAY.to_owned(),
         1 => words::YESTERDAY.to_owned(),
         _ => day_label(date.max(0) as u64 * 1000),
     };
-    div().flex().justify_center().py(px(14.)).child(
-        div()
-            .px(px(10.))
-            .py(px(3.))
-            .rounded_full()
-            .bg(theme.surface)
-            .text_size(px(12.5))
-            .text_color(theme.muted)
-            .child(label),
-    )
+    div()
+        .flex()
+        .justify_center()
+        .py(design::space::LG)
+        .child(design::eyebrow(label, ladder, theme))
 }
 
-fn unread_divider(side: f32, theme: &Theme) -> Div {
+fn unread_divider(side: f32, ladder: &design::Ladder, theme: &Theme) -> Div {
     div()
         .mx(px(-side))
-        .my(px(14.))
-        .py(px(5.))
+        .my(design::space::LG)
+        .py(design::space::XXS)
         .flex()
         .justify_center()
         .bg(theme.surface)
-        .text_size(px(12.5))
-        .text_color(theme.muted)
-        .child(words::UNREAD_MESSAGES)
+        .child(design::eyebrow(words::UNREAD_MESSAGES, ladder, theme))
 }
 
 fn composer(
@@ -365,9 +375,9 @@ fn composer(
     cx: &mut Context<Telegram>,
 ) -> Div {
     let can_send = view.live.ready;
-    let side = match narrow {
-        true => 12.,
-        false => 24.,
+    let (side, below) = match narrow {
+        true => (design::space::SM, design::space::SM),
+        false => (design::space::XL, design::space::BLOCK),
     };
     let pending: Vec<_> = view
         .uploads
@@ -386,7 +396,7 @@ fn composer(
                 .id(format!("upload-{id}"))
                 .flex()
                 .items_center()
-                .px(px(side))
+                .px(side)
                 .text_size(ladder.secondary.size)
                 .text_color(theme.muted)
                 .child(div().flex_1().child(label))
@@ -407,11 +417,9 @@ fn composer(
     let row = div()
         .flex_none()
         .flex()
-        .items_end()
-        .gap(px(10.))
-        .px(px(side))
-        .pt(px(8.))
-        .pb(px(14.))
+        .items_center()
+        .gap(design::space::XXS)
+        .p(design::space::XXS)
         .child(
             design::icon_button(
                 "attach",
@@ -424,41 +432,48 @@ fn composer(
             .enabled(can_send),
         )
         .child(
-            Input::new("compose", &view.compose, words::MESSAGE)
-                .placeholder(words::MESSAGE)
-                .disabled(!can_send)
-                .flex_1()
-                .min_h(px(44.))
-                .px(px(20.))
-                .rounded(px(22.))
-                .border_1()
-                .border_color(theme.surface)
-                .bg(theme.surface)
-                .text_size(px(14.5))
-                .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx))),
+            design::icon_button(
+                "stickers",
+                design::icon("sticker", ladder.icon),
+                words::STICKERS,
+                ladder,
+                theme,
+                cx.listener(|view: &mut Telegram, _, _, cx| view.open_stickers(cx)),
+            )
+            .enabled(can_send),
         )
         .child(
-            div()
-                .id("send")
-                .size(px(44.))
-                .flex_none()
-                .rounded_full()
-                .bg(theme.foreground)
-                .text_color(theme.background)
-                .flex()
-                .items_center()
-                .justify_center()
-                .cursor_pointer()
-                .role(Role::Button)
-                .aria_label(words::SEND)
-                .focusable()
-                .on_click(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)))
-                .child(design::icon("arrow-up", design::rem(20.))),
+            div().ml_auto().child(
+                design::button(
+                    "send",
+                    words::SEND,
+                    ladder,
+                    theme,
+                    cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)),
+                )
+                .kind(design::Kind::Primary),
+            ),
         );
-    div()
-        .flex_none()
-        .flex()
-        .flex_col()
-        .children(pending)
-        .child(row)
+    let field = Input::new("compose", &view.compose, words::MESSAGE)
+        .placeholder(words::MESSAGE)
+        .disabled(!can_send)
+        .w_full()
+        .min_h(ladder.control)
+        .px(design::space::LG)
+        .border_1()
+        .border_color(theme.background)
+        .bg(theme.background)
+        .text_type(ladder.body)
+        .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)));
+    div().flex_none().flex().flex_col().children(pending).child(
+        div()
+            .mx(side)
+            .mb(below)
+            .border_1()
+            .border_color(theme.border_strong)
+            .flex()
+            .flex_col()
+            .child(field)
+            .child(row),
+    )
 }
