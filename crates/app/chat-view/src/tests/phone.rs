@@ -721,6 +721,15 @@ fn a_tap_on_a_message_does_nothing_and_a_long_press_opens_its_actions() {
 }
 
 #[test]
+fn a_message_row_looks_pressed_while_a_finger_is_on_it() {
+    let (cx, _view) = in_general();
+    assert!(
+        cx.interactivity("chat-message-m1-row").active.is_some(),
+        "the row has a pressed look, which the host draws from touch-down until the press ends"
+    );
+}
+
+#[test]
 fn a_long_press_on_a_reaction_names_who_chose_it_and_not_the_rows_actions() {
     let (mut cx, view) = in_general();
     let mut liked = row(1, 7, "hello");
