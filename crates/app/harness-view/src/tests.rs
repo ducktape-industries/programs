@@ -874,6 +874,13 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                 },
             ]),
             harness::Query::Placed { .. } => harness::Reply::Placed(page(net.placed.clone())),
+            harness::Query::ProviderModels { provider, .. } => {
+                harness::Reply::ProviderModels(page(vec![harness::ProviderModel {
+                    provider,
+                    id: "claude-listed".into(),
+                    name: "Claude Listed".into(),
+                }]))
+            }
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
@@ -1523,7 +1530,7 @@ fn the_create_flow_sends_its_ops_in_order() {
     assert_eq!(
         commits(&cx),
         [edit_of(
-            "/home/Eddy/agents/rover.md",
+            "/shared/agents/rover/agent.md",
             &rover(),
             None,
             "Configure agent Rover (account 31)".into()
@@ -1539,7 +1546,7 @@ fn the_create_flow_sends_its_ops_in_order() {
                 account: ROVER,
                 script: Some(identity::Script {
                     calls: harness::PROGRAM.into(),
-                    config: "/home/Eddy/agents/rover.md".into(),
+                    config: "/shared/agents/rover/agent.md".into(),
                 })
             },
             answering(ROVER, identity::Ownership::Owner),
@@ -1547,12 +1554,12 @@ fn the_create_flow_sends_its_ops_in_order() {
     );
     assert_eq!(
         cx.host().requests::<Submit<access::Access>>(),
-        [kept("/home/Eddy/agents/rover.md")]
+        [kept("/shared/agents/rover/agent.md")]
     );
     assert_eq!(
         cx.host().requests::<Submit<files::Files>>().last(),
         Some(&files::Op::Guard {
-            path: "/home/Eddy/agents/rover.md".into()
+            path: "/shared/agents/rover/agent.md".into()
         }),
         "the new file keeps a guard of its own"
     );
@@ -1722,7 +1729,7 @@ fn a_create_link_continues_an_agent_at_its_configuration() {
             account: PAGER,
             script: Some(identity::Script {
                 calls: harness::PROGRAM.into(),
-                config: "/home/Eddy/agents/pager.md".into(),
+                config: "/shared/agents/pager/agent.md".into(),
             })
         }]
     );
@@ -1891,23 +1898,15 @@ fn editing_a_configuration_in_another_accounts_home_shows_the_refusal_files_retu
 }
 
 #[test]
-fn with_no_name_read_for_the_reader_no_home_is_proposed_and_a_typed_path_is_asked_for() {
-    let mut net = Net::default();
-    net.accounts.retain(|account| account.number != EDDY);
-    let (mut cx, _) = seated(net, EDDY);
-    identity_takes(&cx);
-    cx.simulate_click("agents-create");
-    cx.run_until_parked();
-    cx.simulate_input("create-name", "Rover");
-    fill(&mut cx);
-    cx.simulate_click("create-next");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("Your account's name is not read yet, so no home is proposed: type the configuration file's path."),
-        "{:?}",
-        cx.texts()
+fn the_proposed_configuration_is_the_agents_own_shared_folder() {
+    assert_eq!(
+        crate::create::proposed_path(" Big Scout "),
+        "/shared/agents/big-scout/agent.md"
     );
-    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+    assert_eq!(
+        crate::create::proposed_path(""),
+        "/shared/agents/<name>/agent.md"
+    );
 }
 
 #[test]
@@ -2822,7 +2821,7 @@ fn an_agent_with_no_list_answers_anyone_and_a_new_one_starts_open() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<access::Access>>(),
-        [kept("/home/Eddy/agents/rover.md")]
+        [kept("/shared/agents/rover/agent.md")]
     );
 }
 

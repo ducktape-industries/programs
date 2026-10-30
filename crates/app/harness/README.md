@@ -196,7 +196,11 @@ with the wire it speaks; the first account to set a provider's route owns it, an
 row of the kind `harness.route` whose ownership policy decides each later `SetRoute` and
 `RemoveRoute`; `Query::ProviderRoute { provider }` and `Query::ProviderRoutes` read
 them), with the context window harness learned from the vendor for each model a provider
-serves. A configuration that names no provider (`Configured::Unprovided`, its
+serves. `ListModels { provider }` asks the provider for its own list of models through the
+first service of its route that answers (model-adapter's `Models` ask: Anthropic's
+`/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the
+one `Query::ProviderModels { provider, page }` read before (`provider-model/`, beside the
+route), so a create form or a founding picks a model by its id. A configuration that names no provider (`Configured::Unprovided`, its
 configuration kept so its setup can name one) or a provider with no route asks no model.
 An egress service's owner may keep it for the agents they manage (`ServeManaged { service,
 managed_only }`, taken from the service's owner in egress only): whatever route names it, an
@@ -208,6 +212,13 @@ as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answ
 conversation. Each offer is one account a model gateway holds, reached through an egress
 service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
 the gateway neither falls over nor hides that account's 429.
+A service of wire `adapted` reaches a provider model-adapter speaks, named by the route's provider
+(`anthropic` or `openai`): harness writes the harness wire as for wire `harness`, asks
+model-adapter in the frame for the provider's request line and headers (`Head`, from the header
+part) and through `$reads` for its body (`Body`, whose read blob is the egress body, let go once
+egress answers), and folds each streamed provider event back with `Translate` (a whole answer
+with `Read`, usage headers with `Budget`), so the node serving it relays bytes and speaks no
+provider's wire.
 harness ends the placement with the call: an answer passes it, a 429 reports it `Missed` so
 resources passes that account over until its gateway beats it ready, and any other failure
 fails it. A failed call is asked again at the next block, placed again: after a 429 on another
@@ -456,8 +467,8 @@ back to JSON where the schema names its type. Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
 allows where it allows the agent's account or harness (in `files`, any path no write
 list in the access program covers, and a listed path whose list names the agent or
-harness; not its configuration file, which harness-view proposes in its manager's home,
-makes, and then gives the list `Owner`, its manager's account number alone).
+harness; not its configuration file, which harness-view proposes at
+`/shared/agents/<name>/agent.md`, makes, and then gives the list `Owner`, its manager's account number alone).
 `files_set_list { path, write }` sets a path's list in the access program
 (`access::Op::Set`, which the access program takes only from the path's owner; `write`:
 its owner alone, its owner and the accounts and programs listed, or anyone, and none

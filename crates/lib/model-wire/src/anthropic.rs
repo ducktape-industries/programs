@@ -5,13 +5,14 @@ use serde_json::{Map, Value, json};
 
 use crate::budget::{Budget, Window, header};
 use crate::{
-    Block, Class, Event, Failure, Lane, Message, Model, Pictures, Reply, Request, ServerTool,
-    Shown, Stop, Summarized, Thinking, Usage, UserBlock,
+    Block, Class, Event, Failure, Lane, Message, Model, Offered, Pictures, Reply, Request,
+    ServerTool, Shown, Stop, Summarized, Thinking, Usage, UserBlock,
 };
 
 pub const PROVIDER: &str = "anthropic";
 pub const MESSAGES: &str = "/v1/messages";
 pub const VERSION: &str = "2023-06-01";
+pub const LISTED: &str = "/v1/models?limit=1000";
 pub const COMPACTION_BETA: &str = "compact-2026-09-04";
 const WEB_SEARCH: &str = "web_search_20250305";
 const WEB_FETCH: &str = "web_fetch_20250910";
@@ -46,6 +47,18 @@ pub fn headers(request: &Request, ask: Ask) -> Vec<(String, String)> {
 
 pub fn model_headers() -> Vec<(String, String)> {
     vec![("anthropic-version".to_owned(), VERSION.to_owned())]
+}
+
+pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
+    let value: Value = serde_json::from_slice(body).ok()?;
+    let rows = value.get("data")?.as_array()?;
+    let offered = rows.iter().filter_map(|row| {
+        let id = row.get("id")?.as_str()?.to_owned();
+        let name = row.get("display_name").and_then(Value::as_str);
+        let name = name.unwrap_or(&id).to_owned();
+        Some(Offered { id, name })
+    });
+    Some(offered.collect())
 }
 
 fn carries_compaction(request: &Request) -> bool {
@@ -430,7 +443,7 @@ pub fn last_pass(usage: &Value) -> Option<u64> {
     Some(counted.iter().filter_map(|key| pass[*key].as_u64()).sum())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Forming {
     Nothing,
     Kept { index: u64 },
@@ -438,7 +451,7 @@ enum Forming {
 }
 
 // a streamed reply as it folds: the blocks so far and the block forming, by the provider's index
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
     asked: String,
     model: String,

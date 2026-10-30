@@ -1,0 +1,469 @@
+//! The adapter as pure steps: a harness-wire ask spelled in a provider's wire, each streamed provider
+//! event folded back into harness-wire events, and a whole provider answer read back. No I/O: the
+//! caller sends what `spell` answers and hands every answer to `translate` or `read`.
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::anthropic::{self, Ask as AnthropicAsk};
+use crate::{
+    Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Target,
+    Usage, UserBlock, codex, event_data, sse, summary_sse,
+};
+
+pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to continue it from the summary alone: what was asked, what was decided and done, what is open, and every detail the rest of the work needs. Answer with the summary only.";
+pub const CLAUDE_AGENT_IDENTITY: &str =
+    "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
+pub const USER_AGENT: &str = "ducktape-model-adapter";
+
+pub const GATEWAY_ACCOUNT: &str = "x-gateway-account";
+pub const GATEWAY_PREFER: &str = "x-gateway-prefer";
+pub const GATEWAY_POOL: &str = "x-gateway-pool";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Provider {
+    Anthropic,
+    Codex,
+}
+
+impl Provider {
+    pub fn named(word: &str) -> Option<Provider> {
+        match word {
+            anthropic::PROVIDER => Some(Provider::Anthropic),
+            codex::PROVIDER => Some(Provider::Codex),
+            _ => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Provider::Anthropic => anthropic::PROVIDER,
+            Provider::Codex => codex::PROVIDER,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ask {
+    Turn,
+    Summary,
+    Model { name: String },
+    Models,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Head {
+    pub method: String,
+    pub target: String,
+    pub headers: Vec<(String, String)>,
+    pub streams: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Spelled {
+    pub head: Head,
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub enum Folding {
+    Anthropic(anthropic::Fold),
+    Codex(codex::Fold),
+}
+
+impl Folding {
+    pub fn new(provider: Provider, model: &str) -> Folding {
+        match provider {
+            Provider::Anthropic => Folding::Anthropic(anthropic::Fold::new(model)),
+            Provider::Codex => Folding::Codex(codex::Fold::new(model)),
+        }
+    }
+
+    fn event(&mut self, data: &str) -> Vec<Event> {
+        match self {
+            Folding::Anthropic(fold) => fold.event(data),
+            Folding::Codex(fold) => fold.event(data),
+        }
+    }
+
+    fn reported_usage(&self) -> Option<Usage> {
+        match self {
+            Folding::Anthropic(_) => None,
+            Folding::Codex(fold) => fold.reported_usage(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Translated {
+    pub folding: Folding,
+    pub lines: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+pub fn head(
+    provider: Provider,
+    ask: &Ask,
+    request: &Request,
+    sealed: bool,
+    target: &Target,
+) -> Result<Head, Failure> {
+    let posted = |target: &str, headers, streams| Head {
+        method: "POST".to_owned(),
+        target: target.to_owned(),
+        headers,
+        streams,
+    };
+    let mut head = match (provider, ask) {
+        (Provider::Anthropic, Ask::Turn | Ask::Summary) => {
+            let mut headers = anthropic::model_headers();
+            headers.push(("content-type".to_owned(), "application/json".to_owned()));
+            let compacts = *ask == Ask::Summary || sealed;
+            if compacts {
+                let beta = anthropic::COMPACTION_BETA.to_owned();
+                headers.push(("anthropic-beta".to_owned(), beta));
+            }
+            posted(anthropic::MESSAGES, headers, *ask == Ask::Turn)
+        }
+        (Provider::Codex, Ask::Turn | Ask::Summary) => {
+            posted(codex::RESPONSES, codex_headers(request), true)
+        }
+        (Provider::Anthropic, Ask::Model { name }) => Head {
+            method: "GET".to_owned(),
+            target: anthropic::model_path(name),
+            headers: anthropic::model_headers(),
+            streams: false,
+        },
+        (Provider::Codex, Ask::Model { .. }) => {
+            return Err(Failure::new(
+                Class::Wire,
+                "openai answers models without asking",
+            ));
+        }
+        (Provider::Anthropic, Ask::Models) => Head {
+            method: "GET".to_owned(),
+            target: anthropic::LISTED.to_owned(),
+            headers: anthropic::model_headers(),
+            streams: false,
+        },
+        (Provider::Codex, Ask::Models) => Head {
+            method: "GET".to_owned(),
+            target: codex::listed(),
+            headers: Vec::new(),
+            streams: false,
+        },
+    };
+    head.headers.extend(pinned(target));
+    Ok(head)
+}
+
+pub fn body(provider: Provider, ask: &Ask, request: &Request) -> Result<Vec<u8>, Failure> {
+    let body = match (provider, ask) {
+        (Provider::Anthropic, Ask::Turn) => {
+            with_agent_identity(anthropic::body(request, AnthropicAsk::Turn))
+        }
+        (Provider::Anthropic, Ask::Summary) => {
+            unblank(request)?;
+            with_agent_identity(anthropic::body(request, AnthropicAsk::Summary))
+        }
+        (Provider::Codex, Ask::Turn) => codex::body(request),
+        (Provider::Codex, Ask::Summary) => codex::body(&summary_turn(request)?),
+        (_, Ask::Model { .. } | Ask::Models) => return Ok(Vec::new()),
+    };
+    Ok(body.to_string().into_bytes())
+}
+
+pub fn spell(provider: Provider, ask: &Ask, request: &Request) -> Result<Spelled, Failure> {
+    let sealed = carries_sealed(provider, request);
+    Ok(Spelled {
+        head: head(provider, ask, request, sealed, &request.target)?,
+        body: body(provider, ask, request)?,
+    })
+}
+
+pub fn carries_sealed(provider: Provider, request: &Request) -> bool {
+    request.messages.iter().any(|message| match message {
+        Message::Assistant { lane, blocks } => {
+            lane.provider == provider.word()
+                && blocks.iter().any(|block| {
+                    matches!(
+                        block,
+                        Block::Summary {
+                            sealed: Some(_),
+                            ..
+                        }
+                    )
+                })
+        }
+        Message::User { .. } => false,
+    })
+}
+
+fn pinned(target: &Target) -> Option<(String, String)> {
+    match target {
+        Target::Pinned { account, .. } => Some((GATEWAY_ACCOUNT.to_owned(), account.clone())),
+        Target::Preferred { account, .. } => Some((GATEWAY_PREFER.to_owned(), account.clone())),
+        Target::Unnamed | Target::Unpinned => None,
+    }
+}
+
+pub fn budget(provider: Provider, headers: &[(String, String)]) -> Vec<(String, String)> {
+    let mut budget = crate::budget_of(provider.word(), headers);
+    let named = |name: &str| {
+        let found = headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name));
+        found.map(|(_, value)| value.trim().to_owned())
+    };
+    budget.account = named(GATEWAY_ACCOUNT);
+    budget.pool = named(GATEWAY_POOL).map(|pool| {
+        let members = pool
+            .split(',')
+            .map(str::trim)
+            .filter(|label| !label.is_empty());
+        members.map(str::to_owned).collect()
+    });
+    budget.headers()
+}
+
+pub fn known(provider: Provider, ask: &Ask) -> Option<Model> {
+    match (provider, ask) {
+        (Provider::Codex, Ask::Model { .. }) => Some(Model {
+            provider: codex::PROVIDER.to_owned(),
+            window: None,
+            pictures: None,
+        }),
+        _ => None,
+    }
+}
+
+pub fn translate(
+    provider: Provider,
+    ask: &Ask,
+    mut folding: Folding,
+    events: &[Vec<u8>],
+) -> Translated {
+    let summarizing = provider == Provider::Codex && *ask == Ask::Summary;
+    let mut lines = Vec::with_capacity(events.len());
+    for event in events {
+        let folded = event_data(event)
+            .map(|data| folding.event(&data))
+            .unwrap_or_default();
+        let line = match summarizing {
+            true => {
+                let ending = folded.into_iter().find(Event::ends);
+                let usage = folding.reported_usage();
+                let read = ending.map(|event| summary_of(Some(event), usage));
+                read.map(|read| summary_line(&SummaryEvent::from(read)))
+                    .unwrap_or_default()
+            }
+            false => folded.iter().map(sse).collect(),
+        };
+        lines.push(line);
+    }
+    Translated { folding, lines }
+}
+
+pub fn refused(
+    provider: Provider,
+    status: u16,
+    headers: &[(String, String)],
+    body: &[u8],
+    now: u64,
+) -> Failure {
+    match provider {
+        Provider::Anthropic => anthropic::refused(status, headers, body, now),
+        Provider::Codex => codex::refused(status, headers, body, now),
+    }
+}
+
+pub fn read(
+    provider: Provider,
+    ask: &Ask,
+    model: &str,
+    status: u16,
+    headers: &[(String, String)],
+    body: &[u8],
+    now: u64,
+) -> Read {
+    let whole = |value: Result<Vec<u8>, Failure>| match value {
+        Ok(body) => Read { status: 200, body },
+        Err(failure) => Read {
+            status: error_status(status),
+            body: failed(&failure),
+        },
+    };
+    match (provider, ask) {
+        (Provider::Anthropic, Ask::Summary) => {
+            let summary = anthropic::summarized(model, status, headers, body, now);
+            whole(summary.map(|summary| json_bytes(&summary)))
+        }
+        (Provider::Anthropic, Ask::Model { .. }) => {
+            let read = anthropic::model(status, headers, body, now);
+            whole(read.map(|model| json_bytes(&model)))
+        }
+        (_, Ask::Models) if status == 200 => {
+            let offered = match provider {
+                Provider::Anthropic => anthropic::offered(body),
+                Provider::Codex => codex::offered(body),
+            };
+            let unread =
+                || Failure::new(Class::Wire, "the provider's list of models does not read");
+            whole(
+                offered
+                    .map(|offered| json_bytes(&offered))
+                    .ok_or_else(unread),
+            )
+        }
+        _ => whole(Err(refused(provider, status, headers, body, now))),
+    }
+}
+
+pub fn failed(failure: &Failure) -> Vec<u8> {
+    json_bytes(failure)
+}
+
+fn json_bytes<T: Serialize>(value: &T) -> Vec<u8> {
+    serde_json::to_vec(value).unwrap_or_default()
+}
+
+fn error_status(status: u16) -> u16 {
+    match status {
+        200 => 502,
+        status => status,
+    }
+}
+
+fn summary_line(event: &SummaryEvent) -> String {
+    summary_sse(event).unwrap_or_default()
+}
+
+impl From<Result<Summarized, Failure>> for SummaryEvent {
+    fn from(read: Result<Summarized, Failure>) -> SummaryEvent {
+        match read {
+            Ok(summary) => SummaryEvent::Summary(summary),
+            Err(failure) => SummaryEvent::Failed(failure),
+        }
+    }
+}
+
+fn codex_headers(asked: &Request) -> Vec<(String, String)> {
+    let mut headers = codex::headers(asked);
+    headers.push(("user-agent".to_owned(), USER_AGENT.to_owned()));
+    headers
+}
+
+fn unblank(asked: &Request) -> Result<(), Failure> {
+    let blank = asked
+        .compaction_instruction
+        .as_ref()
+        .is_some_and(|instruction| instruction.trim().is_empty());
+    match blank {
+        true => Err(Failure::new(
+            Class::Wire,
+            "compaction_instruction must not be blank",
+        )),
+        false => Ok(()),
+    }
+}
+
+fn summary_turn(asked: &Request) -> Result<Request, Failure> {
+    let mut asked = asked.clone();
+    let instruction = asked
+        .compaction_instruction
+        .take()
+        .unwrap_or_else(|| SUMMARIZE.to_owned());
+    if instruction.trim().is_empty() {
+        return Err(Failure::new(
+            Class::Wire,
+            "compaction_instruction must not be blank",
+        ));
+    }
+    let ask = UserBlock::Text { text: instruction };
+    match asked.messages.last_mut() {
+        Some(Message::User { blocks }) => blocks.push(ask),
+        Some(Message::Assistant { .. }) | None => {
+            asked.messages.push(Message::User { blocks: vec![ask] })
+        }
+    }
+    asked.tools.clear();
+    asked.server_tools.clear();
+    Ok(asked)
+}
+
+fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, Failure> {
+    let reply = match ended {
+        Some(Event::Reply(reply)) => reply,
+        Some(Event::Failed(failure)) => return Err(failure),
+        _ => {
+            return Err(Failure::new(
+                Class::Dropped,
+                "the summary's stream ended with no answer",
+            ));
+        }
+    };
+    if reply.stop != Stop::EndTurn {
+        let message = format!(
+            "the model did not finish the summary: it stopped with {:?}",
+            reply.stop
+        );
+        return Err(Failure::new(Class::Provider, message));
+    }
+    let text: Vec<String> = reply
+        .said
+        .into_iter()
+        .filter_map(|block| match block {
+            Block::Text { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    let text = text.join("\n\n");
+    if text.is_empty() {
+        return Err(Failure::new(
+            Class::Provider,
+            "the model answered no summary",
+        ));
+    }
+    Ok(Summarized {
+        model: (!reply.model.is_empty()).then_some(reply.model),
+        usage,
+        text,
+        sealed: None,
+        lane: reply.lane,
+        tokens: reply.usage.output,
+    })
+}
+
+fn with_agent_identity(mut body: Value) -> Value {
+    let Some(fields) = body.as_object_mut() else {
+        return body;
+    };
+    let system = fields
+        .entry("system")
+        .or_insert_with(|| Value::Array(Vec::new()));
+    let Some(blocks) = system.as_array_mut() else {
+        return body;
+    };
+    let identity = || json!({ "type": "text", "text": CLAUDE_AGENT_IDENTITY });
+    let rest_after_identity = blocks
+        .first()
+        .and_then(|block| block.get("text"))
+        .and_then(Value::as_str)
+        .and_then(|text| text.strip_prefix(CLAUDE_AGENT_IDENTITY))
+        .map(|rest| rest.trim_start().to_owned());
+    match rest_after_identity {
+        Some(rest) if rest.is_empty() => blocks[0]["text"] = json!(CLAUDE_AGENT_IDENTITY),
+        Some(rest) => {
+            blocks[0]["text"] = json!(rest);
+            blocks.insert(0, identity());
+        }
+        None => blocks.insert(0, identity()),
+    }
+    body
+}

@@ -2635,6 +2635,7 @@ dependencies = [
  "halo",
  "harness",
  "identity",
+ "model-adapter",
  "model-routing",
  "ownership",
  "program",
@@ -3223,6 +3224,7 @@ dependencies = [
  "halo",
  "identity",
  "image",
+ "model-adapter",
  "model-wire",
  "ownership",
  "program",
@@ -4136,6 +4138,18 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys",
+]
+
+[[package]]
+name = "model-adapter"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "model-wire",
+ "program",
+ "serde_json",
 ]
 
 [[package]]

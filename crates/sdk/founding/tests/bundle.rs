@@ -163,7 +163,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert!(section(&packed, founding::VIEW_SECTION).is_empty());
         assert!(section(&packed, founding::NOTIFY_SECTION).is_empty());
-        let describe = module(&format!("{program}.describe"));
+        let describe = module(&format!("{}.describe", program.replace('-', "_")));
         assert_eq!(section(&packed, founding::DESCRIBE_SECTION), [describe]);
         assert_eq!(
             section(&packed, founding::SCHEMA_SECTION),
