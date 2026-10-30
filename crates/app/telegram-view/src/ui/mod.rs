@@ -3,6 +3,7 @@
 mod bubble;
 mod chat;
 mod list;
+mod photo;
 mod sign_in;
 mod topics;
 
@@ -19,7 +20,9 @@ const DAY_MS: u64 = 86_400_000;
 
 pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElement {
     let page = page(view, window, cx);
-    let below_the_chat_list = view.account_menu.is_some()
+    let page = photo::over(view, page, window, cx);
+    let below_the_chat_list = view.shown_photo().is_some()
+        || view.account_menu.is_some()
         || view.forum.menu.is_some()
         || view.forum.editing.is_some()
         || (view.history.is_some() && !docked(view, window))

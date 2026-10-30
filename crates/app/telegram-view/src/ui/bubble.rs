@@ -31,8 +31,10 @@ pub(super) fn line(
     run: Run,
     narrow: bool,
     touch: bool,
-    theme: &Theme,
+    cx: &mut Context<Telegram>,
 ) -> Stateful<Div> {
+    let theme = *cx.global::<Theme>();
+    let theme = &theme;
     let ladder = design::ladder(touch);
     let id = format!("message-{}", message.id);
     if let Some(service) = &message.service {
@@ -58,7 +60,7 @@ pub(super) fn line(
         .gap(design::space::XXS)
         .when(mine, |column| column.items_end())
         .when(!mine, |column| column.items_start())
-        .child(bubble(view, history, message, run, narrow, touch, theme))
+        .child(bubble(view, history, message, run, narrow, touch, cx))
         .children(
             (!message.reactions.is_empty())
                 .then(|| reactions(message.id, &message.reactions, &ladder, theme)),
@@ -92,8 +94,10 @@ fn bubble(
     run: Run,
     narrow: bool,
     touch: bool,
-    theme: &Theme,
+    cx: &mut Context<Telegram>,
 ) -> Div {
+    let theme = *cx.global::<Theme>();
+    let theme = &theme;
     let mine = message.out;
     let widest = match narrow {
         true => PHONE_WIDEST,
@@ -157,7 +161,14 @@ fn bubble(
                 true => PHONE_PHOTO_WIDTH,
                 false => PHOTO_WIDTH,
             };
-            let picture = photo(view, picture, photo_width, theme.surface_raised);
+            let picture = photo(
+                view,
+                message.id,
+                picture,
+                photo_width,
+                theme.surface_raised,
+                cx,
+            );
             match message.text.is_empty() {
                 false => shape.w(px(photo_width)).child(picture).child(
                     body.children(sender)
@@ -386,10 +397,29 @@ fn quote(
         .child(div().truncate().text_color(quiet).child(text))
 }
 
-fn photo(view: &Telegram, picture: &Picture, width: f32, ground: Hsla) -> Div {
+fn photo(
+    view: &Telegram,
+    message: i32,
+    picture: &Picture,
+    width: f32,
+    ground: Hsla,
+    cx: &mut Context<Telegram>,
+) -> Stateful<Div> {
     let height = (width * picture.height.max(1) as f32 / picture.width.max(1) as f32)
         .clamp(width * 0.5, width * 1.25);
+    let open = {
+        let picture = picture.clone();
+        cx.listener(move |view: &mut Telegram, _: &ClickEvent, _, cx| {
+            view.enlarge(picture.clone(), cx)
+        })
+    };
     let frame = div()
+        .id(format!("photo-{message}"))
+        .cursor_pointer()
+        .role(Role::Button)
+        .aria_label(words::OPEN_PHOTO)
+        .focusable()
+        .on_click(open)
         .w(px(width))
         .h(px(height))
         .flex_none()

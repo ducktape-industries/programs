@@ -108,6 +108,7 @@ pub(crate) struct History {
     pub(crate) more: bool,
     pub(crate) loaded: bool,
     pub(crate) unread_after: Option<i32>,
+    pub(crate) enlarged: Option<Picture>,
     rows: ListState,
     drawn: RefCell<Vec<i32>>,
     follow: Cell<bool>,
@@ -127,6 +128,7 @@ impl History {
             more: false,
             loaded: false,
             unread_after,
+            enlarged: None,
             rows,
             drawn: RefCell::default(),
             follow: Cell::new(false),
@@ -415,8 +417,32 @@ impl Telegram {
         cx.notify();
     }
 
+    pub(crate) fn enlarge(&mut self, picture: Picture, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.enlarged = Some(picture);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn shrink(&mut self, cx: &mut Context<Self>) {
+        if let Some(history) = &mut self.history {
+            history.enlarged = None;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn shown_photo(&self) -> Option<&Picture> {
+        self.history.as_ref()?.enlarged.as_ref()
+    }
+
     pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        if self.account_menu.is_some() {
+        if let Some(history) = self
+            .history
+            .as_mut()
+            .filter(|history| history.enlarged.is_some())
+        {
+            history.enlarged = None;
+        } else if self.account_menu.is_some() {
             self.account_menu = None;
         } else if self.forum.editing.is_some() {
             self.forum.editing = None;

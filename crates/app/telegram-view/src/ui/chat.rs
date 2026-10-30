@@ -241,7 +241,7 @@ fn messages(
             let bubble = seen.history.as_ref().and_then(|history| {
                 let message = history.messages.get(&line.id)?;
                 Some(bubble::line(
-                    seen, history, message, line.run, narrow, touch, &theme,
+                    seen, history, message, line.run, narrow, touch, cx,
                 ))
             });
             let drawn = div()
