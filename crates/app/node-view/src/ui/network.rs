@@ -318,7 +318,7 @@ fn charts(
     let cadence = status.block_time_ms as f64;
     let interval = Series {
         points: measured(points, |point| point.interval_ms.map(|ms| ms as f64)),
-        top: ceiling(peak(points, |point| point.interval_ms.map(|ms| ms as f64)).max(cadence)),
+        top: ceiling(peak(points, |point| point.interval_ms.map(|ms| ms as f64)).max(2. * cadence)),
         step: false,
     };
     let interval_top = interval.top;

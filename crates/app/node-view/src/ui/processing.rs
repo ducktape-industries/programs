@@ -41,7 +41,7 @@ pub(super) fn chart(
     let top = ceiling(
         slowest
             .map_or(0., |block| block.total_ms as f64)
-            .max(cadence),
+            .max(2. * cadence),
     );
     let picked = view
         .health

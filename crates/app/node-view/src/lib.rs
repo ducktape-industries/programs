@@ -322,8 +322,12 @@ impl Nodes {
     }
 
     pub(crate) fn plotted(&mut self, plot: String, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
-        if self.plots.get(&plot) != Some(&bounds) {
-            self.plots.insert(plot, bounds);
+        let drawn_alike = self
+            .plots
+            .get(&plot)
+            .is_some_and(|known| known.size == bounds.size && known.origin.x == bounds.origin.x);
+        self.plots.insert(plot, bounds);
+        if !drawn_alike {
             cx.notify();
         }
     }

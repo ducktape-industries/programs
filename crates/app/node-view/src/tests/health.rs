@@ -5,6 +5,40 @@ fn detail(cx: &TestAppContext) -> String {
     texts_of(cx, "nodes-health-detail").join(" ")
 }
 
+fn rendered(cx: &TestAppContext) -> bool {
+    cx.reports().iter().any(|tick| tick.rendered)
+}
+
+#[test]
+fn pointing_along_a_chart_redraws_its_mark_and_keeps_its_lines() {
+    let mut cx = TestAppContext::new();
+    node(&mut cx);
+    respond(&mut cx);
+    let nodes = cx.open::<Nodes>();
+    cx.run_until_parked();
+    cx.simulate_bounds("history-interval-sensor", (300., 400.), (340., 118.));
+    cx.update(&nodes, |view, _, cx| view.pick_moment(Some(4150), cx));
+    cx.run_until_parked();
+    assert!(rendered(&cx));
+    assert!(
+        cx.memos_kept()
+            .contains(&"history-interval-drawn".to_owned()),
+        "{:?}",
+        cx.memos_kept()
+    );
+}
+
+#[test]
+fn a_chart_scrolled_up_or_down_is_not_drawn_anew() {
+    let (mut cx, _) = ready();
+    cx.simulate_bounds("history-interval-sensor", (300., 400.), (340., 118.));
+    assert!(rendered(&cx), "a plot's first bounds draw it");
+    cx.simulate_bounds("history-interval-sensor", (300., 120.), (340., 118.));
+    assert!(!rendered(&cx), "scrolling moves the plot and nothing in it");
+    cx.simulate_bounds("history-interval-sensor", (300., 120.), (280., 118.));
+    assert!(rendered(&cx), "a narrower plot draws again");
+}
+
 #[test]
 fn the_same_selected_block_drives_all_health_values_and_both_layouts() {
     let (mut cx, _) = ready();

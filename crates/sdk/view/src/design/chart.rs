@@ -6,14 +6,15 @@ use crate::{Canvas, Div, FontWeight, Rems, Stateful};
 use gpui::{Size, point, relative, size};
 use std::rc::Rc;
 
+use crate::memo;
+
 const PLOT: Rems = rem(96.);
 const LABELS: Rems = rem(56.);
 const CENTERED: Rems = rem(-8.);
 const ABOVE: Rems = rem(-16.);
 const AXIS: Rems = rem(16.);
 const LINE: f32 = 1.5;
-const AREA: f32 = 0.07;
-const DASH: f32 = 3.;
+const DASH: f32 = 4.;
 const TICKS: u64 = 4;
 const DAY: u64 = 86_400_000;
 const SHADES: [f32; 6] = [1., 0.72, 0.52, 0.38, 0.26, 0.14];
@@ -80,9 +81,7 @@ pub fn plot(
     theme: &Theme,
 ) -> Canvas {
     let (width, height) = (f32::from(area.width), f32::from(area.height));
-    let length = span.to.saturating_sub(span.from).max(1) as f64;
     let top = if series.top > 0. { series.top } else { 1. };
-    let x = |time: u64| (time.saturating_sub(span.from) as f64 / length) as f32 * width;
     let y = |value: f64| height * (1. - (value / top).clamp(0., 1.) as f32);
     let at = |x: f32, y: f32| point(px(x), px(y));
     let mut drawn = canvas().size_full();
@@ -107,19 +106,7 @@ pub fn plot(
             start += 2. * DASH;
         }
     }
-    for pair in series.points.windows(2) {
-        let ((from, value), (to, _)) = (pair[0], pair[1]);
-        let (left, right) = (x(from), x(to));
-        let under = Bounds::new(
-            at(left, y(value)),
-            size(px(right - left), px(height - y(value))),
-        );
-        drawn = drawn.rect(under, theme.foreground.opacity(AREA));
-    }
-    if let Some((time, _)) = span.picked.and_then(|time| nearest(series, time)) {
-        drawn = drawn.line(at(x(time), 0.), at(x(time), height), px(1.), theme.muted);
-    }
-    trace(drawn, series, span, area, theme.foreground, theme)
+    trace(drawn, series, span, area, theme.foreground)
 }
 
 pub fn trace(
@@ -128,7 +115,6 @@ pub fn trace(
     span: Span,
     area: Size<Pixels>,
     color: Hsla,
-    theme: &Theme,
 ) -> Canvas {
     let (width, height) = (f32::from(area.width), f32::from(area.height));
     let length = span.to.saturating_sub(span.from).max(1) as f64;
@@ -149,12 +135,54 @@ pub fn trace(
     if let Some((time, value)) = series.points.last() {
         drawn = drawn.circle(at(x(*time), y(*value)), px(3.), color);
     }
-    if let Some((time, value)) = span.picked.and_then(|time| nearest(series, time)) {
-        drawn = drawn.circle(at(x(time), y(value)), px(4.), color).circle(
-            at(x(time), y(value)),
-            px(2.5),
-            theme.background,
-        );
+    drawn
+}
+
+fn marked(
+    series: &Series,
+    beside: Option<&Series>,
+    stacks: Option<&Stacks>,
+    span: Span,
+    area: Size<Pixels>,
+    theme: &Theme,
+) -> Canvas {
+    let (width, height) = (f32::from(area.width), f32::from(area.height));
+    let length = span.to.saturating_sub(span.from).max(1) as f64;
+    let x = |time: u64| (time.saturating_sub(span.from) as f64 / length) as f32 * width;
+    let at = |x: f32, y: f32| point(px(x), px(y));
+    let mut drawn = canvas().size_full();
+    let Some(picked) = span.picked else {
+        return drawn;
+    };
+    if let Some(stacks) = stacks {
+        let top = if stacks.top > 0. { stacks.top } else { 1. };
+        if let Some((time, layers)) = column_at(stacks, picked) {
+            let left = x(*time);
+            let wide = (x(time + stacks.width) - left - 1.).max(1.);
+            let middle = left + wide / 2.;
+            let total: f64 = layers.iter().sum();
+            let reach = height * (1. - (total / top).clamp(0., 1.) as f32);
+            drawn = drawn.line(at(middle, 0.), at(middle, reach), px(1.), theme.muted);
+        }
+        return drawn;
+    }
+    if let Some((time, _)) = nearest(series, picked) {
+        drawn = drawn.line(at(x(time), 0.), at(x(time), height), px(1.), theme.muted);
+    }
+    let beside_color = theme.foreground.opacity(BESIDE);
+    for (one, color) in [(Some(series), theme.foreground), (beside, beside_color)] {
+        let Some(one) = one else {
+            continue;
+        };
+        let top = if one.top > 0. { one.top } else { 1. };
+        if let Some((time, value)) = nearest(one, picked) {
+            let y = height * (1. - (value / top).clamp(0., 1.) as f32);
+            drawn = drawn.circle(at(x(time), y), px(4.), color).circle(
+                at(x(time), y),
+                px(2.5),
+                theme.background,
+            );
+        }
     }
     drawn
 }
@@ -181,7 +209,6 @@ pub fn stacked(
             theme.border,
         );
     }
-    let picked = span.picked.and_then(|time| column_at(stacks, time));
     for column in &stacks.columns {
         let (time, layers) = column;
         let left = x(*time);
@@ -192,10 +219,6 @@ pub fn stacked(
             let piece = Bounds::new(at(left, high), size(px(wide), px(low - high)));
             drawn = drawn.rect(piece, shade(theme, layer));
             base += value;
-        }
-        if picked == Some(column) {
-            let middle = left + wide / 2.;
-            drawn = drawn.line(at(middle, 0.), at(middle, y(base)), px(1.), theme.muted);
         }
     }
     drawn
@@ -389,19 +412,55 @@ impl IntoElement for Chart {
         });
         let grid: Vec<f64> = self.grid.iter().map(|(value, _)| *value).collect();
         let limit = self.limit.as_ref().map(|(value, _)| *value);
-        let drawn = self.plotted.map(|plotted| match &self.stacks {
-            Some(stacks) => stacked(stacks, span, &grid, plotted.size, &theme),
-            None => {
-                let drawn = plot(&self.series, span, &grid, limit, plotted.size, &theme);
-                match &self.beside {
-                    Some(beside) => {
-                        let color = theme.foreground.opacity(BESIDE);
-                        trace(drawn, beside, span, plotted.size, color, &theme)
+        let still = Span {
+            picked: None,
+            ..span
+        };
+        let drawn = self.plotted.map(|plotted| {
+            let area = plotted.size;
+            let (series, beside, stacks) = (
+                self.series.clone(),
+                self.beside.clone(),
+                self.stacks.clone(),
+            );
+            let deps = (
+                series.clone(),
+                beside.clone(),
+                stacks.clone(),
+                still,
+                grid.clone(),
+                limit,
+                area,
+            );
+            let id = SharedString::from(format!("{}-drawn", self.id));
+            let grid = grid.clone();
+            memo(id.clone(), deps, move |_, _| {
+                let lines = match &stacks {
+                    Some(stacks) => stacked(stacks, still, &grid, area, &theme),
+                    None => {
+                        let drawn = plot(&series, still, &grid, limit, area, &theme);
+                        match &beside {
+                            Some(beside) => {
+                                let color = theme.foreground.opacity(BESIDE);
+                                trace(drawn, beside, still, area, color)
+                            }
+                            None => drawn,
+                        }
                     }
-                    None => drawn,
-                }
-            }
+                };
+                div().id(id).size_full().child(lines)
+            })
         });
+        let marked = self
+            .plotted
+            .filter(|_| span.picked.is_some())
+            .map(|plotted| {
+                let (beside, stacks) = (self.beside.as_ref(), self.stacks.as_ref());
+                marked(&self.series, beside, stacks, span, plotted.size, &theme)
+                    .absolute()
+                    .top_0()
+                    .left_0()
+            });
         let shaded = self
             .plotted
             .filter(|_| !self.gaps.is_empty())
@@ -420,6 +479,7 @@ impl IntoElement for Chart {
             .aria_label(described)
             .children(shaded)
             .children(drawn)
+            .children(marked)
             .children(limit_label);
         if let Some(pick) = self.on_pick {
             let plotted = self.plotted;
