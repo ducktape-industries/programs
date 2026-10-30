@@ -186,6 +186,12 @@ pub(crate) fn fill_posted_in() -> Op {
     }
 }
 
+pub(crate) fn set_room_names() -> Op {
+    Op::SetRoomNames {
+        patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],
+    }
+}
+
 pub(crate) fn watch() -> Op {
     Op::Watch {
         channel_id: room(),

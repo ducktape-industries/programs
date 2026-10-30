@@ -30,6 +30,7 @@ mod properties;
 mod quotes;
 mod reactions;
 mod readers;
+mod room_names;
 mod rooms;
 mod sealed;
 mod search;

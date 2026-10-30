@@ -85,6 +85,7 @@ pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
+pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -116,6 +117,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SEALED_BODIES.table(),
     EMOJIS.table(),
     ATTACHED.table(),
+    ROOM_NAMES.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a
