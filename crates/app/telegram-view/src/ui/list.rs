@@ -11,9 +11,7 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 const ROW_HEIGHT: f32 = 72.;
-const PHONE_ROW_HEIGHT: f32 = 78.;
 const PHOTO: f32 = 50.;
-const PHONE_PHOTO: f32 = 58.;
 const PHOTO_GAP: f32 = 12.;
 
 pub(super) fn pane(
@@ -134,7 +132,7 @@ fn head(view: &Telegram, touch: bool, theme: &Theme, cx: &mut Context<Telegram>)
             }),
         )
         .child(match me {
-            Some(me) => face(view, me, 32., theme.background, theme),
+            Some(me) => face(view, me, px(32.), theme.background, theme),
             None => div().size(px(32.)),
         });
     let head = div()
@@ -220,11 +218,11 @@ fn row(
     cx: &mut Context<Telegram>,
 ) -> Stateful<Div> {
     let peer = dialog.peer;
-    let (height, photo) = match touch {
-        true => (PHONE_ROW_HEIGHT, PHONE_PHOTO),
-        false => (ROW_HEIGHT, PHOTO),
-    };
     let ladder = design::ladder(touch);
+    let photo = match touch {
+        true => ladder.avatar_sheet,
+        false => design::Face::of(PHOTO),
+    };
     let (ground, ink, quiet) = (row_ground(selected, theme), theme.foreground, theme.muted);
     let profile = view.chats.profiles.get(&peer);
     let verified = profile.is_some_and(|profile| profile.verified);
@@ -274,7 +272,7 @@ fn row(
     };
     let row = div()
         .id(format!("chat-{}", peer.key()))
-        .h(px(height))
+        .h(px(ROW_HEIGHT))
         .flex_none()
         .px(design::space::BLOCK)
         .bg(ground)

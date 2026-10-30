@@ -70,7 +70,13 @@ pub(super) fn line(
         (false, false) => line.child(column),
         (false, true) => {
             let photo = match run.last {
-                true => face(view, message.sender, SENDER_PHOTO, theme.background, theme),
+                true => face(
+                    view,
+                    message.sender,
+                    px(SENDER_PHOTO),
+                    theme.background,
+                    theme,
+                ),
                 false => div().w(px(SENDER_PHOTO)),
             };
             line.child(div().w(px(SENDER_GUTTER - 8.)).flex_none().child(photo))

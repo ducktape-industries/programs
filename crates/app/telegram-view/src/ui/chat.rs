@@ -56,6 +56,10 @@ fn head(
     cx: &mut Context<Telegram>,
 ) -> Div {
     let topic = view.open_topic_row();
+    let photo = match touch {
+        true => ladder.avatar,
+        false => design::Face::of(40.),
+    };
     let muted = match topic {
         Some(topic) => topic.muted_until > super::now(view),
         None => view
@@ -102,10 +106,10 @@ fn head(
                 &topic.title,
                 topic.color,
                 topic.emoji,
-                40.,
+                photo.side.0 * design::ROOT as f32,
                 theme,
             ),
-            None => face(view, peer, 40., theme.background, theme),
+            None => face(view, peer, photo, theme.background, theme),
         })
         .child(
             div()

@@ -415,6 +415,21 @@ impl Telegram {
         cx.notify();
     }
 
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        if self.account_menu.is_some() {
+            self.account_menu = None;
+        } else if self.forum.editing.is_some() {
+            self.forum.editing = None;
+        } else if self.forum.menu.is_some() {
+            self.forum.menu = None;
+        } else if self.history.is_some() {
+            self.history = None;
+        } else {
+            self.forum.open = None;
+        }
+        cx.notify();
+    }
+
     pub(crate) fn open_chat(&mut self, peer: Peer, cx: &mut Context<Self>) {
         if self.is_forum(peer) {
             return self.open_forum(peer, cx);

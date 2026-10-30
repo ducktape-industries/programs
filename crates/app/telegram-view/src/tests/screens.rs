@@ -51,6 +51,13 @@ fn history() -> Vec<u8> {
     let now = server::UNIX as i32;
     tl::types::messages::Messages {
         messages: vec![
+            said(
+                14,
+                8,
+                false,
+                now - 30,
+                "Route: https://www.strava.com/routes/3189457290184736512?share=telegram&utm_source=ios_app",
+            ),
             said(13, 8, false, now - 60, "See you then"),
             said(12, 8, true, now - 120, "Sure, Monday at 2 works"),
             said(
@@ -122,6 +129,31 @@ const SCREENS: [Screen; 10] = [
     screen("phone-forum", "forum", true),
     screen("phone-topic", "topic", true),
 ];
+
+#[test]
+fn every_phone_page_fits_a_390_screen_under_touch() {
+    for state in ["login", "chats", "chat", "forum", "topic"] {
+        let mut cx = open(state);
+        cx.simulate_touch(true);
+        cx.simulate_resize(390., 844.);
+        cx.run_until_parked();
+        let dense = cx.dense().to_vec();
+        view::testing::assert_fits(cx.root(), cx.styles(), &dense, 390., &view::design::TOUCH);
+    }
+}
+
+#[test]
+fn a_chat_docked_beside_the_list_leaves_back_to_the_host() {
+    let (mut cx, _server) = history::opened();
+    cx.simulate_touch(true);
+    cx.simulate_resize(844., 390.);
+    cx.run_until_parked();
+    assert!(cx.back_handler().is_none(), "{:?}", cx.texts());
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx.simulate_back();
+    assert!(cx.back_handler().is_none(), "{:?}", cx.texts());
+}
 
 #[test]
 fn export_telegram_screens() {

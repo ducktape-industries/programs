@@ -77,7 +77,7 @@ pub(super) fn rail(
             .aria_label(view.peer_name(peer))
             .focusable()
             .on_click(cx.listener(move |view: &mut Telegram, _, _, cx| view.open_chat(peer, cx)))
-            .child(face(view, peer, 44., theme.background, theme))
+            .child(face(view, peer, px(44.), theme.background, theme))
     });
     div()
         .id("rail")
@@ -186,7 +186,16 @@ fn head(
             theme,
             cx.listener(|view: &mut Telegram, _, _, cx| view.close_forum(cx)),
         ))
-        .child(face(view, topics.peer, 36., theme.background, theme))
+        .child(face(
+            view,
+            topics.peer,
+            match touch {
+                true => ladder.avatar,
+                false => design::Face::of(36.),
+            },
+            theme.background,
+            theme,
+        ))
         .child(
             div()
                 .flex_1()

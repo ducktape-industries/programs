@@ -18,6 +18,23 @@ const HEAD_HEIGHT: Pixels = px(64.);
 const DAY_MS: u64 = 86_400_000;
 
 pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElement {
+    let page = page(view, window, cx);
+    let below_the_chat_list = view.account_menu.is_some()
+        || view.forum.menu.is_some()
+        || view.forum.editing.is_some()
+        || (view.history.is_some() && !docked(view, window))
+        || view.forum.open.is_some();
+    let back = below_the_chat_list
+        .then(|| cx.listener(|view: &mut Telegram, _: &BackEvent, _, cx| view.back(cx)));
+    div()
+        .id("telegram")
+        .size_full()
+        .when_some(back, |root, back| root.on_back(back))
+        .child(page)
+        .into_any_element()
+}
+
+fn page(view: &Telegram, window: &Window, cx: &mut Context<Telegram>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = design::ladder(window.touch());
     let touch = window.touch();
@@ -43,7 +60,7 @@ pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram
             .into_any_element();
     }
     if let Some(forum) = view.forum.open.as_ref() {
-        let both_fit = design::docks(view.width, CHAT_KEEPS, LIST_WIDTH + topics::RAIL_WIDTH);
+        let both_fit = docked(view, window);
         let page = match (both_fit, view.history.as_ref()) {
             (true, history) => root
                 .child(topics::rail(view, forum.peer, &theme, cx))
@@ -64,7 +81,7 @@ pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram
         let page = page.children(topics::sheet(view, &ladder, &theme, cx));
         return topics::with_menu(view, page.into_any_element(), &ladder, &theme, cx);
     }
-    let both_fit = design::docks(view.width, CHAT_KEEPS, LIST_WIDTH);
+    let both_fit = docked(view, window);
     let page = match (both_fit, view.history.as_ref()) {
         (true, Some(history)) => root
             .child(list::pane(view, true, touch, &ladder, &theme, cx))
@@ -85,6 +102,16 @@ pub(crate) fn render(view: &Telegram, window: &Window, cx: &mut Context<Telegram
         Some(at) => list::with_account_menu(view, page.into_any_element(), at, &ladder, &theme, cx),
         None => page.into_any_element(),
     }
+}
+
+fn docked(view: &Telegram, window: &Window) -> bool {
+    let side = match view.forum.open {
+        Some(_) => LIST_WIDTH + topics::RAIL_WIDTH,
+        None => LIST_WIDTH,
+    };
+    let compact = design::width_class(window.viewport_size().width, window.rem_size())
+        == design::WidthClass::Compact;
+    !compact && design::docks(view.width, CHAT_KEEPS, side)
 }
 
 fn centred(inner: impl IntoElement) -> Div {
@@ -144,9 +171,11 @@ fn connect_button(
     })
 }
 
-fn face(view: &Telegram, peer: Peer, side: f32, ring: Hsla, theme: &Theme) -> Div {
+fn face(view: &Telegram, peer: Peer, size: impl Into<Face>, ring: Hsla, theme: &Theme) -> Div {
+    let size = size.into();
+    let side = size.side.0 * design::ROOT as f32;
     let name = view.peer_name(peer);
-    let photo = design::avatar_with(&name, view.face(peer), Face::of(side), theme)
+    let photo = design::avatar_with(&name, view.face(peer), size, theme)
         .text_color(theme.foreground)
         .font_weight(FontWeight::MEDIUM);
     let dot_side = (side * 0.26).round();

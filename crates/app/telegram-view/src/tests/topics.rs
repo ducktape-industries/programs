@@ -400,3 +400,16 @@ fn a_topic_delete_that_needs_more_pages_continues_in_its_own_forum() {
         )
     );
 }
+
+#[test]
+fn a_back_swipe_climbs_from_a_topic_to_its_topics_to_the_chat_list() {
+    let (mut cx, mut server) = forum_open();
+    topic_opened(&mut cx, &mut server);
+    assert!(cx.has_text("Long run on Sunday"));
+    cx.simulate_back();
+    assert!(cx.has_text("General"), "{:?}", cx.texts());
+    assert!(cx.has_text(crate::words::TOPICS), "{:?}", cx.texts());
+    cx.simulate_back();
+    assert!(cx.has_text(crate::words::CHAT_LIST), "{:?}", cx.texts());
+    assert!(!cx.has_text(crate::words::TOPICS), "{:?}", cx.texts());
+}
