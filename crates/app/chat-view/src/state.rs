@@ -253,10 +253,6 @@ pub struct Chat {
     pub(crate) listening_question: Option<crate::questions::Question>,
     #[serde(skip)]
     pub(crate) posted_question: Option<crate::questions::Question>,
-    #[serde(skip)]
-    pub(crate) unreads: crate::unreads::Unreads,
-    #[serde(skip)]
-    pub(crate) desk: crate::desk::Desk,
 }
 
 /// A page of the view's [`Pages`]: the room list, search, the new-channel
@@ -265,9 +261,6 @@ pub struct Chat {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Rooms,
-    Unreads,
-    /// an ask's card, opened from Follow up's Waiting on you
-    DeskCard,
     /// message search, over the rooms (the phone's own page)
     Search,
     /// the create-channel form (the phone's own page; the desktop's
@@ -289,13 +282,6 @@ impl Chat {
     /// desktop docks the same data as panes.
     pub(crate) fn pages(&self) -> Pages<Page> {
         let mut pages = Pages::root(Page::Rooms);
-        if self.unreads.shown {
-            pages.push(Page::Unreads);
-        }
-        let card_open = self.unreads.shown && self.desk.card_open;
-        if card_open {
-            pages.push(Page::DeskCard);
-        }
         if self.search.shown {
             pages.push(Page::Search);
         }
@@ -375,8 +361,6 @@ impl Chat {
             Page::Thread => self.close_thread(),
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
-            Page::Unreads => self.close_unreads(),
-            Page::DeskCard => self.close_desk_card(),
             // a dialog above: closed first
             Page::New | Page::NewMessage | Page::Rooms => {}
         }

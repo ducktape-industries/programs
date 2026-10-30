@@ -1,0 +1,362 @@
+//! The desk against a fake host: chat's `Asks` answered here, each ask a card whose pick, words or
+//! ask back posts in the ask's thread.
+use chat::{AskPlace, ChannelInfo, MsgRow, Op, PostPolicy, Principal, Query, Reply};
+use view::methods::Query as Ask;
+use view::methods::{HostId, HostSession, Session, Submit};
+use view::testing::TestAppContext;
+use view::{Entity, Theme};
+
+use super::*;
+
+fn page<T>(items: Vec<T>) -> chat::PageResponse<T> {
+    chat::PageResponse {
+        height: 1,
+        items,
+        next: None,
+    }
+}
+
+fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
+    ChannelInfo {
+        channel: chat::ChannelRow {
+            id: id.into(),
+            name: name.into(),
+            created_at: 0,
+            post_policy: PostPolicy::Open,
+            owner: Principal::Account(7),
+            archived: false,
+        },
+        head_seq,
+        meta: Default::default(),
+    }
+}
+
+fn person(number: u64, name: &str) -> chat::Profile {
+    chat::Profile {
+        number,
+        name: name.into(),
+        kind: chat::Kind::User,
+    }
+}
+
+fn row(seq: u64, author: u64) -> MsgRow {
+    MsgRow {
+        channel_id: "general".into(),
+        seq,
+        message_id: format!("m{seq}"),
+        height: 1,
+        ..MsgRow::by(Principal::Account(author))
+    }
+}
+
+fn ask_row(seq: u64, author: u64, question: &str, options: [&str; 2]) -> MsgRow {
+    let choice = |label: &str| chat::asking::Choice {
+        label: label.into(),
+        detail: String::new(),
+    };
+    let ask = chat::asking::Ask {
+        to: vec![7],
+        question: question.into(),
+        options: options.map(choice).into(),
+        default: Some(1),
+    };
+    let blocks = chat::asking::blocks(&ask);
+    MsgRow {
+        text: chat::plain_text(&blocks),
+        blocks,
+        thread: (seq != 3).then_some(3),
+        ..row(seq, author)
+    }
+}
+
+fn ask_place() -> AskPlace {
+    let root = ask_row(
+        3,
+        8,
+        "Which cache size should the node use?",
+        ["64 MB", "128 MB"],
+    );
+    AskPlace {
+        channel_id: "general".into(),
+        thread: 3,
+        since: root.time,
+        asks: vec![root.clone()],
+        root: Some(root),
+        rows: Vec::new(),
+    }
+}
+
+fn second_ask(author: u64) -> MsgRow {
+    ask_row(4, author, "Which disk?", ["SSD", "HDD"])
+}
+
+fn waiting_on(places: Vec<AskPlace>) -> (TestAppContext, Entity<Desk>) {
+    waiting_in(places, Vec::new())
+}
+
+fn waiting_in(places: Vec<AskPlace>, sealed: Vec<(String, u64)>) -> (TestAppContext, Entity<Desk>) {
+    let mut cx = TestAppContext::new();
+    cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
+    cx.host().handle::<Ask<identity::Identity>>(|_| {
+        Ok(identity::Reply::Accounts(identity::PageResponse {
+            height: 1,
+            items: Vec::new(),
+            next: None,
+        }))
+    });
+    cx.host()
+        .handle::<Submit<chat::Chat>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host().handle::<Ask<chat::Chat>>(move |query| {
+        Ok(match query {
+            Query::Asks { .. } => Reply::Asks(page(places.clone())),
+            Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 9)])),
+            Query::Accounts { .. } => Reply::Accounts(page(vec![
+                person(7, "eddy"),
+                person(8, "reviewer"),
+                person(9, "ada"),
+            ])),
+            Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
+            Query::Sealing { .. } => Reply::Sealing(sealed.clone()),
+            query => panic!("unexpected chat query: {query:?}"),
+        })
+    });
+    let view = cx.open::<Desk>();
+    cx.host().stream::<HostSession>().send(Session {
+        account: Some(7),
+        connected: true,
+        chain_id: "testnet#0a1b2c3d".into(),
+        ..Session::default()
+    });
+    cx.run_until_parked();
+    (cx, view)
+}
+
+fn posted_in_thread(cx: &TestAppContext) -> Vec<Vec<chat::Block>> {
+    let posted = cx.host().requests::<Submit<chat::Chat>>();
+    (posted.into_iter())
+        .filter_map(|op| match op {
+            Op::PostMessage {
+                channel_id,
+                thread: Some(3),
+                blocks,
+                ..
+            } if channel_id == "general" => Some(blocks),
+            _ => None,
+        })
+        .collect()
+}
+
+fn posted_lines(cx: &TestAppContext) -> Vec<Vec<String>> {
+    (posted_in_thread(cx).iter())
+        .map(|blocks| {
+            (blocks.iter())
+                .map(|block| chat::plain_text(std::slice::from_ref(block)))
+                .collect()
+        })
+        .collect()
+}
+
+fn export(cx: &mut TestAppContext, name: &str) {
+    let Some(out) = view::testing::screens("DESK_SCREEN_EXPORT", "desk/fixtures") else {
+        return;
+    };
+    for (theme, look) in [(Theme::dark(), "dark"), (Theme::light(), "light")] {
+        cx.set_global(theme);
+        cx.run_until_parked();
+        std::fs::write(
+            out.join(format!("{name}-{look}.json")),
+            serde_json::to_vec(&cx.whole_frame()).unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn nothing_waiting_says_so() {
+    let (mut cx, _view) = waiting_on(Vec::new());
+    assert!(cx.has_text("Nothing waiting"), "{:?}", cx.texts());
+    export(&mut cx, "desk-empty-desktop");
+}
+
+#[test]
+fn an_open_ask_is_a_card_whose_pick_posts_in_its_thread() {
+    let (mut cx, view) = waiting_on(vec![ask_place()]);
+    view.read(|desk| assert_eq!(desk.stacks.len(), 1));
+    assert!(cx.has_text("Waiting on you"), "{:?}", cx.texts());
+    assert!(cx.has_text("reviewer · 1 ask"), "{:?}", cx.texts());
+    assert!(cx.has_text("#General"), "{:?}", cx.texts());
+    export(&mut cx, "desk-desktop");
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    view.read(|desk| assert!(desk.card_open));
+    assert!(cx.has_text("Which cache size should the node use?"));
+    export(&mut cx, "desk-card-desktop");
+    cx.simulate_click("desk-general-3-card-3-option-0");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-send");
+    cx.run_until_parked();
+    assert_eq!(posted_lines(&cx), [["64 MB"]]);
+    view.read(|desk| assert!(!desk.card_open));
+}
+
+#[test]
+fn a_phone_opens_an_asks_card_over_the_list_and_back_returns_to_it() {
+    let (mut cx, view) = waiting_on(vec![ask_place()]);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    assert!(cx.has_text("Waiting on you"), "{:?}", cx.texts());
+    export(&mut cx, "desk-phone");
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    view.read(|desk| assert!(desk.card_open));
+    export(&mut cx, "desk-card-phone");
+    cx.simulate_back();
+    cx.run_until_parked();
+    view.read(|desk| assert!(!desk.card_open));
+    assert!(cx.has_text("Waiting on you"));
+}
+
+#[test]
+fn a_stack_sends_one_reply_only_once_every_card_is_answered() {
+    let mut place = ask_place();
+    place.asks.push(second_ask(8));
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    view.read(|desk| {
+        let cards = desk.selected_stack().map(|stack| stack.cards.len());
+        assert_eq!(cards, Some(2));
+    });
+    cx.simulate_click("desk-general-3-card-3-option-1");
+    cx.run_until_parked();
+    cx.update(&view, |desk, _, cx| {
+        desk.send_desk_answers(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(posted_lines(&cx).is_empty(), "one card of two is no reply");
+    cx.simulate_click("desk-general-3-next");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-card-4-option-0");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-send");
+    cx.run_until_parked();
+    assert_eq!(
+        posted_lines(&cx),
+        [[
+            "Which cache size should the node use?: 128 MB",
+            "Which disk?: SSD"
+        ]]
+    );
+}
+
+#[test]
+fn ask_back_asks_the_open_cards_asker_and_names_every_other_asker_of_the_thread() {
+    let mut place = ask_place();
+    place.asks.push(second_ask(9));
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-next");
+    cx.run_until_parked();
+    cx.update(&view, |desk, _, cx| {
+        desk.draft = view::TextField::new("Which zone is it for?");
+        desk.ask_desk_back(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let mentioned: Vec<Vec<u64>> = (posted_in_thread(&cx).iter())
+        .map(|blocks| {
+            (blocks.iter())
+                .filter_map(|block| match block {
+                    chat::Block::Paragraph(spans) => Some(spans),
+                    _ => None,
+                })
+                .flatten()
+                .flat_map(|span| &span.marks)
+                .filter_map(|mark| match mark {
+                    chat::Mark::Mention(Principal::Account(asker)) => Some(*asker),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        mentioned,
+        [vec![9, 8]],
+        "the open card's asker first, then the thread's other asker so their ask stays open"
+    );
+}
+
+#[test]
+fn a_refused_answer_stays_on_its_card_with_the_reason() {
+    let (mut cx, view) = waiting_on(vec![ask_place()]);
+    cx.host()
+        .refuse::<Submit<chat::Chat>>("unauthorized", "not a member");
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-card-3-option-0");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-send");
+    cx.run_until_parked();
+    view.read(|desk| {
+        let stack = desk.selected_stack().expect("the refused stack stays");
+        assert_eq!(
+            stack.cards[0].picked,
+            Some(0),
+            "the pick is kept to send again"
+        );
+        assert!(desk.card_open);
+        assert!(desk.sending.is_empty());
+    });
+    assert!(
+        cx.find("desk-general-3-card-3-not-sent").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_refused_ask_back_gives_its_words_back() {
+    let (mut cx, view) = waiting_on(vec![ask_place()]);
+    cx.host()
+        .refuse::<Submit<chat::Chat>>("unauthorized", "not a member");
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.update(&view, |desk, _, cx| {
+        desk.draft = view::TextField::new("Which zone is it for?");
+        desk.ask_desk_back(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read(|desk| {
+        assert_eq!(desk.draft.text(), "Which zone is it for?");
+        assert!(desk.refused.contains_key("general-3"));
+    });
+}
+
+#[test]
+fn a_sealed_room_sends_the_reader_to_its_thread() {
+    let (mut cx, view) = waiting_in(vec![ask_place()], vec![("general".into(), 1)]);
+    view.read(|desk| assert!(desk.stacks[0].sealed));
+    cx.simulate_click("desk-general-3");
+    cx.run_until_parked();
+    cx.simulate_click("desk-general-3-card-3-option-0");
+    cx.run_until_parked();
+    cx.update(&view, |desk, _, cx| {
+        desk.send_desk_answers(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(
+        posted_lines(&cx).is_empty(),
+        "a plain post is refused in a sealed room"
+    );
+    assert!(
+        cx.has_text("This conversation is sealed, so Desk can't answer it: answer in the thread."),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.find("desk-general-3-open-thread").is_some());
+}

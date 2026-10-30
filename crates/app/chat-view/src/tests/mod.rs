@@ -27,7 +27,6 @@ mod copy_image;
 mod cost;
 mod custom_emoji;
 mod deeplink;
-mod desk;
 mod dms;
 mod faces;
 mod filters;
@@ -60,7 +59,6 @@ mod search;
 mod shortcuts;
 mod specs;
 mod typing;
-mod unreads;
 mod widgets;
 mod writing;
 

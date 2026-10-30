@@ -513,7 +513,6 @@ fn opening_before_kept_reads_land_preserves_the_unopened_thread() {
         assert_eq!(position.timeline, 3);
         assert_eq!(position.cursor(Some(3)), 1);
         assert!(!chat.unread(&channel("general", "General", 4)));
-        assert_eq!(chat.unread_totals().0, 1);
     });
     cx.update(&view, |chat, _, cx| {
         chat.close_room();

@@ -1,0 +1,83 @@
+//! Every sentence the desk shows.
+pub(crate) const WAITING_ON_YOU: &str = "Waiting on you";
+pub(crate) const NOTHING_WAITING: &str = "Nothing waiting";
+pub(crate) const NOTHING_WAITING_DETAIL: &str =
+    "When someone asks you something in a room or a thread, it waits for you here.";
+pub(crate) const LOADING: &str = "Loading what is waiting on you…";
+pub(crate) const AGENT: &str = "Agent";
+pub(crate) const OPEN_THREAD: &str = "Open the thread";
+pub(crate) const BLOCKED: &str = "Blocked";
+pub(crate) const RECOMMENDED: &str = "Recommended";
+pub(crate) const ASKED_BACK: &str = "Asked back";
+pub(crate) const ASK_BACK: &str = "Ask back";
+pub(crate) const ANSWER_WITH_THIS: &str = "Answer with this";
+pub(crate) const ANSWER_FIELD: &str = "Answer in your own words, or ask back";
+pub(crate) const ANSWER: &str = "Answer";
+pub(crate) const ANSWER_OR_ASK: &str = "Answer or ask";
+pub(crate) const LATER: &str = "Later";
+pub(crate) const NEXT: &str = "Next";
+pub(crate) const PREVIOUS_ASK: &str = "Previous ask";
+pub(crate) const NEXT_ASK: &str = "Next ask";
+pub(crate) const ALL_ASKS: &str = "All asks";
+pub(crate) const OPEN_ASK: &str = "No options: answer in your own words, or ask back.";
+pub(crate) const SEALED_ANSWER: &str =
+    "This conversation is sealed, so Desk can't answer it: answer in the thread.";
+
+pub(crate) fn not_sent(said: &str) -> String {
+    format!("Not sent: {said}")
+}
+
+pub(crate) fn account(number: u64) -> String {
+    format!("account {number}")
+}
+
+pub(crate) fn waiting_count(threads: usize, asks: usize) -> String {
+    format!(
+        "{} · {} · blocked first, then oldest",
+        plural_of(threads, "thread", "threads"),
+        plural_of(asks, "ask", "asks")
+    )
+}
+
+pub(crate) fn plural_of(count: usize, one: &str, many: &str) -> String {
+    match count {
+        1 => format!("1 {one}"),
+        n => format!("{n} {many}"),
+    }
+}
+
+pub(crate) fn ask_of(at: usize, asks: usize) -> String {
+    format!("Ask {} of {asks}", at + 1)
+}
+
+pub(crate) fn waiting_on(name: &str) -> String {
+    format!("Waiting on {name}")
+}
+
+pub(crate) fn waiting_card(name: &str) -> String {
+    format!("You asked {name} back. This ask stays open until you answer it with the rest.")
+}
+
+pub(crate) fn earlier_replies(count: usize) -> String {
+    plural_of(count, "earlier reply", "earlier replies")
+}
+
+pub(crate) fn answered_of(picked: usize, asks: usize) -> String {
+    format!("{picked} of {asks} answered")
+}
+
+pub(crate) fn send_answers(picked: usize, asks: usize) -> String {
+    match picked {
+        0 => "Send answers".into(),
+        all if all == asks => format!("Send {}", plural_of(asks, "answer", "answers")),
+        some => format!("Send {some} of {asks} answers"),
+    }
+}
+
+pub(crate) fn your_answer(words: &str) -> String {
+    format!("Your answer: {words}")
+}
+
+pub(crate) fn waited(ago: &str) -> String {
+    format!("{ago} waiting")
+}

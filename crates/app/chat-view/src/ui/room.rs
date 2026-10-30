@@ -29,19 +29,9 @@ pub fn render(
         .text_color(theme.foreground);
     let Some(room) = &chat.room else {
         // a search asked with no room open answers here: what the lists leave out is found so
-        return match (chat.search.query.is_empty(), chat.unreads.shown) {
-            (true, true) => match super::desk::card_page(chat, cx, theme, ladder) {
-                Some(card) => pane.child(card),
-                None => pane.child(super::unreads::page(
-                    chat,
-                    design::Nav::Child,
-                    cx,
-                    theme,
-                    ladder,
-                )),
-            },
-            (true, false) => pane.child(no_room(chat, cx, theme, ladder)),
-            (false, _) => pane.child(search_results(chat, cx, theme, ladder)),
+        return match chat.search.query.is_empty() {
+            true => pane.child(no_room(chat, cx, theme, ladder)),
+            false => pane.child(search_results(chat, cx, theme, ladder)),
         };
     };
     let body = match chat.search.query.is_empty() {
