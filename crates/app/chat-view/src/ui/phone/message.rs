@@ -73,6 +73,7 @@ pub(super) fn row(
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
         .focusable()
+        .active(|row| row.bg(theme.accent_soft))
         .on_click(actions)
         .on_aux_click(held)
         .child(
