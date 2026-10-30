@@ -12,8 +12,6 @@ const WIDEST: f32 = 440.;
 const PHONE_WIDEST: f32 = 290.;
 const PHOTO_WIDTH: f32 = 300.;
 const PHONE_PHOTO_WIDTH: f32 = 260.;
-const ROUND: f32 = 18.;
-const JOINED: f32 = 6.;
 const SENDER_PHOTO: f32 = 30.;
 const SENDER_GUTTER: f32 = 38.;
 const WAVE_BARS: usize = 34;
@@ -35,6 +33,7 @@ pub(super) fn line(
     touch: bool,
     theme: &Theme,
 ) -> Stateful<Div> {
+    let ladder = design::ladder(touch);
     let id = format!("message-{}", message.id);
     if let Some(service) = &message.service {
         return div()
@@ -42,13 +41,13 @@ pub(super) fn line(
             .flex()
             .justify_center()
             .items_center()
-            .gap(px(6.))
-            .py(px(6.))
-            .text_size(px(13.))
+            .gap(design::space::XS)
+            .py(design::space::SM)
+            .text_size(design::text::SECONDARY)
             .text_color(theme.muted)
             .children(
                 matches!(service, Service::Added(_) | Service::Joined)
-                    .then(|| design::icon("user-plus", design::rem(14.))),
+                    .then(|| design::icon("user-plus", ladder.icon_row)),
             )
             .child(service_words(view, message.sender, service));
     }
@@ -56,12 +55,15 @@ pub(super) fn line(
     let column = div()
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(design::space::XXS)
         .when(mine, |column| column.items_end())
         .when(!mine, |column| column.items_start())
         .child(bubble(view, history, message, run, narrow, touch, theme))
-        .children((!message.reactions.is_empty()).then(|| reactions(&message.reactions, theme)));
-    let line = div().id(id).flex().items_end().gap(px(8.));
+        .children(
+            (!message.reactions.is_empty())
+                .then(|| reactions(message.id, &message.reactions, &ladder, theme)),
+        );
+    let line = div().id(id).flex().items_end().gap(design::space::SM);
     let names_senders = run.group && !mine;
     match (mine, names_senders) {
         (true, _) => line.justify_end().child(column),
@@ -91,47 +93,33 @@ fn bubble(
         true => PHONE_WIDEST,
         false => WIDEST,
     };
-    let (ground, ink, quiet) = match mine {
+    let ladder = design::ladder(touch);
+    let (ground, ink, quiet, edge) = match mine {
         true => (
-            theme.foreground,
-            theme.background,
-            theme.background.opacity(0.62),
+            theme.primary,
+            theme.primary_foreground,
+            theme.faint,
+            theme.faint,
         ),
-        false => (theme.surface, theme.foreground, theme.muted),
-    };
-    let corner = |joined: bool| match joined {
-        true => px(JOINED),
-        false => px(ROUND),
-    };
-    let text_size = match touch {
-        true => px(16.),
-        false => px(14.5),
+        false => (
+            theme.surface,
+            theme.foreground,
+            theme.muted,
+            theme.border_strong,
+        ),
     };
     let shape = div()
         .max_w(px(widest))
         .bg(ground)
         .text_color(ink)
-        .text_size(text_size)
-        .line_height(px(21.))
+        .text_type(ladder.body)
         .overflow_hidden()
         .flex()
         .flex_col();
-    let shape = match mine {
-        true => shape
-            .rounded_tl(px(ROUND))
-            .rounded_bl(px(ROUND))
-            .rounded_tr(corner(!run.first))
-            .rounded_br(corner(!run.last)),
-        false => shape
-            .rounded_tr(px(ROUND))
-            .rounded_br(px(ROUND))
-            .rounded_tl(corner(!run.first))
-            .rounded_bl(corner(!run.last)),
-    };
     let sender = (run.group && !mine && run.first).then(|| {
         div()
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_type(ladder.caption)
+            .font_weight(FontWeight::MEDIUM)
             .child(
                 message
                     .author
@@ -139,25 +127,31 @@ fn bubble(
                     .unwrap_or_else(|| view.peer_name(message.sender)),
             )
     });
-    let quote = message
-        .reply_to
-        .as_ref()
-        .map(|reply| quote(view, history, reply.id, reply.quote.as_deref(), mine, theme));
-    let time = || stamp(view, history, message, quiet);
+    let quote = message.reply_to.as_ref().map(|reply| {
+        quote(
+            view,
+            history,
+            reply.id,
+            reply.quote.as_deref(),
+            edge,
+            quiet,
+            &ladder,
+        )
+    });
+    let time = || stamp(view, history, message, quiet, &ladder);
     let body = div()
-        .px(px(14.))
-        .pt(px(9.))
-        .pb(px(8.))
+        .px(design::space::LG)
+        .py(design::space::SM)
         .flex()
         .flex_col()
-        .gap(px(4.));
+        .gap(design::space::XXS);
     match &message.media {
         Some(Media::Photo(picture)) => {
             let photo_width = match narrow {
                 true => PHONE_PHOTO_WIDTH,
                 false => PHOTO_WIDTH,
             };
-            let picture = photo(view, picture, photo_width);
+            let picture = photo(view, picture, photo_width, theme.surface_raised);
             match message.text.is_empty() {
                 false => shape.w(px(photo_width)).child(picture).child(
                     body.children(sender)
@@ -179,19 +173,15 @@ fn bubble(
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(12.))
-                        .pr(px(8.))
+                        .gap(design::space::LG)
                         .child(
                             div()
-                                .size(px(44.))
                                 .flex_none()
-                                .rounded(px(12.))
-                                .bg(ink)
-                                .text_color(ground)
+                                .p(design::space::SM)
+                                .bg(theme.background)
+                                .text_color(theme.muted)
                                 .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(design::icon("file-text", design::rem(20.))),
+                                .child(design::icon("file-text", ladder.icon)),
                         )
                         .child(
                             div()
@@ -201,12 +191,12 @@ fn bubble(
                                 .child(
                                     div()
                                         .truncate()
-                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .font_weight(FontWeight::MEDIUM)
                                         .child(name.clone()),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(12.5))
+                                        .text_type(ladder.caption)
                                         .text_color(quiet)
                                         .child(words::bytes(*size)),
                                 ),
@@ -224,18 +214,17 @@ fn bubble(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
+                    .gap(design::space::LG)
                     .child(
                         div()
-                            .size(px(44.))
+                            .size(ladder.control)
                             .flex_none()
-                            .rounded_full()
                             .bg(ink)
                             .text_color(ground)
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(design::icon("play", design::rem(18.))),
+                            .child(design::icon("play", ladder.icon)),
                     )
                     .child(
                         div()
@@ -254,7 +243,7 @@ fn bubble(
                                             .flex()
                                             .items_center()
                                             .gap(px(5.))
-                                            .text_size(px(12.))
+                                            .text_type(ladder.caption)
                                             .text_color(quiet)
                                             .child(words::duration(*seconds))
                                             .when(*unplayed, |line| {
@@ -279,18 +268,17 @@ fn bubble(
                 .child(
                     div()
                         .flex()
-                        .gap(px(10.))
-                        .child(div().w(px(2.)).flex_none().bg(ink))
+                        .gap(design::space::SM)
+                        .child(div().w(px(2.)).flex_none().bg(edge))
                         .child(
                             div()
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
-                                .text_size(px(13.))
-                                .line_height(px(18.))
-                                .child(div().font_weight(FontWeight::SEMIBOLD).child(site.clone()))
+                                .text_type(ladder.caption)
+                                .child(div().font_weight(FontWeight::MEDIUM).child(site.clone()))
                                 .children((!title.is_empty()).then(|| {
-                                    div().font_weight(FontWeight::SEMIBOLD).child(title.clone())
+                                    div().font_weight(FontWeight::MEDIUM).child(title.clone())
                                 }))
                                 .children((!description.is_empty()).then(|| {
                                     div()
@@ -329,10 +317,16 @@ fn words_and_time(text: String, stamp: Div) -> Div {
         .items_end()
         .justify_end()
         .child(div().flex_auto().min_w_0().child(text))
-        .child(stamp.ml(px(18.)))
+        .child(stamp.ml(design::space::LG))
 }
 
-fn stamp(view: &Telegram, history: &History, message: &Message, quiet: Hsla) -> Div {
+fn stamp(
+    view: &Telegram,
+    history: &History,
+    message: &Message,
+    quiet: Hsla,
+    ladder: &design::Ladder,
+) -> Div {
     let read_outbox = view
         .chats
         .dialogs
@@ -347,13 +341,13 @@ fn stamp(view: &Telegram, history: &History, message: &Message, quiet: Hsla) -> 
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(3.))
-        .text_size(px(11.5))
-        .line_height(px(16.))
+        .gap(design::space::XXS)
+        .font_family(design::fonts::FAMILY_MONO)
+        .text_size(design::text::MONO)
         .text_color(quiet)
         .when(message.edited, |line| line.child(words::EDITED))
         .child(clock(message.date))
-        .children(ticks.map(|ticks| design::icon(ticks, design::rem(13.))))
+        .children(ticks.map(|ticks| design::icon(ticks, ladder.icon_row)))
 }
 
 fn quote(
@@ -361,8 +355,9 @@ fn quote(
     history: &History,
     id: i32,
     quoted: Option<&str>,
-    mine: bool,
-    theme: &Theme,
+    edge: Hsla,
+    quiet: Hsla,
+    ladder: &design::Ladder,
 ) -> Div {
     let original = history.messages.get(&id);
     let name = original.map_or(words::REPLY.to_owned(), |original| match original.out {
@@ -373,31 +368,19 @@ fn quote(
         .map(str::to_owned)
         .or_else(|| original.map(|original| super::list::gist(view, original).1))
         .unwrap_or_default();
-    let (ground, edge) = match mine {
-        true => (theme.background.opacity(0.14), theme.background),
-        false => (theme.background.opacity(0.7), theme.foreground),
-    };
     div()
+        .min_w_0()
         .flex()
-        .rounded(px(8.))
-        .overflow_hidden()
-        .bg(ground)
-        .child(div().w(px(3.)).flex_none().bg(edge))
-        .child(
-            div()
-                .min_w_0()
-                .px(px(10.))
-                .py(px(6.))
-                .flex()
-                .flex_col()
-                .text_size(px(13.))
-                .line_height(px(18.))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
-                .child(div().truncate().child(text)),
-        )
+        .flex_col()
+        .pl(design::space::SM)
+        .border_l_2()
+        .border_color(edge)
+        .text_type(ladder.caption)
+        .child(div().font_weight(FontWeight::MEDIUM).child(name))
+        .child(div().truncate().text_color(quiet).child(text))
 }
 
-fn photo(view: &Telegram, picture: &Picture, width: f32) -> Div {
+fn photo(view: &Telegram, picture: &Picture, width: f32, ground: Hsla) -> Div {
     let height = (width * picture.height.max(1) as f32 / picture.width.max(1) as f32)
         .clamp(width * 0.5, width * 1.25);
     let frame = div()
@@ -405,7 +388,7 @@ fn photo(view: &Telegram, picture: &Picture, width: f32) -> Div {
         .h(px(height))
         .flex_none()
         .overflow_hidden()
-        .bg(view_ground(view));
+        .bg(ground);
     match view.picture(picture.id) {
         Some(Fetch::Ready(image)) => {
             frame.child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
@@ -414,24 +397,13 @@ fn photo(view: &Telegram, picture: &Picture, width: f32) -> Div {
     }
 }
 
-fn view_ground(_: &Telegram) -> Hsla {
-    hsla(0., 0., 0.5, 0.15)
-}
-
 fn waveform(wave: &[u8], ink: Hsla) -> Div {
     let levels = levels(wave, WAVE_BARS);
-    div()
-        .h(px(26.))
-        .flex()
-        .items_center()
-        .gap(px(2.))
-        .children(levels.into_iter().map(|level| {
-            div()
-                .w(px(3.))
-                .h(px(4. + 22. * level))
-                .rounded_full()
-                .bg(ink)
-        }))
+    div().h(px(26.)).flex().items_center().gap(px(2.)).children(
+        levels
+            .into_iter()
+            .map(|level| div().w(px(3.)).h(px(4. + 22. * level)).bg(ink)),
+    )
 }
 
 pub(crate) fn levels(wave: &[u8], bars: usize) -> Vec<f32> {
@@ -449,30 +421,23 @@ pub(crate) fn levels(wave: &[u8], bars: usize) -> Vec<f32> {
     (0..bars).map(|bar| sample(bar * samples / bars)).collect()
 }
 
-fn reactions(reactions: &[Reaction], theme: &Theme) -> Div {
+fn reactions(message: i32, reactions: &[Reaction], ladder: &design::Ladder, theme: &Theme) -> Div {
     div()
         .flex()
-        .gap(px(4.))
+        .gap(design::space::XXS)
         .children(reactions.iter().map(|reaction| {
-            let (ground, ink) = match reaction.mine {
-                true => (theme.foreground, theme.background),
-                false => (theme.background, theme.foreground),
+            let (ink, ground) = match reaction.mine {
+                true => (theme.foreground, theme.surface_raised),
+                false => (theme.muted, theme.surface),
             };
-            div()
-                .h(px(26.))
-                .px(px(9.))
-                .rounded_full()
-                .border_1()
-                .border_color(theme.border)
-                .bg(ground)
-                .text_color(ink)
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .text_size(px(12.5))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(reaction.emoji.clone())
-                .child(design::grouped(reaction.count.max(0) as u64))
+            let count = design::grouped(reaction.count.max(0) as u64);
+            design::badge(
+                format!("reaction-{message}-{}", reaction.emoji),
+                format!("{} {count}", reaction.emoji),
+                ladder,
+                ink,
+                ground,
+            )
         }))
 }
 

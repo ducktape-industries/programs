@@ -139,6 +139,7 @@ pub(crate) const CODE_LEAD: &str = "We sent a code to the Telegram app on your o
 pub(crate) const SMS_CODE_LEAD: &str = "We sent a code to this number by SMS.";
 pub(crate) const EMAIL_CODE_LEAD: &str = "We sent a code to your email.";
 pub(crate) const CODE_LABEL: &str = "Code";
+pub(crate) const CODE_TITLE: &str = "Enter the code";
 pub(crate) const PASSWORD_TITLE: &str = "Enter your password";
 pub(crate) const PASSWORD_LEAD: &str =
     "Two-step verification is on, so this account needs its password as well as the code.";

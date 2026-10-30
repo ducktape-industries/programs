@@ -1,6 +1,6 @@
 //! A forum group's topics: the chat rail beside them on a desktop, the topic rows, a topic's
 //! icon, the closed bar, the topic menu and the sheet that creates or edits a topic.
-use super::{HEAD_HEIGHT, face, lone_line, when};
+use super::{HEAD_HEIGHT, face, lone_line, row_ground, unread_badges, when};
 use crate::Telegram;
 use crate::topics::{GENERAL, Menu, SWATCHES, Sheet, Tone, Topic, Topics, tone};
 use crate::words;
@@ -249,15 +249,8 @@ fn row(
 ) -> Stateful<Div> {
     let id = topic.id;
     let selected = open == Some(id);
-    let (ground, ink, quiet) = match (selected, theme.dark) {
-        (true, false) => (
-            theme.foreground,
-            theme.background,
-            theme.background.opacity(0.72),
-        ),
-        (true, true) => (theme.surface_raised, theme.foreground, theme.muted),
-        (false, _) => (theme.background, theme.foreground, theme.muted),
-    };
+    let ladder = design::ladder(touch);
+    let (ground, ink, quiet) = (row_ground(selected, theme), theme.foreground, theme.muted);
     let muted = topic.muted_until > super::now(view);
     let mut name_line = div().flex().items_center().gap(px(6.));
     if topic.closed {
@@ -286,19 +279,14 @@ fn row(
             .children(speaker.map(|speaker| div().text_color(ink).child(words::speaker(&speaker))))
             .child(div().min_w_0().truncate().child(gist))
     });
-    let mut badges = div().flex_none().flex().items_center().gap(px(6.));
-    if topic.mentions > 0 {
-        badges = badges.child(pill("@".into(), ground, ink, theme, false));
-    }
-    if topic.unread > 0 {
-        badges = badges.child(pill(
-            design::grouped(topic.unread as u64),
-            ground,
-            ink,
-            theme,
-            muted,
-        ));
-    }
+    let badges = unread_badges(
+        &format!("topic-{id}"),
+        topic.mentions > 0,
+        topic.unread.max(0) as u64,
+        muted,
+        &ladder,
+        theme,
+    );
     let height = match touch {
         true => PHONE_ROW_HEIGHT,
         false => ROW_HEIGHT,
@@ -307,9 +295,7 @@ fn row(
         .id(format!("topic-{id}"))
         .h(px(height))
         .flex_none()
-        .mx(px(8.))
-        .px(px(12.))
-        .rounded(px(12.))
+        .px(design::space::BLOCK)
         .bg(ground)
         .text_color(ink)
         .flex()
@@ -351,7 +337,8 @@ fn row(
                     .child(
                         div()
                             .flex_none()
-                            .text_size(px(12.))
+                            .font_family(design::fonts::FAMILY_MONO)
+                            .text_size(design::text::MONO)
                             .text_color(quiet)
                             .child(when(view, topic.date)),
                     ),
@@ -372,26 +359,6 @@ fn row(
                     .child(badges),
             ),
     )
-}
-
-fn pill(text: String, ground: Hsla, ink: Hsla, theme: &Theme, muted: bool) -> Div {
-    let (fill, letters) = match muted {
-        true => (theme.surface_raised, theme.muted),
-        false => (ink, ground),
-    };
-    div()
-        .min_w(px(20.))
-        .h(px(20.))
-        .px(px(6.))
-        .rounded_full()
-        .bg(fill)
-        .text_color(letters)
-        .text_size(px(11.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(text)
 }
 
 pub(super) fn closed_bar(

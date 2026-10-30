@@ -1,5 +1,8 @@
 //! The chat list: the account and search on top, pinned chats, then the rest, newest first.
-use super::{HEAD_HEIGHT, LIST_WIDTH, connect_button, face, lone_line, strips, typing_line, when};
+use super::{
+    HEAD_HEIGHT, LIST_WIDTH, connect_button, face, lone_line, row_ground, strips, typing_line,
+    unread_badges, when,
+};
 use crate::Telegram;
 use crate::chats::{Dialog, Peer};
 use crate::history::{Media, Message};
@@ -11,8 +14,6 @@ const ROW_HEIGHT: f32 = 72.;
 const PHONE_ROW_HEIGHT: f32 = 78.;
 const PHOTO: f32 = 50.;
 const PHONE_PHOTO: f32 = 58.;
-const ROW_INSET: f32 = 8.;
-const ROW_PADDING: f32 = 12.;
 const PHOTO_GAP: f32 = 12.;
 
 pub(super) fn pane(
@@ -44,9 +45,9 @@ pub(super) fn pane(
         .collect();
     let mut rows = div().flex().flex_col().pb(px(8.));
     if !pinned.is_empty() {
-        rows = rows.child(section(words::PINNED, Some("pin"), theme));
+        rows = rows.child(section(words::PINNED, ladder, theme));
         rows = rows.children(group(view, &pinned, open, touch, theme, cx));
-        rows = rows.child(section(words::CHAT_LIST, None, theme));
+        rows = rows.child(section(words::CHAT_LIST, ladder, theme));
     }
     rows = rows.children(group(view, &rest, open, touch, theme, cx));
     let nothing_matches = pinned.is_empty() && rest.is_empty() && !wanted.is_empty();
@@ -98,9 +99,9 @@ pub(super) fn pane(
     pane.child(head(view, touch, theme, cx))
         .child(
             div()
-                .px(px(16.))
-                .pb(px(14.))
-                .child(search_field(view, theme)),
+                .px(design::space::BLOCK)
+                .pb(design::space::SM)
+                .child(search_field(view, ladder, theme)),
         )
         .children(
             strips(view, theme)
@@ -141,48 +142,23 @@ fn head(view: &Telegram, touch: bool, theme: &Theme, cx: &mut Context<Telegram>)
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(12.))
-        .px(px(20.))
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
         .child(account)
-        .child(
-            div()
-                .text_size(px(20.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(words::CHAT_LIST),
-        );
+        .child(design::heading("chats-title", words::CHAT_LIST, 1, theme));
     match touch {
         true => head.pr(design::CAPSULE_CLEARANCE),
         false => head,
     }
 }
 
-fn search_field(view: &Telegram, theme: &Theme) -> Div {
-    div()
-        .relative()
-        .child(
-            Input::new("search", &view.search, words::SEARCH)
-                .placeholder(words::SEARCH)
-                .w_full()
-                .h(px(38.))
-                .pl(px(39.))
-                .pr(px(14.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(theme.surface)
-                .bg(theme.surface)
-                .text_size(px(14.5))
-                .text_color(theme.foreground),
-        )
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(14.))
-                .flex()
-                .items_center()
-                .child(design::icon("search", design::rem(15.)).text_color(theme.muted)),
-        )
+fn search_field(view: &Telegram, ladder: &design::Ladder, theme: &Theme) -> impl IntoElement {
+    design::field(
+        Input::new("search", &view.search, words::SEARCH).placeholder(words::SEARCH),
+        ladder,
+        theme,
+    )
+    .lead("search")
 }
 
 fn keys_again(
@@ -207,19 +183,8 @@ fn keys_again(
     })
 }
 
-fn section(label: &'static str, icon: Option<&str>, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .px(px(20.))
-        .pt(px(10.))
-        .pb(px(6.))
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.muted)
-        .children(icon.map(|icon| design::icon(icon, design::rem(12.))))
-        .child(label)
+fn section(label: &'static str, ladder: &design::Ladder, theme: &Theme) -> Stateful<Div> {
+    design::section_head(label, label, ladder, theme)
 }
 
 fn group(
@@ -259,15 +224,8 @@ fn row(
         true => (PHONE_ROW_HEIGHT, PHONE_PHOTO),
         false => (ROW_HEIGHT, PHOTO),
     };
-    let (ground, ink, quiet) = match (selected, theme.dark) {
-        (true, false) => (
-            theme.foreground,
-            theme.background,
-            theme.background.opacity(0.72),
-        ),
-        (true, true) => (theme.surface_raised, theme.foreground, theme.muted),
-        (false, _) => (theme.background, theme.foreground, theme.muted),
-    };
+    let ladder = design::ladder(touch);
+    let (ground, ink, quiet) = (row_ground(selected, theme), theme.foreground, theme.muted);
     let profile = view.chats.profiles.get(&peer);
     let verified = profile.is_some_and(|profile| profile.verified);
     let muted = dialog.state.muted_until > super::now(view);
@@ -281,48 +239,35 @@ fn row(
         div()
             .min_w_0()
             .truncate()
-            .text_size(px(14.5))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_type(ladder.body)
+            .font_weight(FontWeight::MEDIUM)
             .child(view.peer_name(peer)),
     );
     if verified {
-        name_line = name_line.child(
-            div()
-                .size(px(15.))
-                .flex_none()
-                .rounded_full()
-                .bg(ink)
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(design::icon("check", design::rem(10.)).text_color(ground)),
-        );
+        name_line = name_line.child(design::icon("check", ladder.icon_row).text_color(theme.faint));
     }
     if muted {
-        name_line = name_line.child(design::icon("bell-off", design::rem(13.)).text_color(quiet));
+        name_line =
+            name_line.child(design::icon("bell-off", ladder.icon_row).text_color(theme.faint));
     }
     let time = div()
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(4.))
-        .text_size(px(12.))
+        .gap(design::space::XXS)
+        .font_family(design::fonts::FAMILY_MONO)
+        .text_size(design::text::MONO)
         .text_color(quiet)
-        .children(ticks.map(|ticks| design::icon(ticks, design::rem(14.))))
+        .children(ticks.map(|ticks| design::icon(ticks, ladder.icon_row)))
         .child(when(view, dialog.date));
-    let mut badges = div().flex_none().flex().items_center().gap(px(6.));
-    if state.mentions > 0 {
-        badges = badges.child(pill("@".into(), ground, ink, theme, false));
-    }
-    if state.unread > 0 {
-        badges = badges.child(pill(
-            design::grouped(state.unread as u64),
-            ground,
-            ink,
-            theme,
-            muted,
-        ));
-    }
+    let badges = unread_badges(
+        &format!("chat-{}", peer.key()),
+        state.mentions > 0,
+        state.unread.max(0) as u64,
+        muted,
+        &ladder,
+        theme,
+    );
     let preview_lines = match touch {
         true => 2,
         false => 1,
@@ -331,9 +276,7 @@ fn row(
         .id(format!("chat-{}", peer.key()))
         .h(px(height))
         .flex_none()
-        .mx(px(ROW_INSET))
-        .px(px(ROW_PADDING))
-        .rounded(px(12.))
+        .px(design::space::BLOCK)
         .bg(ground)
         .text_color(ink)
         .flex()
@@ -377,34 +320,13 @@ fn row(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(13.5))
-                            .line_height(px(19.))
+                            .text_type(ladder.caption)
                             .text_color(quiet)
                             .child(preview(view, dialog, ink, preview_lines)),
                     )
                     .child(badges),
             ),
     )
-}
-
-fn pill(text: String, ground: Hsla, ink: Hsla, theme: &Theme, muted: bool) -> Div {
-    let (fill, letters) = match muted {
-        true => (theme.surface_raised, theme.muted),
-        false => (ink, ground),
-    };
-    div()
-        .min_w(px(20.))
-        .h(px(20.))
-        .px(px(6.))
-        .rounded_full()
-        .bg(fill)
-        .text_color(letters)
-        .text_size(px(11.5))
-        .font_weight(FontWeight::SEMIBOLD)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(text)
 }
 
 fn preview(view: &Telegram, dialog: &Dialog, ink: Hsla, lines: usize) -> Div {

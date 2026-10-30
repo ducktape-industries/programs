@@ -1,14 +1,11 @@
-//! Signing in: the phone number with its country, the code in one box per digit, then the password.
-use super::{connect_button, strips};
+//! Signing in on the kit: a page header over one form column, the phone number with its
+//! country, then the code, then the password.
+use super::{HEAD_HEIGHT, connect_button, strips};
 use crate::{Telegram, login::Screen, words};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, Stateful};
 
 const FORM_WIDTH: f32 = 360.;
-const FIELD_HEIGHT: f32 = 52.;
-const DIGIT_WIDTH: f32 = 48.;
-const DIGIT_HEIGHT: f32 = 56.;
-const LABEL_RISE: f32 = 9.;
 
 pub(super) fn page(
     view: &Telegram,
@@ -18,11 +15,20 @@ pub(super) fn page(
 ) -> Stateful<Div> {
     let can_go_back = !matches!(view.screen, Screen::Phone);
     let enabled = view.live.ready && !view.login_busy();
-    let form = match view.screen {
-        Screen::Phone => phone(view, enabled, theme, cx),
-        Screen::Code { email } => code(view, email, enabled, theme, cx),
-        Screen::Password => password(view, enabled, theme, cx),
-        Screen::Chats => div(),
+    let (heading, form) = match view.screen {
+        Screen::Phone => (
+            words::SIGN_IN_TITLE,
+            phone(view, enabled, ladder, theme, cx),
+        ),
+        Screen::Code { email } => (
+            words::CODE_TITLE,
+            code(view, email, enabled, ladder, theme, cx),
+        ),
+        Screen::Password => (
+            words::PASSWORD_TITLE,
+            password(view, enabled, ladder, theme, cx),
+        ),
+        Screen::Chats => (words::SIGN_IN_TITLE, div()),
     };
     let form = form.children(
         strips(view, theme)
@@ -45,265 +51,178 @@ pub(super) fn page(
             cx.listener(|view: &mut Telegram, _, _, cx| view.remove_keys_from_key_store(cx)),
         ))
     });
+    let head = div()
+        .h(HEAD_HEIGHT)
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(design::space::SM)
+        .px(design::space::BLOCK)
+        .border_b_1()
+        .border_color(theme.border)
+        .children(can_go_back.then(|| {
+            design::icon_button(
+                "sign-in-back",
+                design::icon("chevron-left", ladder.icon),
+                words::BACK,
+                ladder,
+                theme,
+                cx.listener(|view: &mut Telegram, _, _, cx| {
+                    view.screen = Screen::Phone;
+                    view.failed = None;
+                    cx.notify();
+                }),
+            )
+        }))
+        .child(design::heading("sign-in-title", heading, 1, theme).flex_none())
+        .children(view.live.ready.then(|| {
+            div()
+                .ml_auto()
+                .min_w_0()
+                .truncate()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(view.status.clone())
+        }));
+    let head = match ladder.touch {
+        true => head.pr(design::CAPSULE_CLEARANCE),
+        false => head,
+    };
+    let column = match ladder.touch {
+        true => form.w_full().mt(design::space::BLOCK),
+        false => form.w(px(FORM_WIDTH)).max_w_full().my(design::space::XL),
+    };
     div()
         .id("sign-in")
         .size_full()
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .child(
-            div()
-                .h(px(56.))
-                .flex_none()
-                .px(px(16.))
-                .flex()
-                .items_center()
-                .children(can_go_back.then(|| {
-                    design::icon_button(
-                        "sign-in-back",
-                        design::icon("chevron-left", design::rem(22.)),
-                        words::BACK,
-                        ladder,
-                        theme,
-                        cx.listener(|view: &mut Telegram, _, _, cx| {
-                            view.screen = Screen::Phone;
-                            view.failed = None;
-                            cx.notify();
-                        }),
-                    )
-                }))
-                .children(view.live.ready.then(|| {
-                    div()
-                        .ml_auto()
-                        .text_size(px(12.))
-                        .text_color(theme.muted)
-                        .child(view.status.clone())
-                })),
-        )
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .justify_center()
-                .pt(px(16.))
-                .pb(px(40.))
-                .px(px(16.))
-                .child(form),
-        )
+        .child(head)
+        .child(div().flex().justify_center().child(column))
 }
 
-fn column() -> Div {
-    div().w(px(FORM_WIDTH)).flex().flex_col().items_center()
-}
-
-fn fieldset() -> Div {
+fn form() -> Div {
     div()
-        .w_full()
-        .mt(px(-LABEL_RISE))
         .flex()
         .flex_col()
-        .gap(px(10. - LABEL_RISE))
-        .mb(px(22.))
-}
-
-fn mark(icon: &str, theme: &Theme) -> Div {
-    div()
-        .size(px(84.))
-        .mb(px(22.))
-        .rounded_full()
-        .bg(theme.foreground)
-        .text_color(theme.background)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(design::icon(icon, design::rem(36.)))
-}
-
-fn title(text: String) -> Div {
-    div()
-        .text_size(px(22.))
-        .line_height(px(28.))
-        .font_weight(FontWeight::BOLD)
-        .text_center()
-        .child(text)
-}
-
-fn lead(text: String, theme: &Theme) -> Div {
-    div()
-        .mb(px(26.))
-        .text_size(px(14.5))
-        .line_height(px(21.))
-        .text_color(theme.muted)
-        .text_center()
-        .child(text)
-}
-
-fn outlined(label: &'static str, inner: impl IntoElement, focused: bool, theme: &Theme) -> Div {
-    let (edge, tone) = match focused {
-        true => (theme.foreground, theme.foreground),
-        false => (theme.border_strong, theme.muted),
-    };
-    div()
-        .relative()
-        .w_full()
-        .pt(px(LABEL_RISE))
-        .child(
-            div()
-                .w_full()
-                .h(px(FIELD_HEIGHT))
-                .px(px(14.))
-                .rounded(px(12.))
-                .border_1()
-                .border_color(edge)
-                .flex()
-                .items_center()
-                .child(inner),
-        )
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left(px(11.))
-                .px(px(4.))
-                .bg(theme.background)
-                .text_size(px(12.))
-                .line_height(px(LABEL_RISE * 2.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(tone)
-                .child(label),
-        )
+        .gap(design::space::BLOCK)
+        .px(design::space::BLOCK)
 }
 
 fn next(
     id: &'static str,
     label: &'static str,
     ready: bool,
+    ladder: &design::Ladder,
     theme: &Theme,
     cx: &mut Context<Telegram>,
-) -> Div {
-    let (ground, ink) = match ready {
-        true => (theme.foreground, theme.background),
-        false => (theme.surface, theme.muted),
-    };
-    div().w_full().child(
-        div()
-            .id(id)
-            .w_full()
-            .h(px(48.))
-            .rounded(px(12.))
-            .bg(ground)
-            .text_color(ink)
-            .text_size(px(15.5))
-            .font_weight(FontWeight::SEMIBOLD)
-            .flex()
-            .items_center()
-            .justify_center()
-            .cursor_pointer()
-            .role(Role::Button)
-            .focusable()
-            .on_click(cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx)))
-            .child(label),
+) -> impl IntoElement {
+    div().flex().child(
+        design::button(
+            id,
+            label,
+            ladder,
+            theme,
+            cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx)),
+        )
+        .kind(match ready {
+            true => design::Kind::Primary,
+            false => design::Kind::Plain,
+        }),
     )
 }
 
-fn phone(view: &Telegram, enabled: bool, theme: &Theme, cx: &mut Context<Telegram>) -> Div {
+fn shown(
+    label: &'static str,
+    text: &str,
+    known: bool,
+    ladder: &design::Ladder,
+    theme: &Theme,
+) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(design::space::XS)
+        .child(
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(label),
+        )
+        .child(
+            div()
+                .min_h(ladder.control)
+                .px(design::space::LG)
+                .flex()
+                .items_center()
+                .border_1()
+                .border_color(theme.border_strong)
+                .text_type(ladder.body)
+                .text_color(match known {
+                    true => theme.foreground,
+                    false => theme.muted,
+                })
+                .child(text.to_owned()),
+        )
+}
+
+fn phone(
+    view: &Telegram,
+    enabled: bool,
+    ladder: &design::Ladder,
+    theme: &Theme,
+    cx: &mut Context<Telegram>,
+) -> Div {
     let typed = view.phone.text();
     let country = crate::countries::of(&typed);
-    column()
-        .child(mark("send", theme))
-        .child(title(words::SIGN_IN_TITLE.into()).mb(px(8.)))
-        .child(lead(words::SIGN_IN_LEAD.into(), theme))
+    form()
+        .child(design::quiet(words::SIGN_IN_LEAD, theme))
+        .child(shown(
+            words::COUNTRY_LABEL,
+            country.unwrap_or(words::COUNTRY_FROM_CODE),
+            country.is_some(),
+            ladder,
+            theme,
+        ))
         .child(
-            fieldset()
-                .child(outlined(
-                    words::COUNTRY_LABEL,
-                    div()
-                        .text_size(px(16.))
-                        .text_color(match country {
-                            Some(_) => theme.foreground,
-                            None => theme.muted,
-                        })
-                        .child(country.unwrap_or(words::COUNTRY_FROM_CODE).to_owned()),
-                    false,
-                    theme,
-                ))
-                .child(outlined(
-                    words::PHONE_LABEL,
-                    Input::new("phone", &view.phone, words::PHONE_LABEL)
-                        .placeholder(words::PHONE_EXAMPLE)
-                        .disabled(!enabled)
-                        .flex_1()
-                        .border_1()
-                        .border_color(theme.background)
-                        .bg(theme.background)
-                        .text_size(px(16.))
-                        .on_submit(
-                            cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx)),
-                        ),
-                    true,
-                    theme,
-                )),
+            design::field(
+                Input::new("phone", &view.phone, words::PHONE_LABEL)
+                    .placeholder(words::PHONE_EXAMPLE)
+                    .disabled(!enabled)
+                    .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx))),
+                ladder,
+                theme,
+            )
+            .label(words::PHONE_LABEL),
         )
         .child(next(
             "login",
             words::NEXT,
             enabled && !typed.trim().is_empty(),
+            ladder,
             theme,
             cx,
         ))
-        .child(
-            div()
-                .mt(px(18.))
-                .text_size(px(12.5))
-                .text_color(theme.muted)
-                .text_center()
-                .child(words::SIGNUP),
-        )
+        .child(design::quiet(words::SIGNUP, theme))
 }
 
 fn code(
     view: &Telegram,
     email: bool,
     enabled: bool,
+    ladder: &design::Ladder,
     theme: &Theme,
     cx: &mut Context<Telegram>,
 ) -> Div {
-    let typed: Vec<char> = view
+    let typed = view
         .code
         .text()
         .chars()
         .filter(char::is_ascii_digit)
-        .collect();
-    let length = view.live.code_length.max(typed.len());
-    let caret = typed.len();
-    let boxes = div().flex().gap(px(10.)).children((0..length).map(|index| {
-        let edge = match index == caret {
-            true => theme.foreground,
-            false => theme.border_strong,
-        };
-        div()
-            .w(px(DIGIT_WIDTH))
-            .h(px(DIGIT_HEIGHT))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(edge)
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(px(24.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .children(typed.get(index).map(|digit| digit.to_string()))
-    }));
-    let entry = div().relative().mb(px(22.)).child(boxes).child(
-        div().absolute().inset_0().opacity(0.01).child(
-            Input::new("code", &view.code, words::CODE_LABEL)
-                .disabled(!enabled)
-                .size_full()
-                .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx))),
-        ),
-    );
-    let all_typed = typed.len() >= view.live.code_length;
-    let lead_text = match (email, view.live.code_by_sms) {
+        .count();
+    let all_typed = typed >= view.live.code_length;
+    let lead = match (email, view.live.code_by_sms) {
         (true, _) => words::EMAIL_CODE_LEAD,
         (false, true) => words::SMS_CODE_LEAD,
         (false, false) => words::CODE_LEAD,
@@ -311,9 +230,12 @@ fn code(
     let sms = (!email && view.live.sms_next).then(|| {
         div()
             .id("send-sms")
-            .mt(px(18.))
-            .text_size(px(14.))
-            .font_weight(FontWeight::MEDIUM)
+            .min_h(ladder.hit)
+            .flex()
+            .items_center()
+            .text_type(ladder.caption)
+            .font_family(design::fonts::FAMILY_MONO)
+            .text_color(theme.muted)
             .underline()
             .cursor_pointer()
             .role(Role::Button)
@@ -321,34 +243,56 @@ fn code(
             .on_click(cx.listener(|view: &mut Telegram, _, _, cx| view.resend_code(cx)))
             .child(words::SEND_BY_SMS)
     });
-    column()
-        .child(mark("smartphone", theme))
+    form()
         .child(
             div()
-                .id("change-number")
-                .mb(px(8.))
                 .flex()
                 .items_center()
-                .gap(px(6.))
-                .cursor_pointer()
-                .role(Role::Button)
-                .focusable()
-                .aria_label(words::OTHER_NUMBER)
-                .on_click(cx.listener(|view: &mut Telegram, _, _, cx| {
-                    view.screen = Screen::Phone;
-                    view.failed = None;
-                    cx.notify();
-                }))
-                .child(title(view.live.phone.clone()))
-                .child(design::icon("pencil", design::rem(15.)).text_color(theme.muted)),
+                .gap(design::space::XXS)
+                .child(design::mono(view.live.phone.clone()))
+                .child(design::icon_button(
+                    "change-number",
+                    design::icon("pencil", ladder.icon),
+                    words::OTHER_NUMBER,
+                    ladder,
+                    theme,
+                    cx.listener(|view: &mut Telegram, _, _, cx| {
+                        view.screen = Screen::Phone;
+                        view.failed = None;
+                        cx.notify();
+                    }),
+                )),
         )
-        .child(lead(lead_text.into(), theme))
-        .child(entry)
-        .child(next("login", words::NEXT, enabled && all_typed, theme, cx))
+        .child(
+            design::field(
+                Input::new("code", &view.code, words::CODE_LABEL)
+                    .disabled(!enabled)
+                    .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx))),
+                ladder,
+                theme,
+            )
+            .label(words::CODE_LABEL)
+            .mono()
+            .caption(lead),
+        )
+        .child(next(
+            "login",
+            words::NEXT,
+            enabled && all_typed,
+            ladder,
+            theme,
+            cx,
+        ))
         .children(sms)
 }
 
-fn password(view: &Telegram, enabled: bool, theme: &Theme, cx: &mut Context<Telegram>) -> Div {
+fn password(
+    view: &Telegram,
+    enabled: bool,
+    ladder: &design::Ladder,
+    theme: &Theme,
+    cx: &mut Context<Telegram>,
+) -> Div {
     let hint = view
         .live
         .password
@@ -356,55 +300,41 @@ fn password(view: &Telegram, enabled: bool, theme: &Theme, cx: &mut Context<Tele
         .and_then(|password| password.hint.clone())
         .filter(|hint| !hint.is_empty());
     let shown = view.show_password;
-    let field = div()
-        .flex_1()
-        .flex()
-        .items_center()
-        .gap(px(8.))
+    let field = design::field(
+        Input::new("password", &view.password, words::PASSWORD_LABEL)
+            .secure(!shown)
+            .disabled(!enabled)
+            .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx))),
+        ladder,
+        theme,
+    )
+    .label(words::PASSWORD_LABEL)
+    .when_some(hint, |field, hint| field.caption(words::hint(&hint)));
+    form()
+        .child(design::quiet(words::PASSWORD_LEAD, theme))
         .child(
-            Input::new("password", &view.password, words::PASSWORD_LABEL)
-                .secure(!shown)
-                .disabled(!enabled)
-                .flex_1()
-                .border_1()
-                .border_color(theme.background)
-                .bg(theme.background)
-                .text_size(px(16.))
-                .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.submit_login(cx))),
+            div()
+                .flex()
+                .items_start()
+                .gap(design::space::XXS)
+                .child(div().flex_1().min_w_0().child(field))
+                .child(div().pt(design::space::LG).child(design::icon_button(
+                    "show-password",
+                    design::icon(
+                        match shown {
+                            true => "eye-off",
+                            false => "eye",
+                        },
+                        ladder.icon,
+                    ),
+                    words::SHOW_PASSWORD,
+                    ladder,
+                    theme,
+                    cx.listener(|view: &mut Telegram, _, _, cx| {
+                        view.show_password = !view.show_password;
+                        cx.notify();
+                    }),
+                ))),
         )
-        .child(
-            div()
-                .id("show-password")
-                .cursor_pointer()
-                .role(Role::Button)
-                .focusable()
-                .aria_label(words::SHOW_PASSWORD)
-                .text_color(theme.muted)
-                .on_click(cx.listener(|view: &mut Telegram, _, _, cx| {
-                    view.show_password = !view.show_password;
-                    cx.notify();
-                }))
-                .child(design::icon(
-                    match shown {
-                        true => "eye-off",
-                        false => "eye",
-                    },
-                    design::rem(17.),
-                )),
-        );
-    column()
-        .child(mark("lock", theme))
-        .child(title(words::PASSWORD_TITLE.into()).mb(px(8.)))
-        .child(lead(words::PASSWORD_LEAD.into(), theme))
-        .child(fieldset().child(outlined(words::PASSWORD_LABEL, field, true, theme)))
-        .children(hint.map(|hint| {
-            div()
-                .w_full()
-                .mt(px(-12.))
-                .mb(px(22.))
-                .text_size(px(13.))
-                .text_color(theme.muted)
-                .child(words::hint(&hint))
-        }))
-        .child(next("login", words::SIGN_IN, enabled, theme, cx))
+        .child(next("login", words::SIGN_IN, enabled, ladder, theme, cx))
 }

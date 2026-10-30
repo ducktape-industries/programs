@@ -176,6 +176,50 @@ fn now(view: &Telegram) -> i32 {
     view.live.unix as i32
 }
 
+fn row_ground(selected: bool, theme: &Theme) -> Hsla {
+    match selected {
+        true => theme.surface_raised,
+        false => theme.background,
+    }
+}
+
+fn unread_badges(
+    key: &str,
+    mentions: bool,
+    unread: u64,
+    muted: bool,
+    ladder: &design::Ladder,
+    theme: &Theme,
+) -> Div {
+    let ink = match muted {
+        true => theme.faint,
+        false => theme.muted,
+    };
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(design::space::XXS)
+        .children(mentions.then(|| {
+            design::badge(
+                format!("{key}-mentions"),
+                "@",
+                ladder,
+                theme.muted,
+                theme.surface,
+            )
+        }))
+        .children((unread > 0).then(|| {
+            design::badge(
+                format!("{key}-unread"),
+                design::grouped(unread),
+                ladder,
+                ink,
+                theme.surface,
+            )
+        }))
+}
+
 fn online(view: &Telegram, peer: Peer) -> bool {
     let seen = view
         .chats
