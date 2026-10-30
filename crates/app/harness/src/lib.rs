@@ -1384,8 +1384,17 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::PostFacts(PageResponse<PostFacts>))]
-    #[reads(state::POST_ORIGINS, state::POST_TURNS)]
-    #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
+    #[reads(
+        state::POST_ORIGINS,
+        state::POST_TURNS,
+        state::THREADS,
+        state::CURRENT,
+        state::BY_AGENT,
+        state::BOUND,
+        state::TOPICS,
+        external::EXTERNAL
+    )]
+    #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time, each with the place its conversation is bound to (null for an unbound one), whether that conversation is its agent's current one, and its topic. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
     PostFacts {
         messages: Vec<String>,
         page: PageRequest,
