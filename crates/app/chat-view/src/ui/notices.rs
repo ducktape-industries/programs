@@ -328,7 +328,7 @@ fn slug(choice: Choice) -> &'static str {
     }
 }
 
-fn mark(on: bool, theme: &Theme) -> Div {
+pub(crate) fn mark(on: bool, theme: &Theme) -> Div {
     div()
         .size(px(14.))
         .flex_none()

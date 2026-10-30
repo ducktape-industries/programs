@@ -26,6 +26,7 @@ mod context_menus;
 mod cost;
 mod custom_emoji;
 mod deeplink;
+mod desk;
 mod dms;
 mod faces;
 mod filters;
@@ -377,6 +378,7 @@ fn rooms_alone(
         Query::Busy { .. } => Ok(Reply::Busy(None)),
         Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
         Query::Emojis { .. } => Ok(Reply::Emojis(page(Vec::new()))),
+        Query::Asks { .. } => Ok(Reply::Asks(page(Vec::new()))),
         // nothing is sealed and nobody holds a device key unless a test says so
         Query::Sealing { .. } => Ok(Reply::Sealing(Vec::new())),
         Query::DeviceKeys { .. } => Ok(Reply::DeviceKeys(Vec::new())),
@@ -488,6 +490,7 @@ fn chat_reply(query: Query) -> Reply {
         ),
         Query::LinkPreviews { .. } => Reply::LinkPreviews(page(Vec::new())),
         Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
+        Query::Asks { .. } => Reply::Asks(page(Vec::new())),
         Query::Attached { .. } => Reply::Attached(None),
         query => panic!("unexpected chat query: {query:?}"),
     }

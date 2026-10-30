@@ -130,6 +130,41 @@
       }
     ],
     [
+      "AskPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "root",
+                "Option<MsgRow>"
+              ],
+              [
+                "asks",
+                "Vec<MsgRow>"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "rows",
+                "Vec<MsgRow>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Attachment",
       {
         "struct": {
@@ -2334,6 +2369,26 @@
       }
     ],
     [
+      "Option<BlobId>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ChannelInfo>",
       {
         "enum": {
@@ -2671,6 +2726,29 @@
               [
                 "items",
                 "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<AskPlace>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AskPlace>"
               ],
               [
                 "next",
@@ -3409,6 +3487,21 @@
               42,
               "Unreads",
               "Query__Unreads"
+            ],
+            [
+              43,
+              "Attached",
+              "Query__Attached"
+            ],
+            [
+              44,
+              "Asks",
+              "Query__Asks"
+            ],
+            [
+              45,
+              "ForMe",
+              "Query__ForMe"
             ]
           ]
         }
@@ -3442,6 +3535,48 @@
               [
                 "query",
                 "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Asks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "rows",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Attached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
               ]
             ]
           }
@@ -3605,6 +3740,33 @@
               [
                 "roots",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ForMe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "rooms",
+                "Vec<(String, ReadPosition)>"
+              ],
+              [
+                "rows",
+                "u32"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4462,6 +4624,21 @@
               41,
               "Unreads",
               "Reply__Unreads"
+            ],
+            [
+              42,
+              "Attached",
+              "Reply__Attached"
+            ],
+            [
+              43,
+              "Asks",
+              "Reply__Asks"
+            ],
+            [
+              44,
+              "ForMe",
+              "Reply__ForMe"
             ]
           ]
         }
@@ -4474,6 +4651,30 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Profile>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Asks",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<AskPlace>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Attached",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<BlobId>"
             ]
           }
         }
@@ -4601,6 +4802,18 @@
           "fields": {
             "unnamed_fields": [
               "Followed"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ForMe",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<UnreadPlace>"
             ]
           }
         }
@@ -5384,6 +5597,14 @@
                 "u64"
               ],
               [
+                "open-ask/",
+                "u64"
+              ],
+              [
+                "ask-thread/",
+                "u64"
+              ],
+              [
                 "notices/",
                 "Notices"
               ],
@@ -5434,6 +5655,10 @@
               [
                 "emoji/",
                 "Emoji"
+              ],
+              [
+                "attached/",
+                "BlobId"
               ]
             ]
           }
@@ -5628,6 +5853,19 @@
       {
         "sequence": {
           "elements": "AccountChoice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AskPlace>",
+      {
+        "sequence": {
+          "elements": "AskPlace",
           "length_range": {
             "end": 4294967295,
             "start": 0

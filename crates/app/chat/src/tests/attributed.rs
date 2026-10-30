@@ -1115,6 +1115,54 @@ fn unreads_lists_each_unread_timeline_and_thread_as_read_counts_counts_them() {
 }
 
 #[test]
+fn for_me_pages_only_the_unread_messages_meant_for_the_reader() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, BO, "general", "forme1", "a topic");
+    post_in(&chain, CY, "general", "forme2", "involved", Some(1));
+    post_in(&chain, BO, "general", "forme3", "a reply", Some(1));
+    post(&chain, BO, "general", "forme4", "another topic");
+    post_in(&chain, BO, "general", "forme5", "another reply", Some(1));
+    post(&chain, BO, "general", "forme6", "a third topic");
+    let rooms = vec![("general".to_string(), crate::ReadPosition::at(2))];
+    let places = |after: Option<Vec<u8>>| {
+        let asked = crate::Query::ForMe {
+            account: 3,
+            rooms: rooms.clone(),
+            rows: 1,
+            page: store::PageRequest {
+                after,
+                limit: Some(1),
+            },
+        };
+        let crate::Reply::ForMe(places) = chain.query(crate::PROGRAM, &asked).unwrap() else {
+            panic!("ForMe reply")
+        };
+        places
+    };
+    let shown = |places: &[crate::UnreadPlace]| -> Vec<_> {
+        (places.iter())
+            .map(|place| {
+                let texts: Vec<_> = place.rows.iter().map(|row| row.text.clone()).collect();
+                (place.thread, place.unread, place.meant, place.first, texts)
+            })
+            .collect()
+    };
+    let first = places(None);
+    assert_eq!(
+        shown(&first.items),
+        [(Some(1), 1, 1, 5, vec!["another reply".to_string()])],
+        "the newer topics mean nothing to the reader and fill no page"
+    );
+    let rest = places(first.next.clone());
+    assert_eq!(
+        shown(&rest.items),
+        [(Some(1), 1, 1, 3, vec!["a reply".to_string()])]
+    );
+    assert_eq!(rest.next, None);
+}
+
+#[test]
 fn unreads_find_the_few_unread_under_a_long_read_history() {
     let chain = chain();
     open_general(&chain);
