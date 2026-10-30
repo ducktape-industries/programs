@@ -455,7 +455,7 @@ pub(crate) fn beat(
     readings: Vec<(String, u64)>,
 ) -> Result<(), Error> {
     let (at, mut row) = own_offer(ctx, &name)?;
-    let gone = matches!(row.state, OfferState::Gone | OfferState::Draining);
+    let gone = row.state == OfferState::Gone;
     if gone {
         return Err(wrong_state(format!("offer {name} is withdrawn")));
     }
@@ -1600,7 +1600,7 @@ pub(crate) fn lapse(ctx: &ExecCtx, offer: OfferId) -> Result<(), Error> {
     if alive {
         return book_check(ctx, &at, lapse);
     }
-    if silent {
+    if silent && row.state != OfferState::Draining {
         row.state = OfferState::Lapsed;
     }
     settle_idle(ctx, &mut row);
