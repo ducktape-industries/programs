@@ -58,7 +58,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `ModifiersChanged`:
 // when the host took each, on one monotonic clock. Level 15: `Notification`'s
 // `attention` and `answers`, and `notify.answered`. Level 16: the `vault`
-// capability and `vault.call`.
+// capability and `vault.call`; the `screen` capability and `Node::Screen`.
 pub const WIRE_LEVEL: u32 = 16;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {

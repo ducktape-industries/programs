@@ -28,6 +28,7 @@ impl Node {
             | Self::Sheet { id, .. }
             | Self::Web { id, .. }
             | Self::Camera { id, .. }
+            | Self::Screen { id, .. }
             | Self::Microphone { id, .. }
             | Self::Remote { id, .. }
             | Self::Artifact { id, .. } => Some(id),
@@ -86,6 +87,7 @@ impl Node {
             | Self::Camera { style, .. }
             | Self::Microphone { style, .. }
             | Self::Remote { style, .. }
+            | Self::Screen { style, .. }
             | Self::Artifact { style, .. } => Some(*style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {
                 None
@@ -115,6 +117,7 @@ impl Node {
             | Self::Camera { style, .. }
             | Self::Microphone { style, .. }
             | Self::Remote { style, .. }
+            | Self::Screen { style, .. }
             | Self::Artifact { style, .. } => visit(style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {}
         }
@@ -162,7 +165,9 @@ impl Node {
     /// every other node.
     pub fn live_track(&self) -> Option<&crate::methods::LiveTrack> {
         match self {
-            Self::Camera { publish, .. } | Self::Microphone { publish, .. } => publish.as_ref(),
+            Self::Camera { publish, .. }
+            | Self::Microphone { publish, .. }
+            | Self::Screen { publish, .. } => publish.as_ref(),
             Self::Remote { track, .. } => Some(track),
             _ => None,
         }
@@ -187,6 +192,10 @@ impl Node {
             } => &[Capability::Microphone, Capability::Live],
             Self::Remote { .. } => &[Capability::Live],
             Self::Artifact { .. } => &[Capability::Artifact],
+            Self::Screen { publish: None, .. } => &[Capability::Screen],
+            Self::Screen {
+                publish: Some(_), ..
+            } => &[Capability::Screen, Capability::Live],
             Self::RichText { .. }
             | Self::Anchored { .. }
             | Self::UniformList { .. }
@@ -238,6 +247,7 @@ impl Node {
             | Self::Camera { .. }
             | Self::Microphone { .. }
             | Self::Remote { .. }
+            | Self::Screen { .. }
             | Self::Artifact { .. } => &[],
         }
     }
@@ -276,6 +286,7 @@ impl Node {
             | Self::Camera { .. }
             | Self::Microphone { .. }
             | Self::Remote { .. }
+            | Self::Screen { .. }
             | Self::Artifact { .. } => &mut [],
         }
     }
@@ -309,6 +320,7 @@ impl Node {
             | Self::Camera { .. }
             | Self::Microphone { .. }
             | Self::Remote { .. }
+            | Self::Screen { .. }
             | Self::Artifact { .. } => None,
         }
     }

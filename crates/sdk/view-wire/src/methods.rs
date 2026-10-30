@@ -1705,10 +1705,12 @@ pub enum Capability {
     /// The view asks the network's vault gateway (`vault.call`) in the person's name: a request
     /// the seated key signs, sent straight to the gateway, answered with what the gateway said.
     Vault,
+    /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
+    Screen,
 }
 
 impl Capability {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1732,6 +1734,7 @@ impl Capability {
         Self::Sound,
         Self::Perf,
         Self::Vault,
+        Self::Screen,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1760,6 +1763,7 @@ impl Capability {
             Self::Sound => "sound",
             Self::Perf => "perf",
             Self::Vault => "vault",
+            Self::Screen => "screen",
         }
     }
 
@@ -1899,11 +1903,16 @@ mod tests {
             .collect();
         prefixes.sort_unstable();
         prefixes.dedup();
-        // `web` and `artifact` gate a node (`Node::Web`, `Node::Artifact`),
-        // not a method
+        // `web`, `artifact` and `screen` gate a node (`Node::Web`,
+        // `Node::Artifact`, `Node::Screen`), not a method
         let mut known: Vec<&str> = Capability::ALL
             .into_iter()
-            .filter(|capability| !matches!(capability, Capability::Web | Capability::Artifact))
+            .filter(|capability| {
+                !matches!(
+                    capability,
+                    Capability::Web | Capability::Artifact | Capability::Screen
+                )
+            })
             .map(Capability::as_str)
             .collect();
         known.sort_unstable();
@@ -1911,6 +1920,7 @@ mod tests {
         assert_eq!(Capability::parse("link"), Some(Capability::Link));
         assert_eq!(Capability::parse("web"), Some(Capability::Web));
         assert_eq!(Capability::parse("artifact"), Some(Capability::Artifact));
+        assert_eq!(Capability::parse("screen"), Some(Capability::Screen));
         for name in ["rpc", "chat", "program.query", "", "Chain"] {
             assert_eq!(Capability::parse(name), None, "{name:?}");
         }

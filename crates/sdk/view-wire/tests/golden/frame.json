@@ -654,6 +654,20 @@
             }
           },
           {
+            "Screen": {
+              "id": {
+                "Name": "screen"
+              },
+              "style": 0,
+              "object_fit": "Contain",
+              "on_state": 22,
+              "publish": {
+                "room": "lobby",
+                "name": "screen/3"
+              }
+            }
+          },
+          {
             "Text": {
               "id": {
                 "Name": "plain"
