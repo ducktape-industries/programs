@@ -7,6 +7,13 @@ reaches through egress, and reports how the run ended. It calls egress's
 route needs the offer label `runner=landlock`, so a check runs only on a
 compute machine, never on an offer of another runner of that kind. The name is the program's own and stays;
 nothing in it is a pod any more.
+
+A check whose job runs on a label the params map (`Config.services`, label to egress service)
+starts its run through that service instead, such as one whose route names the providers a job
+trusts (resources `Selector::Provider`); the run's later requests name it by its tag, which any
+route of the kind finds. Every mapped label is registered with actions besides `Config.labels`.
+The params are read from the programs role at each run, so a Set naming other params changes the
+mapping from the next run on; a Set runs no `init`, so `Register` registers the labels they name.
 Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 ## Who may call each op
@@ -18,6 +25,7 @@ Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 | `Heard(event)` | the egress role's program only |
 | `Sweep` | anyone; actions-pods books its own a whole egress wait (`DEFAULT_WAIT`) out while a check waits on a run no machine started |
 | `SetConcurrent { most }` | the validators' vote, or an account holding the name `actions-pods` in the programs role (`programs::Query::Owner`) |
+| `Register` | anyone; it reads the labels from this program's params in the programs role, never from its sender |
 
 A Set of this program drops the frames its old code had parked on its runs' waits, but each wait
 keeps streaming to the new code: the machine sends an alive event every `every` seconds, and each

@@ -36,11 +36,14 @@ const ASTRAY: u64 = 6;
 const BUILT: u64 = 11;
 const STRAYED: u64 = 12;
 const LIMITED: u64 = 16;
+const TRUSTING: u64 = 17;
+const TRUSTED: &str = "compute-trusted";
 
 const CLAIMED: Item<Vec<u64>> = Item::new("claimed");
 const REPORTS: Item<Vec<Report>> = Item::new("reports");
 const RERUN: Item<bool> = Item::new("rerun");
 const OUTS: Item<Vec<(u64, Vec<Output>)>> = Item::new("outs");
+const REGISTERED: Item<Vec<Vec<String>>> = Item::new("registered");
 
 struct Stand;
 
@@ -52,7 +55,12 @@ impl Program for Stand {
 
     fn execute(ctx: &ExecCtx, op: actions::Op) -> Result<(), Error> {
         match op {
-            actions::Op::Register { .. } => Ok(()),
+            actions::Op::Register { labels, .. } => {
+                let mut registered = REGISTERED.get(ctx)?.unwrap_or_default();
+                registered.push(labels);
+                REGISTERED.put(ctx, &registered);
+                Ok(())
+            }
             actions::Op::Claim { check } if check == REFUSED => Err(invalid(
                 "the stand-in refuses this claim for its own reasons",
             )),
@@ -181,7 +189,10 @@ fn check_row(id: u64) -> CheckRow {
         attempt: if id == AGAIN { 2 } else { 1 },
         job: Job {
             id: "gates".into(),
-            runs_on: vec!["pods".into()],
+            runs_on: match id == TRUSTING {
+                true => vec!["pods".into(), "trusted".into()],
+                false => vec!["pods".into()],
+            },
             image: "toolchain".into(),
             steps: vec!["cargo test --locked".into()],
             env: vec![("FEATURE_SETS".into(), "forge:program".into())],
@@ -244,19 +255,24 @@ fn node() -> Node {
         nodes: vec![ADA.to_vec()],
     };
     let serve = Egress::Serve {
-        services: vec![SERVICE.into()],
+        services: vec![SERVICE.into(), TRUSTED.into()],
     };
-    chain
-        .submit(owner.clone(), egress::PROGRAM, &register)
-        .unwrap();
-    chain.submit(owner, egress::PROGRAM, &assign).unwrap();
+    let register_trusted = Egress::Register {
+        service: TRUSTED.into(),
+    };
+    let assign_trusted = Egress::Assign {
+        service: TRUSTED.into(),
+        nodes: vec![ADA.to_vec()],
+    };
+    for op in [register, assign, register_trusted, assign_trusted] {
+        chain.submit(owner.clone(), egress::PROGRAM, &op).unwrap();
+    }
     chain
         .submit(Origin::Signed(ADA.to_vec()), egress::PROGRAM, &serve)
         .unwrap();
-    let config = Config {
-        labels: vec!["pods".into()],
-    };
-    chain.init(PROGRAM, &config).unwrap();
+    chain.init(PROGRAM, &runner_config()).unwrap();
+    chain.seat::<Programs>(programs::PROGRAM);
+    listed(&chain, b"0");
     chain.at(2, 1_000);
     Node {
         chain,
@@ -276,11 +292,21 @@ fn code(build: &[u8]) -> Vec<u8> {
     code
 }
 
+fn runner_config() -> Config {
+    Config {
+        labels: vec!["pods".into()],
+        services: vec![("trusted".into(), TRUSTED.into())],
+    }
+}
+
 fn listed(chain: &MockChain, build: &[u8]) {
     let entry = |program: &str, code: Vec<u8>| Entry {
         program: program.into(),
         code: chain.put_blob(programs::CODE_KIND, code).unwrap(),
-        params: Vec::new(),
+        params: match program == PROGRAM {
+            true => abi::encode(&runner_config()),
+            false => Vec::new(),
+        },
     };
     let genesis = Genesis {
         programs: vec![entry(PROGRAM, code(build)), entry("valset", code(b""))],
@@ -318,7 +344,7 @@ impl Node {
 
     fn serve_again(&self) {
         self.node(&Egress::Serve {
-            services: vec![SERVICE.into()],
+            services: vec![SERVICE.into(), TRUSTED.into()],
         });
     }
 
@@ -440,6 +466,12 @@ impl Node {
         let stand = self.chain.host(actions::PROGRAM);
         let read = stand.query(MockHost::env(actions::PROGRAM));
         REPORTS.get(&read).unwrap().unwrap_or_default()
+    }
+
+    fn registered(&self) -> Vec<Vec<String>> {
+        let stand = self.chain.host(actions::PROGRAM);
+        let read = stand.query(MockHost::env(actions::PROGRAM));
+        REGISTERED.get(&read).unwrap().unwrap_or_default()
     }
 
     fn outputs(&self) -> Vec<(u64, Vec<Output>)> {
@@ -588,6 +620,38 @@ fn ran_to_its_end(end: Value) -> Node {
     node.ended(&wait, 0, end);
     node.stopped("duckpond-7", "");
     node
+}
+
+fn service_of(row: &RequestRow) -> String {
+    let Request::Http { service, .. } = &row.request else {
+        panic!("an http request");
+    };
+    service.clone()
+}
+
+#[test]
+fn a_check_whose_job_runs_on_a_mapped_label_starts_its_run_through_that_service() {
+    for (check, service) in [(TRUSTING, TRUSTED), (1, SERVICE)] {
+        let mut node = node();
+        node.offer(check).unwrap();
+        node.after(2_000);
+        node.after(0);
+        let made = node.pending();
+        assert_eq!(aimed(&made), sent("POST", "/v1/runs"));
+        assert_eq!(service_of(&made), service);
+    }
+}
+
+#[test]
+fn the_runner_registers_every_label_its_params_name_and_register_sends_them_again() {
+    let node = node();
+    assert_eq!(node.registered(), [["pods", "trusted"]]);
+    let anyone = Origin::Signed(OWNER.to_vec());
+    node.chain.submit(anyone, PROGRAM, &Op::Register).unwrap();
+    assert_eq!(
+        node.registered(),
+        [["pods", "trusted"], ["pods", "trusted"]]
+    );
 }
 
 #[test]

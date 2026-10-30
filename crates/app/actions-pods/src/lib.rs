@@ -39,6 +39,8 @@ pub enum Op {
     Resume { check: u64 },
     #[tool_op(description = "How many runs this runner holds at once (unset: 1), at least 1; a check offered past it waits until one of its runs ends. The validators' vote, or an account holding this program's name in the programs role (programs Owner).", example = crate::examples::set_concurrent)]
     SetConcurrent { most: u64 },
+    #[tool_op(description = "Register this runner with actions again, under the labels its params in the programs role name now (each of `labels`, and each label `services` maps), as `init` did, since a Set runs no `init`. Open to anyone: it reads the labels from the programs role, never from its sender.", example = crate::examples::register)]
+    Register,
 }
 
 // The tag actions offers checks under, and the one egress streams a wait's events under.
@@ -50,10 +52,29 @@ pub fn heard_as() -> Vec<u8> {
     vec![2]
 }
 
-// `init`'s params: the labels this runner registers with actions.
-#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Config {
     pub labels: Vec<String>,
+    pub services: Vec<(String, String)>,
+}
+
+impl Config {
+    pub fn registered(&self) -> Vec<String> {
+        let mut labels = self.labels.clone();
+        for (label, _) in &self.services {
+            if !labels.contains(label) {
+                labels.push(label.clone());
+            }
+        }
+        labels
+    }
+
+    pub fn service_for(&self, runs_on: &[String]) -> String {
+        self.services
+            .iter()
+            .find(|(label, _)| runs_on.contains(label))
+            .map_or_else(|| SERVICE.to_owned(), |(_, service)| service.clone())
+    }
 }
 
 // A check this runner ran: its run (`pod`), the block time measured between its offer and its run,
@@ -157,6 +178,7 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Hold at most {most} runs at once"),
             vec![field("most", Value::count(*most))],
         ),
+        Op::Register => ("Register with actions again".to_owned(), Vec::new()),
     };
     describe::Description { title, fields }
 }
@@ -167,7 +189,15 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Offer", "Run", "Heard", "Sweep", "Resume", "SetConcurrent"]
+        [
+            "Offer",
+            "Run",
+            "Heard",
+            "Sweep",
+            "Resume",
+            "SetConcurrent",
+            "Register"
+        ]
     );
 }
 

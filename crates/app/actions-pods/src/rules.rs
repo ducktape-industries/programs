@@ -12,7 +12,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde_json::{Value, json};
 use store::{Item, Map, Set};
 
-use crate::{LogRead, Op, PROGRAM, PodRow, Progress, RunRow, SERVICE};
+use crate::{Config, LogRead, Op, PROGRAM, PodRow, Progress, RunRow, SERVICE};
 
 pub(crate) const OFFERED: Map<u64, u64> = Map::new("o/");
 pub(crate) const ENDED: Map<String, Vec<u8>> = Map::new("e/");
@@ -158,6 +158,34 @@ pub(crate) async fn run(ctx: Ctx, check: u64) -> Result<(), Error> {
 
 pub(crate) fn concurrent(ctx: &QueryCtx) -> Result<u64, Error> {
     Ok(CONCURRENT.get(ctx)?.unwrap_or(1))
+}
+
+fn config(ctx: &QueryCtx) -> Result<Config, Error> {
+    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    let asked = ::programs::Query::Program(ctx.env().program.clone());
+    match ctx.query::<::programs::Query, ::programs::Reply>(programs.clone(), &asked)? {
+        ::programs::Reply::Program {
+            entry: Some(entry), ..
+        } => decoded(PROGRAM, "Config", &entry.params),
+        ::programs::Reply::Program { entry: None, .. } => Ok(Config::default()),
+        other => Err(unexpected_reply(&programs, "Program", &other)),
+    }
+}
+
+pub(crate) async fn register(ctx: Ctx) -> Result<(), Error> {
+    let labels = config(&ctx)?.registered();
+    if labels.is_empty() {
+        return Err(invalid(
+            "the params name no labels, and registering none would take this runner off actions",
+        ));
+    }
+    let register = actions::Op::Register {
+        labels,
+        deliver: crate::offered_as(),
+    };
+    ctx.call_raw(actions::PROGRAM, abi::encode(&register))
+        .await?;
+    Ok(())
 }
 
 pub(crate) async fn set_concurrent(ctx: Ctx, most: u64) -> Result<(), Error> {
@@ -550,10 +578,16 @@ async fn create_run(ctx: &Ctx, check: &CheckRow) -> Made {
         Ok(part) => part,
         Err(refused) => return Made::Refused(refused.message),
     };
-    let asked = ask(
+    let service = match config(ctx) {
+        Ok(config) => config.service_for(&check.job.runs_on),
+        Err(refused) => return Made::Refused(refused.message),
+    };
+    let asked = ask_with(
         ctx,
+        service,
         http::Method::Post,
         "/v1/runs".to_owned(),
+        Vec::new(),
         vec![part],
         Delivery::Whole,
     );
@@ -946,11 +980,21 @@ async fn ask(
     body: Vec<BlobId>,
     delivery: Delivery,
 ) -> Result<http::Response, Error> {
-    ask_with(ctx, method, target, Vec::new(), body, delivery).await
+    ask_with(
+        ctx,
+        SERVICE.to_owned(),
+        method,
+        target,
+        Vec::new(),
+        body,
+        delivery,
+    )
+    .await
 }
 
 async fn ask_with(
     ctx: &Ctx,
+    service: String,
     method: http::Method,
     target: String,
     mut headers: Vec<(String, String)>,
@@ -967,7 +1011,7 @@ async fn ask_with(
         headers,
     };
     let request = Request::Http {
-        service: SERVICE.to_owned(),
+        service,
         head,
         body,
     };

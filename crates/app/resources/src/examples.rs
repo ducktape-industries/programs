@@ -413,3 +413,16 @@ pub(crate) fn choice() -> Query {
         by: 21,
     }
 }
+
+pub(crate) fn set_open() -> Op {
+    Op::SetOpen {
+        kind: "compute".into(),
+        open: true,
+    }
+}
+
+pub(crate) fn open() -> Query {
+    Query::Open {
+        kind: "compute".into(),
+    }
+}

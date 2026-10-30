@@ -5,7 +5,7 @@ use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
     AccountNumber, AdmittedRow, Assignment, BeatRow, BlobId, Keeping, KindRow, Logged, OfferRow,
-    Policy, Record, RequestRow, RequestState, Usage,
+    OpenRow, Policy, Record, RequestRow, RequestState, Usage,
 };
 
 pub struct KindOwned;
@@ -40,6 +40,7 @@ pub use crate::ordering::WalkRow;
 pub const KINDS: Map<String, Owned<KindRow, KindOwned>> = Map::new("kind/");
 pub const POLICIES: Map<String, PolicyRow> = Map::new("policy/");
 pub const ADMITTED: Map<(String, AccountNumber), AdmittedRow> = Map::new("admitted/");
+pub const OPEN: Map<String, OpenRow> = Map::new("open/");
 pub const RANKS: Map<(String, AccountNumber), u32> = Map::new("rank/");
 pub const OFFERS: Map<(AccountNumber, String), OfferRow> = Map::new("offer/");
 pub const KIND_OFFERS: Set<(String, AccountNumber, String)> = Set::new("kind-offer/");

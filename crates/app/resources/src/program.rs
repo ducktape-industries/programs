@@ -7,9 +7,9 @@ use crate::rules::{
     admission, admit, beat, beats, cancel, choice, claim, confirm, count, decline, describe, evict,
     holds, in_force, keep_beats, lapse, ledger, missed, offer, offer_view, offers, passed_over,
     pick, place, queued, rank, register_kind, replied, report, request, request_view, runs,
-    set_policy, tagged, took, unclaimed, why, withdraw,
+    set_open, set_policy, tagged, took, unclaimed, why, withdraw,
 };
-use crate::state::{ADMITTED, ASSIGNED, CARDS, KINDS, POLICIES, RECORDS, USED};
+use crate::state::{ADMITTED, ASSIGNED, CARDS, KINDS, OPEN, POLICIES, RECORDS, USED};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Resources;
@@ -90,6 +90,7 @@ impl Program for Resources {
                 card,
             } => describe(ctx, id, attempt, card),
             Op::KeepBeats { kind, keeping } => keep_beats(ctx, kind, keeping),
+            Op::SetOpen { kind, open } => set_open(ctx, kind, open),
         }
     }
 
@@ -145,6 +146,7 @@ impl Program for Resources {
             }
             Query::Tagged { tag } => Reply::Tagged(tagged(ctx, &tag)?),
             Query::Choice { spec, by } => Reply::Choice(choice(ctx, spec, by)?),
+            Query::Open { kind } => Reply::Open(OPEN.get(ctx, &kind)?),
         })
     }
 }
