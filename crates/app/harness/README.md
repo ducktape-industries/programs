@@ -52,7 +52,11 @@ recorded, its actual reply model, usage, measured context and learned model wind
 attached to that call, even after later turns, model changes or conversation closure.
 A post made while its model is still streaming initially has no turn facts. The query
 returns no prompt, transcript, tool arguments or results, and does not guess origins for
-posts made before these facts were recorded. Debug chat renderers consume this projection.
+posts made before these facts were recorded. Each post also names the place its conversation
+is bound to (none for an unbound one, such as its agent's inbox), whether that conversation is
+its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
+they were at the post. Chat labels
+an agent's posts with this projection, and debug renderers show its turn facts.
 
 `files_read` and `forge_read` text slices (lines, headings and Rust items) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped

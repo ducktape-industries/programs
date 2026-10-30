@@ -3990,6 +3990,26 @@
       }
     ],
     [
+      "Option<Place>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Place"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<PostTurn>",
       {
         "enum": {
@@ -5224,6 +5244,18 @@
               [
                 "conversation",
                 "u64"
+              ],
+              [
+                "bound",
+                "Option<Place>"
+              ],
+              [
+                "current",
+                "bool"
+              ],
+              [
+                "topic",
+                "Option<String>"
               ],
               [
                 "turn",

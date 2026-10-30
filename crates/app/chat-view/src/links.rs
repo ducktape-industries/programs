@@ -93,6 +93,10 @@ impl Rooms {
         }
     }
 
+    pub(crate) fn name(&self, id: &str) -> Option<&str> {
+        self.names.get(id).map(String::as_str)
+    }
+
     pub(crate) fn with_quotes(mut self, quotes: BTreeMap<String, Vec<Span>>) -> Self {
         self.quotes = quotes;
         self

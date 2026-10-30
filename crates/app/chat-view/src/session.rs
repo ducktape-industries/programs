@@ -35,7 +35,7 @@ impl Chat {
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
-            self.post_debug.facts = Default::default();
+            self.origins.facts = Default::default();
             self.quotes.clear();
             self.previews = Default::default();
             for draft in self.drafts.values_mut() {

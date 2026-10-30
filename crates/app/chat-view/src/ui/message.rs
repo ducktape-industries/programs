@@ -858,6 +858,9 @@ fn header(message: &ChatMessage, cells: &mut Cells, theme: &Theme, ladder: &Ladd
                 .font_weight(view::FontWeight::MEDIUM)
                 .child(message.author.clone()),
         );
+    if let Some(origin) = crate::origins::draw(message, theme, ladder) {
+        header = header.child(origin);
+    }
     if let Some(label) = &message.badge {
         let (foreground, background) = match message.agent {
             true => (theme.agent, theme.agent_soft),
