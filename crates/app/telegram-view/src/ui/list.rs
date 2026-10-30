@@ -10,20 +10,7 @@ use crate::words;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-const ROW_HEIGHT: f32 = 72.;
-const PHONE_PREVIEW_LINES: usize = 3;
-const PHONE_ROW_PADDING: f32 = 10.;
-const NAME_GAP: f32 = 3.;
-
-fn phone_row_height(ladder: &design::Ladder) -> f32 {
-    let line = |role: design::Type| role.line.map_or(0., |line| line.0 * design::ROOT as f32);
-    line(ladder.body)
-        + NAME_GAP
-        + PHONE_PREVIEW_LINES as f32 * line(ladder.caption)
-        + 2. * PHONE_ROW_PADDING
-}
-const PHOTO: f32 = 50.;
-const PHOTO_GAP: f32 = 12.;
+const PREVIEW_LINES: usize = 2;
 
 pub(super) fn pane(
     view: &Telegram,
@@ -206,16 +193,7 @@ fn group(
 ) -> Vec<Stateful<Div>> {
     dialogs
         .iter()
-        .enumerate()
-        .map(|(index, dialog)| {
-            let selected = open == Some(dialog.peer);
-            let next_selected = dialogs
-                .get(index + 1)
-                .is_some_and(|next| open == Some(next.peer));
-            let last = index + 1 == dialogs.len();
-            let ruled = !(selected || next_selected || last);
-            row(view, dialog, selected, ruled, touch, theme, cx)
-        })
+        .map(|dialog| row(view, dialog, open == Some(dialog.peer), touch, theme, cx))
         .collect()
 }
 
@@ -223,17 +201,12 @@ fn row(
     view: &Telegram,
     dialog: &Dialog,
     selected: bool,
-    ruled: bool,
     touch: bool,
     theme: &Theme,
     cx: &mut Context<Telegram>,
 ) -> Stateful<Div> {
     let peer = dialog.peer;
     let ladder = design::ladder(touch);
-    let photo = match touch {
-        true => ladder.avatar_sheet,
-        false => design::Face::of(PHOTO),
-    };
     let (ground, ink, quiet) = (row_ground(selected, theme), theme.foreground, theme.muted);
     let profile = view.chats.profiles.get(&peer);
     let verified = profile.is_some_and(|profile| profile.verified);
@@ -244,14 +217,17 @@ fn row(
         true => "check-check",
         false => "check",
     });
-    let mut name_line = div().flex().items_center().gap(px(6.)).child(
-        div()
-            .min_w_0()
-            .truncate()
-            .text_type(ladder.body)
-            .font_weight(FontWeight::MEDIUM)
-            .child(view.peer_name(peer)),
-    );
+    let mut name_line = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(design::space::XXS)
+        .child(
+            design::row_title(view.peer_name(peer), &ladder, theme)
+                .min_w_0()
+                .font_weight(FontWeight::MEDIUM),
+        );
     if verified {
         name_line = name_line.child(design::icon("check", ladder.icon_row).text_color(theme.faint));
     }
@@ -277,23 +253,11 @@ fn row(
         &ladder,
         theme,
     );
-    let preview_lines = match touch {
-        true => PHONE_PREVIEW_LINES,
-        false => 1,
-    };
-    let row = div()
-        .id(format!("chat-{}", peer.key()))
-        .h(px(match touch {
-            true => phone_row_height(&ladder),
-            false => ROW_HEIGHT,
-        }))
+    let row = design::row(format!("chat-{}", peer.key()), &ladder, theme)
+        .min_h(ladder.row_tall)
         .flex_none()
-        .px(design::space::BLOCK)
         .bg(ground)
         .text_color(ink)
-        .flex()
-        .items_center()
-        .gap(px(PHOTO_GAP))
         .cursor_pointer()
         .role(Role::Button)
         .focusable()
@@ -305,40 +269,32 @@ fn row(
             row.hover(move |style| style.bg(hover))
         }
     };
-    row.child(face(view, peer, photo, ground, theme)).child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .justify_center()
-            .gap(px(NAME_GAP))
-            .when(ruled, |text| text.border_b_1().border_color(theme.border))
-            .child(
+    row.child(face(view, peer, ladder.avatar_sheet, ground, theme))
+        .child(
+            design::row_words(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .child(div().flex_1().min_w_0().child(name_line))
+                    .gap(design::space::SM)
+                    .child(name_line)
                     .child(time),
             )
             .child(
                 div()
                     .flex()
                     .items_start()
-                    .gap(px(8.))
+                    .gap(design::space::SM)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .text_type(ladder.caption)
                             .text_color(quiet)
-                            .child(preview(view, dialog, ink, preview_lines)),
+                            .child(preview(view, dialog, ink, PREVIEW_LINES)),
                     )
                     .child(badges),
             ),
-    )
+        )
 }
 
 fn preview(view: &Telegram, dialog: &Dialog, ink: Hsla, lines: usize) -> Div {
