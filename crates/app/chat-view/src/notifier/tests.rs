@@ -1089,6 +1089,12 @@ fn an_open_ask_is_one_notice_until_it_closes_and_the_badge_counts_it() {
         )],
         "one notice for the ask, not a mention as well"
     );
+    let told = posts(&notifier);
+    let keys: Vec<&str> = (told[0].answers.iter())
+        .map(|answer| answer.key.as_str())
+        .collect();
+    assert!(told[0].attention, "an ask needs the reader");
+    assert_eq!(keys, ["words/1", "back/1/<@8>"]);
     assert_eq!(badge(&notifier), Some(1));
     world.asks.borrow_mut().clear();
     world.post(

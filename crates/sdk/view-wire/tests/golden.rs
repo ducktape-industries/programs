@@ -800,8 +800,40 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 kind: NoticeKind::Call,
                 until: 1_700_000_045,
                 end_link: "duck://local/huddle/call/c-1/leave".into(),
+                ..Notification::default()
             },
             Delivery::Banner,
+        ),
+        exchange::<NotifyPost>(
+            Notification {
+                title: "tech asks you in #j-212".into(),
+                body: "Which cache size?".into(),
+                tag: "ask/j-212/12".into(),
+                link: "duck://local/chat/j-212/12".into(),
+                attention: true,
+                answers: vec![
+                    NoticeAnswer {
+                        key: "pick:0".into(),
+                        label: "128 MB".into(),
+                        typed: false,
+                    },
+                    NoticeAnswer {
+                        key: "words".into(),
+                        label: "Answer…".into(),
+                        typed: true,
+                    },
+                ],
+                ..Notification::default()
+            },
+            Delivery::Banner,
+        ),
+        exchange::<NotifyAnswered>(
+            (),
+            Answered {
+                tag: "ask/j-212/12".into(),
+                key: "words".into(),
+                text: "256 MB".into(),
+            },
         ),
         exchange::<StoreGet>("reads/alice".into(), Some(vec![1, 2])),
         exchange::<StoreSet>(("reads/alice".into(), None), ()),
@@ -1189,6 +1221,7 @@ fn notification() -> methods::Notification {
         kind: methods::NoticeKind::Notice,
         until: 0,
         end_link: String::new(),
+        ..methods::Notification::default()
     }
 }
 
