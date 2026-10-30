@@ -291,10 +291,17 @@ wasm-reproducible:
 
 # Telegram is deployed later by SetView, outside VIEWS and genesis. view-gate
 # keeps the backend symbol internal before applying the five-export ABI gate.
+# Its notifier builds as every notifier does, with Telegram's cfg, and is
+# embedded in the view module as its `ducktape.notify` section.
 .PHONY: wasm-telegram-view
 wasm-telegram-view:
 	@$(TELEGRAM_BUILD) --locked --target-dir $(BUILD_TARGET) -p telegram-view
 	@$(VIEW_GATE) telegram-view $(WASM_OUT)/telegram_view.wasm
+	+@$(call notifier_build,telegram-view,$(TELEGRAM_CFG)) && \
+	  $(call place,$(call notifier_artifact,telegram-view),$(WASM_OUT)/telegram_view.notify.wasm) && \
+	  tools/view-gate.sh telegram-view.notify $(WASM_OUT)/telegram_view.notify.wasm notifier
+	@$(CARGO) run --locked -q --release --target-dir $(BUILD_TARGET)/founding -p founding --bin embed-notify -- \
+	  $(WASM_OUT)/telegram_view.wasm $(WASM_OUT)/telegram_view.notify.wasm $(WASM_OUT)/telegram_view.wasm
 
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
@@ -313,7 +320,7 @@ wasm-views:
 NOTIFY_TARGET = $(BUILD_TARGET)/notify/$1
 # tools/pack.sh reads this line too, so out-of-tree notifiers get the same stack.
 NOTIFY_STACK = 65536
-notifier_build = RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) rustc --target wasm32-unknown-unknown --profile notify \
+notifier_build = RUSTFLAGS="$(WASM_RUSTFLAGS) $2" $(CARGO) rustc --target wasm32-unknown-unknown --profile notify \
   --target-dir $(call NOTIFY_TARGET,$1) -p $1 --features notifier --lib --crate-type cdylib -- -C link-arg=-zstack-size=$(NOTIFY_STACK)
 notifier_artifact = $(call NOTIFY_TARGET,$1)/wasm32-unknown-unknown/notify/$(subst -,_,$1).wasm
 

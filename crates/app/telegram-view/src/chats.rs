@@ -31,6 +31,16 @@ impl Peer {
             tl::enums::Peer::Channel(p) => Self::Channel(p.channel_id),
         }
     }
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        let (kind, id) = key.split_at_checked(1)?;
+        let id = id.parse().ok()?;
+        match kind {
+            "u" => Some(Self::User(id)),
+            "g" => Some(Self::Group(id)),
+            "c" => Some(Self::Channel(id)),
+            _ => None,
+        }
+    }
     pub(crate) fn key(self) -> String {
         match self {
             Self::User(id) => format!("u{id}"),
@@ -123,43 +133,11 @@ pub(crate) struct Chats {
 
 impl Telegram {
     pub(crate) fn peer_name(&self, peer: Peer) -> String {
-        self.chats
-            .peers
-            .get(&peer)
-            .map(|info| info.name.clone())
-            .unwrap_or_else(|| match peer {
-                Peer::User(id) => words::user(id),
-                Peer::Group(id) => words::group(id),
-                Peer::Channel(id) => words::channel(id),
-            })
+        name_of(&self.chats.peers, peer)
     }
 
     pub(crate) fn input_peer(&self, peer: Peer) -> Result<tl::enums::InputPeer, String> {
-        if matches!(peer,Peer::User(id) if self.live.session.user==Some(id)) {
-            return Ok(tl::enums::InputPeer::PeerSelf);
-        }
-        let hash = || {
-            self.chats
-                .peers
-                .get(&peer)
-                .and_then(|info| info.hash)
-                .ok_or_else(|| words::NO_CHAT_HASH.to_owned())
-        };
-        Ok(match peer {
-            Peer::User(user_id) => tl::enums::InputPeer::User(tl::types::InputPeerUser {
-                user_id,
-                access_hash: hash()?,
-            }),
-            Peer::Group(chat_id) => {
-                tl::enums::InputPeer::Chat(tl::types::InputPeerChat { chat_id })
-            }
-            Peer::Channel(channel_id) => {
-                tl::enums::InputPeer::Channel(tl::types::InputPeerChannel {
-                    channel_id,
-                    access_hash: hash()?,
-                })
-            }
-        })
+        input_peer_of(&self.chats.peers, self.live.session.user, peer)
     }
 
     pub(crate) fn cache_peers(
@@ -171,25 +149,8 @@ impl Telegram {
         let mut changed = false;
         for user in users {
             if let tl::enums::User::User(user) = user {
-                let name = [
-                    user.first_name.as_deref().unwrap_or(""),
-                    user.last_name.as_deref().unwrap_or(""),
-                ]
-                .join(" ")
-                .trim()
-                .to_owned();
-                let name = if name.is_empty() {
-                    user.username.unwrap_or_else(|| words::user(user.id))
-                } else {
-                    name
-                };
-                let peer = Peer::User(user.id);
-                changed |= self.cache_peer(
-                    peer,
-                    name,
-                    if user.min { None } else { user.access_hash },
-                    user.min,
-                );
+                let (peer, name, hash, min) = user_named(&user);
+                changed |= self.cache_peer(peer, name, hash, min);
                 let photo = match &user.photo {
                     Some(tl::enums::UserProfilePhoto::Photo(photo)) => Some(photo.photo_id),
                     _ => None,
@@ -233,22 +194,8 @@ impl Telegram {
                 ),
                 _ => (false, false),
             };
-            let (peer, name, hash, min) = match chat {
-                tl::enums::Chat::Chat(chat) => (Peer::Group(chat.id), chat.title, None, false),
-                tl::enums::Chat::Forbidden(chat) => (Peer::Group(chat.id), chat.title, None, false),
-                tl::enums::Chat::Channel(chat) => (
-                    Peer::Channel(chat.id),
-                    chat.title,
-                    if chat.min { None } else { chat.access_hash },
-                    chat.min,
-                ),
-                tl::enums::Chat::ChannelForbidden(chat) => (
-                    Peer::Channel(chat.id),
-                    chat.title,
-                    Some(chat.access_hash),
-                    false,
-                ),
-                _ => continue,
+            let Some((peer, name, hash, min)) = chat_named(&chat) else {
+                continue;
             };
             changed |= self.cache_peer(peer, name, hash, min);
             let profile = self.chats.profiles.entry(peer).or_default();
@@ -270,14 +217,10 @@ impl Telegram {
 
     fn cache_peer(&mut self, peer: Peer, name: String, hash: Option<i64>, min: bool) -> bool {
         let previous = self.chats.peers.get(&peer);
-        let hash = hash.or(previous.and_then(|info| info.hash));
-        let name_preserving_previous_for_min_object = match previous {
-            Some(info) if min => info.name.clone(),
-            _ => name,
-        };
-        let name = name_preserving_previous_for_min_object;
-        let changed = previous.is_none_or(|info| info.hash != hash || info.name != name);
-        self.chats.peers.insert(peer, PeerInfo { name, hash });
+        let info = merged(previous, name, hash, min);
+        let changed =
+            previous.is_none_or(|known| known.hash != info.hash || known.name != info.name);
+        self.chats.peers.insert(peer, info);
         changed
     }
 
@@ -449,6 +392,117 @@ impl Telegram {
                 .then_with(|| b.id.cmp(&a.id))
                 .then_with(|| a.peer.cmp(&b.peer))
         });
+    }
+}
+
+pub(crate) fn name_of(peers: &BTreeMap<Peer, PeerInfo>, peer: Peer) -> String {
+    peers
+        .get(&peer)
+        .map(|info| info.name.clone())
+        .unwrap_or_else(|| match peer {
+            Peer::User(id) => words::user(id),
+            Peer::Group(id) => words::group(id),
+            Peer::Channel(id) => words::channel(id),
+        })
+}
+
+pub(crate) fn input_peer_of(
+    peers: &BTreeMap<Peer, PeerInfo>,
+    me: Option<i64>,
+    peer: Peer,
+) -> Result<tl::enums::InputPeer, String> {
+    if matches!(peer, Peer::User(id) if me == Some(id)) {
+        return Ok(tl::enums::InputPeer::PeerSelf);
+    }
+    let hash = || {
+        peers
+            .get(&peer)
+            .and_then(|info| info.hash)
+            .ok_or_else(|| words::NO_CHAT_HASH.to_owned())
+    };
+    Ok(match peer {
+        Peer::User(user_id) => tl::enums::InputPeer::User(tl::types::InputPeerUser {
+            user_id,
+            access_hash: hash()?,
+        }),
+        Peer::Group(chat_id) => tl::enums::InputPeer::Chat(tl::types::InputPeerChat { chat_id }),
+        Peer::Channel(channel_id) => tl::enums::InputPeer::Channel(tl::types::InputPeerChannel {
+            channel_id,
+            access_hash: hash()?,
+        }),
+    })
+}
+
+pub(crate) fn user_named(user: &tl::types::User) -> (Peer, String, Option<i64>, bool) {
+    let name = [
+        user.first_name.as_deref().unwrap_or(""),
+        user.last_name.as_deref().unwrap_or(""),
+    ]
+    .join(" ")
+    .trim()
+    .to_owned();
+    let name = match name.is_empty() {
+        true => user
+            .username
+            .clone()
+            .unwrap_or_else(|| words::user(user.id)),
+        false => name,
+    };
+    let hash = match user.min {
+        true => None,
+        false => user.access_hash,
+    };
+    (Peer::User(user.id), name, hash, user.min)
+}
+
+pub(crate) fn chat_named(chat: &tl::enums::Chat) -> Option<(Peer, String, Option<i64>, bool)> {
+    Some(match chat {
+        tl::enums::Chat::Chat(chat) => (Peer::Group(chat.id), chat.title.clone(), None, false),
+        tl::enums::Chat::Forbidden(chat) => (Peer::Group(chat.id), chat.title.clone(), None, false),
+        tl::enums::Chat::Channel(chat) => (
+            Peer::Channel(chat.id),
+            chat.title.clone(),
+            match chat.min {
+                true => None,
+                false => chat.access_hash,
+            },
+            chat.min,
+        ),
+        tl::enums::Chat::ChannelForbidden(chat) => (
+            Peer::Channel(chat.id),
+            chat.title.clone(),
+            Some(chat.access_hash),
+            false,
+        ),
+        _ => return None,
+    })
+}
+
+pub(crate) fn named(
+    users: &[tl::enums::User],
+    chats: &[tl::enums::Chat],
+) -> Vec<(Peer, String, Option<i64>, bool)> {
+    let users = users.iter().filter_map(|user| match user {
+        tl::enums::User::User(user) => Some(user_named(user)),
+        tl::enums::User::Empty(_) => None,
+    });
+    users.chain(chats.iter().filter_map(chat_named)).collect()
+}
+
+pub(crate) fn merged(
+    previous: Option<&PeerInfo>,
+    name: String,
+    hash: Option<i64>,
+    min: bool,
+) -> PeerInfo {
+    let hash = hash.or(previous.and_then(|info| info.hash));
+    let name_preserving_previous_for_min_object = match previous {
+        Some(info) if min => info.name.clone(),
+        _ => name,
+    };
+    PeerInfo {
+        name: name_preserving_previous_for_min_object,
+        hash,
     }
 }
 

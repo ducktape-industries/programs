@@ -5,7 +5,7 @@ use super::{
 };
 use crate::Telegram;
 use crate::chats::{Dialog, Peer};
-use crate::history::{Media, Message};
+use crate::history::Message;
 use crate::words;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
@@ -343,22 +343,7 @@ pub(super) fn gist(view: &Telegram, message: &Message) -> (Option<&'static str>,
             super::bubble::service_words(view, message.sender, service),
         );
     }
-    let caption = (!message.text.is_empty()).then(|| message.text.replace('\n', " "));
-    match &message.media {
-        Some(Media::Voice { .. }) => (Some("mic"), words::VOICE.into()),
-        Some(Media::Photo(_)) => (Some("image"), caption.unwrap_or(words::PHOTO_WORD.into())),
-        Some(Media::File { name, .. }) => (Some("file-text"), caption.unwrap_or(name.clone())),
-        Some(Media::Sticker(sticker)) => (
-            None,
-            caption.unwrap_or(format!(
-                "{} {}",
-                sticker.alt,
-                words::capitalised(words::STICKER)
-            )),
-        ),
-        Some(Media::Other(kind)) => (None, caption.unwrap_or(words::capitalised(kind))),
-        Some(Media::Link { .. }) | None => (None, caption.unwrap_or_default()),
-    }
+    message.gist()
 }
 
 pub(super) fn with_account_menu(

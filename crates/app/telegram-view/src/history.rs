@@ -316,6 +316,25 @@ impl Message {
         }
     }
 
+    pub(crate) fn gist(&self) -> (Option<&'static str>, String) {
+        let caption = (!self.text.is_empty()).then(|| self.text.replace('\n', " "));
+        match &self.media {
+            Some(Media::Voice { .. }) => (Some("mic"), words::VOICE.into()),
+            Some(Media::Photo(_)) => (Some("image"), caption.unwrap_or(words::PHOTO_WORD.into())),
+            Some(Media::File { name, .. }) => (Some("file-text"), caption.unwrap_or(name.clone())),
+            Some(Media::Sticker(sticker)) => (
+                None,
+                caption.unwrap_or(format!(
+                    "{} {}",
+                    sticker.alt,
+                    words::capitalised(words::STICKER)
+                )),
+            ),
+            Some(Media::Other(kind)) => (None, caption.unwrap_or(words::capitalised(kind))),
+            Some(Media::Link { .. }) | None => (None, caption.unwrap_or_default()),
+        }
+    }
+
     pub(crate) fn plain(id: i32, sender: Peer, date: i32, text: String, out: bool) -> Self {
         Self {
             id,

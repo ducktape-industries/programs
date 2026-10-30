@@ -2,6 +2,7 @@ mod chats;
 mod config;
 mod history;
 mod login;
+mod notifier;
 mod protocol;
 mod screens;
 mod security;

@@ -27,19 +27,19 @@ pub(crate) struct Sync {
 }
 
 #[derive(Clone, Copy)]
-enum Gap {
+pub(crate) enum Gap {
     Global,
     Channel(i64),
 }
 
-enum Counter {
+pub(crate) enum Counter {
     Pts(i32, i32),
     Qts(i32),
     Channel(i64, i32, i32),
 }
 
 impl Position {
-    fn advance(&mut self, counter: Counter) -> Result<bool, Gap> {
+    pub(crate) fn advance(&mut self, counter: Counter) -> Result<bool, Gap> {
         let (current, next, count, gap) = match counter {
             Counter::Pts(next, count) => (&mut self.pts, next, count, Gap::Global),
             Counter::Qts(next) => (&mut self.qts, next, 1, Gap::Global),
@@ -64,7 +64,7 @@ impl Position {
         Ok(true)
     }
 
-    fn set(&mut self, state: tl::enums::updates::State) {
+    pub(crate) fn set(&mut self, state: tl::enums::updates::State) {
         let tl::enums::updates::State::State(state) = state;
         self.pts = state.pts;
         self.qts = state.qts;
@@ -660,7 +660,7 @@ impl Telegram {
     }
 }
 
-fn counter(update: &tl::enums::Update) -> Option<Counter> {
+pub(crate) fn counter(update: &tl::enums::Update) -> Option<Counter> {
     use tl::enums::Update::*;
     let channel = |message: &tl::enums::Message, pts, count| match message_peer(message, None) {
         Some(Peer::Channel(id)) => Some(Counter::Channel(id, pts, count)),
