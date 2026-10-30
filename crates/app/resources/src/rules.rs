@@ -10,16 +10,16 @@ use abi::role::egress::DEFAULT_WAIT;
 use crate::ordering::{self, UNITS, admits, classes, group_of, weight_of};
 use crate::state::{
     ADMITTED, ASSIGNED, BEATS, CARDS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
-    KEEPING, KEPT, KEPT_AT, KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES,
+    KEEPING, KEPT, KEPT_AT, KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, OPEN, POLICIES,
     PolicyRow, QUEUE, RANKS, RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS,
     WalkRow,
 };
 use crate::{
     AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Choice, Class,
-    Counter, Event, InForce, Isolation, Keeping, KindRow, KindSpec, LedgerRow, Logged, Notify,
-    Offer, OfferId, OfferRow, OfferRule, OfferState, OfferView, Op, Outcome, PageRequest,
-    PageResponse, Passed, PassedOverRow, Pin, Placement, Policy, Reason, Record, RequestRow,
-    RequestState, RequestView, Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
+    Counter, Event, InForce, Isolation, Keeping, KindRow, KindSpec, LedgerRow, Logged, Needs,
+    Notify, Offer, OfferId, OfferRow, OfferRule, OfferState, OfferView, Op, OpenRow, Outcome,
+    PageRequest, PageResponse, Passed, PassedOverRow, Pin, Placement, Policy, Reason, Record,
+    RequestRow, RequestState, RequestView, Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
 };
 
 fn now(ctx: &QueryCtx) -> u64 {
@@ -36,6 +36,11 @@ fn administer(ctx: &ExecCtx, name: &str) -> Result<KindRow, Error> {
     let row = kind_row(ctx, name)?;
     KINDS.put(ctx, &row.name, &row);
     Ok(row)
+}
+
+fn admits_provider(ctx: &QueryCtx, kind: &str, provider: AccountNumber) -> bool {
+    let open = OPEN.has(ctx, &kind.to_owned());
+    open || ADMITTED.has(ctx, &(kind.to_owned(), provider))
 }
 
 fn lapse_of(spec: &KindSpec) -> u64 {
@@ -167,7 +172,7 @@ fn settle_idle(ctx: &ExecCtx, row: &mut OfferRow) {
     }
     let ready = row.state == OfferState::Ready;
     let room = row.busy < row.offer.capacity;
-    let admitted = ADMITTED.has(ctx, &(kind.clone(), row.provider));
+    let admitted = admits_provider(ctx, &kind, row.provider);
     let free = ready && room && admitted;
     row.idle_since = match free {
         true => {
@@ -303,6 +308,40 @@ pub(crate) fn admit(ctx: &ExecCtx, kind: String, provider: AccountNumber) -> Res
         if let Some(mut offer) = OFFERS.get(ctx, &at)? {
             settle_idle(ctx, &mut offer);
             OFFERS.put(ctx, &at, &offer);
+        }
+    }
+    capacity_changed(ctx, &kind)
+}
+
+pub(crate) fn set_open(ctx: &ExecCtx, kind: String, open: bool) -> Result<(), Error> {
+    administer(ctx, &kind)?;
+    match open {
+        true => {
+            let row = OpenRow {
+                by: ctx.sender_account()?,
+                height: now(ctx),
+            };
+            OPEN.put(ctx, &kind, &row);
+        }
+        false => OPEN.remove(ctx, &kind),
+    }
+    let next = now(ctx) + 1;
+    for (_, provider, name) in KIND_OFFERS.scan(ctx, KIND_OFFERS.prefix_of(&kind))? {
+        let at = (provider, name.clone());
+        let Some(mut offer) = OFFERS.get(ctx, &at)? else {
+            continue;
+        };
+        settle_idle(ctx, &mut offer);
+        OFFERS.put(ctx, &at, &offer);
+        let shut_out = !admits_provider(ctx, &kind, provider);
+        if shut_out {
+            schedule(
+                ctx,
+                next,
+                &Op::Lapse {
+                    offer: OfferId { provider, name },
+                },
+            )?;
         }
     }
     capacity_changed(ctx, &kind)
@@ -540,7 +579,7 @@ pub(crate) fn took(
             row.offer.name, row.offer.kind, spec.kind
         )));
     }
-    if !ADMITTED.has(ctx, &(spec.kind.clone(), provider)) {
+    if !admits_provider(ctx, &spec.kind, provider) {
         return Err(unauthorized(format!(
             "kind {} doesn't admit provider {provider}",
             spec.kind
@@ -627,7 +666,20 @@ fn holds_label(offer: &Offer, selector: &Selector) -> bool {
             .iter()
             .any(|(held, its)| held == name && its == value),
         Selector::Has(name) => offer.labels.iter().any(|(held, _)| held == name),
+        Selector::Provider(_) => true,
     }
+}
+
+fn trusts_provider(ctx: &QueryCtx, needs: &Needs, provider: AccountNumber) -> Result<bool, Error> {
+    for selector in &needs.labels {
+        let Selector::Provider(trusted) = selector else {
+            continue;
+        };
+        if !admits(ctx, trusted, provider)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn passed(
@@ -638,7 +690,7 @@ fn passed(
 ) -> Result<Option<Passed>, Error> {
     let needs = &request.spec.needs;
     let offer = &row.offer;
-    if !ADMITTED.has(ctx, &(offer.kind.clone(), row.provider)) {
+    if !admits_provider(ctx, &offer.kind, row.provider) {
         return Ok(Some(Passed::NotAdmitted));
     }
     if row.state != OfferState::Ready {
@@ -653,6 +705,9 @@ fn passed(
         .all(|selector| holds_label(offer, selector))
     {
         return Ok(Some(Passed::Labels));
+    }
+    if !trusts_provider(ctx, needs, row.provider)? {
+        return Ok(Some(Passed::NotTrusted));
     }
     if !covers(offer.isolation, needs.isolation) {
         return Ok(Some(Passed::Isolation));
@@ -1537,7 +1592,7 @@ pub(crate) fn lapse(ctx: &ExecCtx, offer: OfferId) -> Result<(), Error> {
     let lapse = lapse_of(&kind.spec);
     let last = BEATS.get(ctx, &at)?.map_or(row.since, |beat| beat.height);
     let silent = height >= last.saturating_add(lapse);
-    let admitted = ADMITTED.has(ctx, &(kind.name.clone(), offer.provider));
+    let admitted = admits_provider(ctx, &kind.name, offer.provider);
     if row.state == OfferState::Gone {
         return Ok(());
     }
@@ -1664,7 +1719,7 @@ pub(crate) fn offer_view(ctx: &QueryCtx, offer: &OfferId) -> Result<Option<Offer
         return Ok(None);
     };
     let beat = BEATS.get(ctx, &key(offer))?;
-    let admitted = ADMITTED.has(ctx, &(row.offer.kind.clone(), row.provider));
+    let admitted = admits_provider(ctx, &row.offer.kind, row.provider);
     Ok(Some(OfferView {
         offer: row,
         beat,
@@ -1776,8 +1831,14 @@ pub(crate) fn admission(
     provider: AccountNumber,
 ) -> Result<Option<Admission>, Error> {
     let at = (kind, provider);
-    let Some(admitted) = ADMITTED.get(ctx, &at)? else {
-        return Ok(None);
+    let admitted = match (ADMITTED.get(ctx, &at)?, OPEN.get(ctx, &at.0)?) {
+        (Some(admitted), _) => admitted,
+        (None, Some(open)) => AdmittedRow {
+            provider,
+            by: open.by,
+            height: open.height,
+        },
+        (None, None) => return Ok(None),
     };
     let tier = RANKS.get(ctx, &at)?.unwrap_or(0);
     Ok(Some(Admission { admitted, tier }))

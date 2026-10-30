@@ -1805,3 +1805,76 @@ fn an_owner_keeps_a_kinds_beats_every_so_many_blocks_and_lets_go_of_those_past_t
         code::INVALID_INPUT
     );
 }
+
+fn set_open(world: &World, open: bool) {
+    let op = Op::SetOpen {
+        kind: KIND.into(),
+        open,
+    };
+    world.act(OWNER, &op).unwrap();
+}
+
+#[test]
+fn an_open_kind_places_on_any_providers_offer_and_closing_it_loses_what_the_unadmitted_held() {
+    let world = world();
+    world.register(KIND, kind_spec(10, LONG, Vec::new()));
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    let held = world.request(ADA, spec());
+    assert_eq!(world.state(held), RequestState::Queued);
+    set_open(&world, true);
+    world.settle();
+    assert_eq!(world.placed_on(held), Some(id(P_ACCOUNT, "p")));
+    world.claim(P, held);
+    assert!(world.offer_view(id(P_ACCOUNT, "p")).admitted);
+    let Reply::Open(Some(open)) = world.ask(Query::Open { kind: KIND.into() }) else {
+        panic!("the kind reads open");
+    };
+    assert_eq!(open.by, OWNER_ACCOUNT);
+    let asked = Query::Admission {
+        kind: KIND.into(),
+        provider: P_ACCOUNT,
+    };
+    let Reply::Admission(Some(admission)) = world.ask(asked) else {
+        panic!("an open kind admits a provider it never admitted");
+    };
+    assert_eq!(admission.admitted.by, OWNER_ACCOUNT);
+    set_open(&world, false);
+    assert!(!world.offer_view(id(P_ACCOUNT, "p")).admitted);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 2));
+    world.to(world.now() + 2);
+    assert_eq!(world.placed_on(held), Some(id(Q_ACCOUNT, "q")));
+    assert_eq!(world.view(held).attempt, 2);
+}
+
+#[test]
+fn a_provider_selector_takes_only_an_offer_whose_provider_its_policy_admits() {
+    let world = world();
+    world.register(KIND, kind_spec(10, LONG, Vec::new()));
+    set_open(&world, true);
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    world.offer(Q, offer_of("q", KIND, 2));
+    world.settle();
+    let anyone = world.request(ADA, spec());
+    assert_eq!(world.placed_on(anyone), Some(id(P_ACCOUNT, "p")));
+    let trusted = world.policy_of(&[Q_ACCOUNT]);
+    let mut trusting = spec();
+    trusting.needs.labels = vec![Selector::Provider(trusted)];
+    let request = world.request(BO, trusting);
+    assert_eq!(world.placed_on(request), Some(id(Q_ACCOUNT, "q")));
+    let asked = Query::PassedOver {
+        request,
+        page: PageRequest::default(),
+    };
+    let Reply::PassedOver(passed) = world.ask(asked) else {
+        panic!("PassedOver answers a page");
+    };
+    let p = passed
+        .items
+        .iter()
+        .find(|row| row.offer == id(P_ACCOUNT, "p"))
+        .map(|row| row.passed.clone());
+    assert_eq!(p, Some(Passed::NotTrusted));
+}
