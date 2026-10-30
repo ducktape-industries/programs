@@ -3,6 +3,7 @@
 mod agreement;
 mod listed;
 mod managers;
+mod readers;
 mod renames;
 mod revoke;
 mod status;

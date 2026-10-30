@@ -1019,6 +1019,34 @@
     }
   },
   {
+    "kind": "recipient.list",
+    "request": null,
+    "reply": [
+      {
+        "connected": true,
+        "chain_id": "local#1",
+        "signer": "ab01",
+        "account": 5,
+        "endpoint": "http://127.0.0.1:1"
+      }
+    ]
+  },
+  {
+    "kind": "recipient.call",
+    "request": {
+      "account": 5,
+      "kind": "program.query",
+      "payload": [
+        1,
+        2
+      ]
+    },
+    "reply": [
+      3,
+      4
+    ]
+  },
+  {
     "kind": "host.visible",
     "request": null,
     "reply": true
@@ -3532,7 +3560,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3581,7 +3610,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3630,7 +3660,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3679,7 +3710,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3728,7 +3760,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3777,7 +3810,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3826,7 +3860,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3875,7 +3910,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3924,7 +3960,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -3973,7 +4010,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [
@@ -4022,7 +4060,8 @@
             "Perf",
             "Vault",
             "Screen",
-            "Browse"
+            "Browse",
+            "Recipient"
           ],
           "min_width": 480,
           "targets": [

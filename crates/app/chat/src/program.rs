@@ -486,6 +486,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let places = crate::read::places(ctx, account, &readable, rows, &page, true)?;
             (Reply::ForMe(places), vec![])
         }
+        Query::Concerned {
+            channel_id,
+            after,
+            page,
+        } => (
+            Reply::Concerned(crate::concerned::concerned(ctx, channel_id, after, &page)?),
+            vec![],
+        ),
         Query::Asks {
             account,
             rows,

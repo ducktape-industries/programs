@@ -85,8 +85,8 @@ A direct room (`dm-<a>-<b>`) reads only for its two peers:
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller
-fills: a signed key reads as the account the identity role says it acts as (a key on no account
-reads no direct room), a program as its own account, and the kernel every room. `viewer`
+fills: a signed key reads as the account the identity role says it acts as, or, for a reader key,
+reads as (`identity::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
 only marks `reacted_by_me`.
 
 `Query::As { reader, query }` asks one chat query, as its borsh bytes, for `reader`. Chat honours
@@ -260,6 +260,13 @@ theirs, mentions them, replies in a thread they are in (they wrote its root, rep
 mentioned there before it), or is in the timeline of a room they are in (`Query::Followed`). What
 they chose for the room goes over it: listening is every message, `SetNotices` mentions only (and
 direct rooms) or nothing. chat-view's notifier tells by it.
+
+`Query::Concerned { channel_id, after, page }` names, a page at a time, the accounts the messages
+after `after` in a room may concern: a direct room's two peers; else each new message's mentions
+and the accounts its notices concern, each replied thread's root author, mentions and
+participants, the room's listeners, and for timeline posts the room's posters, its owner and a
+members-only room's members. It holds every account `notice::why` could say yes for, so a
+notifier that tells many accounts at once reads each room once and asks `why` only for those.
 
 `Query::Unread { account, rooms }` counts by it: for each `(channel_id, since)`, the messages after
 `since` meant for `account`, answered as `UnreadCount { channel_id, to, meant }` in the order asked,

@@ -351,6 +351,9 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Screen => {
             "shares your screen when you ask it to: the app captures and sends it, the view never sees it"
         }
+        Capability::Recipient => {
+            "on a server that carries many people's notices, tells each their own, reading only as each"
+        }
     }
 }
 
