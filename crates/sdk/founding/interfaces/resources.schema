@@ -1211,6 +1211,11 @@
               22,
               "KeepBeats",
               "Op__KeepBeats"
+            ],
+            [
+              23,
+              "SetOpen",
+              "Op__SetOpen"
             ]
           ]
         }
@@ -1594,6 +1599,25 @@
       }
     ],
     [
+      "Op__SetOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "open",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetPolicy",
       {
         "struct": {
@@ -1663,6 +1687,25 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OpenRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
               ]
             ]
           }
@@ -1884,6 +1927,26 @@
               1,
               "Some",
               "OfferView"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<OpenRow>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "OpenRow"
             ]
           ]
         }
@@ -2414,6 +2477,11 @@
               10,
               "Overflow",
               "Passed__Overflow"
+            ],
+            [
+              11,
+              "NotTrusted",
+              "Passed__NotTrusted"
             ]
           ]
         }
@@ -2511,6 +2579,14 @@
               "OfferState"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Passed__NotTrusted",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2751,6 +2827,11 @@
               21,
               "Choice",
               "Query__Choice"
+            ],
+            [
+              22,
+              "Open",
+              "Query__Open"
             ]
           ]
         }
@@ -2993,6 +3074,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
               ]
             ]
           }
@@ -3409,6 +3505,11 @@
               21,
               "Choice",
               "Reply__Choice"
+            ],
+            [
+              22,
+              "Open",
+              "Reply__Open"
             ]
           ]
         }
@@ -3565,6 +3666,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<OfferView>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Open",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<OpenRow>"
             ]
           }
         }
@@ -3872,6 +3985,11 @@
               1,
               "Has",
               "Selector__Has"
+            ],
+            [
+              2,
+              "Provider",
+              "Selector__Provider"
             ]
           ]
         }
@@ -3897,6 +4015,18 @@
             "unnamed_fields": [
               "String",
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector__Provider",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }

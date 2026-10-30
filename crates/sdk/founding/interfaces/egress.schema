@@ -1399,6 +1399,11 @@
               1,
               "Has",
               "Selector__Has"
+            ],
+            [
+              2,
+              "Provider",
+              "Selector__Provider"
             ]
           ]
         }
@@ -1424,6 +1429,18 @@
             "unnamed_fields": [
               "String",
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector__Provider",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
