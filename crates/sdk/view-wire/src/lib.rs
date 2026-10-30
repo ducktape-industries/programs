@@ -43,7 +43,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 
 // The wire level this build speaks: 1 since J-085, when every reader
 // learned to step over what a later build appends (`codec.rs`, "Appends"),
-// and one more with each append after it. A view's manifest carries it
+// and one more with each append or new method kind after it. A view's manifest carries it
 // (line 6); a host reads every level, and sends a view only the events its
 // level reads ([`Event::level`]). A view built before J-085 carries a
 // [`WIRE_ID`] there, and is level 0. `tests/golden/levels/<level>.bin`

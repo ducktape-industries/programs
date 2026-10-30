@@ -740,7 +740,7 @@ under `host`), the manifest's hosts line, and `store.secret_get` and
 `program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above). The `perf` capability, and its `perf.views` and `perf.record`, change no frame or event, so they take no level. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above). The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before J-085 refuses `host.methods`, and `hosted()` answers `None`: ask the
@@ -748,12 +748,17 @@ kind, and fall back on `unknown_request`.
 
 The first time the host refuses a request `unknown_request`, the SDK asks
 `host.methods` once. When the host refuses that too (a host before J-085),
-or does not list the refused kind, the view has asked for something the
-host lacks, and from then on the SDK draws one line above the view's root:
+or does not list the refused kind while its level is below the view's, the
+view has asked for something the host lacks, and from then on the SDK draws
+one line above the view's root:
 "This app is older than this view. Update the app to see everything." A
 refusal of a kind the host lists is that request's own (no reader's account
 to show), and a host whose level is below the view's says nothing while the
-view asks for nothing it lacks. A view no host refused asks nothing more.
+view asks for nothing it lacks. A host at the view's level or above that
+does not list a kind has none of it on its platform (a phone or a web page
+floats no pane, so `host.placement` is neither listed nor answered): no line,
+and the view's own `unknown_request` handling stands. A view no host refused
+asks nothing more.
 
 What still needs a new app: a new ability of the host's own (a method it
 answers, a node it draws, a style it applies, an event it makes). The view
