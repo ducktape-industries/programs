@@ -134,6 +134,11 @@ impl Chat {
         if mode == Mode::Reactions {
             self.picker = Default::default();
         }
+        let reopened = self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
+        self.settle_menu_picture(pane, seq, reopened);
         self.menu = Some(Menu {
             pane,
             seq,
@@ -148,6 +153,7 @@ impl Chat {
 
     pub(crate) fn close_menu(&mut self) {
         self.menu = None;
+        self.menu_picture = None;
     }
 
     // Who chose `emoji` on the message at `seq`, by name, as the room last

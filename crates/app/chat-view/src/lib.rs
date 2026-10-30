@@ -33,6 +33,8 @@ mod compose;
 #[cfg(not(feature = "notifier"))]
 mod composer;
 #[cfg(not(feature = "notifier"))]
+mod copy_picture;
+#[cfg(not(feature = "notifier"))]
 mod custom;
 #[cfg(not(feature = "notifier"))]
 mod desk;
@@ -83,6 +85,8 @@ mod sealing;
 mod search;
 #[cfg(not(feature = "notifier"))]
 mod session;
+#[cfg(not(feature = "notifier"))]
+mod shortcuts;
 #[cfg(not(feature = "notifier"))]
 mod specs;
 #[cfg(not(feature = "notifier"))]
@@ -154,6 +158,7 @@ impl View for Chat {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
         }

@@ -156,6 +156,7 @@ enum Action {
     React,
     CopyText,
     CopyLink,
+    CopyImage,
     WorkRecord,
     WhoCanEdit,
     Edit,
@@ -177,6 +178,7 @@ fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
         (Action::React, offers.react),
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
         (Action::CopyLink, chat.message_link(seq).is_some()),
+        (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
         (Action::WorkRecord, work_record(chat, pane, seq).is_some()),
         (Action::WhoCanEdit, chat.message_item(pane, seq).is_some()),
         (Action::Edit, offers.edit),
@@ -258,6 +260,13 @@ fn action_item(
             press,
             *theme,
         ),
+        Action::CopyImage => Item::new(
+            "chat-menu-copy-image",
+            "image",
+            words::COPY_IMAGE,
+            press,
+            *theme,
+        ),
         Action::WorkRecord => Item::new(
             "chat-menu-work-record",
             "clipboard-list",
@@ -324,6 +333,11 @@ fn act(
             match link {
                 Some(link) => chat.copy_text(link, words::MESSAGE_LINK, cx),
                 None => cx.host().log("no message link: the session names no chain"),
+            }
+        }
+        Action::CopyImage => {
+            if let Some(file) = chat.picture_to_copy(pane, seq) {
+                chat.copy_picture(file, cx);
             }
         }
         Action::WorkRecord => {

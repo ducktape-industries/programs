@@ -1628,6 +1628,7 @@ methods! {
     /// program posted. The host opens the notice's link first and hands the answer to the view it
     /// opened into; only the person's gesture on the notice makes one, never a link.
     NotifyAnswered, "notify.answered", (), Answered;
+    ClipboardImage, "clipboard.image", SaveFile, ();
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest

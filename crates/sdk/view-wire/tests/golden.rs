@@ -741,6 +741,13 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::ClipboardImage>(
+            SaveFile {
+                name: "tape.png".into(),
+                blobs: vec![[0x11; 32]],
+            },
+            (),
+        ),
         exchange::<FileSave>(
             SaveFile {
                 name: "tape.png".into(),

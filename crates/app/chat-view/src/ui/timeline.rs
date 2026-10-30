@@ -197,14 +197,21 @@ fn grid(
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
         .map(|message| (message.seq, message.rev));
+    let own = chat.own_message_under_keys(pane, messages, messages.get(at));
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
-        let Some((seq, rev)) = asked.filter(|_| design::asks_for_menu(&event.keystroke)) else {
+        let shortcut =
+            own.and_then(|own| Some((own.seq, own.rev, own.mode_for(&event.keystroke)?)));
+        let menu = asked
+            .filter(|_| design::asks_for_menu(&event.keystroke))
+            .map(|(seq, rev)| (seq, rev, Mode::More));
+        let Some((seq, rev, mode)) = shortcut.or(menu) else {
             return;
         };
         chat.layout.press = chat.key_spot(pane);
-        chat.open_menu(pane, seq, rev, Mode::More, window, cx);
+        chat.open_menu(pane, seq, rev, mode, window, cx);
         cx.notify();
     });
+    let grid = grid.when_some(own, |grid, own| grid.consumes_keys(own.keys()));
     (grid.on_key_down(keys), active_id, cell)
 }
 
