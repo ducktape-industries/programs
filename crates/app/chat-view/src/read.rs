@@ -28,8 +28,6 @@ pub(crate) struct Places {
     #[serde(skip)]
     attempted: BTreeMap<String, (ReadPosition, ReadPosition, u64)>,
     #[serde(skip)]
-    counts: BTreeMap<String, (ReadPosition, ReadCount)>,
-    #[serde(skip)]
     dots: BTreeMap<String, (ReadPosition, ReadCount)>,
     #[serde(skip)]
     pub(crate) screen: String,
@@ -49,7 +47,6 @@ impl Places {
     pub(crate) fn reset_counts(&mut self) {
         self.pending = None;
         self.attempted.clear();
-        self.counts.clear();
         self.dots.clear();
     }
 }
@@ -328,10 +325,7 @@ impl Chat {
             if places.attempted.get(id) == Some(&at) {
                 continue;
             }
-            rooms.push((id.clone(), position.clone()));
-            if dot != *position {
-                rooms.push((id.clone(), dot));
-            }
+            rooms.push((id.clone(), dot));
             tried.push((id.clone(), at));
         }
         if tried.is_empty() {
@@ -357,27 +351,14 @@ impl Chat {
             match counts {
                 Ok(counts) => {
                     let mut moved = false;
-                    let mut taken = std::collections::BTreeSet::new();
                     for count in counts {
                         let room = count.channel_id.clone();
                         let before = chat.info(&room).map(|info| chat.unread(info));
-                        let Some((_, (position, dot, _))) =
-                            tried.iter().find(|(id, _)| *id == room)
+                        let Some((_, (_, dot, _))) = tried.iter().find(|(id, _)| *id == room)
                         else {
                             continue;
                         };
-                        let places = &mut chat.reads.places;
-                        let first = taken.insert(room.clone());
-                        if !first || dot == position {
-                            places
-                                .dots
-                                .insert(room.clone(), (dot.clone(), count.clone()));
-                        }
-                        if first {
-                            places
-                                .counts
-                                .insert(room.clone(), (position.clone(), count));
-                        }
+                        (chat.reads.places.dots).insert(room.clone(), (dot.clone(), count));
                         moved |= before != chat.info(&room).map(|info| chat.unread(info));
                     }
                     if moved {
@@ -389,32 +370,6 @@ impl Chat {
             chat.count_reads(cx);
         })
         .detach();
-    }
-
-    pub(crate) fn unread_positions(&self) -> Option<Vec<(String, ReadPosition, u64)>> {
-        if !self.reads.places.loaded {
-            return None;
-        }
-        let listed = self.channels.ready()?.iter();
-        let behind = listed.filter_map(|info| {
-            let position = self.reads.places.positions.get(&info.channel.id)?;
-            let unread = info.head_seq > position.since;
-            unread.then(|| (info.channel.id.clone(), position.clone(), info.head_seq))
-        });
-        Some(behind.collect())
-    }
-
-    pub(crate) fn unread_totals(&self) -> (u64, u64) {
-        let listed = self.channels.ready().into_iter().flatten();
-        let counted = listed.filter_map(|info| {
-            let position = self.reads.places.positions.get(&info.channel.id)?;
-            let (was, count) = self.reads.places.counts.get(&info.channel.id)?;
-            let current = was == position && count.to == info.head_seq;
-            current.then_some((count.unread, count.meant))
-        });
-        counted.fold((0, 0), |(unread, meant), (more, meant_more)| {
-            (unread + more, meant + meant_more)
-        })
     }
 
     pub(crate) fn counted_unread(&self, room: &chat::ChannelInfo) -> Option<bool> {

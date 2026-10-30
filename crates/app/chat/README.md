@@ -294,7 +294,7 @@ leave it out.
 `Query::ForMe { account, rooms, rows, page }` is `Unreads` with only the messages `meant` counts:
 the same walk and places, but a page holds at most `page.limit` meant messages, and each place's
 `unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
-call the reader fills no page. chat-view's Follow up reads it.
+call the reader fills no page. No view reads it now: desk-view reads `Asks`.
 
 ## Who hears a room
 

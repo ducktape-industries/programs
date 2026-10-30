@@ -1,28 +1,29 @@
-//! Waiting on you, alike on the desktop and the phone: the threads that ask the reader something,
-//! blocked first then oldest, as rows atop Follow up, and a picked thread's asks as cards turned
-//! one at a time.
+//! The desk under a pointer, and the parts the phone draws alike: the threads that ask the reader
+//! something, blocked first then oldest, and a picked thread's asks as cards turned one at a time.
+pub(crate) mod phone;
+
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::Chat;
-use crate::desk::{Card, Reply, Stack};
-use crate::ui::{badge, button};
+use crate::Desk;
+use crate::stacks::{Card, Reply, Stack};
 use crate::words;
+use view::design::{badge, button};
 
 const CARD_MAX_W: f64 = 720.;
 const SHOWN_REPLIES: usize = 2;
 
 pub(crate) fn card_page(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
+    desk: &Desk,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let stack = chat.desk.selected_stack().filter(|_| chat.desk.card_open)?;
+    let stack = desk.selected_stack().filter(|_| desk.card_open)?;
     Some(
         div()
-            .id("chat-desk")
+            .id("desk")
             .flex_1()
             .min_w(px(0.))
             .h_full()
@@ -30,44 +31,36 @@ pub(crate) fn card_page(
             .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .child(card_pane(chat, stack, true, cx, theme, ladder))
+            .child(card_pane(desk, stack, true, cx, theme, ladder))
             .into_any_element(),
     )
 }
 
 pub(crate) fn list(
-    chat: &Chat,
+    desk: &Desk,
     side_by_side: bool,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let order = chat.desk.blocked_first_then_oldest_waiting_last();
+    let order = desk.blocked_first_then_oldest_waiting_last();
     let count = order.len();
     let rows: Vec<AnyElement> = order
         .iter()
         .enumerate()
         .map(|(shown_at, &at)| {
-            let picked = side_by_side && shown_at == chat.desk.selected;
-            stack_row(
-                chat,
-                shown_at,
-                &chat.desk.stacks[at],
-                picked,
-                cx,
-                theme,
-                ladder,
-            )
+            let picked = side_by_side && shown_at == desk.selected;
+            stack_row(desk, shown_at, &desk.stacks[at], picked, cx, theme, ladder)
         })
         .collect();
-    design::composite("chat-desk-list", Role::ListBox, words::WAITING_ON_YOU)
-        .active(chat.desk.selected, count)
-        .on_move(cx.processor(|chat, shown_at: usize, _, cx| {
-            chat.point_desk_stack(shown_at);
+    design::composite("desk-list", Role::ListBox, words::WAITING_ON_YOU)
+        .active(desk.selected, count)
+        .on_move(cx.processor(|desk, shown_at: usize, _, cx| {
+            desk.point_desk_stack(shown_at);
             cx.notify();
         }))
-        .on_press(cx.processor(|chat, shown_at: usize, _, cx| {
-            chat.select_desk_stack(shown_at);
+        .on_press(cx.processor(|desk, shown_at: usize, _, cx| {
+            desk.select_desk_stack(shown_at);
             cx.notify();
         }))
         .build()
@@ -75,20 +68,20 @@ pub(crate) fn list(
 }
 
 pub(crate) fn stack_row(
-    chat: &Chat,
+    desk: &Desk,
     shown_at: usize,
     stack: &Stack,
     picked: bool,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let key = format!("chat-desk-{}", stack.key());
-    let open = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.select_desk_stack(shown_at);
+    let key = format!("desk-{}", stack.key());
+    let open = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.select_desk_stack(shown_at);
         cx.notify();
     });
-    let picture = chat.faces.of(stack.from, cx);
+    let picture = desk.faces.of(stack.from, cx);
     let theme_copy = *theme;
     let head = div()
         .flex()
@@ -108,7 +101,7 @@ pub(crate) fn stack_row(
                 .flex_none()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(design::ago(chat.desk_now(), stack.oldest_ask())),
+                .child(design::ago(desk.shown_now(), stack.oldest_ask())),
         );
     let waiting = stack.waiting_on_asker();
     let foot = div()
@@ -185,16 +178,16 @@ pub(crate) fn stack_row(
 }
 
 fn card_pane(
-    chat: &Chat,
+    desk: &Desk,
     stack: &Stack,
     alone: bool,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let key = format!("chat-desk-{}", stack.key());
-    let back = cx.listener(|chat, _: &ClickEvent, _, cx| {
-        chat.close_desk_card();
+    let key = format!("desk-{}", stack.key());
+    let back = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.close_desk_card();
         cx.notify();
     });
     let all_asks = button(format!("{key}-all"), words::ALL_ASKS, ladder, theme, back)
@@ -213,17 +206,17 @@ fn card_pane(
         .gap_3()
         .py(design::space::XL)
         .when(alone, |body| body.child(div().flex().child(all_asks)))
-        .child(card_head(chat, stack, &key, cx, theme, ladder))
-        .children(card_body(chat, stack, &key, cx, theme, ladder));
+        .child(card_head(desk, stack, &key, cx, theme, ladder))
+        .children(card_body(desk, stack, &key, cx, theme, ladder));
     let foot = div()
         .flex()
         .flex_col()
         .gap_3()
         .py(design::space::LG)
-        .children(answer_bar(chat, stack, &key, cx, theme, ladder))
-        .children(turn_bar(chat, stack, &key, cx, theme, ladder));
+        .children(answer_bar(desk, stack, &key, cx, theme, ladder))
+        .children(turn_bar(desk, stack, &key, cx, theme, ladder));
     div()
-        .id("chat-desk-card")
+        .id("desk-card")
         .flex_1()
         .min_w(px(0.))
         .h_full()
@@ -231,7 +224,7 @@ fn card_pane(
         .flex_col()
         .child(
             div()
-                .id("chat-desk-card-body")
+                .id("desk-card-body")
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
@@ -246,16 +239,16 @@ fn card_pane(
 }
 
 fn card_head(
-    chat: &Chat,
+    desk: &Desk,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let picture = chat.faces.of(stack.from, cx);
+    let picture = desk.faces.of(stack.from, cx);
     let asks = stack.cards.len();
-    let at = chat.desk.card;
+    let at = desk.card;
     let asker = div()
         .flex_1()
         .min_w(px(0.))
@@ -292,12 +285,12 @@ fn card_head(
                 .text_color(theme.muted)
                 .child(stack.place()),
         );
-    let earlier = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.turn_desk_card(at.saturating_sub(1));
+    let earlier = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.turn_desk_card(at.saturating_sub(1));
         cx.notify();
     });
-    let later = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.turn_desk_card(at + 1);
+    let later = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.turn_desk_card(at + 1);
         cx.notify();
     });
     let has_earlier = at > 0;
@@ -344,17 +337,17 @@ fn card_head(
 }
 
 pub(crate) fn card_body(
-    chat: &Chat,
+    desk: &Desk,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
-    let at = chat.desk.card;
+    let at = desk.card;
     let card = stack.cards.get(at)?;
     let card_key = format!("{key}-card-{}", card.seq);
-    let waited = words::waited(&design::ago(chat.desk_now(), card.asked_at));
+    let waited = words::waited(&design::ago(desk.shown_now(), card.asked_at));
     let head = div().flex().items_center().gap_2().child(
         div()
             .text_type(ladder.caption)
@@ -400,14 +393,26 @@ pub(crate) fn card_body(
                     .text_color(theme.muted)
                     .child(words::your_answer(&worded))
             }))
-            .children(thread(chat, stack, card, &card_key, cx, theme, ladder)),
+            .children((desk.refused.get(&stack.key())).map(|said| {
+                note(words::not_sent(said), theme, ladder).id(format!("{card_key}-not-sent"))
+            }))
+            .children(thread(desk, stack, card, &card_key, cx, theme, ladder)),
     )
+}
+
+fn note(said: String, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .px(design::space::MD)
+        .py(design::space::SM)
+        .bg(theme.warning_soft)
+        .text_type(ladder.secondary)
+        .child(said)
 }
 
 fn options(
     card: &Card,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
@@ -423,12 +428,12 @@ fn options(
         card.question.clone(),
     )
     .active(at, count)
-    .on_move(cx.processor(|chat, option: usize, _, cx| {
-        chat.pick_desk_option(option);
+    .on_move(cx.processor(|desk, option: usize, _, cx| {
+        desk.pick_desk_option(option);
         cx.notify();
     }))
-    .on_press(cx.processor(|chat, option: usize, _, cx| {
-        chat.pick_desk_option(option);
+    .on_press(cx.processor(|desk, option: usize, _, cx| {
+        desk.pick_desk_option(option);
         cx.notify();
     }))
     .build()
@@ -439,8 +444,8 @@ fn options(
     for (option, choice) in card.options.iter().enumerate() {
         let on = card.picked == Some(option);
         let recommended = card.default == Some(option);
-        let pick = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            chat.pick_desk_option(option);
+        let pick = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+            desk.pick_desk_option(option);
             cx.notify();
         });
         let title = div()
@@ -471,7 +476,7 @@ fn options(
                 row.border_t_1().border_color(theme.border)
             })
             .when(on, |row| row.bg(theme.surface_raised))
-            .child(design::lead(super::notices::mark(on, theme)))
+            .child(design::lead(radio_mark(on, theme)))
             .child(words_of)
             .aria_toggled(on.into())
             .map(|row| design::pressed(row.cursor_pointer().on_click(pick), ladder));
@@ -481,11 +486,11 @@ fn options(
 }
 
 fn thread(
-    chat: &Chat,
+    desk: &Desk,
     stack: &Stack,
     card: &Card,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
@@ -507,7 +512,7 @@ fn thread(
         .enumerate()
         .map(|(index, reply)| {
             let reply_key = format!("{key}-reply-{}", folded + index);
-            reply_row(chat, reply, reply_key, cx, theme, ladder)
+            reply_row(desk, reply, reply_key, cx, theme, ladder)
         })
         .collect();
     Some(
@@ -526,14 +531,14 @@ fn thread(
 }
 
 fn reply_row(
-    chat: &Chat,
+    desk: &Desk,
     reply: &Reply,
     key: String,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let picture = chat.faces.of(reply.from, cx);
+    let picture = desk.faces.of(reply.from, cx);
     let head = div()
         .flex()
         .items_center()
@@ -547,7 +552,7 @@ fn reply_row(
             div()
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .child(design::ago(chat.desk_now(), reply.at)),
+                .child(design::ago(desk.shown_now(), reply.at)),
         )
         .when(reply.asks_back, |head| {
             head.child(badge(
@@ -584,31 +589,38 @@ fn reply_row(
 }
 
 pub(crate) fn answer_bar(
-    chat: &Chat,
+    desk: &Desk,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
-    let card = stack.cards.get(chat.desk.card)?;
+    let card = stack.cards.get(desk.card)?;
+    if stack.sealed {
+        let sealed = note(words::SEALED_ANSWER.to_owned(), theme, ladder).flex_1();
+        return Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(sealed)
+                .child(open_thread(stack, card, key, cx, theme, ladder)),
+        );
+    }
     let placeholder = match ladder.touch {
         true => words::ANSWER_OR_ASK,
         false => words::ANSWER_FIELD,
     };
-    let field = Input::new(
-        format!("{key}-answer"),
-        &chat.desk.draft,
-        words::ANSWER_FIELD,
-    )
-    .placeholder(placeholder);
+    let field = Input::new(format!("{key}-answer"), &desk.draft, words::ANSWER_FIELD)
+        .placeholder(placeholder);
     let ask_back = button(
         format!("{key}-ask-back"),
         words::ASK_BACK,
         ladder,
         theme,
-        cx.listener(|chat, _: &ClickEvent, _, cx| {
-            chat.ask_desk_back(cx);
+        cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.ask_desk_back(cx);
             cx.notify();
         }),
     )
@@ -623,8 +635,8 @@ pub(crate) fn answer_bar(
         answer_label,
         ladder,
         theme,
-        cx.listener(|chat, _: &ClickEvent, _, cx| {
-            chat.answer_desk_in_words(cx);
+        cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.answer_desk_in_words(cx);
             cx.notify();
         }),
     )
@@ -670,7 +682,7 @@ pub(crate) fn open_thread(
     stack: &Stack,
     card: &Card,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
@@ -686,20 +698,20 @@ pub(crate) fn open_thread(
 }
 
 pub(crate) fn turn_bar(
-    chat: &Chat,
+    desk: &Desk,
     stack: &Stack,
     key: &str,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<Div> {
-    stack.cards.get(chat.desk.card)?;
+    stack.cards.get(desk.card)?;
     let asks = stack.cards.len();
-    let at = chat.desk.card;
+    let at = desk.card;
     let picked = stack.picked();
     let last = at + 1 == asks;
-    let next = cx.listener(move |chat, _: &ClickEvent, _, cx| {
-        chat.turn_desk_card(at + 1);
+    let next = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.turn_desk_card(at + 1);
         cx.notify();
     });
     let verb = match last {
@@ -708,13 +720,13 @@ pub(crate) fn turn_bar(
             words::send_answers(picked, asks),
             ladder,
             theme,
-            cx.listener(|chat, _: &ClickEvent, _, cx| {
-                chat.send_desk_answers(cx);
+            cx.listener(|desk, _: &ClickEvent, _, cx| {
+                desk.send_desk_answers(cx);
                 cx.notify();
             }),
         )
         .kind(design::Kind::Primary)
-        .enabled(picked == asks)
+        .enabled(picked == asks && !stack.sealed && !desk.sending.contains(&stack.key()))
         .into_any_element(),
         false => button(format!("{key}-next"), words::NEXT, ladder, theme, next)
             .kind(design::Kind::Outline)
@@ -725,8 +737,8 @@ pub(crate) fn turn_bar(
         words::LATER,
         ladder,
         theme,
-        cx.listener(|chat, _: &ClickEvent, _, cx| {
-            chat.later_desk_stack();
+        cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.later_desk_stack();
             cx.notify();
         }),
     )
@@ -752,12 +764,12 @@ pub(crate) fn turn_bar(
 pub(crate) fn opens(
     stack: &Stack,
     card: &Card,
-    cx: &mut Context<Chat>,
+    cx: &mut Context<Desk>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     let (room, seq) = (stack.room.clone(), card.seq);
-    cx.listener(move |chat, _: &ClickEvent, _, cx| {
+    cx.listener(move |desk, _: &ClickEvent, _, cx| {
         cx.notify();
-        chat.open_hit(room.clone(), seq, cx)
+        desk.open_in_chat(&room, seq, cx)
     })
 }
 
@@ -772,4 +784,87 @@ pub(crate) fn face(
         true => design::agent_avatar(name, picture, size, theme),
         false => design::avatar_with(name, picture, size, theme),
     }
+}
+
+pub(crate) fn render(desk: &Desk, cx: &mut Context<Desk>) -> Stateful<Div> {
+    let theme = *cx.global::<Theme>();
+    let ladder = &design::POINTER;
+    let shown = match card_page(desk, cx, &theme, ladder) {
+        Some(card) => card,
+        None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
+    };
+    div()
+        .id("desk-view")
+        .flex()
+        .flex_col()
+        .size_full()
+        .bg(theme.background)
+        .text_color(theme.foreground)
+        .text_type(ladder.body)
+        .child(shown)
+}
+
+pub(crate) fn list_page(
+    desk: &Desk,
+    nav: design::Nav,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let page = design::page("desk-waiting", words::WAITING_ON_YOU, nav, ladder, theme);
+    let page = match desk.stacks.len() {
+        0 => page,
+        threads => page.caption(words::waiting_count(
+            threads,
+            desk.asks_not_waiting_on_asker(),
+        )),
+    };
+    page.child(waiting(desk, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn waiting(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let scroll = div()
+        .id("desk-scroll")
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .pb(design::space::LG);
+    if let Some(refusal) = desk.places.failed() {
+        let retry = cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.reread(cx);
+            cx.notify();
+        });
+        let refused = design::refused("desk", design::sentence(refusal), ladder, theme, retry);
+        return scroll.child(refused);
+    }
+    if !desk.stacks.is_empty() {
+        return scroll.child(list(desk, false, cx, theme, ladder));
+    }
+    if desk.places.ready().is_none() {
+        return scroll.child(design::quiet(words::LOADING, theme).p(design::space::BLOCK));
+    }
+    scroll.child(design::empty_state(
+        "desk-empty",
+        "check-check",
+        words::NOTHING_WAITING,
+        words::NOTHING_WAITING_DETAIL,
+        ladder,
+        theme,
+    ))
+}
+
+fn radio_mark(on: bool, theme: &Theme) -> Div {
+    div()
+        .size(px(14.))
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .border_color(match on {
+            true => theme.foreground,
+            false => theme.border_strong,
+        })
+        .when(on, |dot| dot.bg(theme.foreground))
 }
