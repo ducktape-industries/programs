@@ -1868,6 +1868,181 @@
       }
     ],
     [
+      "ContextKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Summary",
+              "ContextKind__Summary"
+            ],
+            [
+              1,
+              "Post",
+              "ContextKind__Post"
+            ],
+            [
+              2,
+              "Light",
+              "ContextKind__Light"
+            ],
+            [
+              3,
+              "Reply",
+              "ContextKind__Reply"
+            ],
+            [
+              4,
+              "Thinking",
+              "ContextKind__Thinking"
+            ],
+            [
+              5,
+              "Call",
+              "ContextKind__Call"
+            ],
+            [
+              6,
+              "Result",
+              "ContextKind__Result"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ContextKind__Call",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextKind__Light",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextKind__Post",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextKind__Reply",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextKind__Result",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextKind__Summary",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextKind__Thinking",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ContextReport",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "through",
+                "u64"
+              ],
+              [
+                "calls",
+                "u64"
+              ],
+              [
+                "measured",
+                "u64"
+              ],
+              [
+                "start",
+                "u64"
+              ],
+              [
+                "unsent",
+                "u64"
+              ],
+              [
+                "other",
+                "u64"
+              ],
+              [
+                "kinds",
+                "Vec<ContextShare>"
+              ],
+              [
+                "tools",
+                "Vec<ToolShare>"
+              ],
+              [
+                "largest",
+                "Vec<FrameShare>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ContextShare",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "ContextKind"
+              ],
+              [
+                "tokens",
+                "u64"
+              ],
+              [
+                "frames",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Context__Measured",
       {
         "struct": {
@@ -2275,6 +2450,33 @@
               [
                 "body",
                 "Body"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FrameShare",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "kind",
+                "ContextKind"
+              ],
+              [
+                "tool",
+                "Option<String>"
+              ],
+              [
+                "tokens",
+                "u64"
               ]
             ]
           }
@@ -3904,6 +4106,26 @@
               1,
               "Some",
               "ChildOutcome"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ContextReport>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ContextReport"
             ]
           ]
         }
@@ -5698,6 +5920,11 @@
               60,
               "UsageCalls",
               "Query__UsageCalls"
+            ],
+            [
+              61,
+              "Context",
+              "Query__Context"
             ]
           ]
         }
@@ -5936,6 +6163,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Context",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "largest",
+                "u32"
               ]
             ]
           }
@@ -7003,6 +7249,11 @@
               51,
               "UsageCalls",
               "Reply__UsageCalls"
+            ],
+            [
+              52,
+              "Context",
+              "Reply__Context"
             ]
           ]
         }
@@ -7135,6 +7386,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AgentCard>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Context",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<ContextReport>"
             ]
           }
         }
@@ -9492,6 +9755,29 @@
       }
     ],
     [
+      "ToolShare",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "tool",
+                "String"
+              ],
+              [
+                "tokens",
+                "u64"
+              ],
+              [
+                "frames",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ToolSource",
       {
         "enum": {
@@ -10634,6 +10920,19 @@
       }
     ],
     [
+      "Vec<ContextShare>",
+      {
+        "sequence": {
+          "elements": "ContextShare",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Conversation>",
       {
         "sequence": {
@@ -10690,6 +10989,19 @@
       {
         "sequence": {
           "elements": "Frame",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<FrameShare>",
+      {
+        "sequence": {
+          "elements": "FrameShare",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -10924,6 +11236,19 @@
       {
         "sequence": {
           "elements": "ToolInfo",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ToolShare>",
+      {
+        "sequence": {
+          "elements": "ToolShare",
           "length_range": {
             "end": 4294967295,
             "start": 0

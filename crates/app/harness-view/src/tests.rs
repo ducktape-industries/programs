@@ -2,6 +2,7 @@ mod armed;
 mod budget;
 mod busy;
 mod compact_at;
+mod context;
 mod conversations;
 mod faces;
 mod failing;
@@ -299,6 +300,7 @@ struct Net {
     calls: Vec<CallRow>,
     held: Vec<(u64, Body)>,
     withheld: Vec<(u64, WithheldFrame)>,
+    contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
     serving: Vec<(String, usize)>,
     services: Vec<egress::ServiceRow>,
@@ -451,6 +453,7 @@ impl Default for Net {
             }],
             held: Vec::new(),
             withheld: Vec::new(),
+            contexts: Vec::new(),
             partials: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
             services: vec![egress::ServiceRow {
@@ -653,6 +656,12 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .filter(|(id, _)| *id == thread)
                     .map(|(_, withheld)| *withheld)
                     .collect(),
+            ),
+            harness::Query::Context { thread, .. } => harness::Reply::Context(
+                net.contexts
+                    .iter()
+                    .find(|(id, _)| *id == thread)
+                    .map(|(_, report)| report.clone()),
             ),
             harness::Query::Partial { thread } => harness::Reply::Partial(
                 net.partials

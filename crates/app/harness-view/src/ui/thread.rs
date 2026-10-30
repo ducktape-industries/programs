@@ -40,7 +40,11 @@ pub(super) fn render(
         (None, None) => thread_gone(id, theme, ladder).into_any_element(),
         (None, Some(shown)) => {
             let transcript = thread(view, shown, cx, theme, ladder);
-            match super::payload::body(view, cx, theme, ladder) {
+            let detail = super::payload::body(view, cx, theme, ladder).or_else(|| {
+                opened(view, crate::context::OPEN, false)
+                    .then(|| super::context::panel(view, cx, theme, ladder))
+            });
+            match detail {
                 Some(detail) => div()
                     .flex_1()
                     .min_h_0()
@@ -210,6 +214,19 @@ fn strip(
         toggler("usage".into(), cx),
     )
     .kind(design::Kind::Quiet);
+    let context_open = opened(view, crate::context::OPEN, false);
+    let context = design::button(
+        "thread-context-toggle",
+        if context_open {
+            "Context ▾"
+        } else {
+            "Context ▸"
+        },
+        ladder,
+        theme,
+        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.toggle_context(cx)),
+    )
+    .kind(design::Kind::Quiet);
     let line = div()
         .flex()
         .flex_wrap()
@@ -232,6 +249,7 @@ fn strip(
         .child(caption(status.caption, theme).flex_1().min_w(px(120.)))
         .children(meter(row.context, window, threshold, 96., theme))
         .child(caption(context_short(row.context, window), theme))
+        .child(context)
         .child(usage);
     div()
         .id("thread-strip")

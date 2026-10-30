@@ -1,6 +1,7 @@
 //! Agents: harness's agents and how each worked: the list, an agent (its conversations, its setup,
 //! its front matter edited by `setup`), a transcript (`timeline`), the routes (`routes`), the create
 //! and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws desktop and phone.
+mod context;
 mod create;
 mod links;
 mod policies;
@@ -61,6 +62,8 @@ pub struct Agents {
     usage: usage::State,
     #[serde(default)]
     tokens: tokens::State,
+    #[serde(skip)]
+    context: context::State,
     #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
@@ -611,6 +614,7 @@ impl Agents {
         let task = cx.land(open, |view, opened, cx| {
             view.transcript = Loadable::from(opened);
             view.read_delta(cx);
+            view.follow_context(cx);
             cx.notify();
         });
         self.transcript = match self.transcript.take() {
@@ -650,6 +654,7 @@ impl Agents {
                     if let Some(shown) = shown_mut(&mut view.transcript) {
                         shown.moved(delta);
                     }
+                    view.follow_context(cx);
                     cx.notify();
                 }
                 Err(refusal) => cx.log_refused("the conversation's changes", &refusal),
