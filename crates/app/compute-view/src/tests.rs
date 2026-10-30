@@ -188,6 +188,8 @@ fn answer(query: Query, more: bool, runs: &[Ran], held: &[Ran]) -> Result<Reply,
         Query::Card { request: 41, .. } => Ok(Reply::Card(Some(BlobId::Sha256([7; 32])))),
         Query::Card { .. } => Ok(Reply::Card(None)),
         Query::Beats { .. } => Ok(Reply::Beats(Vec::new())),
+        Query::Usage { request: 40, .. } => Ok(Reply::Usage(Some(used_by_40()))),
+        Query::Usage { .. } => Ok(Reply::Usage(None)),
         other => panic!("unexpected resources query: {other:?}"),
     }
 }
@@ -255,6 +257,51 @@ fn windowed(cx: &TestAppContext, lowest: u64) -> Arc<Mutex<Vec<FactsAsk>>> {
         })
     });
     asks
+}
+
+fn used_by_40() -> resources::Usage {
+    let readings = [
+        ("wall_ms", 312_000),
+        ("cpu_ms", 12_400),
+        ("memory_peak", 1 << 31),
+        ("cache_compiled", 3),
+    ];
+    resources::Usage {
+        provider: readings
+            .iter()
+            .map(|(name, value)| (name.to_string(), *value))
+            .collect(),
+        provider_at: Some(30),
+        evidence: None,
+        requester: Vec::new(),
+        requester_at: None,
+        chain: Vec::new(),
+        standing: resources::Standing::Attested,
+    }
+}
+
+#[test]
+fn an_ended_run_shows_its_wall_cpu_seconds_and_units_built_from_its_usage() {
+    let cx = opened(false);
+    has(&cx, &["Wall", "Cache", "12 CPU-s", "5m 12s", "3 built"]);
+    let used = used_of(&used_by_40().provider).unwrap();
+    assert_eq!((used.cpu_ms, used.disk_written), (Some(12_400), None));
+    assert_eq!(used_of(&[]), None);
+}
+
+#[test]
+fn who_asked_is_the_cards_vouched_requester_over_the_route_account() {
+    let run = Run {
+        by: 87,
+        ..Run::default()
+    };
+    let card = Card {
+        requester: Some("21".into()),
+        ..Card::default()
+    };
+    assert_eq!(asker(&run, Some(&Carded::Held(Box::new(card)))), 21);
+    assert_eq!(asker(&run, Some(&Carded::Missing)), 87);
+    assert_eq!(asker(&run, None), 87);
 }
 
 fn opened_holding(more: bool, runs: Vec<Ran>, held: Vec<Ran>, touch: bool) -> TestAppContext {

@@ -263,8 +263,27 @@ pub(super) fn panel(
     if let Some(using) = using_now(run, node, offer.beat, height, ladder, theme) {
         shown = shown.child(section("Using now", ladder, theme).child(using));
     }
+    if let (false, Some(used)) = (running(run), run.used) {
+        let [cpu, memory, disk, wall, _] = super::runs::measures(run);
+        let units = match used.cache_compiled {
+            Some(compiled) => format!("{} built", design::plural(compiled, "unit", "units")),
+            None => "no cargo build seen".to_owned(),
+        };
+        let said = [
+            ("Wall", wall),
+            ("CPU", cpu),
+            ("Peak memory", memory),
+            ("Disk", disk),
+            ("Cache", units),
+        ];
+        let mut used = section("Used", ladder, theme);
+        for (label, value) in said.into_iter().filter(|(_, value)| !value.is_empty()) {
+            used = used.child(line(label, value, ladder, theme));
+        }
+        shown = shown.child(used);
+    }
     let card = match carded {
-        Some(Carded::Held(card)) => Some(card),
+        Some(Carded::Held(card)) => Some(&**card),
         _ => None,
     };
     let asked = asked_from(carded).unwrap_or_else(|| "no notice".to_owned());

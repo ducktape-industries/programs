@@ -57,7 +57,8 @@ Every query is answered for anyone.
 `POST /v1/runs` names the job's `image` as the run's toolchain (a folder the machine holds; an
 empty image names none), `sh -c` over the job's steps with `set -e`, the job's env, the repository
 at the check's commit at `$WORK/<repo>`, each job input, and each output of a job it needs at
-`$WORK/needs/<job>/<path>` (`$NEEDS` names that folder). The machine sets `$WORK`, `$OUT`,
+`$WORK/needs/<job>/<path>` (`$NEEDS` names that folder), and a `label`, `check <id>
+<repo>/<workflow>/<job>`, which the machine keeps on the run's card for Compute. The machine sets `$WORK`, `$OUT`,
 `$TMPDIR`, `$HOME` and `$CACHE` itself. A job's `cpu`, `memory` and `scratch` asks are not the
 machine's to honor: a run writes only its own folders.
 
