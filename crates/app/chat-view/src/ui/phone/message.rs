@@ -321,6 +321,7 @@ fn byline(
             theme,
             ladder,
         ))
+        .children(crate::origins::draw(message, theme, ladder))
         .children(badge)
         .children((message.time > 0).then(|| {
             div()

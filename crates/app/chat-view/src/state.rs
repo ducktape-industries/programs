@@ -50,6 +50,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) post_debug: crate::post_debug::PostDebug,
     #[serde(skip)]
+    pub(crate) origins: crate::origins::Origins,
+    #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
@@ -417,6 +419,7 @@ pub struct Folded {
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
+    pub(crate) facts: Vec<harness::PostFacts>,
     pub(crate) boundary: Option<u64>,
     pub(crate) zone: u64,
     pub(crate) messages: Rc<[ChatMessage]>,

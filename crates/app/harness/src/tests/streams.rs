@@ -420,14 +420,13 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
         };
         page.items
     };
+    let streaming = read();
+    assert_eq!(streaming.len(), 1);
     assert_eq!(
-        read(),
-        [PostFacts {
-            message: format!("harness-{thread}-toolu_1"),
-            conversation: thread,
-            turn: None,
-        }]
+        (&streaming[0].message, streaming[0].conversation),
+        (&format!("harness-{thread}-toolu_1"), thread)
     );
+    assert_eq!(streaming[0].turn, None);
     stream(&world.chain, &request, &events, &[5, 6]);
     end(&world.chain, &request, 7);
     let facts = read();

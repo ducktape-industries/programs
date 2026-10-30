@@ -257,6 +257,7 @@ impl Chat {
         let zone = zone();
         let rooms = self.rooms();
         let stamps = self.row_stamps();
+        let facts = self.post_facts();
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
             folded.stamps == stamps
@@ -264,6 +265,7 @@ impl Chat {
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
+                && folded.facts == facts
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
@@ -287,6 +289,16 @@ impl Chat {
                 _ => chat_message(row.clone(), names, &rooms),
             })
             .collect();
+        let by_message: BTreeMap<&str, &harness::PostFacts> = facts
+            .iter()
+            .map(|facts| (facts.message.as_str(), facts))
+            .collect();
+        for message in &mut messages {
+            let labelled = message.agent && !message.deleted;
+            let facts = by_message.get(message.id.as_str()).filter(|_| labelled);
+            message.origin =
+                facts.map(|facts| crate::origins::origin(facts, &message.from, names, &rooms));
+        }
         mark_message_groups(&mut messages, boundary);
         let messages: Rc<[ChatMessage]> = messages.into();
         drawn.folded = Some(Folded {
@@ -294,6 +306,7 @@ impl Chat {
             rows,
             names: names.clone(),
             rooms,
+            facts: facts.to_vec(),
             boundary,
             zone,
             messages: messages.clone(),

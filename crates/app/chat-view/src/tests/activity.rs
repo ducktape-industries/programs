@@ -257,13 +257,17 @@ fn unsupported_standing_activity_rereads_on_harness_changes() {
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    let reads = cx.host().requests::<Ask<harness::Harness>>().len();
+    let activity_reads = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<Ask<harness::Harness>>()
+            .iter()
+            .filter(|ask| matches!(ask, harness::Query::PostedWork { .. }))
+            .count()
+    };
+    let reads = activity_reads(&cx);
     changed.send(block(4, vec![]));
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Ask<harness::Harness>>().len(),
-        reads + 1
-    );
+    assert_eq!(activity_reads(&cx), reads + 1);
 }
 
 #[test]

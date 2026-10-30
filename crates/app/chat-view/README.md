@@ -234,6 +234,18 @@ until Show all. The view reads every card on screen in one forge `Lines` batch, 
 `next` is null. A commit's lines never change, so a card is read once while it stays shown. A
 file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
 
+## Which conversation wrote an agent's post
+An agent answers from several conversations at once, so each agent post on desktop and phone
+wears a muted label after its author's name (`origins.rs`): `inbox` for the agent's current
+conversation, the one that hears what no bound conversation does; else the room its
+conversation is bound to, by the part of the room's name before ` · ` (`j-763`), with `thread`
+for a conversation bound to a thread, or `DM <peer>`; else `conversation <n>`. Its tooltip
+is the conversation's topic and number. The labels come from harness `PostFacts`: every
+agent post the panes show, in one bounded question, refreshed by harness events. A post
+harness has no origin for (a script's, or one older than its records) has no label, and
+people's posts are unchanged. A run of one agent's posts breaks where the conversation
+changes, so every label shows.
+
 ## Debug message diagnostics
 Debug mode adds a muted line inside each agent message on desktop and phone:
 `C<conversation> · <actual model> · In <tokens> / Out <tokens> · Cached <tokens> · Context <percent>%`.
@@ -244,9 +256,8 @@ recorded cache-read subset already included in In, not an additional token amoun
 writes remain part of In but are not cache hits. Context is that
 turn's measured context divided by its learned model window. Unknown posts have no line;
 a streamed post awaiting its recorded turn shows its conversation alone. Unknown windows
-or unmeasured context leave the percentage out. Turning Debug off hides and drops the
-question immediately; ordinary mode asks for no diagnostics. Loaded messages are read
-in one bounded question, refreshed by harness events, not timers or per-message requests.
+or unmeasured context leave the percentage out. Turning Debug off hides the line. The line
+reads the same `PostFacts` answer the conversation labels do; no further question is asked.
 
 ## Sealed DMs (J-389)
 A direct room between two people can be sealed: chat keeps only ciphertext, and plaintext exists only on the members' devices, in memory (`sealing.rs`, on the `seal` crate).

@@ -13,7 +13,6 @@ impl Chat {
             let enabled = item.unwrap_or(false);
             if chat.post_debug.enabled != enabled {
                 chat.post_debug.enabled = enabled;
-                chat.post_debug.facts = Default::default();
                 cx.notify();
             }
         })
@@ -39,7 +38,7 @@ impl Chat {
         })
         .detach();
         cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| {
-            if !chat.post_debug.facts.stands() {
+            if !chat.origins.facts.stands() {
                 chat.read_post_facts(cx);
             }
             match change {
