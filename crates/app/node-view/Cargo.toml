@@ -10,10 +10,6 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-[features]
-default = ["export"]
-export = []
-
 [dependencies]
 # `abi::hex` is how a key reaches the screen.
 abi.workspace = true
