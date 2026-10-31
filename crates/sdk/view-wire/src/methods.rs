@@ -724,6 +724,12 @@ pub enum Place {
     /// The system's page that allows this app the microphone, as
     /// [`Place::CameraSettings`] is the camera's.
     MicrophoneSettings,
+    /// The host's own Add a device: another device approved onto the reader's account.
+    AddDevice,
+}
+
+impl Place {
+    pub const ADD_DEVICE_SINCE_LEVEL: u32 = 19;
 }
 /// `host.widget`: a command on the mounted tree. The one method on the TREE
 /// side of the codec rule — a [`WidgetCommand`] names typed element ids the

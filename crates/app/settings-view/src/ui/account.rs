@@ -76,14 +76,7 @@ pub(super) fn account(
                     theme,
                 ))
                 .children(keys)
-                .child(
-                    secondary(
-                        "settings/keys/help",
-                        "Add a device from the account menu.",
-                        theme,
-                    )
-                    .pt(design::space::MD),
-                )
+                .child(add_device(view, theme))
                 .into_any_element()
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
@@ -111,6 +104,26 @@ pub(super) fn account(
             secondary("settings/account/loading", words::READING, theme).into_any_element()
         }
     }
+}
+
+fn add_device(view: &Settings, theme: &Theme) -> Stateful<Div> {
+    if !view.shows_add_device {
+        return secondary(
+            "settings/keys/help",
+            words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
+            theme,
+        )
+        .pt(design::space::MD);
+    }
+    let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        cx.host()
+            .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
+    };
+    div()
+        .id("settings/keys/add")
+        .flex()
+        .pt(design::space::MD)
+        .child(button("settings/keys/add-device", words::ADD_DEVICE, theme).on_click(open))
 }
 
 fn who(

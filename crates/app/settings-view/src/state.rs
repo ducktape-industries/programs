@@ -43,6 +43,8 @@ pub struct Settings {
     pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
     pub(crate) reads_files: bool,
+    #[serde(skip)]
+    pub(crate) shows_add_device: bool,
 }
 
 impl Settings {
