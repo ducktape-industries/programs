@@ -770,17 +770,18 @@ fn found_drawn(
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
-        .map(|(index, piece)| (piece.folds(chat), piece_view(chat, key, index, piece, &whose, found, cx, theme)))
+        .map(|(index, piece)| {
+            let folds = piece.folds(chat);
+            (folds, piece_view(chat, (key, index), piece, whose, found, cx, theme))
+        })
         .collect()
 }
 
-#[allow(clippy::too_many_arguments)]
 fn piece_view(
     chat: &Chat,
-    key: &str,
-    index: usize,
+    (key, index): (&str, usize),
     piece: Piece<'_>,
-    whose: &Whose<'_>,
+    whose: Whose<'_>,
     found: &Found,
     cx: &mut Context<Chat>,
     theme: &Theme,
