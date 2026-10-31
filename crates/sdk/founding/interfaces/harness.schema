@@ -3418,33 +3418,33 @@
             ],
             [
               50,
-              "ListModels",
-              "Op__ListModels"
-            ],
-            [
-              51,
               "OpenExternal",
               "Op__OpenExternal"
             ],
             [
-              52,
+              51,
               "Record",
               "Op__Record"
             ],
             [
-              53,
+              52,
               "FillUsageStats",
               "Op__FillUsageStats"
             ],
             [
-              54,
+              53,
               "ServeManaged",
               "Op__ServeManaged"
             ],
             [
-              55,
+              54,
               "ShareService",
               "Op__ShareService"
+            ],
+            [
+              55,
+              "ListModels",
+              "Op__ListModels"
             ]
           ]
         }
@@ -6162,33 +6162,33 @@
             ],
             [
               59,
-              "ProviderModels",
-              "Query__ProviderModels"
-            ],
-            [
-              60,
               "UsageStats",
               "Query__UsageStats"
             ],
             [
-              61,
+              60,
               "UsageCalls",
               "Query__UsageCalls"
             ],
             [
-              62,
+              61,
               "Context",
               "Query__Context"
             ],
             [
-              63,
+              62,
               "Replied",
               "Query__Replied"
             ],
             [
-              64,
+              63,
               "ServiceKept",
               "Query__ServiceKept"
+            ],
+            [
+              64,
+              "ProviderModels",
+              "Query__ProviderModels"
             ]
           ]
         }
@@ -7567,28 +7567,28 @@
             ],
             [
               50,
-              "ProviderModels",
-              "Reply__ProviderModels"
-            ],
-            [
-              51,
               "UsageStats",
               "Reply__UsageStats"
             ],
             [
-              52,
+              51,
               "UsageCalls",
               "Reply__UsageCalls"
             ],
             [
-              53,
+              52,
               "Context",
               "Reply__Context"
             ],
             [
-              54,
+              53,
               "ServiceKept",
               "Reply__ServiceKept"
+            ],
+            [
+              54,
+              "ProviderModels",
+              "Reply__ProviderModels"
             ]
           ]
         }
@@ -8306,11 +8306,11 @@
                 "Vec<u64>"
               ],
               [
-                "ListModels",
+                "OpenExternal",
                 "u64"
               ],
               [
-                "OpenExternal",
+                "ListModels",
                 "u64"
               ]
             ]
