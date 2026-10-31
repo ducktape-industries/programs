@@ -44,6 +44,8 @@ pub use interactivity::{
     StatefulInteractiveElement,
 };
 pub use list::{List, ListState, list};
+mod keyed;
+pub use keyed::keyed;
 pub use media::{
     Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
     Screen, TrackState, camera, microphone, remote_audio, remote_video, screen,
@@ -80,6 +82,7 @@ pub mod prelude {
         Live, Loadable, MediaState, MediaStatus, Memo, MicHandle, ModifiersChangedEvent,
         MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent,
         MouseUpEvent, ObjectFit, PageSocket, ParentElement, PinchEvent, Pixels, Playback, Pushed,
+<<<<<<< ours
         Render, RenderOnce, Reread, Role, ScrollHandle, ScrollStrategy, ScrollWheelEvent,
         SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled, StyledImage,
         StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme, Tint,
@@ -87,6 +90,16 @@ pub mod prelude {
         anchored, artifact, blob_img, camera, canvas, deferred, design, div, export_notifier,
         export_view, hsla, img, list, memo, microphone, modal_overlay, px, remote_audio,
         remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg, uniform_list, web,
+=======
+        Render, RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy,
+        ScrollWheelEvent, SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled,
+        StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme,
+        Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState,
+        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div,
+        export_notifier, export_view, hsla, img, keyed, list, memo, microphone, modal_overlay, px,
+        remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg,
+        uniform_list, web,
+>>>>>>> theirs
     };
 }
 mod text;
