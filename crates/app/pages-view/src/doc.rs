@@ -252,6 +252,19 @@ impl Doc {
         self.neighbour(id, true)
     }
 
+    pub(crate) fn landed(&mut self, submitted: &str, written: String, names: &Names) -> Merged {
+        if written == submitted {
+            self.opened.text = written;
+            return Merged { conflicts: 0 };
+        }
+        self.opened.text = submitted.to_owned();
+        let now = Opened {
+            text: written,
+            ..self.opened.clone()
+        };
+        self.rebase(now, names)
+    }
+
     pub(crate) fn changed(&mut self, id: u64, change: &TextChange) -> bool {
         let Some(row) = self.row_mut(id) else {
             return false;
@@ -920,6 +933,49 @@ mod tests {
             .map(|mark| (mark.range.start, mark.range.end))
             .collect();
         assert_eq!(ranges, [(6, 10)]);
+    }
+
+    #[test]
+    fn a_save_that_merged_another_writer_in_brings_their_blocks_into_the_page() {
+        let mut page = doc("# T\n\none\n");
+        let submitted = page.markdown();
+        let written = "# T\n\none\n\ntheirs\n".to_owned();
+        let merged = page.landed(&submitted, written.clone(), &Names::new());
+        assert_eq!(merged.conflicts, 0);
+        assert_eq!(page.opened.text, written);
+        assert_eq!(page.markdown(), written);
+    }
+
+    #[test]
+    fn a_save_made_while_the_first_lands_merges_over_what_the_first_wrote() {
+        let opened = Opened {
+            path: "/shared/pages/untitled.md".into(),
+            text: "# Untitled\n".into(),
+            ..Opened::default()
+        };
+        let mut page = Doc::open(opened, &Names::new());
+        page.opened.text = String::new();
+        let first = page.markdown();
+        page.landed(&first, first.clone(), &Names::new());
+        let id = page.rows[0].id;
+        let change = TextChange {
+            generation: 0,
+            revision: 1,
+            edit: Some(view::wire::Edit {
+                range: view::wire::TextRange::from(0..8),
+                len: 5,
+            }),
+            text: "Hello".into(),
+            cursor: view::wire::TextRange::caret(5),
+            preedit: None,
+            tokens: Vec::new(),
+            marks: Some(Vec::new()),
+        };
+        page.changed(id, &change);
+        let ours = page.markdown();
+        let (merged, conflicts) = merge_text(&page.opened.text, &ours, &first, &Names::new());
+        assert_eq!((merged.as_str(), conflicts), (ours.as_str(), 0));
+        assert!(!merged.contains("Untitled"));
     }
 
     #[test]

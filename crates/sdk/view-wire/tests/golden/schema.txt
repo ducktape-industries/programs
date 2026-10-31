@@ -843,6 +843,7 @@ InputOptions struct
   required: Bool
   read_only: Bool
   text_input: TypeName("TextInput")
+  caret_only: Bool
 Interactivity struct
   role: Option(TypeName("Role"))
   aria: TypeName("Aria")

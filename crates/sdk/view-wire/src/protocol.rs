@@ -475,6 +475,8 @@ pub struct InputOptions {
     pub read_only: bool,
     /// What a software keyboard is told about the field.
     pub text_input: TextInput,
+    #[serde(default)]
+    pub caret_only: bool,
 }
 
 /// gpui's `TextInputConfiguration`, field for field but `secure`: what a

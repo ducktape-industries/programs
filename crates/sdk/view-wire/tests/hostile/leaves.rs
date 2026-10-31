@@ -110,6 +110,7 @@ pub(super) fn gen_field(rng: &mut Rng) -> Node {
                     VirtualKeyboard::Numeric,
                 ]),
             },
+            caret_only: rng.next_bool(),
         }),
         placeholder: gen_string(rng),
         secure: rng.next_bool(),

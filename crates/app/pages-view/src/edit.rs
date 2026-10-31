@@ -264,9 +264,20 @@ impl Pages {
         let path = opened.path.clone();
         let message = format!("Pages: {}", words::page_name(&path));
         self.saving = Saving::Sending;
+        let submitted = text.clone();
         let work = store::save_merging(cx.host(), opened, text, message, self.names.clone());
         cx.land(work, move |view, answer, cx| {
             let here = view.doc.as_ref().is_some_and(|doc| doc.opened.path == path);
+            if let (Ok((_, sent)), true) = (&answer, here) {
+                let names = view.names.clone();
+                let landed = view
+                    .doc
+                    .as_mut()
+                    .map(|doc| doc.landed(&submitted, sent.clone(), &names));
+                if let Some(merged) = landed {
+                    view.merged(merged);
+                }
+            }
             view.saving = edited_or(view);
             match (answer, here) {
                 (Ok((conflicts, sent)), true) => view.saved(sent, conflicts, cx),
@@ -781,6 +792,20 @@ impl Pages {
         }
         self.saving = Saving::Edited;
         self.save(cx);
+        cx.notify();
+    }
+
+    pub(crate) fn end_of_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(doc) = &mut self.doc else { return };
+        let Some(last) = doc.rows.last() else { return };
+        let last_id = last.id;
+        let blank = (last.block.kind == Kind::Paragraph) & last.block.inline.text.is_empty();
+        let row = match blank {
+            true => Some(last_id),
+            false => doc.add_after(last_id, Kind::Paragraph),
+        };
+        let Some(row) = row else { return };
+        self.land(Caret { row, at: 0 }, Vec::new(), window);
         cx.notify();
     }
 

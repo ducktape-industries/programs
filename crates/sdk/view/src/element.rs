@@ -600,6 +600,11 @@ impl Input {
         self
     }
 
+    pub fn caret_only(mut self) -> Self {
+        self.options.caret_only = true;
+        self
+    }
+
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.placeholder = placeholder.into();
         self
@@ -814,6 +819,10 @@ impl Textarea {
     /// See [`Input::quiet`].
     pub fn quiet(self) -> Self {
         Self(self.0.quiet())
+    }
+
+    pub fn caret_only(self) -> Self {
+        Self(self.0.caret_only())
     }
 
     /// See [`Input::description`].

@@ -35,6 +35,16 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     for row in &doc.rows {
         column = column.child(block(view, row, 0, &counts, cx, k));
     }
+    let end =
+        cx.listener(|view: &mut Pages, _: &ClickEvent, window, cx| view.end_of_page(window, cx));
+    column = column.child(
+        div()
+            .id("pages-end")
+            .w_full()
+            .h(rem(120.))
+            .cursor_text()
+            .on_click(end),
+    );
     let keys = cx.listener(|view: &mut Pages, event: &KeyDownEvent, window, cx| {
         selection_key(view, event, window, cx)
     });
@@ -335,6 +345,7 @@ fn field(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Textarea {
     });
     let area = Textarea::new(ElementId::Name(field_id(id).into()), &row.field, label)
         .quiet()
+        .caret_only()
         .placeholder(placeholder)
         .claims(anywhere)
         .on_change(changed)
@@ -375,6 +386,7 @@ fn table(row: &Row, cx: Cx, k: &Kit) -> AnyElement {
                             cell,
                             words::TABLE_CELL,
                         )
+                        .caret_only()
                         .on_change(changed)
                         .w_full(),
                     )

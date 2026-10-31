@@ -799,7 +799,8 @@
                   "suggestions": true,
                   "input_action": "Go",
                   "virtual_keyboard": "Url"
-                }
+                },
+                "caret_only": false
               },
               "placeholder": "Name",
               "secure": false,
@@ -1580,7 +1581,8 @@
                   "suggestions": false,
                   "input_action": "Unspecified",
                   "virtual_keyboard": "Text"
-                }
+                },
+                "caret_only": false
               },
               "placeholder": "Notes",
               "secure": true,

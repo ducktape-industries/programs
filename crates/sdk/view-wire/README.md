@@ -28,6 +28,9 @@ first or last row), and a `TextChange` carries the marks where the host's edits
 left them (wire level 21). A host below 21 sends no marks: `TextChange.marks` is
 `None`, and the view carries its own across the change's edit.
 
+`InputOptions.caret_only` (wire level 22) asks the host to show a focused
+field by its caret alone, with no ring around it, as a document's blocks are.
+
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
 entries: original names and network-held SHA-256 chunks, not local device bytes.
