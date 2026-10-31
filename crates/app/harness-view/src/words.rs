@@ -986,6 +986,9 @@ fn resets_at(now: u64, then: u64) -> String {
 }
 
 pub(crate) fn budget_resets(window: &WindowOutlook, now: u64) -> String {
+    if window.reset == 0 {
+        return "reset not read".to_owned();
+    }
     match ended(window, now) {
         true => "reset".to_owned(),
         false => {
