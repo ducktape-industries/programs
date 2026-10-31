@@ -106,9 +106,16 @@ pub(crate) fn tier_of(tiers: &[Ranked], offer: &OfferView) -> u32 {
     ranked.map_or(0, |ranked| ranked.tier)
 }
 
-pub(crate) fn admitted_tier(tiers: &[Ranked], offer: Option<&OfferView>) -> Option<u32> {
-    let admitted = offer.filter(|view| view.admitted);
-    admitted.map(|offer| tier_of(tiers, offer))
+pub(crate) fn rank_of(offers: &[OfferView], tiers: &[Ranked], row: &AccountBudget) -> Option<u32> {
+    let serves = |view: &&OfferView| {
+        let reach = &view.offer.offer.reach;
+        view.admitted && matches!(reach, Reach::Egress { service, .. } if *service == row.service)
+    };
+    let offer = match offer_of(offers, row) {
+        Some(offer) => Some(offer).filter(|view| view.admitted),
+        None => offers.iter().find(serves),
+    };
+    offer.map(|offer| tier_of(tiers, offer))
 }
 
 fn taken_first(state: AccountState) -> u8 {
@@ -130,7 +137,7 @@ pub(crate) fn in_order(
 ) {
     members.sort_by_key(|row| {
         let offer = offer_of(offers, row);
-        let tier = admitted_tier(tiers, offer);
+        let tier = rank_of(offers, tiers, row);
         let state = account_state(row, offer, picked(next, offer), now);
         (
             tier.is_none(),
@@ -372,7 +379,7 @@ fn groups(
             let offer = offer_of(&read.offers, row);
             let state = account_state(row, offer, picked(&read.next, offer), now);
             let turns = budget_turns(&placed_on(&read.placed, row), "in flight", name);
-            let tier = admitted_tier(&read.tiers, offer);
+            let tier = rank_of(&read.offers, &read.tiers, row);
             let shown = Shown {
                 fact: fact(facts, row),
                 state,
