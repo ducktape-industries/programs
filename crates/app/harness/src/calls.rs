@@ -2,7 +2,7 @@
 //! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
 //! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, unauthorized, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, unauthorized, wrong_state,
 };
 use abi::role::egress;
 use abi::role::reads;
@@ -801,40 +801,98 @@ pub(crate) async fn run_read(
     index: u64,
     call: String,
 ) -> Result<Settled, Error> {
-    let tool = crate::Query::Tool {
-        thread: id,
-        call: call.clone(),
+    let mut tickets = Vec::new();
+    let answered = match program_reply(ctx, id, &call, &mut tickets).await {
+        Ok(reply) => tool_read(ctx, id, &call, reply, &mut tickets).await,
+        Err(error) => Err(error),
+    };
+    let settled = recorded(ctx, id, index, &call, answered).await;
+    for ticket in tickets {
+        ctx.blob_release_lines(::program::kernel::read_line(ticket));
+    }
+    settled
+}
+
+async fn program_reply(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    tickets: &mut Vec<Ticket>,
+) -> Result<Option<reads::Read>, Error> {
+    let row = CALLS.get(ctx, &(id, call.to_owned()))?;
+    let queried = row.and_then(|row| tools::interface::queried(ctx, &row.tool, &row.input));
+    let Some(queried) = queried else {
+        return Ok(None);
+    };
+    let agent = thread(ctx, id)?.agent;
+    let asked = reads::Op::Read {
+        target: queried.program.clone(),
+        query: tools::interface::asked_of(ctx, agent, &queried)?,
+    };
+    let answered = asked_of_reads(ctx, id, call, &asked, tickets).await?;
+    let reply = abi::decode::<reads::Read>(&answered).map_err(::program::kernel::error_from)?;
+    Ok(Some(reply))
+}
+
+async fn tool_read(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    reply: Option<reads::Read>,
+    tickets: &mut Vec<Ticket>,
+) -> Result<Vec<u8>, Error> {
+    let tool = match &reply {
+        Some(reply) => crate::Query::Replied {
+            thread: id,
+            call: call.to_owned(),
+            reply: reply.entry.id,
+        },
+        None => crate::Query::Tool {
+            thread: id,
+            call: call.to_owned(),
+        },
     };
     let asked = reads::Op::Read {
         target: ctx.env().program.clone(),
         query: abi::encode(&tool),
     };
+    let answered = asked_of_reads(ctx, id, call, &asked, tickets).await?;
+    let Some(reply) = reply else {
+        return Ok(answered);
+    };
+    let words = abi::decode::<reads::Read>(&answered).map_err(::program::kernel::error_from)?;
+    Ok(abi::encode(&reads::Read {
+        entry: words.entry,
+        at: reply.at,
+    }))
+}
+
+async fn asked_of_reads(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    asked: &reads::Op,
+    tickets: &mut Vec<Ticket>,
+) -> Result<Vec<u8>, Error> {
     let writing = CALLS
-        .get(ctx, &(id, call.clone()))?
+        .get(ctx, &(id, call.to_owned()))?
         .is_some_and(|row| row.state == CallState::Writing);
     if writing {
         crate::resume::awaiting(
             ctx,
             id,
-            &call,
+            call,
             &[Write {
                 target: reads::PROGRAM.into(),
-                payload: abi::encode(&asked),
+                payload: abi::encode(asked),
                 rollback: false,
             }],
         )
         .await;
     }
-    let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(&asked));
-    let (ticket, answered) = match reading.ticket() {
-        Ok(ticket) => (Some(ticket), reading.await),
-        Err(refused) => (None, Err(refused)),
-    };
-    let settled = recorded(ctx, id, index, &call, answered).await;
-    if let Some(ticket) = ticket {
-        ctx.blob_release_lines(::program::kernel::read_line(ticket));
-    }
-    settled
+    let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(asked));
+    tickets.push(reading.ticket()?);
+    reading.await
 }
 
 async fn recorded(

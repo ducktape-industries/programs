@@ -1,6 +1,6 @@
 //! A working value of each harness op and query an agent or a person sends, as `#[tool_op]` and
 //! `#[tool_query]` name them; the ops other programs deliver take the example the schema makes.
-use crate::{Body, Op, PageRequest, Partial, Place, Principal, Query, Said, Wire};
+use crate::{BlobId, Body, Op, PageRequest, Partial, Place, Principal, Query, Said, Wire};
 
 fn page() -> PageRequest {
     PageRequest {
@@ -375,6 +375,14 @@ pub(crate) fn tool() -> Query {
     Query::Tool {
         thread: 7,
         call: "toolu_1".into(),
+    }
+}
+
+pub(crate) fn replied() -> Query {
+    Query::Replied {
+        thread: 7,
+        call: "toolu_1".into(),
+        reply: BlobId::Sha256([0; 32]),
     }
 }
 

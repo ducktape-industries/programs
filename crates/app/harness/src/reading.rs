@@ -93,16 +93,42 @@ pub(crate) fn raw_for(
     if program == ctx.env().program {
         return answered_here(ctx, &payload);
     }
+    let asked = asked_as(agent, &program, payload);
+    ctx.query_raw(program, asked)
+}
+
+pub(crate) fn asked_as(agent: AccountNumber, program: &str, payload: Vec<u8>) -> Vec<u8> {
     let asks_chat = program == chat::PROGRAM;
     match asks_chat {
-        true => ctx.query_raw(program, abi::encode(&as_agent(agent, payload))),
-        false => ctx.query_raw(program, payload),
+        true => abi::encode(&as_agent(agent, payload)),
+        false => payload,
     }
+}
+
+pub(crate) fn replied(
+    ctx: &QueryCtx,
+    thread: u64,
+    call: &str,
+    reply: BlobId,
+) -> Result<Vec<u8>, Error> {
+    let row = CALLS
+        .get(ctx, &(thread, call.to_owned()))?
+        .ok_or_else(|| not_found(format!("conversation {thread} has no call {call}")))?;
+    let queried = tools::interface::queried(ctx, &row.tool, &row.input)
+        .ok_or_else(|| invalid(format!("call {call} asks no other program a query")))?;
+    let held = ctx.blob_get(reply).ok_or_else(|| {
+        let blob = abi::hex(reply.digest());
+        not_found(format!(
+            "the reply to call {call}, blob {blob}, is not held"
+        ))
+    })?;
+    let value = tools::interface::replied(ctx, &queried.program, &held.body)?;
+    Ok(escaped(&value.to_string()).into_bytes())
 }
 
 fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
     match abi::decode::<crate::Query>(payload).map_err(::program::kernel::error_from)? {
-        crate::Query::Tool { .. } => Err(invalid(
+        crate::Query::Tool { .. } | crate::Query::Replied { .. } => Err(invalid(
             "a tool call's answer is read by the conversation that made it, not from inside another tool call",
         )),
         query => <crate::Harness as ::program::Program>::answer(ctx, query),
