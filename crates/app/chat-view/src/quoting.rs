@@ -63,7 +63,7 @@ pub(crate) fn card(
         None => "Quoted message · unavailable".to_owned(),
     };
     let open = chat.quote_open(key);
-    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_pressed(link.clone(), cx));
+    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
     let toggled = key.to_owned();
     let toggle =
         cx.listener(move |chat, _: &ClickEvent, _, cx| chat.toggle_quote(toggled.clone(), cx));

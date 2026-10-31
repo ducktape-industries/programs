@@ -170,8 +170,7 @@ pub(crate) fn card(
         false => format!("L{}–L{}", link.first, link.last),
     };
     let opened = url.to_owned();
-    let opens =
-        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_pressed(opened.clone(), cx));
+    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(opened.clone(), cx));
     let header = div()
         .id(format!("{key}-source"))
         .role(view::Role::Link)

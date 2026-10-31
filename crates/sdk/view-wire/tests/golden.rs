@@ -800,6 +800,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         ),
         exchange::<LinkOpen>("duck://chat/room".into(), ()),
         exchange::<LinkWindow>("duck://chat/room".into(), ()),
+        exchange::<LinkPane>("duck://chat/room".into(), ()),
         exchange::<HostRoute>((), "tx/00ff".into()),
         exchange::<HostId>("msg".into(), "msg-1".into()),
         exchange::<ClockTicks>(1000, ()),

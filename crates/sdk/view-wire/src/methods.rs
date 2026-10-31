@@ -1443,7 +1443,9 @@ methods! {
     /// `host.route`) when the app has one and a web view, else handed to
     /// the system browser. Any other scheme is refused
     /// (`malformed_request`). Only a person's press or key in the view
-    /// opens one: a request without one is refused `needs_gesture`.
+    /// opens one: a request without one is refused `needs_gesture`. A
+    /// press holding ⌘ (Ctrl off a Mac) opens a `duck://` link in a new
+    /// pane beside the view, behind it; with Shift too, in front of it.
     LinkOpen, "link.open", String, ();
     /// `link.window`: a link as [`LinkOpen`] takes it, the same schemes
     /// and the same press rule (`needs_gesture`), but a `duck://` link's
@@ -1675,6 +1677,9 @@ methods! {
     /// opened into; only the person's gesture on the notice makes one, never a link.
     NotifyAnswered, "notify.answered", (), Answered;
     ClipboardImage, "clipboard.image", SaveFile, ();
+    /// `link.pane`: a link as [`LinkOpen`] takes it, its `duck://` view in a new pane beside the
+    /// asking one and in front (a phone: over it, Back returning to it); `unknown_request` before.
+    LinkPane, "link.pane", String, ();
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
