@@ -47,10 +47,10 @@ fn rows(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let routes = view.routes.ready().map_or(&[][..], Vec::as_slice);
-    let rows: Vec<Stateful<Div>> = routes
-        .iter()
-        .map(|route| row(view, route, cx, theme, ladder))
-        .collect();
+    let rows: Vec<Stateful<Div>> =
+        view::keyed(routes, |route| format!("route-{}", route.row.provider))
+            .map(|(id, route)| row(view, id, route, cx, theme, ladder))
+            .collect();
     div()
         .flex()
         .flex_col()
@@ -98,6 +98,7 @@ fn rows(
 
 fn row(
     view: &Agents,
+    id: ElementId,
     route: &Route,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -120,7 +121,7 @@ fn row(
                 .child(format!("{} · ", services_words(route))),
         )
         .child(div().flex_none().text_color(tone).child(serving));
-    let line = design::row(format!("route-{provider}"), ladder, theme)
+    let line = design::row(id, ladder, theme)
         .min_h(ladder.row_tall)
         .child(glyph("server", theme, ladder))
         .child(

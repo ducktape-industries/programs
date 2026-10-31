@@ -44,6 +44,8 @@ pub use interactivity::{
     StatefulInteractiveElement,
 };
 pub use list::{List, ListState, list};
+mod keyed;
+pub use keyed::keyed;
 pub use media::{
     Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
     TrackState, camera, microphone, remote_audio, remote_video,
@@ -85,7 +87,7 @@ pub mod prelude {
         StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme, Tint,
         TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState, Window,
         anchored, artifact, blob_img, camera, canvas, deferred, design, div, export_notifier,
-        export_view, hsla, img, list, memo, microphone, modal_overlay, px, remote_audio,
+        export_view, hsla, img, keyed, list, memo, microphone, modal_overlay, px, remote_audio,
         remote_video, rems, resize_handle, rgb, sensor, sheet, svg, uniform_list, web,
     };
 }
