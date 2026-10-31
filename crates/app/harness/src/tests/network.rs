@@ -140,6 +140,43 @@ fn the_model_reads_a_programs_shapes_asks_its_queries_and_reads_the_replies() {
 }
 
 #[test]
+fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read_back() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "stat the config", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "program": "files", "query": { "stat": { "path": CONFIG } } });
+    let stat = tool_use("q_files", "network_query", input);
+    model_says(chain, json!([stat]), "tool_use");
+    chain.at(4, 0);
+    let asked: Vec<_> = chain
+        .reads()
+        .into_iter()
+        .filter(|(_, open)| open.target != model_adapter::PROGRAM)
+        .map(|(_, open)| open)
+        .collect();
+    assert_eq!(asked.len(), 1, "one read is asked: {asked:?}");
+    assert_eq!(
+        asked[0].target,
+        files::PROGRAM,
+        "files is asked, not harness"
+    );
+    assert!(
+        matches!(
+            abi::decode::<files::Query>(&asked[0].query),
+            Ok(files::Query::Stat { .. })
+        ),
+        "files is asked its own query"
+    );
+    let_call_run(chain, "q_files");
+    let stat = json_result(chain, thread, "q_files");
+    assert_eq!(
+        stat["reply"]["stat"]["snapshot"],
+        json!({ "sha256": abi::hex(head(chain).digest()) })
+    );
+}
+
+#[test]
 fn an_agent_reads_its_own_tally_and_usage_from_a_tool_call_but_no_calls_answer() {
     let world = schemed_listing(
         code_with(&interface::<files::Files>()),

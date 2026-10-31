@@ -6132,6 +6132,11 @@
               62,
               "Context",
               "Query__Context"
+            ],
+            [
+              63,
+              "Replied",
+              "Query__Replied"
             ]
           ]
         }
@@ -6700,6 +6705,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Replied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "reply",
+                "BlobId"
               ]
             ]
           }

@@ -610,17 +610,37 @@ fn placed_state(chain: &MockChain, call: &str) -> Option<CallState> {
         .map(|(_, row)| row.state)
 }
 
+fn asks_a_program(open: &::program::OpenRead) -> bool {
+    let asks_harness = open.target == harness();
+    let asks_the_model_adapter = open.target == model_adapter::PROGRAM;
+    let unanswered = open.answered.is_none();
+    !asks_harness && !asks_the_model_adapter && unanswered
+}
+
+fn answered_and_held(chain: &MockChain, id: ::program::Ticket) {
+    chain.answer_read(id).unwrap();
+    let answered = chain.reads().iter().any(|(ticket, _)| *ticket == id);
+    if answered {
+        chain.ready_read(id).unwrap();
+    }
+}
+
 fn let_call_run(chain: &MockChain, call: &str) {
+    let asked_of_programs: Vec<::program::Ticket> = chain
+        .reads()
+        .into_iter()
+        .filter(|(_, open)| asks_a_program(open))
+        .map(|(id, _)| id)
+        .collect();
+    for id in asked_of_programs {
+        answered_and_held(chain, id);
+    }
     let reading = chain
         .reads()
         .into_iter()
         .find(|(_, open)| reads_call(open, call));
     if let Some((id, _)) = reading {
-        chain.answer_read(id).unwrap();
-        let answered = chain.reads().iter().any(|(ticket, _)| *ticket == id);
-        if answered {
-            chain.ready_read(id).unwrap();
-        }
+        answered_and_held(chain, id);
         return;
     }
     if placed_state(chain, call) == Some(CallState::Relaying) {
@@ -666,10 +686,12 @@ fn read_back(chain: &MockChain, call: &str) -> BlobId {
 }
 
 fn reads_call(open: &::program::OpenRead, call: &str) -> bool {
-    matches!(
-        abi::decode::<Query>(&open.query),
-        Ok(Query::Tool { call: asked, .. }) if asked == call
-    )
+    let asks_harness = open.target == harness();
+    asks_harness
+        && matches!(
+            abi::decode::<Query>(&open.query),
+            Ok(Query::Tool { call: asked, .. } | Query::Replied { call: asked, .. }) if asked == call
+        )
 }
 
 fn read_text(chain: &MockChain, blob: &BlobId) -> String {

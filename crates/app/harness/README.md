@@ -472,7 +472,10 @@ it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity
 three tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
 found through the programs role): `network_schema` gives the program's shapes as JSON,
-`network_query` writes a query from JSON, asks it and reads the reply back to JSON, and
+`network_query` writes a query from JSON, asks it and reads the reply back to JSON (a
+program other than harness is asked through `$reads` itself, so harness is not on that
+query's stack and the program may ask harness in turn; harness's `Replied` then reads the
+held reply back off the block path), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
 back to JSON where the schema names its type. Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program

@@ -48,6 +48,11 @@ impl Program for Harness {
     fn answer(ctx: &QueryCtx, query: Query) -> Result<Vec<u8>, Error> {
         match query {
             Query::Tool { thread, call } => crate::reading::answer(ctx, thread, &call),
+            Query::Replied {
+                thread,
+                call,
+                reply,
+            } => crate::reading::replied(ctx, thread, &call, reply),
             query => Ok(abi::encode(&Self::query(ctx, query)?)),
         }
     }
@@ -211,9 +216,9 @@ impl Program for Harness {
                 status.unwrap_or(crate::SessionStatus::Live),
                 &page,
             )?)),
-            Query::Tool { .. } => Err(Error::new(
+            Query::Tool { .. } | Query::Replied { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool with the result's text, not with a Reply",
+                "harness answers Tool and Replied with the result's text, not with a Reply",
             )),
         }
     }
