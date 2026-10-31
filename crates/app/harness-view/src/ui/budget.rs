@@ -1,5 +1,5 @@
-//! The model budget atop the agents: one row per model account, from its freshest read or else its
-//! offer, grouped by its provider in the order resources places calls (tier, then name), each with
+//! The model budget atop the agents: one row per model account, from its freshest read or its
+//! offer's newer beat, grouped by its provider in the order resources places calls (tier, then name), each with
 //! Pick's next choice, whether it is offered or resting at its stop, its calls, windows and stop.
 use harness::{
     AccountBudget, BudgetFact, PlacedTurn, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook,
@@ -294,8 +294,11 @@ pub(crate) fn strip(
     let report = &read.report.budget;
     let roster = view.roster.ready();
     let now = roster.map_or(report.time, |roster| roster.now.max(report.time));
-    let mut rows = freshest(&report.accounts);
-    rows.extend(&read.unread);
+    let by_offer =
+        |row: &&AccountBudget| read.offered.iter().any(|from| from.account == row.account);
+    let mut rows: Vec<&AccountBudget> = freshest(&report.accounts);
+    rows.retain(|row| !by_offer(row));
+    rows.extend(&read.offered);
     let strip = div()
         .id("budget")
         .flex()

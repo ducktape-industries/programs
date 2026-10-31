@@ -471,7 +471,7 @@ pub enum Op {
     Offer { offer: Offer },
     #[tool_op(description = "As a provider, withdraw your offer `name`: it takes nothing new, and is gone once what it holds ends.", example = crate::examples::withdraw)]
     Withdraw { name: String },
-    #[tool_op(description = "As a provider, say your offer `name` is there, with the slots you see free and your own readings (a model account's window use). A missed or lapsed offer is ready again; a withdrawn one keeps draining.", example = crate::examples::beat)]
+    #[tool_op(description = "As a provider, say your offer `name` is there, with the slots you see free and your own readings (a model account's window use). A missed or lapsed offer is ready again; a withdrawn one keeps draining, and a gone one keeps its readings and stays gone.", example = crate::examples::beat)]
     Beat {
         name: String,
         free: u64,
