@@ -21,6 +21,11 @@
   --radius-pill: 999px;
   --compact-below: 480px;
   --wide-from: 960px;
+  --width-number: 64px;
+  --width-label: 120px;
+  --width-column: 140px;
+  --width-side: 300px;
+  --width-detail: 460px;
   --touch-primary: 48px;
   --touch-small: 36px;
   --touch-segmented: 36px;
