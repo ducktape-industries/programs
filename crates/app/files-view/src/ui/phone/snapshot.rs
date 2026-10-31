@@ -72,18 +72,22 @@ fn changed(row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> AnyElement {
         .id("files-changes")
         .flex()
         .flex_col()
-        .children(changes.iter().map(|entry| {
-            design::row(
-                ElementId::Name(format!("files/change:{}", entry.path).into()),
-                &k.ladder,
-                &k.theme,
-            )
-            .min_h(k.ladder.row_tall)
-            .child(
-                design::row_words(data(entry.path.clone(), k).truncate()).child(
-                    design::row_caption(words::diff_kind(entry.kind), &k.ladder, &k.theme),
-                ),
-            )
-        }))
+        .children(
+            view::keyed(changes, |entry| format!("files/change:{}", entry.path)).map(
+                |(id, entry)| {
+                    design::row(id, &k.ladder, &k.theme)
+                        .min_h(k.ladder.row_tall)
+                        .child(
+                            design::row_words(data(entry.path.clone(), k).truncate()).child(
+                                design::row_caption(
+                                    words::diff_kind(entry.kind),
+                                    &k.ladder,
+                                    &k.theme,
+                                ),
+                            ),
+                        )
+                },
+            ),
+        )
         .into_any_element()
 }

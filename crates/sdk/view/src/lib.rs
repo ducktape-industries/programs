@@ -44,6 +44,8 @@ pub use interactivity::{
     StatefulInteractiveElement,
 };
 pub use list::{List, ListState, list};
+mod keyed;
+pub use keyed::keyed;
 pub use media::{
     Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
     TrackState, camera, microphone, remote_audio, remote_video,
@@ -79,6 +81,7 @@ pub mod prelude {
         ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, ListState,
         Live, Loadable, MediaState, MediaStatus, Memo, MicHandle, ModifiersChangedEvent,
         MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent,
+<<<<<<< ours
         MouseUpEvent, ObjectFit, ParentElement, PinchEvent, Pixels, Playback, Pushed, Render,
         RenderOnce, Reread, Role, ScrollHandle, ScrollStrategy, ScrollWheelEvent, SharedString,
         Standing, StatefulInteractiveElement, Styled, StyledImage, StyledText, Subscription, Task,
@@ -87,6 +90,17 @@ pub mod prelude {
         canvas, deferred, design, div, export_notifier, export_view, hsla, img, list, memo,
         microphone, modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb,
         sensor, sheet, svg, uniform_list, web,
+=======
+        MouseUpEvent, ObjectFit, PageSocket, ParentElement, PinchEvent, Pixels, Playback, Pushed,
+        Render, RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy,
+        ScrollWheelEvent, SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled,
+        StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme,
+        Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState,
+        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div,
+        export_notifier, export_view, hsla, img, keyed, list, memo, microphone, modal_overlay, px,
+        remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg,
+        uniform_list, web,
+>>>>>>> theirs
     };
 }
 mod text;

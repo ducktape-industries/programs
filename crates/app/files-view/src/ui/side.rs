@@ -75,11 +75,18 @@ fn items(view: &Files) -> Vec<Item<'_>> {
         .into_iter()
         .flat_map(|history| &history.pins)
         .map(Item::Pin);
-    home.into_iter()
+    let all = home
+        .into_iter()
         .chain(places)
         .chain([Item::History])
-        .chain(pins)
+        .chain(pins);
+    view::keyed(all, |item| item_id(item))
+        .map(|(_, item)| item)
         .collect()
+}
+
+fn item_id(item: &Item) -> ElementId {
+    ElementId::Name(format!("files/side/{}", item.key()).into())
 }
 
 fn here(page: &Route, items: &[Item]) -> Option<usize> {
@@ -187,7 +194,7 @@ fn row(view: &Files, item: &Item, picked: bool, active: bool, cx: Cx, k: &Kit) -
     });
     let theme = k.theme;
     let row = div()
-        .id(ElementId::Name(format!("files/side/{}", item.key()).into()))
+        .id(item_id(item))
         .min_h(design::size::CONTROL)
         .flex()
         .items_center()

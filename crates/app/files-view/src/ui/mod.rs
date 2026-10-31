@@ -374,14 +374,14 @@ fn title(id: &str, text: &str, under: Option<String>, k: &Kit) -> Div {
 }
 
 fn row_look(
-    id: String,
+    id: impl Into<ElementId>,
     glyph: &'static str,
     label: String,
     aside: impl IntoElement,
     k: &Kit,
 ) -> Stateful<Div> {
     div()
-        .id(ElementId::Name(id.into()))
+        .id(id)
         .h(ROW_H)
         .flex()
         .items_center()
@@ -401,7 +401,7 @@ fn row_look(
 }
 
 fn row(
-    id: String,
+    id: impl Into<ElementId>,
     glyph: &'static str,
     label: String,
     aside: impl IntoElement,

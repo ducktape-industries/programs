@@ -88,9 +88,9 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
             &k.theme,
         ));
     }
-    let rows = folder.entries.iter().map(|entry| {
+    let rows = view::keyed(&folder.entries, |entry| entry_key(&entry.path)).map(|(id, entry)| {
         let marked = listing.marked == Some(entry.path.as_str());
-        entry_row(view, entry, listing.columns, marked, cx, k)
+        entry_row(view, id, entry, listing.columns, marked, cx, k)
     });
     list.mt_2()
         .border_t_1()
@@ -125,6 +125,7 @@ fn cells(kind: &'static str, size: String) -> Div {
 
 fn entry_row(
     view: &Files,
+    id: ElementId,
     entry: &EntryInfo,
     columns: bool,
     marked: bool,
@@ -139,13 +140,6 @@ fn entry_row(
         true => cells(words::entry_kind(entry), words::entry_size(&entry.node)).into_any_element(),
         false => words::entry_caption(&entry.node).into_any_element(),
     };
-    let row = row(
-        entry_key(&entry.path),
-        entry_glyph(entry),
-        name,
-        aside,
-        k,
-        open,
-    );
+    let row = row(id, entry_glyph(entry), name, aside, k, open);
     mark(menu::row(row, &entry.path, view, cx), marked, k)
 }
