@@ -98,3 +98,5 @@ is access's granted writer. `change_tests.rs`, `screen_tests.rs`,
 `policies_tests.rs` puts keys on record (`owned`). `notifier/` tests forge's
 notifier on its own host: it asks `ReviewRequests` again on a forge block that
 wrote what it reads, and never on a chat block: replies are chat's to tell.
+The notifier declares `recipient`: a host that carries many accounts' notices
+runs it once, one reader per account, each asking in its account's name.

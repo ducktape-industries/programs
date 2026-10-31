@@ -8,7 +8,7 @@ use chat::{AskPlace, MsgRow, Notices, PageRequest, Principal, asking};
 use view::prelude::*;
 use view::store;
 
-use super::{ChatNotices, Choice, log_refused, place_on_screen};
+use super::{Choice, Reader, log_refused, place_on_screen};
 use crate::links;
 use crate::names::direct_peer_of;
 
@@ -59,9 +59,13 @@ fn notice(row: &MsgRow, me: u64, room: &str, chain: &str, names: &Names) -> Noti
     }
 }
 
-impl ChatNotices {
+impl Reader {
+    pub(super) fn asks_in(&self, rooms: &BTreeSet<String>) -> bool {
+        (self.asked.open.iter().flatten()).any(|place| rooms.contains(&place.channel_id))
+    }
+
     pub(super) fn load_asked(&mut self, cx: &mut Context<Self>) {
-        let kept = store::get::<BTreeSet<(String, u64)>>(&cx.host(), &key(&self.session.signer));
+        let kept = store::get::<BTreeSet<(String, u64)>>(&self.host, &key(&self.session.signer));
         self.load(
             kept,
             |notices, kept, cx| {
@@ -85,7 +89,7 @@ impl ChatNotices {
             return;
         }
         self.asked.reading = true;
-        let host = cx.host();
+        let host = self.host.clone();
         let read = async move {
             let mut places = Vec::new();
             let mut after = None;
@@ -160,19 +164,19 @@ impl ChatNotices {
                 let quiet = off || place_on_screen(&self.screen, row);
                 let tell = !first && !quiet && !told.contains(&at);
                 if tell {
-                    cx.host()
+                    self.host
                         .notify::<NotifyPost>(notice(row, me, name, chain, names));
                 }
                 now.insert(at);
             }
         }
         for (room, seq) in told.difference(&now) {
-            cx.host().notify::<NotifySeen>(tag(room, *seq));
+            self.host.notify::<NotifySeen>(tag(room, *seq));
         }
         let moved = first || *told != now;
         *told = now;
         if moved {
-            store::set(&cx.host(), &key(&self.session.signer), Some(&*told));
+            store::set(&self.host, &key(&self.session.signer), Some(&*told));
         }
         self.asked.waiting = Some(waiting);
         self.settle_badge(cx);

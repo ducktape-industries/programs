@@ -366,6 +366,22 @@ where
     (M::KIND, shape)
 }
 
+pub(super) const RAW: &str = "raw";
+
+fn carried<M: Method>(definitions: &mut Definitions) -> (&'static str, Shape)
+where
+    M::Request: BorshSchema,
+{
+    M::Request::add_definitions_recursively(definitions);
+    let shape = Shape {
+        target: M::TARGET,
+        request: M::Request::declaration(),
+        reply: RAW.into(),
+        borsh: true,
+    };
+    (M::KIND, shape)
+}
+
 struct Borsh<'a> {
     definitions: &'a mut Definitions,
     shapes: &'a mut BTreeMap<&'static str, Shape>,
@@ -407,6 +423,7 @@ pub(super) fn shapes() -> (BTreeMap<&'static str, Shape>, Definitions) {
         borsh::<Changes<P>>(d),
         tree_method::<HostWidget>(),
         borsh::<Watch<P>>(d),
+        carried::<RecipientCall>(d),
     ]
     .into();
     each_listed(&mut Borsh {

@@ -277,6 +277,11 @@ pub enum Event {
         #[serde(default)]
         at_micros: u64,
     },
+    /// A [`Node::Web`]'s page asked to open `url` in a new window (`window.open`, a link with `target=_blank`), to the node's `on_open`; the address is one the page's rule loads.
+    WebOpen {
+        handler: u32,
+        url: String,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -354,6 +359,7 @@ impl Event {
             | Self::FileDrop { .. } => 0,
             Self::WebSocket { .. } => 10,
             Self::AnimationFrame { .. } => 14,
+            Self::WebOpen { .. } => 17,
             Self::Unknown { .. } => u32::MAX,
         }
     }

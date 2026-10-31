@@ -662,6 +662,40 @@ pub struct Session {
     pub account: Option<u64>,
     pub endpoint: String,
 }
+/// `recipient.call`'s request: one request of a notifier that runs for many accounts at once,
+/// asked in the name of one of the recipients `recipient.list` names. The host answers `kind`
+/// with `payload` as it answers that account's own notifier: its reader key signs the queries,
+/// and the store, the notices and the badge are that account's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Addressed {
+    pub account: u64,
+    pub kind: String,
+    #[serde(with = "crate::codec::bin")]
+    pub payload: Vec<u8>,
+}
+
+/// `recipient.call`: an [`Addressed`] request, answered with the reply bytes of the request it
+/// carries, as that request's own method reads them.
+pub struct RecipientCall;
+impl sealed::Sealed for RecipientCall {}
+impl Method for RecipientCall {
+    const KIND: &'static str = "recipient.call";
+    type Request = Addressed;
+    type Reply = Vec<u8>;
+    fn encode_request(request: &Addressed) -> Vec<u8> {
+        encode(request)
+    }
+    fn decode_request(bytes: &[u8]) -> Result<Addressed, String> {
+        decode(bytes)
+    }
+    fn encode_reply(reply: &Vec<u8>) -> Vec<u8> {
+        reply.clone()
+    }
+    fn decode_reply(bytes: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(bytes.to_vec())
+    }
+}
 /// `host.float`'s request: this view's pane in a window of its own, the
 /// view laid out `width` by `height` (the window's body, under its title
 /// bar) and never under `min_width` by `min_height`, kept above other
@@ -1342,7 +1376,14 @@ pub struct Signing {
     pub message: Vec<u8>,
 }
 methods! {
-    also: ["program.query", "op.submit", "program.changes", HostWidget::KIND, "program.watch"];
+    also: [
+        "program.query",
+        "op.submit",
+        "program.changes",
+        HostWidget::KIND,
+        "program.watch",
+        RecipientCall::KIND,
+    ];
     /// `chain.status`: the connected node's status.
     ChainStatus, "chain.status", (), NodeStatus;
     /// `chain.network`: every member as the connected node sees it.
@@ -1366,6 +1407,11 @@ methods! {
     BlobManifest, "blob.manifest", String, Option<Manifested>;
     /// `host.session`: a subscription to [`Session`], an item per change.
     HostSession, "host.session", (), Session;
+    /// `recipient.list`: a subscription, an item per change of the accounts a notifier runs for
+    /// when one runs for many at once (a push server's): each one's [`Session`]. Only a
+    /// notifier that declares `recipient` is run so; any other host refuses it
+    /// [`refusal::UNKNOWN_REQUEST`], and the notifier runs for its `host.session` alone.
+    RecipientList, "recipient.list", (), Vec<Session>;
     /// `host.visible`: whether the view is on screen, an item per change.
     HostVisible, "host.visible", (), bool;
     /// `host.float`: this view's pane in a window of its own, laid out at
@@ -1393,7 +1439,7 @@ methods! {
     /// tab (the app words it "N unread").
     HostBadge, "host.badge", i64, ();
     /// `link.open`: a `duck://` link, opened in the app, or an `https://`
-    /// one, opened in the view that declares [`Capability::Web`] (as its
+    /// one, opened in the view that declares [`Capability::Browse`] (as its
     /// `host.route`) when the app has one and a web view, else handed to
     /// the system browser. Any other scheme is refused
     /// (`malformed_request`). Only a person's press or key in the view
@@ -1416,7 +1462,7 @@ methods! {
     /// and holds no `/` and no control character; the whole route is at most
     /// 256 bytes. A link that mounted the view is its first item.
     ///
-    /// The view that declares [`Capability::Web`] gets, besides, each http(s)
+    /// The view that declares [`Capability::Browse`] gets, besides, each http(s)
     /// link the app opens into it, as the WHOLE address
     /// (`https://example.com/a?b`), at most 2048 bytes, held to the web
     /// piece's rule ([`crate::Node::Web`]): `https://`, or `http://` on this
@@ -1662,12 +1708,7 @@ pub enum Capability {
     Clipboard,
     Notify,
     Store,
-    /// The view draws web pages ([`crate::Node::Web`]) and opens the
-    /// http(s) links the app opens: the app hands such a link to the view
-    /// that declares this, as its `host.route` (the whole address; see
-    /// [`HostRoute`]), and to the system browser when none does or the app
-    /// has no web view. When more than one installed view declares it, the
-    /// first by program name gets the links. No method starts with it.
+    /// The view draws web pages ([`crate::Node::Web`]). No method starts with it.
     Web,
     /// Tracks through the connected node, off consensus (`live.*`): the
     /// node lets an account publish or subscribe in a room only as the
@@ -1708,10 +1749,15 @@ pub enum Capability {
     Vault,
     /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
     Screen,
+    /// The view opens the http(s) links the app opens: the app hands each to the view that declares this, as its `host.route` (the whole address; see [`HostRoute`]), and to the system browser when none does or the app has no web view; when more than one installed view declares it, the first by program name gets them. No method starts with it.
+    Browse,
+    /// A notifier that runs once for many accounts (`recipient.*`): a host that carries many
+    /// accounts' notices runs one of it per program, not one per account.
+    Recipient,
 }
 
 impl Capability {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 26] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1736,6 +1782,8 @@ impl Capability {
         Self::Perf,
         Self::Vault,
         Self::Screen,
+        Self::Browse,
+        Self::Recipient,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1765,6 +1813,8 @@ impl Capability {
             Self::Perf => "perf",
             Self::Vault => "vault",
             Self::Screen => "screen",
+            Self::Browse => "browse",
+            Self::Recipient => "recipient",
         }
     }
 
@@ -1911,7 +1961,10 @@ mod tests {
             .filter(|capability| {
                 !matches!(
                     capability,
-                    Capability::Web | Capability::Artifact | Capability::Screen
+                    Capability::Web
+                        | Capability::Artifact
+                        | Capability::Screen
+                        | Capability::Browse
                 )
             })
             .map(Capability::as_str)
@@ -1922,6 +1975,7 @@ mod tests {
         assert_eq!(Capability::parse("web"), Some(Capability::Web));
         assert_eq!(Capability::parse("artifact"), Some(Capability::Artifact));
         assert_eq!(Capability::parse("screen"), Some(Capability::Screen));
+        assert_eq!(Capability::parse("browse"), Some(Capability::Browse));
         for name in ["rpc", "chat", "program.query", "", "Chain"] {
             assert_eq!(Capability::parse(name), None, "{name:?}");
         }

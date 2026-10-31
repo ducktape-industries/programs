@@ -64,6 +64,9 @@ pub trait Notifier: 'static + Sized {
     /// or `web`: what runs with no one looking signs nothing and opens
     /// nothing.
     const CAPABILITIES: &'static [Capability] = &[];
+    /// The hosts its `socket.open` reaches, as a view's [`View::HOSTS`](crate::View::HOSTS):
+    /// only those the person already allowed in the program's view, since no one is there to ask.
+    const HOSTS: &'static [&'static str] = &[];
     /// Starts it: its state, and every follower and read it keeps running.
     /// Called once per run; a new deployment, a reconnect or a relaunch
     /// starts a new one, which finds what it kept in its store.

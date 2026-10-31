@@ -330,6 +330,7 @@ impl<V: View> Driver<V> {
                 socket,
                 event,
             } => self.route(handler, &PageSocket { socket, event }),
+            wire::Event::WebOpen { handler, url } => self.route(handler, &url),
             wire::Event::Media { handler, state } => self.route(handler, &state),
             wire::Event::AnimationFrame {
                 elapsed_micros,

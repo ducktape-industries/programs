@@ -47,7 +47,7 @@ fn cleared(store: &MockHost, number: u64) {
     );
 }
 
-fn writers(store: &MockHost, number: u64) -> ::program::Writers {
+pub(super) fn writers(store: &MockHost, number: u64) -> ::program::Writers {
     let ctx = store.query(env(Origin::Root, None, 100));
     abi::role::access::writers::<::program::Error>(
         &crate::account_key(number),
@@ -240,7 +240,6 @@ fn an_agent_that_manages_itself_runs_its_day_and_only_the_vote_changes_its_stand
         (itself.clone(), Op::Revoke { account: agent }),
         (itself.clone(), hand(agent, alice)),
         (itself.clone(), agent_key(agent, SPARE, 0)),
-        (signed(&store, SPARE), consented_by(BOT, agent, SPARE, 0)),
         (signed(&store, ALICE), Op::Suspend { account: agent }),
         (signed(&store, ALICE), hand(agent, alice)),
         (
@@ -263,13 +262,31 @@ fn an_agent_that_manages_itself_runs_its_day_and_only_the_vote_changes_its_stand
     assert_eq!(keys_of(&get(&store, agent)), [BOT.to_vec()]);
     assert!(store.take_emissions().is_empty());
 
+    let rotated: &[u8] = b"bot-rotated-key";
+    let rotation = consented_by(BOT, agent, rotated, 0);
+    run(&store, &signed(&store, rotated), rotation).unwrap();
+    assert_eq!(
+        keys_of(&get(&store, agent)),
+        [BOT.to_vec(), rotated.to_vec()]
+    );
+    let old_key_leaves = Op::RemoveKey {
+        account: agent,
+        key: BOT.to_vec(),
+    };
+    run(&store, &itself, old_key_leaves).unwrap();
+    assert_eq!(keys_of(&get(&store, agent)), [rotated.to_vec()]);
+    assert!(store.take_emissions().is_empty());
+
     let vote = from_program(&store, &validators);
     run(&store, &vote, Op::Suspend { account: agent }).unwrap();
     assert_eq!(design::note(&get(&store, agent).kind()), Some("suspended"));
     run(&store, &vote, Op::Resume { account: agent }).unwrap();
     assert_eq!(design::note(&get(&store, agent).kind()), None);
     run(&store, &vote, agent_key(agent, SPARE, 0)).unwrap();
-    assert_eq!(keys_of(&get(&store, agent)), [BOT.to_vec(), SPARE.to_vec()]);
+    assert_eq!(
+        keys_of(&get(&store, agent)),
+        [rotated.to_vec(), SPARE.to_vec()]
+    );
     run(&store, &vote, hand(agent, alice)).unwrap();
     cleared(&store, agent);
     assert_eq!(manager_of(&store, agent), alice);

@@ -37,4 +37,6 @@ Shapes: `src/lib.rs`; the call's words and open work: `src/talk.rs`; screen:
 The notifier follows voice and posts each ring that rings the reader as a
 `NoticeKind::Call` notice. Its link opens this view in the ring's room
 answering that ring, and the notice is withdrawn once voice says the ring
-ended.
+ended. A host that carries many accounts' notices runs it once for all of
+them (`recipient`): each account's reader reads only on a voice change that
+touches its own ringing.
