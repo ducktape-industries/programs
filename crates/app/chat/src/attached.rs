@@ -10,8 +10,7 @@ use crate::{Block, MsgRow};
 type Named = (String, [u8; 32]);
 
 fn named(blocks: &[Block]) -> BTreeSet<Named> {
-    blocks
-        .iter()
+    crate::every_block(blocks)
         .filter_map(|block| match block {
             Block::Attachment(file) => Some((file.path.clone(), file.snapshot)),
             _ => None,

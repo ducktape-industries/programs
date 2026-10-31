@@ -10,12 +10,12 @@ use crate::{Block, Mark, Notice, Span};
 /// spans are runs of one text split where a mark starts or ends, so they
 /// join as they are.
 pub fn plain_text(blocks: &[Block]) -> String {
-    plain_text_quoting(blocks, |_| None)
+    plain_text_quoting(blocks, &mut |_| None)
 }
 
 pub(crate) fn plain_text_quoting(
     blocks: &[Block],
-    mut quoted: impl FnMut(&[Span]) -> Option<String>,
+    quoted: &mut dyn FnMut(&[Span]) -> Option<String>,
 ) -> String {
     let joined = |spans: &[Span]| spans.iter().map(|s| s.text.as_str()).collect::<String>();
     let mut out = String::new();
@@ -27,6 +27,14 @@ pub(crate) fn plain_text_quoting(
             Block::Attachment(file) => file.name.clone(),
             Block::Notice(notice) => notice_text(notice),
             Block::Citations(citations) => crate::citations::text(citations),
+            Block::Details { summary, blocks } => {
+                let folded = plain_text_quoting(blocks, quoted);
+                let pieces = [joined(summary), folded];
+                let said: Vec<String> = (pieces.into_iter())
+                    .filter(|piece| !piece.is_empty())
+                    .collect();
+                said.join(" ")
+            }
             Block::Divider => continue,
         };
         if !out.is_empty() {
@@ -142,14 +150,7 @@ fn push_trimmed<'a>(out: &mut Vec<&'a str>, piece: &'a str) {
 }
 
 pub fn tags(blocks: &[Block]) -> Vec<String> {
-    let spans = blocks.iter().flat_map(|block| match block {
-        Block::Paragraph(spans) | Block::Quote(spans) => spans.as_slice(),
-        Block::Code { .. }
-        | Block::Divider
-        | Block::Attachment(_)
-        | Block::Notice(_)
-        | Block::Citations(_) => &[],
-    });
+    let spans = crate::every_block(blocks).flat_map(Block::spans);
     let mut out: Vec<String> = Vec::new();
     for span in spans.filter(|span| {
         !span
