@@ -815,7 +815,14 @@ fn choose(
         }
     }
     let mut no_notary = false;
+    let mut tiered = Vec::with_capacity(candidates.len());
     for (candidate, rule) in candidates {
+        let ranked_at = (kind.name.clone(), candidate.provider);
+        let tier = RANKS.get(ctx, &ranked_at)?.unwrap_or(0);
+        tiered.push((tier, candidate, rule));
+    }
+    tiered.sort_by_key(|(tier, _, _)| *tier);
+    for (_, candidate, rule) in tiered {
         let Some(row) = OFFERS.get(ctx, &key(&candidate))? else {
             continue;
         };
