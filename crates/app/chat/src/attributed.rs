@@ -1,6 +1,6 @@
 //! What chat tells attribution as a message is posted, edited or deleted: the accounts it
 //! mentions, in a direct message the counterpart it is written to, and in a thread reply the
-//! accounts that took part in the thread before it.
+//! accounts that started it, replied in it or were mentioned in it before that reply.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
@@ -8,7 +8,7 @@ use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 
 use crate::listen::{listeners, watchers};
-use crate::state::{PARTICIPANTS, message};
+use crate::state::{MENTIONED, PARTICIPANTS, message};
 use crate::{AccountNumber, Block, Mark, MsgRow, Principal, dm_peers, foreign_dm_peers};
 
 pub const MESSAGE: &str = "message";
@@ -49,16 +49,23 @@ fn thread_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Err
     let Some(root) = row.thread else {
         return Ok(Vec::new());
     };
-    let starter = message(ctx, &row.channel_id, root)?.author;
-    let scope = PARTICIPANTS.prefix_of(&(row.channel_id.clone(), root));
+    let opened = message(ctx, &row.channel_id, root)?;
+    let thread = (row.channel_id.clone(), root);
     let repliers = PARTICIPANTS
-        .scan(ctx, scope)?
+        .scan(ctx, PARTICIPANTS.prefix_of(&thread))?
         .into_iter()
         .filter(|(_, first)| *first < row.seq)
         .map(|((_, _, author), _)| author);
-    Ok(std::iter::once(starter)
+    let named = MENTIONED
+        .scan(ctx, MENTIONED.prefix_of(&thread))?
+        .into_iter()
+        .filter(|(_, first)| *first < row.seq)
+        .map(|((_, _, named), _)| named);
+    Ok(std::iter::once(opened.author)
         .chain(repliers)
+        .chain(named)
         .filter_map(|principal| principal.account())
+        .chain(mentioned(&opened.blocks))
         .collect())
 }
 
