@@ -111,7 +111,7 @@ impl Rig {
         let agent = self.world.agent;
         let (key, spot, text) = match (arrival.heard, arrival.spot) {
             (true, spot) => (ADA, spot, format!("<@{agent}> note {}", self.sent)),
-            (false, Spot::Dm) => (BO, Spot::Foot, format!("chatter {}", self.sent)),
+            (false, Spot::Dm | Spot::Thread) => (BO, Spot::Foot, format!("chatter {}", self.sent)),
             (false, spot) => (BO, spot, format!("chatter {}", self.sent)),
         };
         let before = held(&self.world.chain, self.thread).len();

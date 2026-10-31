@@ -12,7 +12,6 @@ fn single(config: &Config) -> String {
         pin: pin_of(PROVIDER),
         compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::default(),
-        branches: true,
         also_posts_in: Vec::new(),
     };
     prompt.write()

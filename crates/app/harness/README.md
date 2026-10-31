@@ -133,9 +133,7 @@ an optional `tool_continuation` (`async`, the default, or `sync`: before startin
 model request, wait until all outstanding tool calls have terminal results, except calls made
 with `detach: true` and nil tools; tools still run concurrently, and this setting refreshes
 for existing conversations),
-an optional `branches` (`true`, the default, or `false`: a new chat thread then reaches the
-canonical conversation instead of opening a branch of it; read as each message is routed, and
-an unreadable or malformed configuration opens none),
+an optional `branches`, accepted and ignored (harness opens no per-thread conversations),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
 beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). An
 optional `opens_with = [paths]` front-matter list (also in `Pin`) names files whose trimmed text
@@ -275,8 +273,9 @@ resolves for an account: its configuration path, the configuration and its provi
 route, or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so a mention of the agent, a direct message to it, a chat notice that concerns
 it (which starts a turn at once, as a mention does), or a reply in a chat thread it
-started or replied in (a light input under its default notices, which rides its next turn and
-starts none, as a reaction does; whole where it listens) reaches harness and continues the agent's one current thread,
+started, replied in or was mentioned in (a light input where it listens or keeps the default
+notices, which rides its next turn and starts none, as a reaction does; a reply in a thread it
+has no part in reaches it only when it mentions it, even where it listens) reaches harness and continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@network`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place,
 and the model answers each where it came from), when identity says the agent hears its
@@ -290,23 +289,10 @@ into the manager's current conversation when harness runs the manager, else as a
 notice in the manager's direct room with harness.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
-A message in a chat thread, or a channel message that mentions the agent, that would
-otherwise reach its current thread opens a branch instead, unless the agent's front matter
-says `branches = false`: a conversation bound to that
-thread (its root, or the message itself when it is a thread's first) that copies the
-current thread's frames from its last summary on, leaves the current thread current and
-keeps a tally of its own. Its requests open with every byte its current thread's last one
-sent: the same system prompt and cache key, the copied frames with the lane and answerer each
-turn had, and the account that thread last placed on preferred, so its first turn reads that
-thread's prompt cache. What it is for comes after them, as a light input opening its own, and again after each of
-its summaries, which leave out the frames that first said it. Messages in a direct-message channel, notices, reactions, a channel's top-level
-messages the agent only listens to, and the first input when no thread is current stay
-with the current thread. Each turn of a branch that finishes an answer (`end_turn` with no
-tool call) gives its closing text, the essentials that input asks for, to the agent's
-current thread as one light input, which rides that thread's next turn.
 Each message reaches one conversation of the agent: one that ends a message wait reaches
 the waiting conversation alone, as its wake, and no other conversation is told it; else it
-goes to the conversation bound to its place, else to a branch or the canonical one.
+goes to the conversation bound to its place (a thread's, then its channel's), else to the
+canonical one.
 A conversation bound to a place posts, reacts, listens and waits for messages there alone:
 a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
 wait, for another channel is
@@ -316,7 +302,10 @@ and deletes messages (no more) in each channel its agent's front matter lists in
 canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
 thread reply, edit or delete into a place bound to another open conversation of the same
 agent (a thread's binding first, then its channel's, as inputs route) is refused naming that
-conversation, which posts there; an agent that keeps a single conversation is never refused so.
+conversation, which posts there. A forge review of a change (`ReviewSubmit`, directly or booked)
+is held to the change's room the same way: only the conversation bound there reviews it, and
+any other is refused naming that one. An agent that keeps a single conversation is never
+refused so.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and
@@ -325,8 +314,8 @@ conversation that is neither, or closed already, is refused and stays as it is, 
 renew never leaves its place without a conversation.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
 conversation, its canonical one: every input it hears goes there, whatever the place (a
-room another conversation is bound to, a Forge review request, a chat thread), no branch
-opens, and harness refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
+room another conversation is bound to, a Forge review request, a chat thread), and harness
+refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
 while it has a current conversation; `Renew` of that conversation starts it afresh. A
 conversation bound before the setting was turned on hears nothing more, and what it
 holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
@@ -334,8 +323,7 @@ as the configuration's `single_conversation`.
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
-every place it is bound to (a branch, whose manual is its canonical conversation's, is
-told in a note instead, and again after each summary), and it answers each input where
+every place it is bound to, and it answers each input where
 it came from. It is refused
 for a conversation bound to no place (the canonical one already hears every place no
 other conversation is bound to) and while the agent has a conversation open there, and takes over the waits of the closed

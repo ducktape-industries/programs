@@ -8,6 +8,99 @@
       }
     ],
     [
+      "CheckState",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Pending",
+              "CheckState__Pending"
+            ],
+            [
+              1,
+              "Passed",
+              "CheckState__Passed"
+            ],
+            [
+              2,
+              "Failed",
+              "CheckState__Failed"
+            ],
+            [
+              3,
+              "Errored",
+              "CheckState__Errored"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CheckState__Errored",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Failed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Passed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CheckState__Pending",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CommitStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reporter",
+                "Principal"
+              ],
+              [
+                "context",
+                "String"
+              ],
+              [
+                "state",
+                "CheckState"
+              ],
+              [
+                "url",
+                "Option<String>"
+              ],
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Foreign",
       {
         "struct": {
@@ -91,8 +184,28 @@
               1,
               "SetRules",
               "Op__SetRules"
+            ],
+            [
+              2,
+              "SetReporters",
+              "Op__SetReporters"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__SetReporters",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reporters",
+                "Vec<Principal>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -322,6 +435,11 @@
               2,
               "Mirrored",
               "Query__Mirrored"
+            ],
+            [
+              3,
+              "Reporters",
+              "Query__Reporters"
             ]
           ]
         }
@@ -339,6 +457,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Query__Reporters",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -389,6 +515,11 @@
               2,
               "Mirrored",
               "Reply__Mirrored"
+            ],
+            [
+              3,
+              "Reporters",
+              "Reply__Reporters"
             ]
           ]
         }
@@ -401,6 +532,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Mirror>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Reporters",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Principal>"
             ]
           }
         }
@@ -530,6 +673,19 @@
       }
     ],
     [
+      "Vec<Principal>",
+      {
+        "sequence": {
+          "elements": "Principal",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Rule>",
       {
         "sequence": {
@@ -639,6 +795,11 @@
               7,
               "Dispatched",
               "Watched__Dispatched"
+            ],
+            [
+              8,
+              "Status",
+              "Watched__Status"
             ]
           ]
         }
@@ -816,6 +977,29 @@
               [
                 "by",
                 "Principal"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Watched__Status",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "commit",
+                "String"
+              ],
+              [
+                "status",
+                "CommitStatus"
               ]
             ]
           }

@@ -1170,24 +1170,13 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     reseal(ctx, thread, &asked)?;
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());
-    let branches = crate::agents::opens_branches(ctx, &agent.path);
-    let speaks_as = match crate::branches::canonical_of(ctx, thread.id)? {
-        Some(canonical) => crate::agents::thread(ctx, canonical)?,
-        None => thread.clone(),
-    };
-    let bound = binding(ctx, &speaks_as)?;
-    let also = crate::conversations::also(ctx, speaks_as.id)?;
-    system.push(manual(
-        agent,
-        &speaks_as.title,
-        bound.as_ref(),
-        &also,
-        branches,
-    ));
+    let bound = binding(ctx, thread)?;
+    let also = crate::conversations::also(ctx, thread.id)?;
+    system.push(manual(agent, &thread.title, bound.as_ref(), &also));
     system.push(crate::network_list::text(ctx));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
-    let cache_key = speaks_as.id.to_string();
+    let cache_key = thread.id.to_string();
     let header = Header {
         name: &model.name,
         max_tokens: config.max_tokens,
@@ -1513,7 +1502,6 @@ fn summarize(
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
-    crate::branches::summarized(ctx, thread)?;
     unseal(ctx, thread)
 }
 
@@ -1785,27 +1773,6 @@ fn acknowledge(
     Ok(quiet)
 }
 
-fn result_follows(ctx: &ExecCtx, thread: &ThreadRow, upto: u64) -> Result<bool, Error> {
-    let result = |body: &Body| body.input() && !matches!(body, Body::Post { .. });
-    for index in 0..thread.held {
-        if HELD
-            .get(ctx, &(thread.id, index))?
-            .is_some_and(|body| result(&body))
-        {
-            return Ok(true);
-        }
-    }
-    for seq in upto + 1..=thread.frames {
-        if FRAMES
-            .get(ctx, &(thread.id, seq))?
-            .is_some_and(|frame| result(&frame.body))
-        {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 fn record(
     ctx: &ExecCtx,
     thread: &mut ThreadRow,
@@ -1851,14 +1818,6 @@ fn record(
             window,
         },
     );
-    let answer_finished = reply.stop == Stop::EndTurn
-        && asked.is_empty()
-        && !result_follows(ctx, thread, upto)?
-        && !crate::calls::waited_open(ctx, thread.id)?;
-    let essentials = match answer_finished {
-        true => crate::branches::closing_words(&reply.said),
-        false => String::new(),
-    };
     let actual_model = reply.model.clone();
     let turn = Body::Turn {
         model: reply.model,
@@ -1876,7 +1835,6 @@ fn record(
         crate::model_change::answered(ctx, thread, &lane.provider, &actual_model)?;
     }
     tallies::turned(ctx, thread.id, &usage)?;
-    crate::branches::merged(ctx, thread, &essentials)?;
     let mut calls = Vec::new();
     let turn_frame = thread.frames;
     for (index, call, tool, input) in asked {

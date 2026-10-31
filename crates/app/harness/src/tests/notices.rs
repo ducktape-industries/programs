@@ -51,6 +51,15 @@ fn posts(world: &World) -> Vec<String> {
         .collect()
 }
 
+fn told(world: &World) -> Vec<String> {
+    let told = bodies(world).into_iter();
+    told.filter_map(|body| match body {
+        Body::Post { text, .. } | Body::Light { text, .. } => Some(text),
+        _ => None,
+    })
+    .collect()
+}
+
 fn talk(world: &World, choice: Choice) {
     let chain = &world.chain;
     world.opened("m0", "start a thread", Some(WINDOW));
@@ -87,7 +96,7 @@ fn talk(world: &World, choice: Choice) {
 fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
     let table = [
         (Choice::Every, [true, true, true]),
-        (Choice::Default, [false, true, false]),
+        (Choice::Default, [false, true, true]),
         (Choice::Mentions, [false, true, false]),
         (Choice::Off, [false, false, false]),
     ];
@@ -96,7 +105,7 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
         let world = world();
         let chain = &world.chain;
         talk(&world, choice);
-        let heard = posts(&world);
+        let heard = told(&world);
         for (words, delivered) in words.into_iter().zip(delivered) {
             let times = heard.iter().filter(|text| text.ends_with(words)).count();
             assert_eq!(
@@ -165,9 +174,10 @@ fn a_reply_in_its_own_thread_rides_the_agents_next_turn_and_starts_none() {
         .filter(|body| matches!(body, Body::Light { text, .. } if text.ends_with(THREADED)))
         .count();
     assert_eq!(light, 1, "it rides the next turn as a light input");
-    let heard = posts(&world);
-    let as_a_post = heard.iter().any(|text| text.ends_with(THREADED));
-    assert!(!as_a_post, "{heard:?}");
+    let as_a_post = bodies(&world)
+        .into_iter()
+        .any(|body| matches!(body, Body::Post { text, .. } if text.ends_with(THREADED)));
+    assert!(!as_a_post, "it never arrives as a post");
     assert!(
         assigned(chain, SERVICE).is_empty(),
         "a thread reply starts no turn"

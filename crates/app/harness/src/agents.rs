@@ -1,6 +1,6 @@
 //! The agents harness runs: an agent's setup (identity, its configuration file, its model), and
 //! what it hears from whom it answers, routed to the conversation bound to its chat thread or
-//! channel, else a branch of its canonical one that a new chat thread opens, else the canonical one.
+//! channel, else the canonical one.
 use ::program::{
     BlobId, Ctx, Error, ExecCtx, Foreign, Party, Principal, ProgramId, QueryCtx, code, not_found,
     unauthorized, unexpected_reply, wrong_state,
@@ -169,7 +169,6 @@ pub(crate) fn configured_file(
         pin,
         compaction_instruction,
         tool_continuation,
-        branches: _,
         also_posts_in: _,
     } = parsed;
     let configured = match &pin.provider {
@@ -177,13 +176,6 @@ pub(crate) fn configured_file(
         None => Configured::Unprovided { snapshot, config },
     };
     Ok((configured, pin, compaction_instruction, tool_continuation))
-}
-
-pub(crate) fn opens_branches(ctx: &QueryCtx, path: &str) -> bool {
-    match prompt(ctx, path) {
-        Some(parsed) => parsed.branches && !parsed.config.single_conversation,
-        None => false,
-    }
 }
 
 pub(crate) fn keeps_one(ctx: &QueryCtx, path: &str) -> bool {
@@ -400,34 +392,15 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn conversation_words(
-    title: &str,
-    bound: Option<&Place>,
-    also: &[Place],
-    branches: bool,
-) -> String {
+fn conversation_words(title: &str, bound: Option<&Place>, also: &[Place]) -> String {
     let others: Vec<&Place> = also.iter().filter(|place| Some(*place) != bound).collect();
-    let canonical_alone = bound.is_none() && !branches;
-    if canonical_alone {
+    let Some(place) = bound else {
         return format!(
             "- Conversation: {title}. It is your canonical conversation: every message to you \
              arrives here, from every person and every place (channels, direct messages, \
              threads), except from a place one of your other conversations is bound to. Each \
              names who wrote it and where. Answer each where it came from: chat_post to its \
              channel, with reply_to for its thread."
-        );
-    }
-    let Some(place) = bound else {
-        return format!(
-            "- Conversation: {title}. It is your canonical conversation: every message to you \
-             arrives here, from every person and every place (channels, direct messages), \
-             except from a place one of your other conversations is bound to, and except a \
-             message in a chat thread or one in a channel that mentions you: that one opens a \
-             branch of this conversation bound to its thread, which starts from this \
-             conversation's context and answers there, and each answer the branch finishes \
-             comes back here as one input with its essentials. Each names who wrote it and \
-             where. Answer each where it came from: chat_post to its channel, with reply_to \
-             for its thread."
         );
     };
     let answer = match place {
@@ -468,13 +441,7 @@ pub(crate) fn listed(places: &[&Place]) -> String {
     }
 }
 
-pub(crate) fn manual(
-    agent: &Agent,
-    title: &str,
-    bound: Option<&Place>,
-    also: &[Place],
-    branches: bool,
-) -> String {
+pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[Place]) -> String {
     // the topic itself stays out: the system prompt opens every request, and a line in it that
     // changed would miss the prompt cache from there on
     format!(
@@ -496,8 +463,10 @@ pub(crate) fn manual(
          the full commit id from a forge read, never pasted: a code block over 10 lines is \
          refused.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
-         yourself: Listen (every message), SetNotices with no notices (mentions, the default; a \
-         reply in a thread you took part in reaches you as a light input), Mentions (mentions only) or Off (nothing). Direct messages \
+         yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
+         default), Mentions (mentions only) or Off (nothing). Under Listen or the default, a \
+         reply in a thread you started, replied in or were mentioned in reaches you as a light \
+         input; a reply in any other thread reaches you only when it mentions you. Direct messages \
          always reach you, and a message wait still ends with its message. A reaction on one of your messages reaches you as \
          a light input: it never starts a turn by itself and rides your next one, unless it \
          ends a message wait (from its reactor, or mentions_me).\n\
@@ -513,7 +482,7 @@ pub(crate) fn manual(
         name = agent.name,
         number = agent.number,
         manager = agent.manager,
-        conversation = conversation_words(title, bound, also, branches),
+        conversation = conversation_words(title, bound, also),
     )
 }
 
@@ -590,19 +559,6 @@ enum Heard {
 impl Heard {
     fn light(self) -> bool {
         matches!(self, Heard::Thread | Heard::Reaction)
-    }
-
-    fn opens_a_branch(self, in_thread: bool) -> bool {
-        match self {
-            Heard::Mention => true,
-            Heard::Listen => in_thread,
-            Heard::Direct
-            | Heard::Thread
-            | Heard::Watch
-            | Heard::Waited
-            | Heard::Notice
-            | Heard::Reaction => false,
-        }
     }
 
     fn addressed(self) -> bool {
@@ -937,17 +893,9 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
     };
-    let branch_at = posted
-        .as_ref()
-        .filter(|row| why.opens_a_branch(row.thread.is_some()))
-        .filter(|row| !chat::is_direct(&row.channel_id))
-        .map(|row| Place::Thread {
-            channel: row.channel_id.clone(),
-            root: row.thread.unwrap_or(row.seq),
-        });
     let (mut thread, reached) = match review {
         Some(found) => found,
-        None => route(ctx, &agent, &places, place, branch_at)?,
+        None => route(ctx, &agent, &places, place)?,
     };
     PLACES.put(ctx, &(agent.number, reached), &thread.id);
     if let Some(row) = queued {
@@ -1006,8 +954,9 @@ fn message_channel(ctx: &QueryCtx, change: &Change) -> Result<Option<String>, Er
 }
 
 // whether a chat message reaches the agent, by what it chose for the message's room in chat:
-// every message where it listens; else a mention or a reply in its thread by default, a mention
-// alone when cut to mentions, nothing when off. A direct message always reaches it, and what chat
+// where it listens, every top-level message and a reply in a thread it takes part in; else a
+// mention or a reply in its thread by default, a mention alone when cut to mentions, nothing when
+// off. A direct message always reaches it, and what chat
 // relates to it only for a wait (`watch`) never does
 fn chooses(
     ctx: &QueryCtx,
@@ -1018,17 +967,17 @@ fn chooses(
     if matches!(why, Heard::Watch | Heard::Waited) {
         return Ok(None);
     }
-    let Some(channel) = message_channel(ctx, change)? else {
+    let Some(row) = posted(ctx, change)? else {
         return Ok(Some(why));
     };
-    if chat::is_direct(&channel) {
+    if chat::is_direct(&row.channel_id) {
         return Ok(Some(why));
     }
-    Ok(match chosen(ctx, agent.number, &channel)? {
-        (true, _) => Some(match why {
-            Heard::Thread => Heard::Listen,
-            other => other,
-        }),
+    Ok(match chosen(ctx, agent.number, &row.channel_id)? {
+        (true, _) => match why {
+            Heard::Listen if row.thread.is_some() => None,
+            other => Some(other),
+        },
         (false, None) => matches!(
             why,
             Heard::Mention | Heard::Direct | Heard::Thread | Heard::Notice | Heard::Reaction

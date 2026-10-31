@@ -304,6 +304,9 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Watched(forge::Watched::Reviewed { repo, n, .. }) => {
             (format!("Hear change {repo}#{n} reviewed"), Vec::new())
         }
+        Op::Watched(forge::Watched::Status { repo, commit, .. }) => {
+            (format!("Hear a status on {repo} at {commit}"), Vec::new())
+        }
         Op::Trigger { repo, commit } => (
             format!("Run the workflows of {repo}"),
             vec![field("commit", Value::text(commit))],

@@ -402,3 +402,31 @@ fn migrate_moves_a_renamed_watcher_and_it_hears_the_next_push_under_its_new_id()
     assert_eq!(renamed, [moved("refs/heads/main", None, Some(root))]);
     assert!(heard(&sandbox).is_empty(), "the old id hears nothing");
 }
+
+#[test]
+fn a_watcher_hears_each_status_a_reporter_sets() {
+    let sandbox = watched();
+    let feature = open_feature(&sandbox);
+    let status = Op::Status {
+        repo: "project".into(),
+        commit: feature.to_hex(),
+        context: "ci/test".into(),
+        state: forge::CheckState::Failed,
+        url: None,
+    };
+    act(&sandbox, OWNER, &status).unwrap();
+    let Some(Watched::Status {
+        repo,
+        commit,
+        status,
+    }) = heard(&sandbox).last().cloned()
+    else {
+        panic!("{:?}", heard(&sandbox));
+    };
+    assert_eq!((repo.as_str(), commit), ("project", feature.to_hex()));
+    assert_eq!(status.reporter, person(OWNER));
+    assert_eq!(
+        (status.context.as_str(), status.state),
+        ("ci/test", forge::CheckState::Failed)
+    );
+}

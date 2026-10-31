@@ -2,7 +2,7 @@
 use ::program::{Error, ExecCtx, QueryCtx, capacity, invalid, wrong_state};
 use store::Listing;
 
-use crate::contract::{CheckState, CommitStatus, PageResponse, Principal};
+use crate::contract::{CheckState, CommitStatus, PageResponse, Principal, Watched};
 use crate::state::{STATUS_REQUIRED, STATUSES, load_bounds, load_repo, parse_oid, repo_hash};
 
 pub(crate) struct Report {
@@ -39,7 +39,15 @@ pub(crate) fn status(
     crate::collect::reached(ctx, &crate::collect::hex_roots([&Some(commit.clone())]))?;
     let key = (repo.to_owned(), commit, actor.clone(), row.context.clone());
     STATUSES.put(ctx, &key, &row);
-    Ok(())
+    let (repo, commit, _, _) = key;
+    crate::watchers::tell(
+        ctx,
+        &Watched::Status {
+            repo,
+            commit,
+            status: row,
+        },
+    )
 }
 
 pub(crate) fn statuses(

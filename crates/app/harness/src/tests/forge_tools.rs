@@ -851,3 +851,38 @@ fn a_forge_grep_with_mixed_spans_judges_each_file_s_last_lines_in_that_file_alon
     assert_eq!(said["hits"], json!([first, before, last]));
     assert_eq!(said["skipped"], json!(1));
 }
+
+#[test]
+fn a_review_from_a_conversation_other_than_the_one_bound_to_its_change_room_is_refused_naming_it() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "open a change", Some(WINDOW));
+    seeded(&world, thread);
+    let open = json!({ "repo": "notes", "from": "dev", "into": "main", "title": "dev's own" });
+    turn(chain, 7, &[("o1", "forge_change_open", open)]);
+    let n = answered(chain, thread, "o1")["number"].as_u64().unwrap();
+    let bind = Op::OpenThread {
+        agent: world.agent,
+        place: Place::Channel {
+            channel: forge::room_of("notes", n),
+        },
+    };
+    let room: u64 = abi::decode(&chain.submit(signed(ADA), PROGRAM, &bind).unwrap()).unwrap();
+    let comment = json!({ "repo": "notes", "number": n, "body": "Looks fine." });
+    turn(chain, 9, &[("o2", "forge_change_comment", comment)]);
+    let text = refusal(chain, thread, "o2");
+    let named = format!(
+        "is bound to conversation {room} of agent {}: review that change",
+        world.agent
+    );
+    assert!(text.contains(&named), "{text}");
+    let asked = forge::Query::Change {
+        repo: "notes".into(),
+        n,
+        page: PageRequest::first(8),
+    };
+    let forge::Reply::Change { reviews, .. } = chain.query(forge::PROGRAM, &asked).unwrap() else {
+        panic!("a change answers Change")
+    };
+    assert!(reviews.items.is_empty(), "{:?}", reviews.items);
+}

@@ -554,7 +554,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     SECTIONS.table(),
     crate::network_list::LIST.table(),
     INHERITED_THROUGH.table(),
-    crate::branches::BRANCHES.table(),
     crate::gather::GROUPS_TABLE,
     crate::gather::PARENTS_TABLE,
     crate::model_change::CHANGES.table(),

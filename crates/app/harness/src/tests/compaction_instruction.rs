@@ -10,7 +10,6 @@ fn configure(chain: &MockChain, instruction: Option<&str>, provider: &str) {
         pin: pin_of(provider),
         compaction_instruction: instruction.map(str::to_owned),
         tool_continuation: crate::config::ToolContinuation::default(),
-        branches: false,
         also_posts_in: Vec::new(),
     };
     commit(chain, ADA, CONFIG, &parsed.write());
@@ -302,7 +301,6 @@ fn interleaved_summaries(second_instruction: Option<&str>) {
         pin: pin_of(model_wire::codex::PROVIDER),
         compaction_instruction: second_instruction.map(str::to_owned),
         tool_continuation: crate::config::ToolContinuation::default(),
-        branches: false,
         also_posts_in: Vec::new(),
     };
     commit(chain, ADA, second_path, &second_config.write());

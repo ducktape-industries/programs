@@ -137,7 +137,7 @@ pub(crate) fn deliver(ctx: &ExecCtx, agent: AccountNumber) -> Result<(), Error> 
         };
         let places = chat_places(&queued.channel, queued.thread);
         let place = format!("{}/{}", chat::PROGRAM, queued.channel);
-        let (row, at) = route(ctx, &runs, &places, place, None)?;
+        let (row, at) = route(ctx, &runs, &places, place)?;
         THREADS.put(ctx, &row.id, &row);
         PLACES.put(ctx, &(agent, at), &row.id);
         reached.entry(row.id).or_default().push((seq, queued));
