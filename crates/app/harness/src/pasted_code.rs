@@ -10,8 +10,7 @@ pub(crate) fn validate(payload: &[u8]) -> Result<(), Error> {
         Ok(chat::Op::PostMessage { blocks, .. } | chat::Op::EditMessage { blocks, .. }) => blocks,
         _ => return Ok(()),
     };
-    let longest = blocks
-        .iter()
+    let longest = chat::every_block(&blocks)
         .filter_map(|block| match block {
             Block::Code { lang, text } => {
                 let spec = lang
@@ -70,5 +69,12 @@ mod tests {
         assert!(validate(&post(&fenced("spec", 40))).is_ok());
         let lines: Vec<String> = (1..=40).map(|line| format!("line {line}")).collect();
         assert!(validate(&post(&lines.join("\n"))).is_ok());
+    }
+
+    #[test]
+    fn a_code_block_folded_in_details_is_held_to_the_same_length() {
+        let folded = format!("Done.\n<details>\n{}\n</details>", fenced("rust", 11));
+        let refused = validate(&post(&folded)).unwrap_err();
+        assert!(refused.message.contains("a code block of 11 lines"));
     }
 }

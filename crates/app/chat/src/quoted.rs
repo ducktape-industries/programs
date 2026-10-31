@@ -27,7 +27,7 @@ impl<'a> Quoting<'a> {
 
     pub(crate) fn fill(&mut self, row: &mut MsgRow) -> Result<(), Error> {
         let mut said = Vec::new();
-        for block in &row.blocks {
+        for block in crate::every_block(&row.blocks) {
             let Block::Quote(spans) = block else {
                 continue;
             };
@@ -37,7 +37,7 @@ impl<'a> Quoting<'a> {
             return Ok(());
         }
         let mut said = said.into_iter();
-        row.text = crate::text::plain_text_quoting(&row.blocks, |_| said.next().flatten());
+        row.text = crate::text::plain_text_quoting(&row.blocks, &mut |_| said.next().flatten());
         Ok(())
     }
 

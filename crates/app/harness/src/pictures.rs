@@ -164,8 +164,7 @@ fn webp(bytes: &[u8]) -> Option<(u32, u32)> {
 }
 
 pub(crate) fn of_message(blocks: &[chat::Block]) -> Vec<Picture> {
-    blocks
-        .iter()
+    chat::every_block(blocks)
         .filter_map(|block| match block {
             chat::Block::Attachment(file) if file.content_type.starts_with("image/") => {
                 Some(Picture {
@@ -180,7 +179,8 @@ pub(crate) fn of_message(blocks: &[chat::Block]) -> Vec<Picture> {
             | chat::Block::Quote(_)
             | chat::Block::Divider
             | chat::Block::Notice(_)
-            | chat::Block::Citations(_) => None,
+            | chat::Block::Citations(_)
+            | chat::Block::Details { .. } => None,
         })
         .collect()
 }
