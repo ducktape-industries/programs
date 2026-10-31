@@ -80,6 +80,7 @@ fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
                 .flex_1()
                 .min_w_0()
                 .overflow_y_scroll()
+                .mr(-space::BLOCK)
                 .child(side),
         )
         .into_any_element()
