@@ -188,11 +188,12 @@ Ours, defined in this crate:
 
 `artifact(id, link)` delegates presentation and activation to the host. The
 host shows a document card with the filename and actual source program;
-opening it uses the fenced artifact viewer (an inline page on desktop, a
-full-screen sheet on iOS). A host without an artifact viewer can open its
-link instead. `.open()` says the page is what the view shows there (a
-file opened, not a link mentioned): a host with a web view then draws the
-page at once, with no card to press first. The element takes no
+pressing it opens the page in the fenced artifact viewer, a window of its
+own (the desktop's and the browser's Artifact window, a full-screen sheet on
+iOS and in a phone's browser). A host without an artifact viewer can open its
+link instead. A card never plays its page inline. `.open()` says the page is
+what the view shows there (a file opened, not a link mentioned): a host with a
+web view then draws the page in place, with no card to press first. The element takes no
 listeners: reading, reloading and opening belong to the host. Files, blobs and zip members retain their
 existing access checks, and the view must declare `Capability::Artifact`.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put

@@ -81,10 +81,10 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   and a line that is one `duck://` link on the reader's chain to a page (a
   files path ending `.html` or `.htm`, or a blob `duck://<chain>/blobs/<hex>`)
   as the artifact it names (the SDK's `artifact`, so the manifest declares
-  `artifact`): the app draws the page as tall as it is and reloads it when the
-  file changes, or the link alone where it has no web view; a link inside a
+  `artifact`): the app draws its card, which opens the page in the app's
+  Artifact window and reloads it when the file changes; a link inside a
   sentence stays a link; a file a message carries whose name ends `.html` or
-  `.htm` draws the same way, in place of its card: the page at its files path,
+  `.htm` draws the same way, an artifact card for the page at its files path,
   live like any artifact, so an edit to that path reloads it; one whose name
   ends `.zip` keeps its card, and when the zip holds an `index.html` at its
   root (read from its central directory: the end record, then the directory,
