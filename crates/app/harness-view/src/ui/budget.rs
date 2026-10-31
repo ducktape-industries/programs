@@ -9,12 +9,12 @@ use view::design::{Ladder, space, text};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use super::caption;
+use super::{caption, fold, opened};
 use crate::Agents;
 use crate::read::{Budgeted, Next, Ranked};
 use crate::words::{
-    BUDGET_BACKUP, BUDGET_ORDER, BUDGET_STAYS, budget_calls, budget_name, budget_next,
-    budget_percent, budget_provider, budget_resets, budget_stop_label, budget_swapped,
+    BUDGET_BACKUP, BUDGET_ORDER, BUDGET_STAYS, BUDGET_UNOFFERED, budget_calls, budget_name,
+    budget_next, budget_percent, budget_provider, budget_resets, budget_stop_label, budget_swapped,
     budget_turns, budget_via,
 };
 
@@ -106,9 +106,16 @@ pub(crate) fn tier_of(tiers: &[Ranked], offer: &OfferView) -> u32 {
     ranked.map_or(0, |ranked| ranked.tier)
 }
 
-pub(crate) fn admitted_tier(tiers: &[Ranked], offer: Option<&OfferView>) -> Option<u32> {
-    let admitted = offer.filter(|view| view.admitted);
-    admitted.map(|offer| tier_of(tiers, offer))
+pub(crate) fn rank_of(offers: &[OfferView], tiers: &[Ranked], row: &AccountBudget) -> Option<u32> {
+    let serves = |view: &&OfferView| {
+        let reach = &view.offer.offer.reach;
+        view.admitted && matches!(reach, Reach::Egress { service, .. } if *service == row.service)
+    };
+    let offer = match offer_of(offers, row) {
+        Some(offer) => Some(offer).filter(|view| view.admitted),
+        None => offers.iter().find(serves),
+    };
+    offer.map(|offer| tier_of(tiers, offer))
 }
 
 fn taken_first(state: AccountState) -> u8 {
@@ -130,7 +137,7 @@ pub(crate) fn in_order(
 ) {
     members.sort_by_key(|row| {
         let offer = offer_of(offers, row);
-        let tier = admitted_tier(tiers, offer);
+        let tier = rank_of(offers, tiers, row);
         let state = account_state(row, offer, picked(next, offer), now);
         (
             tier.is_none(),
@@ -277,17 +284,18 @@ pub(crate) fn placed_on<'a>(placed: &'a [PlacedTurn], row: &AccountBudget) -> Ve
     placed.iter().filter(on).collect()
 }
 
-pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Stateful<Div>> {
+pub(crate) fn strip(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
     let read = view.budget.ready()?;
     let report = &read.report.budget;
     let roster = view.roster.ready();
     let now = roster.map_or(report.time, |roster| roster.now.max(report.time));
     let mut rows = freshest(&report.accounts);
     rows.extend(&read.unread);
-    let name = |agent: u64| match roster {
-        Some(roster) => roster.name(agent),
-        None => format!("account {agent}"),
-    };
     let strip = div()
         .id("budget")
         .flex()
@@ -298,7 +306,7 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
     let none = "No model answer has named its usage windows yet.";
     Some(match rows.is_empty() {
         true => strip.child(caption(none, theme)),
-        false => strip.children(groups(&rows, read, &name, now, view.rem, theme, ladder)),
+        false => strip.children(groups(&rows, read, now, view, cx, theme, ladder)),
     })
 }
 
@@ -321,17 +329,29 @@ fn widest(rows: &[&AccountBudget], rem: f32) -> Pixels {
     full(windows.max(1) as f32, rem)
 }
 
+type Line<'a> = (usize, &'a AccountBudget, AccountState);
+
+fn unoffered(line: &Line) -> bool {
+    line.2 == AccountState::Unoffered
+}
+
 fn groups(
     rows: &[&AccountBudget],
     read: &Budgeted,
-    name: &dyn Fn(u64) -> String,
     now: u64,
-    rem: f32,
+    view: &Agents,
+    cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<Div> {
+    let roster = view.roster.ready();
+    let naming = |agent: u64| match roster {
+        Some(roster) => roster.name(agent),
+        None => format!("account {agent}"),
+    };
+    let name: &dyn Fn(u64) -> String = &naming;
     let facts = &read.report.facts;
-    let widest = widest(rows, rem);
+    let widest = widest(rows, view.rem);
     let found = grouped(rows, facts, &read.routes);
     let shown = found.into_iter().map(|(provider, mut members)| {
         in_order(&mut members, &read.offers, &read.tiers, &read.next, now);
@@ -368,22 +388,45 @@ fn groups(
         });
         let stays = why.is_some().then(|| caption(BUDGET_STAYS, theme));
         let away = budget_turns(&floating, "unpinned", name).map(|words| caption(words, theme));
-        let rows = members.into_iter().enumerate().map(|(above, row)| {
+        let lines: Vec<Line> = members
+            .into_iter()
+            .enumerate()
+            .map(|(above, row)| {
+                let offer = offer_of(&read.offers, row);
+                let state = account_state(row, offer, picked(&read.next, offer), now);
+                (above + 1, row, state)
+            })
+            .collect();
+        let line = |(place, row, state): Line| {
             let offer = offer_of(&read.offers, row);
-            let state = account_state(row, offer, picked(&read.next, offer), now);
             let turns = budget_turns(&placed_on(&read.placed, row), "in flight", name);
-            let tier = admitted_tier(&read.tiers, offer);
+            let tier = rank_of(&read.offers, &read.tiers, row);
             let shown = Shown {
                 fact: fact(facts, row),
                 state,
                 near: near_limit(row, now),
                 turns,
-                place: above + 1,
+                place,
                 backup: tier.is_some_and(|tier| tier > 0),
                 stop: offer.and_then(|offer| stop_of(&read.offers, offer)),
             };
             account(row, shown, now, theme, ladder)
-        });
+        };
+        let mut rows = Vec::new();
+        for run in lines.chunk_by(|a, b| unoffered(a) == unoffered(b)) {
+            let folded = ranked && unoffered(&run[0]);
+            let key = format!("budget-unoffered-{}", run[0].1.account);
+            let open = !folded || opened(view, &key, false);
+            if folded {
+                let count = Some(run.len().to_string());
+                let label = caption(BUDGET_UNOFFERED, theme);
+                let head = fold(key, open, label, count, cx, theme, ladder);
+                rows.push(head.border_b_1().border_color(theme.border));
+            }
+            if open {
+                rows.extend(run.iter().copied().map(&line));
+            }
+        }
         let group = div()
             .flex()
             .flex_col()

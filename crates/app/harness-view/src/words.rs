@@ -849,6 +849,7 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
 
 pub(crate) const BUDGET_ORDER: &str = "Used top to bottom. Each account rests once a window reaches its stop, and comes back after it resets.";
 pub(crate) const BUDGET_BACKUP: &str = "backup: used once the accounts above rest or refuse";
+pub(crate) const BUDGET_UNOFFERED: &str = "Not offered";
 
 pub(crate) fn budget_stop_label(name: &str, stop: Option<u64>) -> String {
     match stop {

@@ -36,7 +36,7 @@ pub(super) fn render(
         .flex_col()
         .gap(space::BLOCK)
         .child(head(view, cx, theme, ladder))
-        .children(super::budget::strip(view, theme, ladder))
+        .children(super::budget::strip(view, cx, theme, ladder))
         .child(super::tokens::render(view, cx, theme, ladder))
         .child(body)
         .into_any_element()
