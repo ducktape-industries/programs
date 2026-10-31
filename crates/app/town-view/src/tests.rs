@@ -16,7 +16,7 @@ fn frame(cx: &mut TestAppContext, millis: u64) {
     cx.simulate_animation_frame(Duration::from_millis(millis));
 }
 
-fn key_repeat(cx: &mut TestAppContext, key: &str) {
+fn key_repeat(cx: &mut TestAppContext, key: &'static str) {
     let event = KeyDownEvent {
         keystroke: Keystroke::parse(key).unwrap(),
         is_held: true,
@@ -596,7 +596,7 @@ fn diagonal_slides_along_an_edge_and_stops_requesting_at_the_corner() {
 
 // Explicit host timestamps let several input changes happen between display frames.
 // These tests exercise the real SDK dispatch and Town listeners, not just the model.
-fn press_at(cx: &mut TestAppContext, key: &str, at_micros: u64, repeated: bool) {
+fn press_at(cx: &mut TestAppContext, key: &'static str, at_micros: u64, repeated: bool) {
     cx.set_input_clock(Duration::from_micros(at_micros));
     let event = KeyDownEvent {
         keystroke: Keystroke::parse(key).unwrap(),
@@ -772,7 +772,7 @@ fn shortcut_modifier_settles_its_last_interval_and_never_resumes_old_input() {
 fn one_tick_can_hold_a_complete_tap_and_direction_change_without_a_draw() {
     let (mut cx, town) = focused_town();
     let handlers = cx.interactivity("town-scene").clone();
-    let down = |key: &str, at_micros| {
+    let down = |key: &'static str, at_micros| {
         let event = KeyDownEvent {
             keystroke: Keystroke::parse(key).unwrap(),
             is_held: false,
@@ -787,7 +787,7 @@ fn one_tick_can_hold_a_complete_tap_and_direction_change_without_a_draw() {
             },
         }
     };
-    let up = |key: &str, at_micros| {
+    let up = |key: &'static str, at_micros| {
         let event = KeyUpEvent {
             keystroke: Keystroke::parse(key).unwrap(),
         };

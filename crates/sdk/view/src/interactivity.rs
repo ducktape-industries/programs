@@ -81,7 +81,7 @@ pub(crate) struct Interactions {
     capture_mouse_pressure: Vec<EventListener<gpui::MousePressureEvent>>,
     mouse_move: Vec<EventListener<gpui::MouseMoveEvent>>,
     mouse_exit: Vec<EventListener<gpui::MouseExitEvent>>,
-    scroll_wheel: Vec<EventListener<gpui::ScrollWheelEvent>>,
+    scroll_wheel: Vec<EventListener<gpui::ScrollEvent>>,
     pinch: Vec<EventListener<gpui::PinchEvent>>,
     capture_pinch: Vec<EventListener<gpui::PinchEvent>>,
     key_down: Vec<EventListener<gpui::KeyDownEvent>>,
@@ -310,7 +310,7 @@ pub trait InteractiveElement: Sized {
 
     fn on_scroll_wheel(
         mut self,
-        listener: impl Fn(&gpui::ScrollWheelEvent, &mut Window, &mut App) + 'static,
+        listener: impl Fn(&gpui::ScrollEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.interactivity()
             .interactions()

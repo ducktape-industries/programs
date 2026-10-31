@@ -735,7 +735,7 @@ impl TestAppContext {
         self.run(events);
     }
     /// A wheel or trackpad scroll over `key`: every listener up the chain.
-    pub fn simulate_scroll_wheel(&mut self, key: &str, event: gpui::ScrollWheelEvent) {
+    pub fn simulate_scroll_wheel(&mut self, key: &str, event: gpui::ScrollEvent) {
         let event = wire::interactivity::ScrollWheel::from(&event);
         let events = self.along_chain(
             key,
@@ -1257,7 +1257,8 @@ fn micros(time: std::time::Duration) -> u64 {
 }
 
 fn keystroke_of(keystroke: &str) -> gpui::Keystroke {
-    gpui::Keystroke::parse(keystroke).expect("a keystroke gpui reads")
+    gpui::Keystroke::parse_with_os(keystroke, gpui::OperatingSystem::Unknown)
+        .expect("a keystroke gpui reads")
 }
 
 fn route(chain: &[&Node], key: &str, what: &str, pick: fn(&Interactivity) -> Option<u32>) -> u32 {
@@ -1326,9 +1327,11 @@ fn consumed_at(chain: &[&Node], keystroke: &gpui::Keystroke) -> Option<(usize, O
             continue;
         };
         let consumes = interactivity.consumes_keys.iter().any(|consumed| {
-            gpui::Keystroke::parse(consumed).is_ok_and(|consumed| {
-                consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
-            })
+            gpui::Keystroke::parse_with_os(consumed, gpui::OperatingSystem::Unknown).is_ok_and(
+                |consumed| {
+                    consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
+                },
+            )
         });
         if consumes {
             return Some((at, None));

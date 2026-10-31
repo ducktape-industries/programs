@@ -11,8 +11,9 @@ pub use gpui::{
     ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,
-    ScrollStrategy, ScrollWheelEvent, SharedString, StrikethroughStyle, StyleRefinement, Styled,
-    Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px, rems, rgb,
+    ScrollEvent, ScrollEvent as ScrollWheelEvent, ScrollStrategy, SharedString, StrikethroughStyle,
+    StyleRefinement, Styled, Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px,
+    rems, rgb,
 };
 pub use view_derive::IntoElement;
 pub use view_wire as wire;
@@ -80,13 +81,14 @@ pub mod prelude {
         Live, Loadable, MediaState, MediaStatus, Memo, MicHandle, ModifiersChangedEvent,
         MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent,
         MouseUpEvent, ObjectFit, PageSocket, ParentElement, PinchEvent, Pixels, Playback, Pushed,
-        Render, RenderOnce, Reread, Role, ScrollHandle, ScrollStrategy, ScrollWheelEvent,
-        SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled, StyledImage,
-        StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme, Tint,
-        TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState, Window,
-        anchored, artifact, blob_img, camera, canvas, deferred, design, div, export_notifier,
-        export_view, hsla, img, list, memo, microphone, modal_overlay, px, remote_audio,
-        remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg, uniform_list, web,
+        Render, RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy,
+        ScrollWheelEvent, SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled,
+        StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme,
+        Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState,
+        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div,
+        export_notifier, export_view, hsla, img, list, memo, microphone, modal_overlay, px,
+        remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg,
+        uniform_list, web,
     };
 }
 mod text;

@@ -17,7 +17,11 @@ pub(super) fn sanitize_interactivity(
         walk.style(style)?;
     }
     let keys = &interactivity.consumes_keys;
-    if keys.iter().any(|key| gpui::Keystroke::parse(key).is_err()) {
+    let os = gpui::OperatingSystem::Unknown;
+    if keys
+        .iter()
+        .any(|key| gpui::Keystroke::parse_with_os(key, os).is_err())
+    {
         return Err("a consumed key gpui cannot read");
     }
     if interactivity.consumes_click && interactivity.on_click.is_none() {

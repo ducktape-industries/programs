@@ -403,7 +403,10 @@ impl Forge {
         cx: &mut Context<Self>,
     ) {
         let modifiers = event.keystroke.modifiers;
-        match (event.keystroke.key.as_str(), modifiers.secondary()) {
+        match (
+            event.keystroke.key.as_str(),
+            modifiers.control || modifiers.platform,
+        ) {
             ("f", true) => {
                 self.open_find(cx);
                 window.focus(crate::id("forge-find-field"));

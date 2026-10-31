@@ -424,7 +424,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
     assert!(claims.is_empty() && on_key.is_none() && options.read_only);
 }
 
-fn key(keystroke: &str) -> wire::keyboard::KeyState {
+fn key(keystroke: &'static str) -> wire::keyboard::KeyState {
     (&Keystroke::parse(keystroke).unwrap()).into()
 }
 
@@ -455,7 +455,7 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
         },
     ];
     let mut draft = caret("@A", 2);
-    let press = |draft: &mut Draft, keystroke: &str, repeat: bool| {
+    let press = |draft: &mut Draft, keystroke: &'static str, repeat: bool| {
         let tag = draft.key_tag(&key(keystroke), repeat, &choices)?;
         Some(draft.act(&tag, "c/editor", &choices))
     };

@@ -507,13 +507,13 @@ pub(crate) fn code(
                       app: &mut App| {
                     let word =
                         at.and_then(|at| names.iter().find(|word| word.contains(&at)).cloned());
-                    let pointed =
-                        word.filter(|_| event.modifiers.secondary())
-                            .map(|word| Pointed {
-                                line: index + 1,
-                                word,
-                                at: (event.position.x.into(), event.position.y.into()),
-                            });
+                    let pointed = word
+                        .filter(|_| event.modifiers.control || event.modifiers.platform)
+                        .map(|word| Pointed {
+                            line: index + 1,
+                            word,
+                            at: (event.position.x.into(), event.position.y.into()),
+                        });
                     let _ = this.update(app, |forge, cx| {
                         let elsewhere = forge
                             .editor

@@ -109,7 +109,7 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     let choices = roster_of(300);
     let last = choices.len() - 1;
     let mut draft = typed_at(COMPOSER);
-    let press = |draft: &mut Draft, keystroke: &str| {
+    let press = |draft: &mut Draft, keystroke: &'static str| {
         let tag = draft
             .key_tag(&key(keystroke), false, &choices)
             .expect("the open menu claims the arrows");

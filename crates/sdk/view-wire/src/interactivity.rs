@@ -351,8 +351,8 @@ impl From<&gpui::MousePressureEvent> for MousePressure {
     }
 }
 
-impl From<&gpui::ScrollWheelEvent> for ScrollWheel {
-    fn from(value: &gpui::ScrollWheelEvent) -> Self {
+impl From<&gpui::ScrollEvent> for ScrollWheel {
+    fn from(value: &gpui::ScrollEvent) -> Self {
         let delta = match value.delta {
             gpui::ScrollDelta::Pixels(point) => mouse::ScrollDelta::Pixels {
                 x: point.x.as_f32(),
@@ -472,8 +472,8 @@ impl MousePressure {
 }
 
 impl ScrollWheel {
-    pub fn into_gpui(self) -> gpui::ScrollWheelEvent {
-        gpui::ScrollWheelEvent {
+    pub fn into_gpui(self) -> gpui::ScrollEvent {
+        gpui::ScrollEvent {
             position: self.position,
             delta: match self.delta {
                 mouse::ScrollDelta::Pixels { x, y } => gpui::ScrollDelta::Pixels(point(x, y)),
@@ -481,6 +481,7 @@ impl ScrollWheel {
             },
             modifiers: self.modifiers,
             touch_phase: self.touch_phase.into(),
+            source: gpui::ScrollSource::Pointer,
         }
     }
 }

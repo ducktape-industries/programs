@@ -2841,7 +2841,7 @@ mod tests {
 
     #[test]
     fn the_menu_key_or_shift_f10_asks_for_the_menu() {
-        let asks = |key: &str| asks_for_menu(&gpui::Keystroke::parse(key).unwrap());
+        let asks = |key: &'static str| asks_for_menu(&gpui::Keystroke::parse(key).unwrap());
         assert!(asks("menu") && asks("shift-f10"));
         for key in ["f10", "ctrl-shift-f10", "shift-menu", "m"] {
             assert!(!asks(key), "{key}");
