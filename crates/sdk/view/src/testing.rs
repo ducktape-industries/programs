@@ -171,7 +171,10 @@ pub(crate) fn pieces(root: &Node) -> Vec<(Vec<crate::wire::ElementIdWire>, &Node
         let node = *chain.last().unwrap();
         if matches!(
             node,
-            Node::Camera { .. } | Node::Microphone { .. } | Node::Remote { .. }
+            Node::Camera { .. }
+                | Node::Microphone { .. }
+                | Node::Remote { .. }
+                | Node::Screen { .. }
         ) {
             out.push((authored_path(chain), node));
         }

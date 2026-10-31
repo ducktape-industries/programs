@@ -46,6 +46,7 @@ enum Opens {
     Camera(Option<String>),
     Microphone(Option<String>),
     Remote(methods::LiveTrack),
+    Screen,
 }
 
 /// A typed host, by the shape of each request:
@@ -338,6 +339,7 @@ impl FakeHost {
                         Node::Remote {
                             track, on_state, ..
                         } => (Opens::Remote(track.clone()), *on_state),
+                        Node::Screen { on_state, .. } => (Opens::Screen, *on_state),
                         _ => unreachable!("a piece"),
                     };
                     let state = held
