@@ -45,7 +45,7 @@ fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
     let side = match view.screen {
         Screen::Agent(agent) => agent::body(view, agent, cx, theme, ladder),
         _ => {
-            let budget = budget::strip(view, theme, ladder)
+            let budget = budget::strip(view, cx, theme, ladder)
                 .map(|strip| strip.into_any_element())
                 .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
                 .unwrap_or_else(|| div().into_any_element());

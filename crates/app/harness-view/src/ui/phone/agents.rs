@@ -27,7 +27,7 @@ pub(super) fn page(
         .caption(caption)
         .child(
             scroller("agents-list")
-                .children(crate::ui::budget::strip(view, theme, ladder))
+                .children(crate::ui::budget::strip(view, cx, theme, ladder))
                 .child(
                     div()
                         .px(design::space::BLOCK)
