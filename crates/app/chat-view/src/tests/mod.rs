@@ -32,6 +32,7 @@ mod faces;
 mod filters;
 mod find;
 mod folders;
+mod folds;
 mod gallery;
 mod held;
 mod history;

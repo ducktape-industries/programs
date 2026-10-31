@@ -205,6 +205,7 @@ impl Chat {
                 self.reply_in_thread(root, cx)
             }
             Control::Pick(at) => self.pick(pane, seq, at, cx),
+            Control::Fold(id) => self.toggle_fold(pane, &id, cx),
         }
     }
 
