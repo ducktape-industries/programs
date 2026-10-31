@@ -50,7 +50,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-gpui = { package = "gpui-pre", git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92", default-features = false }
+gpui = { package = "gpui-pre", git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92", default-features = false }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
@@ -208,4 +208,4 @@ strip = "debuginfo"
 # core's state crate builds on its vendored commonware-storage (an owned reader of the QMDB log),
 # so every build that links it takes the same copy
 commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "b22e7d0647a5067ed0da88b34f9c2d3c918bd77a" }
-gpui-pre-scheduler = { git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92" }
+gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92" }
