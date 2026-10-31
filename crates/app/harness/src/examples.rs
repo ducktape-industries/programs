@@ -253,6 +253,12 @@ pub(crate) fn share_service() -> Op {
     }
 }
 
+pub(crate) fn set_context() -> Op {
+    Op::SetContext {
+        root: "/shared/network".into(),
+    }
+}
+
 pub(crate) fn channel_tallies() -> Query {
     Query::ChannelTallies {
         channels: vec!["j-803".into()],

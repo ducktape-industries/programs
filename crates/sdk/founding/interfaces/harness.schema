@@ -2085,6 +2085,29 @@
       }
     ],
     [
+      "ContextPiece",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "section",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ContextReport",
       {
         "struct": {
@@ -2136,6 +2159,21 @@
       }
     ],
     [
+      "ContextRoot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ContextShare",
       {
         "struct": {
@@ -2152,6 +2190,33 @@
               [
                 "frames",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ContextTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ],
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "pieces",
+                "Vec<ContextPiece>"
+              ],
+              [
+                "entry_folders",
+                "Vec<(String, String)>"
               ]
             ]
           }
@@ -2368,6 +2433,33 @@
               [
                 "watch",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Floor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "tagged",
+                "Vec<u64>"
+              ],
+              [
+                "said_to",
+                "Vec<u64>"
               ]
             ]
           }
@@ -2666,6 +2758,29 @@
               [
                 "body",
                 "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HeldTag",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "text",
+                "String"
               ]
             ]
           }
@@ -3512,6 +3627,11 @@
               56,
               "IndexChannels",
               "Op__IndexChannels"
+            ],
+            [
+              57,
+              "SetContext",
+              "Op__SetContext"
             ]
           ]
         }
@@ -4028,6 +4148,21 @@
               [
                 "managed_only",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetContext",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
               ]
             ]
           }
@@ -9914,6 +10049,26 @@
                 "Listed"
               ],
               [
+                "floor/",
+                "Floor"
+              ],
+              [
+                "held-tag/",
+                "Vec<HeldTag>"
+              ],
+              [
+                "network-context/",
+                "ContextRoot"
+              ],
+              [
+                "network-context-kept/",
+                "ContextTold"
+              ],
+              [
+                "network-context-told/",
+                "ContextTold"
+              ],
+              [
                 "inherited-through/",
                 "u64"
               ],
@@ -11603,6 +11758,19 @@
       }
     ],
     [
+      "Vec<ContextPiece>",
+      {
+        "sequence": {
+          "elements": "ContextPiece",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ContextShare>",
       {
         "sequence": {
@@ -11685,6 +11853,19 @@
       {
         "sequence": {
           "elements": "FrameShare",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<HeldTag>",
+      {
+        "sequence": {
+          "elements": "HeldTag",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -294,9 +294,17 @@ resolves for an account: its configuration path, the configuration and its provi
 route, or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so a mention of the agent, a direct message to it, a chat notice that concerns
 it (which starts a turn at once, as a mention does), or a reply in a chat thread it
-started, replied in or was mentioned in (a light input where it listens or keeps the default
-notices, which rides its next turn and starts none, as a reaction does; a reply in a thread it
-has no part in reaches it only when it mentions it, even where it listens) reaches harness and continues the agent's one current thread,
+started, replied in or was mentioned in reaches harness, and `hearing` decides from the
+message itself whether it wakes the agent: a message wakes one agent at most. Tagged, it
+wakes the first agent harness runs that it tags; a later tagged agent's copy is held
+(`held-tag/`) and comes with that agent's next wake in the same thread, and the first is told
+whom else it tagged, so it hands the message on by tagging them. Untagged, it wakes only when
+a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
+thread, the agent it answers, kept per thread (`floor/`) from the messages harness hears and
+the agent's own posts: whom the message before it tagged, else that message's author, else,
+when the same author writes again, whom that one answered. An agent's untagged message wakes
+no one, and a reaction only ends a message wait; neither is delivered otherwise. A wake
+continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@network`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place,
 and the model answers each where it came from), when identity says the agent hears its
@@ -613,7 +621,14 @@ next input, and a fork carries what its source held. A chat room's rules (its `r
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
-the room drops brings none. Beside its own tools, harness offers an agent each tool file
+the room drops brings none. The network's context (`SetContext { root }`: the validators' vote, or
+an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
+`context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
+entry per agent, `<account>.md`). Each new turn reads the folder's tree: a conversation not
+told yet (new, or summarized since) gets every section as one input, one told at another tree
+gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
+leaves the last context read, and an agent with no entry of its own is asked to write one.
+Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
 it sends as the agent in their programs' own

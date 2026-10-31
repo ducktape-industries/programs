@@ -1082,6 +1082,7 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
+        crate::network_context::tell(ctx, &mut thread)?;
     }
     let step = plan(ctx, &mut thread, &agent)?;
     THREADS.put(ctx, &id, &thread);
@@ -1501,6 +1502,7 @@ fn summarize(
     routes::answered(ctx, thread.id, thread.frames)?;
     tallies::summarized(ctx, thread.id)?;
     crate::room_rules::forget(ctx, thread.id)?;
+    crate::network_context::forget(ctx, thread.id);
     thread.summary = Some(thread.frames);
     thread.context = Context::Measured(summary.tokens);
     thread.base = through + 1;
