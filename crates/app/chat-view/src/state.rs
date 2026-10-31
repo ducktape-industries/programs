@@ -348,6 +348,9 @@ impl Chat {
         if self.adding.take().is_some() {
             return;
         }
+        if std::mem::take(&mut self.folds.settings) {
+            return;
+        }
         if self.menu.take().is_some()
             || self.create.take().is_some()
             || self.dm_pick.take().is_some()

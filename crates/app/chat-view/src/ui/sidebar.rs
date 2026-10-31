@@ -39,7 +39,6 @@ pub fn render(
                     cx,
                 )),
         )
-        .children(crate::folds::settings(chat, ladder, theme, cx))
         .child(rooms(chat, cx, theme, ladder))
 }
 

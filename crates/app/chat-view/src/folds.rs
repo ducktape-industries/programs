@@ -5,17 +5,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Div, Rems};
+use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems};
 
 use crate::message::ChatMessage;
 use crate::{Chat, Pane, words};
 
 const SHUT_TO_TEN_LINES: Rems = design::rem(64. / 3. * 10.);
+const POPOVER: Rems = design::rem(320.);
 
 #[derive(Default)]
 pub(crate) struct Folds {
     pub(crate) on: bool,
     pub(crate) settings: bool,
+    gear_at: Option<(f32, f32)>,
     heights: BTreeMap<String, Vec<u32>>,
     open: BTreeSet<String>,
 }
@@ -189,25 +191,29 @@ pub(crate) fn gear(
         chat.folds.settings = !chat.folds.settings;
         cx.notify();
     });
-    design::icon_button(
+    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _, _| {
+        let under = bounds.origin.y + bounds.size.height;
+        chat.folds.gear_at = Some((f32::from(bounds.origin.x), f32::from(under)));
+    });
+    let button = design::icon_button(
         id,
         design::icon("settings", ladder.icon),
         words::CHAT_SETTINGS,
         ladder,
         theme,
         press,
-    )
+    );
+    sensor(format!("{id}-place"), div().flex().child(button)).on_bounds(placed)
 }
 
-pub(crate) fn settings(
-    chat: &Chat,
-    ladder: &Ladder,
-    theme: &Theme,
-    cx: &mut Context<Chat>,
-) -> Option<AnyElement> {
-    if !chat.folds.settings {
-        return None;
-    }
+fn close_settings(cx: &mut Context<Chat>) -> impl Fn(&(), &mut Window, &mut App) + 'static {
+    cx.listener(|chat, _: &(), _, cx| {
+        chat.folds.settings = false;
+        cx.notify();
+    })
+}
+
+fn setting(chat: &Chat, ladder: &Ladder, theme: &Theme, cx: &mut Context<Chat>) -> Stateful<Div> {
     let flip = cx.listener(|chat, _: &ClickEvent, _, cx| chat.flip_folding(cx));
     let switch = design::switch(
         "chat-settings-fold-switch",
@@ -218,9 +224,66 @@ pub(crate) fn settings(
         theme,
         flip,
     );
-    let title = design::row_title(words::FOLD_LONG_MESSAGES, ladder, theme);
-    let row = design::row("chat-settings-fold", ladder, theme)
-        .child(design::row_words(title))
-        .child(switch);
-    Some(row.into_any_element())
+    design::setting_row(
+        "chat-settings-fold",
+        words::FOLD_LONG_MESSAGES,
+        words::FOLD_LONG_MESSAGES_ABOUT,
+        switch,
+        ladder,
+        theme,
+    )
 }
+
+pub(crate) fn over(
+    chat: &Chat,
+    screen: AnyElement,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let popover = chat.folds.settings.then(|| {
+        let (x, y) = chat.folds.gear_at.unwrap_or_default();
+        let card = div()
+            .id("chat-settings")
+            .w(POPOVER)
+            .flex()
+            .flex_col()
+            .px(design::space::MD)
+            .pt(design::space::SM)
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.background)
+            .shadow_lg()
+            .occlude()
+            .child(design::eyebrow(words::CHAT_SETTINGS, ladder, theme))
+            .child(setting(chat, ladder, theme, cx));
+        anchored()
+            .position(Point { x: px(x), y: px(y) })
+            .position_mode(AnchoredPositionMode::Window)
+            .snap_to_window_with_margin(Edges::all(design::space::SM))
+            .anchor(Anchor::TopLeft)
+            .child(card)
+    });
+    let close = close_settings(cx);
+    modal_overlay("chat-settings-overlay", words::CHAT_SETTINGS, screen, popover)
+        .on_dismiss(close)
+        .into_any_element()
+}
+
+pub(crate) fn sheet(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.folds.settings {
+        return None;
+    }
+    let row = setting(chat, ladder, theme, cx).px(design::space::BLOCK);
+    let close = close_settings(cx);
+    let sheet = design::sheet("chat-settings-sheet", words::CHAT_SETTINGS, ladder, theme)
+        .on_dismiss(close)
+        .child(div().pb(design::space::XL).child(row));
+    Some(sheet.into_any_element())
+}
+

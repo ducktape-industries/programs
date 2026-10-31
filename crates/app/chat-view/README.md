@@ -208,7 +208,8 @@ the room's position and navigation stay unchanged.
 
 Folding is the reader's setting, **Fold long messages**, off until they turn it on: the Chat
 settings gear (beside the search field on the desktop, in the rooms page's title row on the
-phone) opens its one row with the switch, and the choice is kept on the device (`kept.rs`,
+phone) opens a small Chat settings popover under it (a sheet on the phone) holding the switch,
+with nothing around it moving, and the choice is kept on the device (`kept.rs`,
 `fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
 shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
 only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
