@@ -178,7 +178,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &id, (link, row), body, cx, theme, ladder)
+                crate::quoting::card(chat, &id, (link, row), body, cx, theme)
             }
             None => div()
                 .border_l_2()

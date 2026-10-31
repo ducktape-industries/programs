@@ -230,7 +230,7 @@ through chat's paginated `Quotes` batch query. Author/excerpt data is reader-sco
 never draft persistence or destination storage. Missing, deleted and unreadable sources say
 unavailable; they never substitute nearby text. A resolved quote draws as a card
 (`quoting::card`): its author, the link to the source, over the source's own blocks drawn as
-any message's are, shut to three lines until Show all opens it (Show less shuts it). Source changes reread previews without hiding the previous result while the query is pending;
+any message's are, whole: the message's own fold is the only one it has. Source changes reread previews without hiding the previous result while the query is pending;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 

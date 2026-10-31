@@ -49,7 +49,7 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
-    quotes: (Vec<Option<chat::MsgRow>>, Vec<String>),
+    quotes: Vec<Option<chat::MsgRow>>,
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
     fold: crate::folds::Fold,
 }
@@ -121,7 +121,7 @@ impl Seen {
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
             specs: crate::specs::revision(chat, &message.id),
-            quotes: chat.quotes_seen(&message.id, &message.blocks),
+            quotes: chat.quotes_seen(&message.blocks),
             code_cards: chat.code_cards_seen(&message.id, &message.blocks),
             fold: chat.fold_of(pane, message),
         }
@@ -1146,7 +1146,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &key, (link, row), body, cx, theme, &design::POINTER)
+                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
             }
             None => div()
                 .border_l_2()
