@@ -770,3 +770,40 @@ fn the_strip_numbers_each_account_marks_its_stop_and_names_the_backup() {
         .count();
     assert_eq!(tiers_read, 2, "one Admission per provider offering");
 }
+
+#[test]
+fn an_offered_account_harness_never_read_still_shows_last_as_a_resting_backup() {
+    let budget = report(vec![row(
+        "models",
+        "home",
+        NOW,
+        vec![outlook("7d", 200_000, at(60), None)],
+    )]);
+    let resting = |name: &str| {
+        let mut view = offered("zk-claude", name, 0);
+        view.offer.state = resources::OfferState::Gone;
+        view
+    };
+    let net = Net {
+        budget,
+        facts: vec![fact("models", "home", Some(ANTHROPIC))],
+        offers: vec![
+            of_models("home", resources::OfferState::Ready),
+            resting("zk-dev-2"),
+            resting("zk-dev-1"),
+        ],
+        ranks: vec![(39, 1)],
+        routes: vec![routed(ANTHROPIC, &["models", "zk-claude"])],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count("Resting"), 2, "{shown:?}");
+    assert_eq!(count(crate::words::BUDGET_BACKUP), 2, "{shown:?}");
+    assert!(cx.has_text("via zk-claude"), "{shown:?}");
+    let at = |name: &str| shown.iter().position(|text| text == name);
+    let order = [at("home"), at("zk-dev-1"), at("zk-dev-2")];
+    assert!(order.iter().all(Option::is_some), "{shown:?}");
+    assert!(order.is_sorted(), "backups last: {shown:?}");
+}
