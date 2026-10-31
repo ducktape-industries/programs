@@ -543,15 +543,15 @@ pub(crate) fn in_place(
 ) -> Result<(), Error> {
     let mut places: Vec<Place> = binding(ctx, row)?.into_iter().collect();
     places.extend(also(ctx, row.id)?);
-    if places.is_empty() {
-        return Ok(());
-    }
     let mut also: Option<Vec<String>> = None;
     for write in writes {
-        let Some((channel, posting)) = written_in(ctx, write) else {
+        let Some((channel, thread, posting)) = written_in(ctx, write) else {
             continue;
         };
-        if places.iter().any(|place| place.channel() == channel) {
+        if posting {
+            held_elsewhere(ctx, row, &channel, thread)?;
+        }
+        if places.is_empty() || places.iter().any(|place| place.channel() == channel) {
             continue;
         }
         let room = Place::Channel {
@@ -574,12 +574,67 @@ pub(crate) fn in_place(
         }
         let own: Vec<&Place> = places.iter().collect();
         return Err(wrong_state(format!(
-            "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names; the agent's canonical conversation speaks everywhere else",
+            "conversation {} is bound to {}: it posts, listens and waits there alone, not in chat channel {channel}, and besides posts only in the channels its agent's also_posts_in names; the agent's canonical conversation speaks wherever no other conversation is bound",
             row.id,
             crate::agents::listed(&own)
         )));
     }
     Ok(())
+}
+
+fn held_elsewhere(
+    ctx: &QueryCtx,
+    row: &ThreadRow,
+    channel: &str,
+    thread: Option<u64>,
+) -> Result<(), Error> {
+    let whole = Place::Channel {
+        channel: channel.to_owned(),
+    };
+    let mut places = vec![whole];
+    if let Some(seq) = thread {
+        let within = Place::Thread {
+            channel: channel.to_owned(),
+            root: root_of(ctx, row.agent, channel, seq),
+        };
+        places.insert(0, within);
+    }
+    let keys: Vec<String> = places.iter().map(Place::key).collect();
+    let Some((bound, key)) = bound_at(ctx, row.agent, &keys)? else {
+        return Ok(());
+    };
+    if bound.id == row.id {
+        return Ok(());
+    }
+    let single = match crate::agents::running(ctx, row.agent)? {
+        Some(found) => crate::agents::keeps_one(ctx, &found.path),
+        None => false,
+    };
+    if single {
+        return Ok(());
+    }
+    let place = places
+        .iter()
+        .find(|place| place.key() == key)
+        .map_or(key, Place::words);
+    Err(wrong_state(format!(
+        "{place} is bound to conversation {} of agent {}: post there from that conversation, not from conversation {}",
+        bound.id, row.agent, row.id
+    )))
+}
+
+fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> u64 {
+    let asked = chat::Query::Thread {
+        channel_id: channel.to_owned(),
+        root_seq: seq,
+        viewer: vec![Principal::Account(agent)],
+        page: PageRequest::first(1),
+    };
+    let opened = match crate::reading::chat_for(ctx, agent, &asked) {
+        Ok(chat::Reply::Thread { root, .. }) => root,
+        _ => None,
+    };
+    opened.and_then(|row| row.thread).unwrap_or(seq)
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
@@ -589,7 +644,7 @@ fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Er
     })
 }
 
-fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, bool)> {
+fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, Option<u64>, bool)> {
     if write.target == chat::PROGRAM {
         return chat_channel(&write.payload);
     }
@@ -600,7 +655,7 @@ fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, bo
         crate::Op::Wait {
             event: crate::WaitFor::Message { channel, .. },
             ..
-        } => Some((channel, false)),
+        } => Some((channel, None, false)),
         crate::Op::Book {
             target, payload, ..
         } if target == chat::PROGRAM => chat_channel(&payload),
@@ -608,16 +663,28 @@ fn written_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<(String, bo
     }
 }
 
-fn chat_channel(payload: &[u8]) -> Option<(String, bool)> {
+fn chat_channel(payload: &[u8]) -> Option<(String, Option<u64>, bool)> {
     let op: chat::Op = abi::decode(payload).ok()?;
     match op {
-        chat::Op::PostMessage { channel_id, .. }
-        | chat::Op::Post { channel_id, .. }
-        | chat::Op::PostSealed { channel_id, .. }
-        | chat::Op::PostAlsoInChannel { channel_id, .. }
-        | chat::Op::PostSealedAlsoInChannel { channel_id, .. }
-        | chat::Op::EditMessage { channel_id, .. }
-        | chat::Op::DeleteMessage { channel_id, .. } => Some((channel_id, true)),
+        chat::Op::PostMessage {
+            channel_id, thread, ..
+        }
+        | chat::Op::Post {
+            channel_id, thread, ..
+        }
+        | chat::Op::PostSealed {
+            channel_id, thread, ..
+        } => Some((channel_id, thread, true)),
+        chat::Op::PostAlsoInChannel {
+            channel_id, thread, ..
+        }
+        | chat::Op::PostSealedAlsoInChannel {
+            channel_id, thread, ..
+        } => Some((channel_id, Some(thread), true)),
+        chat::Op::EditMessage {
+            channel_id, seq, ..
+        }
+        | chat::Op::DeleteMessage { channel_id, seq } => Some((channel_id, Some(seq), true)),
         chat::Op::AddReaction { channel_id, .. }
         | chat::Op::RemoveReaction { channel_id, .. }
         | chat::Op::Notify { channel_id, .. }
@@ -625,7 +692,7 @@ fn chat_channel(payload: &[u8]) -> Option<(String, bool)> {
         | chat::Op::Listen { channel_id, .. }
         | chat::Op::SetNotices { channel_id, .. }
         | chat::Op::ChooseForMany { channel_id, .. }
-        | chat::Op::Watch { channel_id, .. } => Some((channel_id, false)),
+        | chat::Op::Watch { channel_id, .. } => Some((channel_id, None, false)),
         _ => None,
     }
 }

@@ -758,3 +758,79 @@ fn a_bound_conversation_also_posts_in_the_channels_its_configuration_names_and_n
     let words = refused(chain, ops, "p2");
     assert!(words.contains("not in chat channel general"), "{words}");
 }
+
+#[test]
+fn a_post_into_a_place_bound_to_another_conversation_is_refused_naming_it() {
+    let world = schemed();
+    let chain = &world.chain;
+    let canonical = world.opened("m1", "hello", Some(WINDOW));
+    channel(&world, "ops");
+    world.post(ADA, "ops", "o1", "a thread");
+    let reply = chat::Op::PostMessage {
+        channel_id: "ops".into(),
+        message_id: "o2".into(),
+        blocks: chat::parse_message("in it"),
+        thread: Some(1),
+    };
+    chain.submit(signed(ADA), chat::PROGRAM, &reply).unwrap();
+    let ops = opened_at(&world, "ops");
+    let within = opened_in_thread(&world, "ops", 1);
+    let calls = [
+        ("p1", "network_call", post("p1", "ops", None)),
+        ("p2", "network_call", post("p2", "ops", Some(2))),
+        ("p3", "network_call", post("p3", "general", None)),
+    ];
+    turn(&world, 3, &calls);
+    let words = refused(chain, canonical, "p1");
+    let named = format!("chat channel ops is bound to conversation {ops} ");
+    assert!(words.contains(&named), "{words}");
+    let words = refused(chain, canonical, "p2");
+    let named =
+        format!("the thread of message 1 in chat channel ops is bound to conversation {within} ");
+    assert!(words.contains(&named), "{words}");
+    succeeded(chain, canonical, "p3");
+}
+
+#[test]
+fn a_conversation_bound_to_a_channel_is_refused_in_a_thread_bound_to_another() {
+    let world = schemed();
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Hi." }]),
+        "end_turn",
+    );
+    channel(&world, "ops");
+    world.post(ADA, "ops", "o1", "a thread");
+    let ops = opened_at(&world, "ops");
+    let within = opened_in_thread(&world, "ops", 1);
+    world.post(ADA, "ops", "o2", &format!("<@{}> post here", world.agent));
+    let calls = [
+        ("q1", "network_call", post("q1", "ops", None)),
+        ("q2", "network_call", post("q2", "ops", Some(1))),
+    ];
+    turn(&world, 4, &calls);
+    succeeded(chain, ops, "q1");
+    let words = refused(chain, ops, "q2");
+    let named =
+        format!("the thread of message 1 in chat channel ops is bound to conversation {within} ");
+    assert!(words.contains(&named), "{words}");
+}
+
+fn opened_in_thread(world: &World, channel: &str, root: u64) -> u64 {
+    let open = Op::OpenThread {
+        agent: world.agent,
+        place: Place::Thread {
+            channel: channel.into(),
+            root,
+        },
+    };
+    abi::decode(&world.chain.submit(signed(ADA), PROGRAM, &open).unwrap()).unwrap()
+}
+
+fn post(id: &str, channel: &str, thread: Option<u64>) -> Value {
+    let op = json!({ "post": { "channel_id": channel, "message_id": id, "text": "hi", "thread": thread } });
+    json!({ "program": "chat", "op": op })
+}

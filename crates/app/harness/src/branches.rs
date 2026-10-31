@@ -82,8 +82,7 @@ fn note(branch: &ThreadRow, canonical: u64, place: &Place) -> Body {
     let text = format!(
         "This conversation, {id}, is a branch of your canonical conversation {canonical}: \
          it began from that conversation's context and answers {words} alone, so your other threads don't wait on it. Only messages from there \
-         arrive here, and a post of yours there from another of your conversations arrives here \
-         too. Answer there: {answer}. When you finish an answer, end your turn with its \
+         arrive here. Answer there: {answer}. When you finish an answer, end your turn with its \
          essentials for your canonical conversation, in a few lines: what was decided, what \
          changed (with links), what is left, and who waits on what. harness gives that closing \
          text to your canonical conversation as one input; end with no text when nothing \
