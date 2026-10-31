@@ -8,6 +8,8 @@ mod bookings;
 mod budget;
 mod calls;
 mod cards;
+mod channels;
+pub use channels::{InChannel, ThreadPlace};
 mod citations;
 mod codec;
 pub mod config;
@@ -236,6 +238,10 @@ pub enum Op {
     },
     #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers lists them (through model-adapter, so not a service of the Harness wire), and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
     ListModels { provider: String },
+    #[tool_op(
+        description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
+    )]
+    IndexChannels { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1529,6 +1535,26 @@ pub enum Query {
     #[reads(state::PROVIDER_MODELS)]
     #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks.", example = examples::provider_models)]
     ProviderModels { provider: String, page: PageRequest },
+    #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
+    #[reads(
+        channels::BY_CHANNEL,
+        state::THREADS,
+        state::TALLIES,
+        state::INHERITED_THROUGH,
+        channels::INHERITED
+    )]
+    #[tool_query(description = "Every conversation, of any agent, bound to each of the chat channels named, by channel then conversation, each with its agent and its token and cost tally: what it spent itself, the frames a branch copied left out (null for one not tallied yet, or a branch IndexChannels has not split yet), a page at a time. Anyone may.", example = examples::channel_tallies)]
+    ChannelTallies {
+        channels: Vec<String>,
+        page: PageRequest,
+    },
+    #[ask(Reply::ThreadPlaces(PageResponse<ThreadPlace>))]
+    #[reads(state::THREADS)]
+    #[tool_query(description = "For each conversation named, its agent and the chat channel it was opened bound to (null for one opened unbound, such as an agent's canonical conversation), a page at a time; a conversation that does not exist is left out. Anyone may.", example = examples::thread_places)]
+    ThreadPlaces {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1581,6 +1607,8 @@ pub enum Reply {
     Context(Option<ContextReport>),
     ServiceKept(ServiceKept),
     ProviderModels(PageResponse<ProviderModel>),
+    ChannelTallies(PageResponse<InChannel>),
+    ThreadPlaces(PageResponse<ThreadPlace>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1845,6 +1873,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("accounts", Value::count(accounts.len() as u64)),
             ],
         ),
+        Op::IndexChannels { limit } => (
+            "Index conversations by the channels they are bound to".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1912,6 +1944,7 @@ fn op_variants_only_append() {
             "ServeManaged",
             "ShareService",
             "ListModels",
+            "IndexChannels",
         ]
     );
 }
@@ -1986,6 +2019,8 @@ fn query_variants_only_append() {
             "Replied",
             "ServiceKept",
             "ProviderModels",
+            "ChannelTallies",
+            "ThreadPlaces",
         ]
     );
 }
