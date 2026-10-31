@@ -23,10 +23,12 @@ impl Settings {
         let asked = async move { Ok::<_, view::host::Error>(hosted.await) };
         cx.land(asked, |view, hosted, cx| {
             let kinds = [FilePick::KIND, FileRead::KIND, OpPut::KIND];
+            let hosted = hosted.ok().flatten();
             view.reads_files = hosted
-                .ok()
-                .flatten()
+                .as_ref()
                 .is_some_and(|hosted| kinds.iter().all(|kind| hosted.has(kind)));
+            view.shows_add_device = hosted
+                .is_some_and(|hosted| hosted.level >= view::methods::Place::ADD_DEVICE_SINCE_LEVEL);
             cx.notify();
         })
         .detach();

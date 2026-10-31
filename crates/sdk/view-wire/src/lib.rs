@@ -61,8 +61,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // capability and `vault.call`; the `screen` capability and `Node::Screen`.
 // Level 17: `clipboard.image`; `Node::Web`'s `on_open`, `Event::WebOpen`
 // and the `browse` capability. Level 18: the `recipient` capability, `recipient.list`,
-// `recipient.call` and `link.pane`.
-pub const WIRE_LEVEL: u32 = 18;
+// `recipient.call` and `link.pane`. Level 19: `Place::AddDevice`.
+pub const WIRE_LEVEL: u32 = 19;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

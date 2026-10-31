@@ -1118,6 +1118,11 @@
     "reply": null
   },
   {
+    "kind": "host.show",
+    "request": "AddDevice",
+    "reply": null
+  },
+  {
     "kind": "camera.devices",
     "request": null,
     "reply": [
