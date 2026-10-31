@@ -254,7 +254,7 @@ mod tests {
         );
         assert!(manifest.targets.is_empty());
         assert_eq!(manifest.level(), crate::wire::WIRE_LEVEL);
-        assert!(text.ends_with("\nnone\n\n\n13"), "{text:?}");
+        assert!(text.ends_with("\nnone\n\n\n13\n"), "{text:?}");
         assert_eq!(manifest.tint, crate::Tint::None);
         assert_eq!(manifest.width, None);
     }

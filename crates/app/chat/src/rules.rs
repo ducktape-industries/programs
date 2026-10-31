@@ -107,7 +107,7 @@ pub(crate) fn standing(row: &MsgRow) -> Result<(), Error> {
 }
 
 pub(crate) fn no_notice(blocks: &[Block]) -> Result<(), Error> {
-    if blocks.iter().any(|block| matches!(block, Block::Notice(_))) {
+    if crate::every_block(blocks).any(|block| matches!(block, Block::Notice(_))) {
         return Err(invalid(
             "a notice is posted whole with Notify, never as a block of another message",
         ));

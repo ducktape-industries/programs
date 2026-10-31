@@ -52,6 +52,32 @@ fn citation_gate_refuses_agent_posts_and_edits_but_not_humans() {
 }
 
 #[test]
+fn a_bare_citation_in_a_fold_or_its_summary_is_refused_too() {
+    let world = schedule::schemed();
+    world.post(ADA, "general", "human", "msg 224");
+    let thread = world.opened("request", "cite the request", Some(WINDOW));
+    let summary = "Done.\n<details>\n<summary>see msg 224</summary>\nwhy\n</details>";
+    let folded = "Done.\n<details>\nper msg 224\n</details>";
+    let calls = [
+        (
+            "summary",
+            "chat_post",
+            json!({"channel":"general", "text":summary}),
+        ),
+        (
+            "folded",
+            "chat_post",
+            json!({"channel":"general", "text":folded}),
+        ),
+    ];
+    schedule::turn(&world, 3, &calls);
+    for call in ["summary", "folded"] {
+        let refusal = schedule::refused(&world.chain, thread, call);
+        assert!(refusal.contains("duck://"), "{call}: {refusal}");
+    }
+}
+
+#[test]
 fn citation_forms_are_checked_without_refusing_ordinary_numbers_or_literal_examples() {
     let world = schedule::schemed();
     world

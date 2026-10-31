@@ -176,6 +176,47 @@ fn posted(chat: &mut Chat, blocks: Vec<Block>) {
 }
 
 #[test]
+fn a_folded_attachment_is_held_and_a_folded_notice_is_refused() {
+    let (mut chat, named) = with_files();
+    let path = "/chat/general/m1/plan.txt";
+    let (object, _) = filed(&chat, &named, path, b"hi");
+    let folded = Block::Details {
+        summary: Vec::new(),
+        blocks: vec![attachment("plan.txt")],
+    };
+    posted(&mut chat, vec![Block::paragraph("Plan:"), folded]);
+    files_let_go(&chat, path);
+    assert!(held(&chat, &object), "a folded file is held as any is");
+    assert_eq!(attached(&chat, path), Some(object));
+    let notice = crate::Notice {
+        kind: "check".into(),
+        group: "g".into(),
+        subject: "s".into(),
+        link: None,
+        status: crate::message::Status::Passed,
+        detail: String::new(),
+        concerns: Vec::new(),
+    };
+    let hidden = Block::Details {
+        summary: Vec::new(),
+        blocks: vec![Block::Notice(notice)],
+    };
+    let refused = chat.refused(
+        &ADA,
+        Op::PostMessage {
+            channel_id: "general".into(),
+            message_id: "m2".into(),
+            blocks: vec![hidden],
+            thread: None,
+        },
+    );
+    assert_eq!(
+        refused, "invalid_input",
+        "a notice is posted whole with Notify"
+    );
+}
+
+#[test]
 fn a_posted_attachment_holds_its_file_until_its_message_is_deleted() {
     let (mut chat, named) = with_files();
     let path = "/chat/general/m1/plan.txt";
