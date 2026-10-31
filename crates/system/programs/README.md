@@ -28,3 +28,11 @@ boundaries, and `Unread` explains a missing blob or unreadable section name.
 Only the selected page's codes are inspected, using header-sized reads and
 section names rather than reading the whole code or its section payloads.
 View-only entries remain separate in `Query::Roster`.
+
+`Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
+the time of the block that took it in, the name it landed under, the change itself (`Change`, so
+its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
+code says it was built from. A change is listed once a fold takes it in: each schedule books
+`Op::Fold` (anyone) with the scheduler at the change's height, so the fold runs in the block the
+change lands in and its time is that block's. A cancelled change is never listed. Changes that
+landed before this record was kept are not listed. The Releases view counts them.

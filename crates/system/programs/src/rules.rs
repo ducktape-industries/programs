@@ -14,8 +14,8 @@ use ::program::{
 use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Built, CODE_KIND, Change, CodeSection, Entry, Genesis, Holder, NOTICE, Provenance, Scheduled,
-    SectionLayout, Sectioned, Source, View, role_bound,
+    Asked, Built, CODE_KIND, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op,
+    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, role_bound,
 };
 
 const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
@@ -30,6 +30,12 @@ pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
 const FOLDED: Item<u64> = Item::new("folded");
 pub(crate) const BY: Map<At, AccountNumber> = Map::new("b/");
 pub(crate) const RENAMED: Map<At, ProgramId> = Map::new("n/");
+pub(crate) const ASKED: Map<At, Asked> = Map::new("a/");
+pub(crate) const LANDED: Map<(u64, ProgramId), Landed> = Map::new("l/");
+
+fn newest_first(height: u64) -> u64 {
+    u64::MAX - height
+}
 
 pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) {
     for entry in genesis.programs {
@@ -370,6 +376,22 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     if let Some(account) = by {
         BY.put(ctx, &key, &account);
     }
+    let asked = Asked {
+        height: env.height,
+        time: env.time,
+    };
+    ASKED.put(ctx, &key, &asked);
+    book_fold(ctx, key.0)
+}
+
+fn book_fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    let fold = abi::role::scheduler::Op::Schedule {
+        height,
+        target: ctx.env().program.clone(),
+        payload: abi::encode(&Op::Fold),
+    };
+    ctx.emit(scheduler, &fold, ::program::Reply::None);
     Ok(())
 }
 
@@ -451,6 +473,7 @@ fn overruled(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
 fn remove_change_and_maker(ctx: &ExecCtx, at: &At) {
     SCHEDULE.remove(ctx, at);
     BY.remove(ctx, at);
+    ASKED.remove(ctx, at);
 }
 
 pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(), Error> {
@@ -514,12 +537,35 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
         if let Change::Rename { to, .. } = &change {
             RENAMED.put(ctx, &key, to);
         }
+        let landed = landed(ctx, &key, &change, &after)?;
+        LANDED.put(ctx, &(newest_first(key.0), key.1.clone()), &landed);
         apply(&mut after, change);
         remove_change_and_maker(ctx, &key);
     }
     write(ctx, &before, &after);
     FOLDED.put(ctx, &height);
     Ok(())
+}
+
+fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<Landed, Error> {
+    let code = change.code();
+    Ok(Landed {
+        height: at.0,
+        time: ctx.env().time,
+        program: at.1.clone(),
+        change: change.clone(),
+        before: code_under(before, &at.1),
+        by: BY.get(ctx, at)?,
+        asked: ASKED.get(ctx, at)?,
+        source: code.map(|code| provenance(ctx, code)),
+    })
+}
+
+pub(crate) fn landed_page(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<Landed>, Error> {
+    Ok(LANDED.range(ctx, page)?.map(|(_, landed)| landed))
 }
 
 fn write(ctx: &ExecCtx, before: &Roster, after: &Roster) {
