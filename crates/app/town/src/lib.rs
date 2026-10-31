@@ -105,3 +105,15 @@ impl Program for Town {
 
 #[cfg(feature = "program")]
 program::export!(Town);
+
+pub fn describe(op: &Op) -> describe::Description {
+    let title = match op {
+        Op::Prepare => "Prepare the Town room's live session".to_owned(),
+    };
+    describe::Description {
+        title,
+        fields: Vec::new(),
+    }
+}
+
+describe::export!(Op, describe);
