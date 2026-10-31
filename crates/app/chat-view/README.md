@@ -394,6 +394,14 @@ every server that runs the notifier tells the same: each read of a room's new me
 (`Query::Followed`) for the room and the threads those messages reply in. What the reader chose
 for a room in its details goes over all of that: every message there, mentions only, or nothing.
 
+A host that carries notices for many accounts (`crates/pushd`) runs it ONCE for all of them: the
+manifest declares `recipient`, `recipient.list` streams the accounts, and each one is a reader of
+its own (`Reader`) whose queries, store and notices go through `recipient.call` in its name, signed
+with that account's reader key (identity's `AddReaderKey`). A room that grew is read once:
+`Query::Concerned` names whom its new messages may concern, only those readers ask and tell, and
+every other reader only moves past the room's new head. With no `recipient.list` (the app, for the
+person at the screen) it is one reader, as before.
+
 A notice's title is the sender and why (`<sender> mentioned you`), its body the message,
 its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
 `/thread/<root>`, so reading one place withdraws only that place's notices.

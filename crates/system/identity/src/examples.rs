@@ -75,6 +75,12 @@ pub(crate) fn revoke() -> Op {
     Op::Revoke { account: 40 }
 }
 
+pub(crate) fn revoke_many() -> Op {
+    Op::RevokeMany {
+        accounts: vec![112, 113, 114],
+    }
+}
+
 pub(crate) fn set_ownership() -> Op {
     Op::SetOwnership {
         account: 40,
@@ -209,4 +215,27 @@ pub(crate) fn status() -> Query {
 
 pub(crate) fn removal_agreements() -> Query {
     Query::RemovalAgreements { account: 18 }
+}
+
+pub(crate) fn add_reader_key() -> Op {
+    Op::AddReaderKey {
+        account: 18,
+        scheme: Scheme::Ed25519,
+        key: key(),
+        label: Some("push server".into()),
+    }
+}
+
+pub(crate) fn reads_as() -> Query {
+    Query::ReadsAs { key: key() }
+}
+
+pub(crate) fn reader_keys() -> Query {
+    Query::ReaderKeys {
+        account: 18,
+        page: PageRequest {
+            after: None,
+            limit: None,
+        },
+    }
 }

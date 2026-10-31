@@ -1,5 +1,5 @@
 //! Forge's notifier: what forge hands the host's notification centre, from
-//! the reviews forge says the reader is asked for (`Query::ReviewRequests`),
+//! the reviews forge says each reader is asked for (`Query::ReviewRequests`),
 //! asked again only when a forge block can have moved them.
 // One notice, "Your review is requested", for a change that asks the reader's
 // review at its head. Its body is the change, `<repo> #<n>: <title>`; its tag
@@ -7,7 +7,8 @@
 // "Needs my judgment" is where the reader looks. Replies are chat's to tell.
 //
 // This is forge's NOTIFIER: the host runs it once per network, whether or
-// not a forge pane is open. A change a pane shows on screen (`host.screen`)
+// not a forge pane is open, for the session's account or for each account
+// `recipient.list` names. A change a pane shows on screen (`host.screen`)
 // is in front of the reader: nothing about it is announced.
 //
 // What it announced it keeps under `asked/<signer>`: the changes that asked.
@@ -15,12 +16,14 @@
 // run on a device has nothing kept, and what the reader is asked for then is
 // history, not news. A change that stops asking (reviewed, closed) drops out,
 // so a push that asks again is announced again.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use forge::{ChangeSummary, PageRequest, Principal, Query, Reply};
 use view::host::{all_pages, malformed};
+use view::methods::{RecipientList, refusal};
 use view::prelude::*;
-use view::{Notifier, store};
+use view::{Entity, Notifier, store};
 
 type Ask = view::methods::Query<forge::Forge>;
 
@@ -28,16 +31,25 @@ fn asked_key(signer: &str) -> String {
     format!("asked/{signer}")
 }
 
-/// Forge's notifier.
+/// Forge's notifier: a reader for each account it tells.
 #[derive(Default)]
 pub struct ForgeNotices {
+    fanned: bool,
+    screen: Rc<BTreeSet<(String, u64)>>,
+    readers: BTreeMap<(String, Option<u64>), Entity<Reader>>,
+}
+
+/// One account's review requests and what was announced of them.
+#[derive(Default)]
+pub(crate) struct Reader {
+    host: Host,
     session: Session,
     run: u64,
     announced: Option<Option<BTreeSet<String>>>,
     asked: Option<Vec<ChangeSummary>>,
     reading: bool,
     again: bool,
-    screen: BTreeSet<(String, u64)>,
+    screen: Rc<BTreeSet<(String, u64)>>,
 }
 
 impl Notifier for ForgeNotices {
@@ -47,30 +59,55 @@ impl Notifier for ForgeNotices {
         Capability::Host,
         Capability::Notify,
         Capability::Store,
+        Capability::Recipient,
     ];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |notices, session, cx| match session {
-            Ok(session) => notices.session_changed(session, cx),
+            Ok(session) if !notices.fanned => notices.seat(vec![session], cx),
+            Ok(_) => {}
             Err(refusal) => log_refused(cx, "the session", &refusal),
+        })
+        .detach();
+        cx.follow::<RecipientList>((), |notices, recipients, cx| match recipients {
+            Ok(recipients) => {
+                if !notices.fanned {
+                    notices.fanned = true;
+                    notices.readers.clear();
+                }
+                let recipients = (recipients.into_iter())
+                    .filter(|recipient| recipient.account.is_some())
+                    .collect();
+                notices.seat(recipients, cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the recipients", &refused),
         })
         .detach();
         cx.follow::<Changes<forge::Forge>>((), |notices, change, cx| match change {
             Ok(change) => {
-                let touched = notices.asked_query().is_some_and(|query| {
-                    change.is_none_or(|change| change.touches::<forge::Forge, _>(&query))
+                let change = change.as_ref();
+                notices.each_reader(cx, |reader, cx| {
+                    let touched = reader.asked_query().is_some_and(|query| {
+                        change.is_none_or(|change| change.touches::<forge::Forge, _>(&query))
+                    });
+                    if touched {
+                        reader.read(cx);
+                    }
                 });
-                if touched {
-                    notices.read(cx);
-                }
             }
             Err(refusal) => log_refused(cx, "forge's live heads", &refusal),
         })
         .detach();
         cx.follow::<HostScreen>((), |notices, routes, cx| match routes {
             Ok(routes) => {
-                notices.screen = routes.iter().filter_map(|route| on_screen(route)).collect();
-                notices.settle(cx);
+                notices.screen =
+                    Rc::new(routes.iter().filter_map(|route| on_screen(route)).collect());
+                let screen = notices.screen.clone();
+                notices.each_reader(cx, |reader, cx| {
+                    reader.screen = screen.clone();
+                    reader.settle(cx);
+                });
             }
             Err(refusal) => log_refused(cx, "the screen", &refusal),
         })
@@ -79,7 +116,7 @@ impl Notifier for ForgeNotices {
     }
 }
 
-fn log_refused(cx: &mut Context<ForgeNotices>, what: &str, refusal: &Error) {
+fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
     cx.host()
         .log(format!("{}: {what} refused: {refusal}", ForgeNotices::NAME));
 }
@@ -90,6 +127,46 @@ fn on_screen(route: &str) -> Option<(String, u64)> {
 }
 
 impl ForgeNotices {
+    fn each_reader(
+        &self,
+        cx: &mut Context<Self>,
+        mut each: impl FnMut(&mut Reader, &mut Context<Reader>),
+    ) {
+        for reader in self.readers.values() {
+            reader.update(cx, |reader, cx| each(reader, cx));
+        }
+    }
+
+    fn seat(&mut self, sessions: Vec<Session>, cx: &mut Context<Self>) {
+        let wanted: BTreeMap<(String, Option<u64>), Session> = sessions
+            .into_iter()
+            .map(|session| ((session.signer.clone(), session.account), session))
+            .collect();
+        self.readers.retain(|seat, _| wanted.contains_key(seat));
+        for (seat, session) in wanted {
+            let reader = match self.readers.get(&seat) {
+                Some(reader) => reader.clone(),
+                None => {
+                    let host = match (self.fanned, session.account) {
+                        (true, Some(account)) => cx.host().for_recipient(account),
+                        _ => cx.host(),
+                    };
+                    let screen = self.screen.clone();
+                    let reader = cx.new(|_| Reader {
+                        host,
+                        screen,
+                        ..Reader::default()
+                    });
+                    self.readers.insert(seat, reader.clone());
+                    reader
+                }
+            };
+            reader.update(cx, |reader, cx| reader.session_changed(session, cx));
+        }
+    }
+}
+
+impl Reader {
     fn me(&self) -> Option<Principal> {
         Principal::writer(self.session.account)
     }
@@ -114,6 +191,7 @@ impl ForgeNotices {
             return;
         }
         *self = Self {
+            host: self.host.clone(),
             session: next,
             run: self.run + 1,
             screen: std::mem::take(&mut self.screen),
@@ -122,18 +200,18 @@ impl ForgeNotices {
         if !self.session.connected || self.me().is_none() {
             return;
         }
-        let kept = store::get::<BTreeSet<String>>(&cx.host(), &asked_key(&self.session.signer));
+        let kept = store::get::<BTreeSet<String>>(&self.host, &asked_key(&self.session.signer));
         let run = self.run;
-        cx.land(kept, move |notices, kept, cx| {
-            if notices.run != run {
+        cx.land(kept, move |reader, kept, cx| {
+            if reader.run != run {
                 return;
             }
             let kept = kept.unwrap_or_else(|refusal| {
                 log_refused(cx, "what was announced", &refusal);
                 None
             });
-            notices.announced = Some(kept);
-            notices.settle(cx);
+            reader.announced = Some(kept);
+            reader.settle(cx);
         })
         .detach();
         self.read(cx);
@@ -145,7 +223,7 @@ impl ForgeNotices {
             self.again = true;
             return;
         }
-        let host = cx.host();
+        let host = self.host.clone();
         let asked = all_pages(move |after| {
             let ask = host.ask::<Ask>(Query::ReviewRequests {
                 principal: me.clone(),
@@ -164,26 +242,26 @@ impl ForgeNotices {
             }
         });
         let run = self.run;
-        cx.land(asked, move |notices, asked, cx| {
-            if notices.run != run {
+        cx.land(asked, move |reader, asked, cx| {
+            if reader.run != run {
                 return;
             }
-            notices.reading = false;
+            reader.reading = false;
             match asked {
                 Ok(asked) => {
-                    notices.asked = Some(asked);
-                    notices.settle(cx);
+                    reader.asked = Some(asked);
+                    reader.settle(cx);
                 }
                 Err(refusal) => log_refused(cx, "the reviews the reader is asked for", &refusal),
             }
-            if std::mem::take(&mut notices.again) {
-                notices.read(cx);
+            if std::mem::take(&mut reader.again) {
+                reader.read(cx);
             }
         })
         .detach();
     }
 
-    fn settle(&mut self, cx: &mut Context<Self>) {
+    fn settle(&mut self, _: &mut Context<Self>) {
         let (Some(asked), Some(kept)) = (&self.asked, &self.announced) else {
             return;
         };
@@ -203,11 +281,11 @@ impl ForgeNotices {
         let moved = Some(&announced) != kept.as_ref();
         self.announced = Some(Some(announced));
         for post in posts {
-            cx.host().notify::<NotifyPost>(post);
+            self.host.notify::<NotifyPost>(post);
         }
         if moved && let Some(Some(announced)) = &self.announced {
             store::set(
-                &cx.host(),
+                &self.host,
                 &asked_key(&self.session.signer),
                 Some(announced),
             );

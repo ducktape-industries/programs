@@ -168,7 +168,7 @@ impl Manifested {
             icon: "",
             tint: Tint::None,
             width: None,
-            hosts: &[],
+            hosts: N::HOSTS,
         }
     }
 

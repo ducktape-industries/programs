@@ -28,6 +28,7 @@ pub mod asking;
 mod attached;
 pub mod attributed;
 pub mod citations;
+mod concerned;
 mod custom_emoji;
 mod description;
 #[cfg(feature = "document")]
@@ -746,6 +747,23 @@ pub enum Query {
         rows: u32,
         page: PageRequest,
     },
+    #[ask(Reply::Concerned(PageResponse<AccountNumber>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENERS
+    )]
+    #[tool_query(description = "Every account a room's messages after seq after may be meant for, by ReadCounts' rule, in number order a page at a time: a direct room's peers; otherwise each message's mentioned accounts and notice concerns, each replied thread's root author, mentions and repliers, the room's listeners and, for a timeline post, its posters, owner and (members-only) members. Some may find nothing meant for them; none it leaves out does.", example = examples::concerned)]
+    Concerned {
+        channel_id: String,
+        after: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -799,6 +817,7 @@ pub enum Reply {
     Attached(Option<BlobId>),
     Asks(PageResponse<AskPlace>),
     ForMe(PageResponse<UnreadPlace>),
+    Concerned(PageResponse<AccountNumber>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

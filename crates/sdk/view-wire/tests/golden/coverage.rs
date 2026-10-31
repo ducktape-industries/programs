@@ -31,7 +31,7 @@ use borsh::schema::{Declaration, Definition, Fields};
 use serde_json::Value as Json;
 use serde_reflection::{ContainerFormat, Format, FormatHolder, Named, Registry, VariantFormat};
 
-use super::schema::{Definitions, Shape, shapes, wire};
+use super::schema::{Definitions, RAW, Shape, shapes, wire};
 
 fn container<'a>(registry: &'a Registry, name: &str) -> &'a ContainerFormat {
     registry
@@ -356,6 +356,7 @@ fn every_borsh_variant_is_sampled() {
     let roots = shapes
         .values()
         .flat_map(|shape| [shape.request.clone(), shape.reply.clone()])
+        .filter(|declaration| declaration != RAW)
         .collect();
     let expected = borsh_variants(&definitions, roots);
 
@@ -365,6 +366,9 @@ fn every_borsh_variant_is_sampled() {
             continue;
         };
         for (declaration, bytes) in [(&shape.request, request), (&shape.reply, reply)] {
+            if declaration == RAW {
+                continue;
+            }
             let mut rest = bytes.as_slice();
             read(&definitions, declaration, &mut rest, &mut taken);
             assert!(rest.is_empty(), "{kind}: bytes left after `{declaration}`");

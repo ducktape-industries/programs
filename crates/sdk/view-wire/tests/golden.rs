@@ -49,7 +49,7 @@ const MESSAGE: &str =
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
 const NODE_VARIANTS: usize = 22;
-const EVENT_VARIANTS: usize = 41;
+const EVENT_VARIANTS: usize = 42;
 
 fn golden(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -417,6 +417,24 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 account: Some(3),
                 endpoint: "http://127.0.0.1:1".into(),
             },
+        ),
+        exchange::<RecipientList>(
+            (),
+            vec![Session {
+                connected: true,
+                chain_id: "local#1".into(),
+                signer: "ab01".into(),
+                account: Some(5),
+                endpoint: "http://127.0.0.1:1".into(),
+            }],
+        ),
+        exchange::<RecipientCall>(
+            Addressed {
+                account: 5,
+                kind: "program.query".into(),
+                payload: vec![1, 2],
+            },
+            vec![3, 4],
         ),
         exchange::<HostVisible>((), true),
         exchange::<HostFloat>(

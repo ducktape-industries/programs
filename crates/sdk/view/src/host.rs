@@ -123,18 +123,43 @@ impl Registry {
     }
 }
 
-/// The request channel owned by one driver; clones share only that driver.
+/// The request channel owned by one driver; clones share only that driver. One handed out by
+/// [`Host::for_recipient`] asks everything in that recipient's name.
 #[derive(Clone, Default)]
-pub struct Host(Rc<RefCell<Registry>>);
+pub struct Host(Rc<RefCell<Registry>>, Option<u64>);
 
 impl Host {
+    /// This host, asking every request in the name of `account`, one of the recipients
+    /// `recipient.list` names (`recipient.call`): its queries signed by that account's reader key,
+    /// its store, notices and badge that account's.
+    pub fn for_recipient(&self, account: u64) -> Host {
+        Host(self.0.clone(), Some(account))
+    }
+    /// The recipient this host asks in the name of, if any ([`Host::for_recipient`]).
+    pub fn recipient(&self) -> Option<u64> {
+        self.1
+    }
+    fn addressed(&self, kind: &str, payload: &[u8]) -> (String, Vec<u8>) {
+        match self.1 {
+            Some(account) => (
+                <methods::RecipientCall as Method>::KIND.to_owned(),
+                methods::RecipientCall::encode_request(&methods::Addressed {
+                    account,
+                    kind: kind.to_owned(),
+                    payload: payload.to_vec(),
+                }),
+            ),
+            None => (kind.to_owned(), payload.to_vec()),
+        }
+    }
     fn open(&self, kind: &str, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
         let slot = Rc::new(RefCell::new(Slot {
             kind: kind.to_owned(),
             ..Slot::default()
         }));
+        let (sent, payload) = self.addressed(kind, payload);
         let mut registry = self.0.borrow_mut();
-        let id = registry.ask(kind, payload);
+        let id = registry.ask(&sent, &payload);
         registry.pending.insert(id, slot.clone());
         (id, slot)
     }
@@ -247,10 +272,8 @@ impl Host {
     }
     /// A request whose answer nobody waits for.
     pub fn notify<D: Method>(&self, request: D::Request) {
-        let id = self
-            .0
-            .borrow_mut()
-            .ask(D::KIND, &D::encode_request(&request));
+        let (kind, payload) = self.addressed(D::KIND, &D::encode_request(&request));
+        let id = self.0.borrow_mut().ask(&kind, &payload);
         self.remember(id, &request);
     }
     fn remember(&self, id: u64, request: &impl std::fmt::Debug) {

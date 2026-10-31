@@ -77,9 +77,20 @@ pub struct RemovalAgreement {
     pub agreeing: Vec<u8>,
 }
 
+/// A key that reads as its account and signs nothing: identity refuses every frame it signs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ReaderKey {
+    pub account: AccountNumber,
+    pub scheme: Scheme,
+    pub key: Vec<u8>,
+    pub label: Option<String>,
+    pub added_at: u64,
+    pub added_by: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Control {
-    /// A user: their own keys, which they add and remove.
+    /// A user: their own keys, which they add and remove; none once the validators' vote revoked it.
     User { keys: Vec<Key> },
     Program {
         manager: AccountNumber,
@@ -115,6 +126,14 @@ impl Account {
                 ..
             }
             | Control::System { .. } => &[],
+        }
+    }
+
+    pub fn revoked(&self) -> bool {
+        match &self.control {
+            Control::User { keys } => keys.is_empty(),
+            Control::Program { life, .. } => *life == Life::Revoked,
+            Control::System { .. } => false,
         }
     }
 
@@ -197,7 +216,7 @@ pub enum Op {
     Create { name: String, scheme: Scheme },
     #[tool_op(description = "Create a program account of the Agent category that you manage, with no key and no script yet. Any account that acts may. Returns its number.", returns = AccountNumber, example = examples::create_agent)]
     CreateAgent { name: String },
-    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself, only the validators' vote.", example = examples::add_key)]
+    #[tool_op(description = "Add the signing key to consent.account: a key already on it signs the consent (Admission under ducktape:identity:consent). Or a program account's manager signs and the new key consents to itself. Never a system account's or a revoked one's. For an account that manages itself, a key already on it consents as for any account; otherwise only the validators' vote, as its manager.", example = examples::add_key)]
     AddKey {
         scheme: Scheme,
         label: Option<String>,
@@ -227,7 +246,7 @@ pub enum Op {
     Resume { account: AccountNumber },
     /// A program account stops for good: its keys are dropped. Its
     /// manager's.
-    #[tool_op(description = "Stop a program account for good: its keys are dropped. Its manager or the account itself. For an account that manages itself, only the validators' vote.", example = examples::revoke)]
+    #[tool_op(description = "Stop an account for good: its keys are dropped, its number, card and history stay. A program account's manager or the account itself, and the validators' vote for any user or program account; only the vote revokes a user's account or one that manages itself.", example = examples::revoke)]
     Revoke { account: AccountNumber },
     #[tool_op(description = "Set whom a program account answers: Anyone (the default), Owner (its manager only) or Listed (its manager and these accounts or programs). Its manager or the account itself, not once revoked.", example = examples::set_ownership)]
     SetOwnership {
@@ -247,7 +266,7 @@ pub enum Op {
         first: Option<AccountNumber>,
         last: Option<AccountNumber>,
     },
-    #[tool_op(description = "Move a program account to a new manager at once, and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes, adds a key to or moves it. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
+    #[tool_op(description = "Move a program account to a new manager at once, and, while a program fills the access role, clear the list on its key there. Its manager sends it; for an account that manages itself, only the validators' vote. Naming the account itself makes it manage itself: it then runs its own name, profile, script and whom it answers, and only the validators' vote suspends, resumes, revokes or moves it, or adds a key to it that no key of its own consents to. Not a user's, a system account's or a revoked one's, and never to a revoked account.", example = examples::set_manager)]
     SetManager {
         account: AccountNumber,
         manager: AccountNumber,
@@ -256,6 +275,15 @@ pub enum Op {
     SetStatus {
         account: AccountNumber,
         text: Option<String>,
+    },
+    #[tool_op(description = "Revoke each of accounts as Revoke does, all or none: one validators' vote revokes a whole list.", example = examples::revoke_many)]
+    RevokeMany { accounts: Vec<AccountNumber> },
+    #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account, and every frame it signs is refused. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account drops it.", example = examples::add_reader_key)]
+    AddReaderKey {
+        account: AccountNumber,
+        scheme: Scheme,
+        key: Vec<u8>,
+        label: Option<String>,
     },
 }
 
@@ -283,7 +311,7 @@ pub enum Query {
     /// not act), a program's account, one account's profile and every
     /// account's.
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account a key acts as, or null; refused while that account does not act.", example = examples::of_key)]
+    #[tool_query(description = "The account a key acts as, or null; refused while that account does not act, and for a reader key, which signs nothing.", example = examples::of_key)]
     OfKey { key: Vec<u8> },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
@@ -339,6 +367,15 @@ pub enum Query {
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
     #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "The account a query signed by this key reads as: the account a key acts as (as OfKey), or a reader key's account; null for neither, refused while that account does not act.", example = examples::reads_as)]
+    ReadsAs { key: Vec<u8> },
+    #[ask(Reply::ReaderKeys(PageResponse<ReaderKey>))]
+    #[tool_query(description = "An account's reader keys, a page at a time.", example = examples::reader_keys)]
+    ReaderKeys {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -360,6 +397,7 @@ pub enum Reply {
     Narrowed(PageResponse<(AccountNumber, Ownership)>),
     Status(Option<Status>),
     RemovalAgreements(Vec<RemovalAgreement>),
+    ReaderKeys(PageResponse<ReaderKey>),
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
@@ -463,6 +501,13 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Suspend { account: number } => ("Suspend".into(), vec![account(number)]),
         Op::Resume { account: number } => ("Resume".into(), vec![account(number)]),
         Op::Revoke { account: number } => ("Revoke".into(), vec![account(number)]),
+        Op::RevokeMany { accounts } => (
+            format!("Revoke {} accounts", accounts.len()),
+            vec![field(
+                "accounts",
+                Value::List(accounts.iter().copied().map(Value::Account).collect()),
+            )],
+        ),
         Op::SetOwnership {
             account: number,
             ownership,
@@ -515,6 +560,20 @@ pub fn describe(op: &Op) -> describe::Description {
             "Set manager".into(),
             vec![account(number), field("manager", Value::Account(*manager))],
         ),
+        Op::AddReaderKey {
+            account: number,
+            scheme: s,
+            key,
+            label,
+        } => (
+            "Add reader key".into(),
+            vec![
+                account(number),
+                scheme(s),
+                field("key", Value::Key(key.clone())),
+                field("label", optional(label)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -542,6 +601,8 @@ fn op_variants_only_append() {
             "Migrate",
             "SetManager",
             "SetStatus",
+            "RevokeMany",
+            "AddReaderKey",
         ]
     );
 }
@@ -566,6 +627,8 @@ fn query_and_reply_variants_only_append() {
             "Narrowed",
             "Status",
             "RemovalAgreements",
+            "ReadsAs",
+            "ReaderKeys",
         ]
     );
     assert_eq!(
@@ -583,6 +646,7 @@ fn query_and_reply_variants_only_append() {
             "Narrowed",
             "Status",
             "RemovalAgreements",
+            "ReaderKeys",
         ]
     );
 }
