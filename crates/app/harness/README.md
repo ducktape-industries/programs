@@ -54,6 +54,22 @@ A post made while its model is still streaming initially has no turn facts. The 
 returns no prompt, transcript, tool arguments or results, and does not guess origins for
 posts made before these facts were recorded. Debug chat renderers consume this projection.
 
+`ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
+chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
+each with its agent and what it spent itself (a branch's copied frames left out; null until
+tallied), a bounded page at a time; anyone may
+query it. Each binding adds a `by-channel/` row, and the rows stay after the conversation
+closes, so a finished job's room still lists everything spent in it. `IndexChannels { limit }`
+(anyone) adds the conversations bound before the rows were kept, at most `limit` conversations
+a block, booking itself for the next block until every conversation is read: a conversation
+opened bound (its title ends `, bound to <place>`) and each place it was bound to beside that.
+A branch keeps the tally of the frames it copied (`inherited-tally/`) as it is made; for one made
+before, the index counts its copied frames, at most `limit` a block (`inherited-tally-at`), and
+until then `ChannelTallies` answers its tally null.
+`ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
+it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
+The Releases view reads both for the tokens a release's job spent.
+
 `files_read` and `forge_read` text slices (lines, headings and Rust items) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
 slice reports `slice_bytes` for the requested text, `line_bytes` for its final

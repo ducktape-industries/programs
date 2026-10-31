@@ -355,7 +355,6 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
-        single_conversation: false,
         system: "Keep notes in /shared.".into(),
     };
     let commit = files::Op::Commit {
@@ -464,7 +463,6 @@ fn an_agents_configuration_is_its_managers_to_change_whoever_takes_the_managers_
             server_tools: Vec::new(),
             listen: Vec::new(),
             compact_at: None,
-            single_conversation: false,
             system: "Mine.".into(),
         };
         let commit = |base, changes| files::Op::Commit {

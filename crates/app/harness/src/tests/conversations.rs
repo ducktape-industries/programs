@@ -1295,3 +1295,108 @@ fn a_bind_of_the_canonical_conversation_is_refused_and_leaves_it_canonical() {
     assert_eq!(current(chain, world.agent), Some(canonical));
     assert!(renew_of(&world, canonical).is_err(), "still canonical");
 }
+
+#[test]
+fn each_channel_lists_the_conversations_bound_there_a_page_at_a_time() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello from general");
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let b = bind(&world, ADA, in_room("j-b")).unwrap();
+    let page = |after| Query::ChannelTallies {
+        channels: vec!["j-b".into(), "j-a".into(), "j-b".into()],
+        page: crate::PageRequest {
+            after,
+            limit: Some(1),
+        },
+    };
+    let Reply::ChannelTallies(first) = chain.query(PROGRAM, &page(None)).unwrap() else {
+        panic!()
+    };
+    let listed: Vec<_> = first
+        .items
+        .iter()
+        .map(|row| (row.channel.as_str(), row.conversation, row.agent))
+        .collect();
+    assert_eq!(listed, [("j-a", a, world.agent)]);
+    let Reply::ChannelTallies(second) = chain.query(PROGRAM, &page(first.next)).unwrap() else {
+        panic!()
+    };
+    let listed: Vec<_> = second
+        .items
+        .iter()
+        .map(|row| (row.channel.as_str(), row.conversation))
+        .collect();
+    assert_eq!((listed, second.next), (vec![("j-b", b)], None));
+    let asked = Query::ThreadPlaces {
+        conversations: vec![a, canonical, 999_999],
+        page: crate::PageRequest::first(20),
+    };
+    let Reply::ThreadPlaces(places) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    let named: Vec<_> = places
+        .items
+        .iter()
+        .map(|row| (row.conversation, row.channel.clone()))
+        .collect();
+    assert_eq!(named, [(a, Some("j-a".to_owned())), (canonical, None)]);
+}
+
+#[test]
+fn only_a_row_opened_bound_names_its_channel() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello from general");
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let bound = crate::channels::opened_bound(&thread_row(chain, a));
+    assert_eq!(bound, Some(in_room("j-a")));
+    assert_eq!(
+        crate::channels::opened_bound(&thread_row(chain, canonical)),
+        None
+    );
+    let mut in_a_thread = thread_row(chain, a);
+    let place = Place::Thread {
+        channel: "j-a".into(),
+        root: 7,
+    };
+    in_a_thread.place = place.key();
+    in_a_thread.title = crate::channels::bound_title(a, &place);
+    assert_eq!(
+        crate::channels::opened_bound(&in_a_thread),
+        Some(place.clone())
+    );
+    in_a_thread.title = format!(
+        "conversation {a}, a branch of conversation 12, bound to {}",
+        place.words()
+    );
+    assert_eq!(crate::channels::opened_bound(&in_a_thread), Some(place));
+    in_a_thread.title = format!("conversation {a}, forked from conversation 12");
+    assert_eq!(crate::channels::opened_bound(&in_a_thread), None);
+}
+
+#[test]
+fn a_branch_counts_only_what_it_spent_and_the_index_splits_one_made_before() {
+    let world = world();
+    let chain = &world.chain;
+    answered(&world, "m1", "hello");
+    let fork = renewed(chain, ADA, &Op::ForkThread { agent: world.agent }).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let copied = crate::state::TALLIES.get(&ctx, &fork).unwrap().unwrap();
+    let inherited = || crate::channels::INHERITED.get(&ctx, &fork).unwrap();
+    let spent = || crate::channels::spent(&ctx, fork).unwrap();
+    assert_eq!(inherited(), Some(copied));
+    assert_eq!(spent(), Some(crate::Tally::default()));
+    crate::channels::INHERITED.remove(&ctx, &fork);
+    assert_eq!(spent(), None, "a branch from before is not split yet");
+    let mut blocks = 0;
+    while crate::channels::index_page(&ctx, 1).unwrap() {
+        blocks += 1;
+    }
+    assert!(blocks > 1, "one frame a block");
+    assert_eq!(inherited(), Some(copied));
+    assert_eq!(spent(), Some(crate::Tally::default()));
+}
