@@ -1,4 +1,4 @@
-//! A long message draws shut to six lines with Show more, opens to Show less and shuts again,
+//! A long message draws shut to ten lines with Show more, opens to Show less and shuts again,
 //! in both chat shells; a short one has no toggle.
 use super::*;
 

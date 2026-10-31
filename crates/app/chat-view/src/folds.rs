@@ -1,4 +1,4 @@
-//! A long message drawn shut to six lines until the reader opens it with Show more.
+//! A long message drawn shut to ten lines until the reader opens it with Show more.
 use std::collections::BTreeSet;
 
 use view::prelude::*;
@@ -7,9 +7,9 @@ use view::{Div, Rems};
 use crate::message::ChatMessage;
 use crate::{Chat, Pane};
 
-const SHUT_TO_SIX_LINES: Rems = design::rem(128.);
+const SHUT_TO_TEN_LINES: Rems = design::rem(64. / 3. * 10.);
 
-/// The messages measured taller than six lines, and the ones the reader opened, per pane.
+/// The messages measured taller than ten lines, and the ones the reader opened, per pane.
 #[derive(Default)]
 pub(crate) struct Folds {
     taller: BTreeSet<String>,
@@ -56,7 +56,7 @@ impl Chat {
     }
 
     fn fold_measured(&mut self, key: String, height: f32, cx: &mut Context<Self>) {
-        let taller = height > self.layout.pixels(SHUT_TO_SIX_LINES);
+        let taller = height > self.layout.pixels(SHUT_TO_TEN_LINES);
         let changed = match taller {
             true => self.folds.taller.insert(key),
             false => self.folds.taller.remove(&key),
@@ -95,7 +95,7 @@ pub(crate) fn body(
         .id(id.clone())
         .flex()
         .flex_col()
-        .when(shut, |body| body.max_h(SHUT_TO_SIX_LINES).overflow_hidden())
+        .when(shut, |body| body.max_h(SHUT_TO_TEN_LINES).overflow_hidden())
         .child(measure)
         .into_any_element()
 }
