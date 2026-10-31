@@ -423,6 +423,8 @@ pub(crate) struct RowStamps {
 
 pub struct Folded {
     pub(crate) stamps: RowStamps,
+    // older rows than the oldest held remain: that row only says how the first drawn one opens
+    pub(crate) held_above: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
