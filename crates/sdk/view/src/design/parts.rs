@@ -141,6 +141,8 @@ pub fn meter(
             false => share.clamp(0., 1.),
         },
         note: None,
+        tone: None,
+        stop: None,
         ladder: *ladder,
         theme: *theme,
     }
@@ -155,6 +157,8 @@ pub struct Meter {
     reading: SharedString,
     share: f32,
     note: Option<SharedString>,
+    tone: Option<Tone>,
+    stop: Option<f32>,
     ladder: Ladder,
     theme: Theme,
 }
@@ -162,6 +166,14 @@ pub struct Meter {
 impl Meter {
     pub fn note(mut self, note: impl Into<SharedString>) -> Self {
         self.note = Some(note.into());
+        self
+    }
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+    pub fn stop(mut self, at: f32) -> Self {
+        self.stop = Some(at.clamp(0., 1.));
         self
     }
 }
@@ -176,20 +188,42 @@ impl IntoElement for Meter {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme, share) = (self.ladder, self.theme, self.share);
-        let colour = match share {
-            share if share >= DANGER_FROM => theme.danger,
-            share if share >= WARNING_FROM => theme.warning,
-            _ => theme.foreground,
+        let colour = match (self.tone, share) {
+            (Some(Tone::Good | Tone::Quiet), _) => theme.foreground,
+            (Some(tone), _) => tone.colour(&theme),
+            (None, share) if share >= DANGER_FROM => theme.danger,
+            (None, share) if share >= WARNING_FROM => theme.warning,
+            (None, _) => theme.foreground,
         };
         let fill = grown(div().h_full().bg(colour), share)
             .id(SharedString::from(format!("{}-fill", self.id)));
+        let stop = self.stop.map(|at| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .child(grown(div(), at))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{}-stop", self.id)))
+                        .flex_none()
+                        .w(space::HAIR)
+                        .h_full()
+                        .bg(theme.foreground),
+                )
+                .child(grown(div(), 1. - at))
+        });
         let track = div()
+            .relative()
             .w_full()
             .h(TRACK)
             .flex()
             .bg(theme.border)
             .child(fill)
-            .child(grown(div(), 1. - share));
+            .child(grown(div(), 1. - share))
+            .children(stop);
         let named = div()
             .flex()
             .justify_between()
@@ -246,6 +280,32 @@ mod tests {
             assert_eq!(word.content, "Ready");
             assert_eq!(look(&node, &styles).text.color, Some(theme.foreground));
         }
+    }
+
+    #[test]
+    fn a_meter_told_its_tone_takes_it_and_draws_its_stop_across_the_track() {
+        let theme = Theme::light();
+        let (node, styles) = lower_styled(
+            meter("weekly", "weekly", "40%", 0.4, &POINTER, &theme)
+                .tone(Tone::Danger)
+                .stop(0.9),
+        );
+        let [_, track] = node.children() else {
+            panic!("a named row and a track: {node:?}");
+        };
+        let [fill, _, stop] = track.children() else {
+            panic!("a fill, the rest and a stop: {track:?}");
+        };
+        assert_eq!(look(fill, &styles).background, Some(theme.danger.into()));
+        let [before, mark, after] = stop.children() else {
+            panic!("the stop's offset, its mark and the rest: {stop:?}");
+        };
+        assert_eq!(look(before, &styles).flex_grow, Some(0.9));
+        assert_eq!(
+            look(mark, &styles).background,
+            Some(theme.foreground.into())
+        );
+        assert!((look(after, &styles).flex_grow.unwrap() - 0.1).abs() < 1e-6);
     }
 
     #[test]
