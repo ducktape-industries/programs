@@ -11,10 +11,6 @@ use super::*;
 use crate::menu::{On, entry_key};
 use crate::state::{Folder, entry_glyph, name_of, parent_of};
 
-const KIND_W: Pixels = px(96.);
-const SIZE_W: Pixels = px(96.);
-const HEADS_H: Pixels = px(32.);
-
 struct Listing<'a> {
     crumbs: &'a str,
     marked: Option<&'a str>,
@@ -100,27 +96,25 @@ fn entries(view: &Files, folder: &Folder, listing: &Listing, cx: Cx, k: &Kit) ->
 }
 
 fn heads(k: &Kit) -> Div {
-    div()
-        .h(HEADS_H)
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_5()
-        .border_b_1()
-        .border_color(k.theme.border)
-        .text_size(design::text::CAPTION)
-        .text_color(k.theme.muted)
+    design::table_head(&k.ladder, &k.theme)
+        .px(space::BLOCK)
         .child(div().flex_none().w(k.ladder.icon_row))
-        .child(div().flex_1().child(words::NAME))
+        .child(design::cell(design::Column::Share(1.), words::NAME))
         .child(cells(words::KIND, words::SIZE.to_owned()))
 }
 
 fn cells(kind: &'static str, size: String) -> Div {
     div()
         .flex()
-        .gap_3()
-        .child(div().w(KIND_W).truncate().child(kind))
-        .child(div().w(SIZE_W).truncate().child(size))
+        .gap(space::MD)
+        .child(design::cell(
+            design::Column::Fixed(design::widths::LABEL),
+            kind,
+        ))
+        .child(design::cell(
+            design::Column::Fixed(design::widths::NUMBER),
+            size,
+        ))
 }
 
 fn entry_row(

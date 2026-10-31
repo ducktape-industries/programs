@@ -232,7 +232,7 @@ fn authored(commit: &CommitInfo) -> String {
     )
 }
 
-const OID_W: Pixels = px(100.);
+const OID_W: view::Rems = design::widths::LABEL;
 
 pub(crate) fn detail(
     forge: &Forge,

@@ -7,8 +7,6 @@ use view::{Div, Stateful};
 
 use super::*;
 
-const KEY_W: Pixels = px(96.);
-
 pub(super) fn page(
     id: &'static str,
     title: impl Into<SharedString>,
@@ -101,29 +99,7 @@ fn lined(
 }
 
 pub(super) fn key_value(key: &'static str, value: impl IntoElement, k: &Kit) -> Div {
-    div()
-        .flex()
-        .items_start()
-        .gap(space::LG)
-        .px(space::BLOCK)
-        .py(space::MD)
-        .border_b_1()
-        .border_color(k.theme.border)
-        .child(
-            div()
-                .w(KEY_W)
-                .flex_none()
-                .text_type(k.ladder.small)
-                .text_color(k.theme.muted)
-                .child(key),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_type(k.ladder.small)
-                .child(value),
-        )
+    design::fact(key, value, &k.ladder, &k.theme)
 }
 
 pub(super) fn data(text: impl Into<SharedString>, k: &Kit) -> Div {

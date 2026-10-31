@@ -28,6 +28,30 @@ fn reply(name: &str) -> Reply {
     borsh::from_slice(&bytes(name)).unwrap_or_else(|error| panic!("decode {name}: {error}"))
 }
 
+fn many_repos() -> Reply {
+    let mut many = reply("repos");
+    if let Reply::Repos { page, .. } = &mut many {
+        let first = page.items[0].clone();
+        let repo = |name: &str, owner: u64, refs: u64, active: u64| {
+            let mut info = first.clone();
+            info.name = name.to_owned();
+            info.repo.owner = forge::Principal::Account(owner);
+            info.repo.refs_count = refs;
+            info.repo.last_activity = active;
+            info
+        };
+        page.items = vec![
+            repo("app", 2, 233, 1_172_940),
+            repo("core", 1, 96, 1_170_512),
+            repo("design", 2, 7, 1_088_406),
+            first.clone(),
+            repo("programs", 1, 412, 1_173_388),
+            repo("services", 9, 18, 990_215),
+        ];
+    }
+    many
+}
+
 fn refusal(name: &str) -> view::host::Error {
     let refusal: abi::Refusal =
         borsh::from_slice(&bytes(name)).unwrap_or_else(|error| panic!("decode {name}: {error}"));
@@ -47,6 +71,7 @@ fn change_fixture(mode: &str) -> &'static str {
 fn answer(query: &Query, mode: &str) -> Reply {
     match query {
         Query::Repos { .. } if mode == "empty" => reply("repos-empty"),
+        Query::Repos { .. } if mode == "many" => many_repos(),
         Query::Repos { .. } => reply("repos"),
         Query::Repo { .. } => reply("repo"),
         Query::Archived { .. } if mode == "archived" => reply("archived"),
@@ -1781,7 +1806,7 @@ fn the_repositories_keep_their_table_at_the_width_a_window_opens() {
         assert!(column(&cx).is_some(), "activity column at {width}");
         assert!(cx.find("forge-narrow-bar").is_none(), "bar at {width}");
     }
-    cx.simulate_resize(600., 600.);
+    cx.simulate_resize(560., 600.);
     cx.run_until_parked();
     assert!(cx.find("forge-repos-columns").is_none());
     assert!(
