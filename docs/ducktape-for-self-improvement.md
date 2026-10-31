@@ -424,7 +424,7 @@ network_query {"program": "programs", "query": {"sources": null}}
 5. **Check it landed.** Past the height, `Program` names your code id and `Sources` names your commit.
 6. **Roll back** the same way: `ScheduleOver` a `Set` of the code id you kept in step 2, with `expected` your own code id. A new program goes with `{"remove": "tally"}`, expected your code id too. A removal drops the program's state and keeps its holder: a later `Set` of the same id admits it fresh, `init` and all, with nothing it kept before.
 
-Who may change an id: its holder (`{"owner": "tally"}`). A free id belongs to the first account that schedules it, and `Own` hands an id on. A program that fills a role changes only by the validators' vote, as a `Publish` with its roles ([roles.md](roles.md), "Updating a program"). A view alone is listed with `{"set_view": {"name": "tally", "view": {"sha256": "<id>"}}}` and checked with `{"views_at": {"at_height": <height>}}`.
+Who may change an id: its holder (`{"owner": "tally"}`). A free id belongs to the first account that schedules it, and `Own` hands an id on. A program that fills a role has its code `Set` by its holder like any other, and only the validators' vote removes, renames or publishes it with its roles ([roles.md](roles.md), "Updating a program"). A view alone is listed with `{"set_view": {"name": "tally", "view": {"sha256": "<id>"}}}` and checked with `{"views_at": {"at_height": <height>}}`.
 
 ## 10. Take another network's release
 

@@ -993,8 +993,9 @@ caller doesn't read, so a `+` breaks as much as a `!` does.
 A program added to a running network goes through the programs role instead
 (`ducktape blob put --kind program --wait`, then `ScheduleOverIn` with `blocks`
 of at least `NOTICE` and `expected: None`; [roles.md](roles.md), "Updating a program"): its `init` runs with the scheduled params when the height comes.
-A program that fills a role is scheduled as `Change::Publish` with its
-roles, which only the validators' vote may do.
+A program takes roles by `Change::Publish` with its roles, which only the
+validators' vote may do; once it fills them, its holder `Set`s its code like
+any program's.
 
 A `Set` over a program that runs swaps its code and runs no `init`, so params
 a program needs at every run are read at the run, never kept from `init`: it

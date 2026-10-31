@@ -85,7 +85,7 @@ fn actor(env: &Env, name: &str) -> Result<Option<AccountNumber>, Error> {
 fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     if role_bound(&roles_at(ctx, ctx.env().height)?, name) {
         return Err(unauthorized(format!(
-            "{name} fills a role the kernel calls: only the validators' vote changes it"
+            "{name} fills a role the kernel calls: its holder only sets its code, and only the validators' vote removes, renames or publishes it"
         )));
     }
     Ok(())
@@ -165,7 +165,10 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
             "only the validators' vote publishes {name} to fill a role"
         )));
     }
-    fills_no_role(ctx, name)?;
+    let sets_code_alone = matches!(scheduled.change, Change::Set(_));
+    if !sets_code_alone {
+        fills_no_role(ctx, name)?;
+    }
     held_by(ctx, name, account)?;
     let earliest = ctx.env().height.checked_add(NOTICE);
     if earliest.is_none_or(|earliest| scheduled.height < earliest) {
@@ -452,9 +455,6 @@ fn remove_change_and_maker(ctx: &ExecCtx, at: &At) {
 
 pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(), Error> {
     let by = actor(&ctx.env(), &program)?;
-    if by.is_some() {
-        fills_no_role(ctx, &program)?;
-    }
     let key = (height, program);
     let Some(change) = SCHEDULE.get(ctx, &key)? else {
         if by.is_none() {

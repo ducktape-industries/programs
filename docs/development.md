@@ -35,7 +35,8 @@ open. The same vote decides a program swap and the roles a program fills:
 `programs` schedules or cancels a change on a message from the program that
 fills the validators role (`program::Env::authority`), or from the account
 that holds the id (the vote holds every founded one, and `Own` hands one
-on), which never changes a program that fills a role. An
+on), which sets the code of a program that fills a role but never removes,
+renames or publishes it. An
 update replaces a program's code under the same id. The system programs beyond the boot set are archived at
 `ducktape-industries/ducktape-system-modules-archive`.
 

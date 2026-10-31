@@ -1,6 +1,6 @@
 // Who changes the programs role: the validators' vote, or the account that holds a name, at
-// least `NOTICE` blocks ahead on a program that fills no role; who holds a name, and what the
-// vote's word does to the changes accounts made.
+// least `NOTICE` blocks ahead, only the code of a program that fills a role; who holds a name,
+// and what the vote's word does to the changes accounts made.
 
 use ::program::{AccountNumber, Error, Principal};
 
@@ -173,7 +173,11 @@ fn an_accounts_change_lands_no_sooner_than_notice_blocks_after_it_is_made() {
 fn an_account_changes_a_name_it_holds_but_never_a_role_or_a_hook() {
     let (store, code) = seated();
     let cases: Vec<(&str, Env, Change)> = vec![
-        ("a role", by(EVE), set("valset", code)),
+        (
+            "a role's program the vote holds",
+            by(EVE),
+            set("valset", code),
+        ),
         ("the programs role itself", by(EVE), set("programs", code)),
         (
             "a publish that fills a role",
@@ -254,6 +258,52 @@ fn an_account_changes_a_name_it_holds_but_never_a_role_or_a_hook() {
     assert_eq!(code_at(&store, EARLIEST + 2, "o/trade"), Some(code));
     assert_eq!(code_at(&store, EARLIEST + 2, "chat"), Some(code));
     assert_eq!(code_at(&store, EARLIEST + 2, "forge"), None);
+}
+
+#[test]
+fn the_holder_of_a_roles_program_sets_its_code_and_only_the_vote_moves_it() {
+    let (store, code) = seated();
+    let holders = Holder::Accounts(vec![CAROL, DAN]);
+    run(&store, vote(), own("egress", holders)).unwrap();
+    let vote_only: Vec<(&str, Change)> = vec![
+        ("remove", Change::Remove("egress".into())),
+        (
+            "publish with no roles",
+            Change::Publish {
+                entry: entry("egress", code),
+                roles: Vec::new(),
+            },
+        ),
+        (
+            "rename",
+            Change::Rename {
+                from: "egress".into(),
+                to: "o/egress".into(),
+            },
+        ),
+    ];
+    for (what, change) in vote_only {
+        let refused = refusal(&store, by(CAROL), at(EARLIEST, change));
+        assert_eq!(refused.code, code::UNAUTHORIZED, "{what}");
+        assert!(refused.message.contains("fills a role"), "{what}");
+    }
+    assert_eq!(
+        refused(&store, by(EVE), at(EARLIEST, set("egress", code))),
+        code::UNAUTHORIZED,
+        "a stranger"
+    );
+    run(&store, by(CAROL), at(EARLIEST, set("egress", code))).unwrap();
+    run(&store, by(DAN), at(EARLIEST + 1, set("egress", code))).unwrap();
+    run(&store, by(DAN), cancel_at(EARLIEST + 1, "egress")).unwrap();
+    assert_eq!(waiting(&store), [(EARLIEST, "egress".into(), Some(CAROL))]);
+    fold_to(&store, EARLIEST);
+    assert_eq!(code_at(&store, EARLIEST, "egress"), Some(code));
+    let read = store.query(env(EARLIEST, Origin::Root));
+    let roles = crate::rules::roles_at(&read, EARLIEST).unwrap();
+    assert!(
+        crate::role_bound(&roles, "egress"),
+        "a Set leaves its roles"
+    );
 }
 
 #[test]

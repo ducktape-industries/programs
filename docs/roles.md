@@ -283,7 +283,8 @@ the program that filled it. A role name is 1 to 64 of `[a-z0-9_-]`, named
 once per change. No scheduled change may leave a role in
 `abi::role::REQUIRED` unfilled, or leave a role naming a program that no
 entry runs at that height. Only the validators' vote publishes with roles,
-and a program that fills any role is changed only by the vote.
+and removes or renames a program that fills any role; its holder `Set`s
+its code like any program's.
 
 ## Renaming a program
 
@@ -296,8 +297,8 @@ program), so a `Set`, `SetView`, `Publish` or `Rename` that would is refused
 `already_exists`.
 
 `Change::Rename { from, to }` moves a program or a view-only entry to a new
-id at its height. It is scheduled under `from`, by whoever may `Set` it
-(`from`'s holder, or the vote for a program that fills a role), and `to`
+id at its height. It is scheduled under `from`, by `from`'s holder or
+the vote (only the vote for a program that fills a role), and `to`
 must be free. The rename claims `to` for `from`'s holder as it is
 scheduled, and `from` stays held, so nobody takes the old name. From its
 height `At` lists `from`'s entry under `to`, its roles and its hook follow,
@@ -367,14 +368,15 @@ Who may schedule or cancel (putting a blob is open to any account):
   an empty list) or to the vote, sent by an account that holds it or by
   the vote. Another
   account's change is refused `unauthorized`, naming the holder. The
-  holder sets, publishes with an empty role list and removes its id, but
-  never the id of a program that fills a role, and its change lands at
+  holder sets, publishes with an empty role list and removes its id; of a
+  program that fills a role it only `Set`s the code, which leaves the
+  roles alone, and its change lands at
   least `NOTICE` (60) blocks after the block it is made in, so the vote
   can cancel it first. It may not change an id the vote has a change
   waiting on, nor claim an id an account's waiting removal frees (a
   program under a view being removed, or the reverse) before that
-  removal lands. It cancels any change an account made to an id it holds
-  that fills no role, never one the vote made. `Scheduled` answers who
+  removal lands. It cancels any change an account made to an id it holds,
+  never one the vote made. `Scheduled` answers who
   made each change (`Pending.by`, `None` for the vote), and lists only
   the changes still to land: one at or below the answering height has
   landed, whether or not an op on the programs role has folded it since.
