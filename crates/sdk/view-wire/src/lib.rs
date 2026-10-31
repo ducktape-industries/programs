@@ -134,8 +134,8 @@ pub use protocol::{
 
 mod frame_sanitize;
 pub mod identity;
-pub use frame_sanitize::{MAX_DEPTH, Refused, sanitize};
-pub(crate) use frame_sanitize::{finite, sanitize_tree};
+pub(crate) use frame_sanitize::finite;
+pub use frame_sanitize::{MAX_DEPTH, Refused, sanitize, sanitize_tree};
 
 mod codec;
 pub(crate) use codec::bounded_vec;
