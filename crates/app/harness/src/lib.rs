@@ -20,6 +20,7 @@ mod external;
 mod failures;
 mod gate;
 mod gather;
+mod hearing;
 mod idle_compaction;
 mod kept;
 mod kept_system;
@@ -28,6 +29,7 @@ mod meter;
 pub use meter::MeterRow;
 mod model_change;
 mod models;
+mod network_context;
 mod network_list;
 mod pairing;
 mod pasted_code;
@@ -236,6 +238,8 @@ pub enum Op {
     },
     #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers lists them (through model-adapter, so not a service of the Harness wire), and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
     ListModels { provider: String },
+    #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
+    SetContext { root: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1845,6 +1849,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("accounts", Value::count(accounts.len() as u64)),
             ],
         ),
+        Op::SetContext { root } => (
+            format!("Read the network's context from {root}"),
+            vec![field("root", Value::text(root))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1912,6 +1920,7 @@ fn op_variants_only_append() {
             "ServeManaged",
             "ShareService",
             "ListModels",
+            "SetContext",
         ]
     );
 }

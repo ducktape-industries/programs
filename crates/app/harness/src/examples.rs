@@ -253,6 +253,12 @@ pub(crate) fn share_service() -> Op {
     }
 }
 
+pub(crate) fn set_context() -> Op {
+    Op::SetContext {
+        root: "/shared/network".into(),
+    }
+}
+
 pub(crate) fn service_kept() -> Query {
     Query::ServiceKept {
         service: "relay-eddy".into(),

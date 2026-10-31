@@ -87,6 +87,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::ListModels { .. }
         | Op::ServeManaged { .. }
         | Op::ShareService { .. }
+        | Op::SetContext { .. }
         | Op::IndexUsage { .. }
         | Op::FillUsageHours { .. }
         | Op::FillUsageStats { .. }
