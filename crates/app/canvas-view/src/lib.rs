@@ -1,36 +1,43 @@
 //! Canvas: Grida's editor as a web page, whose room sockets this view serves as Grida's room
-//! server over the `canvas` program, one session per socket.
+//! server, each room's document kept whole as one file in files.
+mod document;
 mod protocol;
-mod session;
+mod room;
 
 use std::collections::BTreeMap;
 
+use files::{BlobId, Change, Content};
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
-use view::methods::Submitted;
 use view::prelude::*;
 
+use crate::document::Document;
 use crate::protocol::Outbound;
-use crate::session::{Command, Input, Landing, Session};
+use crate::room::{Command, Found, Input, Room, Unread, Written};
 
 pub const ROOM: &str = "main";
 pub const ROOMS: &str = "wss://live.grida.co/room/";
+pub const FOLDER: &str = "/shared/grida/";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
     #[serde(skip)]
     page: WebHandle,
     #[serde(skip)]
-    sessions: BTreeMap<u32, Session>,
+    rooms: BTreeMap<String, Room>,
     #[serde(skip)]
-    work: BTreeMap<u32, Task<()>>,
+    sockets: BTreeMap<u32, String>,
+    #[serde(skip)]
+    reads: BTreeMap<String, Task<()>>,
+    #[serde(skip)]
+    writes: BTreeMap<String, Task<()>>,
 }
 
 impl View for Canvas {
     const NAME: &'static str = "Canvas";
     const DESCRIPTION: &'static str =
-        "A shared Grida canvas, its edits kept by the canvas program.";
+        "A shared Grida canvas, each room's document kept as a file in files.";
     const CAPABILITIES: &'static [Capability] = &[
-        // the heads: a push's frame is looked for each block, a quiet room's too
         Capability::Chain,
         Capability::Web,
         Capability::Program,
@@ -39,14 +46,18 @@ impl View for Canvas {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.follow::<Changes<::canvas::Canvas>>((), |view, change, cx| match change {
-            Ok(Some(change)) => view.changed(change.height, cx),
-            Ok(None) => view.changed(0, cx),
-            Err(refusal) => cx.log_refused("the changes", &refusal),
+        cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
+            Ok(_) => view.every_room(|| Input::FilesChanged, cx),
+            Err(refusal) => cx.log_refused("the files' changes", &refusal),
         })
         .detach();
         cx.follow::<ChainHeads>((), |view, head, cx| match head {
-            Ok(head) => view.headed(head.height, cx),
+            Ok(head) => view.every_room(
+                || Input::Head {
+                    height: head.height,
+                },
+                cx,
+            ),
             Err(refusal) => cx.log_refused("the chain's heads", &refusal),
         })
         .detach();
@@ -71,7 +82,13 @@ pub fn room_of(url: &str) -> Option<String> {
     let tail = url.strip_prefix(ROOMS)?;
     let room = tail.split(['?', '#']).next()?.trim_end_matches('/');
     let named = !room.is_empty();
-    named.then(|| room.to_owned())
+    let plain = (room.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    let names_a_file = named && plain;
+    names_a_file.then(|| room.to_owned())
+}
+
+pub fn path_of(room: &str) -> String {
+    format!("{FOLDER}{room}.json")
 }
 
 impl Canvas {
@@ -79,7 +96,7 @@ impl Canvas {
         match &socket.event {
             SocketEvent::Opened { url } => self.opened(socket.socket, url, cx),
             SocketEvent::Text(text) => self.heard(socket.socket, text, cx),
-            SocketEvent::Closed => self.closed(socket.socket),
+            SocketEvent::Closed => self.closed(socket.socket, cx),
         }
     }
 
@@ -90,62 +107,64 @@ impl Canvas {
             return;
         };
         self.page.accept(socket);
-        self.sessions.insert(socket, Session::new(room));
-        cx.notify();
+        self.sockets.insert(socket, room.clone());
+        self.step(&room, Input::Opened(socket), cx);
     }
 
     fn heard(&mut self, socket: u32, text: &str, cx: &mut Context<Self>) {
-        if !self.sessions.contains_key(&socket) {
+        let Some(room) = self.sockets.get(&socket).cloned() else {
             self.page.close(socket);
             cx.notify();
             return;
-        }
+        };
         match protocol::parse(text) {
-            Ok(message) => self.step(socket, Input::Message(message), cx),
+            Ok(message) => self.step(&room, Input::Message(socket, message), cx),
             Err(_) => {
                 let said = Outbound::error("invalid_message", "The message did not parse.");
-                self.run(socket, vec![Command::Send(said)], cx);
+                self.send(socket, &said, cx);
+                cx.notify();
             }
         }
     }
 
-    fn closed(&mut self, socket: u32) {
-        self.sessions.remove(&socket);
-        self.work.remove(&socket);
-    }
-
-    fn changed(&mut self, height: u64, cx: &mut Context<Self>) {
-        let sockets: Vec<u32> = self.sessions.keys().copied().collect();
-        for socket in sockets {
-            self.step(socket, Input::Changed { height }, cx);
+    fn closed(&mut self, socket: u32, cx: &mut Context<Self>) {
+        if let Some(room) = self.sockets.remove(&socket) {
+            self.step(&room, Input::Closed(socket), cx);
         }
     }
 
-    fn headed(&mut self, height: u64, cx: &mut Context<Self>) {
-        let sockets: Vec<u32> = self.sessions.keys().copied().collect();
-        for socket in sockets {
-            self.step(socket, Input::Head { height }, cx);
+    fn every_room(&mut self, input: impl Fn() -> Input, cx: &mut Context<Self>) {
+        let rooms: Vec<String> = self.rooms.keys().cloned().collect();
+        for room in rooms {
+            self.step(&room, input(), cx);
         }
     }
 
-    fn step(&mut self, socket: u32, input: Input, cx: &mut Context<Self>) {
-        let Some(session) = self.sessions.get_mut(&socket) else {
-            return;
-        };
-        let commands = session.step(input);
-        self.run(socket, commands, cx);
+    fn step(&mut self, room: &str, input: Input, cx: &mut Context<Self>) {
+        let commands = self.rooms.entry(room.to_owned()).or_default().step(input);
+        self.run(room, commands, cx);
+        let quiet = self.rooms.get(room).is_some_and(Room::is_quiet);
+        if quiet {
+            self.rooms.remove(room);
+            self.reads.remove(room);
+            self.writes.remove(room);
+        }
     }
 
-    fn run(&mut self, socket: u32, commands: Vec<Command>, cx: &mut Context<Self>) {
+    fn run(&mut self, room: &str, commands: Vec<Command>, cx: &mut Context<Self>) {
         for command in commands {
             match command {
-                Command::Send(message) => self.send(socket, &message, cx),
-                Command::AskClock => self.ask_clock(socket, cx),
-                Command::AskSince(after) => self.ask_since(socket, after, cx),
-                Command::Submit(diff) => self.submit(socket, diff, cx),
-                Command::Locate(frame) => self.locate(socket, frame, cx),
-                Command::Close => self.close(socket),
-                Command::Dropped(clock) => self.dropped(socket, clock, cx),
+                Command::Send(socket, message) => self.send(socket, &message, cx),
+                Command::Close(socket) => {
+                    self.page.close(socket);
+                    self.sockets.remove(&socket);
+                }
+                Command::Read => self.read(room, cx),
+                Command::Write {
+                    write,
+                    document,
+                    base,
+                } => self.write(room, write, document, base, cx),
             }
         }
         cx.notify();
@@ -160,128 +179,129 @@ impl Canvas {
         }
     }
 
-    fn dropped(&mut self, socket: u32, clock: u64, cx: &mut Context<Self>) {
-        cx.host().log(format!(
-            "Canvas: socket {socket}: diff {clock} is no JSON, not sent"
-        ));
+    fn read(&mut self, room: &str, cx: &mut Context<Self>) {
+        let named = room.to_owned();
+        let host = cx.host();
+        let task = cx.land(
+            read_room(host, path_of(room)),
+            move |view: &mut Canvas, found, cx| {
+                let read = match found {
+                    Ok(Ok(found)) => Ok(found),
+                    Ok(Err(why)) => Err(Unread::NoDocument(why)),
+                    Err(refusal) => Err(Unread::Failed(design::sentence(&refusal))),
+                };
+                view.step(&named, Input::Read(read), cx);
+            },
+        );
+        self.reads.insert(room.to_owned(), task);
     }
 
-    fn close(&mut self, socket: u32) {
-        self.page.close(socket);
-        self.closed(socket);
-    }
-
-    fn room(&self, socket: u32) -> Option<String> {
-        self.sessions
-            .get(&socket)
-            .map(|session| session.room().to_owned())
-    }
-
-    fn ask_clock(&mut self, socket: u32, cx: &mut Context<Self>) {
-        let Some(room) = self.room(socket) else {
-            return;
-        };
-        let read = cx.host().query(::canvas::ask::Clock { room });
-        let task = cx.land(read, move |view: &mut Canvas, answer, cx| {
-            let input = match answer {
-                Ok(clock) => Input::Clock(clock),
-                Err(refusal) => {
-                    cx.log_refused("the room's clock", &refusal);
-                    Input::ReadFailed
-                }
-            };
-            view.step(socket, input, cx);
+    fn write(
+        &mut self,
+        room: &str,
+        write: u64,
+        document: Document,
+        base: Option<BlobId>,
+        cx: &mut Context<Self>,
+    ) {
+        let named = room.to_owned();
+        let host = cx.host();
+        let writing = write_room(host, path_of(room), document, base);
+        let task = cx.land(writing, move |view: &mut Canvas, written, cx| {
+            let written = written.unwrap_or(Written::Failed);
+            view.step(&named, Input::Written { write, written }, cx);
         });
-        self.work.insert(socket, task);
-    }
-
-    fn ask_since(&mut self, socket: u32, after: u64, cx: &mut Context<Self>) {
-        let Some(room) = self.room(socket) else {
-            return;
-        };
-        let read = cx.host().query(::canvas::ask::Since { room, after });
-        let task = cx.land(read, move |view: &mut Canvas, answer, cx| {
-            let input = match answer {
-                Ok(entries) => Input::Entries(entries),
-                Err(refusal) => {
-                    cx.log_refused("the room's diffs", &refusal);
-                    Input::ReadFailed
-                }
-            };
-            view.step(socket, input, cx);
-        });
-        self.work.insert(socket, task);
-    }
-
-    fn submit(&mut self, socket: u32, diff: String, cx: &mut Context<Self>) {
-        let Some(room) = self.room(socket) else {
-            return;
-        };
-        let push = cx
-            .host()
-            .ask::<Submit<::canvas::Canvas>>(::canvas::Op::Push { room, diff });
-        let task = cx.land(push, move |view: &mut Canvas, answer, cx| {
-            let input = pushed(answer);
-            view.step(socket, input, cx);
-        });
-        self.work.insert(socket, task);
-    }
-
-    fn locate(&mut self, socket: u32, frame: [u8; 32], cx: &mut Context<Self>) {
-        let ask = TxAsk {
-            tx: TxRef::Hash(frame),
-            most: 0,
-        };
-        let read = cx.host().ask::<ChainTx>(ask);
-        let task = cx.land(read, move |view: &mut Canvas, answer, cx| {
-            let input = match answer {
-                Ok(located) => located_input(located),
-                Err(refusal) => {
-                    cx.log_refused("the push's frame", &refusal);
-                    Input::LocateFailed
-                }
-            };
-            view.step(socket, input, cx);
-        });
-        self.work.insert(socket, task);
+        self.writes.insert(room.to_owned(), task);
     }
 }
 
-// Every arm names the frame: a predicted refusal may still land, a predicted application may
-// still drop, and an answer that went missing may have been pooled. Only `Err` is final: nothing
-// left.
-fn pushed(answer: Result<Submitted, Error>) -> Input {
-    match answer {
-        Ok(
-            Submitted::Applied { frame, until, .. }
-            | Submitted::Refused { frame, until, .. }
-            | Submitted::InDoubt { frame, until },
-        ) => Input::Pushed { frame, until },
-        Err(_) => Input::Refused,
+async fn read_room(host: Host, path: String) -> Result<Result<Found, String>, Error> {
+    let stat = files::ask::Stat {
+        path: path.clone(),
+        at: None,
+    };
+    let (base, entry) = host.query(stat).await?;
+    let (object, size) = match entry.map(|entry| entry.node) {
+        None => {
+            let document = Document::default();
+            let object = None;
+            return Ok(Ok(Found {
+                base,
+                object,
+                document,
+            }));
+        }
+        Some(files::Node::File { file, size, .. }) => (file, size),
+        Some(_) => return Ok(Err(format!("{path} is no file"))),
+    };
+    let mut bytes = Vec::new();
+    let mut eof = false;
+    while !eof {
+        let read = files::ask::Read {
+            path: path.clone(),
+            at: base.as_ref().cloned(),
+            offset: bytes.len() as u64,
+            len: size.saturating_sub(bytes.len() as u64),
+        };
+        let contents = host.query(read).await?;
+        eof = contents.eof || contents.bytes.is_empty();
+        bytes.extend(contents.bytes);
     }
+    let Ok(document) = serde_json::from_slice(&bytes) else {
+        return Ok(Err(format!("{path} holds no canvas document")));
+    };
+    Ok(Ok(Found {
+        base,
+        object: Some(object),
+        document,
+    }))
 }
 
-/// A located frame's outcome from its receipt: the canvas program's own run, the clock it
-/// returned. A receipt it can't read (none kept, an output that isn't a clock) leaves the frame to
-/// be looked for again.
-fn located_input(located: Option<Located>) -> Input {
-    let Some(located) = located else {
-        return Input::Located(None);
+async fn write_room(
+    host: Host,
+    path: String,
+    document: Document,
+    base: Option<BlobId>,
+) -> Result<Written, Error> {
+    let bytes = serde_json::to_vec(&document)
+        .map_err(|_| view::host::malformed(format!("{path}: the document did not encode")))?;
+    let size = bytes.len() as u64;
+    let blobs = (bytes.chunks(files::CHUNK_SIZE as usize))
+        .map(|chunk| NewBlob {
+            kind: files::CHUNK.into(),
+            body: BlobBody::Bytes(chunk.to_vec()),
+        })
+        .collect();
+    let mut putting = host.subscribe::<OpPut>(PutBlobs { blobs });
+    let chunks = loop {
+        match putting.next().await {
+            Some(Ok(Putting::Held(chunks))) => break chunks,
+            Some(Ok(Putting::Sent(_))) => {}
+            Some(Err(refusal)) => return Err(refusal),
+            None => return Ok(Written::Failed),
+        }
     };
-    let Some(receipt) = located.tx.receipt else {
-        return Input::LocateFailed;
+    let content = Content::Chunks {
+        size,
+        chunks: chunks.into_iter().map(BlobId::Sha256).collect(),
     };
-    let ours = std::iter::once(&receipt)
-        .chain(receipt.nested.iter())
-        .find(|receipt| receipt.program == ::canvas::PROGRAM)
-        .unwrap_or(&receipt);
-    match &ours.outcome {
-        Outcome::Applied { output } => match borsh::from_slice::<u64>(output) {
-            Ok(clock) => Input::Located(Some(Landing::Applied { clock })),
-            Err(_) => Input::LocateFailed,
-        },
-        Outcome::Rejected(_) => Input::Located(Some(Landing::Rejected)),
-    }
+    let put = Change::Put {
+        path: path.clone(),
+        exec: false,
+        meta: BTreeMap::new(),
+        content,
+    };
+    let commit = files::Op::Commit {
+        base,
+        message: format!("Canvas: {path}"),
+        changes: vec![put],
+    };
+    Ok(match host.ask::<Submit<files::Files>>(commit).await? {
+        Submitted::Applied { until, .. } | Submitted::InDoubt { until, .. } => {
+            Written::Pending { until }
+        }
+        Submitted::Refused { .. } => Written::Refused,
+    })
 }
 
 export_view!(Canvas);
