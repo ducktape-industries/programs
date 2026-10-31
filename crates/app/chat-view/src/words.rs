@@ -26,6 +26,8 @@ pub(crate) const TODAY: &str = "Today";
 pub(crate) const YESTERDAY: &str = "Yesterday";
 pub(crate) const NOTICE_MARK: &str = "●";
 pub(crate) const COPY_CODE: &str = "Copy code";
+pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
+pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
 pub(crate) const NOTICE_FOR: &str = "for";
 
 pub(crate) const CHAT: &str = "Chat";

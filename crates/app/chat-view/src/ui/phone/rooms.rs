@@ -57,7 +57,8 @@ pub(super) fn screen(
         ladder,
         theme,
         create,
-    ));
+    ))
+    .trailing(crate::folds::gear("chat-rooms-settings", ladder, theme, cx));
     if !chat.session.connected && chat.session_heard {
         return page
             .child(quiet(
@@ -68,7 +69,9 @@ pub(super) fn screen(
             ))
             .into_any_element();
     }
-    let page = page.caption(caption(chat));
+    let page = page
+        .caption(caption(chat))
+        .children(crate::folds::settings(chat, ladder, theme, cx));
     match chat.channels.failed() {
         Some(refusal) => {
             let retry = cx.listener(|chat, _: &ClickEvent, _window, cx| {
