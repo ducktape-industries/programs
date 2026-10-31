@@ -307,13 +307,22 @@ fn the_next_mark_is_the_account_resources_would_pick_and_a_near_limit_account_st
         ],
         ..Net::default()
     };
-    let (cx, _) = seated(net, EDDY);
+    let (mut cx, _) = seated(net, EDDY);
+    let folded = cx.texts();
+    let count = |shown: &[String], word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count(&folded, "Not offered"), 1, "one fold: {folded:?}");
+    assert!(!cx.has_text("zk-dev-3"), "folded: {folded:?}");
+    cx.simulate_click("budget-unoffered-zk-dev-3");
+    cx.run_until_parked();
     let shown = cx.texts();
-    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
-    assert_eq!(count("Next new"), 1, "{shown:?}");
-    assert_eq!(count("Ready"), 1, "{shown:?}");
-    assert_eq!(count("Not offered"), 2, "{shown:?}");
-    assert_eq!(count("Near limit"), 1, "{shown:?}");
+    assert_eq!(count(&shown, "Next new"), 1, "{shown:?}");
+    assert_eq!(count(&shown, "Ready"), 1, "{shown:?}");
+    assert_eq!(
+        count(&shown, "Not offered"),
+        3,
+        "the fold and two badges: {shown:?}"
+    );
+    assert_eq!(count(&shown, "Near limit"), 1, "{shown:?}");
     let why = "A new conversation's next ask goes to zk-dev-1 · the most free slots, then free the longest";
     assert!(cx.has_text(why), "{shown:?}");
     assert!(cx.has_text(crate::words::BUDGET_STAYS), "{shown:?}");
@@ -798,7 +807,10 @@ fn an_offered_account_harness_never_read_shows_as_a_resting_backup_below_every_m
         routes: vec![routed(ANTHROPIC, &["models", "zk-claude"])],
         ..Net::default()
     };
-    let (cx, _) = seated(net, EDDY);
+    let (mut cx, _) = seated(net, EDDY);
+    assert!(!cx.has_text("anthropic1-eph"), "{:?}", cx.texts());
+    cx.simulate_click("budget-unoffered-anthropic1-eph");
+    cx.run_until_parked();
     let shown = cx.texts();
     let count = |word: &str| shown.iter().filter(|text| *text == word).count();
     assert_eq!(count("Resting"), 2, "{shown:?}");
