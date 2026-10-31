@@ -17,35 +17,32 @@ pub(crate) fn validate(
         programs::Change::Set(entry) | programs::Change::Publish { entry, .. } => entry,
         _ => return Ok(()),
     };
-    let programs::Reply::Sources { programs, .. } =
-        ctx.query(&programs_role, &programs::Query::Sources)?
-    else {
+    let asked = programs::Query::Program(candidate.program.clone());
+    let programs::Reply::Program { entry, .. } = ctx.query(&programs_role, &asked)? else {
         return Err(Error::new(
             code::CORRUPT,
-            "programs Sources returned another reply",
+            "programs Program returned another reply",
         ));
     };
-    let Some(live) = programs
-        .into_iter()
-        .find(|live| live.program == candidate.program)
-    else {
+    let Some(live) = entry else {
         return Ok(());
     };
     if live.code == candidate.code {
         return Ok(());
     }
-    let live_source = match live.source {
-        programs::Provenance::Commit(live_source) => Some(live_source),
-        programs::Provenance::Unstamped => None,
-        programs::Provenance::Unread(_) => {
-            return Err(Error::new(
-                code::WRONG_STATE,
-                format!(
-                    "Set {} refused: live Sources has no readable source commit",
-                    candidate.program
-                ),
-            ));
-        }
+    let unreadable = || {
+        Error::new(
+            code::WRONG_STATE,
+            format!(
+                "Set {} refused: live Sources has no readable source commit",
+                candidate.program
+            ),
+        )
+    };
+    let live_source = match section::read(ctx, live.code, source::SECTION) {
+        Ok(Some(bytes)) => Some(abi::decode::<source::Source>(&bytes).map_err(|_| unreadable())?),
+        Ok(None) => None,
+        Err(_) => return Err(unreadable()),
     };
     let Some(bytes) = section::read(ctx, candidate.code, source::SECTION)? else {
         return Err(Error::new(
