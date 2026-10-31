@@ -245,6 +245,7 @@ fn portable_answer(chain: &MockChain, thread: u64, model: &str, provider: &str) 
         usage: model_wire::Usage::default(),
         prompt: None,
         context: None,
+        stop_details: None,
     };
     from_node(
         chain,

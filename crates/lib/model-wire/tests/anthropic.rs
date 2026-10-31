@@ -84,6 +84,7 @@ fn a_text_reply_streams_its_pieces_and_ends_in_the_whole_turn() {
         usage: usage(5),
         prompt: Some(10),
         context: None,
+        stop_details: None,
     };
     assert_eq!(reply(TEXT), whole);
 }

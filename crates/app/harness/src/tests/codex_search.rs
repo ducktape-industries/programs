@@ -72,6 +72,7 @@ fn codex_search_evidence_survives_the_actual_harness_continuation() {
         },
         prompt: None,
         context: None,
+        stop_details: None,
     };
     chain.at(3, 0);
     from_node(

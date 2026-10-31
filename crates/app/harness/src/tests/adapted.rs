@@ -111,7 +111,8 @@ pub(super) fn streamed(message: &Value) -> Vec<Vec<u8>> {
     for (index, block) in blocks.enumerate() {
         events.extend(block_events(index, block));
     }
-    let stopped = json!({ "stop_reason": message["stop_reason"] });
+    let stopped =
+        json!({ "stop_reason": message["stop_reason"], "stop_details": message["stop_details"] });
     events.push(json!({ "type": "message_delta", "delta": stopped, "usage": message["usage"] }));
     events.push(json!({ "type": "message_stop" }));
     lines(&events)

@@ -10172,6 +10172,10 @@
                 "u64"
               ],
               [
+                "stop-details/",
+                "String"
+              ],
+              [
                 "usage-execution/",
                 "String"
               ],

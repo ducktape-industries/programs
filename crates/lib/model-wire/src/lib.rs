@@ -218,7 +218,8 @@ pub struct Usage {
 }
 
 // a model's whole answer, the authority on the turn: `model` as the provider named it, `prompt`
-// the prompt's own size where the provider reports it before answering
+// the prompt's own size where the provider reports it before answering, `stop_details` what the
+// provider said of a refusal, as it said it
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reply {
     pub model: String,
@@ -230,6 +231,8 @@ pub struct Reply {
     pub prompt: Option<u64>,
     #[serde(default)]
     pub context: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_details: Option<String>,
 }
 
 // one server-sent event of a turn: a block opens at its place in the reply, grows by text (its

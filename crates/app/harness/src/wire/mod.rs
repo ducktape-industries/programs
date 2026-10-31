@@ -28,6 +28,7 @@ pub(crate) struct Reply {
     pub said: Vec<Said>,
     pub stop: Stop,
     pub usage: Usage,
+    pub stop_details: Option<String>,
 }
 
 pub(crate) const TOO_LARGE: u16 = 413;
@@ -254,6 +255,17 @@ pub(crate) fn last_pass(wire: Wire, data: &[u8]) -> Option<u64> {
     }
 }
 
+pub(crate) fn stop_details(wire: Wire, data: &[u8]) -> Option<String> {
+    match wire {
+        Wire::AnthropicMessages => anthropic::stop_details(&model_wire::event_data(data)?),
+        Wire::Harness => harness::stop_details(&model_wire::event_data(data)?),
+        Wire::Adapted => adapted(data)
+            .iter()
+            .filter_map(|data| harness::stop_details(data))
+            .next_back(),
+    }
+}
+
 fn adapted(data: &[u8]) -> Vec<String> {
     let text = String::from_utf8_lossy(data);
     let events = text.split("\n\n");
@@ -269,6 +281,7 @@ pub(crate) fn folded(partial: Partial) -> Answered {
             said: partial.said,
             stop: partial.stop.unwrap_or(Stop::EndTurn),
             usage: partial.usage,
+            stop_details: None,
         }),
         Flow::Overflowed => Answered::Overflow,
         Flow::Open => Answered::Failed(format!(

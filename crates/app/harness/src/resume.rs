@@ -848,12 +848,26 @@ async fn tell(ctx: &Ctx, row: &ThreadRow, line: String, why: &str) -> Result<(),
         }
     }
     if let Some(place) = binding(ctx, row)? {
-        post(ctx, row, &place, why).await;
+        let height = ctx.env().height;
+        let line = Line {
+            message: "harness-resume",
+            group: "resumed",
+            status: chat::message::Status::Note,
+            detail: format!("turn resumed after block {height} ({why})"),
+        };
+        notice(ctx, row, &place, line).await;
     }
     Ok(())
 }
 
-async fn post(ctx: &Ctx, row: &ThreadRow, place: &Place, why: &str) {
+pub(crate) struct Line {
+    pub message: &'static str,
+    pub group: &'static str,
+    pub status: chat::message::Status,
+    pub detail: String,
+}
+
+pub(crate) async fn notice(ctx: &Ctx, row: &ThreadRow, place: &Place, line: Line) {
     let height = ctx.env().height;
     let thread = match place {
         Place::Channel { .. } => None,
@@ -868,15 +882,15 @@ async fn post(ctx: &Ctx, row: &ThreadRow, place: &Place, why: &str) {
     };
     let op = chat::Op::Notify {
         channel_id: place.channel().to_owned(),
-        message_id: format!("harness-resume-{}-{height}", row.id),
+        message_id: format!("{}-{}-{height}", line.message, row.id),
         thread,
         notice: chat::Notice {
             kind: "turn".into(),
-            group: format!("resumed {}", row.id),
+            group: format!("{} {}", line.group, row.id),
             subject: format!("conversation {}", row.id),
             link: ducklink::path(&ctx.env().program, &tail),
-            status: chat::message::Status::Note,
-            detail: format!("turn resumed after block {height} ({why})"),
+            status: line.status,
+            detail: line.detail,
             concerns,
         },
     };

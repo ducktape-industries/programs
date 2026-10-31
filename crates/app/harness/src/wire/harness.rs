@@ -407,6 +407,13 @@ pub(crate) fn last_pass(data: &str) -> Option<u64> {
     }
 }
 
+pub(crate) fn stop_details(data: &str) -> Option<String> {
+    match serde_json::from_str::<Event>(data).ok()? {
+        Event::Reply(reply) => reply.stop_details,
+        _ => None,
+    }
+}
+
 pub(crate) fn fold(partial: &mut Partial, data: &str) {
     let event = match serde_json::from_str::<Event>(data) {
         Ok(event) => event,

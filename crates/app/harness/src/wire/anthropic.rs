@@ -438,6 +438,7 @@ fn reply(value: &Value) -> Result<Reply, String> {
         said: content.iter().filter_map(read_said).collect(),
         stop: stop(value["stop_reason"].as_str()),
         usage,
+        stop_details: details(&value["stop_details"]),
     })
 }
 
@@ -458,6 +459,15 @@ fn counted(usage: &mut Usage, value: &Value) {
 pub(crate) fn last_pass(data: &str) -> Option<u64> {
     let event: Value = serde_json::from_str(data).ok()?;
     model_wire::anthropic::last_pass(&event["usage"])
+}
+
+pub(crate) fn stop_details(data: &str) -> Option<String> {
+    let event: Value = serde_json::from_str(data).ok()?;
+    details(&event["delta"]["stop_details"])
+}
+
+fn details(value: &Value) -> Option<String> {
+    (!value.is_null()).then(|| value.to_string())
 }
 
 const OVERFLOWED: &str = "model_context_window_exceeded";

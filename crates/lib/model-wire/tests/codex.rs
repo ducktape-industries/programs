@@ -112,6 +112,7 @@ fn a_text_reply_streams_its_pieces_and_ends_in_the_whole_turn() {
         },
         prompt: Some(1000),
         context: None,
+        stop_details: None,
     };
     assert_eq!(events.last(), Some(&Event::Reply(whole)));
 }

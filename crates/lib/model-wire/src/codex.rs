@@ -497,6 +497,7 @@ impl Fold {
             usage,
             prompt,
             context: None,
+            stop_details: None,
         })
     }
 

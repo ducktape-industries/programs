@@ -490,6 +490,8 @@ pub struct Fold {
     prompt: Option<u64>,
     context: Option<u64>,
     stop: Option<Stop>,
+    #[serde(default)]
+    stop_details: Option<String>,
     overflowed: bool,
     events: u64,
     ended: bool,
@@ -506,6 +508,7 @@ impl Fold {
             prompt: None,
             context: None,
             stop: None,
+            stop_details: None,
             overflowed: false,
             events: 0,
             ended: false,
@@ -557,6 +560,10 @@ impl Fold {
                     Some(OVERFLOWED) => self.overflowed = true,
                     reason @ Some(_) => self.stop = Some(stop(reason)),
                     None => {}
+                }
+                let details = &event["delta"]["stop_details"];
+                if !details.is_null() {
+                    self.stop_details = Some(details.to_string());
                 }
                 Vec::new()
             }
@@ -697,6 +704,7 @@ impl Fold {
             usage: self.usage,
             prompt: self.prompt,
             context: self.context,
+            stop_details: self.stop_details.take(),
         })
     }
 }

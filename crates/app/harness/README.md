@@ -282,6 +282,15 @@ allowance. `Retry { thread }` explicitly picks up an exhausted open conversation
 agent with a fresh allowance; anyone may as with `Resume`, which cannot release exhaustion.
 Old retry rows adopt their consumed attempt count when harness updates, and rows already beyond
 the allowance stop without another request. No automatic caller invokes `Retry`.
+A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
+conversation, as the provider asks, and harness asks the model once more at once, with a notice
+in the conversation and a chat notice where it lives (its bound place, else the public room its
+turn's input came from). Each notice carries what the provider said of the refusal: the stop
+reason, its `stop_details` as the provider sent them (the model wire's `Reply` carries them), and
+any text the model said. A second refusal in a row gives the input up as a final error:
+`FinalErrors` holds it, its manager gets the report, and that room hears it as a failed notice;
+the conversation answers its next input. A refusal after the turn's tool calls started keeps the
+turn's whole blocks for their results, with the same notice, and goes on from them.
 A call a harness update or a node restart cut off stays where it was. A retry whose
 booking the scheduler refused (a frame at the kernel's nesting cap) keeps its row, and
 the next answer on its route books it, or `Op::Sweep`, a standing run every

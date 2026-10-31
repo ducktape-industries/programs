@@ -1548,11 +1548,12 @@ pub(crate) async fn conclude(
     crate::replies::clear(ctx, id)?;
     take_back_showing(ctx, id).await?;
     let answered = read(partial.clone());
-    let Turned { calls, again } = turned(ctx, id, upto, config, answered, partial)?;
+    let Turned { calls, again, told } = turned(ctx, id, upto, config, answered, partial)?;
     let mut thread = thread(ctx, id)?;
     settle(ctx, &mut thread)?;
     THREADS.put(ctx, &id, &thread);
     retried(ctx, id, again).await?;
+    crate::refusals::tell(ctx, id, told).await;
     Ok(calls)
 }
 
@@ -1582,11 +1583,15 @@ enum Ending {
     Pictures(String),
     Failed(Failure),
     TooLarge(String),
+    Refused(wire::Reply),
 }
 
 fn ending(closed: bool, answered: Result<Answered, Failure>) -> Ending {
     match (closed, answered) {
         (true, _) => Ending::Closed,
+        (false, Ok(Answered::Reply(reply))) if reply.stop == Stop::Refusal => {
+            Ending::Refused(reply)
+        }
         (false, Ok(Answered::Reply(reply))) => Ending::Reply(reply),
         (false, Ok(Answered::Overflow)) => Ending::Overflow,
         (false, Ok(Answered::Pictures(text))) => Ending::Pictures(text),
@@ -1606,6 +1611,7 @@ fn whole_blocks(partial: Partial) -> wire::Reply {
         said,
         stop: partial.stop.unwrap_or(Stop::ToolUse),
         usage: partial.usage,
+        stop_details: None,
     }
 }
 
@@ -1621,6 +1627,7 @@ fn dispatched(
 struct Turned {
     calls: Vec<(u64, String)>,
     again: Option<Failure>,
+    told: Option<crate::refusals::Refused>,
 }
 
 fn turned(
@@ -1634,12 +1641,29 @@ fn turned(
     let mut thread = thread(ctx, id)?;
     thread.asking = Asking::Running;
     let mut again = None;
+    let mut told = None;
     let calls = match ending(thread.closed, answered) {
         Ending::Closed => match dispatched(ctx, id, partial)? {
             Some(reply) => record(ctx, &mut thread, upto, config, reply)?,
             None => Vec::new(),
         },
         Ending::Reply(reply) => record(ctx, &mut thread, upto, config, reply)?,
+        Ending::Refused(reply) => match dispatched(ctx, id, partial)? {
+            Some(whole) => {
+                let refusal = crate::refusals::described(ctx, &thread, &reply)?;
+                let calls = record(ctx, &mut thread, upto, config, whole)?;
+                told = Some(crate::refusals::refused_after_calls(
+                    ctx,
+                    &mut thread,
+                    refusal,
+                )?);
+                calls
+            }
+            None => {
+                told = Some(crate::refusals::refused(ctx, &mut thread, &reply)?);
+                Vec::new()
+            }
+        },
         Ending::Overflow => {
             crate::model_change::overflowed(ctx, id)?;
             let calls = match dispatched(ctx, id, partial)? {
@@ -1686,7 +1710,7 @@ fn turned(
         LIVE.remove(ctx, &key);
     }
     THREADS.put(ctx, &id, &thread);
-    Ok(Turned { calls, again })
+    Ok(Turned { calls, again, told })
 }
 
 fn stall(ctx: &ExecCtx, id: u64, error: &Error) {

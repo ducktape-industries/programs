@@ -229,6 +229,7 @@ pub(super) fn replied(
         usage,
         prompt: None,
         context: None,
+        stop_details: None,
     };
     let event = egress::Event {
         id: request.id,

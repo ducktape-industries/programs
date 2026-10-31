@@ -336,3 +336,31 @@ fn a_streamed_untyped_field_written_as_json_text_is_read_as_the_json_it_holds() 
         "a typed string stays text"
     );
 }
+
+#[test]
+fn a_refusal_stop_keeps_the_providers_details_on_each_wire() {
+    let details = json!({ "type": "refusal", "category": "cyber", "explanation": "declined" });
+    let delta = json!({
+        "type": "message_delta",
+        "delta": { "stop_reason": "refusal", "stop_details": details },
+    });
+    let said = Some(details.to_string());
+    let provider = format!("event: message_delta\r\ndata: {delta}").into_bytes();
+    assert_eq!(stop_details(Wire::AnthropicMessages, &provider), said);
+    let mut fold = model_wire::anthropic::Fold::new("claude-test");
+    let start = json!({ "type": "message_start", "message": { "model": "claude-test" } });
+    fold.event(&start.to_string());
+    fold.event(&delta.to_string());
+    let stop = json!({ "type": "message_stop" }).to_string();
+    let [ended]: [model_wire::Event; 1] = fold.event(&stop).try_into().unwrap();
+    let harness = model_wire::sse(&ended).into_bytes();
+    assert_eq!(stop_details(Wire::Harness, &harness), said);
+    let adapted = [b": quiet\n\n".to_vec(), harness].concat();
+    assert_eq!(stop_details(Wire::Adapted, &adapted), said);
+    let unrefused = json!({
+        "type": "message_delta",
+        "delta": { "stop_reason": "end_turn", "stop_details": null },
+    });
+    let ended = format!("data: {unrefused}").into_bytes();
+    assert_eq!(stop_details(Wire::AnthropicMessages, &ended), None);
+}
