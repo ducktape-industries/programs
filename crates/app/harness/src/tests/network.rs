@@ -1075,10 +1075,13 @@ fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new
     ];
     listed(chain, &codes);
     turn(chain, 3, &[("d_all", "network_schema", json!({}))]);
-    let second = list();
-    let fresh = second
-        .lines()
-        .find(|line| line.starts_with("- fresh: "))
-        .unwrap_or_else(|| panic!("{second}"));
-    assert!(fresh.contains(told.about), "{fresh}");
+    assert_eq!(
+        list(),
+        first,
+        "the conversation keeps the list its cache holds"
+    );
+    let (request, _) = open_request(chain);
+    let said = super::adapted::provider_body(chain, &request)["messages"].to_string();
+    let fresh = format!("- fresh: {}", told.about);
+    assert!(said.contains(&fresh), "{said}");
 }

@@ -2703,6 +2703,29 @@
       }
     ],
     [
+      "KeptSystem",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Option<u64>"
+              ],
+              [
+                "sent",
+                "Vec<String>"
+              ],
+              [
+                "told",
+                "Option<Vec<String>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Kind",
       {
         "enum": {
@@ -4654,6 +4677,26 @@
               1,
               "Some",
               "UsageFacet"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<String>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<String>"
             ]
           ]
         }
@@ -9682,6 +9725,10 @@
               [
                 "idle-check/",
                 "IdleCheck"
+              ],
+              [
+                "kept-system/",
+                "KeptSystem"
               ],
               [
                 "promise/",

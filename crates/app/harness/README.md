@@ -26,8 +26,9 @@ resource manual: each program the programs role runs, what its code's `ducktape.
 section says it is for (`tool_about`), and the names of its ops and queries from its
 schema, or why its declaration does not read. The text is kept with the roster (each
 program and its code) it was built from and built again when that roster differs, so
-a Set changes it with no hand edit, and a Set that changes no declaration leaves the
-prompt, and its cache, as it was.
+a Set changes it with no hand edit (a conversation already open is told the changed
+lines, as its system prompt is kept until its next summary), and a Set that changes no
+declaration leaves the prompt, and its cache, as it was.
 
 `forge_change` retains change metadata and returns a page of reviews with `next`.
 `limit` chooses the review page size on the first call; the continuation keeps it.
@@ -146,7 +147,11 @@ own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the conversation, and how writes, tool calls and chat replies work. Harness
 reads the file at the head at each model call, and each turn it records names the files
-snapshot it read; a conversation keeps the `model`, `max_tokens`, `thinking`,
+snapshot it read. A conversation keeps the system blocks (opening files, prompt, manual,
+program list, tool-file notes) its first call after each summary sent, so its cached context
+stays valid: when they read differently at a later call, harness adds a post from the network
+naming the changed lines (each such post replaces the one before it), and the call after the
+next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could route
 for it (read as it opened, or, for a conversation already open when new harness code
 first runs, as that run reads its agent's), so an edit to those reaches only
@@ -531,9 +536,11 @@ use and a result the API sends in a later turn; a read tool's result answers its
 result does. A thread due to compact with nothing settled since its last summary says so
 once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
-conversation that ends a pass idle (no turn, open call, unseen or held input) with a wait armed
-or a stream watched and an Anthropic context of at least 100k tokens books a check that paces
-itself toward 55 minutes after its last model call; if it is still idle then, it compacts, so
+conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a
+watched stream, its place or being its agent's current conversation will wake, with a context
+of at least 100k tokens, books a check that paces itself toward 5 minutes before its
+provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
+minimum lifetime); if it is still idle then, it compacts, so
 the wake that ends its wait caches the summary instead of rewriting the whole context. Any
 input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A server tool use that a later turn or input
 leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request

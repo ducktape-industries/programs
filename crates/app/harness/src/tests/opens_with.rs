@@ -24,6 +24,11 @@ fn system(chain: &MockChain) -> Vec<String> {
         .collect()
 }
 
+fn told(chain: &MockChain) -> String {
+    let (request, _) = open_request(chain);
+    provider_body(chain, &request)["messages"].to_string()
+}
+
 fn turn_configs(chain: &MockChain, thread: u64) -> Vec<BlobId> {
     frames(chain, thread)
         .into_iter()
@@ -60,9 +65,16 @@ fn named_files_open_the_prompt_in_list_order_at_each_calls_snapshot() {
     assert_eq!(turn_configs(chain, thread), [first_snapshot]);
 
     world.mention("m2", "again");
-    let second = system(chain);
-    assert_eq!(second[0], "Open first, edited.");
-    assert_eq!(second[1..], first[1..]);
+    assert_eq!(
+        system(chain),
+        first,
+        "the conversation keeps the prompt its cache holds"
+    );
+    let edited = told(chain);
+    assert!(
+        edited.contains("it now says:\\nOpen first, edited."),
+        "{edited}"
+    );
     chain.at(4, 0);
     model_says(
         chain,
@@ -100,8 +112,13 @@ fn the_opening_files_stay_live_when_the_conversation_keeps_its_model() {
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
     assert_eq!(sent["model"], MODEL);
-    let expected = ["Second opening.", "Keep notes in /shared."];
+    let expected = ["First opening.", "Keep notes in /shared."];
     assert_eq!(&system(chain)[..expected.len()], expected);
+    let second = told(chain);
+    assert!(
+        second.contains("it now says:\\nSecond opening."),
+        "{second}"
+    );
     chain.at(4, 0);
     model_says(
         chain,
@@ -111,7 +128,12 @@ fn the_opening_files_stay_live_when_the_conversation_keeps_its_model() {
 
     commit(chain, ADA, CONFIG, &md(&changed_model));
     world.mention("m3", "without opening files");
-    assert_eq!(system(chain)[0], "Keep notes in /shared.");
+    assert_eq!(system(chain)[0], "First opening.");
+    let gone = told(chain);
+    assert!(
+        gone.contains("It no longer says:\\nFirst opening."),
+        "{gone}"
+    );
 }
 
 #[test]
