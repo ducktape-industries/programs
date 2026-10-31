@@ -204,6 +204,16 @@ Desktop and phone threads offer Latest when scrolled away from the last reply.
 It returns only that thread to its newest reply, following remaining reply pages;
 the room's position and navigation stay unchanged.
 
+## Long messages
+
+A message's body (`folds.rs`) draws shut to six lines of body text in both shells, the rest
+clipped, until its Show more opens it whole; Show less shuts it again. The body's natural
+height is the host's to measure (a sensor under the clip): a message measured taller than six
+lines gets the toggle, one that fits has none, and a message drawn before layout is already
+shut so nothing jumps when the toggle comes. Open and measured are per pane and per message,
+kept for the session. The current Find match draws whole while it is current. Program posts
+never fold.
+
 ## Message quotes
 
 Both message menus offer **Quote message**, separately from **Reply in thread**. The quote

@@ -56,6 +56,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
+    pub(crate) folds: crate::folds::Folds,
+    #[serde(skip)]
     pub(crate) code_cards: crate::code_cards::CodeCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
@@ -893,6 +895,8 @@ pub enum Control {
     Pick(usize),
     /// an ask's Other: its thread, the reply field taking the keys
     Other,
+    /// a long message's Show more or Show less, by the message's id
+    Fold(String),
 }
 
 impl Chat {

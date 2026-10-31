@@ -51,6 +51,7 @@ pub(crate) struct Seen {
     specs: u64,
     quotes: (Vec<Option<chat::MsgRow>>, Vec<String>),
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
+    fold: crate::folds::Fold,
 }
 
 #[derive(PartialEq)]
@@ -122,6 +123,7 @@ impl Seen {
             specs: crate::specs::revision(chat, &message.id),
             quotes: chat.quotes_seen(&message.id, &message.blocks),
             code_cards: chat.code_cards_seen(&message.id, &message.blocks),
+            fold: chat.fold_of(pane, message),
         }
     }
 }
@@ -584,6 +586,14 @@ fn content(
         false => None,
     };
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
+    let blocks = match message.system.is_some() {
+        true => blocks,
+        false => {
+            let column = div().flex().flex_col().gap_1().children(blocks);
+            vec![crate::folds::body(chat, pane, &message, column, cx)]
+        }
+    };
+    let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
     let reactions = match message.reactions.is_empty() {
@@ -602,6 +612,7 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
+        .children(fold)
         .children(edited_mark(&message, theme))
         .children(ask)
         .children(working)
@@ -659,6 +670,32 @@ fn ask_controls(
         .item(active);
     row = row.child(cell(&other, true, button));
     Some(row.into_any_element())
+}
+
+fn fold_control(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let said = crate::folds::toggle(chat, pane, message)?;
+    let id = format!("chat-message-{}-fold-toggle", message.id);
+    let control = Control::Fold(message.id.clone());
+    let active = cells.push(control.clone());
+    let click = acts(pane, message.seq, message.rev, control, cx);
+    let button = design::button(id.clone(), said, ladder, theme, click)
+        .kind(design::Kind::Quiet)
+        .small()
+        .item(active);
+    Some(
+        div()
+            .flex()
+            .child(cell(&id, true, button))
+            .into_any_element(),
+    )
 }
 
 fn blocks(
