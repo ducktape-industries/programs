@@ -246,6 +246,20 @@ pub(crate) fn serve_managed() -> Op {
     }
 }
 
+pub(crate) fn share_service() -> Op {
+    Op::ShareService {
+        service: "relay-eddy".into(),
+        accounts: vec![15],
+    }
+}
+
+pub(crate) fn service_kept() -> Query {
+    Query::ServiceKept {
+        service: "relay-eddy".into(),
+        page: page(),
+    }
+}
+
 pub(crate) fn remove_route() -> Op {
     Op::RemoveRoute {
         provider: "openai".into(),

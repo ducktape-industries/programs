@@ -215,7 +215,10 @@ configuration kept so its setup can name one) or a provider with no route asks n
 An egress service's owner may keep it for the agents they manage (`ServeManaged { service,
 managed_only }`, taken from the service's owner in egress only): whatever route names it, an
 agent another account manages asks it no model, neither listed in its route nor placed on it, and
-is told why. A service nobody keeps serves every agent. A model reached on someone's own account
+is told why, unless its owner shares the service with that agent or its manager
+(`ShareService { service, accounts }`, the owner's whole list each time, taken from the
+service's owner in egress only, one `shared-service/` row per account; `Query::ServiceKept {
+service, page }` reads whether it is kept and a page of whom it is shared with). A service nobody keeps serves every agent. A model reached on someone's own account
 (a relay on their computer) is kept so, or any agent naming a route to it spends that account.
 Before each model call harness places it with resources `Pick` on the kind `model.<provider>`,
 as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answered the
@@ -223,7 +226,8 @@ conversation. Each offer is one account a model gateway holds, reached through a
 service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
 the gateway neither falls over nor hides that account's 429.
 A service of wire `adapted` reaches a provider model-adapter speaks, named by the route's provider
-(`anthropic` or `openai`): harness writes the harness wire as for wire `harness`, asks
+(`anthropic` or `openai`, or the word before its first dot, so a route `anthropic.21` someone
+keeps for their own account speaks Anthropic): harness writes the harness wire as for wire `harness`, asks
 model-adapter in the frame for the provider's request line and headers (`Head`, from the header
 part) and through `$reads` for its body (`Body`, whose read blob is the egress body, let go once
 egress answers), and folds each streamed provider event back with `Translate` (a whole answer

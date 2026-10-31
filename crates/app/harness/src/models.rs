@@ -47,6 +47,7 @@ pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
 }
 
 async fn asked(ctx: &Ctx, provider: &str, service: &str) -> Result<Vec<Offered>, String> {
+    let provider = crate::providers::spoken(provider);
     let target = serde_json::to_vec(&Target::Unnamed).map_err(|error| error.to_string())?;
     let spell = Query::Head {
         provider: provider.to_owned(),

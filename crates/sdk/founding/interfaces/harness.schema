@@ -3440,6 +3440,11 @@
               54,
               "ServeManaged",
               "Op__ServeManaged"
+            ],
+            [
+              55,
+              "ShareService",
+              "Op__ShareService"
             ]
           ]
         }
@@ -3960,6 +3965,25 @@
               [
                 "services",
                 "Vec<RouteService>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ShareService",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -5400,6 +5424,29 @@
       }
     ],
     [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Partial",
       {
         "struct": {
@@ -6137,6 +6184,11 @@
               63,
               "Replied",
               "Query__Replied"
+            ],
+            [
+              64,
+              "ServiceKept",
+              "Query__ServiceKept"
             ]
           ]
         }
@@ -6755,6 +6807,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ServiceKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -7513,6 +7584,11 @@
               53,
               "Context",
               "Reply__Context"
+            ],
+            [
+              54,
+              "ServiceKept",
+              "Reply__ServiceKept"
             ]
           ]
         }
@@ -7861,6 +7937,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Routed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ServiceKept",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ServiceKept"
             ]
           }
         }
@@ -8649,6 +8737,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ServiceKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "managed_only",
+                "bool"
+              ],
+              [
+                "shares",
+                "PageResponse<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
