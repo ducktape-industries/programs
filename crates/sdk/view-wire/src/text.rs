@@ -213,6 +213,118 @@ pub struct TextToken {
 // drawn as its text.
 pub const CHIP: &str = "chip:";
 
+/// An inline style the host draws over a span of a field's text.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextMark {
+    pub range: TextRange,
+    pub mark: Mark,
+}
+
+/// What a [`TextMark`] draws.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Mark {
+    /// Bold.
+    Strong,
+    /// Italic.
+    Emphasis,
+    /// Inline code, on a fill.
+    Code,
+    /// Struck through.
+    Strikethrough,
+    /// A link to its target.
+    Link(String),
+    /// Words a comment hangs on, a light fill, stronger while chosen.
+    Comment { chosen: bool },
+}
+
+impl Mark {
+    pub fn grows_at_end(&self) -> bool {
+        matches!(self, Mark::Strong | Mark::Emphasis | Mark::Strikethrough)
+    }
+}
+
+impl Edit {
+    pub fn carry(self, mark: &TextMark) -> Option<TextMark> {
+        let start = self.map_after(mark.range.start);
+        let end = match mark.mark.grows_at_end() {
+            true => self.map_after(mark.range.end),
+            false => self.map(mark.range.end),
+        };
+        (start < end).then(|| TextMark {
+            range: TextRange { start, end },
+            mark: mark.mark.clone(),
+        })
+    }
+}
+
+pub fn carry_marks(marks: &[TextMark], edits: impl IntoIterator<Item = Edit>) -> Vec<TextMark> {
+    let mut marks = marks.to_vec();
+    for edit in edits {
+        marks = marks.iter().filter_map(|mark| edit.carry(mark)).collect();
+    }
+    marks
+}
+
+/// Where the caret must stand for an [`EdgeClaim`] to take its key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Edge {
+    /// A caret before the first byte, nothing selected.
+    Start,
+    /// A caret after the last byte, nothing selected.
+    End,
+    /// A caret on the field's first visual row.
+    FirstRow,
+    /// A caret on the field's last visual row.
+    LastRow,
+}
+
+/// A key the view hears instead of the engine only while the caret stands at `edge`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EdgeClaim {
+    pub claim: KeyClaim,
+    pub edge: Edge,
+}
+
+impl EdgeClaim {
+    pub fn holds(&self, text: &str, cursor: TextRange, on_row: impl FnOnce(Edge) -> bool) -> bool {
+        let caret = cursor.is_empty();
+        match self.edge {
+            Edge::Start => caret & (cursor.start == 0),
+            Edge::End => caret & (cursor.end as usize == text.len()),
+            Edge::FirstRow | Edge::LastRow => caret & on_row(self.edge),
+        }
+    }
+
+    pub fn frees_an_engine_key(&self) -> bool {
+        use crate::keyboard::{Key, Named};
+        matches!(
+            (&self.claim.key, self.edge),
+            (Key::Named(Named::Backspace), Edge::Start) | (Key::Named(Named::Delete), Edge::End)
+        )
+    }
+}
+
+pub fn validate_marks(value: &str, marks: &[TextMark]) -> Result<(), &'static str> {
+    for mark in marks {
+        let range = mark.range;
+        let on_text = (range.start < range.end)
+            & value.is_char_boundary(range.start as usize)
+            & value.is_char_boundary(range.end as usize);
+        if !on_text {
+            return Err("field mark is off its text");
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_edge_claims(claims: &[EdgeClaim]) -> Result<(), &'static str> {
+    let refused = |claim: &EdgeClaim| claim.claim.engine_owned() & !claim.frees_an_engine_key();
+    match claims.iter().any(refused) {
+        true => Err("field claims a key the engine owns at that edge"),
+        false => Ok(()),
+    }
+}
+
 /// A key the view hears (`on_key`) instead of the engine, matched after
 /// IME processing against the key's state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -270,6 +382,8 @@ pub struct TextChange {
     pub cursor: TextRange,
     pub preedit: Option<TextRange>,
     pub tokens: Vec<TextToken>,
+    #[serde(default)]
+    pub marks: Option<Vec<TextMark>>,
 }
 
 pub fn validate_field(
@@ -480,5 +594,104 @@ mod tests {
         }
         assert!(!claim(Key::Character("z".into())).engine_owned());
         assert!(!claim(Key::Named(Named::Enter)).engine_owned());
+    }
+
+    fn mark(start: u32, end: u32, mark: Mark) -> TextMark {
+        TextMark {
+            range: TextRange { start, end },
+            mark,
+        }
+    }
+
+    fn typed(at: u32, len: u32) -> Edit {
+        Edit {
+            range: TextRange::caret(at as usize),
+            len,
+        }
+    }
+
+    #[test]
+    fn a_mark_takes_what_is_typed_inside_it_and_at_its_end_only_when_it_grows_there() {
+        let bold = mark(2, 6, Mark::Strong);
+        assert_eq!(typed(4, 1).carry(&bold), Some(mark(2, 7, Mark::Strong)));
+        assert_eq!(typed(6, 1).carry(&bold), Some(mark(2, 7, Mark::Strong)));
+        assert_eq!(typed(2, 1).carry(&bold), Some(mark(3, 7, Mark::Strong)));
+        assert_eq!(typed(0, 2).carry(&bold), Some(mark(4, 8, Mark::Strong)));
+        let code = mark(2, 6, Mark::Code);
+        assert_eq!(typed(6, 1).carry(&code), Some(code.clone()));
+        let link = mark(2, 6, Mark::Link("duck://x".into()));
+        assert_eq!(typed(6, 3).carry(&link), Some(link.clone()));
+    }
+
+    #[test]
+    fn a_mark_whose_words_are_deleted_is_gone_and_one_cut_into_shrinks() {
+        let bold = mark(2, 6, Mark::Strong);
+        let deleted = |start: u32, end: u32| Edit {
+            range: TextRange { start, end },
+            len: 0,
+        };
+        assert_eq!(deleted(2, 6).carry(&bold), None);
+        assert_eq!(deleted(1, 7).carry(&bold), None);
+        assert_eq!(deleted(4, 8).carry(&bold), Some(mark(2, 4, Mark::Strong)));
+        assert_eq!(deleted(0, 3).carry(&bold), Some(mark(0, 3, Mark::Strong)));
+        assert_eq!(
+            carry_marks(
+                &[bold, mark(7, 9, Mark::Emphasis)],
+                [deleted(2, 6), typed(0, 1)]
+            ),
+            vec![mark(4, 6, Mark::Emphasis)]
+        );
+    }
+
+    #[test]
+    fn an_edge_claim_holds_only_on_a_caret_at_its_edge_and_frees_only_the_key_the_edge_idles() {
+        use crate::keyboard::{Key, Named};
+        let at = |key: Named, edge| EdgeClaim {
+            claim: KeyClaim {
+                key: Key::Named(key),
+                modifiers: Default::default(),
+                command: false,
+            },
+            edge,
+        };
+        let backspace = at(Named::Backspace, Edge::Start);
+        assert!(backspace.holds("abc", TextRange::caret(0), |_| false));
+        assert!(!backspace.holds("abc", TextRange::caret(1), |_| false));
+        assert!(!backspace.holds("abc", TextRange { start: 0, end: 2 }, |_| false));
+        let delete = at(Named::Delete, Edge::End);
+        assert!(delete.holds("abc", TextRange::caret(3), |_| false));
+        assert!(!delete.holds("abc", TextRange::caret(2), |_| false));
+        let up = at(Named::ArrowUp, Edge::FirstRow);
+        assert!(up.holds("abc", TextRange::caret(2), |edge| edge == Edge::FirstRow));
+        assert!(!up.holds("abc", TextRange::caret(2), |_| false));
+        assert_eq!(validate_edge_claims(&[backspace, delete, up]), Ok(()));
+        for refused in [
+            at(Named::Backspace, Edge::End),
+            at(Named::Delete, Edge::Start),
+            at(Named::Tab, Edge::Start),
+        ] {
+            assert_eq!(
+                validate_edge_claims(std::slice::from_ref(&refused)),
+                Err("field claims a key the engine owns at that edge"),
+                "{refused:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_mark_must_cover_whole_characters_of_its_text() {
+        assert_eq!(validate_marks("aé", &[mark(0, 3, Mark::Strong)]), Ok(()));
+        assert_eq!(
+            validate_marks("aé", &[mark(0, 2, Mark::Strong)]),
+            Err("field mark is off its text")
+        );
+        assert_eq!(
+            validate_marks("ab", &[mark(1, 1, Mark::Code)]),
+            Err("field mark is off its text")
+        );
+        assert_eq!(
+            validate_marks("ab", &[mark(1, 5, Mark::Code)]),
+            Err("field mark is off its text")
+        );
     }
 }

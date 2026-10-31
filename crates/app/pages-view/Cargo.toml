@@ -1,0 +1,30 @@
+[package]
+name = "pages-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+serde.workspace = true
+# the pages are markdown files in duckfs: read, listed, followed and committed
+files = { path = "../files" }
+# each page's comments are threads in its chat room
+chat = { path = "../chat" }
+# who reads, whose home holds their pages, and every name a mention shows
+identity = { path = "../../system/identity" }
+# a page's and a comment's `duck://` link
+ducklink = { path = "../../sdk/ducklink" }
+
+[dev-dependencies]
+view = { path = "../../sdk/view", features = ["rig"] }
+serde_json.workspace = true
+
+[package.metadata.ducktape]
+ships = true

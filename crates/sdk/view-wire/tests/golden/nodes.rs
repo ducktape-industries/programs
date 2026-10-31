@@ -459,6 +459,8 @@ fn first_nodes() -> Vec<Node> {
             revision: 3,
             tokens: Default::default(),
             claims: Default::default(),
+            marks: Default::default(),
+            edge_claims: Default::default(),
             options: Box::new(view_wire::InputOptions {
                 invalid: Some(Invalid::True),
                 required: true,
@@ -781,6 +783,66 @@ fn full_nodes() -> Vec<Node> {
                 modifiers: gpui::Modifiers::default(),
                 command: true,
             }]),
+            marks: Box::new([
+                view_wire::TextMark {
+                    range: TextRange { start: 0, end: 2 },
+                    mark: view_wire::Mark::Strong,
+                },
+                view_wire::TextMark {
+                    range: TextRange { start: 0, end: 2 },
+                    mark: view_wire::Mark::Link("duck://chat/room".into()),
+                },
+                view_wire::TextMark {
+                    range: TextRange { start: 0, end: 1 },
+                    mark: view_wire::Mark::Emphasis,
+                },
+                view_wire::TextMark {
+                    range: TextRange { start: 1, end: 2 },
+                    mark: view_wire::Mark::Code,
+                },
+                view_wire::TextMark {
+                    range: TextRange { start: 0, end: 2 },
+                    mark: view_wire::Mark::Strikethrough,
+                },
+                view_wire::TextMark {
+                    range: TextRange { start: 3, end: 6 },
+                    mark: view_wire::Mark::Comment { chosen: false },
+                },
+            ]),
+            edge_claims: Box::new([
+                view_wire::EdgeClaim {
+                    claim: KeyClaim {
+                        key: keyboard::Key::Named(keyboard::Named::Backspace),
+                        modifiers: gpui::Modifiers::default(),
+                        command: false,
+                    },
+                    edge: view_wire::Edge::Start,
+                },
+                view_wire::EdgeClaim {
+                    claim: KeyClaim {
+                        key: keyboard::Key::Named(keyboard::Named::Delete),
+                        modifiers: gpui::Modifiers::default(),
+                        command: false,
+                    },
+                    edge: view_wire::Edge::End,
+                },
+                view_wire::EdgeClaim {
+                    claim: KeyClaim {
+                        key: keyboard::Key::Named(keyboard::Named::ArrowUp),
+                        modifiers: gpui::Modifiers::default(),
+                        command: false,
+                    },
+                    edge: view_wire::Edge::FirstRow,
+                },
+                view_wire::EdgeClaim {
+                    claim: KeyClaim {
+                        key: keyboard::Key::Named(keyboard::Named::ArrowDown),
+                        modifiers: gpui::Modifiers::default(),
+                        command: false,
+                    },
+                    edge: view_wire::Edge::LastRow,
+                },
+            ]),
             options: Box::new(view_wire::InputOptions {
                 label: "notes".into(),
                 description: Some("must not be empty".into()),

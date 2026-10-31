@@ -110,7 +110,22 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
     });
     if let Some(doc) = &file.doc {
         let links = crate::actions::links(&file.path, cx);
+        let path = file.path.clone();
+        let edit = cx
+            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
         return body
+            .child(
+                div().pb_3().child(
+                    design::button(
+                        "files-edit-in-pages",
+                        words::EDIT_IN_PAGES,
+                        &k.ladder,
+                        &k.theme,
+                        edit,
+                    )
+                    .small(),
+                ),
+            )
             .children(cut)
             .child(markdown::desktop::render_blocks(
                 "files-markdown",

@@ -395,6 +395,7 @@ fn a_field_inserted_above_leaves_the_fields_below_their_routes() {
                     cursor: wire::TextRange::caret(1),
                     preedit: None,
                     tokens: Default::default(),
+                    marks: Default::default(),
                 },
             },
         ],

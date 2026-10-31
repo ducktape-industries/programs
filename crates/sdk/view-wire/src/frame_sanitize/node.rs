@@ -217,9 +217,13 @@ fn sanitize_fields(
             tokens,
             claims,
             style,
+            marks,
+            edge_claims,
             ..
         } => {
             crate::validate_field(value, *cursor, tokens, claims)?;
+            crate::validate_marks(value, marks)?;
+            crate::validate_edge_claims(edge_claims)?;
             walk.style(*style)?;
         }
     }

@@ -2,7 +2,7 @@
 //! text: this copy follows every [`TextChange`] the host sends and asks for
 //! edits against the host's `revision`, so no key waits on the view and
 //! nothing typed is lost.
-use crate::wire::{self, TextChange, TextRange, TextToken};
+use crate::wire::{self, TextChange, TextMark, TextRange, TextToken};
 use gpui::ElementId;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, Ref, RefCell};
@@ -51,6 +51,8 @@ pub(crate) struct State {
     pub(crate) preedit: Option<TextRange>,
     pub(crate) generation: u64,
     pub(crate) revision: u64,
+    #[serde(default)]
+    pub(crate) marks: Vec<TextMark>,
 }
 
 impl Default for TextField {
@@ -76,6 +78,7 @@ impl std::fmt::Debug for TextField {
             .field("preedit", &state.preedit)
             .field("generation", &state.generation)
             .field("revision", &state.revision)
+            .field("marks", &state.marks)
             .finish()
     }
 }
@@ -101,6 +104,7 @@ impl State {
             preedit: None,
             generation: fresh_generation(),
             revision: 0,
+            marks: Vec::new(),
         }
     }
 }
@@ -124,6 +128,14 @@ impl TextField {
         self.0.borrow().tokens.clone()
     }
 
+    pub fn marks(&self) -> Vec<TextMark> {
+        self.0.borrow().marks.clone()
+    }
+
+    pub fn set_marks(&self, marks: Vec<TextMark>) {
+        self.0.borrow_mut().marks = marks;
+    }
+
     /// The document this field holds, by number: it moves on `reset`.
     pub fn generation(&self) -> u64 {
         self.0.borrow().generation
@@ -138,9 +150,19 @@ impl TextField {
     /// atomic spans: in text order, none empty, none over another, each on
     /// char boundaries and with an id, or the host refuses the frame.
     pub fn reset_with_tokens(&mut self, text: impl Into<String>, tokens: Vec<TextToken>) {
+        self.reset_with(text, tokens, Vec::new());
+    }
+
+    pub fn reset_with(
+        &mut self,
+        text: impl Into<String>,
+        tokens: Vec<TextToken>,
+        marks: Vec<TextMark>,
+    ) {
         let mut state = self.0.borrow_mut();
         *state = State {
             tokens,
+            marks,
             revision: state.revision,
             ..State::new(text.into())
         };
@@ -162,6 +184,10 @@ impl TextField {
         state.cursor = change.cursor;
         state.preedit = change.preedit;
         state.tokens.clone_from(&change.tokens);
+        state.marks = match &change.marks {
+            Some(marks) => marks.clone(),
+            None => wire::carry_marks(&state.marks, change.edit),
+        };
         state.revision = change.revision;
         true
     }
@@ -270,6 +296,7 @@ mod tests {
             cursor: TextRange::from(4..8),
             preedit: None,
             tokens: vec![span.clone()],
+            marks: Some(Vec::new()),
         };
         let current = field.generation();
         assert!(field.apply(&change(current, 7, "say word now")));
@@ -322,6 +349,7 @@ mod tests {
             cursor: TextRange::caret(7),
             preedit: None,
             tokens: Default::default(),
+            marks: Default::default(),
         }));
         assert_eq!(field.text(), "one two");
         field.reset("three");

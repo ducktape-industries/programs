@@ -63,7 +63,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // and the `browse` capability. Level 18: the `recipient` capability, `recipient.list`,
 // `recipient.call` and `link.pane`. Level 19: `Place::AddDevice`. Level 20:
 // `Node::Screen`'s `audio`, and the manifest's `group` line.
-pub const WIRE_LEVEL: u32 = 20;
+pub const WIRE_LEVEL: u32 = 21;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -79,7 +79,8 @@ pub use sanitization::SanitizeReport;
 
 pub mod text;
 pub use text::{
-    CHIP, Edit, KeyClaim, TextChange, TextRange, TextToken, changed_span, rebase, validate_field,
+    CHIP, Edge, EdgeClaim, Edit, KeyClaim, Mark, TextChange, TextMark, TextRange, TextToken,
+    carry_marks, changed_span, rebase, validate_edge_claims, validate_field, validate_marks,
 };
 
 mod image;

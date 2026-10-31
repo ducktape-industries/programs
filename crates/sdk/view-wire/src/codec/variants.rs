@@ -97,7 +97,7 @@ by_variant! {
         Svg { id, source, transformation, label, style, interactivity: Optional },
         Field {
             id, multiline, value, cursor, generation, revision, tokens, claims, options,
-            placeholder, secure, on_change, on_key, on_submit, style,
+            placeholder, secure, on_change, on_key, on_submit, style, marks, edge_claims,
         },
         Overlay { id, label, style, on_dismiss, children },
         Sheet { id, label, style, detents, on_dismiss, child },

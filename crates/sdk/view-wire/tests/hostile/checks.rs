@@ -182,6 +182,7 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
             cursor,
             tokens,
             claims,
+            marks,
             ..
         } => {
             assert!(id.validate_host().is_ok(), "{ctx}: invalid field identity");
@@ -189,6 +190,11 @@ pub(super) fn check_bounds(node: &Node, styles: &Styles, depth: usize, ctx: &str
                 view_wire::validate_field(value, *cursor, tokens, claims),
                 Ok(()),
                 "{ctx}: sanitize kept an invalid field"
+            );
+            assert_eq!(
+                view_wire::validate_marks(value, marks),
+                Ok(()),
+                "{ctx}: sanitize kept an invalid mark"
             );
         }
         Node::Space | Node::Unknown { .. } => {}

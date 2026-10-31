@@ -104,6 +104,7 @@ pub const SIZE: &str = "Size";
 pub const KIND: &str = "Kind";
 pub const SHOWN_AS: &str = "Show the page or its code";
 pub const SHOW_PREVIEW: &str = "Preview";
+pub const EDIT_IN_PAGES: &str = "Edit in Pages";
 pub const SHOW_CODE: &str = "Code";
 pub const TARGET: &str = "Points to";
 pub const SNAPSHOT: &str = "Snapshot";

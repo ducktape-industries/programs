@@ -103,6 +103,21 @@ fn text_block(text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
             .text_color(k.theme.muted)
             .child(words::cut(file.size()))
     });
+    let edit = file.doc.is_some().then(|| {
+        let path = file.path.clone();
+        let edit = cx
+            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.edit_in_pages(&path, cx));
+        div().pb(space::SM).child(
+            design::button(
+                "files-edit-in-pages",
+                words::EDIT_IN_PAGES,
+                &k.ladder,
+                &k.theme,
+                edit,
+            )
+            .small(),
+        )
+    });
     let shown = match &file.doc {
         Some(doc) => {
             let links = crate::actions::links(&file.path, cx);
@@ -115,6 +130,7 @@ fn text_block(text: &str, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         .p(space::BLOCK)
         .flex()
         .flex_col()
+        .children(edit)
         .children(cut)
         .child(shown)
         .into_any_element()

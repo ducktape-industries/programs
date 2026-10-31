@@ -548,6 +548,7 @@ pub struct Input {
     options: wire::InputOptions,
     secure: bool,
     claims: Vec<wire::KeyClaim>,
+    edge_claims: Vec<wire::EdgeClaim>,
     style: Box<StyleRefinement>,
     on_change: Option<EventListener<wire::TextChange>>,
     on_key: Option<EventListener<gpui::KeyDownEvent>>,
@@ -582,6 +583,7 @@ impl Input {
             },
             secure: false,
             claims: Vec::new(),
+            edge_claims: Vec::new(),
             style: Box::default(),
             on_change: None,
             on_key: None,
@@ -693,6 +695,11 @@ impl Input {
         self
     }
 
+    pub fn claim_at(mut self, edge: wire::Edge, claim: wire::KeyClaim) -> Self {
+        self.edge_claims.push(wire::EdgeClaim { claim, edge });
+        self
+    }
+
     /// Hears every claimed key as the host receives it, text untouched.
     pub fn on_key(
         mut self,
@@ -743,9 +750,16 @@ impl Element for Input {
             !claims.iter().any(wire::KeyClaim::engine_owned),
             "Backspace, Delete, Tab and the undo chords are the engine's: the host refuses a claim on them"
         );
+        let edge_claims = this.edge_claims;
+        debug_assert!(
+            wire::validate_edge_claims(&edge_claims).is_ok(),
+            "an engine's key is claimable only at the edge where the engine has nothing to do"
+        );
         wire::Node::Field {
             id,
             multiline: this.multiline,
+            marks: field.marks.into(),
+            edge_claims: edge_claims.into(),
             value: field.text,
             cursor: field.cursor,
             generation: field.generation,
@@ -842,6 +856,10 @@ impl Textarea {
     /// See [`Input::claim`].
     pub fn claim(self, claim: wire::KeyClaim) -> Self {
         Self(self.0.claim(claim))
+    }
+
+    pub fn claim_at(self, edge: wire::Edge, claim: wire::KeyClaim) -> Self {
+        Self(self.0.claim_at(edge, claim))
     }
 
     pub fn claims(self, claims: impl IntoIterator<Item = wire::KeyClaim>) -> Self {

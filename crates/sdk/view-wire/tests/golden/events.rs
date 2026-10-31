@@ -223,6 +223,10 @@ pub fn every_event() -> Vec<Event> {
                     range: TextRange { start: 0, end: 1 },
                     id: "<@1>".into(),
                 }],
+                marks: Some(vec![view_wire::TextMark {
+                    range: TextRange { start: 0, end: 2 },
+                    mark: view_wire::Mark::Comment { chosen: true },
+                }]),
             },
         },
         Event::Theme { dark: true },

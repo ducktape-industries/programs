@@ -611,6 +611,14 @@ Cursor enum
 DispatchPhase enum
   0 Capture: Unit
   1 Bubble: Unit
+Edge enum
+  0 Start: Unit
+  1 End: Unit
+  2 FirstRow: Unit
+  3 LastRow: Unit
+EdgeClaim struct
+  claim: TypeName("KeyClaim")
+  edge: TypeName("Edge")
 Edit struct
   range: TypeName("TextRange")
   len: U32
@@ -959,6 +967,14 @@ Location enum
   1 Left: Unit
   2 Right: Unit
   3 Numpad: Unit
+Mark enum
+  0 Strong: Unit
+  1 Emphasis: Unit
+  2 Code: Unit
+  3 Strikethrough: Unit
+  4 Link: NewType(Str)
+  5 Comment struct
+    chosen: Bool
 MediaState struct
   status: TypeName("MediaStatus")
   device: Str
@@ -1188,6 +1204,8 @@ Node enum
     on_key: Option(U32)
     on_submit: Option(U32)
     style: U32
+    marks: Seq(TypeName("TextMark"))
+    edge_claims: Seq(TypeName("EdgeClaim"))
   12 Space: Unit
   13 Overlay struct
     id: TypeName("WireRepr")
@@ -1555,6 +1573,7 @@ TextChange struct
   cursor: TypeName("TextRange")
   preedit: Option(TypeName("TextRange"))
   tokens: Seq(TypeName("TextToken"))
+  marks: Option(Seq(TypeName("TextMark")))
 TextInput struct
   autocorrect: Bool
   autocapitalize: TypeName("Autocapitalize")
@@ -1570,6 +1589,9 @@ TextInputAction enum
   5 Previous: Unit
   6 Search: Unit
   7 Send: Unit
+TextMark struct
+  range: TypeName("TextRange")
+  mark: TypeName("Mark")
 TextNode struct
   id: Option(TypeName("WireRepr"))
   style: U32

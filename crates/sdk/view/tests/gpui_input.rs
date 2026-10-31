@@ -120,6 +120,7 @@ fn input_lowers_typed_identity_style_and_frame_owned_callbacks() {
             cursor: wire::TextRange::caret(5),
             preedit: None,
             tokens: Default::default(),
+            marks: Default::default(),
         },
     });
     first_form.read(|form| assert_eq!(form.value.text(), "stale"));

@@ -806,7 +806,9 @@
               "on_change": 20,
               "on_key": null,
               "on_submit": 21,
-              "style": 0
+              "style": 0,
+              "marks": [],
+              "edge_claims": []
             }
           },
           "Space",
@@ -1585,7 +1587,123 @@
               "on_change": 22,
               "on_key": 90,
               "on_submit": null,
-              "style": 0
+              "style": 0,
+              "marks": [
+                {
+                  "range": {
+                    "start": 0,
+                    "end": 2
+                  },
+                  "mark": "Strong"
+                },
+                {
+                  "range": {
+                    "start": 0,
+                    "end": 2
+                  },
+                  "mark": {
+                    "Link": "duck://chat/room"
+                  }
+                },
+                {
+                  "range": {
+                    "start": 0,
+                    "end": 1
+                  },
+                  "mark": "Emphasis"
+                },
+                {
+                  "range": {
+                    "start": 1,
+                    "end": 2
+                  },
+                  "mark": "Code"
+                },
+                {
+                  "range": {
+                    "start": 0,
+                    "end": 2
+                  },
+                  "mark": "Strikethrough"
+                },
+                {
+                  "range": {
+                    "start": 3,
+                    "end": 6
+                  },
+                  "mark": {
+                    "Comment": {
+                      "chosen": false
+                    }
+                  }
+                }
+              ],
+              "edge_claims": [
+                {
+                  "claim": {
+                    "key": {
+                      "Named": "Backspace"
+                    },
+                    "modifiers": {
+                      "control": false,
+                      "alt": false,
+                      "shift": false,
+                      "platform": false,
+                      "function": false
+                    },
+                    "command": false
+                  },
+                  "edge": "Start"
+                },
+                {
+                  "claim": {
+                    "key": {
+                      "Named": "Delete"
+                    },
+                    "modifiers": {
+                      "control": false,
+                      "alt": false,
+                      "shift": false,
+                      "platform": false,
+                      "function": false
+                    },
+                    "command": false
+                  },
+                  "edge": "End"
+                },
+                {
+                  "claim": {
+                    "key": {
+                      "Named": "ArrowUp"
+                    },
+                    "modifiers": {
+                      "control": false,
+                      "alt": false,
+                      "shift": false,
+                      "platform": false,
+                      "function": false
+                    },
+                    "command": false
+                  },
+                  "edge": "FirstRow"
+                },
+                {
+                  "claim": {
+                    "key": {
+                      "Named": "ArrowDown"
+                    },
+                    "modifiers": {
+                      "control": false,
+                      "alt": false,
+                      "shift": false,
+                      "platform": false,
+                      "function": false
+                    },
+                    "command": false
+                  },
+                  "edge": "LastRow"
+                }
+              ]
             }
           },
           {
@@ -2438,6 +2556,19 @@
                 "end": 1
               },
               "id": "<@1>"
+            }
+          ],
+          "marks": [
+            {
+              "range": {
+                "start": 0,
+                "end": 2
+              },
+              "mark": {
+                "Comment": {
+                  "chosen": true
+                }
+              }
             }
           ]
         }

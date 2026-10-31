@@ -119,6 +119,7 @@ fn a_frame_round_trips() {
                 cursor: TextRange::caret(2),
                 preedit: Some(TextRange::from(1..2)),
                 tokens: Default::default(),
+                marks: Default::default(),
             },
         },
         Event::Select {

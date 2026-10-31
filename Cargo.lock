@@ -2926,7 +2926,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.10"
-source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=e6e76cf07eabda8c24049dc416d051d2af961b3c#e6e76cf07eabda8c24049dc416d051d2af961b3c"
+source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=28486afb2ab752fa3a21454143e40eb905d308a4#28486afb2ab752fa3a21454143e40eb905d308a4"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3052,7 +3052,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-scheduler"
 version = "0.3.10"
-source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=e6e76cf07eabda8c24049dc416d051d2af961b3c#e6e76cf07eabda8c24049dc416d051d2af961b3c"
+source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=28486afb2ab752fa3a21454143e40eb905d308a4#28486afb2ab752fa3a21454143e40eb905d308a4"
 dependencies = [
  "async-task",
  "backtrace",
@@ -4620,6 +4620,19 @@ checksum = "30d5b2194ed13191c1999ae0704b7839fb18384fa22e49b57eeaa97d79ce40da"
 dependencies = [
  "libc",
  "winapi",
+]
+
+[[package]]
+name = "pages-view"
+version = "0.1.0"
+dependencies = [
+ "chat",
+ "ducklink",
+ "files",
+ "identity",
+ "serde",
+ "serde_json",
+ "view",
 ]
 
 [[package]]

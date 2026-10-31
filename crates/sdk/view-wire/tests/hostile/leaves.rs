@@ -85,6 +85,8 @@ pub(super) fn gen_field(rng: &mut Rng) -> Node {
         revision: rng.next_u64(),
         tokens: tokens.into(),
         claims: claims.into(),
+        marks: Default::default(),
+        edge_claims: Default::default(),
         options: Box::new(InputOptions {
             label: gen_string(rng),
             description: Some(gen_string(rng)),

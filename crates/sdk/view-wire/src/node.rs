@@ -268,6 +268,10 @@ pub enum Node {
         on_key: Option<u32>,
         on_submit: Option<u32>,
         style: StyleId,
+        #[serde(default)]
+        marks: Box<[TextMark]>,
+        #[serde(default)]
+        edge_claims: Box<[EdgeClaim]>,
     },
     /// Nothing: what an empty view renders as, and what stands in for a
     /// subtree the host cut.

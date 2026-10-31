@@ -755,6 +755,7 @@ pub(super) mod host {
             cursor: cursor.into(),
             preedit: None,
             tokens: field.tokens(),
+            marks: Some(field.marks()),
         });
         assert!(taken, "a word on the field's own document");
     }
@@ -907,6 +908,7 @@ mod tests {
             cursor: wire::TextRange::caret(text.len()),
             preedit: None,
             tokens,
+            marks: Some(Vec::new()),
         }
     }
 

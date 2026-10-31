@@ -19,6 +19,16 @@ pub(crate) fn links(path: &str, cx: &mut Context<Files>) -> markdown::OnLink {
     )
 }
 
+pub(crate) const PAGES: &str = "ducktape-industries/pages";
+
+pub(crate) fn in_pages(chain: &str, path: &str) -> Option<String> {
+    let tail: Vec<&str> = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    ducklink::mint(chain, PAGES, &tail)
+}
+
 pub(crate) fn link(chain: &str, path: &str) -> Option<String> {
     let tail: Vec<&str> = path
         .split('/')
@@ -61,6 +71,12 @@ impl Files {
             self.pages.push(route);
         }
         self.moved(cx);
+    }
+
+    pub(crate) fn edit_in_pages(&mut self, path: &str, cx: &mut Context<Self>) {
+        if let Some(link) = in_pages(&self.chain, path) {
+            cx.host().open_link(&link);
+        }
     }
 
     pub(crate) fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {

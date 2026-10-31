@@ -102,6 +102,9 @@ struct HostField {
     generation: u64,
     text: String,
     tokens: Vec<wire::TextToken>,
+    marks: Vec<wire::TextMark>,
+    view_marks: Vec<wire::TextMark>,
+    view_revision: u64,
 }
 
 /// The window a test host opens a view in, until a test resizes it: a
@@ -311,9 +314,11 @@ impl TestAppContext {
             super::chain(root, &mut |chain| {
                 if let Node::Field {
                     generation,
+                    revision,
                     value,
                     cursor,
                     tokens,
+                    marks,
                     on_change,
                     ..
                 } = chain.last().unwrap()
@@ -322,6 +327,9 @@ impl TestAppContext {
                         generation: *generation,
                         text: value.clone(),
                         tokens: tokens.to_vec(),
+                        marks: marks.to_vec(),
+                        view_marks: marks.to_vec(),
+                        view_revision: *revision,
                     };
                     shown.push((super::authored_path(chain), frame, *cursor, *on_change));
                 }
@@ -332,11 +340,24 @@ impl TestAppContext {
         let mut told = Vec::new();
         for (path, frame, cursor, on_change) in shown {
             let field = match held.remove(&path) {
-                Some(held) if held.generation == frame.generation => held,
+                Some(mut held) if held.generation == frame.generation => {
+                    if held.view_marks != frame.view_marks {
+                        let since = self
+                            .edits
+                            .iter()
+                            .filter(|(at, _)| *at > frame.view_revision)
+                            .map(|(_, edit)| *edit);
+                        held.marks = wire::carry_marks(&frame.view_marks, since);
+                        held.view_marks = frame.view_marks;
+                    }
+                    held
+                }
                 Some(held) => {
                     if let Some(handler) = on_change.filter(|_| held.text != frame.text) {
                         let (text, tokens) = (frame.text.clone(), frame.tokens.clone());
-                        let change = self.text_change(frame.generation, None, text, cursor, tokens);
+                        let marks = frame.marks.clone();
+                        let change =
+                            self.text_change(frame.generation, None, text, cursor, tokens, marks);
                         told.push(Event::Text { handler, change });
                     }
                     frame
@@ -847,10 +868,12 @@ impl TestAppContext {
         });
         held.text = text.to_owned();
         held.tokens.clear();
+        held.marks = wire::carry_marks(&held.marks, edit);
         let (generation, caret) = (held.generation, wire::TextRange::caret(text.len()));
+        let marks = held.marks.clone();
         let event = Event::Text {
             handler,
-            change: self.text_change(generation, edit, text.to_owned(), caret, Vec::new()),
+            change: self.text_change(generation, edit, text.to_owned(), caret, Vec::new(), marks),
         };
         self.run(vec![event]);
     }
@@ -861,6 +884,7 @@ impl TestAppContext {
         text: String,
         cursor: wire::TextRange,
         tokens: Vec<wire::TextToken>,
+        marks: Vec<wire::TextMark>,
     ) -> wire::TextChange {
         self.text_revision += 1;
         if let Some(edit) = edit {
@@ -874,6 +898,7 @@ impl TestAppContext {
             cursor,
             preedit: None,
             tokens,
+            marks: Some(marks),
         }
     }
     fn replace(&mut self, frame: &Frame) -> Vec<Event> {
@@ -947,8 +972,10 @@ impl TestAppContext {
                 range: range.into(),
                 len: replacement.len() as u32,
             };
-            let (value, tokens) = (value.clone(), tokens.clone());
-            let change = self.text_change(generation, Some(edit), value, caret, tokens);
+            held.marks = wire::carry_marks(&held.marks, [edit]);
+            let (value, tokens) = (held.text.clone(), held.tokens.clone());
+            let marks = held.marks.clone();
+            let change = self.text_change(generation, Some(edit), value, caret, tokens, marks);
             events.push(Event::Text {
                 handler: *handler,
                 change,

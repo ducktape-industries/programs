@@ -22,6 +22,12 @@ view has open, and an answer, send or mute for no open call, are
 `malformed_request`. A host without calls refuses the four as
 `unknown_request`.
 
+A `Node::Field` carries `marks` (styles and comments over byte ranges of its
+text) and `edge_claims` (keys the view takes only with the caret on the field's
+first or last row), and a `TextChange` carries the marks where the host's edits
+left them (wire level 21). A host below 21 sends no marks: `TextChange.marks` is
+`None`, and the view carries its own across the change's edit.
+
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
 entries: original names and network-held SHA-256 chunks, not local device bytes.

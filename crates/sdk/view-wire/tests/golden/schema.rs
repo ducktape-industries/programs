@@ -202,6 +202,8 @@ const TREE: &[Trace] = &[
     trace::<view_wire::VirtualKeyboard>,
     trace::<view_wire::TextInputAction>,
     trace::<view_wire::TextTransform>,
+    trace::<view_wire::Edge>,
+    trace::<view_wire::Mark>,
     trace::<view_wire::CanvasCommand>,
     trace::<view_wire::CanvasLineCap>,
     trace::<view_wire::CanvasLineJoin>,
