@@ -5490,6 +5490,7 @@ dependencies = [
  "identity",
  "programs",
  "serde",
+ "serde_json",
  "view",
 ]
 

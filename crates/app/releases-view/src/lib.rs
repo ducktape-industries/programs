@@ -86,6 +86,10 @@ pub struct Releases {
     naming: BTreeMap<u64, Task<()>>,
     #[serde(skip)]
     heads: Option<Task<()>>,
+    #[serde(skip)]
+    hovered: Option<u64>,
+    #[serde(skip)]
+    plots: BTreeMap<String, Bounds<Pixels>>,
 }
 
 impl View for Releases {
@@ -181,6 +185,7 @@ impl Releases {
     fn pick_day(&mut self, day: u64, cx: &mut Context<Self>) {
         self.day = Some(day);
         self.picked = None;
+        self.hovered = None;
         cx.notify();
     }
 
@@ -193,6 +198,26 @@ impl Releases {
         self.picked = Some(key);
         self.opened = true;
         cx.notify();
+    }
+
+    fn hover(&mut self, time: Option<u64>, cx: &mut Context<Self>) {
+        if self.hovered != time {
+            self.hovered = time;
+            cx.notify();
+        }
+    }
+
+    fn pressed(&mut self, time: Option<u64>, cx: &mut Context<Self>) {
+        if let Some(time) = time {
+            self.pick_day(model::day_of(time), cx);
+        }
+    }
+
+    fn plotted(&mut self, plot: String, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        if self.plots.get(&plot) != Some(&bounds) {
+            self.plots.insert(plot, bounds);
+            cx.notify();
+        }
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {

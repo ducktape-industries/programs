@@ -30,5 +30,8 @@ abi.workspace = true
 ducklink = { path = "../../sdk/ducklink" }
 serde.workspace = true
 
+[dev-dependencies]
+serde_json.workspace = true
+
 [package.metadata.ducktape]
 ships = true

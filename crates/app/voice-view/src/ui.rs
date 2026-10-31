@@ -7,8 +7,6 @@ use view::{Div, FontWeight, Input, Stateful};
 use crate::talk::{Row, Speaker, Step};
 use crate::{Language, Stage, Voice, clock, dollars, other_of};
 
-const TIME_COLUMN: view::Rems = view::design::rem(44.);
-const WHO_COLUMN: view::Rems = view::design::rem(96.);
 const WORKING_LINES: view::Rems = view::design::rem(36.);
 
 fn stage_status(voice: &Voice, theme: &Theme) -> Stateful<Div> {
@@ -61,12 +59,8 @@ impl Voice {
             .as_ref()
             .and_then(|spent| spent.budget_cents)
             .map(|cents| cents as f64);
-        let mut figures = div()
-            .flex()
-            .gap(design::space::LG)
-            .items_start()
-            .child(this_call);
-        let mut under = div().flex().flex_col().gap(design::space::XS);
+        let mut cells = vec![this_call.into_any_element()];
+        let mut under = None;
         match (spent, budget) {
             (Some(spent), Some(budget)) => {
                 let left = budget - spent;
@@ -84,16 +78,21 @@ impl Voice {
                 );
                 let spent_figure =
                     design::figure("voice-spent", "Spent", reading.clone(), ladder, theme);
-                figures = match touch {
-                    true => figures.child(left_figure),
-                    false => figures.child(spent_figure).child(left_figure),
-                };
-                figures = figures.children(budget_status(left, budget, theme));
+                if !touch {
+                    cells.push(spent_figure.into_any_element());
+                }
+                let left_cell = div()
+                    .flex()
+                    .items_start()
+                    .gap(design::space::SM)
+                    .child(left_figure)
+                    .children(budget_status(left, budget, theme));
+                cells.push(left_cell.into_any_element());
                 let meter_reading = match touch {
                     true => reading,
                     false => String::new(),
                 };
-                under = under.child(design::meter(
+                under = Some(design::meter(
                     "voice-meter",
                     "Spent of the top-up",
                     meter_reading,
@@ -103,30 +102,21 @@ impl Voice {
                 ));
             }
             (Some(spent), None) => {
-                figures = figures.child(design::figure(
-                    "voice-spent",
-                    "Spent",
-                    dollars(spent),
-                    ladder,
-                    theme,
-                ));
+                cells.push(
+                    design::figure("voice-spent", "Spent", dollars(spent), ladder, theme)
+                        .into_any_element(),
+                );
             }
             (None, _) => {}
         }
-        div()
-            .flex()
-            .flex_col()
-            .gap(design::space::XS)
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .child(figures)
+        design::section(theme)
+            .child(design::figures(cells, ladder))
+            .children(under)
             .child(
-                under.child(
-                    div()
-                        .text_type(ladder.caption)
-                        .text_color(theme.muted)
-                        .child("Counts calls made in voice only, at $0.05 a minute of audio."),
-                ),
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child("Counts calls made in voice only, at $0.05 a minute of audio."),
             )
     }
 
@@ -433,7 +423,12 @@ impl Voice {
                     .flex()
                     .gap(design::space::SM)
                     .text_type(ladder.caption)
-                    .child(div().w(WHO_COLUMN).text_color(theme.muted).child(label))
+                    .child(
+                        div()
+                            .w(design::widths::LABEL)
+                            .text_color(theme.muted)
+                            .child(label),
+                    )
                     .child(design::mono(value)),
             );
         }
@@ -664,7 +659,7 @@ fn grid_row(
         .child(
             div()
                 .flex_none()
-                .w(TIME_COLUMN)
+                .w(design::widths::NUMBER)
                 .text_type(ladder.caption)
                 .text_color(theme.muted)
                 .child(design::mono(time)),
@@ -672,7 +667,7 @@ fn grid_row(
         .child(
             div()
                 .flex_none()
-                .w(WHO_COLUMN)
+                .w(design::widths::LABEL)
                 .text_color(theme.muted)
                 .child(who),
         )

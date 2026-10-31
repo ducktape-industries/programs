@@ -111,3 +111,159 @@ fn each_day_counts_its_releases_and_its_jobs_tokens_once() {
     assert_eq!(model::shared_with(&releases, &releases[0]), 1);
     assert_eq!(model::shared_with(&releases, &releases[3]), 0);
 }
+
+mod screens {
+    use std::collections::BTreeMap;
+
+    use view::methods::ChainStatus;
+    use view::prelude::*;
+    use view::testing::{Screen, TestAppContext, export_screens};
+
+    use crate::model::{self, Kind, Post, Release, Step, Took};
+    use crate::{Board, Releases};
+
+    const NOW: u64 = 1_793_458_438_000;
+    const PROGRAMS: [&str; 3] = ["chat", "harness", "resources"];
+
+    fn release(at: u64) -> Release {
+        let kind = match at % 5 {
+            3 => Kind::App,
+            4 => Kind::CommandLine,
+            _ => Kind::Program,
+        };
+        let name = match kind {
+            Kind::Program => PROGRAMS[(at % 5) as usize].to_owned(),
+            Kind::App => format!("app 0.4.{at}"),
+            Kind::CommandLine => format!("ducktape 1.{at}"),
+        };
+        let height = 1_170_000 - at * 900;
+        Release {
+            key: format!("r{at}"),
+            kind,
+            time: NOW - at * 37_000_000,
+            name: name.clone(),
+            live: format!("block {height}"),
+            rolled_back: at % 11 == 7,
+            steps: vec![
+                Step {
+                    label: "Scheduled".into(),
+                    at: format!("block {}", height - 60),
+                },
+                Step {
+                    label: "Live".into(),
+                    at: format!("block {height}"),
+                },
+            ],
+            facts: vec![
+                ("Name".into(), name.clone()),
+                ("Code".into(), format!("{:012x}", 0xbdef_dad7 + at * 7919)),
+            ],
+            post: (at % 3 != 2).then(|| Post {
+                seq: 900 + at,
+                title: format!("{name} live"),
+                words: format!("{name} went live on the system v2 kit."),
+                ..Post::default()
+            }),
+            job: Some(format!("j-{}", 760 + at / 2)),
+            ..Release::default()
+        }
+    }
+
+    fn took(releases: &[Release]) -> BTreeMap<String, Took> {
+        (releases.iter().filter_map(|release| release.job.clone()))
+            .enumerate()
+            .map(|(at, job)| {
+                let at = at as u64;
+                let spent = Took {
+                    new: 1_200_000 + at * 397_000 % 6_000_000,
+                    cache: 18_000_000 + at * 1_310_000 % 40_000_000,
+                    conversations: 1 + at % 4,
+                    agents: vec![
+                        (21, 14_000_000 + at * 1_000_000 % 9_000_000),
+                        (56, 4_000_000),
+                        (17, 1_200_000),
+                    ],
+                };
+                (job, spent)
+            })
+            .collect()
+    }
+
+    fn board() -> Board {
+        let releases: Vec<Release> = (0..70).map(release).collect();
+        let took = took(&releases);
+        Board {
+            height: 1_170_000,
+            now: NOW,
+            first_day: model::day_of(NOW) - 29,
+            head_seq: 970,
+            releases,
+            took,
+        }
+    }
+
+    fn open(state: &str) -> TestAppContext {
+        let mut cx = TestAppContext::new();
+        cx.host().never::<ChainStatus>();
+        let view = cx.open::<Releases>();
+        let opened = state == "release";
+        cx.update(&view, move |view, _, cx| {
+            *view.board = Loadable::Ready(board());
+            view.chain = "duckpond-725bcad1".into();
+            view.names = BTreeMap::from([
+                (21, Some("tech".to_owned())),
+                (56, Some("reviewer".to_owned())),
+                (17, Some("chief".to_owned())),
+            ]);
+            if opened {
+                view.picked = Some("r0".into());
+                view.opened = true;
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let plot = if state == "board" { 600. } else { 300. };
+        for chart in ["releases-day", "tokens-day"] {
+            let sensor = format!("releases-{chart}-sensor");
+            if cx.find(&sensor).is_some() {
+                cx.simulate_bounds(&sensor, (0., 0.), (plot, 96.));
+            }
+        }
+        cx
+    }
+
+    const SCREENS: [Screen; 3] = [
+        Screen {
+            name: "desktop-board",
+            state: "board",
+            width: 1280,
+            height: 1500,
+            touch: false,
+        },
+        Screen {
+            name: "phone-board",
+            state: "phone-board",
+            width: 390,
+            height: 2400,
+            touch: true,
+        },
+        Screen {
+            name: "phone-release",
+            state: "release",
+            width: 390,
+            height: 1400,
+            touch: true,
+        },
+    ];
+
+    #[test]
+    fn export_releases_screens() {
+        export_screens(
+            "RELEASES_SCREEN_EXPORT",
+            "releases-screens",
+            &SCREENS,
+            open,
+            |frame| serde_json::to_vec(frame).unwrap(),
+        );
+    }
+}

@@ -86,7 +86,7 @@ pub(crate) fn stack_row(
     let head = div()
         .flex()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .child(
             div()
                 .flex_1()
@@ -108,7 +108,7 @@ pub(crate) fn stack_row(
         .flex()
         .flex_wrap()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .child(
             div()
                 .text_type(ladder.caption)
@@ -164,7 +164,7 @@ pub(crate) fn stack_row(
                 .min_w(px(0.))
                 .flex()
                 .flex_col()
-                .gap_0p5()
+                .gap(design::space::HAIR)
                 .child(head)
                 .child(
                     div()
@@ -203,7 +203,7 @@ fn card_pane(
     let body = div()
         .flex()
         .flex_col()
-        .gap_3()
+        .gap(design::space::LG)
         .py(design::space::XL)
         .when(alone, |body| body.child(div().flex().child(all_asks)))
         .child(card_head(desk, stack, &key, cx, theme, ladder))
@@ -211,7 +211,7 @@ fn card_pane(
     let foot = div()
         .flex()
         .flex_col()
-        .gap_3()
+        .gap(design::space::LG)
         .py(design::space::LG)
         .children(answer_bar(desk, stack, &key, cx, theme, ladder))
         .children(turn_bar(desk, stack, &key, cx, theme, ladder));
@@ -254,7 +254,7 @@ fn card_head(
         .min_w(px(0.))
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(face(
             &stack.author,
             stack.agent,
@@ -299,7 +299,7 @@ fn card_head(
         .flex()
         .flex_none()
         .items_center()
-        .gap_1()
+        .gap(design::space::XXS)
         .child(
             div()
                 .text_type(ladder.caption)
@@ -328,12 +328,7 @@ fn card_head(
             )
             .enabled(has_later),
         );
-    div()
-        .flex()
-        .items_center()
-        .gap_2()
-        .child(asker)
-        .child(pager)
+    design::section_bar(asker, pager)
 }
 
 pub(crate) fn card_body(
@@ -348,12 +343,10 @@ pub(crate) fn card_body(
     let card = stack.cards.get(at)?;
     let card_key = format!("{key}-card-{}", card.seq);
     let waited = words::waited(&design::ago(desk.shown_now(), card.asked_at));
-    let head = div().flex().items_center().gap_2().child(
-        div()
-            .text_type(ladder.caption)
-            .text_color(theme.muted)
-            .child(waited),
-    );
+    let head = div()
+        .text_type(ladder.caption)
+        .text_color(theme.muted)
+        .child(waited);
     let question = div()
         .id(format!("{card_key}-question"))
         .text_size(design::text::TITLE)
@@ -373,7 +366,7 @@ pub(crate) fn card_body(
         div()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap(design::space::LG)
             .child(head)
             .child(question)
             .when(card.waiting_on_asker(), |body| {
@@ -451,7 +444,7 @@ fn options(
         let title = div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .child(design::row_title(choice.label.clone(), ladder, theme))
             .when(recommended, |title| {
                 title.child(badge(
@@ -519,8 +512,8 @@ fn thread(
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .pt_3()
+            .gap(design::space::LG)
+            .pt(design::space::LG)
             .border_t_1()
             .border_color(theme.border)
             .when(folded > 0, |thread| {
@@ -542,7 +535,7 @@ fn reply_row(
     let head = div()
         .flex()
         .items_center()
-        .gap_2()
+        .gap(design::space::SM)
         .child(
             div()
                 .font_weight(view::FontWeight::MEDIUM)
@@ -567,7 +560,7 @@ fn reply_row(
         .id(key)
         .flex()
         .items_start()
-        .gap_2()
+        .gap(design::space::SM)
         .child(face(
             &reply.author,
             reply.agent,
@@ -581,7 +574,7 @@ fn reply_row(
                 .min_w(px(0.))
                 .flex()
                 .flex_col()
-                .gap_0p5()
+                .gap(design::space::HAIR)
                 .child(head)
                 .child(div().text_type(ladder.secondary).child(reply.text.clone())),
         )
@@ -603,7 +596,7 @@ pub(crate) fn answer_bar(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(sealed)
                 .child(open_thread(stack, card, key, cx, theme, ladder)),
         );
@@ -647,7 +640,7 @@ pub(crate) fn answer_bar(
             div()
                 .flex()
                 .items_center()
-                .gap_2()
+                .gap(design::space::SM)
                 .child(
                     div()
                         .flex_1()
@@ -662,14 +655,14 @@ pub(crate) fn answer_bar(
         div()
             .flex()
             .flex_col()
-            .gap_2()
+            .gap(design::space::SM)
             .child(design::field(field, ladder, theme))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .items_center()
-                    .gap_2()
+                    .gap(design::space::SM)
                     .child(ask_back)
                     .child(answer)
                     .child(div().flex_1())
@@ -747,7 +740,7 @@ pub(crate) fn turn_bar(
         div()
             .flex()
             .items_center()
-            .gap_2()
+            .gap(design::space::SM)
             .child(
                 div()
                     .flex_1()
@@ -786,12 +779,41 @@ pub(crate) fn face(
     }
 }
 
-pub(crate) fn render(desk: &Desk, cx: &mut Context<Desk>) -> Stateful<Div> {
+pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> Stateful<Div> {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
-    let shown = match card_page(desk, cx, &theme, ladder) {
-        Some(card) => card,
-        None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
+    let wide = matches!(
+        design::width_class(window.viewport_size().width, window.rem_size()),
+        design::WidthClass::Wide
+    );
+    let shown = match (wide, desk.selected_stack()) {
+        (true, Some(stack)) => div()
+            .flex_1()
+            .min_h(px(0.))
+            .flex()
+            .child(
+                div()
+                    .w(design::widths::SIDE)
+                    .flex_none()
+                    .flex()
+                    .flex_col()
+                    .border_r_1()
+                    .border_color(theme.border)
+                    .child(listed_page(
+                        desk,
+                        design::Nav::Child,
+                        true,
+                        cx,
+                        &theme,
+                        ladder,
+                    )),
+            )
+            .child(card_pane(desk, stack, false, cx, &theme, ladder))
+            .into_any_element(),
+        _ => match card_page(desk, cx, &theme, ladder) {
+            Some(card) => card,
+            None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
+        },
     };
     div()
         .id("desk-view")
@@ -811,19 +833,36 @@ pub(crate) fn list_page(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    listed_page(desk, nav, false, cx, theme, ladder)
+}
+
+fn listed_page(
+    desk: &Desk,
+    nav: design::Nav,
+    side_by_side: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let page = design::page("desk-waiting", words::WAITING_ON_YOU, nav, ladder, theme);
-    let page = match desk.stacks.len() {
-        0 => page,
-        threads => page.caption(words::waiting_count(
+    let page = match (side_by_side, desk.stacks.len()) {
+        (true, _) | (false, 0) => page,
+        (false, threads) => page.caption(words::waiting_count(
             threads,
             desk.asks_not_waiting_on_asker(),
         )),
     };
-    page.child(waiting(desk, cx, theme, ladder))
+    page.child(waiting(desk, side_by_side, cx, theme, ladder))
         .into_any_element()
 }
 
-fn waiting(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn waiting(
+    desk: &Desk,
+    side_by_side: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let scroll = div()
         .id("desk-scroll")
         .flex_1()
@@ -841,7 +880,7 @@ fn waiting(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) 
         return scroll.child(refused);
     }
     if !desk.stacks.is_empty() {
-        return scroll.child(list(desk, false, cx, theme, ladder));
+        return scroll.child(list(desk, side_by_side, cx, theme, ladder));
     }
     if desk.places.ready().is_none() {
         return scroll.child(design::quiet(words::LOADING, theme).p(design::space::BLOCK));

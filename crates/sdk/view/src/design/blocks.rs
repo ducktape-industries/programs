@@ -223,7 +223,11 @@ pub fn share_row(
     }
 }
 
-pub fn legend(items: &[(Hsla, &'static str)], ladder: &Ladder, theme: &Theme) -> Div {
+pub fn legend<Words: Into<SharedString> + Clone>(
+    items: &[(Hsla, Words)],
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     div()
         .flex()
         .flex_wrap()
@@ -236,7 +240,7 @@ pub fn legend(items: &[(Hsla, &'static str)], ladder: &Ladder, theme: &Theme) ->
                 .items_center()
                 .gap(space::XS)
                 .child(div().size(SWATCH).flex_none().bg(*colour))
-                .child(*words)
+                .child(Into::<SharedString>::into(words.clone()))
         }))
 }
 
