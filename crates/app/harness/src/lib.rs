@@ -1238,7 +1238,7 @@ pub enum Query {
         state::BOOKED,
         state::BOOKINGS
     )]
-    #[tool_query(description = "What will wake a conversation again (an unseen input, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking); none means nothing will.", example = examples::wakes)]
+    #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking); none means nothing will.", example = examples::wakes)]
     Wakes { thread: u64 },
     #[ask(Reply::AgentTools(AgentTools))]
     #[tool_query(description = "Every tool an agent gets on its next model call, each with where it comes from (harness's own, or a tool file's path and the snapshot it was read at), the shared tool files one of its own takes the place of, and why each tool file left out does not load.", example = examples::agent_tools)]
