@@ -4,7 +4,7 @@
 use super::*;
 use harness::{AccountBudget, BudgetFact, BudgetReport, ServicePace, WindowOutlook};
 
-use crate::read::{Next, Ranked, unread};
+use crate::read::{Next, Ranked, offered_rows};
 use crate::ui::budget::{
     AccountState, Level, account_state, freshest, grouped, in_order, level, provider_of, stop_of,
 };
@@ -847,7 +847,7 @@ fn an_account_offered_on_two_services_shows_once() {
         lapsed("codex", "zk-dev-codex-2"),
         offered("zk-codex", "zk-dev-codex-2", 0),
     ];
-    let added = unread(&budget.accounts, &offers);
+    let added = offered_rows(&budget.accounts, &offers);
     let kept: Vec<(&str, &str)> = added
         .iter()
         .map(|row| (row.account.as_str(), row.service.as_str()))
@@ -869,4 +869,70 @@ fn an_account_offered_on_two_services_shows_once() {
     assert_eq!(count("zk-dev-codex"), 1, "{shown:?}");
     assert_eq!(count("zk-dev-codex-2"), 1, "{shown:?}");
     assert!(!cx.has_text("via codex"), "{shown:?}");
+}
+
+#[test]
+fn an_account_no_call_reaches_shows_its_offers_newest_readings() {
+    let week = |used| vec![outlook("7d", used, at(60), None)];
+    let budget = report(vec![
+        row("models", "home", NOW, week(200_000)),
+        row("zk-codex", "zk-dev-codex", NOW, week(520_000)),
+    ]);
+    let reset = at(60);
+    let beaten = |mut view: resources::OfferView, readings: &[(&str, u64)]| {
+        view.beat = Some(resources::BeatRow {
+            free: 0,
+            height: 9500,
+            readings: readings
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), *value))
+                .collect(),
+        });
+        view
+    };
+    let mut resting = offered("zk-claude", "zk-dev-1", 0);
+    resting.offer.state = resources::OfferState::Gone;
+    let claude = [
+        ("five_hour", 37),
+        ("five_hour_resets", reset),
+        ("weekly", 98),
+        ("weekly_resets", reset),
+        ("stop", 90),
+    ];
+    let codex = [("weekly", 61), ("weekly_resets", reset)];
+    let offers = vec![
+        of_models("home", resources::OfferState::Ready),
+        beaten(resting, &claude),
+        beaten(offered("zk-codex", "zk-dev-codex", 0), &codex),
+    ];
+    let added = offered_rows(&budget.accounts, &offers);
+    let used: Vec<(&str, Vec<u64>)> = added
+        .iter()
+        .map(|row| {
+            let used = row.windows.iter().map(|window| window.used).collect();
+            (row.account.as_str(), used)
+        })
+        .collect();
+    let expected = [
+        ("zk-dev-codex", vec![610_000]),
+        ("zk-dev-1", vec![370_000, 980_000]),
+    ];
+    assert_eq!(
+        used, expected,
+        "a newer beat stands for the read, and no read at all"
+    );
+    let net = Net {
+        budget,
+        facts: vec![fact("models", "home", Some(ANTHROPIC))],
+        offers,
+        ranks: vec![(39, 1)],
+        routes: vec![routed(ANTHROPIC, &["models", "zk-claude"])],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    assert!(cx.has_text("37%"), "{shown:?}");
+    assert!(cx.has_text("61%"), "{shown:?}");
+    assert!(!cx.has_text("52%"), "the older read gives way: {shown:?}");
+    assert!(cx.has_text("Resting"), "{shown:?}");
 }

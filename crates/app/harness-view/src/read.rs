@@ -175,7 +175,7 @@ pub(crate) struct Budgeted {
     pub next: Vec<Next>,
     pub placed: Vec<harness::PlacedTurn>,
     pub tiers: Vec<Ranked>,
-    pub unread: Vec<harness::AccountBudget>,
+    pub offered: Vec<harness::AccountBudget>,
 }
 
 #[derive(PartialEq)]
@@ -275,7 +275,7 @@ pub(crate) async fn budget(
         });
     }
     Ok(Budgeted {
-        unread: unread(&report.budget.accounts, &offers),
+        offered: offered_rows(&report.budget.accounts, &offers),
         report,
         routes,
         offers,
@@ -285,7 +285,7 @@ pub(crate) async fn budget(
     })
 }
 
-pub(crate) fn unread(
+pub(crate) fn offered_rows(
     read: &[harness::AccountBudget],
     offers: &[resources::OfferView],
 ) -> Vec<harness::AccountBudget> {
@@ -298,24 +298,66 @@ pub(crate) fn unread(
         let resources::Reach::Egress { service, .. } = &offered.reach else {
             continue;
         };
-        let same = |row: &harness::AccountBudget| row.account == offered.name;
-        if read.iter().any(same) || rows.iter().any(same) {
+        if rows.iter().any(|row| row.account == offered.name) {
             continue;
         }
-        rows.push(harness::AccountBudget {
-            service: service.clone(),
-            account: offered.name.clone(),
-            label: Some(offered.name.clone()),
-            organization: None,
-            status: None,
-            fallback: None,
-            error: None,
-            height: 0,
-            time: 0,
-            windows: Vec::new(),
-        });
+        let newest = read
+            .iter()
+            .filter(|row| row.account == offered.name)
+            .max_by_key(|row| row.time);
+        let beat = view.beat.as_ref();
+        let windows = beat.map(beaten).unwrap_or_default();
+        let height = beat.map_or(0, |beat| beat.height);
+        let row = match newest {
+            None => harness::AccountBudget {
+                service: service.clone(),
+                account: offered.name.clone(),
+                label: Some(offered.name.clone()),
+                organization: None,
+                status: None,
+                fallback: None,
+                error: None,
+                height,
+                time: 0,
+                windows,
+            },
+            Some(row) if row.service == *service && height > row.height && !windows.is_empty() => {
+                harness::AccountBudget {
+                    status: None,
+                    fallback: None,
+                    error: None,
+                    height,
+                    windows,
+                    ..row.clone()
+                }
+            }
+            Some(_) => continue,
+        };
+        rows.push(row);
     }
     rows
+}
+
+fn beaten(beat: &resources::BeatRow) -> Vec<harness::WindowOutlook> {
+    let reading = |name: &str| {
+        let found = beat.readings.iter().find(|(read, _)| read == name);
+        found.map(|(_, value)| *value)
+    };
+    let windows = [("five_hour", "5h"), ("weekly", "7d")];
+    let shown = windows.into_iter().filter_map(|(read, name)| {
+        let percent = reading(read)?.min(100);
+        let reset = reading(&format!("{read}_resets"))?;
+        Some(harness::WindowOutlook {
+            name: name.to_owned(),
+            utilization: format!("{}", percent as f64 / 100.),
+            used: percent * (harness::WHOLE_WINDOW / 100),
+            reset,
+            status: None,
+            since: 0,
+            runs_out: None,
+        })
+    });
+    shown.collect()
 }
 
 /// How many member nodes the chain would elect for `service` now.
