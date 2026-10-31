@@ -74,14 +74,12 @@ fn the_kept_setting_folds_from_the_start() {
 
 #[test]
 fn the_phone_has_the_gear_on_its_rooms_page() {
-    let (mut cx, _view) = opened();
-    cx.simulate_touch(true);
-    cx.simulate_resize(390., 844.);
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let _view = cx.open::<Chat>();
+    seat(&mut cx);
     cx.run_until_parked();
-    if cx.find("chat-rooms-settings").is_none() {
-        cx.simulate_click("chat-room-back");
-        cx.run_until_parked();
-    }
+    cx.simulate_touch(true);
     cx.simulate_click("chat-rooms-settings");
     cx.run_until_parked();
     assert!(cx.find("chat-settings-fold-switch").is_some());
