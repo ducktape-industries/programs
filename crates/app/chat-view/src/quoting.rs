@@ -203,14 +203,6 @@ impl Chat {
     }
 
     pub(crate) fn settle_quotes(&mut self, cx: &mut Context<Self>) {
-        let shown: Vec<String> = [Pane::Timeline, Pane::Thread]
-            .into_iter()
-            .flat_map(|pane| self.shown(pane))
-            .map(|row| format!("chat-message-{}-", row.message_id))
-            .collect();
-        self.quotes
-            .open
-            .retain(|key| shown.iter().any(|under| key.starts_with(under)));
         let chain = &self.session.chain_id;
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
         let unsealed = |key: &String| {
