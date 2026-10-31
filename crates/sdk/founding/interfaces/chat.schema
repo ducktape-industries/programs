@@ -305,6 +305,11 @@
               6,
               "Citations",
               "Block__Citations"
+            ],
+            [
+              7,
+              "Details",
+              "Block__Details"
             ]
           ]
         }
@@ -347,6 +352,25 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Details",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Vec<Span>"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
               ]
             ]
           }
@@ -1403,6 +1427,11 @@
               51,
               "FillPostedIn",
               "Op__FillPostedIn"
+            ],
+            [
+              52,
+              "SetRoomNames",
+              "Op__SetRoomNames"
             ]
           ]
         }
@@ -2267,6 +2296,21 @@
               [
                 "post_policy",
                 "PostPolicy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetRoomNames",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "patterns",
+                "Vec<String>"
               ]
             ]
           }
@@ -5727,6 +5771,10 @@
               [
                 "attached/",
                 "BlobId"
+              ],
+              [
+                "room-names",
+                "Vec<String>"
               ]
             ]
           }

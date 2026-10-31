@@ -106,18 +106,89 @@ pub struct Citation {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Block {
     Paragraph(Vec<Span>),
-    Code { lang: Option<String>, text: String },
+    Code {
+        lang: Option<String>,
+        text: String,
+    },
     Quote(Vec<Span>),
     Divider,
     Attachment(Attachment),
     Notice(Notice),
     Citations(Vec<Citation>),
+    /// A summary line drawn first, and the blocks folded under it until the reader opens them.
+    Details {
+        summary: Vec<Span>,
+        blocks: Vec<Block>,
+    },
 }
 
 impl Block {
     /// a single-span plain paragraph.
     pub fn paragraph(text: impl Into<String>) -> Self {
         Self::Paragraph(vec![Span::plain(text)])
+    }
+
+    pub fn spans(&self) -> &[Span] {
+        match self {
+            Block::Paragraph(spans) | Block::Quote(spans) => spans,
+            Block::Details { summary, .. } => summary,
+            Block::Code { .. }
+            | Block::Divider
+            | Block::Attachment(_)
+            | Block::Notice(_)
+            | Block::Citations(_) => &[],
+        }
+    }
+
+    pub fn folded(&self) -> &[Block] {
+        match self {
+            Block::Details { blocks, .. } => blocks,
+            _ => &[],
+        }
+    }
+
+    pub fn respanned(self, respan: &mut impl FnMut(Vec<Span>) -> Vec<Span>) -> Block {
+        match self {
+            Block::Paragraph(spans) => Block::Paragraph(respan(spans)),
+            Block::Quote(spans) => Block::Quote(respan(spans)),
+            Block::Details { summary, blocks } => {
+                let summary = respan(summary);
+                let blocks = (blocks.into_iter())
+                    .map(|block| block.respanned(respan))
+                    .collect();
+                Block::Details { summary, blocks }
+            }
+            block => block,
+        }
+    }
+}
+
+/// Each block of a message in reading order, the blocks a fold holds right after it.
+pub struct EveryBlock<'a> {
+    open: Vec<std::slice::Iter<'a, Block>>,
+}
+
+impl<'a> Iterator for EveryBlock<'a> {
+    type Item = &'a Block;
+
+    fn next(&mut self) -> Option<&'a Block> {
+        loop {
+            match self.open.last_mut()?.next() {
+                Some(block) => {
+                    self.open.push(block.folded().iter());
+                    return Some(block);
+                }
+                None => {
+                    self.open.pop();
+                }
+            }
+        }
+    }
+}
+
+pub fn every_block(blocks: &[Block]) -> EveryBlock<'_> {
+    EveryBlock {
+        open: vec![blocks.iter()],
     }
 }
 
@@ -247,32 +318,127 @@ pub fn list_item(spans: &[Span]) -> Option<(ListMarker, Vec<Span>)> {
 /// one paragraph widget per typed line.
 pub fn parse_message(input: &str) -> Vec<Block> {
     let lines: Vec<&str> = input.lines().collect();
+    let mut blocks = parse_lines(&lines);
+    if blocks.is_empty() {
+        blocks.push(Block::paragraph(input.trim().to_string()));
+    }
+    crate::citations::normalize(&blocks, &[])
+}
+
+fn parse_lines(lines: &[&str]) -> Vec<Block> {
     let mut blocks = Vec::new();
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index];
         let trimmed = line.trim();
         let opens_fence = trimmed.starts_with("```");
+        let opens_details = details_opening(trimmed).is_some();
         let is_divider = trimmed == "---" || trimmed == "***";
         let is_quote = trimmed.starts_with('>');
         let is_blank = trimmed.is_empty();
         if opens_fence {
-            index = push_code_block(&lines, index, trimmed, &mut blocks);
+            index = push_code_block(lines, index, trimmed, &mut blocks);
+        } else if opens_details {
+            index = push_details_block(lines, index, &mut blocks);
         } else if is_divider {
             blocks.push(Block::Divider);
             index += 1;
         } else if is_quote {
-            index = push_quote_block(&lines, index, &mut blocks);
+            index = push_quote_block(lines, index, &mut blocks);
         } else if is_blank {
             index += 1;
         } else {
-            index = push_paragraph_block(&lines, index, &mut blocks);
+            index = push_paragraph_block(lines, index, &mut blocks);
         }
     }
-    if blocks.is_empty() {
-        blocks.push(Block::paragraph(input.trim().to_string()));
+    blocks
+}
+
+fn details_opening(trimmed: &str) -> Option<&str> {
+    let rest = trimmed.strip_prefix("<details")?;
+    let (attributes, after) = rest.split_once('>')?;
+    let names_the_tag = attributes.is_empty() || attributes.starts_with(char::is_whitespace);
+    names_the_tag.then_some(after.trim())
+}
+
+fn summary_opening(trimmed: &str) -> Option<(Vec<Span>, &str)> {
+    let rest = trimmed.strip_prefix("<summary>")?;
+    let (said, after) = rest.split_once("</summary>").unwrap_or((rest, ""));
+    let said = said.trim();
+    let summary = match said.is_empty() {
+        true => Vec::new(),
+        false => inline_spans(said),
+    };
+    Some((summary, after))
+}
+
+struct Folding<'a> {
+    summary: Option<Vec<Span>>,
+    lines: Vec<&'a str>,
+    depth: usize,
+    in_code: bool,
+}
+
+impl<'a> Folding<'a> {
+    fn take(&mut self, line: &'a str) -> bool {
+        let nothing_folded_yet = self.lines.iter().all(|line| line.trim().is_empty());
+        let summary_may_open = self.summary.is_none() && nothing_folded_yet && !self.in_code;
+        let summary = summary_may_open
+            .then(|| summary_opening(line.trim()))
+            .flatten();
+        let line = match summary {
+            Some((summary, after)) => {
+                self.summary = Some(summary);
+                after
+            }
+            None => line,
+        };
+        let trimmed = line.trim();
+        if self.in_code {
+            self.in_code = trimmed != "```";
+            self.lines.push(line);
+            return false;
+        }
+        self.in_code = trimmed.starts_with("```");
+        if details_opening(trimmed).is_some() {
+            self.depth += 1;
+        }
+        let Some(before_closing) = trimmed.strip_suffix("</details>") else {
+            self.lines.push(line);
+            return false;
+        };
+        self.depth -= 1;
+        let closes = self.depth == 0;
+        self.lines.push(match closes {
+            true => before_closing,
+            false => line,
+        });
+        closes
     }
-    crate::citations::normalize(&blocks, &[])
+}
+
+fn push_details_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -> usize {
+    let mut folding = Folding {
+        summary: None,
+        lines: Vec::new(),
+        depth: 1,
+        in_code: false,
+    };
+    let opened = details_opening(lines[start].trim()).unwrap_or_default();
+    let mut closed = folding.take(opened);
+    let mut index = start + 1;
+    while !closed {
+        let Some(line) = lines.get(index) else {
+            break;
+        };
+        closed = folding.take(line);
+        index += 1;
+    }
+    blocks.push(Block::Details {
+        summary: folding.summary.unwrap_or_default(),
+        blocks: parse_lines(&folding.lines),
+    });
+    index
 }
 
 fn push_code_block(lines: &[&str], start: usize, opener: &str, blocks: &mut Vec<Block>) -> usize {
@@ -308,6 +474,7 @@ fn push_paragraph_block(lines: &[&str], start: usize, blocks: &mut Vec<Block>) -
         let breaks = trimmed.is_empty()
             || trimmed.starts_with('>')
             || trimmed.starts_with("```")
+            || details_opening(trimmed).is_some()
             || trimmed == "---"
             || trimmed == "***";
         if breaks {

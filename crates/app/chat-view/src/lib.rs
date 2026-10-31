@@ -90,6 +90,8 @@ mod session;
 #[cfg(not(feature = "notifier"))]
 mod shortcuts;
 #[cfg(not(feature = "notifier"))]
+mod snippets;
+#[cfg(not(feature = "notifier"))]
 mod specs;
 #[cfg(not(feature = "notifier"))]
 mod stamped;

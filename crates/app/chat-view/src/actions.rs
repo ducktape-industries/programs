@@ -745,10 +745,12 @@ impl Chat {
     ) -> Vec<(String, String)> {
         let chain = &self.session.chain_id;
         let mut found: Vec<(String, String)> = Vec::new();
-        for block in self.rooms().blocks(message.blocks.clone()) {
+        let blocks = self.rooms().blocks(message.blocks.clone());
+        for block in chat::every_block(&blocks) {
             let spans = match block {
-                chat::Block::Paragraph(spans) | chat::Block::Quote(spans) => spans,
-                chat::Block::Notice(notice) => crate::message::notice_spans(&notice, chain),
+                chat::Block::Paragraph(spans) | chat::Block::Quote(spans) => spans.clone(),
+                chat::Block::Details { summary, .. } => summary.clone(),
+                chat::Block::Notice(notice) => crate::message::notice_spans(notice, chain),
                 chat::Block::Citations(citations) => citations
                     .iter()
                     .enumerate()

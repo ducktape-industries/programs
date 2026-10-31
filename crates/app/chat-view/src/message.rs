@@ -299,10 +299,20 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
 /// The message as one run of plain text — the copy range's lines and the
 /// search hit's preview. A mention reads as the NAME it addresses.
 pub fn message_body(blocks: &[Block], names: &Names) -> String {
-    let blocks = chat::citations::normalize(blocks, &[]);
+    body_text(&chat::citations::normalize(blocks, &[]), names)
+}
+
+fn body_text(blocks: &[Block], names: &Names) -> String {
     blocks
         .iter()
         .map(|block| match block {
+            Block::Details { summary, blocks } => {
+                let pieces = [span_text(summary, names), body_text(blocks, names)];
+                let said: Vec<String> = (pieces.into_iter())
+                    .filter(|piece| !piece.is_empty())
+                    .collect();
+                said.join("\n")
+            }
             Block::Paragraph(spans) => span_text(spans, names),
             Block::Quote(spans) => format!("“{}”", span_text(spans, names)),
             Block::Code { lang, text } => match lang {
@@ -329,6 +339,11 @@ fn editable_markdown_with_mention_ids(blocks: &[Block]) -> String {
                 format!("```{}\n{text}\n```", lang.clone().unwrap_or_default())
             }
             Block::Divider => "---".to_owned(),
+            Block::Details { summary, blocks } => format!(
+                "<details>\n<summary>{}</summary>\n{}\n</details>",
+                draft_spans(summary),
+                editable_markdown_with_mention_ids(blocks)
+            ),
             Block::Attachment(_) | Block::Notice(_) | Block::Citations(_) => String::new(),
         })
         .collect::<Vec<_>>()
