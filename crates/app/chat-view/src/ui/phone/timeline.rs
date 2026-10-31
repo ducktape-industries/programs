@@ -61,14 +61,6 @@ pub(super) fn list(
     }
     let timeline = pane == Pane::Timeline;
     frame
-        .when(timeline && chat.older_loading(), |frame| {
-            frame.child(quiet(
-                "chat-load-older",
-                words::LOADING_OLDER,
-                theme,
-                ladder,
-            ))
-        })
         .when_some(
             room.older_failed
                 .as_deref()
@@ -83,6 +75,20 @@ pub(super) fn list(
             },
         )
         .child(rows(chat, pane, cx, theme, ladder))
+        .when(timeline && chat.older_loading(), |frame| {
+            let label =
+                quiet("chat-load-older", words::LOADING_OLDER, theme, ladder).bg(theme.background);
+            frame.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(label),
+            )
+        })
         .when(chat.latest_offered(pane), |frame| {
             frame.child(latest(pane, cx, theme, ladder))
         })

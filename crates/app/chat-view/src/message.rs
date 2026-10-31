@@ -36,6 +36,9 @@ pub struct ChatMessage {
     /// one above, the first unread, or one after a long quiet (see
     /// [`mark_message_groups`]).
     pub show_author: bool,
+    /// The first served row of its day, so its separator is drawn above it
+    /// ([`mark_message_groups`], [`new_day`]).
+    pub opens_day: bool,
     pub initial: String,
     /// the author is an agent: its face wears the agent tint
     pub agent: bool,
@@ -159,6 +162,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         reply_count: row.reply_count,
         thread: row.thread,
         show_author: true,
+        opens_day: row.time > 0,
         initial: design::initial(&names.member(&row.author)),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
@@ -246,15 +250,10 @@ pub fn day_of(millis: u64) -> u64 {
 }
 
 // The day message `index` opens, as its separator says it ([`day_label`]), when it is the first
-// of its day: a served row whose day differs from the served row above it (or that has none
-// above). Pending rows carry no time and open nothing.
+// of its day as `mark_message_groups` found it.
 pub fn new_day(messages: &[ChatMessage], index: usize, today: Option<u64>) -> Option<String> {
-    let time = messages.get(index)?.time;
-    let above = messages[..index].iter().rev().find(|above| above.time > 0);
-    let opens = time > 0
-        && above
-            .is_none_or(|above| design::local(above.time) / DAY_MS != design::local(time) / DAY_MS);
-    opens.then(|| day_label(time, today))
+    let message = messages.get(index)?;
+    message.opens_day.then(|| day_label(message.time, today))
 }
 
 // A day as both designs' separators say it: Today and Yesterday by `today`, the chain's day in
@@ -271,10 +270,15 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 /// Slack-style grouping: a message shows its author header only when it
 /// opens a run. Deleted messages, the unread divider, another of an agent's
 /// conversations, and a quiet longer than [`GROUP_GAP_MS`] always break a run.
+/// A served row whose day differs from the served row above it (or that has
+/// none above) opens its day; pending rows carry no time and open nothing.
 pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) {
     let unread = unread_seq(messages, boundary);
     for index in 0..messages.len() {
         let this = &messages[index];
+        let served_above = messages[..index].iter().rev().find(|above| above.time > 0);
+        let opens_day = this.time > 0
+            && served_above.is_none_or(|above| day_of(above.time) != day_of(this.time));
         let opens = index.checked_sub(1).is_none_or(|i| {
             let above = &messages[i];
             this.deleted
@@ -288,6 +292,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
                     && design::local(above.time) / DAY_MS != design::local(this.time) / DAY_MS)
         });
         messages[index].show_author = opens;
+        messages[index].opens_day = opens_day;
     }
 }
 

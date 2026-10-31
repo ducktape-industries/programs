@@ -51,9 +51,6 @@ pub fn list(
     }
     let timeline = pane == Pane::Timeline;
     content
-        .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
-            el.child(older)
-        })
         .when(!messages.is_empty(), |el| {
             el.child(
                 div()
@@ -65,6 +62,9 @@ pub fn list(
                     .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
                     .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
                         el.child(jump)
+                    })
+                    .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
+                        el.child(older)
                     }),
             )
         })
@@ -106,13 +106,21 @@ fn older(chat: &Chat, theme: &Theme) -> Option<AnyElement> {
     if !chat.older_loading() {
         return None;
     }
-    let row = div()
+    let label = div()
         .id("chat-load-older")
+        .px_2()
+        .bg(theme.background)
+        .text_color(theme.muted)
+        .child(words::LOADING_OLDER);
+    let row = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
         .flex()
         .justify_center()
         .p_2()
-        .text_color(theme.muted)
-        .child(words::LOADING_OLDER);
+        .child(label);
     Some(row.into_any_element())
 }
 

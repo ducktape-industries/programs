@@ -259,9 +259,12 @@ impl Chat {
         let rooms = self.rooms();
         let stamps = self.row_stamps();
         let facts = self.post_facts();
+        let held_above = pane == Pane::Timeline
+            && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
             folded.stamps == stamps
+                && folded.held_above == held_above
                 && folded.boundary == boundary
                 && folded.zone == zone
                 && folded.names == *names
@@ -271,7 +274,7 @@ impl Chat {
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
-        let rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
+        let mut rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn
@@ -301,9 +304,13 @@ impl Chat {
                 facts.map(|facts| crate::origins::origin(facts, &message.from, names, &rooms));
         }
         mark_message_groups(&mut messages, boundary);
+        let context = usize::from(held_above && messages.len() > 1);
+        rows.drain(..context);
+        messages.drain(..context);
         let messages: Rc<[ChatMessage]> = messages.into();
         drawn.folded = Some(Folded {
             stamps,
+            held_above,
             rows,
             names: names.clone(),
             rooms,
