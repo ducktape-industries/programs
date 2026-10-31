@@ -589,4 +589,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::stats::SINCE.table(),
     crate::usage::stats::FILLED.table(),
     crate::usage::stats::FILL_DONE.table(),
+    crate::channels::INDEXED.table(),
+    crate::channels::INDEX_DONE.table(),
+    crate::channels::INHERITED.table(),
+    crate::channels::INHERITING.table(),
 ];

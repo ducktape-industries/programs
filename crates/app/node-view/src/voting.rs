@@ -291,6 +291,7 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                     format!("Hand {program} to accounts {}", listed.join(", "))
                 }
             },
+            Ok(programs::Op::Fold) => "Take in the program changes that have landed".into(),
             Err(_) if op.first() == Some(&0) => {
                 "A plain Schedule the programs role no longer takes".into()
             }

@@ -129,6 +129,18 @@
       }
     ],
     [
+      "(u64, u64, Tally)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64",
+            "Tally"
+          ]
+        }
+      }
+    ],
+    [
       "(u64, u64, u64, u64)",
       {
         "tuple": {
@@ -2703,6 +2715,33 @@
       }
     ],
     [
+      "InChannel",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel",
+                "String"
+              ],
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "tally",
+                "Option<Tally>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeptSystem",
       {
         "struct": {
@@ -3468,6 +3507,11 @@
               55,
               "ShareService",
               "Op__ShareService"
+            ],
+            [
+              56,
+              "IndexChannels",
+              "Op__IndexChannels"
             ]
           ]
         }
@@ -3699,6 +3743,21 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op__IndexChannels",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4157,6 +4216,26 @@
               1,
               "Some",
               "(BlobId, u64)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<(u64, u64, Tally)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u64, Tally)"
             ]
           ]
         }
@@ -5122,6 +5201,29 @@
       }
     ],
     [
+      "PageResponse<InChannel>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<InChannel>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<MeterRow>",
       {
         "struct": {
@@ -5318,6 +5420,29 @@
               [
                 "items",
                 "Vec<ThreadHour>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<ThreadPlace>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ThreadPlace>"
               ],
               [
                 "next",
@@ -6232,6 +6357,16 @@
               64,
               "ServiceKept",
               "Query__ServiceKept"
+            ],
+            [
+              65,
+              "ChannelTallies",
+              "Query__ChannelTallies"
+            ],
+            [
+              66,
+              "ThreadPlaces",
+              "Query__ThreadPlaces"
             ]
           ]
         }
@@ -6467,6 +6602,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ChannelTallies",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channels",
+                "Vec<String>"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -6959,6 +7113,25 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ThreadPlaces",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversations",
+                "Vec<u64>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -7632,6 +7805,16 @@
               54,
               "ServiceKept",
               "Reply__ServiceKept"
+            ],
+            [
+              55,
+              "ChannelTallies",
+              "Reply__ChannelTallies"
+            ],
+            [
+              56,
+              "ThreadPlaces",
+              "Reply__ThreadPlaces"
             ]
           ]
         }
@@ -7764,6 +7947,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<AgentCard>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ChannelTallies",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<InChannel>"
             ]
           }
         }
@@ -8028,6 +8223,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<ThreadRow>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ThreadPlaces",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ThreadPlace>"
             ]
           }
         }
@@ -9849,6 +10056,22 @@
               [
                 "usage-stats-done",
                 "bool"
+              ],
+              [
+                "by-channel-indexed",
+                "Vec<u8>"
+              ],
+              [
+                "by-channel-done",
+                "bool"
+              ],
+              [
+                "inherited-tally/",
+                "Tally"
+              ],
+              [
+                "inherited-tally-at",
+                "Option<(u64, u64, Tally)>"
               ]
             ]
           }
@@ -9966,6 +10189,29 @@
               [
                 "summed",
                 "Summed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ThreadPlace",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "conversation",
+                "u64"
+              ],
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "channel",
+                "Option<String>"
               ]
             ]
           }
@@ -11448,6 +11694,19 @@
       }
     ],
     [
+      "Vec<InChannel>",
+      {
+        "sequence": {
+          "elements": "InChannel",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<MeterRow>",
       {
         "sequence": {
@@ -11660,6 +11919,19 @@
       {
         "sequence": {
           "elements": "ThreadHour",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<ThreadPlace>",
+      {
+        "sequence": {
+          "elements": "ThreadPlace",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -27,6 +27,8 @@ Each notice is a chat `Notify` in the room, at top level, with the kind `change`
 | `room/` (repo, n) | the room an open change is mirrored into; removed when it merges or closes |
 | `source/` (repo, ref) | the open mirrored change a source branch belongs to, so a push to it records the new head; removed when it merges or closes |
 | `commit/` (repo, oid) | the change and room of each head a mirrored change opened at or was pushed to, and of the commit it merged as, so a status on one is told there (a change opened before these rows were kept has none) |
+| `room-change/` (room, repo, n) | every change mirrored into each room, kept as it opens and never removed, so a room's merged and closed changes stay readable |
+| `room-change-indexed`, `room-change-done` | how far `IndexRooms` has read `commit/`, and whether it has read it all |
 | `reporters` | whose statuses are told, an owned row of the rules' kind (empty by default: none is told) |
 | `posted` | how many notices it posted, which names each one's message id (`<its id's slug>:<n as 16 hex digits>`, `chat::namespace::id`) |
 
@@ -34,9 +36,10 @@ Each notice is a chat `Notify` in the room, at top level, with the kind `change`
 - `SetRules { rules }`: any account. The first write claims the rules row for its writer, and the ownership role links it to the writer's policy for the kind `forge-review-chat.rules` (their default, which lets anyone write until they set one), which decides every later write. A rule with an empty branch or room, a second `{}` in its branch, or a `{}` in its room that its branch lacks is refused `invalid_input`.
 - `SetReporters { reporters }`: the reporters whose passed, failed or errored statuses are told. It writes the rules row again as it stands, so only whom the rules' policy admits sets them (on a network with no rules yet, the first writer claims both).
 - `Watched(event)`: forge only (its watch deliveries, `sent_by`). The program sends forge `Watch { deliver: [0] }` from `init`, so it hears every event from its admission on.
+- `IndexRooms { limit }`: any account. Fills `room-change/` for the changes opened before it was kept, from the `commit/` rows, `limit` of them a block, booking the next page with the scheduler role until it has read them all; then it does nothing. A change no `commit/` row names (one mirrored before those were kept) stays unknown.
 
 ## Queries
-`Rules`: the rules, in the order they are tried. `Room { repo, n }`: the room change `n` is mirrored into, or null. `Reporters`: whose statuses are told. `Mirrored { page }`: a page of every open mirrored change (`Mirror { repo, n, room }`), by repository then number: the `room/` rows, so it costs what is open, never what has ended. A reader that wants a room's changes (a board telling two rooms their changes touch one path) reads them here.
+`Rules`: the rules, in the order they are tried. `Room { repo, n }`: the room change `n` is mirrored into, or null. `Reporters`: whose statuses are told. `Mirrored { page }`: a page of every open mirrored change (`Mirror { repo, n, room }`), by repository then number: the `room/` rows, so it costs what is open, never what has ended. `RoomChanges { rooms, page }`: a page of every change mirrored into any of `rooms`, merged and closed ones included (`Mirror`), by room then repository then number: the `room-change/` rows. A reader that wants a room's changes (a board counting a job's review rooms) reads them here.
 
 ## Interface
 `Op`, `Query` and `Reply` only grow at their end. `Op::Watched` stays tag 0: it is the prefix forge delivers under.
