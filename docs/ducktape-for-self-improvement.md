@@ -199,20 +199,20 @@ edition = "2024"
 version = "0.1.0"
 
 [workspace.dependencies]
-program = { git = "https://github.com/ducktape-industries/programs", rev = "<commit>" }
-store = { git = "https://github.com/ducktape-industries/programs", rev = "<commit>" }
-describe = { git = "https://github.com/ducktape-industries/programs", rev = "<commit>" }
-view = { git = "https://github.com/ducktape-industries/programs", rev = "<commit>" }
-borsh-json = { git = "https://github.com/ducktape-industries/programs", rev = "<commit>" }
+program = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
+store = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
+describe = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
+view = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
+borsh-json = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
 tally = { path = "tally" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
 serde = { version = "1", features = ["derive"] }
 
-[patch."https://github.com/ducktape-industries/ducktape"]
-store = { git = "https://github.com/ducktape-industries/programs", rev = "<commit>" }
+[patch."duck://duckpond-725bcad1/forge/core"]
+store = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
 
 [patch.crates-io]
-gpui-pre-scheduler = { git = "https://github.com/ducktape-industries/gpui-pre", rev = "<the rev programs' Cargo.toml pins>" }
+gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "<the rev programs' Cargo.toml pins>" }
 
 [profile.release]
 opt-level = "z"
@@ -222,7 +222,7 @@ panic = "abort"
 strip = true
 ```
 
-The two `[patch]` tables and `[profile.release]` are copied from this repository's root `Cargo.toml` at the same commit. Cargo reads `[patch]` only from the manifest it builds, so a workspace outside repeats them. The release profile is what makes the bytes a founding's bytes. Copy `rust-toolchain.toml` too: the wasm differs between compilers.
+The two `[patch]` tables and `[profile.release]` are copied from this repository's root `Cargo.toml` at the same commit. Cargo reads `[patch]` only from the manifest it builds, so a workspace outside repeats them. The release profile is what makes the bytes a founding's bytes. Copy `rust-toolchain.toml` too: the wasm differs between compilers. And copy `.cargo/config.toml`: its `[net] git-fetch-with-cli = true` has cargo fetch the duck:// dependencies with the git CLI, which runs git-remote-duck; cargo's built-in fetcher doesn't.
 
 The program's crate, [`examples/tally/Cargo.toml`](../examples/tally/Cargo.toml):
 
@@ -376,9 +376,11 @@ A widget is the same idea for a room: a TOML file a channel's meta names, drawn 
 ## 8. Build and pack
 
 ```sh
-git clone https://github.com/ducktape-industries/programs && git -C programs checkout <commit>
+git clone duck://duckpond-725bcad1/forge/programs && git -C programs checkout <commit>
 REPO=<your forge repository> sh programs/tools/pack.sh --view tally-view tally tally.wasm
 ```
+
+The clone, and cargo's fetch of the workspace's forge dependencies, need git-remote-duck on `PATH` (core `README.md`); the fetch also needs the workspace's `.cargo/config.toml` (§4).
 
 ```
 source: <your forge repository> <the checkout's HEAD>

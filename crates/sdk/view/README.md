@@ -29,7 +29,7 @@ view = { path = "../programs/crates/sdk/view" }
 serde = { version = "1", features = ["derive"] }
 
 [patch.crates-io]
-gpui-pre-scheduler = { git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92" }
+gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "e6e76cf07eabda8c24049dc416d051d2af961b3c" }
 ```
 
 The `[patch.crates-io]` line is this workspace's own, at the rev its
