@@ -42,6 +42,7 @@ fn long_messages_draw_whole_until_the_reader_turns_folding_on() {
     );
     cx.simulate_click("chat-sidebar-settings");
     cx.run_until_parked();
+    assert!(cx.find("chat-settings").is_some(), "a popover under the gear");
     let switch = cx.interactivity("chat-settings-fold-switch");
     assert_eq!(switch.role, Some(view::Role::Switch));
     assert!(cx.has_text("Fold long messages"));
@@ -82,13 +83,17 @@ fn the_kept_setting_folds_from_the_start() {
 fn the_phone_has_the_gear_on_its_rooms_page() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
-    let _view = cx.open::<Chat>();
+    let view = cx.open::<Chat>();
     seat(&mut cx);
     cx.run_until_parked();
     cx.simulate_touch(true);
     cx.simulate_click("chat-rooms-settings");
     cx.run_until_parked();
+    assert!(cx.find("chat-settings-sheet").is_some(), "a sheet on the phone");
     assert!(cx.find("chat-settings-fold-switch").is_some());
+    view.update(&mut cx, |chat, _| chat.back());
+    cx.run_until_parked();
+    assert!(cx.find("chat-settings-sheet").is_none(), "Back closes it first");
 }
 
 #[test]

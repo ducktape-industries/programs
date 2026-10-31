@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use view::design::Ladder;
 use view::prelude::*;
-use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems};
+use view::{Anchor, AnchoredPositionMode, Div, Edges, Point, Rems, Stateful};
 
 use crate::message::ChatMessage;
 use crate::{Chat, Pane, words};
