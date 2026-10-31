@@ -102,6 +102,8 @@ pub struct Town {
 impl View for Town {
     const NAME: &'static str = "Town";
     const DESCRIPTION: &'static str = "A shared field. Walk with arrows or WASD.";
+    const ICON: &'static str = "icons/map.svg";
+    const TINT: Tint = Tint::Lime;
     const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Session];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {

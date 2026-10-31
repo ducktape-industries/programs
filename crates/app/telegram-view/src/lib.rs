@@ -157,6 +157,8 @@ pub struct Telegram {
 impl View for Telegram {
     const NAME: &'static str = words::TITLE;
     const DESCRIPTION: &'static str = words::DESCRIPTION;
+    const ICON: &'static str = "icons/send.svg";
+    const TINT: Tint = Tint::Blue;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Chain,

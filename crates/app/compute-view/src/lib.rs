@@ -321,6 +321,8 @@ pub fn loads_of(readings: &[(String, u64)]) -> HashMap<(u64, u32), (Option<Strin
 impl View for Compute {
     const NAME: &'static str = "Compute";
     const DESCRIPTION: &'static str = "Each compute offer still offered: its nodes' load split by the runs on them, and its runs with what each runs and who asked.";
+    const ICON: &'static str = "icons/cpu.svg";
+    const TINT: Tint = Tint::Green;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

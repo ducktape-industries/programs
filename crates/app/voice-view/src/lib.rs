@@ -142,6 +142,8 @@ pub struct Voice {
 impl View for Voice {
     const NAME: &'static str = "Voice";
     const DESCRIPTION: &'static str = "Talk to an agent by voice: the voice model answers what it can and hands the rest to the agent, whose reply it speaks. Every step shows live, with what the call costs.";
+    const ICON: &'static str = "icons/audio-lines.svg";
+    const TINT: Tint = Tint::Violet;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,

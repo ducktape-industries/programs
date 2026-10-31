@@ -82,6 +82,8 @@ impl View for Browser {
     const NAME: &'static str = "Browser";
     const DESCRIPTION: &'static str =
         "Web pages in tabs. The tabs and the pages you visit stay on this device.";
+    const ICON: &'static str = "icons/globe.svg";
+    const TINT: Tint = Tint::Teal;
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Web,
