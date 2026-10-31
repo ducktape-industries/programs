@@ -719,6 +719,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const DESCRIPTION: &'static str = "Words";
         const ICON: &'static str = "icons/hammer.svg";
         const TINT: Tint = Tint::Orange;
+        const GROUP: &'static str = "Monitor";
         const CAPABILITIES: &'static [Capability] = &[Capability::Clock, Capability::Program];
         const MIN_WINDOW_WIDTH: Rems = design::rem(560.);
         const WINDOW_WIDTH: Option<Rems> = Some(design::rem(1180.));
@@ -735,7 +736,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor",
             wire::WIRE_LEVEL
         )
     );
@@ -751,6 +752,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         wire::manifest::sizes_root(std::str::from_utf8(&bytes).unwrap()),
         Some(13)
     );
+    assert_eq!(
+        wire::manifest::group(std::str::from_utf8(&bytes).unwrap()).as_deref(),
+        Some("Monitor")
+    );
     assert_eq!((&*manifest.name, &*manifest.description), ("App", "Words"));
     assert_eq!(<UniformProbe as View>::MIN_WINDOW_WIDTH, design::rem(480.));
     assert_eq!(<UniformProbe as View>::WINDOW_WIDTH, None);
@@ -765,6 +770,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(manifest.icon, "");
     assert_eq!(manifest.tint, Tint::None);
     assert_eq!(manifest.width, None);
+    assert_eq!(
+        wire::manifest::group(std::str::from_utf8(&bytes).unwrap()),
+        None
+    );
 }
 
 const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
@@ -777,6 +786,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         tint: Tint::None,
         width,
         hosts: &[],
+        group: "",
     }
 }
 

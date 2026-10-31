@@ -53,6 +53,7 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// and dark values are the app's, so every tile reads beside the
     /// others. With none, the tile is the app's neutral one.
     const TINT: crate::Tint = crate::Tint::None;
+    const GROUP: &'static str = "";
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose
     /// capability is not here is refused `undeclared_capability`, by the

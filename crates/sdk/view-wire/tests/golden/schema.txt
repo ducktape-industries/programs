@@ -1954,3 +1954,4 @@ tint
 width
 hosts
 root
+group
