@@ -16,15 +16,16 @@ use super::{
     waiting,
 };
 use crate::policies::{CLAIM, CLAIM_HINT};
-use crate::read::{self, Detail, Roster};
+use crate::read::{Detail, Roster};
 use crate::setup::Press;
+use crate::usage::Tab;
 use crate::words::{
     PROBLEM_CAPTION, about, agent_sentence, ago, answers, compacts_words, context_short,
     conversation_label, file_link, full, may_change, model_more, no_sessions, prompt, prompt_words,
     quoted, reach, read_at, removes, renames, revokes, starts, thinking_words, thread_words,
-    threshold_source, tools_words, upper_first, usage_total, usage_words, wait_words, window_words,
+    threshold_source, tools_words, upper_first, wait_words, window_words,
 };
-use crate::words::{configured_words, listen_words, server_tools_words};
+use crate::words::{configured_words, listen_words, runs_here, server_tools_words};
 use crate::{
     AGENT_MENU, AgentMenu, Agents, Arm, Screen, State, agent_state, standing_toggle, thread_state,
 };
@@ -75,13 +76,14 @@ fn detail(
     let name = roster.name(agent);
     let manages = view.me == Some(setup.manager);
     let card = roster.card(agent);
-    let state = card.map_or(State::Idle, |card| agent_state(card, roster));
+    let state = card.map_or(State::Idle, agent_state);
     let sentence = card.map(|card| upper_first(&agent_sentence(card, roster)));
     let reach = reach(view, detail, agent);
     let edit_name = name.clone();
     let edit =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.edit(&edit_name, cx));
     let acts = setup.standing != identity::Standing::Revoked;
+    let edits = runs_here(&setup.configured);
     let rename =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.begin_rename(agent, cx));
     let opens = |id: &'static str, label: &'static str, link: Option<String>| {
@@ -135,10 +137,12 @@ fn detail(
                                     .kind(design::Kind::Outline),
                             )
                         })
-                        .child(
-                            design::button("agent-edit", "Edit…", ladder, theme, edit)
-                                .kind(design::Kind::Outline),
-                        )
+                        .when(edits, |actions| {
+                            actions.child(
+                                design::button("agent-edit", "Edit…", ladder, theme, edit)
+                                    .kind(design::Kind::Outline),
+                            )
+                        })
                         .child(more(view, agent, cx, theme, ladder))
                 }),
         );
@@ -160,16 +164,32 @@ fn detail(
                 "agent-no-node",
                 reached.service,
                 card.and_then(|card| card.serving).unwrap_or_default(),
-                roster.relaying,
                 theme,
             )
         }))
-        .child(threads(view, detail, roster, window, cx, theme, ladder))
-        .child(setup_fold(
-            view, &setup, detail, roster, &name, cx, theme, ladder,
+        .child(crate::usage::tabs(
+            view,
+            detail.threads.len(),
+            cx,
+            theme,
+            ladder,
         ))
-        .child(prompt_fold(view, &setup, cx, theme, ladder))
-        .child(usage_line(detail, theme))
+        .child(match view.usage.tab {
+            Tab::Metrics => crate::usage::metrics(view, agent, detail, roster, cx, theme, ladder),
+            Tab::Conversations => {
+                threads(view, detail, roster, window, cx, theme, ladder).into_any_element()
+            }
+            Tab::Calls => crate::usage::calls(view, agent, cx, theme, ladder),
+            Tab::Setup => div()
+                .flex()
+                .flex_col()
+                .gap(space::BLOCK)
+                .child(setup_fold(
+                    view, &setup, detail, roster, &name, cx, theme, ladder,
+                ))
+                .child(prompt_fold(view, &setup, cx, theme, ladder))
+                .into_any_element(),
+        })
         .into_any_element()
 }
 
@@ -258,19 +278,22 @@ fn setup_fold(
         .config_writers
         .as_ref()
         .map(|writers| format!(" · {}", may_change(writers, &setup.path, roster)));
-    facts = facts.child(
-        fact_of(
-            "Configuration file",
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .child(file)
-                .children(writers.map(muted)),
-            &theme,
+    let has_file = runs_here(&setup.configured);
+    facts = facts.when(has_file, |facts| {
+        facts.child(
+            fact_of(
+                "Configuration file",
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .child(file)
+                    .children(writers.map(muted)),
+                &theme,
+            )
+            .w(px(300.)),
         )
-        .w(px(300.)),
-    );
+    });
     if let Some(reached) = setup.configured.reached() {
         facts = facts.child(fact("Window", window_words(reached.window), &theme).w(FACT));
     }
@@ -352,22 +375,6 @@ fn prompt_fold(
                 .bg(theme.surface)
                 .child(prompt)
         }))
-}
-
-fn usage_line(detail: &Detail, theme: &Theme) -> impl IntoElement + use<> {
-    let total = read::sum(detail.threads.iter().map(|(_, usage)| usage));
-    div()
-        .id("agent-usage")
-        .flex()
-        .flex_wrap()
-        .gap(space::XS)
-        .text_size(text::CAPTION)
-        .child(
-            div()
-                .text_color(theme.muted)
-                .child(format!("Usage · {}", usage_total(detail))),
-        )
-        .child(div().text_color(theme.faint).child(usage_words(&total)))
 }
 
 fn removing(
@@ -618,7 +625,10 @@ fn threads(
         .setup
         .as_ref()
         .and_then(|setup| setup.configured.compact_at());
-    let rows = detail.threads.iter().map(|(thread, _)| {
+    let threads = view::keyed(&detail.threads, |(thread, _)| {
+        format!("thread-{}", thread.id)
+    });
+    let rows = threads.map(|(row_id, (thread, _))| {
         let id = thread.id;
         let kept = detail.models.get(&id).and_then(|row| {
             let kept = row.kept.as_ref()?;
@@ -658,7 +668,7 @@ fn threads(
                 .id(SharedString::from(format!("thread-{id}-topic")))
                 .truncate()
         });
-        pressable(format!("thread-{id}"), &theme)
+        pressable(row_id, &theme)
             .when(thread.closed, |row| row.text_color(theme.muted))
             .when(detail.bound.contains(&id), |row| {
                 row.aria_description(BOUND_WORDS)

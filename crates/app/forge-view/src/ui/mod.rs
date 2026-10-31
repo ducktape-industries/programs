@@ -9,12 +9,14 @@ pub(crate) mod components;
 pub(crate) mod conversation;
 pub(crate) mod diff;
 pub(crate) mod dock;
+pub(crate) mod editor;
 pub(crate) mod phone;
 pub(crate) mod readme;
 pub(crate) mod refs;
 pub(crate) mod repos;
 pub(crate) mod settings;
 
+use view::Rems;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
@@ -27,9 +29,8 @@ use forge::Reply;
 use view::design::Ladder;
 
 const DOCK_W: Pixels = px(300.);
-pub(crate) const PAGE_X: Pixels = px(20.);
+pub(crate) const PAGE_X: Rems = design::rem(20.);
 pub(crate) const TAB_BAR_H: Pixels = px(38.);
-const FACT_LABEL_W: Pixels = px(120.);
 
 pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
@@ -70,7 +71,8 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
         .text_color(theme.foreground)
         .text_size(design::text::BODY)
         .child(columns)
-        .children(crate::policies::sheet(forge, cx, ladder, &theme));
+        .children(crate::policies::sheet(forge, cx, ladder, &theme))
+        .children(editor::commit_sheet(forge, cx, ladder, &theme));
     let (label, floating) = match forge.menu {
         None => ("", None),
         Some(menu @ (Menu::Ref | Menu::Source | Menu::Target)) => (
@@ -89,11 +91,20 @@ pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoEle
             )),
         ),
     };
+    let (label, floating) = match floating {
+        Some(floating) => (label, Some(floating)),
+        None => match editor::choices(forge, cx, &theme) {
+            Some(choices) => ("Definitions", Some(choices)),
+            None => (label, None),
+        },
+    };
     let mut root = modal_overlay(id("forge-menu-overlay"), label, root, floating);
     if let Some(menu) = forge.menu {
         root = root.on_dismiss(
             cx.listener(move |forge, _: &(), window, cx| forge.close_dropdown(menu, window, cx)),
         );
+    } else if forge.editor.choices.is_some() {
+        root = root.on_dismiss(cx.listener(|forge, _: &(), _, cx| forge.close_choices(cx)));
     }
     root
 }
@@ -467,18 +478,7 @@ fn about(forge: &Forge, theme: &Theme) -> AnyElement {
 }
 
 pub(crate) fn fact(label: &str, value: impl Into<String>, theme: &Theme) -> AnyElement {
-    div()
-        .flex()
-        .gap_2()
-        .text_size(design::text::SECONDARY)
-        .child(
-            div()
-                .w(FACT_LABEL_W)
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(div().flex_1().child(value.into()))
-        .into_any_element()
+    design::fact(label.to_owned(), value.into(), &design::POINTER, theme).into_any_element()
 }
 
 pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {

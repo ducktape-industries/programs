@@ -1,6 +1,6 @@
 //! Offchain typing permissions follow the room's read and post policy.
 use crate::state::{MEMBERS, channel};
-use crate::{ChannelRow, dm_peers};
+use crate::{ChannelRow, is_direct};
 use program::live::{self, Grant};
 use program::{Error, ExecCtx, Principal};
 use sha2::{Digest, Sha256};
@@ -13,7 +13,7 @@ pub fn typing_room(channel: &str) -> String {
 }
 
 fn grant(channel: &ChannelRow, sealed: bool, seated: bool, principal: Option<&Principal>) -> Grant {
-    let direct = dm_peers(&channel.id).is_some();
+    let direct = is_direct(&channel.id);
     let reads = !direct || principal.is_some_and(|principal| channel.owner == *principal || seated);
     let admitted = principal.map_or(!channel.members_only(), |principal| {
         channel.admits(principal, seated)

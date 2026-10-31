@@ -3,14 +3,14 @@
 //! rooms newest first; a long press lifts a channel or folder row to move it.
 use view::prelude::*;
 use view::wire::{Action, ActionData};
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use super::parts::{face, quiet};
 use crate::Chat;
 use crate::room_list::{DmEntry, FolderLine, Line, label};
 use crate::ui::sidebar::{lands, placed};
 use crate::words;
-use chat::{ChannelInfo, Principal};
+use chat::ChannelInfo;
 
 use crate::room_list::Entry;
 use view::design::Ladder;
@@ -57,7 +57,8 @@ pub(super) fn screen(
         ladder,
         theme,
         create,
-    ));
+    ))
+    .trailing(crate::folds::gear("chat-rooms-settings", ladder, theme, cx));
     if !chat.session.connected && chat.session_heard {
         return page
             .child(quiet(
@@ -119,7 +120,7 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
     // the empty state says the network holds no channel: keyed on every room, the ones left out
     // of the list too
     let mut every = chat.channels.ready().into_iter().flatten();
-    let none = every.all(|info| chat::dm_peers(&info.channel.id).is_some());
+    let none = every.all(|info| chat::is_direct(&info.channel.id));
     let empty = (!loading && none).then(|| no_rooms(chat, cx, theme, ladder));
     let lines = chat.lines(&list.channels);
     // a long press lifts the channel or folder row under it; the finger dragged onto another row
@@ -238,7 +239,7 @@ fn channel_row(
         .into_any_element()
 }
 
-fn indent(depth: usize) -> Pixels {
+fn indent(depth: usize) -> Rems {
     design::space::BLOCK + design::space::XL * depth as f32
 }
 
@@ -372,11 +373,11 @@ fn dm_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let peer = Principal::Account(entry.peer);
+    let peer = &entry.peer;
     let names = chat.names.ready();
-    let name = names.map_or_else(|| words::account(entry.peer), |n| n.member(&peer));
-    let agent = names.is_some_and(|names| crate::message::agent(names, &peer));
-    let id = format!("chat-rooms-dm-{}", entry.peer);
+    let name = names.map_or_else(|| crate::names::unnamed(peer), |n| n.member(peer));
+    let agent = names.is_some_and(|names| crate::message::agent(names, peer));
+    let id = format!("chat-rooms-dm-{}", crate::names::peer_key(peer));
     let unread = chat.unread(entry.info);
     let tail = div()
         .flex()
@@ -394,7 +395,7 @@ fn dm_row(
         })
         .when(unread, |tail| tail.child(dot(&id, theme)));
     let room = entry.info.channel.id.clone();
-    let picture = chat.faces.of(entry.peer, cx);
+    let picture = (peer.account()).and_then(|account| chat.faces.of(account, cx));
     row(&id, name.clone(), room, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face(

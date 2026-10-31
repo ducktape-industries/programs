@@ -57,22 +57,14 @@ fn routed() -> (MockChain, AccountNumber) {
         provider,
     };
     on_resources(&chain, OWNER, &admit).unwrap();
-    let offer = Offer {
-        name: "lat1".into(),
-        kind: KIND.into(),
-        labels: Vec::new(),
-        capacity: 1,
-        reach: Reach::Egress {
-            service: LAT.into(),
-            node: Vec::new(),
+    on_resources(
+        &chain,
+        PROVIDER,
+        &resources::Op::Offer {
+            offer: lat1(Vec::new()),
         },
-        terms: Terms {
-            serves: None,
-            notarizes: false,
-        },
-        isolation: Isolation::Container,
-    };
-    on_resources(&chain, PROVIDER, &resources::Op::Offer { offer }).unwrap();
+    )
+    .unwrap();
     let register = identity::Op::RegisterProgram {
         program: PROGRAM.into(),
     };
@@ -100,6 +92,7 @@ fn routed() -> (MockChain, AccountNumber) {
         class: String::new(),
         segment: 2,
         account: router,
+        labels: Vec::new(),
     };
     let routing = Op::Route {
         service: SERVICE.into(),
@@ -107,6 +100,24 @@ fn routed() -> (MockChain, AccountNumber) {
     };
     submit(&chain, OWNER, &routing).unwrap();
     (chain, provider)
+}
+
+fn lat1(labels: Vec<(String, String)>) -> Offer {
+    Offer {
+        name: "lat1".into(),
+        kind: KIND.into(),
+        labels,
+        capacity: 1,
+        reach: Reach::Egress {
+            service: LAT.into(),
+            node: Vec::new(),
+        },
+        terms: Terms {
+            serves: None,
+            notarizes: false,
+        },
+        isolation: Isolation::Container,
+    }
 }
 
 fn ask_as_an_agent(chain: &MockChain, target: &str) {
@@ -274,4 +285,36 @@ fn an_unregistered_service_takes_its_route_with_it() {
     ask_as_an_agent(&chain, "/v1/pods");
     assert_eq!(holds(&chain, provider), 0);
     assert!(answers(&chain)[0].is_err());
+}
+
+#[test]
+fn a_route_with_labels_picks_only_an_offer_that_meets_them() {
+    let (chain, provider) = routed();
+    let Reply::Route(Some(route)) = chain
+        .query(
+            PROGRAM,
+            &Query::Route {
+                service: SERVICE.into(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    let builds = Route {
+        labels: vec![resources::Selector::Is("builds".into(), "yes".into())],
+        ..route
+    };
+    let routing = Op::Route {
+        service: SERVICE.into(),
+        route: Some(builds),
+    };
+    submit(&chain, OWNER, &routing).unwrap();
+    ask_as_an_agent(&chain, "/v1/pods");
+    assert_eq!(holds(&chain, provider), 0);
+    assert!(answers(&chain)[0].is_err());
+    let labelled = lat1(vec![("builds".into(), "yes".into())]);
+    on_resources(&chain, PROVIDER, &resources::Op::Offer { offer: labelled }).unwrap();
+    ask_as_an_agent(&chain, "/v1/pods");
+    assert_eq!(holds(&chain, provider), 1);
 }

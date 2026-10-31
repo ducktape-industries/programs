@@ -1,6 +1,6 @@
 //! Transcript payloads are held blobs; committed rows contain only their content identities.
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, Range, corrupt};
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{KeyCodec, Map, PageRequest, PageResponse};
 
 type PayloadRow<V> = ((u64, u64), V);
@@ -16,6 +16,17 @@ impl<V: BorshSerialize + BorshDeserialize> Payloads<V> {
             rows: Map::new(prefix),
             inline: Map::new(inline),
         }
+    }
+
+    pub(crate) const fn blob_ids_table(&self) -> ::program::schema::Table {
+        self.rows.table()
+    }
+
+    pub(crate) const fn inline_table(&self) -> ::program::schema::Table
+    where
+        V: BorshSchema,
+    {
+        self.inline.table()
     }
 
     pub(crate) fn key<K: KeyCodec>(&self, key: &K) -> Vec<u8> {

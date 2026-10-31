@@ -34,12 +34,12 @@ Guidance for assistant sessions in this repository; `CLAUDE.md` links here.
 ## Delivery
 
 - This repository lives on duckpond's forge as `programs`, and forge's `dev`
-  and `main` are its branches of record. GitHub's
-  `ducktape-industries/programs` is a read-only release mirror: forge-mirror
-  fast-forwards its `dev` and `main` to forge's, its Actions run CI and build
-  releases from those commits, and a ruleset refuses every other write to its
-  `dev` and `main`. Nobody opens or merges a pull request there. Issues stay
-  on GitHub.
+  and `main` are its branches of record. Its CI (`.forge/workflows`) runs the
+  interfaces check and gates (no test file names the live node: tests found a
+  local network); its other checks run as compute runs, by whoever lands a change
+  (docs/development.md § Building).
+  Nothing is mirrored to GitHub, and nobody opens a pull request or an issue
+  there.
 - Nobody pushes to forge's `dev` or `main`. Every piece of work, from anyone,
   lands through a forge change: push the work as a branch, open a change from
   that branch into `dev`, and merge the change. The merge's result is ONE

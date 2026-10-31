@@ -10,15 +10,11 @@ fn opened(net: Net) -> (TestAppContext, Shared) {
     let (mut cx, shared) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     (cx, shared)
-}
-
-fn relay(id: u64, call: &str, made: u64) -> egress::RequestRow {
-    let note = call.as_bytes().to_vec();
-    let request = egress::Request::Relay { note };
-    requested(id, request, egress::Delivery::Whole, made)
 }
 
 #[test]
@@ -84,11 +80,9 @@ fn learning_the_window_says_its_request() {
 fn a_later_relay_state_does_not_rewrite_a_recorded_frame() {
     let mut net = Net::default();
     net.calls[0].state = CallState::Relaying;
-    net.requests.push(relay(42, "toolu_01", 9002));
     let (cx, _) = opened(net);
     assert!(cx.has_text("Tool call · forge_log · toolu_01"));
     assert!(cx.find("call-toolu_01").is_none());
-    assert!(!cx.has_text("relaying on egress request 42 since block 9,002 at node abababab"));
 }
 
 #[test]
@@ -97,7 +91,12 @@ fn a_phone_says_what_the_turn_waits_on_and_when_nothing_is_open() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    for key in ["agent-12", "thread-7", "thread-details"] {
+    for key in [
+        "agent-12",
+        "agent-tab-conversations",
+        "thread-7",
+        "thread-details",
+    ] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
@@ -111,7 +110,7 @@ fn a_phone_says_what_the_turn_waits_on_and_when_nothing_is_open() {
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();
-    for key in ["agent-12", "thread-7"] {
+    for key in ["agent-12", "agent-tab-conversations", "thread-7"] {
         cx.simulate_click(key);
         cx.run_until_parked();
     }
@@ -169,6 +168,10 @@ fn a_long_prompt_sentence_is_kept_whole_for_its_row_to_clip() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     let words = format!("1 line · “{long}”");
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(cx.has_text(&words), "{:?}", cx.texts());
 }

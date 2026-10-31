@@ -525,7 +525,9 @@ pub(crate) fn forged(ctx: &ExecCtx, event: forge::Watched) -> Result<(), Error> 
             };
             fire(ctx, key, fired)
         }
-        forge::Watched::Opened { .. } | forge::Watched::Dispatched { .. } => Ok(()),
+        forge::Watched::Opened { .. }
+        | forge::Watched::Dispatched { .. }
+        | forge::Watched::Status { .. } => Ok(()),
         forge::Watched::Reviewed {
             repo,
             n,
@@ -976,6 +978,33 @@ pub(crate) fn wakes(
                 corrupt("by account", &id.to_be_bytes(), "names a wake that is gone")
             })
         })
+}
+
+pub(crate) fn overdue(
+    ctx: &QueryCtx,
+    blocks: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<WakeRow>, Error> {
+    let PageResponse {
+        height,
+        items: booked,
+        next,
+    } = SCHEDULED.range(ctx, page)?;
+    let mut items = Vec::new();
+    for (id, _) in booked {
+        let row = WAKES
+            .get(ctx, &id)?
+            .ok_or_else(|| corrupt("scheduled", &id.to_be_bytes(), "names a wake that is gone"))?;
+        let late = matches!(row.event, WaitFor::Height { height: due } if due.saturating_add(blocks) < height);
+        if late {
+            items.push(row);
+        }
+    }
+    Ok(PageResponse {
+        height,
+        items,
+        next,
+    })
 }
 
 pub(crate) fn wake_row(ctx: &QueryCtx, id: u64) -> Result<Option<WakeRow>, Error> {

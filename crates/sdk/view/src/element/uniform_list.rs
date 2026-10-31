@@ -218,12 +218,13 @@ impl Element for UniformList {
         let scroll = self.scroll.as_ref().map(|handle| &handle.0);
         lowering.opaque();
         let viewport = lowering.window.viewport_size().height;
+        let row = crate::design::size::ROW.to_pixels(lowering.window.rem_size());
         let (route, ranges) = lowering.app.inner.uniform_lists.route(
             &path,
             count,
             measure_index,
             scroll,
-            viewport,
+            (viewport, row),
             scroll_request.as_ref(),
         );
         let mut indices = Vec::new();
@@ -316,7 +317,7 @@ impl UniformLists {
         count: usize,
         measure_index: usize,
         scroll: Option<&Rc<RefCell<UniformListScrollState>>>,
-        viewport: Pixels,
+        (viewport, row): (Pixels, Pixels),
         request: Option<&wire::list::UniformListScrollRequest>,
     ) -> (u32, Vec<Range<usize>>) {
         let mut lists = self.lists.borrow_mut();
@@ -339,7 +340,7 @@ impl UniformLists {
         state.measure_index = measure_index;
         state.scroll = scroll.map(Rc::downgrade);
         let held = clamped(state.window.clone(), count);
-        let rows = viewport_row_count(viewport, state.item_height);
+        let rows = viewport_row_count(viewport, state.item_height.unwrap_or(f32::from(row)));
         let (start, end) = state.shown.as_ref().map_or((0, 0), |s| (s.start, s.end));
         let start = start.min(count.saturating_sub(rows));
         let shown = clamped(start..end.max(start + rows), count);
@@ -418,8 +419,7 @@ impl UniformLists {
     }
 }
 
-fn viewport_row_count(viewport: Pixels, item_height: Option<f32>) -> usize {
-    let item_height = item_height.unwrap_or(f32::from(crate::design::size::ROW));
+fn viewport_row_count(viewport: Pixels, item_height: f32) -> usize {
     (f32::from(viewport) / item_height).ceil().max(1.) as usize
 }
 

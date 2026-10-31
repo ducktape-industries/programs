@@ -12,6 +12,26 @@ impl Chat {
     // Every name a mention may carry, each marked whether the menu offers
     // it: after `@` the roster's and the room's members', after `#` the rooms.
     pub(crate) fn mention_choices(&self) -> Vec<MentionChoice> {
+        let mut choices = self.custom.choices();
+        if self.names.ready().is_some() {
+            choices.extend(self.people_choices());
+            choices.extend(self.room_choices());
+        }
+        choices
+    }
+
+    // What the menu a name typed after `sigil` opens offers: the rooms after `#`, the people
+    // after `@`.
+    pub(crate) fn naming_choices(&self, sigil: char) -> Vec<MentionChoice> {
+        match (self.names.ready(), sigil) {
+            (_, ':') => self.custom.choices(),
+            (None, _) => Vec::new(),
+            (Some(_), '#') => self.room_choices(),
+            (Some(_), _) => self.people_choices(),
+        }
+    }
+
+    fn people_choices(&self) -> Vec<MentionChoice> {
         let Some(names) = self.names.ready() else {
             return Vec::new();
         };
@@ -27,31 +47,27 @@ impl Chat {
                 hint: self
                     .unanswered(&choice.principal)
                     .map(|why| format!("Answers {why}")),
+                picture: None,
                 label: choice.label,
                 offered: choice.offered,
                 sigil: '@',
                 typed: false,
             })
-            .chain(self.room_choices())
             .collect()
     }
 
-    // The rooms `#` names: every room of the list but a direct one, by its
-    // name, each a link to it. A bare `#` offers the rooms the reader is in,
-    // those a block posted in this session latest first, then A to Z; a work
-    // room, or one the reader is not in, waits for a letter typed after the
-    // `#`; an archived one is named, never offered. The link's label leaves
-    // out what would end it early.
     fn room_choices(&self) -> Vec<MentionChoice> {
-        let chain = &self.session.chain_id;
+        let Some(link) = crate::links::channel_links(&self.session.chain_id) else {
+            return Vec::new();
+        };
         let mut rooms: Vec<(Option<u64>, MentionChoice)> = self
             .channels
             .ready()
             .into_iter()
             .flatten()
-            .filter(|info| ::chat::dm_peers(&info.channel.id).is_none())
+            .filter(|info| !::chat::is_direct(&info.channel.id))
             .filter_map(|info| {
-                let link = crate::links::channel_link(chain, &info.channel.id, None)?;
+                let link = link(&info.channel.id)?;
                 let name = &info.channel.name;
                 let label: String = name
                     .chars()
@@ -61,14 +77,15 @@ impl Chat {
                     token: format!("[#{label}]({link})"),
                     label: name.clone(),
                     hint: None,
+                    picture: None,
                     offered: !info.channel.archived,
                     sigil: '#',
-                    typed: crate::room_list::is_work(info) || !self.is_in(info),
+                    typed: true,
                 };
                 Some((self.active.get(&info.channel.id).copied(), room))
             })
             .collect();
-        rooms.sort_by_key(|(active, room)| (Reverse(*active), room.label.to_lowercase()));
+        rooms.sort_by_cached_key(|(active, room)| (Reverse(*active), room.label.to_lowercase()));
         rooms.into_iter().map(|(_, room)| room).collect()
     }
 
@@ -79,19 +96,27 @@ impl Chat {
         window: &mut view::Window,
         cx: &mut Context<Self>,
     ) {
-        let choices = self.mention_choices();
         let key = target.key();
+        let naming = (self.drafts.get(&key)).and_then(|draft| draft.typed());
+        let choices = match (&event, naming) {
+            (Event::Action(_), _) => self.mention_choices(),
+            (Event::Key(..), Some((sigil, _))) => self.naming_choices(sigil),
+            _ => Vec::new(),
+        };
         // the draft the frame drew; none is an event that came the tick
         // after its composer left the screen
         let Some(draft) = self.drafts.get_mut(&key) else {
             return;
         };
-        cx.notify();
         if let Event::Dropped(files) = event {
+            cx.notify();
             return self.attach(&target, files, cx);
         }
         let changed = matches!(event, Event::Changed(_));
         let outcome = draft.handle(event, &key, &choices, window);
+        if outcome != Outcome::Unchanged {
+            cx.notify();
+        }
         let words = !draft.body().is_empty();
         if let Target::Post { channel, thread } = &target {
             let had = self
@@ -145,7 +170,8 @@ impl Chat {
         self.drafts
             .retain(|key, draft| shown.contains(key) || !spent(key, draft));
         for key in shown {
-            self.drafts.entry(key).or_default();
+            let draft = self.drafts.entry(key).or_default();
+            draft.drawn_as = Some(draft.drawn());
         }
     }
 
@@ -163,9 +189,20 @@ impl Chat {
         let Some(label) = self.option_of(pane, seq, at) else {
             return;
         };
+        let channel = self.room_id();
+        self.post_in_thread(channel, seq, label, cx);
+    }
+
+    pub(crate) fn post_in_thread(
+        &mut self,
+        channel: String,
+        root: u64,
+        body: String,
+        cx: &mut Context<Self>,
+    ) {
         let target = Target::Post {
-            channel: self.room_id(),
-            thread: Some(seq),
+            channel,
+            thread: Some(root),
         };
         let key = target.key();
         let draft = self.drafts.entry(key.clone()).or_default();
@@ -173,8 +210,9 @@ impl Chat {
             return;
         }
         let send = Send {
-            body: label,
+            body,
             quote: None,
+            to_channel: false,
         };
         draft.in_flight.push(send.clone());
         self.send(key, send, Vec::new(), None, target, cx);
@@ -287,6 +325,9 @@ impl Chat {
                     None => {
                         draft.sent_files(&files);
                         draft.hush();
+                        if send.to_channel {
+                            draft.to_channel = false;
+                        }
                         if let Target::Post { channel, .. } = &target {
                             let head = chat.info(channel).map_or(0, |info| info.head_seq);
                             chat.reads.posted.entry(channel.clone()).or_insert(head);
@@ -373,17 +414,22 @@ impl Chat {
         if self.info(channel).is_some() {
             return None;
         }
-        let peer = crate::names::dm_peer_of(self.my_account()?, channel)?;
+        let peer = crate::names::direct_peer_of(self.my_account()?, channel)?;
         let name = self
             .names
             .ready()
-            .and_then(|names| names.name(&chat::Principal::Account(peer)))
+            .and_then(|names| names.name(&peer))
             .map(str::to_owned)
-            .unwrap_or_else(|| words::account(peer));
-        Some(chat::Op::CreateDmChannel {
-            counterpart: peer,
-            name,
-        })
+            .unwrap_or_else(|| crate::names::unnamed(&peer));
+        match peer {
+            chat::Principal::Account(counterpart) => {
+                Some(chat::Op::CreateDmChannel { counterpart, name })
+            }
+            chat::Principal::Foreign(counterpart) => {
+                Some(chat::Op::CreateForeignDm { counterpart, name })
+            }
+            chat::Principal::Root => None,
+        }
     }
 }
 

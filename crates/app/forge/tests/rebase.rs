@@ -227,9 +227,9 @@ fn a_conflicting_rebase_is_refused_and_writes_nothing() {
         diagnostic,
         serde_json::json!({ "conflicts": [{
         "path": "a", "kind": "both-changed",
-        "base": { "start": 1, "count": 1 },
-        "target": { "start": 1, "count": 1 },
-        "change": { "start": 1, "count": 1 }
+        "base": { "start": 1, "count": 1, "text": "1\n" },
+        "target": { "start": 1, "count": 1, "text": "2\n" },
+        "change": { "start": 1, "count": 1, "text": "3\n" }
     }] })
     );
     assert_eq!(sandbox.blob_count(), blobs);

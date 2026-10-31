@@ -30,6 +30,8 @@ abi.workspace = true
 # `examples/live.rs`: the view in the real app over the fake node
 view = { path = "../../sdk/view", features = ["rig"] }
 abi.workspace = true
+# the screen export's frames
+serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

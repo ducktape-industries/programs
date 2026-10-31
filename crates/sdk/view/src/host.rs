@@ -104,7 +104,7 @@ struct Registry {
     pending: HashMap<u64, Rc<RefCell<Slot>>>,
     cancels: Vec<u64>,
     diagnostics: HashMap<u64, String>,
-    hosted: Option<Vec<String>>,
+    hosted: Option<methods::Hosted>,
     asked_hosted: bool,
     unknown: std::collections::BTreeSet<String>,
     stands_no_question: Option<Error>,
@@ -123,18 +123,43 @@ impl Registry {
     }
 }
 
-/// The request channel owned by one driver; clones share only that driver.
+/// The request channel owned by one driver; clones share only that driver. One handed out by
+/// [`Host::for_recipient`] asks everything in that recipient's name.
 #[derive(Clone, Default)]
-pub struct Host(Rc<RefCell<Registry>>);
+pub struct Host(Rc<RefCell<Registry>>, Option<u64>);
 
 impl Host {
+    /// This host, asking every request in the name of `account`, one of the recipients
+    /// `recipient.list` names (`recipient.call`): its queries signed by that account's reader key,
+    /// its store, notices and badge that account's.
+    pub fn for_recipient(&self, account: u64) -> Host {
+        Host(self.0.clone(), Some(account))
+    }
+    /// The recipient this host asks in the name of, if any ([`Host::for_recipient`]).
+    pub fn recipient(&self) -> Option<u64> {
+        self.1
+    }
+    fn addressed(&self, kind: &str, payload: &[u8]) -> (String, Vec<u8>) {
+        match self.1 {
+            Some(account) => (
+                <methods::RecipientCall as Method>::KIND.to_owned(),
+                methods::RecipientCall::encode_request(&methods::Addressed {
+                    account,
+                    kind: kind.to_owned(),
+                    payload: payload.to_vec(),
+                }),
+            ),
+            None => (kind.to_owned(), payload.to_vec()),
+        }
+    }
     fn open(&self, kind: &str, payload: &[u8]) -> (u64, Rc<RefCell<Slot>>) {
         let slot = Rc::new(RefCell::new(Slot {
             kind: kind.to_owned(),
             ..Slot::default()
         }));
+        let (sent, payload) = self.addressed(kind, payload);
         let mut registry = self.0.borrow_mut();
-        let id = registry.ask(kind, payload);
+        let id = registry.ask(&sent, &payload);
         registry.pending.insert(id, slot.clone());
         (id, slot)
     }
@@ -247,10 +272,8 @@ impl Host {
     }
     /// A request whose answer nobody waits for.
     pub fn notify<D: Method>(&self, request: D::Request) {
-        let id = self
-            .0
-            .borrow_mut()
-            .ask(D::KIND, &D::encode_request(&request));
+        let (kind, payload) = self.addressed(D::KIND, &D::encode_request(&request));
+        let id = self.0.borrow_mut().ask(&kind, &payload);
         self.remember(id, &request);
     }
     fn remember(&self, id: u64, request: &impl std::fmt::Debug) {
@@ -270,7 +293,7 @@ impl Host {
         async move { asked.await.ok() }
     }
     pub(crate) fn learn(&self, hosted: methods::Hosted) {
-        self.0.borrow_mut().hosted = Some(hosted.kinds);
+        self.0.borrow_mut().hosted = Some(hosted);
     }
     pub(crate) fn wants_hosted(&self) -> bool {
         let mut registry = self.0.borrow_mut();
@@ -287,7 +310,7 @@ impl Host {
     pub(crate) fn lacked(&self) -> Vec<String> {
         let registry = self.0.borrow();
         let unlisted = |kind: &&String| match &registry.hosted {
-            Some(kinds) => !kinds.contains(*kind),
+            Some(hosted) => hosted.level < crate::wire::WIRE_LEVEL && !hosted.has(kind),
             None => kind.as_str() == <methods::HostMethods as Method>::KIND,
         };
         registry.unknown.iter().filter(unlisted).cloned().collect()
@@ -297,6 +320,9 @@ impl Host {
     }
     pub fn open_link(&self, link: &str) {
         self.notify::<methods::LinkOpen>(link.to_owned());
+    }
+    pub fn open_link_pane(&self, link: &str) {
+        self.notify::<methods::LinkPane>(link.to_owned());
     }
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {
         self.0.borrow().diagnostics.get(&id).cloned()

@@ -25,6 +25,13 @@ use crate::WidgetCommand;
 pub use describe::{Description, Field, Value};
 pub use program::Program;
 
+mod perf;
+mod slow_blocks;
+pub mod storage;
+pub mod traffic;
+pub use perf::*;
+pub use slow_blocks::*;
+
 mod sealed {
     pub trait Sealed {}
 }
@@ -300,6 +307,27 @@ impl Method for NamedQuery {
     }
     fn decode_reply(bytes: &[u8]) -> Result<Vec<u8>, String> {
         Ok(bytes.to_vec())
+    }
+}
+
+/// `op.submit` to a program the view knows by name only when it runs: the `Call` `Submit<P>` sends, with bytes the view wrote.
+pub struct NamedSubmit;
+impl sealed::Sealed for NamedSubmit {}
+impl Method for NamedSubmit {
+    const KIND: &'static str = "op.submit";
+    type Request = Call;
+    type Reply = Submitted;
+    fn encode_request(request: &Call) -> Vec<u8> {
+        encode(request)
+    }
+    fn decode_request(bytes: &[u8]) -> Result<Call, String> {
+        decode(bytes)
+    }
+    fn encode_reply(reply: &Submitted) -> Vec<u8> {
+        encode(reply)
+    }
+    fn decode_reply(bytes: &[u8]) -> Result<Submitted, String> {
+        decode(bytes)
     }
 }
 
@@ -634,6 +662,40 @@ pub struct Session {
     pub account: Option<u64>,
     pub endpoint: String,
 }
+/// `recipient.call`'s request: one request of a notifier that runs for many accounts at once,
+/// asked in the name of one of the recipients `recipient.list` names. The host answers `kind`
+/// with `payload` as it answers that account's own notifier: its reader key signs the queries,
+/// and the store, the notices and the badge are that account's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Addressed {
+    pub account: u64,
+    pub kind: String,
+    #[serde(with = "crate::codec::bin")]
+    pub payload: Vec<u8>,
+}
+
+/// `recipient.call`: an [`Addressed`] request, answered with the reply bytes of the request it
+/// carries, as that request's own method reads them.
+pub struct RecipientCall;
+impl sealed::Sealed for RecipientCall {}
+impl Method for RecipientCall {
+    const KIND: &'static str = "recipient.call";
+    type Request = Addressed;
+    type Reply = Vec<u8>;
+    fn encode_request(request: &Addressed) -> Vec<u8> {
+        encode(request)
+    }
+    fn decode_request(bytes: &[u8]) -> Result<Addressed, String> {
+        decode(bytes)
+    }
+    fn encode_reply(reply: &Vec<u8>) -> Vec<u8> {
+        reply.clone()
+    }
+    fn decode_reply(bytes: &[u8]) -> Result<Vec<u8>, String> {
+        Ok(bytes.to_vec())
+    }
+}
 /// `host.float`'s request: this view's pane in a window of its own, the
 /// view laid out `width` by `height` (the window's body, under its title
 /// bar) and never under `min_width` by `min_height`, kept above other
@@ -696,6 +758,12 @@ pub enum Place {
     /// The system's page that allows this app the microphone, as
     /// [`Place::CameraSettings`] is the camera's.
     MicrophoneSettings,
+    /// The host's own Add a device: another device approved onto the reader's account.
+    AddDevice,
+}
+
+impl Place {
+    pub const ADD_DEVICE_SINCE_LEVEL: u32 = 19;
 }
 /// `host.widget`: a command on the mounted tree. The one method on the TREE
 /// side of the codec rule — a [`WidgetCommand`] names typed element ids the
@@ -842,6 +910,34 @@ pub struct Notification {
     /// program. What that hang-up means is the program's to decide, as
     /// `link` decides what Answer means. Empty: nothing is opened.
     pub end_link: String,
+    #[serde(default)]
+    pub attention: bool,
+    #[serde(default)]
+    pub answers: Vec<NoticeAnswer>,
+}
+/// What the person may answer on a [`Notification`] itself, where the carrier offers it: `key` the
+/// program's own name for the answer, handed back in [`Answered`]; `typed` asks for words with it.
+/// A notice with `attention` needs the person: the carrier raises it past Focus where the OS has
+/// a level for that (iOS Time Sensitive).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct NoticeAnswer {
+    pub key: String,
+    pub label: String,
+    pub typed: bool,
+}
+/// One answer the person picked on a notice this program posted (`notify.answered`): its `tag`,
+/// the [`NoticeAnswer`]'s `key`, and the words typed with it (empty when it took none).
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize,
+)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Answered {
+    pub tag: String,
+    pub key: String,
+    pub text: String,
 }
 /// What a [`Notification`] is to the app and to a push server that carry
 /// it: they know a call from a notice by this alone, never by its program.
@@ -1161,6 +1257,101 @@ pub struct LiveAnnounce {
     pub up: bool,
 }
 
+/// One key of a session's state and its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionEntry {
+    #[serde(with = "crate::codec::bin")]
+    pub key: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub value: Vec<u8>,
+}
+
+/// One key a session's tick changed: its new value, or `None` where it deleted it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionWrite {
+    #[serde(with = "crate::codec::bin")]
+    pub key: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub value: Option<Vec<u8>>,
+}
+
+/// What happened for one player at a tick: its host's input track came up, it sent an
+/// input (the key that signed it and that key's own seq, as `session.send` answered
+/// them), or its track went down.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SessionEvent {
+    Joined,
+    Sent {
+        seq: u64,
+        #[serde(with = "crate::codec::bin")]
+        key: Vec<u8>,
+        #[serde(with = "crate::codec::bin")]
+        body: Vec<u8>,
+    },
+    Left,
+}
+
+/// One input of a session's tick: whose it is and what happened.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionInput {
+    pub account: u64,
+    pub event: SessionEvent,
+}
+
+/// Items of a `session.watch` subscription, each checked by the host first: signed by the
+/// node the sessions role names the session's leader, and its state's root the one it
+/// names. `at_micros` is when the host took the object, on the clock
+/// `Event::AnimationFrame` and `window.event_at` read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SessionItem {
+    /// The whole state at `tick`: what came before starts over (the first item, a new
+    /// leader, a commit settled back, or a reconnect).
+    Reset {
+        tick: u64,
+        state: Vec<SessionEntry>,
+        at_micros: u64,
+    },
+    /// One tick after it: the inputs it ran, in order, and the keys they changed.
+    Tick {
+        tick: u64,
+        inputs: Vec<SessionInput>,
+        writes: Vec<SessionWrite>,
+        at_micros: u64,
+    },
+    /// What the host could not take: an object that failed its check, or a
+    /// `session.send` that did not reach the track. The subscription goes on.
+    Rejected { reason: String },
+    /// The host is opening the state track again (the connection dropped, or the node
+    /// opened it anew): nothing is told until the `Reset` that follows. The watch and its
+    /// sends go on.
+    Reopening,
+}
+
+/// `session.send`'s request: one input to the room's session, as this view's program
+/// reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionSend {
+    pub room: String,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+}
+
+/// `session.send`'s answer: the key that signed the input and its seq, which the tick that
+/// runs it names in its [`SessionEvent::Sent`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Queued {
+    #[serde(with = "crate::codec::bin")]
+    pub key: Vec<u8>,
+    pub seq: u64,
+}
+
 /// What a code blob says of its view: `blob.manifest`'s answer. A program's
 /// code carries its view in the `ducktape.view` section; a view-only
 /// entry's blob is the view itself.
@@ -1228,6 +1419,56 @@ pub struct SocketSend {
     #[serde(with = "crate::codec::bin")]
     pub body: Vec<u8>,
 }
+
+/// `voice.open`'s ask: call `call` of this view, on the app's one voice I/O.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceOpen {
+    pub call: u64,
+    pub input: Option<String>,
+    pub output: Option<String>,
+    pub channel: String,
+}
+
+/// What a voice call tells its view, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum VoiceItem {
+    /// The host's WebRTC offer, for the view to have answered.
+    Offer { sdp: String },
+    /// Media and the data channel are up.
+    Connected,
+    /// One text message the peer sent on the data channel.
+    Event(String),
+    /// The microphone failed or was refused, in the host's words; the call stays up.
+    Microphone { problem: String },
+    /// The peer or the network ended the call.
+    Closed { reason: String },
+}
+
+/// `voice.answer`'s ask: the peer's answer to call `call`'s offer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceAnswer {
+    pub call: u64,
+    pub sdp: String,
+}
+
+/// `voice.send`'s ask: one text message onto call `call`'s data channel.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceSend {
+    pub call: u64,
+    pub event: String,
+}
+
+/// `voice.mute`'s ask: call `call`'s microphone muted or not.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct VoiceMute {
+    pub call: u64,
+    pub muted: bool,
+}
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub struct Signing {
@@ -1236,7 +1477,14 @@ pub struct Signing {
     pub message: Vec<u8>,
 }
 methods! {
-    also: ["program.query", "op.submit", "program.changes", HostWidget::KIND, "program.watch"];
+    also: [
+        "program.query",
+        "op.submit",
+        "program.changes",
+        HostWidget::KIND,
+        "program.watch",
+        RecipientCall::KIND,
+    ];
     /// `chain.status`: the connected node's status.
     ChainStatus, "chain.status", (), NodeStatus;
     /// `chain.network`: every member as the connected node sees it.
@@ -1260,6 +1508,11 @@ methods! {
     BlobManifest, "blob.manifest", String, Option<Manifested>;
     /// `host.session`: a subscription to [`Session`], an item per change.
     HostSession, "host.session", (), Session;
+    /// `recipient.list`: a subscription, an item per change of the accounts a notifier runs for
+    /// when one runs for many at once (a push server's): each one's [`Session`]. Only a
+    /// notifier that declares `recipient` is run so; any other host refuses it
+    /// [`refusal::UNKNOWN_REQUEST`], and the notifier runs for its `host.session` alone.
+    RecipientList, "recipient.list", (), Vec<Session>;
     /// `host.visible`: whether the view is on screen, an item per change.
     HostVisible, "host.visible", (), bool;
     /// `host.float`: this view's pane in a window of its own, laid out at
@@ -1287,11 +1540,13 @@ methods! {
     /// tab (the app words it "N unread").
     HostBadge, "host.badge", i64, ();
     /// `link.open`: a `duck://` link, opened in the app, or an `https://`
-    /// one, opened in the view that declares [`Capability::Web`] (as its
+    /// one, opened in the view that declares [`Capability::Browse`] (as its
     /// `host.route`) when the app has one and a web view, else handed to
     /// the system browser. Any other scheme is refused
     /// (`malformed_request`). Only a person's press or key in the view
-    /// opens one: a request without one is refused `needs_gesture`.
+    /// opens one: a request without one is refused `needs_gesture`. A
+    /// press holding ⌘ (Ctrl off a Mac) opens a `duck://` link in a new
+    /// pane beside the view, behind it; with Shift too, in front of it.
     LinkOpen, "link.open", String, ();
     /// `link.window`: a link as [`LinkOpen`] takes it, the same schemes
     /// and the same press rule (`needs_gesture`), but a `duck://` link's
@@ -1310,7 +1565,7 @@ methods! {
     /// and holds no `/` and no control character; the whole route is at most
     /// 256 bytes. A link that mounted the view is its first item.
     ///
-    /// The view that declares [`Capability::Web`] gets, besides, each http(s)
+    /// The view that declares [`Capability::Browse`] gets, besides, each http(s)
     /// link the app opens into it, as the WHOLE address
     /// (`https://example.com/a?b`), at most 2048 bytes, held to the web
     /// piece's rule ([`crate::Node::Web`]): `https://`, or `http://` on this
@@ -1417,6 +1672,21 @@ methods! {
     /// refusal (`not_granted`: the grant taken back; `malformed_request`,
     /// `bad_proof`, `live_unavailable`).
     LiveTracks, "live.tracks", String, Watching;
+    /// `session.watch`: a subscription to a room's session (`abi::session`), the room's
+    /// program being this view's own; items [`SessionItem`], a `Reset` first. While it
+    /// lives the host keeps this account's input track up, so the session's leader stamps
+    /// it `Joined`; it drops the track as the subscription ends, and the leader stamps it
+    /// `Left`. One per room per view: a second is refused `duplicate_track`. Ends with
+    /// [`refusal::NO_SESSION`] where the sessions role holds none for the room.
+    SessionWatch, "session.watch", String, SessionItem;
+    /// `session.send`: one input to a room this view watches. The host takes the next seq
+    /// of the seated key, keeps it before it signs, signs the input as this view's
+    /// statement and puts it on the input track, in the order the view asked, and answers
+    /// [`Queued`] once it is queued there. The first send of a watch needs a press or key
+    /// (`needs_gesture`); the ones after it, while the watch lives, do not. Refused
+    /// `live_not_published` where the view watches no such room; a send that does not
+    /// reach the track is told as `SessionItem::Rejected`.
+    SessionSendInput, "session.send", SessionSend, Queued;
     /// `camera.devices`: the cameras the host can open, as listed now
     /// (ask again after a piece reports one `Gone`). A host that captures
     /// nothing does not answer it: [`refusal::UNKNOWN_REQUEST`].
@@ -1493,15 +1763,39 @@ methods! {
     FileRead, "file.read", ReadFile, Vec<u8>;
     SocketConnect, "socket.open", SocketOpen, SocketItem;
     SocketSendMessage, "socket.send", SocketSend, ();
+    VoiceConnect, "voice.open", VoiceOpen, VoiceItem;
+    VoiceAnswerOffer, "voice.answer", VoiceAnswer, ();
+    VoiceSendEvent, "voice.send", VoiceSend, ();
+    VoiceMuting, "voice.mute", VoiceMute, ();
     HostRandom, "host.random", u32, Vec<u8>;
     StoreSecretGet, "store.secret_get", String, Option<Vec<u8>>;
     StoreSecretSet, "store.secret_set", (String, Option<Vec<u8>>), ();
+    // `vault.call`: one gateway request as its JSON (services `secrets/` README, Routes), signed by
+    // the seated key under `ducktape:secrets` and sent straight to the gateway; the answer is the
+    // gateway's JSON. Refused [`refusal::SECRET_STORE_REFUSED`] with the gateway's words when it
+    // refused, [`refusal::NODE_FAILED`] when it was not reached, [`refusal::SESSION_LOCKED`] with no
+    // key unlocked.
+    VaultCall, "vault.call", String, String;
     NotifyNeeds, "notify.needs", Needs, ();
     HostDebug, "host.debug", (), bool;
+    PerfViews, "perf.views", PerfAsk, PerfPage;
+    PerfRecord, "perf.record", (), bool;
     KeySign, "key.sign", Signing, Vec<u8>;
     ChainFacts, "chain.facts", FactsAsk, FactsPage;
+    ChainSlowBlocks, "chain.slow_blocks", SlowBlocksAsk, SlowBlocksPage;
+    ChainStorage, "chain.storage", storage::StorageAsk, storage::StoragePage;
+    ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
+    SoundPlay, "sound.play", SaveFile, ();
+    /// `notify.answered`: a subscription, one item per answer the person picked on a notice this
+    /// program posted. The host opens the notice's link first and hands the answer to the view it
+    /// opened into; only the person's gesture on the notice makes one, never a link.
+    NotifyAnswered, "notify.answered", (), Answered;
+    ClipboardImage, "clipboard.image", SaveFile, ();
+    /// `link.pane`: a link as [`LinkOpen`] takes it, its `duck://` view in a new pane beside the
+    /// asking one and in front (a phone: over it, Back returning to it); `unknown_request` before.
+    LinkPane, "link.pane", String, ();
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest
@@ -1535,12 +1829,7 @@ pub enum Capability {
     Clipboard,
     Notify,
     Store,
-    /// The view draws web pages ([`crate::Node::Web`]) and opens the
-    /// http(s) links the app opens: the app hands such a link to the view
-    /// that declares this, as its `host.route` (the whole address; see
-    /// [`HostRoute`]), and to the system browser when none does or the app
-    /// has no web view. When more than one installed view declares it, the
-    /// first by program name gets the links. No method starts with it.
+    /// The view draws web pages ([`crate::Node::Web`]). No method starts with it.
     Web,
     /// Tracks through the connected node, off consensus (`live.*`): the
     /// node lets an account publish or subscribe in a room only as the
@@ -1569,10 +1858,30 @@ pub enum Capability {
     Artifact,
     Socket,
     Key,
+    /// WebRTC voice calls on the app's own microphone and speaker (`voice.*`).
+    Voice,
+    /// The view plays sound files on the app's speaker (`sound.play`).
+    Sound,
+    /// The view reads what every view this app runs costs it (`perf.views`) and holds the app's
+    /// perf counters on while it shows them (`perf.record`).
+    Perf,
+    /// The view asks the network's vault gateway (`vault.call`) in the person's name: a request
+    /// the seated key signs, sent straight to the gateway, answered with what the gateway said.
+    Vault,
+    /// The view places screen pieces ([`crate::Node::Screen`]): the person's screen, shared.
+    Screen,
+    /// The view opens the http(s) links the app opens: the app hands each to the view that declares this, as its `host.route` (the whole address; see [`HostRoute`]), and to the system browser when none does or the app has no web view; when more than one installed view declares it, the first by program name gets them. No method starts with it.
+    Browse,
+    /// A notifier that runs once for many accounts (`recipient.*`): a host that carries many
+    /// accounts' notices runs one of it per program, not one per account.
+    Recipient,
+    /// The view reads its program's rooms' sessions and sends them its person's inputs
+    /// (`session.*`), through the connected node.
+    Session,
 }
 
 impl Capability {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 27] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1592,6 +1901,14 @@ impl Capability {
         Self::Artifact,
         Self::Socket,
         Self::Key,
+        Self::Voice,
+        Self::Sound,
+        Self::Perf,
+        Self::Vault,
+        Self::Screen,
+        Self::Browse,
+        Self::Recipient,
+        Self::Session,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1616,6 +1933,14 @@ impl Capability {
             Self::Artifact => "artifact",
             Self::Socket => "socket",
             Self::Key => "key",
+            Self::Voice => "voice",
+            Self::Sound => "sound",
+            Self::Perf => "perf",
+            Self::Vault => "vault",
+            Self::Screen => "screen",
+            Self::Browse => "browse",
+            Self::Recipient => "recipient",
+            Self::Session => "session",
         }
     }
 
@@ -1649,6 +1974,8 @@ pub mod refusal {
     /// The payload does not decode as the method's request, or says nothing
     /// the method can act on.
     pub const MALFORMED_REQUEST: &str = "malformed_request";
+    /// `session.watch` names a room the sessions role holds no session for.
+    pub const NO_SESSION: &str = "no_session";
     /// A live object over the most its track's mode carries in one object
     /// on the node's wire; the track goes on.
     pub const TOO_LARGE: &str = "too_large";
@@ -1755,11 +2082,19 @@ mod tests {
             .collect();
         prefixes.sort_unstable();
         prefixes.dedup();
-        // `web` and `artifact` gate a node (`Node::Web`, `Node::Artifact`),
-        // not a method
+        // `web`, `artifact` and `screen` gate a node (`Node::Web`,
+        // `Node::Artifact`, `Node::Screen`), not a method
         let mut known: Vec<&str> = Capability::ALL
             .into_iter()
-            .filter(|capability| !matches!(capability, Capability::Web | Capability::Artifact))
+            .filter(|capability| {
+                !matches!(
+                    capability,
+                    Capability::Web
+                        | Capability::Artifact
+                        | Capability::Screen
+                        | Capability::Browse
+                )
+            })
             .map(Capability::as_str)
             .collect();
         known.sort_unstable();
@@ -1767,6 +2102,8 @@ mod tests {
         assert_eq!(Capability::parse("link"), Some(Capability::Link));
         assert_eq!(Capability::parse("web"), Some(Capability::Web));
         assert_eq!(Capability::parse("artifact"), Some(Capability::Artifact));
+        assert_eq!(Capability::parse("screen"), Some(Capability::Screen));
+        assert_eq!(Capability::parse("browse"), Some(Capability::Browse));
         for name in ["rpc", "chat", "program.query", "", "Chain"] {
             assert_eq!(Capability::parse(name), None, "{name:?}");
         }
@@ -1821,7 +2158,8 @@ mod tests {
         let account = HostShow::encode_request(&Place::Account);
         assert_eq!(account, [0]);
         assert_eq!(HostShow::decode_request(&account), Ok(Place::Account));
-        for hostile in [&[3][..], &[u8::MAX], &[], &[0, 0]] {
+        assert_eq!(HostShow::decode_request(&[3]), Ok(Place::AddDevice));
+        for hostile in [&[4][..], &[u8::MAX], &[], &[0, 0]] {
             assert!(HostShow::decode_request(hostile).is_err(), "{hostile:?}");
         }
     }

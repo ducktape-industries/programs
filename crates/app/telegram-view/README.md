@@ -1,14 +1,26 @@
 # Telegram view
 
 A personal Telegram client running on the device, as a view on the view SDK.
-It connects directly to Telegram's test WebSocket servers. It does not send
-Telegram keys, phone numbers, login codes or messages through ducktape's network.
+It connects directly to Telegram's production WebSocket servers. It does not send
+Telegram session keys, phone numbers, login codes or messages through ducktape's network.
 
-The login page asks for a phone number, then its Telegram code, then a two-step
-verification password if Telegram requires one. The chats page shows names and
+The login page asks for a phone number, then its Telegram or email code, then a
+two-step verification password if Telegram requires one. A request to set up a
+new sign-in email is explained as unsupported. The chats page shows names and
 last-message previews, newest first, with More chats and Refresh chats. Opening
-a chat reads its history; scrolling up or pressing Older messages reads older
-pages. Text can be sent from the message field. Media appears as a short label.
+a chat reads its history and shows its newest message; reaching the first loaded
+message reads the page before it, which lands above without moving the message
+being read. Text can be sent from the message field. Media appears as a short label.
+A forum group opens to its topics instead of one history: pinned topics above
+the rest, each with its icon, last message, time and unread count. On a desktop
+the chat list folds to a rail of chat photos beside the topics. A topic reads
+and sends in its own thread (`messages.getReplies`, `top_msg_id`) and marks
+itself read with `messages.readDiscussion`. New topic sets a name, a colour and
+an optional icon from Telegram's topic icon set, drawn by its emoji. A topic's
+menu edits, pins, mutes, closes, reopens or deletes it, as the account's rights
+allow, and a closed topic shows a closed bar with Reopen for whoever may change
+it. Telegram's six topic colours draw in the kit's five tones: blue in the
+neutral tone, rose and red in danger.
 Live updates change the history and previews; missing updates are fetched after
 a gap or reconnect, including a channel's separate update counter.
 
@@ -26,15 +38,39 @@ the SRP proof; snapshots contain no session or message content. Log out calls
 `auth.logOut` and removes the secret keys and all four plain store keys.
 During reconnection it removes them locally; Connect can also retry immediately.
 
-This is a test-server build. The single API credential pair in `src/config.rs`
-awaits eddy's ducktape registration at my.telegram.org. Host names and the
-`/apiws_test` path follow J-133's ruled design §1, citing TDLib's
-`ConnectionCreator.cpp` (1245–1256). Production routing, QR login, sign-up,
-secret chats, media downloads, mirroring and a notifier are
-outside this build. It connects from an app release that carries the socket host
-(app #104).
+The app registration is read at compile time from `TELEGRAM_API_ID` and
+`TELEGRAM_API_HASH`. Without those environment variables the values remain
+0 and empty, so a public build needs no registration and cannot log in a real
+account. Set both in the build environment for a deployable client; the values
+become part of its WASM, not a private runtime setting. Keep actual values out
+of source and shared build logs or caches.
+
+Connections use `/apiws` and Telegram's production RSA key, matching the
+[official desktop client's key](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp)
+and grammers-mtproto 0.11.0. QR login, sign-up, secret chats, media downloads
+and mirroring are outside this build. It connects from an app release
+that carries the socket host (app #104).
+
+Its notifier (`notifier.rs`, the crate built with `--features notifier`) runs
+while the app is connected, whether or not a Telegram pane is open. It reads
+the view's `account`, `peers` and `keys` and never writes them, opens a
+session of its own on the home DC's auth key, and keeps its own checkpoint
+under `worker/updates`, which it drops when no account is signed in. A new
+message someone else sends in a chat that is not muted is one
+notice tagged `<chat>/<id>`, its link `duck://<network>/telegram/<chat>`, which
+opens that chat (`host.route`); a read update takes it down (`notify.seen`).
+A chat with no mute setting of its own follows its kind's (private chats,
+groups, channels), each read with `account.getNotifySettings` and kept fresh
+by `updateNotifySettings`. A gap is caught up with `updates.getDifference`, or
+a channel's with `updates.getChannelDifference`, and what was read meanwhile
+is left out.
+It reaches only the hosts the person allowed in the view, and a sign-in kept
+only in memory has no notices. The view writes `account` once the key store
+answered its write of `keys`, and the notifier reads both again on that change.
 
 Build the deployable module with `make wasm-telegram-view CARGO='cargo --locked'`.
+It builds the notifier too and embeds it in the view module as its
+`ducktape.notify` section (founding's `embed-notify`).
 It uses the same release profile, path remapping, optimization and ABI gate as
 `wasm-views`. The crate stays outside `VIEWS` and genesis; it deploys by SetView.
 `view-wasm-check` checks its normal dependency graph and builds the deployable

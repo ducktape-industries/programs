@@ -3,14 +3,37 @@
 use gitcore::merge::{Clash, Conflict, HunkKind, LineRange};
 use serde_json::{Value, json};
 
-fn range(range: LineRange) -> Value {
-    json!({ "start": range.start, "count": range.count })
+fn within(text: &[u8], left: usize) -> &[u8] {
+    if text.len() <= left {
+        return text;
+    }
+    let cut = text[..left]
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |at| at + 1);
+    &text[..cut]
+}
+
+fn range(range: LineRange, text: &[u8], left: &mut usize) -> Value {
+    let kept = within(text, *left);
+    *left -= kept.len();
+    let mut side = json!({
+        "start": range.start,
+        "count": range.count,
+        "text": String::from_utf8_lossy(kept),
+    });
+    if kept.len() < text.len() {
+        side["truncated"] = json!(true);
+    }
+    side
 }
 
 pub fn merge_conflict_message<'a>(
     sentence: &str,
     conflicts: impl IntoIterator<Item = &'a Conflict>,
+    text_bytes: usize,
 ) -> String {
+    let mut left = text_bytes;
     let mut entries = Vec::new();
     let mut lines = Vec::new();
     for conflict in conflicts {
@@ -26,9 +49,9 @@ pub fn merge_conflict_message<'a>(
                     entries.push(json!({
                         "path": path,
                         "kind": kind,
-                        "base": range(hunk.base),
-                        "target": range(hunk.target),
-                        "change": range(hunk.change),
+                        "base": range(hunk.base, &hunk.base_text, &mut left),
+                        "target": range(hunk.target, &hunk.target_text, &mut left),
+                        "change": range(hunk.change, &hunk.change_text, &mut left),
                     }));
                     lines.push(format!(
                         "{quoted_path} {kind} base {},{} target {},{} change {},{}",

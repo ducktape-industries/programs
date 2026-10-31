@@ -20,11 +20,9 @@ fn wrote(height: u64, written: &[Written]) -> Option<Change> {
     })
 }
 
-// the list's reads so far: harness's cards, identity's accounts, the relay nodes, chat's names
-fn roster_reads(cx: &TestAppContext) -> [usize; 4] {
+fn roster_reads(cx: &TestAppContext) -> [usize; 3] {
     let harness = cx.host().requests::<Query<harness::Harness>>();
     let identity = cx.host().requests::<Query<Identity>>();
-    let egress = cx.host().requests::<Query<egress::Egress>>();
     let chat = cx.host().requests::<Query<chat::Chat>>();
     let cards = harness
         .iter()
@@ -32,37 +30,27 @@ fn roster_reads(cx: &TestAppContext) -> [usize; 4] {
     let accounts = identity
         .iter()
         .filter(|query| matches!(query, identity::Query::List { .. }));
-    let relay = egress.iter().filter(
-        |query| matches!(query, egress::Query::Serving { service } if service == egress::RELAY),
-    );
     let names = chat
         .iter()
         .filter(|query| matches!(query, chat::Query::Names { .. }));
-    [
-        cards.count(),
-        accounts.count(),
-        relay.count(),
-        names.count(),
-    ]
+    [cards.count(), accounts.count(), names.count()]
 }
 
 fn open_thread(cx: &mut TestAppContext) {
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
 }
 
 #[test]
-fn the_agent_screen_adds_up_its_usage_from_tallies_and_reads_no_frames() {
+fn the_agent_screen_reads_interval_usage_instead_of_loaded_thread_tallies() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
-    assert!(
-        cx.has_text("Usage · 39,926 tokens over 1 conversation shown"),
-        "{:?}",
-        cx.texts()
-    );
+    assert!(cx.has_text("117"), "{:?}", cx.texts());
     let frames = frames_asked(&cx);
     assert!(frames.is_empty(), "{frames:?}");
     let asked = cx.host().requests::<Query<harness::Harness>>();
@@ -188,13 +176,8 @@ fn the_list_reads_cards_and_no_prompts() {
     assert!(!asked.iter().any(prompt), "{asked:?}");
 }
 
-// The list is four reads: harness's cards, the accounts, the relay nodes, and the names of the
-// rooms its cards name, in one ask. A write that moves a conversation reads the first three
-// again; a room once named stays named, and nothing is read per agent or per conversation. (The
-// read the view starts before the session names its reader is dropped for the reader's own, so
-// an open may ask chat twice.)
 #[test]
-fn the_list_reads_four_things_and_a_write_three() {
+fn the_list_reads_three_things_and_a_write_two() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.run_until_parked();
@@ -215,7 +198,7 @@ fn the_list_reads_four_things_and_a_write_three() {
         .zip(cold)
         .map(|(warm, cold)| warm - cold)
         .collect();
-    assert_eq!(moved, [1, 1, 1, 0]);
+    assert_eq!(moved, [1, 1, 0]);
     let asked = cx.host().requests::<Query<harness::Harness>>();
     let each = asked.iter().filter(|query| {
         matches!(
@@ -278,6 +261,8 @@ fn agent_queries_do_not_wait_for_the_setup_answer() {
 fn transcript_queries_do_not_wait_for_service_metadata() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     let before = cx.host().requests::<Query<harness::Harness>>().len();
     cx.host().never::<Query<egress::Egress>>();

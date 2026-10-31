@@ -22,3 +22,4 @@ store = { path = "../../sdk/store" }
 abi = { workspace = true }
 access = { path = "../../system/access" }
 ownership = { path = "../../system/ownership" }
+scheduler = { path = "../../system/scheduler" }

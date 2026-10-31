@@ -175,10 +175,10 @@ fn the_filter_carries_its_keyboard_hints() {
     let Some(Node::Field { options, .. }) = cx.find("members-filter") else {
         panic!("no filter field");
     };
-    assert!(!options.text_input.autocorrect);
+    assert!(options.text_input.autocorrect && options.text_input.suggestions);
     assert_eq!(
         options.text_input.autocapitalize,
-        view::wire::Autocapitalize::None
+        view::wire::Autocapitalize::Sentences
     );
 }
 
@@ -505,20 +505,22 @@ fn parent<'a>(node: &'a Node, key: &str) -> Option<&'a Node> {
 fn presses_44(cx: &TestAppContext, key: &str, drawn: f32) {
     let frame = parent(cx.root(), key).unwrap_or_else(|| panic!("no {key}"));
     let frame = &cx.styles()[frame.style().expect("a styled frame")];
-    let declared = StyleRefinement::default().h(view::px(drawn)).border_1();
+    let declared = StyleRefinement::default()
+        .h(view::design::rem(f64::from(drawn)))
+        .border_1();
     assert_eq!(frame.size.height, declared.size.height, "{key}'s frame");
     assert_eq!(
         frame.border_widths.top, declared.border_widths.top,
         "{key}'s edge"
     );
     let reach = (drawn - 44.) / 2. - 1.;
-    let pinned = StyleRefinement::default()
-        .top(view::px(reach))
-        .bottom(view::px(reach));
     let press = style(cx, key);
     assert_eq!(
-        (press.inset.top, press.inset.bottom),
-        (pinned.inset.top, pinned.inset.bottom),
+        (
+            view::testing::drawn_px(press.inset.top),
+            view::testing::drawn_px(press.inset.bottom)
+        ),
+        (Some(reach), Some(reach)),
         "{key}"
     );
 }
@@ -530,7 +532,7 @@ fn every_chip_and_small_button_presses_44_tall_within_its_row() {
         presses_44(&cx, &format!("members-chip-{chip}"), 32.);
     }
     let row = style(&cx, "members-chips");
-    let padded = StyleRefinement::default().py(view::px(8.));
+    let padded = StyleRefinement::default().py(view::design::space::SM);
     assert_eq!(
         (row.padding.top, row.padding.bottom),
         (padded.padding.top, padded.padding.bottom)
@@ -543,17 +545,21 @@ fn every_chip_and_small_button_presses_44_tall_within_its_row() {
 
 fn small_presses_44(cx: &TestAppContext, key: &str) {
     let press = style(cx, key);
-    let kit = StyleRefinement::default()
-        .h(view::px(44.))
-        .my(view::px(-4.));
-    assert_eq!(press.size.height, kit.size.height, "{key}");
     assert_eq!(
-        (press.margin.top, press.margin.bottom),
-        (kit.margin.top, kit.margin.bottom),
+        view::testing::drawn_px(press.size.height),
+        Some(44.),
+        "{key}"
+    );
+    assert_eq!(
+        (
+            view::testing::drawn_px(press.margin.top),
+            view::testing::drawn_px(press.margin.bottom)
+        ),
+        (Some(-4.), Some(-4.)),
         "{key}"
     );
     let face = &cx.node(key).children()[0];
     let face = &cx.styles()[face.style().expect("a styled face")];
-    let drawn = StyleRefinement::default().h(view::px(36.));
+    let drawn = StyleRefinement::default().h(view::design::rem(36.));
     assert_eq!(face.size.height, drawn.size.height, "{key}'s face");
 }

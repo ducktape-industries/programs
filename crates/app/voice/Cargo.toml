@@ -1,0 +1,33 @@
+[package]
+name = "voice"
+version.workspace = true
+edition.workspace = true
+
+# The types and rules are always built; a view links them with `program`
+# off. `program` adds its wasm exports (`program::export_awaiting!`), which
+# only its own wasm build turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+# `describe` makes this crate's wasm build the `ducktape.describe` module:
+# the `describe` export alone, no program, no imports.
+describe = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+describe = { path = "../../sdk/describe" }
+program = { path = "../../sdk/program" }
+store = { path = "../../sdk/store" }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+egress = { path = "../egress" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+scheduler = { path = "../../system/scheduler" }
+valset = { path = "../../system/valset" }

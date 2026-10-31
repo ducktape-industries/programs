@@ -66,11 +66,11 @@ fn listed(
     let new = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| {
         v.open_policy_sheet(PolicySheet::Edit(None), cx)
     });
-    let policies: Vec<_> = holdings
-        .policies
-        .iter()
-        .map(|policy| policy_row(holdings, policy, cx, ladder, theme))
-        .collect();
+    let policies: Vec<_> = view::keyed(&holdings.policies, |policy| {
+        format!("settings/policies/{}", policy.id)
+    })
+    .map(|(row_id, policy)| policy_row(holdings, row_id, policy, cx, ladder, theme))
+    .collect();
     let defaults: Vec<_> = scopes(holdings)
         .into_iter()
         .map(|scope| default_row(holdings, scope, cx, ladder, theme))
@@ -122,6 +122,7 @@ fn listed(
 
 fn policy_row(
     holdings: &Holdings,
+    row_id: ElementId,
     policy: &Policy,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
@@ -141,7 +142,7 @@ fn policy_row(
         (false, None) if policy.retired => format!("{who} · removed, its items keep it"),
         (false, None) => who,
     };
-    let row = design::row(format!("settings/policies/{id}"), ladder, theme)
+    let row = design::row(row_id, ladder, theme)
         .min_h(ladder.row_tall)
         .child(design::lead(glyph(
             if open { "lock-open" } else { "shield" },
@@ -415,49 +416,47 @@ fn people(
     theme: &Theme,
 ) -> Stateful<Div> {
     let busy = form.person.busy;
-    let rows: Vec<_> = form
-        .listed
-        .iter()
-        .map(|party| {
-            let id = party_id(party);
-            let removed = party.clone();
-            let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-                v.remove_policy_person(&removed, cx)
-            });
-            div()
-                .id(format!("settings/policies/edit/people/{id}"))
-                .flex()
-                .items_center()
-                .gap(design::space::SM)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_type(ladder.body)
-                        .child(policy_view::party(party, &form.names)),
+    let rows: Vec<_> = view::keyed(&form.listed, |party| {
+        format!("settings/policies/edit/people/{}", party_id(party))
+    })
+    .map(|(row_id, party)| {
+        let id = party_id(party);
+        let removed = party.clone();
+        let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.remove_policy_person(&removed, cx)
+        });
+        div()
+            .id(row_id)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_type(ladder.body)
+                    .child(policy_view::party(party, &form.names)),
+            )
+            .child(
+                design::button(
+                    format!("settings/policies/edit/people/{id}/remove"),
+                    words::REMOVE,
+                    ladder,
+                    theme,
+                    remove,
                 )
-                .child(
-                    design::button(
-                        format!("settings/policies/edit/people/{id}/remove"),
-                        words::REMOVE,
-                        ladder,
-                        theme,
-                        remove,
-                    )
-                    .kind(ButtonKind::Quiet)
-                    .small(),
-                )
-        })
-        .collect();
+                .kind(ButtonKind::Quiet)
+                .small(),
+            )
+    })
+    .collect();
     let input = Input::new(
         "settings/policies/edit/person".to_owned(),
         &form.person.text,
         PERSON.to_owned(),
     )
     .placeholder(words::ADD_PERSON.prompt)
-    .disabled(busy)
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None);
+    .disabled(busy);
     let input = match busy {
         true => input,
         false => {

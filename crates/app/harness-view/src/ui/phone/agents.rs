@@ -18,13 +18,7 @@ pub(super) fn page(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let mut caption = network(&view.chain).to_owned();
-    if let Some(roster) = view.roster.ready() {
-        caption.push_str(&format!(
-            " · {}",
-            design::plural(roster.relaying as u64, "relay node", "relay nodes")
-        ));
-    }
+    let caption = network(&view.chain).to_owned();
     let body = match waiting("agents", &view.roster, cx, theme, ladder) {
         Some(shown) => shown,
         None => rows(view, cx, theme, ladder),
@@ -33,7 +27,13 @@ pub(super) fn page(
         .caption(caption)
         .child(
             scroller("agents-list")
-                .children(crate::ui::budget::strip(view, theme, ladder))
+                .children(crate::ui::budget::strip(view, cx, theme, ladder))
+                .child(
+                    div()
+                        .px(design::space::BLOCK)
+                        .py(design::space::SM)
+                        .child(crate::ui::tokens::render(view, cx, theme, ladder)),
+                )
                 .child(body),
         )
         .into_any_element()
@@ -154,7 +154,7 @@ fn row(
     });
     let badge = state_badge(
         format!("agent-{agent}-state"),
-        agent_state(card, roster),
+        agent_state(card),
         theme,
         ladder,
     );
@@ -167,7 +167,7 @@ fn row(
     );
     let moved = last_moved(card).map(|time| design::ago(roster.now, time));
     opening_row(
-        format!("agent-{agent}"),
+        crate::ui::agent_row_id(card),
         agent_face(&card.name, picture, ladder.avatar, theme),
         words,
         moved,

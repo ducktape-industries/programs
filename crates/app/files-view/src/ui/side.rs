@@ -1,7 +1,6 @@
-//! The side of a wide pane, in place of the tabs, in the sidebar's look
-//! chat's has: the places (the reader's home, `/shared`, the whole tree),
-//! then the history and every pin; the one the page on screen is under
-//! picked. One Tab stop: ↑ ↓ open the next. Reads the reader, the route
+//! The side list of a wide pane, in place of the tabs: the places (the reader's home, `/shared`,
+//! the whole tree), then the history and every pin, each group headed with its count; the one the
+//! page on screen is under picked. One Tab stop: ↑ ↓ open the next. Reads the reader, the route
 //! and the pins; writes the route.
 use files::PinRow;
 use view::{Div, Stateful};
@@ -132,11 +131,9 @@ pub(super) fn side(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
             k,
         )
     });
-    let places =
-        group("files-side-places", words::PLACES, k).children(rows.by_ref().take(history_at));
-    let history = group("files-side-history", words::HISTORY, k)
-        .mt_3()
-        .children(rows);
+    let places = group("files-side-places", words::PLACES, history_at, k)
+        .children(rows.by_ref().take(history_at));
+    let history = group("files-side-history", words::HISTORY, count - history_at, k).children(rows);
     let asked = items.get(here.unwrap_or(0)).and_then(Item::on);
     let keys = cx.listener(move |view: &mut Files, event: &KeyDownEvent, window, cx| {
         if let Some(on) = asked
@@ -163,27 +160,26 @@ pub(super) fn side(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
         .w(px(side_width(view)))
         .h_full()
         .overflow_y_scroll()
-        .p_2()
-        .bg(k.theme.sidebar)
-        .text_color(k.theme.sidebar_foreground)
+        .bg(k.theme.background)
+        .text_color(k.theme.foreground)
         .child(list)
 }
 
-fn group(id: &'static str, label: &'static str, k: &Kit) -> Stateful<Div> {
+fn group(id: &'static str, label: &'static str, count: usize, k: &Kit) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
         .flex_col()
-        .gap_1()
         .role(Role::Group)
         .aria_label(label)
         .child(
-            div()
-                .px_2()
-                .py_1()
-                .text_size(design::text::CAPTION)
-                .text_color(k.theme.sidebar_muted)
-                .child(label),
+            design::section_head(
+                ElementId::Name(format!("{id}-head").into()),
+                label,
+                &k.ladder,
+                &k.theme,
+            )
+            .child(design::grouped(count as u64)),
         )
 }
 
@@ -195,20 +191,17 @@ fn row(view: &Files, item: &Item, picked: bool, active: bool, cx: Cx, k: &Kit) -
     let theme = k.theme;
     let row = div()
         .id(item_id(item))
-        .min_h(design::size::CONTROL)
+        .min_h(k.ladder.row)
         .flex()
         .items_center()
-        .gap_2()
-        .px_2()
+        .gap(space::MD)
+        .px(space::BLOCK)
         .cursor_pointer()
-        .bg(match picked {
-            true => theme.sidebar_raised,
-            false => theme.sidebar,
-        })
-        .hover(move |style| style.bg(theme.sidebar_raised))
+        .when(picked, |row| row.bg(theme.accent_soft))
+        .hover(move |style| style.bg(theme.surface))
         .aria_selected(picked)
         .on_click(open)
-        .child(design::icon(item.glyph(), k.ladder.icon_row).text_color(theme.sidebar_muted))
+        .child(design::icon(item.glyph(), k.ladder.icon_row).text_color(theme.muted))
         .child(div().flex_1().min_w_0().truncate().child(item.label()));
     let row = match item.on() {
         Some(on) => menu::opens(row, on, view, cx),

@@ -1,14 +1,21 @@
 use crate::{AnyElement, Element, IntoElement, Lowering, ParentElement, wire};
-use gpui::{Anchor, AnchoredPositionMode, Edges, Pixels, Point};
+use gpui::{AbsoluteLength, Anchor, AnchoredPositionMode, Edges, Pixels, Point};
+use std::fmt::Debug;
 
 /// A native GPUI anchored element lowered as a bounded host primitive.
 pub struct Anchored {
     children: Vec<AnyElement>,
     anchor: wire::Anchor,
-    fit: wire::AnchoredFitMode,
+    fit: Fit,
     position: Option<[f32; 2]>,
     position_mode: wire::AnchoredPositionMode,
-    offset: Option<[f32; 2]>,
+    offset: Option<Point<AbsoluteLength>>,
+}
+
+enum Fit {
+    SwitchAnchor,
+    SnapToWindow,
+    SnapToWindowWithMargin(Edges<AbsoluteLength>),
 }
 
 #[track_caller]
@@ -16,7 +23,7 @@ pub fn anchored() -> Anchored {
     Anchored {
         children: Vec::new(),
         anchor: wire::Anchor::TopLeft,
-        fit: wire::AnchoredFitMode::SwitchAnchor,
+        fit: Fit::SwitchAnchor,
         position: None,
         position_mode: wire::AnchoredPositionMode::Window,
         offset: None,
@@ -34,8 +41,11 @@ impl Anchored {
         self
     }
 
-    pub fn offset(mut self, offset: Point<Pixels>) -> Self {
-        self.offset = Some([f32::from(offset.x), f32::from(offset.y)]);
+    pub fn offset<T>(mut self, offset: Point<T>) -> Self
+    where
+        T: Into<AbsoluteLength> + Clone + Debug + Default + PartialEq,
+    {
+        self.offset = Some(offset.map(Into::into));
         self
     }
 
@@ -45,18 +55,15 @@ impl Anchored {
     }
 
     pub fn snap_to_window(mut self) -> Self {
-        self.fit = wire::AnchoredFitMode::SnapToWindow;
+        self.fit = Fit::SnapToWindow;
         self
     }
 
-    pub fn snap_to_window_with_margin(mut self, edges: impl Into<Edges<Pixels>>) -> Self {
-        let edges = edges.into();
-        self.fit = wire::AnchoredFitMode::SnapToWindowWithMargin([
-            f32::from(edges.top),
-            f32::from(edges.right),
-            f32::from(edges.bottom),
-            f32::from(edges.left),
-        ]);
+    pub fn snap_to_window_with_margin<T>(mut self, edges: impl Into<Edges<T>>) -> Self
+    where
+        T: Into<AbsoluteLength> + Clone + Debug + Default + PartialEq,
+    {
+        self.fit = Fit::SnapToWindowWithMargin(edges.into().map(|edge| edge.clone().into()));
         self
     }
 }
@@ -70,12 +77,30 @@ impl ParentElement for Anchored {
 impl Element for Anchored {
     fn lower(self: Box<Self>, lowering: &mut Lowering<'_>) -> wire::Node {
         let this = *self;
+        let rem = lowering.rem_size();
+        let fit = match this.fit {
+            Fit::SwitchAnchor => wire::AnchoredFitMode::SwitchAnchor,
+            Fit::SnapToWindow => wire::AnchoredFitMode::SnapToWindow,
+            Fit::SnapToWindowWithMargin(margin) => {
+                let edges = margin.map(|edge| f32::from(edge.to_pixels(rem)));
+                wire::AnchoredFitMode::SnapToWindowWithMargin([
+                    edges.top,
+                    edges.right,
+                    edges.bottom,
+                    edges.left,
+                ])
+            }
+        };
+        let offset = this
+            .offset
+            .map(|offset| offset.map(|length| f32::from(length.to_pixels(rem))))
+            .map(|offset| [offset.x, offset.y]);
         wire::Node::Anchored {
             anchor: this.anchor,
-            fit: this.fit,
+            fit,
             position: this.position,
             position_mode: this.position_mode,
-            offset: this.offset,
+            offset,
             children: this
                 .children
                 .into_iter()

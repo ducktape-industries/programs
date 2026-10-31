@@ -25,13 +25,81 @@ pub(super) fn authorized() -> Vec<u8> {
 }
 
 pub(super) fn sent_code() -> Vec<u8> {
+    sent_code_of_type(tl::enums::auth::SentCodeType::App(
+        tl::types::auth::SentCodeTypeApp { length: 5 },
+    ))
+}
+
+fn sent_code_of_type(delivery: tl::enums::auth::SentCodeType) -> Vec<u8> {
     tl::types::auth::SentCode {
-        r#type: tl::enums::auth::SentCodeType::App(tl::types::auth::SentCodeTypeApp { length: 5 }),
+        r#type: delivery,
         phone_code_hash: "code-hash".into(),
         next_type: None,
         timeout: None,
     }
     .boxed()
+}
+
+#[test]
+fn an_email_login_code_uses_email_verification_and_signs_in() {
+    let mut cx = Server::context();
+    let mut server = Server::default();
+    server.open(&mut cx);
+    cx.simulate_input("phone", "+9996612345");
+    cx.simulate_click("login");
+    server.pump(&mut cx);
+    let (id, _) = server.take::<tl::functions::auth::SendCode>();
+    server.reply(
+        &mut cx,
+        id,
+        sent_code_of_type(tl::enums::auth::SentCodeType::EmailCode(
+            tl::types::auth::SentCodeTypeEmailCode {
+                apple_signin_allowed: false,
+                google_signin_allowed: false,
+                email_pattern: "a***@example.test".into(),
+                length: 5,
+                reset_available_period: None,
+                reset_pending_date: None,
+            },
+        )),
+    );
+    cx.simulate_input("code", "12345");
+    cx.simulate_submit("code");
+    server.pump(&mut cx);
+    let (id, request) = server.take::<tl::functions::auth::SignIn>();
+    assert!(request.phone_code.is_none());
+    let Some(tl::enums::EmailVerification::Code(email)) = request.email_verification else {
+        panic!("the email code must be sent as email verification");
+    };
+    assert_eq!(email.code, "12345");
+    assert_eq!(request.phone_code_hash, "code-hash");
+    server.reply(&mut cx, id, authorized());
+    assert!(cx.find("account").is_some());
+}
+
+#[test]
+fn required_email_setup_is_explained_without_claiming_a_code_was_sent() {
+    let mut cx = Server::context();
+    let mut server = Server::default();
+    server.open(&mut cx);
+    cx.simulate_input("phone", "+9996612345");
+    cx.simulate_click("login");
+    server.pump(&mut cx);
+    let (id, _) = server.take::<tl::functions::auth::SendCode>();
+    server.reply(
+        &mut cx,
+        id,
+        sent_code_of_type(tl::enums::auth::SentCodeType::SetUpEmailRequired(
+            tl::types::auth::SentCodeTypeSetUpEmailRequired {
+                apple_signin_allowed: false,
+                google_signin_allowed: false,
+            },
+        )),
+    );
+    assert!(cx.find("code").is_none());
+    assert!(cx.find("phone").is_some());
+    assert!(!cx.has_text(words::CODE_SENT));
+    assert!(cx.texts().iter().any(|text| text.contains("email")));
 }
 
 pub(super) fn phone_to_code(cx: &mut TestAppContext, server: &mut Server) {
@@ -66,7 +134,7 @@ pub(super) fn sign_in(cx: &mut TestAppContext, server: &mut Server) {
         }
         .boxed(),
     );
-    assert!(cx.has_text(words::SIGNED_IN), "{:?}", cx.texts());
+    assert!(cx.find("account").is_some(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -82,7 +150,7 @@ fn phone_then_code_signs_in_and_logout_removes_device_keys() {
             .windows(10)
             .any(|bytes| bytes == b"9996612345")
     );
-    cx.simulate_click("logout");
+    super::choose(&mut cx, "logout");
     server.pump(&mut cx);
     let (id, _) = server.take::<tl::functions::auth::LogOut>();
     assert_eq!(super::session(&cx).user, Some(7));
@@ -147,10 +215,14 @@ fn a_wrong_code_can_be_corrected_without_losing_the_phone() {
 }
 
 #[test]
-fn phone_migration_reconnects_to_the_named_test_dc_and_retries() {
+fn phone_migration_reconnects_to_the_named_production_dc_and_retries() {
     let mut cx = Server::context();
     let mut server = Server::default();
     server.open(&mut cx);
+    assert_eq!(
+        cx.host().requests::<SocketConnect>()[0].url,
+        "wss://venus.web.telegram.org/apiws"
+    );
     cx.simulate_input("phone", "+9996612345");
     cx.simulate_click("login");
     server.pump(&mut cx);
@@ -167,7 +239,7 @@ fn phone_migration_reconnects_to_the_named_test_dc_and_retries() {
     let opened = cx.host().requests::<SocketConnect>();
     assert_eq!(
         opened.last().unwrap().url,
-        "wss://vesta.web.telegram.org/apiws_test"
+        "wss://vesta.web.telegram.org/apiws"
     );
     assert_ne!(opened[0].socket, opened[1].socket);
     server.opened(&mut cx);
@@ -191,7 +263,7 @@ fn a_restart_reads_the_device_store_and_uses_the_same_auth_key() {
     server::seat(&mut cx, "a key");
     server.opened(&mut cx);
     assert_eq!(super::session(&cx).keys[&2].key, key);
-    cx.simulate_click("logout");
+    super::choose(&mut cx, "logout");
     server.pump(&mut cx);
     assert_eq!(server.headers, 2);
     let (_, _) = server.take::<tl::functions::auth::LogOut>();
@@ -328,7 +400,7 @@ fn replacing_a_connection_stops_its_event_batch() {
         server.open(&mut cx);
         let (id, reply) = if logout {
             sign_in(&mut cx, &mut server);
-            cx.simulate_click("logout");
+            super::choose(&mut cx, "logout");
             server.pump(&mut cx);
             let (id, _) = server.take::<tl::functions::auth::LogOut>();
             (
@@ -529,4 +601,51 @@ fn a_password_challenge_with_an_unsafe_prime_is_refused() {
     assert!(
         matches!(cx.node("password"), view::wire::Node::Field { value, .. } if value.is_empty())
     );
+}
+
+#[test]
+fn logging_out_with_photos_in_flight_leaves_every_lane_free_for_the_next_sign_in() {
+    let picture = |id| crate::history::Picture {
+        id,
+        access_hash: 1,
+        file_reference: vec![],
+        size: "m".into(),
+        width: 100,
+        height: 100,
+    };
+    let mut cx = Server::context();
+    let mut server = Server::default();
+    let entity = server.open(&mut cx);
+    sign_in(&mut cx, &mut server);
+    cx.update(&entity, |view, _, cx| {
+        for id in 1..=4 {
+            view.want_picture(picture(id), cx);
+        }
+    });
+    server.pump(&mut cx);
+    for _ in 0..4 {
+        server.take::<tl::functions::upload::GetFile>();
+    }
+    super::choose(&mut cx, "logout");
+    server.pump(&mut cx);
+    let (id, _) = server.take::<tl::functions::auth::LogOut>();
+    server.reply(
+        &mut cx,
+        id,
+        tl::types::auth::LoggedOut {
+            future_auth_token: None,
+        }
+        .boxed(),
+    );
+    cx.simulate_click("connect");
+    cx.run_until_parked();
+    server.opened(&mut cx);
+    sign_in(&mut cx, &mut server);
+    cx.update(&entity, |view, _, cx| view.want_picture(picture(99), cx));
+    server.pump(&mut cx);
+    let (_, request) = server.take::<tl::functions::upload::GetFile>();
+    assert!(matches!(
+        request.location,
+        tl::enums::InputFileLocation::InputPhotoFileLocation(location) if location.id == 99
+    ));
 }

@@ -27,15 +27,18 @@ mod previews;
 mod read_contract;
 mod review_contract;
 
+mod change_heads;
 mod change_queries;
 mod changes;
 mod checks;
+mod collect;
 mod conflicts;
 mod description;
 mod diffs;
 mod discussion;
 mod examples;
 mod involved;
+mod links;
 mod objects;
 mod ops;
 mod queries;
@@ -45,10 +48,12 @@ mod watchers;
 
 mod program;
 
+pub use collect::STAGE_ROOTED_BLOCKS;
 pub use conflicts::merge_conflict_message;
 pub use contract::*;
 pub use description::describe;
 pub use discussion::{NOTICE, change_of_room, notice_link, room_of};
+pub use links::{CodeLink, code_link, line_range};
 pub use objects::{blob_id_of, hash_of};
 pub use ops::PROGRAM;
 pub use program::Forge;
@@ -57,9 +62,10 @@ pub use program::Forge;
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACTIVITY, ARCHIVED, ARCHIVING, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CUSTODY, INVOLVED,
-        LOGGING, MESSAGES, NUMBERS, PLACES, PROTECTED, Place, REFS, REPOS,
-        REPOS_DEFAULTING_TO_OWNER, REVIEWS, SETTINGS_CUSTODY, STATUSES, WATCHERS, WRITES,
+        ACTIVITY, ARCHIVED, ARCHIVING, AUTHORED, AUTHORSHIP, BOUNDS, CHANGES, CLOSED_HEADS,
+        COLLECTION, CUSTODY, FRONTIER, INITIAL_REF_TARGETS, INVOLVED, KEPT, LOGGING, MESSAGES,
+        NUMBERS, PLACES, PROTECTED, Place, REFS, REPOS, REPOS_DEFAULTING_TO_OWNER, REVIEWS,
+        SETTINGS_CUSTODY, STAGED, STATUSES, WATCHERS, WRITES,
     };
 }
 
@@ -98,6 +104,8 @@ fn op_variants_only_append() {
             "Migrate",
             "SetTrain",
             "RequireReview",
+            "Collect",
+            "RequireStatus",
         ]
     );
 }

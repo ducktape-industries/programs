@@ -340,8 +340,17 @@ fn first_nodes() -> Vec<Node> {
             commands: vec![
                 WebCommand::Load("https://example.org/".into()),
                 WebCommand::Back,
+                WebCommand::SocketAccept(1),
+                WebCommand::SocketSend {
+                    socket: 1,
+                    text: "{}".into(),
+                },
+                WebCommand::SocketClose(1),
             ],
             on_state: Some(17),
+            serves: vec!["wss://example.com/room/".into()],
+            on_socket: Some(18),
+            on_open: Some(19),
         },
         Node::Camera {
             id: id("camera"),
@@ -386,6 +395,15 @@ fn first_nodes() -> Vec<Node> {
             id: id("artifact"),
             link: "duck://dognet-b5b6ea90/files/shared/artifacts/plan.html".into(),
             style: style(),
+            open: true,
+        },
+        Node::Screen {
+            id: id("screen"),
+            style: style(),
+            object_fit: ImageObjectFit::Contain,
+            on_state: Some(22),
+            publish: Some(live_track("screen/3")),
+            audio: Some(live_track("sound/3")),
         },
         text("plain"),
         Node::Text(TextNode {
@@ -943,6 +961,7 @@ pub fn node_variant(node: &Node) -> &'static str {
         Node::Microphone { .. } => "Microphone",
         Node::Remote { .. } => "Remote",
         Node::Artifact { .. } => "Artifact",
+        Node::Screen { .. } => "Screen",
         Node::Unknown { .. } => unreachable!("a node this build cannot read never crosses"),
     }
 }

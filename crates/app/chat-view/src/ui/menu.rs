@@ -1,5 +1,4 @@
 //! Message menus at the pointer and the edit composer under its stream.
-use crate::emoji;
 use crate::words;
 use crate::{CANCEL_DELETE, CONFIRM_DELETE, Chat, Menu, Mode, Pane};
 use view::prelude::*;
@@ -8,21 +7,12 @@ use view::{Anchor, AnchoredPositionMode, Edges, Point};
 const ROW: f32 = design::height::CONTROL as f32;
 const ROW_GAP: f32 = design::spacing::HAIR as f32;
 const MENU_INSET: f32 = design::spacing::XS as f32;
-const CELL: f32 = 32.;
-const PICKER_GAP: f32 = design::spacing::HAIR as f32;
-const PICKER_INSET: f32 = design::spacing::SM as f32;
-const COLUMNS: u16 = 8;
-const GRID_ROWS: f32 = emoji::PER_TAB.div_ceil(COLUMNS as usize) as f32;
-const SEARCH: f32 = design::height::CONTROL as f32;
-const CAPTION: f32 = 14.;
-const GLYPH_W: f32 = 20.;
-const TABS: f32 = design::height::CONTROL as f32;
-const STACK_GAP: f32 = design::spacing::XS as f32;
+const ICON_W: f32 = 20.;
 const STRIP_CLEAR: f32 = 26. + design::spacing::XS as f32;
 type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 pub mod card;
-mod picker;
+pub(crate) mod picker;
 use picker::{picker_size, reactions};
 use view::design::Ladder;
 
@@ -166,6 +156,7 @@ enum Action {
     React,
     CopyText,
     CopyLink,
+    CopyImage,
     WorkRecord,
     WhoCanEdit,
     Edit,
@@ -187,6 +178,7 @@ fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
         (Action::React, offers.react),
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
         (Action::CopyLink, chat.message_link(seq).is_some()),
+        (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
         (Action::WorkRecord, work_record(chat, pane, seq).is_some()),
         (Action::WhoCanEdit, chat.message_item(pane, seq).is_some()),
         (Action::Edit, offers.edit),
@@ -232,39 +224,70 @@ fn action_item(
         })) as Press,
     );
     match action {
-        Action::CopyQuote => Item::new("chat-menu-copy-quote", "↪", "Copy quote", press, *theme),
-        Action::Quote => Item::new("chat-menu-quote", "↪", "Quote message", press, *theme),
+        Action::CopyQuote => Item::new(
+            "chat-menu-copy-quote",
+            "clipboard-copy",
+            "Copy quote",
+            press,
+            *theme,
+        ),
+        Action::Quote => Item::new("chat-menu-quote", "quote", "Quote message", press, *theme),
         Action::Reply => Item::new(
             "chat-menu-reply",
-            "↩",
+            "message-square-reply",
             words::REPLY_IN_THREAD,
             press,
             *theme,
         ),
         Action::React => Item::new(
             "chat-menu-add-reaction",
-            "😀",
+            "face-slightly-smiling-plus",
             words::ADD_REACTION,
             press,
             *theme,
         ),
-        Action::CopyText => Item::new("chat-menu-copy-text", "📄", words::COPY_TEXT, press, *theme),
-        Action::CopyLink => Item::new("chat-menu-copy-link", "🔗", words::COPY_LINK, press, *theme),
+        Action::CopyText => Item::new(
+            "chat-menu-copy-text",
+            "copy",
+            words::COPY_TEXT,
+            press,
+            *theme,
+        ),
+        Action::CopyLink => Item::new(
+            "chat-menu-copy-link",
+            "link",
+            words::COPY_LINK,
+            press,
+            *theme,
+        ),
+        Action::CopyImage => Item::new(
+            "chat-menu-copy-image",
+            "image",
+            words::COPY_IMAGE,
+            press,
+            *theme,
+        ),
         Action::WorkRecord => Item::new(
             "chat-menu-work-record",
-            "📋",
+            "clipboard-list",
             "View work record",
             press,
             *theme,
         ),
         Action::WhoCanEdit => Item::new(
             "chat-menu-who-can-edit",
-            "🔒",
+            "lock-keyhole",
             policy_view::item::WHO,
             press,
             *theme,
         ),
-        Action::Edit => Item::new("chat-menu-edit", "✎", words::EDIT_MESSAGE, press, *theme),
+        Action::Edit => Item::new(
+            "chat-menu-edit",
+            "pencil",
+            words::EDIT_MESSAGE,
+            press,
+            *theme,
+        ),
         Action::Delete => {
             let (fg, bg) = (theme.danger, theme.background);
             Item::toned(
@@ -275,7 +298,7 @@ fn action_item(
                 fg,
                 bg,
             )
-            .glyph("🗑")
+            .icon("trash")
         }
     }
 }
@@ -310,6 +333,11 @@ fn act(
             match link {
                 Some(link) => chat.copy_text(link, words::MESSAGE_LINK, cx),
                 None => cx.host().log("no message link: the session names no chain"),
+            }
+        }
+        Action::CopyImage => {
+            if let Some(file) = chat.picture_to_copy(pane, seq) {
+                chat.copy_picture(file, cx);
             }
         }
         Action::WorkRecord => {
@@ -391,7 +419,7 @@ struct Item {
     id: ElementId,
     role: Role,
     active: bool,
-    glyph: Option<String>,
+    icon: Option<String>,
     label: String,
     press: Option<Press>,
     theme: Theme,
@@ -401,7 +429,7 @@ struct Item {
 impl Item {
     fn new(
         id: impl Into<ElementId>,
-        glyph: &str,
+        icon: &str,
         label: &str,
         press: Option<Press>,
         theme: Theme,
@@ -410,7 +438,7 @@ impl Item {
             id: id.into(),
             role: Role::Button,
             active: false,
-            glyph: Some(glyph.into()),
+            icon: Some(icon.into()),
             label: label.into(),
             press,
             fg: theme.foreground,
@@ -418,8 +446,8 @@ impl Item {
             theme,
         }
     }
-    fn glyph(mut self, glyph: &str) -> Self {
-        self.glyph = Some(glyph.into());
+    fn icon(mut self, icon: &str) -> Self {
+        self.icon = Some(icon.into());
         self
     }
     fn text(id: impl Into<ElementId>, label: &str, press: Option<Press>, theme: Theme) -> Self {
@@ -437,7 +465,7 @@ impl Item {
             id: id.into(),
             role: Role::Button,
             active: false,
-            glyph: None,
+            icon: None,
             label: label.into(),
             press,
             theme,
@@ -449,6 +477,7 @@ impl Item {
 impl RenderOnce for Item {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let enabled = self.press.is_some();
+        let color = if enabled { self.fg } else { self.theme.muted };
         let mut row = div()
             .id(self.id)
             .w_full()
@@ -458,21 +487,19 @@ impl RenderOnce for Item {
             .items_center()
             .gap_2()
             .bg(self.bg)
-            .text_color(if enabled { self.fg } else { self.theme.muted })
+            .text_color(color)
             .role(self.role)
             .aria_label(self.label.clone())
             .aria_disabled(!enabled);
-        if let Some(glyph) = self.glyph {
+        if let Some(icon) = self.icon {
             row = row.child(
                 div()
-                    .w(px(GLYPH_W))
+                    .w(px(ICON_W))
                     .h(px(ROW))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .text_size(design::text::BODY)
-                    .whitespace_nowrap()
-                    .child(glyph),
+                    .child(design::icon(&icon, design::rem(16.)).text_color(color)),
             );
         }
         row = row

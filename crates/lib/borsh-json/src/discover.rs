@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 
 use abi::role::egress::{self, http};
-use borsh::schema::BorshSchemaContainer;
+use borsh::schema::{BorshSchemaContainer, Declaration};
 use serde_json::{Map, Value, json};
 
+use crate::encode::encode_packed;
 use crate::tools::{Described, Told};
 use crate::{
-    Fault, Interface, decode, encode, shape, spelled, variant_example, variant_named,
-    variant_shape, variants,
+    Fault, Interface, Kind, Variants, decode, kind, named, shape, spelled, variant_example,
+    variant_named, variant_shape, variants,
 };
 
 pub const SCHEMA: &str = "network_schema";
@@ -230,7 +231,7 @@ pub fn unfold(
         )));
     };
     let told = side.told(told).get(&variant);
-    let (shape, mut types) = apart(variant_shape(schema, declaration, &variant).map_err(corrupt)?);
+    let (shape, mut types) = apart(variant_shape(schema, declaration, name).map_err(corrupt)?);
     let mut answer = Map::new();
     answer.insert("program".into(), json!(program));
     answer.insert(side.word().into(), json!(spelled(&variant)));
@@ -239,7 +240,7 @@ pub fn unfold(
     }
     let example = match told.and_then(|told| told.example.clone()) {
         Some(example) => Some(respelled(schema, declaration, side.word(), example)),
-        None => variant_example(schema, declaration, &variant).map_err(corrupt)?,
+        None => variant_example(schema, declaration, name).map_err(corrupt)?,
     };
     if let Some(example) = example {
         answer.insert("example".into(), example);
@@ -266,7 +267,7 @@ fn respelled(
     root: &str,
     example: Value,
 ) -> Value {
-    let read = encode(schema, declaration, root, &example)
+    let read = encode_packed(schema, declaration, root, &example)
         .and_then(|bytes| decode(schema, declaration, root, &bytes));
     read.unwrap_or(example)
 }
@@ -277,9 +278,21 @@ fn reshaped(interface: &Interface, stored: Value) -> Value {
         Value::Object(one) if one.len() == 1 => one.keys().next().cloned(),
         _ => None,
     };
-    let fresh =
-        named.and_then(|name| variant_shape(&interface.schema, &interface.reply, &name).ok());
+    let fresh = named.and_then(|name| {
+        let Ok(Kind::Enum { variants, .. }) = kind(&interface.schema, &interface.reply) else {
+            return None;
+        };
+        let (_, variant, _) = packed(variants, &name)?;
+        variant_shape(&interface.schema, &interface.reply, &spelled(variant)).ok()
+    });
     fresh.unwrap_or(stored)
+}
+
+pub(crate) fn packed<'v>(
+    variants: &'v Variants,
+    given: &str,
+) -> Option<&'v (i64, String, Declaration)> {
+    named(variants, given).or_else(|| variants.iter().find(|(_, name, _)| name == given))
 }
 
 fn returned_by(interface: &Interface, op: &str) -> Result<Option<Value>, Refusal> {

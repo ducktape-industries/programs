@@ -10,9 +10,10 @@ pub use gpui::{
     Hsla, Image, ImageFormat, KeyDownEvent, KeyUpEvent, Keystroke, ListAlignment,
     ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, Modifiers,
     ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
-    MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Resource, Role,
-    ScrollStrategy, ScrollWheelEvent, SharedString, StrikethroughStyle, StyleRefinement, Styled,
-    Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px, rems, rgb,
+    MousePressureEvent, MouseUpEvent, ObjectFit, PinchEvent, Pixels, Point, Rems, Resource, Role,
+    ScrollEvent, ScrollEvent as ScrollWheelEvent, ScrollStrategy, SharedString, StrikethroughStyle,
+    StyleRefinement, Styled, Subscription, TextRun, TextStyle, Toggled, UnderlineStyle, hsla, px,
+    rems, rgb,
 };
 pub use view_derive::IntoElement;
 pub use view_wire as wire;
@@ -48,7 +49,7 @@ mod keyed;
 pub use keyed::keyed;
 pub use media::{
     Camera, MediaState, MediaStatus, MicHandle, Microphone, Playback, RemoteAudio, RemoteVideo,
-    TrackState, camera, microphone, remote_audio, remote_video,
+    Screen, TrackState, camera, microphone, remote_audio, remote_video, screen,
 };
 pub use primitives::{
     Anchored, Canvas, Deferred, ImageSource, ImageStyle, Img, StyledImage, Svg, Transformation,
@@ -58,7 +59,7 @@ pub use rich_text::{InteractiveText, StyledText};
 pub use view_element::{AnyView, ViewElement};
 mod memo;
 pub use memo::{Memo, memo};
-pub use web::{Artifact, Web, WebHandle, WebState, artifact, web};
+pub use web::{Artifact, PageSocket, SocketEvent, Web, WebHandle, WebState, artifact, web};
 
 /// Every SDK name a view file writes, in one import:
 /// `use view::prelude::*;`. gpui's names (elements, styles,
@@ -81,14 +82,15 @@ pub mod prelude {
         ListHorizontalSizingBehavior, ListOffset, ListScrollEvent, ListSizingBehavior, ListState,
         Live, Loadable, MediaState, MediaStatus, Memo, MicHandle, ModifiersChangedEvent,
         MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MousePressureEvent,
-        MouseUpEvent, ObjectFit, ParentElement, PinchEvent, Pixels, Playback, Pushed, Render,
-        RenderOnce, Reread, Role, ScrollHandle, ScrollStrategy, ScrollWheelEvent, SharedString,
-        Standing, StatefulInteractiveElement, Styled, StyledImage, StyledText, Subscription, Task,
-        TextField, TextInputAction, Textarea, Theme, Tint, TrackState, UniformListScrollHandle,
-        View, VirtualKeyboard, WebHandle, WebState, Window, anchored, artifact, blob_img, camera,
-        canvas, deferred, design, div, export_notifier, export_view, hsla, img, keyed, list, memo,
-        microphone, modal_overlay, px, remote_audio, remote_video, rems, resize_handle, rgb,
-        sensor, sheet, svg, uniform_list, web,
+        MouseUpEvent, ObjectFit, PageSocket, ParentElement, PinchEvent, Pixels, Playback, Pushed,
+        Render, RenderOnce, Reread, Role, ScrollEvent, ScrollHandle, ScrollStrategy,
+        ScrollWheelEvent, SharedString, SocketEvent, Standing, StatefulInteractiveElement, Styled,
+        StyledImage, StyledText, Subscription, Task, TextField, TextInputAction, Textarea, Theme,
+        Tint, TrackState, UniformListScrollHandle, View, VirtualKeyboard, WebHandle, WebState,
+        Window, anchored, artifact, blob_img, camera, canvas, deferred, design, div,
+        export_notifier, export_view, hsla, img, keyed, list, memo, microphone, modal_overlay, px,
+        remote_audio, remote_video, rems, resize_handle, rgb, screen, sensor, sheet, svg,
+        uniform_list, web,
     };
 }
 mod text;
@@ -120,7 +122,7 @@ pub use context::{App, AppContext, AsyncApp, Callback, Context, Entity, Released
 mod executor;
 pub use executor::Task;
 pub use host::Host;
-pub use window::Window;
+pub use window::{AnimationFrame, AnimationFrameRequest, Window};
 mod slots;
 
 mod driver;
@@ -140,11 +142,12 @@ pub struct Manifested {
     pub name: &'static str,
     pub description: &'static str,
     pub capabilities: &'static [crate::methods::Capability],
-    pub min_width: u32,
+    pub min_width: Rems,
     pub icon: &'static str,
     pub tint: Tint,
-    pub width: Option<u32>,
+    pub width: Option<Rems>,
     pub hosts: &'static [&'static str],
+    pub group: &'static str,
 }
 
 impl Manifested {
@@ -158,6 +161,7 @@ impl Manifested {
             tint: V::TINT,
             width: V::WINDOW_WIDTH,
             hosts: V::HOSTS,
+            group: V::GROUP,
         }
     }
 
@@ -166,11 +170,12 @@ impl Manifested {
             name: N::NAME,
             description: "",
             capabilities: N::CAPABILITIES,
-            min_width: 1,
+            min_width: crate::design::rem(1.),
             icon: "",
             tint: Tint::None,
             width: None,
-            hosts: &[],
+            hosts: N::HOSTS,
+            group: "",
         }
     }
 
@@ -182,7 +187,7 @@ impl Manifested {
             + self.description.len()
             + 1
             + 1
-            + digits(self.min_width)
+            + digits(px_at_root(self.min_width))
             + 1
             + digits(wire::WIRE_LEVEL);
         let mut i = 0;
@@ -193,28 +198,31 @@ impl Manifested {
         len += 1;
         len += 1 + self.icon.len() + 1 + self.tint.as_str().len() + 1;
         if let Some(width) = self.width {
-            len += digits(width);
+            len += digits(px_at_root(width));
         }
-        if !self.hosts.is_empty() {
-            len += 1;
-            let mut i = 0;
-            while i < self.hosts.len() {
-                len += self.hosts[i].len() + 1;
-                i += 1;
-            }
+        len += 1;
+        let mut i = 0;
+        while i < self.hosts.len() {
+            len += self.hosts[i].len() + 1;
+            i += 1;
         }
-        len
+        len + 1 + digits(crate::design::ROOT as u32) + 1 + self.group.len()
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width), at compile time: a window width under the min width,
-    // or an icon that is not an asset path ([`wire::manifest::is_icon`]),
-    // fails the build.
+    // tint, width, hosts, root, group), at compile time: a window width
+    // under the min width, an icon that is not an asset path
+    // ([`wire::manifest::is_icon`]) or a group on more than one line fails
+    // the build.
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
-        assert!(self.min_width >= 1, "MIN_WINDOW_WIDTH is at least 1");
+        let min_width = px_at_root(self.min_width);
         assert!(
-            !matches!(self.width, Some(width) if width < self.min_width),
+            min_width >= 1,
+            "MIN_WINDOW_WIDTH is at least 1 px at the root"
+        );
+        assert!(
+            !matches!(self.width, Some(width) if px_at_root(width) < min_width),
             "WINDOW_WIDTH is at least MIN_WINDOW_WIDTH"
         );
         assert!(
@@ -234,7 +242,7 @@ impl Manifested {
             i += 1;
         }
         at = put(&mut out, at, b"\n");
-        at = put_number(&mut out, at, self.min_width);
+        at = put_number(&mut out, at, min_width);
         at = put(&mut out, at, b"\n");
         at = put_number(&mut out, at, wire::WIRE_LEVEL);
         at = put(&mut out, at, b"\n");
@@ -244,21 +252,27 @@ impl Manifested {
         at = put(&mut out, at, self.tint.as_str().as_bytes());
         at = put(&mut out, at, b"\n");
         if let Some(width) = self.width {
-            at = put_number(&mut out, at, width);
+            at = put_number(&mut out, at, px_at_root(width));
         }
-        if !self.hosts.is_empty() {
-            at = put(&mut out, at, b"\n");
-            let mut i = 0;
-            while i < self.hosts.len() {
-                assert!(
-                    wire::manifest::is_host(self.hosts[i]),
-                    "HOSTS lists host names in lowercase (venus.web.telegram.org)"
-                );
-                at = put(&mut out, at, self.hosts[i].as_bytes());
-                at = put(&mut out, at, b",");
-                i += 1;
-            }
+        at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.hosts.len() {
+            assert!(
+                wire::manifest::is_host(self.hosts[i]),
+                "HOSTS lists host names in lowercase (venus.web.telegram.org)"
+            );
+            at = put(&mut out, at, self.hosts[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
         }
+        at = put(&mut out, at, b"\n");
+        at = put_number(&mut out, at, crate::design::ROOT as u32);
+        assert!(
+            wire::manifest::is_group(self.group),
+            "GROUP is one line of text (Monitor), or empty for none"
+        );
+        at = put(&mut out, at, b"\n");
+        at = put(&mut out, at, self.group.as_bytes());
         assert!(at == N);
         out
     }
@@ -269,12 +283,13 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 11);
+const _: () = assert!(wire::manifest::LINES.len() == 13);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
-// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`].
+// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
+// [`View::GROUP`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }
@@ -286,6 +301,17 @@ const fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> usize {
         i += 1;
     }
     at + bytes.len()
+}
+
+const fn px_at_root(size: Rems) -> u32 {
+    let px = size.0 * crate::design::ROOT as f32;
+    let whole = (px + 0.5) as u32;
+    let off_whole_px = (px - whole as f32).abs();
+    assert!(
+        off_whole_px < 0.01,
+        "a window width is a whole number of px at the root (design::rem(300.), not Rems(18.7))"
+    );
+    whole
 }
 
 const fn digits(number: u32) -> usize {

@@ -1,6 +1,7 @@
+use super::network::{pods_get, served};
 use super::*;
 use crate::pairing::KEPT_NO_RESULT;
-use crate::state::{FRAMES, PAIRED};
+use crate::state::{FRAMES, PAIRED_WITH_SETTLED_RECEIPTS};
 
 fn receipts(chain: &MockChain, thread: u64) -> Vec<u64> {
     let asked = Query::Frames {
@@ -25,14 +26,16 @@ fn as_code_before_receipts_left_it(chain: &MockChain, thread: u64) {
     for seq in receipts {
         host.state.remove(&FRAMES.key(&(thread, seq)));
     }
-    host.state.remove(&PAIRED.key(&thread));
+    host.state
+        .remove(&PAIRED_WITH_SETTLED_RECEIPTS.key(&thread));
 }
 
 fn two_calls(chain: &MockChain) {
+    served(chain);
     chain.at(3, 0);
     let calls = json!([
         tool_use("toolu_a", "files_list", json!({ "path": "/shared" })),
-        tool_use("toolu_b", "files_list", json!({ "path": "/home" })),
+        tool_use("toolu_b", "network_call", pods_get("/v1/pods")),
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
@@ -77,7 +80,7 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_by_what_arrived_or_a_note_in_th
     );
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let messages = sent_messages(chain);
     let answers = after_the_calls(&messages);
@@ -100,6 +103,7 @@ fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_
     let world = super::schedule::schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "look and grep", Some(WINDOW));
+    served(chain);
     chain.at(3, 0);
     let calls = json!([
         tool_use(
@@ -107,7 +111,7 @@ fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_
             "files_grep",
             json!({ "pattern": "needle", "prefix": "/shared/" })
         ),
-        tool_use("toolu_b", "files_list", json!({ "path": "/home" })),
+        tool_use("toolu_b", "network_call", pods_get("/v1/pods")),
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
@@ -120,7 +124,7 @@ fn a_read_a_turn_kept_no_receipt_for_answers_its_call_as_a_tool_result_carrying_
     );
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let blob = frames(chain, thread)
         .into_iter()
@@ -157,7 +161,7 @@ fn calls_a_turn_kept_no_receipt_for_are_answered_before_the_turn_after_it() {
     );
     as_code_before_receipts_left_it(chain, thread);
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let messages = sent_messages(chain);
     let answers = after_the_calls(&messages);
@@ -187,7 +191,7 @@ fn a_conversation_sealed_before_pairing_whose_frames_lack_receipts_is_sealed_aga
         "end_turn",
     );
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(7, 0);
     let first = after_the_calls(&sent_messages(chain));
     let acknowledged = result_of_call(&first, 0, "toolu_a");
@@ -208,7 +212,12 @@ fn a_conversation_sealed_before_pairing_whose_frames_lack_receipts_is_sealed_aga
     );
     as_code_before_receipts_left_it(chain, thread);
     chain.at(8, 0);
-    relay_back(chain, "toolu_b");
+    let [pods]: [RequestRow; 1] = assigned(chain, "pods").try_into().unwrap();
+    answer(
+        chain,
+        pods.id,
+        Answer::Output(response(200, json!({ "pods": [] }))),
+    );
     chain.at(10, 0);
     let answers = after_the_calls(&sent_messages(chain));
     for (index, call) in ["toolu_a", "toolu_b"].into_iter().enumerate() {

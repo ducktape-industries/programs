@@ -184,3 +184,61 @@ fn a_final_error_key_names_its_conversation() {
     };
     assert_eq!(written(&wrote.key()), Some(wrote));
 }
+
+#[test]
+fn model_usage_outcomes_follow_the_actual_failure_decision_not_error_prose() {
+    for message in ["ordinary failure", "terminal failure (attempt 9)"] {
+        for (status, error_type, terminal) in [
+            (400, "invalid_request_error", true),
+            (429, "rate_limit_error", false),
+        ] {
+            let world = world();
+            let chain = &world.chain;
+            let thread = world.opened("usage", "hello", Some(WINDOW));
+            let (request, _) = open_request(chain);
+            chain.at(3, 40);
+            let error = json!({"type":"error","error":{"type":error_type,"message":message}});
+            answer(chain, request.id, Answer::Output(response(status, error)));
+            let Reply::Usage(page) = chain
+                .query(
+                    PROGRAM,
+                    &Query::Usage {
+                        agent: world.agent,
+                        from: 0,
+                        to: 41,
+                        page: PageRequest::default(),
+                    },
+                )
+                .unwrap()
+            else {
+                panic!()
+            };
+            let outcomes: Vec<_> = page
+                .records
+                .items
+                .iter()
+                .filter(|record| {
+                    matches!(
+                        record.kind,
+                        UsageKind::Retry { .. } | UsageKind::ModelFailure { .. }
+                    )
+                })
+                .collect();
+            let [outcome] = outcomes.as_slice() else {
+                panic!("{message}, terminal={terminal}: {outcomes:?}")
+            };
+            assert_eq!(
+                matches!(outcome.kind, UsageKind::ModelFailure { .. }),
+                terminal
+            );
+            assert_eq!(outcome.conversation, thread);
+            assert_eq!((outcome.started, outcome.finished), (Some(0), Some(40)));
+            if terminal {
+                let error = only(&world);
+                assert_eq!(outcome.frame, Some(error.frame));
+            } else {
+                assert!(final_errors(&world).is_empty());
+            }
+        }
+    }
+}

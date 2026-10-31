@@ -5,44 +5,45 @@
 //! soft ground, inline code in the data face on the raised ground. Reads
 //! the message and the roster; a press on a link or a mention opens it
 //! (the shared runs machinery, `ui::message::rich`).
+use view::Rems;
 use view::prelude::*;
 use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 
 use super::parts::HAIRLINE;
 use crate::Chat;
+use crate::Pane;
+use crate::custom::Custom;
 use crate::markup::{Piece, opens, pieces};
-use crate::message::{ChatMessage, ChatSpan, Run, SpanStyle, line};
+use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
+use crate::ui::message::Whose;
 use chat::view::Names;
 use chat::{Block, Principal, Span};
 use view::design::Ladder;
 
 const QUOTE_INSET: Pixels = px(10.);
 const MARKER: Pixels = px(16.);
-const CODE_LANG: Pixels = px(10.);
+const CODE_LANG: Rems = design::rem(10.);
 
 pub(super) fn blocks(
     chat: &Chat,
     message: &ChatMessage,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
-    drawn(
-        chat,
-        &key,
-        &message.blocks,
-        Some(&message.from),
-        cx,
-        theme,
-        ladder,
-    )
+    let whose = Whose {
+        author: Some(&message.from),
+        holder: crate::copy_picture::holder(pane, message),
+    };
+    whose_drawn(chat, &key, &message.blocks, whose, cx, theme, ladder)
 }
 
 pub(crate) fn drawn(
@@ -54,19 +55,40 @@ pub(crate) fn drawn(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
+    let whose = Whose {
+        author,
+        holder: None,
+    };
+    whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
+}
+
+fn whose_drawn(
+    chat: &Chat,
+    key: &str,
+    blocks: &[Block],
+    whose: Whose<'_>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
-    pieces(blocks, names, &chat.session.chain_id, author, &sites)
+    pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
         .map(|(index, piece)| {
             let id = format!("{key}-block-{index}");
-            match piece {
-                Piece::Chat(block) => block_view(chat, id, block, names, cx, theme, ladder),
+            let folds = piece.folds(chat);
+            let drawn = match piece {
+                Piece::Chat(block) => block_view(chat, id, block, whose, cx, theme, ladder),
                 Piece::Gallery(files) => crate::ui::attachment::gallery::view(
                     chat,
                     format!("{key}-gallery"),
                     &files,
+                    whose.holder,
                     cx,
                     theme,
                     ladder,
@@ -75,10 +97,23 @@ pub(crate) fn drawn(
                 Piece::Site(link) => artifact(format!("{id}-page"), link)
                     .w_full()
                     .into_any_element(),
+                Piece::Linked(link, n) => artifact(format!("{id}-link-{n}"), link)
+                    .w_full()
+                    .into_any_element(),
+                Piece::Code(url, link, n) => crate::code_cards::card(
+                    chat,
+                    &format!("{id}-code-{n}"),
+                    (url.as_str(), &link),
+                    true,
+                    cx,
+                    (theme, ladder),
+                ),
+                Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
                 Piece::Markdown(block) => {
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)
                 }
-            }
+            };
+            (folds, drawn)
         })
         .collect()
 }
@@ -87,11 +122,13 @@ fn block_view(
     chat: &Chat,
     id: String,
     block: &Block,
-    names: &Names,
+    whose: Whose<'_>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
+    let empty = Names::empty();
+    let names = chat.names.ready().unwrap_or(&empty);
     match block {
         Block::Citations(citations) => {
             let rows = citations
@@ -103,6 +140,7 @@ fn block_view(
                         ElementId::from(format!("{id}-source-{}", citation.reference)),
                         &spans,
                         names,
+                        &chat.custom,
                         cx,
                         theme,
                     )
@@ -122,6 +160,22 @@ fn block_view(
                 .children(rows)
                 .into_any_element()
         }
+        Block::Details { summary, blocks } => {
+            let said = match summary.is_empty() {
+                true => vec![Span::plain(crate::words::DETAILS)],
+                false => summary.clone(),
+            };
+            let label: String = said.iter().map(|span| span.text.as_str()).collect();
+            let said_id = ElementId::from(format!("{id}-said"));
+            let summary = runs(said_id, &said, names, &chat.custom, cx, theme);
+            let folded = chat.opened(&id).then(|| {
+                let folded_id = format!("{id}-folded");
+                let drawn = whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder);
+                drawn.into_iter().map(|(_, block)| block).collect()
+            });
+            let summary = div().child(summary).into_any_element();
+            crate::ui::folded::view(id, label, summary, folded, cx, theme, ladder)
+        }
         Block::Divider => div()
             .id(id)
             .h(HAIRLINE)
@@ -129,15 +183,34 @@ fn block_view(
             .w_full()
             .bg(theme.border_strong)
             .into_any_element(),
-        Block::Code { lang, text } => code(id, lang.as_deref(), text, theme, ladder),
-        Block::Quote(spans) => div()
-            .border_l_2()
-            .border_color(theme.border_strong)
-            .pl(QUOTE_INSET)
-            .text_color(theme.muted)
-            .child(runs(id.into(), spans, names, cx, theme))
-            .into_any_element(),
-        Block::Attachment(file) => crate::ui::attachment::view(chat, id, file, cx, theme, ladder),
+        Block::Code { lang, text } => code(id, lang.as_deref(), text, cx, theme, ladder),
+        Block::Quote(spans) => match chat.quoted(&id, spans) {
+            Some((link, row)) => {
+                let body = match row {
+                    Some(row) => drawn(
+                        chat,
+                        &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
+                        &row.blocks,
+                        Some(&row.author),
+                        cx,
+                        theme,
+                        ladder,
+                    ),
+                    None => Vec::new(),
+                };
+                crate::quoting::card(chat, &id, (link, row), body, cx, theme)
+            }
+            None => div()
+                .border_l_2()
+                .border_color(theme.border_strong)
+                .pl(QUOTE_INSET)
+                .text_color(theme.muted)
+                .child(runs(id.into(), spans, names, &chat.custom, cx, theme))
+                .into_any_element(),
+        },
+        Block::Attachment(file) => {
+            crate::ui::attachment::view(chat, id, file, whose.holder, cx, theme, ladder)
+        }
         Block::Notice(notice) => div()
             .id(format!("{id}-notice"))
             .flex()
@@ -154,6 +227,7 @@ fn block_view(
                 id.into(),
                 &crate::message::notice_spans(notice, &chat.session.chain_id),
                 names,
+                &chat.custom,
                 cx,
                 theme,
             )))
@@ -167,37 +241,59 @@ fn block_view(
                     chat::ListMarker::Bullet => "•".to_owned(),
                     chat::ListMarker::Ordered(number) => format!("{number}."),
                 }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .child(runs(id.into(), &item, names, cx, theme)),
-                )
+                .child(div().flex_1().min_w(px(0.)).child(runs(
+                    id.into(),
+                    &item,
+                    names,
+                    &chat.custom,
+                    cx,
+                    theme,
+                )))
                 .into_any_element(),
-            None => runs(id.into(), spans, names, cx, theme).into_any_element(),
+            None => runs(id.into(), spans, names, &chat.custom, cx, theme).into_any_element(),
         },
     }
 }
 
-// A code block: its language over it, then the shared code panel, the
-// code in the data face on the raised ground in the colours of its
+// A code block: its language and Copy over it, then the shared code panel,
+// the code in the data face on the raised ground in the colours of its
 // language, scrolling sideways.
-fn code(id: String, lang: Option<&str>, text: &str, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn code(
+    id: String,
+    lang: Option<&str>,
+    text: &str,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let lang = lang.unwrap_or_default();
     let eyebrow = (!lang.is_empty()).then(|| {
-        design::eyebrow(lang.to_owned(), ladder, theme)
-            .text_type(design::Type {
-                size: CODE_LANG,
-                ..ladder.eyebrow
-            })
-            .mb(design::space::XXS)
+        design::eyebrow(lang.to_owned(), ladder, theme).text_type(design::Type {
+            size: CODE_LANG,
+            ..ladder.eyebrow
+        })
     });
+    let copied = text.to_owned();
+    let copy = design::icon_button(
+        format!("{id}-copy"),
+        design::icon("copy", ladder.code.size),
+        crate::words::COPY_CODE,
+        ladder,
+        theme,
+        cx.listener(move |chat, _: &ClickEvent, _, cx| chat.copy_text(copied.clone(), "code", cx)),
+    );
+    let header = div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(div().children(eyebrow))
+        .child(copy);
     div()
         .id(id.clone())
         .flex()
         .flex_col()
         .my(design::space::XXS)
-        .children(eyebrow)
+        .child(header)
         .child(markdown::phone::code_box(&id, lang, text, ladder, theme))
         .into_any_element()
 }
@@ -206,11 +302,16 @@ fn runs(
     id: ElementId,
     spans: &[Span],
     names: &Names,
+    custom: &Custom,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> InteractiveText {
+) -> Line {
     let theme = *theme;
-    line(id, spans, names, cx, move |span| run(span, &theme))
+    let found = crate::find::Found::default();
+    let height = crate::custom::height(design::TOUCH.body);
+    drawn_line(id, spans, names, custom, &found, height, cx, move |span| {
+        run(span, &theme)
+    })
 }
 
 fn run(span: &ChatSpan, theme: &Theme) -> Run {
@@ -258,7 +359,7 @@ fn run(span: &ChatSpan, theme: &Theme) -> Run {
             ..Run::of(
                 span,
                 HighlightStyle {
-                    background_color: Some(theme.surface_raised),
+                    background_color: Some(theme.code),
                     ..Default::default()
                 },
                 None,

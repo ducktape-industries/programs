@@ -4,7 +4,7 @@
 use files::Node;
 
 use super::*;
-use crate::state::{Holds, Opened, name_of};
+use crate::state::{Holds, Opened, is_page, name_of};
 
 const ZOOM_MIN: f32 = 0.25;
 const ZOOM_MAX: f32 = 4.;
@@ -48,8 +48,37 @@ pub(super) fn detail(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     page.child(title("files-file-title", name_of(path), Some(under), k))
         .children(writes(view, cx, k))
         .children(crate::policies::row(view, cx, &k.ladder, &k.theme))
+        .children(shown_as(view, path, cx, k))
         .child(body(view, file, &entry.node, cx, k))
         .into_any_element()
+}
+
+fn shown_as(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    if !is_page(path) {
+        return None;
+    }
+    let held = path.to_owned();
+    let pick = cx.processor(move |view: &mut Files, index: usize, _window, cx| {
+        view.show_source(&held, index == 1);
+        cx.notify();
+    });
+    let toggle = design::segmented(
+        "files-shown-as",
+        words::SHOWN_AS,
+        &k.ladder,
+        &k.theme,
+        Some(usize::from(view.shows_source(path))),
+        shown_choices(),
+        pick,
+    );
+    Some(div().px_5().pt_3().child(toggle).into_any_element())
+}
+
+pub(super) fn shown_choices() -> [(ElementId, SharedString); 2] {
+    [
+        (ElementId::from("files-preview"), words::SHOW_PREVIEW.into()),
+        (ElementId::from("files-code"), words::SHOW_CODE.into()),
+    ]
 }
 
 fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement {
@@ -58,6 +87,10 @@ fn body(view: &Files, file: &Opened, node: &Node, cx: Cx, k: &Kit) -> AnyElement
         return body
             .child(line(words::TARGET, data(target.clone()), k))
             .into_any_element();
+    }
+    if let Some(link) = view.page_link(&file.path) {
+        let page = artifact("files-html", link).open().w_full();
+        return body.child(page).into_any_element();
     }
     if file.holds() == Holds::Picture {
         return body.child(picture(view, file, cx, k)).into_any_element();

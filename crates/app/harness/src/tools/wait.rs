@@ -240,6 +240,7 @@ pub(crate) struct Cancel;
 
 impl Tool for Cancel {
     const NAME: &'static str = "wait_cancel";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Cancel a wait you made, by its number, before it is over.";
     const WRITES: bool = true;
     type Args = CancelArgs;

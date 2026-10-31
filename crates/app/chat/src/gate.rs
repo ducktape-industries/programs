@@ -28,7 +28,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
+        | Op::CreateForeignDm { .. }
         | Op::PostMessage { .. }
+        | Op::PostAlsoInChannel { .. }
         | Op::Post { .. }
         | Op::AddReaction { .. }
         | Op::RemoveReaction { .. }
@@ -46,11 +48,17 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::RetireDeviceKey { .. }
         | Op::Seal { .. }
         | Op::PostSealed { .. }
+        | Op::PostSealedAlsoInChannel { .. }
         | Op::Rekey { .. }
         | Op::Wrap { .. }
         | Op::Unopenable { .. }
         | Op::PrepareLive { .. }
-        | Op::IndexText { .. } => Vec::new(),
+        | Op::IndexText { .. }
+        | Op::AddEmoji { .. }
+        | Op::RemoveEmoji { .. }
+        | Op::Migrate { .. }
+        | Op::FillPostedIn { .. }
+        | Op::SetRoomNames { .. } => Vec::new(),
     })
 }
 

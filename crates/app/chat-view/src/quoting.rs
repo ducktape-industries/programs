@@ -2,6 +2,7 @@
 use std::collections::BTreeMap;
 
 use chat::{Block, Mark, MsgRow, Span, ask};
+use view::FontWeight;
 use view::methods::Change;
 use view::prelude::*;
 
@@ -15,6 +16,8 @@ pub(crate) struct Quotes {
     pending: bool,
     refresh: bool,
 }
+
+pub(crate) const QUOTED_SOURCE: &str = "-quoted-source";
 
 impl Quotes {
     pub(crate) fn clear(&mut self) {
@@ -37,7 +40,83 @@ pub(crate) fn block(link: &str) -> Block {
     }])
 }
 
+pub(crate) fn card(
+    chat: &Chat,
+    key: &str,
+    quoted: (String, Option<&MsgRow>),
+    body: Vec<AnyElement>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> AnyElement {
+    let (link, row) = quoted;
+    let source = match row {
+        Some(row) => chat
+            .names
+            .ready()
+            .map(|names| names.author(&row.author).to_string())
+            .unwrap_or_default(),
+        None => "Quoted message · unavailable".to_owned(),
+    };
+    let opens = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_link(link.clone(), cx));
+    let header = div()
+        .id(format!("{key}-source"))
+        .role(view::Role::Link)
+        .aria_label(format!("Open the quoted message by {source}"))
+        .focusable()
+        .consumes_keys(["enter", "space"])
+        .cursor_pointer()
+        .font_weight(FontWeight::MEDIUM)
+        .underline()
+        .child(source)
+        .on_click(opens)
+        .consumes_click();
+    let body = div()
+        .id(format!("{key}-quoted"))
+        .flex()
+        .flex_col()
+        .gap_1()
+        .children(body);
+    div()
+        .id(key.to_owned())
+        .flex()
+        .flex_col()
+        .gap_1()
+        .border_l_2()
+        .border_color(theme.border_strong)
+        .pl_2()
+        .text_color(theme.muted)
+        .child(header)
+        .child(body)
+        .into_any_element()
+}
+
 impl Chat {
+    pub(crate) fn quoted(&self, within: &str, spans: &[Span]) -> Option<(String, Option<&MsgRow>)> {
+        if within.contains(QUOTED_SOURCE) {
+            return None;
+        }
+        let [Span { marks, .. }] = spans else {
+            return None;
+        };
+        let [Mark::Link(link)] = marks.as_slice() else {
+            return None;
+        };
+        let source = links::room_route(&self.session.chain_id, link)?;
+        let row = self.quotes.rows.get(&source)?;
+        Some((link.clone(), row.as_ref()))
+    }
+
+    pub(crate) fn quotes_seen(&self, blocks: &[Block]) -> Vec<Option<MsgRow>> {
+        blocks
+            .iter()
+            .filter_map(|block| match block {
+                Block::Quote(spans) => self.quoted("", spans),
+                _ => None,
+            })
+            .map(|(_, row)| row.cloned())
+            .collect()
+    }
+
     pub(crate) fn copy_quote(&mut self, seq: u64, cx: &mut Context<Self>) {
         if let Some(link) = self.message_link(seq) {
             self.close_menu();

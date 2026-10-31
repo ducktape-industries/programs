@@ -119,7 +119,7 @@ pub(crate) fn room_row(
 ) -> Option<Stateful<Div>> {
     let dm = chat
         .room_info()
-        .is_some_and(|info| chat::dm_peers(&info.channel.id).is_some());
+        .is_some_and(|info| chat::is_direct(&info.channel.id));
     if dm {
         return None;
     }

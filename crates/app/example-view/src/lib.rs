@@ -34,7 +34,7 @@ impl View for Agents {
     const DESCRIPTION: &'static str = "The agents your account manages.";
     const CAPABILITIES: &'static [Capability] =
         &[Capability::Host, Capability::Program, Capability::Op];
-    const MIN_WINDOW_WIDTH: u32 = 320;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     // Runs on every mount, first or restored. What the view follows starts
     // here; `detach` keeps it running as long as the view does.
@@ -114,7 +114,7 @@ async fn managed_accounts_all_pages(host: Host, by: Option<u64>) -> Result<Vec<A
     };
     Ok(accounts
         .into_iter()
-        .filter(|account| identity::view::listed(&account.kind()))
+        .filter(identity::view::account_listed)
         .map(agent)
         .collect())
 }
@@ -170,15 +170,19 @@ impl Render for Agents {
                 .id("agents")
                 .flex_1()
                 .overflow_y_scroll()
-                .children(agents.iter().map(|agent| {
-                    div()
-                        .id(format!("agent-{}", agent.number))
-                        .flex()
-                        .justify_between()
-                        .py(design::space::SM)
-                        .child(agent.name.clone())
-                        .children(design::note(&agent.kind).map(|note| design::quiet(note, &theme)))
-                }))
+                .children(
+                    keyed(agents, |agent| format!("agent-{}", agent.number)).map(|(id, agent)| {
+                        div()
+                            .id(id)
+                            .flex()
+                            .justify_between()
+                            .py(design::space::SM)
+                            .child(agent.name.clone())
+                            .children(
+                                design::note(&agent.kind).map(|note| design::quiet(note, &theme)),
+                            )
+                    }),
+                )
                 .into_any_element(),
         };
         div()

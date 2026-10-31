@@ -33,7 +33,8 @@ The chain id and the program are lowercase and never encoded, and nothing here c
 anything: `A` and `a` in a tail segment are two names.
 
 - `Link::parse` and `Display` round-trip; `Link::new` builds one from its parts by the same rules.
-- `mint(chain, program, tail)`: a link from a session's chain id text.
+- `mint(chain, program, tail)`: a link from a session's chain id text; `minter(chain, program)`
+  mints many on one chain and program, reading the chain once.
 - `path(program, tail)` and `on_chain(chain, path)`: a path on the reader's own chain, for a
   program, which can't name its chain (`@o/forge/programs/213`).
 - `tail(path)`, `number(segment)`: a tail read alone, and a segment's one spelling of a number.

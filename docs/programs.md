@@ -94,8 +94,8 @@ program's ops and queries as JSON through it. A byte field (`Vec<u8>`,
 itself (`{"ref": {"utf8": "refs/heads/dev"}}`). A refusal names every field
 that is unknown, missing or wrong at once. A variant is written by its name in
 snake_case (`RemoveChannelMeta` is `{"remove_channel_meta": …}`, the same
-bytes); while callers move over, an op or a query may still name one as Rust
-does, and a tool file's or a widget's path may name a reply's variant either way.
+bytes), and a tool file's or a widget's path names a reply's variant in
+snake_case too: a Rust name is refused.
 
 **Each op that returns something says what.** An op's output
 (`ctx.set_return_data`) is bytes no type ties down, so `impl Program` names
@@ -212,6 +212,18 @@ crates: a change that grows an interface writes them again with
 interface's Borsh schema as JSON text, one item a line, so forge and git
 merge two changes that grow different parts of one interface. Two appends
 at one enum's end still conflict, since both take the same tag.
+
+A program's tables are part of its interface too. `impl Program` names each
+table it keeps (`const TABLES: &'static [Table] = &[THREADS.table(), …]`, from
+store's `Map::table` and `Item::table`), and its schema carries them under
+`tables`. A row the old code wrote must still read, so under `tables` a
+variant gone from a row's type is marked `!` even with its tag kept, and no
+line of interfaces-ruled.txt waives it: keep reading the old variant, or
+remove the rows that hold it before the code that drops it ships. founding's
+`every_table_a_program_keeps_is_declared_in_its_interface` finds each
+`Map::new`/`Item::new` in a program's source and fails on one its `TABLES`
+leaves out. The programs on its `NOT_YET_DECLARING_TABLES` list are not held
+to it yet; one leaves the list when a change next touches its tables.
 
 **Each query names its reply.** `#[derive(program::Ask)]` with
 `#[ask(Poll)]` (the program) and, on each variant, the reply that answers
@@ -722,7 +734,9 @@ stream ended. Request expiry uses the exported `egress::EXPIRED`
 (`egress_expired`) error code, and `EndStream::Cut` uses
 `egress::STREAM_CUT` (`egress_stream_cut`). `Answer::Failed` keeps
 `wrong_state`, so callers can distinguish a service failure from expiry or a
-cut without parsing prose. HTTP error statuses remain HTTP responses.
+cut without parsing prose. A node that does not serve the service answers
+`Answer::Declined`, and egress hands the request to the next node serving it;
+the caller hears only the final answer. HTTP error statuses remain HTTP responses.
 
 **A read off the block path.** A query whose cost grows with what it reads
 (a grep over a tree, a whole file) is asked of the kernel instead of run in
@@ -933,9 +947,9 @@ nothing built is committed.
 ## 10. Founding
 
 `crates/sdk/founding` packs each program with its view, describe module and schema,
-and `make wasm-publish` releases the result as `founding.tar.gz`, which
-`ducktape init` founds once its `founding.toml` is filled. Each time `dev` or
-`main` moves, it is also published with every module unpacked at
+and `make wasm-founding` writes the result as `founding.tar.gz`, which
+`ducktape init` founds once its `founding.toml` is filled. `make dl-stage` and
+`tools/publish-dl.py upload`, run by hand, publish it with every module unpacked at
 `https://dl.ducktape.industries/programs/<channel>/<version>/`, where
 `dev` is the fast profile's build and `main` the release profile's, and
 `programs/<channel>/latest.json` names the newest version, its commit and each
@@ -948,8 +962,9 @@ curl -fsS https://dl.ducktape.industries/programs/main/latest.json | jq '{displa
 To add poll to it:
 
 1. `crates/sdk/founding/founding.toml`: a `[[programs]]` entry,
-   `id = "poll"`, `code = "poll.wasm"` (and `params = …` if `init` takes
-   any). poll fills no role, so its entry names no `roles`; a program that
+   `id = "<publisher>/poll"` (the id it runs as, its crate's `PROGRAM`; founding finds
+   its crate, `poll`, by the name after the `/`), `code = "poll.wasm"` (and
+   `params = …` if `init` takes any). poll fills no role, so its entry names no `roles`; a program that
    fills one names it there (`roles = ["scheduler"]`). The founding packs
    into it the view that rides it, poll-view.
 2. qa's `founding.toml`: the same entry with `code = "@PROGRAMS@/poll.wasm"`.
@@ -966,12 +981,21 @@ came from. Before scheduling new code over a running program, `schema-diff`
 (`crates/sdk/founding`) compares its interface with the running code's: an op
 or query that only grew at its end is safe, anything marked `!` breaks the
 bytes clients and stored ops already hold.
+`schema-diff --sent VIEW LIVE` turns it around for a program that calls
+another: VIEW is the callee's interface as the caller was built against it
+(its `.schema` at the caller's commit), LIVE the callee's running code, and
+`!` marks an op or query variant the caller can send that the running callee
+doesn't read; a variant only the callee knows is `+`, since it is never sent.
+`schema-diff --decoded VIEW LIVE` checks the callee's replies the other way
+round: there `+` marks a reply variant the running callee can send that the
+caller doesn't read, so a `+` breaks as much as a `!` does.
 
 A program added to a running network goes through the programs role instead
 (`ducktape blob put --kind program --wait`, then `ScheduleOverIn` with `blocks`
 of at least `NOTICE` and `expected: None`; [roles.md](roles.md), "Updating a program"): its `init` runs with the scheduled params when the height comes.
-A program that fills a role is scheduled as `Change::Publish` with its
-roles, which only the validators' vote may do.
+A program takes roles by `Change::Publish` with its roles, which only the
+validators' vote may do; once it fills them, its holder `Set`s its code like
+any program's.
 
 A `Set` over a program that runs swaps its code and runs no `init`, so params
 a program needs at every run are read at the run, never kept from `init`: it

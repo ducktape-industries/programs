@@ -107,10 +107,8 @@ fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
     );
 }
 
-// A link to a room draws as the room's name now and opens it here, not
-// through the app; a plain `#word` naming one room links to it too.
 #[test]
-fn a_room_link_names_the_room_and_opens_it_in_place() {
+fn a_room_link_names_the_room_and_the_app_opens_it_here() {
     let (mut cx, view) = opened();
     let text = "see [#old](duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3) and #general";
     cx.update(&view, |chat, _, cx| {
@@ -134,8 +132,14 @@ fn a_room_link_names_the_room_and_opens_it_in_place() {
     assert_eq!(clickable_ranges.len(), 2);
     cx.simulate_rich_click(key, 0);
     cx.run_until_parked();
+    let link = "duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3";
+    let opened = cx.host().requests::<view::methods::LinkOpen>();
+    assert_eq!(opened.last().map(String::as_str), Some(link));
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send(ducklink::Link::parse(link).unwrap().tail.join("/"));
+    cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3"));
-    assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
 }
 
 /// A person's avatar opens their identity page, the page a mention of
@@ -230,7 +234,7 @@ fn a_day_turns_at_the_readers_midnight_and_says_today_and_yesterday() {
     cx.simulate_offset(120);
     cx.update(&view, |chat, _, cx| {
         let messages = chat.room.as_mut().unwrap().messages.ready_mut().unwrap();
-        *messages = vec![
+        **messages = vec![
             MsgRow {
                 time: evening,
                 ..row(1, 7, "late")
@@ -445,7 +449,7 @@ fn export_markdown_screens() {
     let (mut cx, view) = opened();
     cx.update(&view, |chat, _, cx| {
         let room = chat.room.as_mut().unwrap();
-        room.messages = Loadable::Ready(vec![parsed_row(1, 7, TYPED_TABLE)]);
+        room.messages = super::ready(vec![parsed_row(1, 7, TYPED_TABLE)]);
         cx.notify();
     });
     cx.run_until_parked();

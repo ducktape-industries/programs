@@ -1,5 +1,6 @@
 //! Phone message rows: sender profile controls, blocks, reactions and threads.
 //! A body tap stays in the room; a long press opens message actions.
+use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 use view::{FontWeight, HighlightStyle, UnderlineStyle};
@@ -14,12 +15,12 @@ use chat::Reaction;
 use view::design::Ladder;
 
 const FADED: f32 = 0.5;
-const CHIP_HEIGHT: Pixels = px(30.);
-const CHIP_WIDTH: Pixels = px(40.);
+const CHIP_HEIGHT: Rems = design::rem(30.);
+const CHIP_WIDTH: Rems = design::rem(40.);
 const CHIP_EMOJI: design::Type = design::Type::lined(14., 18.);
-const CHIP_PLUS: Pixels = px(14.);
-const THREAD_BUTTON: Pixels = px(32.);
-const THREAD_ICON: Pixels = px(16.);
+const CHIP_PLUS: Rems = design::rem(14.);
+const THREAD_BUTTON: Rems = design::rem(32.);
+const THREAD_ICON: Rems = design::rem(16.);
 const ACTIONS: i32 = 1;
 
 pub(super) fn row(
@@ -44,6 +45,19 @@ pub(super) fn row(
     let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.show_menu(pane, seq, rev, Mode::More);
+    });
+    let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
+        let own = {
+            let messages = chat.messages(pane);
+            let message = messages.iter().find(|message| message.seq == seq);
+            message.and_then(|message| chat.own_message(pane, message))
+        };
+        let Some((own, mode)) = own.and_then(|own| Some((own, own.mode_for(&event.keystroke)?)))
+        else {
+            return;
+        };
+        cx.notify();
+        super::actions::open(chat, pane, seq, own.rev, mode, window);
     });
     let picture = message
         .from
@@ -72,8 +86,10 @@ pub(super) fn row(
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
         .focusable()
+        .active(|row| row.bg(theme.accent_soft))
         .on_click(actions)
         .on_aux_click(held)
+        .on_key_down(keys)
         .child(
             div()
                 .w(ladder.avatar.side)
@@ -165,13 +181,25 @@ fn content(
                 .then(|| byline(message, cx, theme, ladder)),
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
-        .child(body(chat, message, cx, theme, ladder))
+        .child(body(chat, message, pane, cx, theme, ladder))
         .children(crate::activity::draw_under(
             chat, pane, message, theme, ladder,
         ))
         .children(ask_controls(chat, message, pane, cx, theme, ladder))
         .children(reacted.then(|| reactions(chat, message, pane, cx, theme, ladder)))
-        .children(threaded.then(|| thread_button(message, cx, theme, ladder)))
+        .children(threaded.then(|| {
+            let replies = design::plural(message.reply_count, "reply", "replies");
+            thread_button(message, message.seq, replies, cx, theme, ladder)
+        }))
+        .children(
+            message
+                .thread
+                .filter(|_| pane == Pane::Timeline)
+                .map(|root| {
+                    let said = words::IN_A_THREAD.to_owned();
+                    thread_button(message, root, said, cx, theme, ladder)
+                }),
+        )
         .children(mark)
 }
 
@@ -198,7 +226,7 @@ fn ask_controls(
     let (seq, rev) = (message.seq, message.rev);
     let mut presses: Vec<AnyElement> = Vec::new();
     for (at, choice) in ask.options.iter().enumerate() {
-        let default = at == ask.default;
+        let default = Some(at) == ask.default;
         let kind = match default {
             true => design::Kind::Primary,
             false => design::Kind::Outline,
@@ -293,6 +321,7 @@ fn byline(
             theme,
             ladder,
         ))
+        .children(crate::origins::draw(message, theme, ladder))
         .children(badge)
         .children((message.time > 0).then(|| {
             div()
@@ -307,6 +336,7 @@ fn byline(
 fn body(
     chat: &Chat,
     message: &ChatMessage,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -320,14 +350,28 @@ fn body(
                 .into_any_element(),
         ],
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
-        (None, false) => rich::blocks(chat, message, cx, theme, ladder),
+        (None, false) => {
+            let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
+            let column = || div().flex().flex_col().gap(design::space::XXS);
+            vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
+        }
     };
+    let fold = crate::folds::toggle(chat, pane, message).map(|said| {
+        let control = Control::Fold(message.id.clone());
+        let click = crate::ui::message::acts(pane, message.seq, message.rev, control, cx);
+        let id = format!("chat-message-{}-fold-toggle", message.id);
+        let button = design::button(id, said, ladder, theme, click)
+            .kind(design::Kind::Quiet)
+            .small();
+        div().flex().child(button)
+    });
     div()
         .flex()
         .flex_col()
         .gap(design::space::XXS)
         .when(message.pending, |body| body.opacity(FADED))
         .children(said)
+        .children(fold)
         .children((message.edited && !message.deleted).then(|| {
             div()
                 .text_type(ladder.caption)
@@ -369,7 +413,7 @@ fn program_line(
             },
         ),
     ];
-    let target = crate::links::program_link(&chat.session.chain_id, &post.room);
+    let target = crate::links::program_link(&chat.session.chain_id, &post.program, &post.room);
     let line = InteractiveText::new(
         ElementId::from(format!("chat-message-{}-program", message.id)),
         StyledText::new(text).with_highlights(highlights),
@@ -414,7 +458,8 @@ fn reactions(
             let id = format!("chat-message-{}-reaction-{}", message.id, reaction.emoji);
             let who = chat.reactor_names(seq, &reaction.emoji).join(", ");
             let presses = Presses { react, held };
-            emoji_chip(id, reaction, &who, presses, theme, ladder)
+            let glyph = chat.custom.glyph(&reaction.emoji, CHIP_EMOJI);
+            emoji_chip(id, reaction, &who, glyph, presses, theme, ladder)
         })
         .collect();
     let add = reacts.then(|| {
@@ -462,6 +507,7 @@ fn emoji_chip<R, H>(
     id: String,
     reaction: &Reaction,
     who: &str,
+    glyph: AnyElement,
     presses: Presses<R, H>,
     theme: &Theme,
     ladder: &Ladder,
@@ -484,7 +530,7 @@ where
         })
         .on_aux_click(presses.held);
     chip(mine, theme)
-        .child(div().text_type(CHIP_EMOJI).child(reaction.emoji.clone()))
+        .child(glyph)
         .child(
             div()
                 .font_family(design::fonts::FAMILY_MONO)
@@ -515,15 +561,15 @@ fn add_chip(
 
 fn thread_button(
     message: &ChatMessage,
+    root: u64,
+    replies: String,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let seq = message.seq;
-    let replies = design::plural(message.reply_count, "reply", "replies");
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
-        chat.open_thread(seq, cx)
+        chat.open_thread(root, cx)
     });
     let hit = design::hit(
         format!("chat-message-{}-replies", message.id),

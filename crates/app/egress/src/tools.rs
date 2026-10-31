@@ -33,7 +33,7 @@ impl Described for Ops {
         vec![
             op(
                 "Route",
-                "Route a registered service through a resources kind, or stop routing it with route null. A request to it naming no run (nothing at route.segment of its path) is placed by resources Pick in the same frame and goes to the picked offer's egress service; one naming `<label>-<tag>-<seq>` there goes to the offer of that tag. It picks as route.account, a program account whose script calls egress. A picked request answered with no 2xx, or failed, ends its placement; one that expires is reported missed. The service's owner.",
+                "Route a registered service through a resources kind, or stop routing it with route null. A request to it naming no run (nothing at route.segment of its path) is placed by resources Pick in the same frame and goes to the picked offer's egress service; one naming `<label>-<tag>-<seq>` there goes to the offer of that tag. It picks as route.account, a program account whose script calls egress, only an offer whose labels meet every selector of route.labels. A picked request answered with no 2xx, or failed, ends its placement; one that expires is reported missed. The service's owner.",
                 Op::Route {
                     service: "pods".into(),
                     route: Some(Route {
@@ -41,12 +41,13 @@ impl Described for Ops {
                         class: "run".into(),
                         segment: 2,
                         account: 70,
+                        labels: vec![resources::Selector::Has("builds".into())],
                     }),
                 },
             ),
             op(
                 "Register",
-                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http and relay are egress's own and never registered; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
+                "Register a service by name (lowercase letters, digits, -, _ and .), owned by your account. http and relay are egress's own and never registered, nor is box-<key> (64 lowercase hex), which the key it names serves; a name taken is refused. An unregistered name stays reserved to its last owner; that owner or the validators' vote may register it again, retaining that owner.",
                 Op::Register {
                     service: "pods".into(),
                 },
@@ -61,7 +62,7 @@ impl Described for Ops {
             ),
             op(
                 "Serve",
-                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. http, relay and crosspond are served by member nodes only, and a registered service by the keys its Assign names.",
+                "Signed by the serving key: the services it serves, replacing its list; an empty list stops it serving. http, relay and crosspond are served by member nodes only, a registered service by the keys its Assign names, and box-<key> by that key alone, with nothing registered or assigned.",
                 Op::Serve {
                     services: vec!["pods".into()],
                 },
@@ -85,7 +86,7 @@ impl Described for Ops {
             ),
             op(
                 "Answer",
-                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed.",
+                "Signed by the node a request was elected to, in a block after the one that made it: the request's whole answer, its output or why it failed, or that it declined: it does not serve the request's service and sent nothing, so egress hands the request to the next node serving it.",
                 Op::Answer {
                     id: 1,
                     answer: Answer::Output(b"{}".to_vec()),

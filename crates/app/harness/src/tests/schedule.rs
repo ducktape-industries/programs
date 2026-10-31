@@ -55,7 +55,7 @@ pub(super) fn turn_timed(world: &World, at: u64, time: u64, calls: &[(&str, &str
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(at + 1, time);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 
@@ -63,6 +63,19 @@ pub(super) fn answered(chain: &MockChain, thread: u64, call: &str) -> Value {
     let (text, failed) = result_of(chain, thread, call);
     assert!(!failed, "{call}: {text}");
     serde_json::from_str(&text).unwrap()
+}
+
+pub(super) fn succeeded(chain: &MockChain, thread: u64, call: &str) {
+    let (text, failed) = result_of(chain, thread, call);
+    assert!(!failed, "{call}: {text}");
+}
+
+pub(super) fn quiet(chain: &MockChain, thread: u64, call: &str) {
+    assert_eq!(
+        result_of(chain, thread, call),
+        (crate::tools::NIL_ANSWER.to_owned(), false),
+        "{call}"
+    );
 }
 
 pub(super) fn refused(chain: &MockChain, thread: u64, call: &str) -> String {
@@ -290,7 +303,7 @@ fn the_agent_lists_its_runs_and_cancels_one_before_it_runs() {
         7,
         &[("c1", "schedule_cancel", json!({ "entry": two }))],
     );
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    quiet(chain, thread, "c1");
     assert_eq!(booking(chain, two), None);
     assert_eq!(due(chain, 20), [one]);
     let asked = Query::Bookings {
@@ -429,11 +442,11 @@ fn a_forged_attribution_reaches_no_conversation() {
             "source": { "program": "chat", "object": { "kind": "message", "id": "forged" } },
             "revision": 1,
             "recipient": world.agent,
-            "reason": "Mention",
-            "kind": "Added",
+            "reason": "mention",
+            "kind": "added",
             "detail": "",
             "actor": { "account": world.ada },
-            "cause": "Direct",
+            "cause": "direct",
             "height": 1,
         } });
         call(PROGRAM, change)
@@ -478,25 +491,28 @@ fn an_egress_request_streamed_to_harness_is_never_made() {
 
 #[test]
 fn an_agent_runs_no_booked_run_itself() {
-    refused_to_an_agent("network_call", |_, _| call(PROGRAM, json!("RunBooked")));
+    refused_to_an_agent("network_call", |_, _| call(PROGRAM, json!("run_booked")));
 }
 
 #[test]
 fn an_agent_relays_no_booked_run_to_harness_under_any_id_harness_is_seated_at() {
     let world = schemed_as(ELSEWHERE);
     refused_to_an_agent_in(world, "network_call", |_, _| {
-        call(ELSEWHERE, json!("RunBooked"))
+        call(ELSEWHERE, json!("run_booked"))
     });
 }
 
 #[test]
 fn an_agent_sends_attribution_nothing_as_harness() {
     refused_to_an_agent("network_call", |_, _| {
-        call("attribution", json!({ "register": { "deliver": "" } }))
+        call(
+            attribution::PROGRAM,
+            json!({ "register": { "deliver": "" } }),
+        )
     });
     refused_to_an_agent("network_call", |_, _| {
         call(
-            "attribution",
+            attribution::PROGRAM,
             json!({ "attribute_batch": { "updates": [] } }),
         )
     });

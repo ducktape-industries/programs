@@ -21,12 +21,30 @@ a provider turn ID never becomes a guessed URL. Fenced and inline code remain li
 Edits retain recorded sources for surviving reference identities and discard removed ones.
 This uses the existing posting/editing permissions, without a source lookup or history rewrite.
 
+## Folded detail
+
+`Details { summary, blocks }` is a summary line drawn first and blocks folded under it until
+the reader opens them: a report's result above it, its explanation folded. `parse_message` reads
+it from a `<details>` line and a `</details>` line, the fold's label on a `<summary>…</summary>`
+line right after the opening one (or on it); the lines between parse as a message's do, folds
+nest, and an unclosed fold runs to the message's end. A fold without a summary is labelled
+Details where it is drawn. Mentions, tags, links, quoted messages, citations and plain text read
+the blocks a fold holds as they read the rest (`every_block`), and a message's citation sources
+stay its last block. It is optional: a message without one reads as before.
+
 ## Threads
 
 A reply's `thread` is its thread's root. Every op that names a thread (`PostMessage`, `Post`,
 `Notify`, `NotifyWith`, `Take`, `Release`, `Break`) may name the root or any reply under it: a
 reply's seq stands for its root, so a reply to a reply lands under the root, and the root counts
 it once. The queries (`Thread`, `Busy`, `Holders`) take the root's seq.
+
+`PostAlsoInChannel { channel_id, message_id, blocks, thread }` posts a reply the channel's
+timeline shows too: one message, under its root in `Thread` and at its own seq in `Roots`, so an
+edit, a delete or a reaction is the same in both. `PostSealedAlsoInChannel` is its sealed room's
+twin. Anyone who may post in the room may send either. A row's `thread` alone does not say where it
+is shown, so `InTimeline { channel_id, seqs }` answers which of `seqs` the timeline shows (its roots
+and these replies), for a reader holding rows `MessagesAround` served.
 
 ## Clients
 
@@ -47,6 +65,17 @@ seat in, in the order asked, so a reader that lists its rooms learns its seats i
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
 what `Seated` says.
 
+## Room names
+
+A network may name the rooms it keeps. `SetRoomNames { patterns }` sets the list: each pattern
+is an exact name, or one where `*` stands for any run of characters (`draft/*`, `jobs/j-*`).
+While the list holds a pattern, `CreateChannel`, `CreateChannelWithMeta` and `RenameChannel`
+refuse `invalid_input` a name no pattern matches, and the refusal names the patterns. A direct
+room, and a room whose id is a program's own (a `:` id such as `forge:<repo>:<n>`, which only
+that program opens), is named by what opens it and never checked. The empty list, where every
+network starts, takes any name, and a room already open keeps its name until it is renamed.
+Only the validators' vote or an account holding chat's name (programs `Owner`) sets it.
+
 ## Message quotes
 
 A linked quote is a Markdown quote containing only `[Quoted message](duck://<chain>/chat/<channel>/<seq>)`.
@@ -63,12 +92,12 @@ trusted `As` proxies. References never grant access, and quote composition never
 
 A direct room (`dm-<a>-<b>`) reads only for its two peers:
 `MessageById`, `ThreadAttention`, `Roots`, `MessagesAround`, `Thread`, `Members`, `Reactors`,
-`Clients`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
+`Clients`, `InTimeline`, `Repliers`, `Wraps` and `Sealed` naming such a room are refused `unauthorized` for anyone else,
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller
-fills: a signed key reads as the account the identity role says it acts as (a key on no account
-reads no direct room), a program as its own account, and the kernel every room. `viewer`
+fills: a signed key reads as the account the identity role says it acts as, or, for a reader key,
+reads as (`identity::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
 only marks `reacted_by_me`.
 
 `Query::As { reader, query }` asks one chat query, as its borsh bytes, for `reader`. Chat honours
@@ -126,6 +155,31 @@ harness's: every runtime and every person reads the same meta through `Query::Ch
   `meta["rules"]`, and the file through files when the value is a path.
 - chat-view shows them in the room's details, where they are set and cleared, and says "This room
   has rules" over the composer.
+
+## Attachments
+
+An `Attachment` block names a file of files by `path` and `snapshot`, and files lets a
+snapshot's objects go once the path gets a newer commit. So as a message is posted or edited,
+chat asks files (`Stat` at that snapshot) for each attachment it newly names and holds the file
+object and its chunks on a line of the message's, noting them under `attached/`; an edit that
+drops the attachment, or deleting the message, lets go of them. One files can no longer name
+posts as before with nothing held. `Query::Attached { path, snapshot }` answers the held file
+object, or null, so a view reads the file by blob whatever files has let go since. Posters send
+the same blocks.
+
+## Custom emoji
+
+The network keeps one set of custom emoji: `:name:` names a picture blob. `AddEmoji { name,
+image }` adds one, for anyone: a name is lowercase letters, digits, `_` and `-`, and names one
+emoji, so a name already there is refused `already_exists`. `image` is a blob the network holds
+(a view puts it through blobs first, as an attachment is). The emoji's row is its adder's, of the kind `chat.emoji`, so `RemoveEmoji {
+name }` is whoever added it, or whom that row's ownership names. `Query::Emojis { page }` lists
+the set by name: name, image, added_by and added_at.
+
+Nothing else changes on the wire: a reaction with one is the text `:name:`, which `AddReaction`
+takes as it takes any emoji (a sealed room still takes only Unicode's), and so is message text.
+A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
+linked channel's peer on another network sees the text.
 
 ## Names
 
@@ -193,6 +247,8 @@ through archiving, membership or post-policy changes. No hold expires on time.
 that exact place. Each `Holder` carries `Holding::Lease` and its starting height.
 `WatchPlaces` sends `deliver ++ borsh(PlaceEvent::Cleared)` when a hold ends.
 An empty deliver removes the watcher. A watcher rereads Busy after notification.
+`Migrate { height, first, last }` moves each watcher the programs role renamed
+by `height` to its new id, keeping a watch the new id set since; anyone may run it.
 
 ## Each reader's own lists
 
@@ -200,8 +256,13 @@ chat keeps no reader's order of their lists: chat-view keeps it on the device. `
 (op tag 23) and `RoomOrder` (query and reply tag 20) are retired, their tags refused.
 
 `Query::PostedIn { account, page }` answers the channels an account wrote in the timeline of, kept
-as each post is noted (beside `Followed`'s room seq). It starts from the code that keeps it: posts
-made before are not listed.
+as each post is noted (beside `Followed`'s room seq): a post adds its room whenever the author's
+list misses it. The rooms written in before chat kept the list are added by
+`Op::FillPostedIn { after, limit }`, which reads the first post chat keeps of each (room, author)
+pair (`posted/`): a run reads the next `limit` pairs after `after` (null: the first), adds each
+author account's room its list misses, returns where the next run starts and books it for the next
+block, until the last, which marks the list filled (`posted-in-filled`): a run after that does
+nothing. Anyone may send it, and running it again adds nothing.
 
 ## What is meant for a reader
 
@@ -211,11 +272,47 @@ mentioned there before it), or is in the timeline of a room they are in (`Query:
 they chose for the room goes over it: listening is every message, `SetNotices` mentions only (and
 direct rooms) or nothing. chat-view's notifier tells by it.
 
+`Query::Concerned { channel_id, after, page }` names, a page at a time, the accounts the messages
+after `after` in a room may concern: a direct room's two peers; else each new message's mentions
+and the accounts its notices concern, each replied thread's root author, mentions and
+participants, the room's listeners, and for timeline posts the room's posters, its owner and a
+members-only room's members. It holds every account `notice::why` could say yes for, so a
+notifier that tells many accounts at once reads each room once and asks `why` only for those.
+
 `Query::Unread { account, rooms }` counts by it: for each `(channel_id, since)`, the messages after
 `since` meant for `account`, answered as `UnreadCount { channel_id, to, meant }` in the order asked,
 `to` being the room's head it counted to (a room no channel has counts nothing). The cursors are the
 reader's own (chat-view keeps them on the device), so it names them. It answers a count, not the
 messages, so a reader's badge costs one small read however much it left unread.
+
+`Query::ReadCounts { account, rooms }` accepts `(channel_id, ReadPosition)` pairs. A position
+keeps its legacy baseline, a separate timeline cursor and per-thread cursors; advancing the
+timeline does not read replies. It returns `ReadCount { channel_id, to, unread, meant }` for each supplied room its caller may read, in order. `unread` excludes deleted and own messages;
+`meant` also applies the same involvement and notice choices as `Unread`. A room the caller
+may not read (another pair's direct room) is left out rather than refusing the rest; naming
+`account` grants no access.
+The old `Unread` query and reply remain unchanged.
+
+`Query::Unreads { account, rooms, rows, page }` takes the same pairs and answers which places hold
+what `ReadCounts` counts: one `UnreadPlace { channel_id, thread, root, unread, meant, first, newest,
+rows }` for each room timeline (`thread` none) and each thread (`thread` its root's seq, `root` that
+message) with an unread message. A page holds at most `page.limit` unread messages: it walks the
+rooms from the one with the newest message, and each room from its head down, and stops once it
+holds that many. Neither query walks the stored rows between `since` and the head: each finds a
+room's unread seqs from keys alone (the timeline's roots above its cursor, each thread answered
+after `since` and its replies above that thread's cursor) and reads only those rows, so what
+both cost follows the unread messages and the threads active since `since`, never the read
+history below them. A place that a page boundary cuts comes again on the next page with
+its older part: `unread` and `meant` count the place's messages on this page, by the one rule
+`ReadCounts` counts by, so a room's places across the pages add up to its count. `first` is the
+oldest unread seq on the page, where opening the place lands; `rows` are its newest `rows` unread
+messages on the page, oldest first. A room its reader may not read is left out, as `ReadCounts` and a search
+leave it out.
+
+`Query::ForMe { account, rooms, rows, page }` is `Unreads` with only the messages `meant` counts:
+the same walk and places, but a page holds at most `page.limit` meant messages, and each place's
+`unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
+call the reader fills no page. No view reads it now: desk-view reads `Asks`.
 
 ## Who hears a room
 
@@ -230,9 +327,9 @@ room details offer the reader's own choice, then a row for each active agent the
 
 ## Asks
 
-An ask is a question put to accounts, with two to four options and one of them the default its
-asker goes on with (`chat::asking`). It is an ordinary message: chat keeps no ask state and has no ask
-op. `asking::blocks` writes it in blocks every reader already shows: a first line that mentions whom
+An ask is a question put to accounts (`chat::asking`): open, or with two to four options, one of them
+perhaps the default its asker goes on with. It is an ordinary message, and chat has no ask op.
+An open ask names no options and draws no italic line; options with no bold label have no default. `asking::blocks` writes it in blocks every reader already shows: a first line that mentions whom
 it asks, the question in bold and `#ask`; one numbered line per option (`N. label`, then
 ` — detail` when it has one), the default's label alone in bold; and an italic line saying what goes
 ahead unless someone picks. A reader that draws no buttons shows it as text, and an answer is a
@@ -244,6 +341,20 @@ an ask put to its reader as buttons, one per option and Other, and its answer on
 `Query::Repliers { channel_id, roots }` answers, for each root asked and in the order asked, the
 first reply each account wrote in its thread that is no notice, in reply order (a deleted one included, marked
 deleted), so a reader learns who has answered which asks, and in what words, in one read.
+
+chat keeps which asks are still open for each account they are put to (`OPEN_ASKS`, and per thread
+the time its oldest open ask was put, `ASK_THREADS` and `WAITING_SINCE`, all written by the op that
+posts, edits or deletes a message). An ask is open for an account it names, in a room that account
+may post in, from when it is posted, or edited to name them, until they reply in its thread with
+anything but a notice or an ask back to its asker: one reply answers every ask of theirs in the
+thread. An ask in a reply belongs to its root's thread. Reading it leaves it open; deleting it, or
+editing them or `#ask` out of it, closes it. `Query::Asks { account, rows, page }` answers one
+`AskPlace { channel_id, thread, root, asks, since, rows }` per asking thread, the one waiting
+longest first, a page at a time read straight off `WAITING_SINCE`: `asks` the open asks put to
+`account` there, oldest first, `since` when the oldest was put, and `rows` the thread's newest
+`rows` replies after it. A room its reader may not read, or `account` may not post in (archived, or
+members only and `account` unseated), is left out; an archived room's asks come back with the room.
+Asks posted before the index was kept are not in it.
 
 ## Notices
 
@@ -373,8 +484,9 @@ followed by letters, digits, `-`, `_` and `.`, less any trailing `.`, so `@chief
 A name that no account or several hold stays text, and a name with any other character
 (a space) is picked, not typed. Chat tells attribution (`chat::attributed`) each
 message's mentions, a direct message's counterpart (`DIRECT`), and for a thread reply
-each account that took part in the thread before it (`THREAD`): the root's author and
-every account whose first reply there came earlier. chat-view also draws widgets: TOML
+each account that took part in the thread before it (`THREAD`): the root's author, every
+account the root mentions, and every account whose first reply or first mention there came
+earlier. chat-view also draws widgets: TOML
 files in files that a channel's meta names (`widget.header`, `widget.pinned`,
 `widget.side`), each one program's query read by that program's schema and drawn as a
 list, columns, a table, a stat or a checklist ([widgets.md](../../../docs/widgets.md)).

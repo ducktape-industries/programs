@@ -15,9 +15,9 @@ pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::state::{BY_ACCOUNT, WAKES};
+use crate::state::{BY_ACCOUNT, SCHEDULED, WAKES};
 
-pub const PROGRAM: &str = "wake";
+pub const PROGRAM: &str = "ducktape-industries/wake";
 pub const KIND: &str = "wake";
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -200,12 +200,17 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::Overdue(PageResponse<WakeRow>))]
+    #[reads(SCHEDULED, WAKES)]
+    #[tool_query(description = "The open height wakes whose block is more than blocks before the height it answers at, by id: their scheduler entry ran, or went elsewhere, without ending them. A page looks at limit of the wakes still booked, so it can hold none and still have next.", example = crate::examples::overdue)]
+    Overdue { blocks: u64, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Reply {
     Wake(Option<WakeRow>),
     Wakes(PageResponse<WakeRow>),
+    Overdue(PageResponse<WakeRow>),
 }
 
 pub fn pod_event_as(id: u64) -> Vec<u8> {

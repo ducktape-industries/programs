@@ -16,6 +16,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
 
+use view::Rems;
 use view::design::{Kind, Ladder};
 use view::prelude::*;
 use view::{Div, FontWeight, ListAlignment, ListOffset, ListState, Stateful};
@@ -32,18 +33,19 @@ use forge::{FileDiff, LineKind};
 use markdown::highlight::{self, Token};
 use markdown::phone as document;
 
-const GUTTER: Pixels = px(40.);
-const MARKER: Pixels = px(16.);
+const GUTTER: Rems = design::rem(40.);
+const MARKER: Rems = design::rem(16.);
 const ADVANCE: f32 = 0.6;
 const OVERDRAW: Pixels = px(400.);
-const BUTTONS_GAP: Pixels = design::space::XXS;
-const CARD_ICON: Pixels = px(16.);
+const BUTTONS_GAP: Rems = design::space::XXS;
+const CARD_ICON: Rems = design::rem(16.);
 
 #[derive(Clone, Copy, Hash)]
 pub(super) enum Ground {
     Plain,
     Added,
     Deleted,
+    Marked,
 }
 
 pub(super) struct Line {
@@ -132,7 +134,7 @@ fn file_rows(file: &FileDiff, notes: &Notes, rows: &mut Vec<Item>) {
         .iter()
         .flat_map(|hunk| &hunk.lines)
         .map(|line| {
-            String::from_utf8_lossy(&line.bytes)
+            String::from_utf8_lossy(line.text.bytes())
                 .trim_end_matches('\n')
                 .to_owned()
         })
@@ -174,18 +176,27 @@ fn marker(kind: LineKind) -> char {
     }
 }
 
-pub(super) fn file_lines(texts: &[String], tokens: &[Vec<(Range<usize>, Token)>]) -> Vec<Item> {
+pub(super) fn file_lines(
+    texts: &[String],
+    tokens: &[Vec<(Range<usize>, Token)>],
+    marked: Option<(usize, usize)>,
+) -> Vec<Item> {
     texts
         .iter()
         .enumerate()
         .map(|(at, text)| {
+            let marked_here =
+                marked.is_some_and(|(first, last)| (first..=last).contains(&(at + 1)));
             Item::Line(Line {
                 number: Some(at as u64 + 1),
                 anchor: None,
                 marker: None,
                 text: text.clone(),
                 tokens: tokens.get(at).cloned().unwrap_or_default(),
-                ground: Ground::Plain,
+                ground: match marked_here {
+                    true => Ground::Marked,
+                    false => Ground::Plain,
+                },
             })
         })
         .collect()
@@ -319,7 +330,18 @@ pub(super) fn block(
     let reveal = rows
         .iter()
         .position(|row| matches!(row, Item::Composer(_)))
-        .map(|at| at.saturating_sub(1));
+        .map(|at| at.saturating_sub(1))
+        .or_else(|| {
+            rows.iter().position(|row| {
+                matches!(
+                    row,
+                    Item::Line(Line {
+                        ground: Ground::Marked,
+                        ..
+                    })
+                )
+            })
+        });
     let state = forge
         .lines
         .state(page, signature(&rows), rows.len(), reveal);
@@ -334,7 +356,9 @@ pub(super) fn block(
     });
     let look = Look {
         key,
-        lead: GUTTER + if marked { MARKER } else { design::space::SM },
+        lead: forge
+            .layout
+            .pixels(GUTTER + if marked { MARKER } else { design::space::SM }),
         window: px(forge.layout.width),
         wrapped,
         ladder: *ladder,
@@ -342,9 +366,11 @@ pub(super) fn block(
     };
     let width = match wrapped {
         true => look.window,
-        false => look
-            .window
-            .max(look.lead + widest(&rows, ladder) + design::space::BLOCK),
+        false => look.window.max(
+            look.lead
+                + widest(&rows, ladder, forge.layout.rem)
+                + forge.layout.pixels(design::space::BLOCK),
+        ),
     };
     let rows = Rc::new(rows);
     let paint = cx.processor(
@@ -365,7 +391,7 @@ pub(super) fn block(
         .into_any_element()
 }
 
-fn widest(rows: &[Item], ladder: &Ladder) -> Pixels {
+fn widest(rows: &[Item], ladder: &Ladder, rem: f32) -> Pixels {
     let most = rows
         .iter()
         .filter_map(|row| match row {
@@ -375,7 +401,7 @@ fn widest(rows: &[Item], ladder: &Ladder) -> Pixels {
         })
         .max()
         .unwrap_or(0);
-    ladder.code.size * (most as f32 * ADVANCE)
+    ladder.code.size.to_pixels(px(rem)) * (most as f32 * ADVANCE)
 }
 
 fn draw(
@@ -411,6 +437,7 @@ fn line_row(index: usize, line: &Line, look: &Look, cx: &mut Context<Forge>) -> 
         Ground::Plain => theme.background,
         Ground::Added => theme.success_soft,
         Ground::Deleted => theme.danger_soft,
+        Ground::Marked => theme.accent_soft,
     };
     let code = document::code_line(
         id(format!("{}-code-{index}", look.key)),
@@ -667,8 +694,6 @@ fn composer_card(forge: &Forge, look: &Look, cx: &mut Context<Forge>) -> Statefu
             theme,
         ));
     let field = Textarea::new(id("forge-comment-body"), &open.body, "Comment")
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
         .placeholder(words::COMMENT_PROMPT);
     let field = design::field(field, ladder, theme)
         .when(!error.is_empty(), |field| field.problem(error.clone()));

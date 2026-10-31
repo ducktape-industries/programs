@@ -18,6 +18,15 @@ pub struct Interface<O, Q, R, T> {
     pub returns: T,
 }
 
+#[derive(BorshSchema)]
+pub struct Stateful<O, Q, R, T, S> {
+    pub op: O,
+    pub query: Q,
+    pub reply: R,
+    pub returns: T,
+    pub tables: S,
+}
+
 // One op variant and the type its output is the borsh of, as `Program::RETURNS` lists them.
 #[derive(Clone, Copy)]
 pub struct Return {
@@ -35,6 +44,19 @@ pub const fn returns<T: BorshSchema>(op: &'static str) -> Return {
 fn declared<T: BorshSchema>(definitions: &mut BTreeMap<Declaration, Definition>) -> Declaration {
     T::add_definitions_recursively(definitions);
     T::declaration()
+}
+
+#[derive(Clone, Copy)]
+pub struct Table {
+    pub name: &'static str,
+    pub of: fn(&mut BTreeMap<Declaration, Definition>) -> Declaration,
+}
+
+pub const fn table<T: BorshSchema>(name: &'static str) -> Table {
+    Table {
+        name,
+        of: declared::<T>,
+    }
 }
 
 // A struct with a field per op variant `P::RETURNS` names, of the type that op returns.
@@ -70,6 +92,28 @@ where
     }
 }
 
+pub struct Tables<P>(PhantomData<P>);
+
+impl<P: Program> BorshSchema for Tables<P> {
+    fn add_definitions_recursively(definitions: &mut BTreeMap<Declaration, Definition>) {
+        let mut fields: Vec<(String, Declaration)> = Vec::new();
+        for Table { name, of } in P::TABLES {
+            let program = P::NAME;
+            let again = fields.iter().any(|(field, _)| field == name);
+            assert!(!again, "{program} declares its table {name} twice");
+            fields.push(((*name).to_owned(), of(definitions)));
+        }
+        let definition = Definition::Struct {
+            fields: Fields::NamedFields(fields),
+        };
+        add_definition(Self::declaration(), definition, definitions);
+    }
+
+    fn declaration() -> Declaration {
+        format!("Tables<{}>", P::NAME)
+    }
+}
+
 fn variants(definitions: &BTreeMap<Declaration, Definition>, op: &str) -> Vec<String> {
     match definitions.get(op) {
         Some(Definition::Enum { variants, .. }) => {
@@ -85,7 +129,12 @@ where
     P::Query: BorshSchema,
     P::Reply: BorshSchema,
 {
-    BorshSchemaContainer::for_type::<Interface<P::Op, P::Query, P::Reply, Returns<P>>>()
+    let keeps_no_tables = P::TABLES.is_empty();
+    if keeps_no_tables {
+        return BorshSchemaContainer::for_type::<Interface<P::Op, P::Query, P::Reply, Returns<P>>>(
+        );
+    }
+    BorshSchemaContainer::for_type::<Stateful<P::Op, P::Query, P::Reply, Returns<P>, Tables<P>>>()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,6 +144,7 @@ pub struct Roots<'s> {
     pub reply: &'s str,
     // none in a schema packed before its interface named what ops return
     pub returns: Option<&'s str>,
+    pub tables: Option<&'s str>,
 }
 
 pub fn roots(schema: &BorshSchemaContainer) -> Option<Roots<'_>> {
@@ -115,6 +165,7 @@ pub fn roots(schema: &BorshSchemaContainer) -> Option<Roots<'_>> {
         query: field("query")?,
         reply: field("reply")?,
         returns: field("returns"),
+        tables: field("tables"),
     })
 }
 
@@ -201,6 +252,34 @@ mod tests {
         }
     }
 
+    struct Keeper;
+
+    impl Program for Keeper {
+        const NAME: &'static str = "keeper";
+        type Op = Op;
+        type Query = ();
+        type Reply = ();
+        const TABLES: &'static [Table] = &[table::<u64>("count"), table::<Op>("op/")];
+
+        fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    struct Doubled;
+
+    impl Program for Doubled {
+        const NAME: &'static str = "doubled";
+        type Op = Op;
+        type Query = ();
+        type Reply = ();
+        const TABLES: &'static [Table] = &[table::<u64>("count"), table::<u32>("count")];
+
+        fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
     #[test]
     fn the_interface_names_what_each_declared_op_returns_and_no_other() {
         let schema = interface::<Timer>();
@@ -233,5 +312,23 @@ mod tests {
     #[should_panic(expected = "twice says what its op Cancel returns twice")]
     fn a_return_said_twice_fails_the_interface() {
         interface::<Twice>();
+    }
+
+    #[test]
+    fn a_program_that_keeps_tables_names_each_ones_row_type_under_tables() {
+        let schema = interface::<Keeper>();
+        schema.validate().unwrap();
+        let tables = roots(&schema).unwrap().tables.unwrap();
+        assert_eq!(
+            returned(&schema, tables),
+            Some(vec![("count", "u64"), ("op/", "Op")])
+        );
+        assert_eq!(roots(&interface::<Timer>()).unwrap().tables, None);
+    }
+
+    #[test]
+    #[should_panic(expected = "doubled declares its table count twice")]
+    fn a_table_declared_twice_fails_the_interface() {
+        interface::<Doubled>();
     }
 }

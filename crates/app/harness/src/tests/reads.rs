@@ -91,7 +91,7 @@ fn conversations_answers_each_row_with_its_topic_and_tally_in_the_order_threads_
     let call = tool_use("toolu_t", "thread_topic", json!({ "topic": "the plan" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_t");
+    let_call_run(chain, "toolu_t");
     chain.at(5, 0);
     model_says(
         chain,
@@ -129,18 +129,18 @@ fn only_a_turn_moves_last_turn_never_a_heard_post_a_result_a_notice_or_a_summary
     model_says(chain, json!([call]), "tool_use");
     let acked = frames(chain, thread);
     assert!(
-        matches!(&acked[..], [.., Body::Turn { .. }, Body::Receipt { .. }]),
+        matches!(&acked[..], [.., Body::Turn { .. }, Body::Result { .. }]),
         "{acked:?}"
     );
     assert_eq!(last_turn(chain, thread), Some(3));
     chain.at(4, 0);
-    relay_back(chain, "toolu_t");
+    let_call_run(chain, "toolu_t");
     let landed: Vec<Body> = frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
         .collect();
     assert!(
-        landed
+        !landed
             .iter()
             .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_t")),
         "{landed:?}"
@@ -401,7 +401,7 @@ fn frames_from_reads_a_span_from_a_seq_on_and_a_call_reads_alone() {
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     let whole = frames(chain, thread);
     assert_eq!(whole.len(), 3);
 

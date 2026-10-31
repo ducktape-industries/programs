@@ -11,8 +11,6 @@ use crate::state::Form;
 use crate::words;
 
 const SHEET: &str = "settings/photo";
-const THUMB: Pixels = design::space::BLOCK;
-const STEP: Pixels = design::space::SM;
 
 pub(crate) fn presses(
     view: &Settings,
@@ -115,7 +113,7 @@ pub(crate) fn sheet(
         .gap(design::space::LG)
         .p(design::SHEET_INSET)
         .child(frame(view, photo.preview.clone(), size, crop, cx, theme))
-        .children(zoom(size, crop, cx, theme))
+        .children(zoom(size, crop, view.rem, cx, theme))
         .child(
             div()
                 .text_type(ladder.secondary)
@@ -177,13 +175,14 @@ fn frame(
         .child(ring);
     let dragged =
         cx.listener(|v: &mut Settings, delta: &(Pixels, Pixels), _, cx| v.drag_photo(*delta, cx));
-    let stepped = cx.listener(|v: &mut Settings, event: &KeyDownEvent, _, cx| {
+    let step = design::space::SM.to_pixels(px(view.rem));
+    let stepped = cx.listener(move |v: &mut Settings, event: &KeyDownEvent, _, cx| {
         let none = px(0.);
         let by = match event.keystroke.key.as_str() {
-            "left" => (STEP, none),
-            "right" => (-STEP, none),
-            "up" => (none, STEP),
-            "down" => (none, -STEP),
+            "left" => (step, none),
+            "right" => (-step, none),
+            "up" => (none, step),
+            "down" => (none, -step),
             _ => return,
         };
         v.drag_photo(by, cx)
@@ -209,6 +208,7 @@ fn frame(
 fn zoom(
     size: (u32, u32),
     crop: Crop,
+    rem: f32,
     cx: &mut Context<Settings>,
     theme: &Theme,
 ) -> Option<impl IntoElement> {
@@ -216,15 +216,20 @@ fn zoom(
     if most <= 1. {
         return None;
     }
-    let travel = FRAME - f32::from(THUMB);
+    let root = px(rem);
+    let (thumb_side, step) = (
+        design::space::BLOCK.to_pixels(root),
+        design::space::SM.to_pixels(root),
+    );
+    let travel = FRAME - f32::from(thumb_side);
     let at = crop.zoom.ln() / most.ln();
     let slid = cx.listener(move |v: &mut Settings, delta: &(Pixels, Pixels), _, cx| {
         v.slide_zoom(f32::from(delta.0), travel, cx)
     });
     let stepped = cx.listener(move |v: &mut Settings, event: &KeyDownEvent, _, cx| {
         let by = match event.keystroke.key.as_str() {
-            "left" | "down" => -STEP,
-            "right" | "up" => STEP,
+            "left" | "down" => -step,
+            "right" | "up" => step,
             _ => return,
         };
         v.slide_zoom(f32::from(by), travel, cx)
@@ -232,7 +237,7 @@ fn zoom(
     let thumb = resize_handle(
         "settings/photo/zoom",
         div()
-            .size(THUMB)
+            .size(thumb_side)
             .rounded_full()
             .bg(theme.foreground)
             .border_2()
@@ -249,19 +254,19 @@ fn zoom(
     .focusable()
     .tab_stop(true)
     .on_key_down(stepped);
-    let half = f32::from(THUMB) / 2.;
+    let half = f32::from(thumb_side) / 2.;
     Some(
         div()
             .id("settings/photo/track")
             .relative()
             .w(px(FRAME))
-            .h(THUMB)
+            .h(thumb_side)
             .child(
                 div()
                     .absolute()
                     .left(px(half))
                     .right(px(half))
-                    .top(px(half) - design::space::HAIR / 2.)
+                    .top(px(half) - design::space::HAIR.to_pixels(root) / 2.)
                     .h(design::space::HAIR)
                     .bg(theme.border_strong),
             )

@@ -51,6 +51,7 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
+                Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| newest.get()),
                 Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", newest.get())]))
@@ -67,6 +68,8 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
+                Query::Asks { .. } => Reply::Asks(page(Vec::new())),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -97,8 +100,8 @@ fn a_post_above_a_reader_scrolled_up_adds_its_row_alone() {
     assert_eq!(
         commands(&cx),
         [wire::ListCommand::Splice {
-            start: ROOM_ROWS,
-            end: ROOM_ROWS,
+            start: ROOM_ROWS - 1,
+            end: ROOM_ROWS - 1,
             count: 1,
         },]
     );
@@ -134,6 +137,7 @@ fn an_older_page_lands_only_in_the_room_it_was_read_for() {
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
                 Query::Channels { .. } => Reply::Channels(page(Vec::new())),
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
+                Query::Asks { .. } => Reply::Asks(page(Vec::new())),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -146,7 +150,10 @@ fn an_older_page_lands_only_in_the_room_it_was_read_for() {
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert_eq!(room.id, "dm-7-8");
-        assert_eq!(room.messages.ready().map(Vec::len), Some(ROOM_ROWS));
+        assert_eq!(
+            room.messages.ready().map(|rows| rows.len()),
+            Some(ROOM_ROWS)
+        );
     });
     assert_eq!(older.get(), 4, "the older page was read through");
 }
@@ -305,6 +312,8 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| head),
+                Query::Asks { .. } => Reply::Asks(page(Vec::new())),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -319,6 +328,36 @@ fn seqs(view: &Entity<Chat>) -> (u64, u64, usize) {
         let rows = chat.room.as_ref().unwrap().messages.ready().unwrap();
         (rows[0].seq, rows[rows.len() - 1].seq, rows.len())
     })
+}
+
+#[test]
+fn a_landed_window_at_the_head_takes_new_messages_without_a_send() {
+    let head = Rc::new(Cell::new(1_000));
+    let (mut cx, view) = long_room(head.clone());
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("general/990".into());
+    cx.run_until_parked();
+    assert_eq!(seqs(&view).1, 1_000, "the window holds the head");
+    view.read(|chat| assert!(chat.room.as_ref().unwrap().landed));
+    head.set(1_001);
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_arrived(vec![channel("general", "General", 1_001)], cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(seqs(&view).1, 1_001, "the new message shows");
+    view.read(|chat| assert!(chat.room.as_ref().unwrap().landed, "still where it landed"));
+
+    let head = Rc::new(Cell::new(1_000));
+    let (mut cx, view) = long_room(head.clone());
+    let routes = cx.host().stream::<view::methods::HostRoute>();
+    routes.send("general/500".into());
+    cx.run_until_parked();
+    head.set(1_001);
+    cx.update(&view, |chat, _, cx| {
+        chat.channels_arrived(vec![channel("general", "General", 1_001)], cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(seqs(&view), (436, 564, 129), "a window far back stays put");
 }
 
 #[test]
@@ -340,7 +379,7 @@ fn a_landed_room_opens_on_its_message_and_pages_both_ways() {
             .1
             .logical_scroll_top()
     });
-    assert_eq!(offset.item_ix, 500 - 436);
+    assert_eq!(offset.item_ix, 500 - 437);
     assert_eq!(offset.offset_in_item, view::px(0.));
     assert!(
         !cx.has_text("Load older messages"),
@@ -526,6 +565,8 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
+                Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
+                Query::Asks { .. } => Reply::Asks(page(Vec::new())),
                 query => panic!("unexpected chat query: {query:?}"),
             })
         }));
@@ -651,6 +692,30 @@ fn newer_pages_of_replies_alone_read_on_to_the_head() {
 }
 
 #[test]
+fn newer_pages_of_replies_alone_keep_those_shown_in_the_channel() {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    threaded_shown(&cx, 1_100, past_100, |seq| seq == 700 || seq == 1_000);
+    tall(&mut cx);
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    read_to_the_foot(&mut cx, 60);
+    view.read(|chat| {
+        let rows = chat.room.as_ref().unwrap().messages.ready().unwrap();
+        let held: Vec<u64> = rows
+            .iter()
+            .map(|row| row.seq)
+            .filter(|seq| *seq > 124)
+            .collect();
+        assert_eq!(
+            held,
+            [700, 1_000],
+            "the replies chat shows in the channel, in order"
+        );
+    });
+}
+
+#[test]
 fn roots_past_a_run_of_replies_join_the_rows_the_reader_is_on() {
     let (mut cx, view) = threaded_room(510, |seq| (101..=500).contains(&seq).then_some(100));
     read_to_the_foot(&mut cx, 60);
@@ -723,7 +788,7 @@ fn a_link_to_a_reply_opens_its_thread_on_it_and_the_room_on_its_root() {
         assert_eq!(room.thread.as_ref().map(|thread| thread.root), Some(100));
     });
     assert!(cx.find("chat-thread-pane").is_some());
-    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(14));
+    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(13));
     assert_eq!(scrolled_to(&view, Pane::Thread), Some(50));
 }
 
@@ -757,7 +822,7 @@ fn a_link_to_a_root_closes_the_thread_beside_the_room() {
         assert_eq!(room.target, 250);
     });
     assert!(cx.find("chat-thread-pane").is_none());
-    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(49));
+    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(48));
 }
 
 #[test]

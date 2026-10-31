@@ -19,6 +19,25 @@
       }
     ],
     [
+      "Asked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "BTreeMap<String, String>",
       {
         "sequence": {
@@ -259,6 +278,29 @@
       }
     ],
     [
+      "CodeSection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "offset",
+                "u64"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Entry",
       {
         "struct": {
@@ -366,6 +408,49 @@
       }
     ],
     [
+      "Landed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "program",
+                "String"
+              ],
+              [
+                "change",
+                "Change"
+              ],
+              [
+                "before",
+                "Option<BlobId>"
+              ],
+              [
+                "by",
+                "Option<u64>"
+              ],
+              [
+                "asked",
+                "Option<Asked>"
+              ],
+              [
+                "source",
+                "Option<Provenance>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -390,6 +475,11 @@
               4,
               "ScheduleOverIn",
               "Op__ScheduleOverIn"
+            ],
+            [
+              5,
+              "Fold",
+              "Op__Fold"
             ]
           ]
         }
@@ -411,6 +501,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Fold",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -476,6 +574,26 @@
       }
     ],
     [
+      "Option<Asked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Asked"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -530,6 +648,26 @@
               1,
               "Some",
               "Holder"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Provenance>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Provenance"
             ]
           ]
         }
@@ -595,6 +733,29 @@
       }
     ],
     [
+      "PageResponse<Landed>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Landed>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Pending>",
       {
         "struct": {
@@ -607,6 +768,29 @@
               [
                 "items",
                 "Vec<Pending>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Sectioned>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Sectioned>"
               ],
               [
                 "next",
@@ -762,6 +946,16 @@
               12,
               "Renames",
               "Query__Renames"
+            ],
+            [
+              13,
+              "Sections",
+              "Query__Sections"
+            ],
+            [
+              14,
+              "Landed",
+              "Query__Landed"
             ]
           ]
         }
@@ -800,6 +994,21 @@
               [
                 "at_height",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Landed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -875,6 +1084,21 @@
     ],
     [
       "Query__Scheduled",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sections",
       {
         "struct": {
           "fields": {
@@ -966,6 +1190,16 @@
               9,
               "Renames",
               "Reply__Renames"
+            ],
+            [
+              10,
+              "Sections",
+              "Reply__Sections"
+            ],
+            [
+              11,
+              "Landed",
+              "Reply__Landed"
             ]
           ]
         }
@@ -978,6 +1212,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Landed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Landed>"
             ]
           }
         }
@@ -1093,6 +1339,18 @@
       }
     ],
     [
+      "Reply__Sections",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Sectioned>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Sources",
       {
         "struct": {
@@ -1165,6 +1423,86 @@
       }
     ],
     [
+      "SectionLayout",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Module",
+              "SectionLayout__Module"
+            ],
+            [
+              1,
+              "NoModule",
+              "SectionLayout__NoModule"
+            ],
+            [
+              2,
+              "Unread",
+              "SectionLayout__Unread"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "SectionLayout__Module",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<CodeSection>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SectionLayout__NoModule",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "SectionLayout__Unread",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Sectioned",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "code",
+                "BlobId"
+              ],
+              [
+                "layout",
+                "SectionLayout"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Source",
       {
         "struct": {
@@ -1223,6 +1561,19 @@
       }
     ],
     [
+      "Vec<CodeSection>",
+      {
+        "sequence": {
+          "elements": "CodeSection",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Entry>",
       {
         "sequence": {
@@ -1236,10 +1587,36 @@
       }
     ],
     [
+      "Vec<Landed>",
+      {
+        "sequence": {
+          "elements": "Landed",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Pending>",
       {
         "sequence": {
           "elements": "Pending",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Sectioned>",
+      {
+        "sequence": {
+          "elements": "Sectioned",
           "length_range": {
             "end": 4294967295,
             "start": 0

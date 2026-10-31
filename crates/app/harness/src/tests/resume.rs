@@ -162,6 +162,7 @@ fn a_swap_that_cut_off_an_unanswered_call_asks_again_once_egress_has_answered_it
     let deadline = request.made + egress::DEFAULT_WAIT;
     chain.at(deadline + 1, 0);
     assert!(notices(chain, thread).is_empty(), "egress answers by then");
+    serves_again(chain, &[SERVICE, RELAY]);
     chain.at(deadline + 2, 0);
     let [told]: [String; 1] = notices(chain, thread).try_into().unwrap();
     let cut = format!("the model call made at block {} was cut off", request.made);
@@ -217,7 +218,7 @@ fn a_swap_mid_reply_records_what_streamed_whole_and_its_call_runs_once() {
         "end_turn",
     );
     chain.at(deadline + 4, 0);
-    relay_back(chain, "toolu_1");
+    let_call_run(chain, "toolu_1");
     chain.at(deadline + 6, 0);
     let results = frames(chain, thread)
         .into_iter()

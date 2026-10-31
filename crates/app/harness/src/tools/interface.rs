@@ -1,7 +1,7 @@
 //! Tools over any program of the network by the schema and tools sections its code carries, in
 //! `borsh_json::discover`'s words: the programs that run, a program's index, one op or query
 //! unfolded with an example to edit, a query asked and its reply read back, and an op sent.
-use ::program::{Error, ExecCtx, QueryCtx, code, invalid};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, code, invalid};
 use borsh_json::discover::{self, Ask, Refusal, Side};
 use borsh_json::unread;
 use serde::Deserialize;
@@ -94,7 +94,7 @@ fn roster(ctx: &ExecCtx) -> Result<Value, Error> {
 
 #[derive(Deserialize)]
 pub(crate) struct QueryArgs {
-    program: String,
+    pub(crate) program: String,
     query: Value,
 }
 
@@ -118,10 +118,41 @@ impl ReadTool for Query {
     }
 }
 
+pub(crate) fn queried(ctx: &QueryCtx, tool: &str, input: &str) -> Option<QueryArgs> {
+    let is_a_query = tool == discover::QUERY;
+    if !is_a_query {
+        return None;
+    }
+    let args: QueryArgs = serde_json::from_str(input).ok()?;
+    let asks_harness = args.program == ctx.env().program;
+    match asks_harness {
+        true => None,
+        false => Some(args),
+    }
+}
+
+pub(crate) fn asked_of(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    args: &QueryArgs,
+) -> Result<Vec<u8>, Error> {
+    let interface = schema_of(ctx, &args.program)?;
+    let query = spoken(&args.query);
+    let asked = interface.encode_query(&query).map_err(refused)?;
+    Ok(crate::reading::asked_as(agent, &args.program, asked))
+}
+
+pub(crate) fn replied(ctx: &QueryCtx, program: &str, reply: &[u8]) -> Result<Value, Error> {
+    let interface = schema_of(ctx, program)?;
+    Ok(discover::replied(&interface, reply))
+}
+
 #[derive(Deserialize)]
 pub(crate) struct CallArgs {
     program: String,
     op: Value,
+    #[serde(default)]
+    rollback: bool,
 }
 
 pub(crate) struct Call;
@@ -133,7 +164,12 @@ impl Tool for Call {
     type Args = CallArgs;
 
     fn schema() -> Value {
-        discover::call_input()
+        let mut input = discover::call_input();
+        input["properties"]["rollback"] = json!({
+            "type": "boolean",
+            "description": "an explicit rollback: a programs Set, direct or as the validators' vote, may run code built from an ancestor of the source live under its name; false if omitted, and then a Set must descend from it"
+        });
+        input
     }
 
     fn run(ctx: &ExecCtx, _: &Seat, args: CallArgs) -> Result<Run, Error> {
@@ -144,6 +180,7 @@ impl Tool for Call {
         let writes = vec![Write {
             target: args.program,
             payload,
+            rollback: args.rollback,
         }];
         Ok(Run::Read { writes, read })
     }

@@ -129,15 +129,12 @@ pub enum Event {
     Pointer {
         touch: bool,
     },
-    /// The view's viewport: the body its root is laid out in, in logical
-    /// pixels, as the host knows it before the frame is drawn. Delivered
-    /// ahead of the first tick, on every change ahead of the draw that
-    /// shows it, and to a replacement before its first tree. The view
-    /// reads it as `Window::viewport_size()`; a list sizes its first
-    /// window from it.
+    /// The pane body the view lays out in and its window's root size (one rem), in logical px.
     Viewport {
         width: f32,
         height: f32,
+        #[serde(default = "default_rem")]
+        rem: f32,
     },
     /// The reader's UTC offset in minutes (`540` in Seoul, `-300` in New
     /// York in winter): ahead of the first tick and on every change, so
@@ -268,6 +265,23 @@ pub enum Event {
         handler: u32,
         files: Vec<crate::methods::Picked>,
     },
+    WebSocket {
+        handler: u32,
+        socket: u32,
+        event: crate::web::SocketEvent,
+    },
+    /// The host drew the frame asked for at `at_micros`, answering requests up to `requests_through`: `elapsed_micros` since the draw before when it answered that, else since the asking tick began.
+    AnimationFrame {
+        elapsed_micros: u64,
+        requests_through: u64,
+        #[serde(default)]
+        at_micros: u64,
+    },
+    /// A [`Node::Web`]'s page asked to open `url` in a new window (`window.open`, a link with `target=_blank`), to the node's `on_open`; the address is one the page's rule loads.
+    WebOpen {
+        handler: u32,
+        url: String,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -290,6 +304,10 @@ impl<'de> Deserialize<'de> for Event {
             None => Err(error),
         })
     }
+}
+
+fn default_rem() -> f32 {
+    13.
 }
 
 impl Event {
@@ -339,6 +357,9 @@ impl Event {
             | Self::Web { .. }
             | Self::Media { .. }
             | Self::FileDrop { .. } => 0,
+            Self::WebSocket { .. } => 10,
+            Self::AnimationFrame { .. } => 14,
+            Self::WebOpen { .. } => 17,
             Self::Unknown { .. } => u32::MAX,
         }
     }
@@ -402,6 +423,8 @@ pub struct Frame {
     /// yields more than one tick runs, a handler chain longer than one
     /// round — and wants the next tick now, not at the next event or answer.
     pub busy: bool,
+    #[serde(default)]
+    pub animation_frame: Option<u64>,
 }
 
 impl Frame {

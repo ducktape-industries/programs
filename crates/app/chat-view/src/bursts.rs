@@ -18,6 +18,12 @@ pub(crate) struct Burst {
     pub(crate) failures: usize,
 }
 
+pub(crate) struct Projected {
+    source: Rc<[ChatMessage]>,
+    groups: BTreeMap<String, Burst>,
+    messages: Rc<[ChatMessage]>,
+}
+
 pub(crate) struct Projection {
     pub(crate) messages: Rc<[ChatMessage]>,
     pub(crate) groups: BTreeMap<String, Burst>,
@@ -87,11 +93,12 @@ impl Chat {
             let targeted = messages[range.clone()].iter().any(|message| {
                 self.message_focused(pane, message.seq) || self.find_current() == Some(message.seq)
             });
+            let failures = failures(&messages[range.clone()]);
             let expanded = drawn
                 .burst_disclosures
                 .get(&first.id)
                 .copied()
-                .unwrap_or(targeted);
+                .unwrap_or(targeted || failures > 0);
             groups.insert(
                 first.id.clone(),
                 Burst {
@@ -99,7 +106,7 @@ impl Chat {
                     program: first.author.clone(),
                     count: range.len(),
                     expanded,
-                    failures: failures(&messages[range.clone()]),
+                    failures,
                 },
             );
             original_indices.push(range.start);
@@ -109,19 +116,45 @@ impl Chat {
             at = range.end;
         }
         original_indices.extend(at..messages.len());
+        drop(drawn);
         let messages = match groups.is_empty() {
             true => messages,
-            false => original_indices
-                .iter()
-                .map(|&at| messages[at].clone())
-                .collect::<Vec<_>>()
-                .into(),
+            false => self.projected(pane, messages, &groups, &original_indices),
         };
         Projection {
             messages,
             groups,
             original_indices,
         }
+    }
+
+    fn projected(
+        &self,
+        pane: Pane,
+        source: Rc<[ChatMessage]>,
+        groups: &BTreeMap<String, Burst>,
+        original_indices: &[usize],
+    ) -> Rc<[ChatMessage]> {
+        let mut drawn = self.drawn(pane).borrow_mut();
+        let kept = drawn
+            .projected
+            .as_ref()
+            .filter(|kept| Rc::ptr_eq(&kept.source, &source) && kept.groups == *groups)
+            .map(|kept| kept.messages.clone());
+        if let Some(messages) = kept {
+            return messages;
+        }
+        let messages: Rc<[ChatMessage]> = original_indices
+            .iter()
+            .map(|&at| source[at].clone())
+            .collect::<Vec<_>>()
+            .into();
+        drawn.projected = Some(Projected {
+            source,
+            groups: groups.clone(),
+            messages: messages.clone(),
+        });
+        messages
     }
 
     pub(crate) fn toggle_burst(&mut self, pane: Pane, id: &str, cx: &mut Context<Self>) {

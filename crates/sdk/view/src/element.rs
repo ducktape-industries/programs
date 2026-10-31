@@ -121,7 +121,9 @@ pub struct Lowering<'a> {
     lowered: usize,
     opaque: Vec<bool>,
     entities: Vec<u64>,
+    within: Vec<Vec<crate::memo::Key>>,
     tooltip: bool,
+    child_back: Option<(usize, u32)>,
 }
 
 pub(crate) fn wire_id(id: ElementId) -> wire::ElementIdWire {
@@ -130,6 +132,9 @@ pub(crate) fn wire_id(id: ElementId) -> wire::ElementIdWire {
 }
 
 impl<'a> Lowering<'a> {
+    pub(crate) fn rem_size(&self) -> gpui::Pixels {
+        self.window.rem_size()
+    }
     pub(crate) fn new(window: &'a mut Window, app: &'a mut App) -> Self {
         slots::begin_lowering(&app.inner.slots, None);
         app.inner.dense.borrow_mut().clear();
@@ -142,7 +147,9 @@ impl<'a> Lowering<'a> {
             lowered: 0,
             opaque: Vec::new(),
             entities: Vec::new(),
+            within: Vec::new(),
             tooltip: false,
+            child_back: None,
         }
     }
 
@@ -157,7 +164,9 @@ impl<'a> Lowering<'a> {
             lowered: 0,
             opaque: Vec::new(),
             entities: Vec::new(),
+            within: Vec::new(),
             tooltip: true,
+            child_back: None,
         }
     }
 
@@ -174,14 +183,52 @@ impl<'a> Lowering<'a> {
         entity: u64,
         lower: impl FnOnce(&mut Self) -> wire::Node,
     ) -> wire::Node {
+        let parents = self.entities.len();
         if let Some(&parent) = self.entities.last() {
             let mut memos = self.app.inner.memos.borrow_mut();
             memos.parents.insert(entity, parent);
         }
         self.entities.push(entity);
-        let node = lower(self);
+        let mut node = lower(self);
         self.entities.pop();
+        let is_a_child = parents > 0;
+        if is_a_child {
+            self.take_child_back(parents, entity, &mut node);
+        }
         node
+    }
+
+    fn take_child_back(&mut self, depth: usize, entity: u64, node: &mut wire::Node) {
+        let Some(back) = node
+            .interactivity_mut()
+            .and_then(|interactivity| interactivity.on_back.take())
+        else {
+            return;
+        };
+        self.take_child_back_from_its_check(entity);
+        let is_the_deepest = self.child_back.is_none_or(|(deepest, _)| depth >= deepest);
+        if is_the_deepest {
+            self.child_back = Some((depth, back));
+        }
+    }
+
+    fn take_child_back_from_its_check(&mut self, entity: u64) {
+        let mut memos = self.app.inner.memos.borrow_mut();
+        let kept = crate::memo::MemoId::Entity(entity);
+        let check = memos
+            .hits
+            .iter_mut()
+            .rev()
+            .find(|hit| hit.id == kept)
+            .and_then(|hit| hit.check.as_mut())
+            .and_then(wire::Node::interactivity_mut);
+        if let Some(interactivity) = check {
+            interactivity.on_back = None;
+        }
+    }
+
+    pub(crate) fn child_back(&self) -> Option<u32> {
+        self.child_back.map(|(_, back)| back)
     }
 
     pub(crate) fn memo(&mut self, memo: crate::memo::Memo) -> wire::Node {
@@ -225,24 +272,39 @@ impl<'a> Lowering<'a> {
         let id = key.id.clone();
         let (shell, check) = match checks {
             true => {
+                let inside = !self.within.is_empty();
                 let node = self.lower_anew(key, deps, build, frame);
-                (entry.shell, Some(node))
+                match inside {
+                    true => (node.clone(), Some(node)),
+                    false => (entry.shell, Some(node)),
+                }
             }
             false => {
                 self.row.take();
                 let dense = entry.dense.iter().cloned();
                 self.app.inner.dense.borrow_mut().extend(dense);
                 let shell = entry.shell.clone();
+                if let Some(open) = self.within.last_mut() {
+                    open.push(key.clone());
+                    open.extend(entry.within.iter().cloned());
+                }
+                let mut memos = self.app.inner.memos.borrow_mut();
+                for inner in &entry.within {
+                    if let Some(kept) = memos.entries.get_mut(inner) {
+                        kept.seen = frame;
+                    }
+                }
                 let entry = crate::memo::Entry {
                     seen: frame,
                     ..entry
                 };
-                self.app.inner.memos.borrow_mut().entries.insert(key, entry);
+                memos.entries.insert(key, entry);
                 (shell, None)
             }
         };
-        let hit = crate::memo::Hit { path, id, check };
-        self.app.inner.memos.borrow_mut().hits.push(hit);
+        let mut memos = self.app.inner.memos.borrow_mut();
+        memos.kept.push(id.clone());
+        memos.hits.push(crate::memo::Hit { path, id, check });
         shell
     }
 
@@ -255,11 +317,17 @@ impl<'a> Lowering<'a> {
     ) -> wire::Node {
         let dense_from = self.app.inner.dense.borrow().len();
         self.opaque.push(false);
+        self.within.push(Vec::new());
         slots::begin_journal(self.slots());
         let element = build(self.window, self.app);
         let mut node = self.lower_element(element);
         let journal = slots::end_journal(self.slots());
         let opaque = self.opaque.pop().expect("its own mark");
+        let within = self.within.pop().expect("its own memos");
+        if let Some(open) = self.within.last_mut() {
+            open.push(key.clone());
+            open.extend(within.iter().cloned());
+        }
         assert!(
             node.identity().is_some() || key.row.is_some(),
             "memo {} lowers to a node with no id: give the element it builds one",
@@ -274,6 +342,7 @@ impl<'a> Lowering<'a> {
                 journal,
                 dense,
                 seen: frame,
+                within,
             };
             self.app.inner.memos.borrow_mut().entries.insert(key, entry);
         }
@@ -421,7 +490,7 @@ impl Element for Div {
         } = *self;
         let id = interactivity.id.as_ref().map(|_| lowering.own_id());
         if id.is_some() {
-            reserve_vertical_scrollbar_gutter(&mut interactivity.base_style);
+            reserve_vertical_scrollbar_gutter(&mut interactivity.base_style, lowering.rem_size());
         }
         let style = lowering.style(&interactivity.base_style);
         let wire_interactivity = interactivity.into_wire(lowering);
@@ -438,15 +507,15 @@ impl Element for Div {
     }
 }
 
-fn reserve_vertical_scrollbar_gutter(style: &mut StyleRefinement) {
-    use gpui::{AbsoluteLength, DefiniteLength};
+fn reserve_vertical_scrollbar_gutter(style: &mut StyleRefinement, rem: gpui::Pixels) {
+    use gpui::DefiniteLength;
     if style.overflow.y != Some(Overflow::Scroll) {
         return;
     }
     let bar = crate::design::size::SCROLLBAR;
     let right = &mut style.padding.right;
     match right {
-        Some(DefiniteLength::Absolute(AbsoluteLength::Pixels(inset))) if *inset >= bar => {}
+        Some(DefiniteLength::Absolute(inset)) if inset.to_pixels(rem) >= bar => {}
         _ => *right = Some(bar.into()),
     }
 }
@@ -483,6 +552,7 @@ pub struct Input {
     on_change: Option<EventListener<wire::TextChange>>,
     on_key: Option<EventListener<gpui::KeyDownEvent>>,
     on_submit: Option<EventListener<()>>,
+    quiet: bool,
 }
 
 impl Input {
@@ -502,6 +572,12 @@ impl Input {
             placeholder: String::new(),
             options: wire::InputOptions {
                 label: label.into(),
+                text_input: wire::TextInput {
+                    autocorrect: true,
+                    autocapitalize: wire::Autocapitalize::Sentences,
+                    suggestions: true,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             secure: false,
@@ -510,7 +586,16 @@ impl Input {
             on_change: None,
             on_key: None,
             on_submit: None,
+            quiet: false,
         }
+    }
+
+    /// For a view that draws nothing of the text but what the host shows:
+    /// a change lands in the field without rendering the view, which renders
+    /// only where its `on_change` listener notifies.
+    pub fn quiet(mut self) -> Self {
+        self.quiet = true;
+        self
     }
 
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
@@ -549,14 +634,6 @@ impl Input {
         self
     }
 
-    // What a software keyboard is told (`TextInputConfiguration`'s fields
-    // but `secure`, which is `Input::secure`). gpui's default turns every
-    // assistance OFF (no autocorrect, no capitalization, no suggestions),
-    // so a field of free prose sets them on at the call site, and a field
-    // whose text is not prose (a name, a code, an address) says what it is
-    // (rule 7).
-
-    /// The platform may correct what is typed: off for a name, a code, an address.
     pub fn autocorrect(mut self, autocorrect: bool) -> Self {
         self.options.text_input.autocorrect = autocorrect;
         self
@@ -587,7 +664,8 @@ impl Input {
     /// Hears the host's text whenever it moves: typed, pasted, undone, or
     /// an asked-for edit landed. For a view that does more on a change than
     /// keep the text: the bound field already holds the change, and the
-    /// view already renders, when the listener runs.
+    /// view already renders unless the field is [`quiet`](Self::quiet),
+    /// when the listener runs.
     pub fn on_change(
         mut self,
         listener: impl Fn(&wire::TextChange, &mut Window, &mut App) + 'static,
@@ -641,12 +719,14 @@ impl Element for Input {
         let id = wire_id(this.id);
         let field = this.field.state().clone();
         crate::text::lowered_generation(field.generation);
-        let (bound, heard) = (this.field, this.on_change);
+        let (bound, heard, quiet) = (this.field, this.on_change, this.quiet);
         let on_change = Some(lowering.route(
             slots::Kind::Change,
             move |change: &wire::TextChange, window: &mut Window, app: &mut App| {
                 bound.apply(change);
-                app.notify();
+                if !quiet {
+                    app.notify();
+                }
                 if let Some(heard) = &heard {
                     heard(change, window, app);
                 }
@@ -715,6 +795,11 @@ impl Textarea {
 
     pub fn read_only(self, read_only: bool) -> Self {
         Self(self.0.read_only(read_only))
+    }
+
+    /// See [`Input::quiet`].
+    pub fn quiet(self) -> Self {
+        Self(self.0.quiet())
     }
 
     /// See [`Input::description`].
@@ -929,7 +1014,7 @@ mod bar_gutter_tests {
         let bar = crate::design::size::SCROLLBAR;
         let mut inset = crate::div().id("s").overflow_y_scroll().p(px(8.));
         let mut style = inset.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style);
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(bar.into()));
         assert_eq!(
             style.padding.left,
@@ -938,15 +1023,31 @@ mod bar_gutter_tests {
         );
         let mut wide = crate::div().id("s").overflow_y_scroll().pr(px(24.));
         let mut style = wide.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style);
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
         assert_eq!(style.padding.right, Some(px(24.).into()));
         let mut still = crate::div().p(px(8.));
         let mut style = still.style().clone();
-        reserve_vertical_scrollbar_gutter(&mut style);
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
         assert_eq!(
             style.padding.right,
             Some(px(8.).into()),
             "no scroll, no bar"
+        );
+    }
+
+    #[test]
+    fn a_rem_inset_is_measured_at_the_windows_root() {
+        let bar = crate::design::size::SCROLLBAR;
+        let mut rem = crate::div().id("s").overflow_y_scroll().pr(crate::Rems(1.));
+        let mut style = rem.style().clone();
+        reserve_vertical_scrollbar_gutter(&mut style, px(16.));
+        assert_eq!(style.padding.right, Some(crate::Rems(1.).into()));
+        let mut style = rem.style().clone();
+        reserve_vertical_scrollbar_gutter(&mut style, px(f32::from(bar) / 2.));
+        assert_eq!(
+            style.padding.right,
+            Some(bar.into()),
+            "half the bar at a small root"
         );
     }
 }

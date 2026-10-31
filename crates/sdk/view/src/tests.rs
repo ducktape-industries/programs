@@ -270,7 +270,7 @@ fn uniform_list_lowers_a_screenful_before_the_host_asks_and_grows_to_what_it_sho
     let (mut cx, _) = opened::<UniformProbe>();
     let (count, indices, children) = uniform_rows(&cx);
     assert_eq!(count, 2_000);
-    let row = f32::from(crate::design::size::ROW);
+    let row = f32::from(crate::design::size::ROW.to_pixels(cx.rem_size()));
     let rows = (crate::testing::VIEWPORT.1 / row).ceil() as usize;
     let margin = crate::list::MARGIN_ROWS as u32;
     let first: Vec<u32> = (0..rows as u32 + margin).collect();
@@ -535,7 +535,7 @@ fn a_uniform_window_grown_by_a_scroll_is_trimmed_by_the_hosts_range() {
 fn a_pane_resized_taller_lowers_the_rows_it_now_shows() {
     let (mut cx, _) = opened::<Scrolled>();
     cx.simulate_range("rows", 100..120);
-    let row = f32::from(crate::design::size::ROW);
+    let row = f32::from(crate::design::size::ROW.to_pixels(cx.rem_size()));
     cx.simulate_resize(766., 501. + 16. * row);
     let (_, rows, _) = uniform_rows(&cx);
     assert_eq!(missing(&rows, 100..136), [0u32; 0], "{rows:?}");
@@ -719,9 +719,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const DESCRIPTION: &'static str = "Words";
         const ICON: &'static str = "icons/hammer.svg";
         const TINT: Tint = Tint::Orange;
+        const GROUP: &'static str = "Monitor";
         const CAPABILITIES: &'static [Capability] = &[Capability::Clock, Capability::Program];
-        const MIN_WINDOW_WIDTH: u32 = 560;
-        const WINDOW_WIDTH: Option<u32> = Some(1180);
+        const MIN_WINDOW_WIDTH: Rems = design::rem(560.);
+        const WINDOW_WIDTH: Option<Rems> = Some(design::rem(1180.));
         fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
             App
         }
@@ -735,7 +736,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor",
             wire::WIRE_LEVEL
         )
     );
@@ -747,8 +748,16 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(manifest.icon, App::ICON);
     assert_eq!(manifest.tint, Tint::Orange);
     assert_eq!(manifest.width, Some(1180));
+    assert_eq!(
+        wire::manifest::sizes_root(std::str::from_utf8(&bytes).unwrap()),
+        Some(13)
+    );
+    assert_eq!(
+        wire::manifest::group(std::str::from_utf8(&bytes).unwrap()).as_deref(),
+        Some("Monitor")
+    );
     assert_eq!((&*manifest.name, &*manifest.description), ("App", "Words"));
-    assert_eq!(<UniformProbe as View>::MIN_WINDOW_WIDTH, 480);
+    assert_eq!(<UniformProbe as View>::MIN_WINDOW_WIDTH, design::rem(480.));
     assert_eq!(<UniformProbe as View>::WINDOW_WIDTH, None);
     assert_eq!(<UniformProbe as View>::DESCRIPTION, "");
     assert_eq!(<UniformProbe as View>::ICON, "");
@@ -761,4 +770,114 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(manifest.icon, "");
     assert_eq!(manifest.tint, Tint::None);
     assert_eq!(manifest.width, None);
+    assert_eq!(
+        wire::manifest::group(std::str::from_utf8(&bytes).unwrap()),
+        None
+    );
+}
+
+const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
+    crate::Manifested {
+        name: "App",
+        description: "",
+        capabilities: &[],
+        min_width,
+        icon: "",
+        tint: Tint::None,
+        width,
+        hosts: &[],
+        group: "",
+    }
+}
+
+#[test]
+fn a_window_size_writes_its_px_at_the_13_px_root() {
+    const VOICE: crate::Manifested = manifested(design::rem(300.), Some(design::rem(1200.)));
+    let text = VOICE.bytes::<{ VOICE.encoded_len() }>();
+    let manifest = wire::manifest::Manifest::parse(std::str::from_utf8(&text).unwrap()).unwrap();
+    assert_eq!((manifest.min_width, manifest.width), (300, Some(1200)));
+    const THIRTY_REM: crate::Manifested = manifested(Rems(30.), None);
+    let text = THIRTY_REM.bytes::<{ THIRTY_REM.encoded_len() }>();
+    let manifest = wire::manifest::Manifest::parse(std::str::from_utf8(&text).unwrap()).unwrap();
+    assert_eq!(manifest.min_width, 390);
+}
+
+#[test]
+#[should_panic(expected = "MIN_WINDOW_WIDTH is at least 1 px at the root")]
+fn a_min_width_under_a_px_is_refused() {
+    manifested(Rems(0.), None).bytes::<64>();
+}
+
+#[test]
+#[should_panic(expected = "WINDOW_WIDTH is at least MIN_WINDOW_WIDTH")]
+fn a_window_width_under_the_min_width_is_refused() {
+    manifested(design::rem(640.), Some(design::rem(600.))).bytes::<64>();
+}
+
+#[test]
+#[should_panic(expected = "a window width is a whole number of px at the root")]
+fn a_window_size_between_px_is_refused() {
+    manifested(Rems(18.7), None).bytes::<64>();
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Rooted;
+
+impl View for Rooted {
+    const NAME: &'static str = "Rooted";
+}
+
+impl Render for Rooted {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let class = crate::design::width_class(window.viewport_size().width, window.rem_size());
+        div()
+            .child(format!("{class:?} at {}", f32::from(window.rem_size())))
+            .child(
+                crate::anchored()
+                    .snap_to_window_with_margin(gpui::Edges::all(crate::design::space::SM))
+                    .child(div()),
+            )
+    }
+}
+
+fn margin_of(root: &wire::Node) -> Option<[f32; 4]> {
+    let mut margin = None;
+    crate::testing::chain(root, &mut |chain| {
+        if let Some(wire::Node::Anchored {
+            fit: wire::AnchoredFitMode::SnapToWindowWithMargin(edges),
+            ..
+        }) = chain.last()
+        {
+            margin = Some(*edges);
+        }
+        margin.is_some()
+    });
+    margin
+}
+
+#[test]
+fn a_view_lays_out_at_the_root_its_host_sends() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_resize(1000., 600.);
+    cx.open::<Rooted>();
+    assert!(
+        cx.texts().contains(&"Wide at 13".to_owned()),
+        "{:?}",
+        cx.texts()
+    );
+    assert_eq!(margin_of(cx.root()), Some([8.; 4]));
+    cx.simulate_rem_size(20.);
+    assert!(
+        cx.texts().contains(&"Medium at 20".to_owned()),
+        "{:?}",
+        cx.texts()
+    );
+    assert_eq!(
+        margin_of(cx.root()).map(|edges| edges.map(|edge| (edge * 100.).round() / 100.)),
+        Some([12.31; 4])
+    );
+    for unusable in [0., -4., f32::NAN, f32::INFINITY] {
+        cx.simulate_rem_size(unusable);
+        assert!(cx.texts().contains(&"Wide at 13".to_owned()), "{unusable}");
+    }
 }

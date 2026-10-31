@@ -36,6 +36,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
     let (channel_id, takes) = match op {
         Op::Seal { channel_id, .. }
         | Op::PostSealed { channel_id, .. }
+        | Op::PostSealedAlsoInChannel { channel_id, .. }
         | Op::Rekey { channel_id, .. }
         | Op::Wrap { channel_id, .. }
         | Op::Unopenable { channel_id, .. }
@@ -56,6 +57,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         } => (channel_id, Takes::Emoji(emoji)),
         Op::PostMessage { channel_id, .. }
         | Op::Post { channel_id, .. }
+        | Op::PostAlsoInChannel { channel_id, .. }
         | Op::EditMessage { channel_id, .. }
         | Op::Notify { channel_id, .. }
         | Op::NotifyWith { channel_id, .. }
@@ -68,11 +70,17 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
+        | Op::CreateForeignDm { .. }
         | Op::AdoptOwners { .. }
         | Op::WatchPlaces { .. }
         | Op::IndexText { .. }
         | Op::PublishDeviceKey { .. }
-        | Op::RetireDeviceKey { .. } => return None,
+        | Op::RetireDeviceKey { .. }
+        | Op::AddEmoji { .. }
+        | Op::RemoveEmoji { .. }
+        | Op::Migrate { .. }
+        | Op::FillPostedIn { .. }
+        | Op::SetRoomNames { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }
@@ -401,6 +409,7 @@ pub(crate) fn post_sealed(
     message_id: String,
     thread: Option<u64>,
     body: Body,
+    in_channel: bool,
 ) -> Result<(), Error> {
     ctx.sender_account()?;
     let current = current(ctx, &channel_id)?;
@@ -418,13 +427,14 @@ pub(crate) fn post_sealed(
         )));
     }
     let blocks = vec![Block::paragraph(crate::SEALED)];
-    crate::ops::write(
+    crate::ops::write_placed(
         ctx,
         sender,
         channel_id.clone(),
         message_id.clone(),
         blocks,
         thread,
+        in_channel,
     )?;
     let Some((_, seq)) = MESSAGE_IDS.get(ctx, &message_id)? else {
         return Err(wrong_state(format!("{message_id} was not written")));

@@ -43,15 +43,27 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 
 // The wire level this build speaks: 1 since J-085, when every reader
 // learned to step over what a later build appends (`codec.rs`, "Appends"),
-// and one more with each append after it. A view's manifest carries it
+// and one more with each append or new method kind after it. A view's manifest carries it
 // (line 6); a host reads every level, and sends a view only the events its
 // level reads ([`Event::level`]). A view built before J-085 carries a
 // [`WIRE_ID`] there, and is level 0. `tests/golden/levels/<level>.bin`
 // keeps each level's frame, and every one must still read. Level 2:
 // `op.put` takes a blob of any size. Level 3: `file.read`. Level 4:
 // `Node::Artifact` and the `artifact` capability; `socket.open`,
-// `socket.send`, `host.random` and the manifest's `hosts` line.
-pub const WIRE_LEVEL: u32 = 8;
+// `socket.send`, `host.random` and the manifest's `hosts` line. Level 10:
+// `Event::WebSocket` and `WebCommand::SocketAccept`, `SocketSend` and
+// `SocketClose`: a view serves a socket the page in its web pane opens.
+// Level 13: `Node::Artifact`'s `open`. Level 14: `Frame::animation_frame`,
+// `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and
+// `ModifiersChanged`:
+// when the host took each, on one monotonic clock. Level 15: `Notification`'s
+// `attention` and `answers`, and `notify.answered`. Level 16: the `vault`
+// capability and `vault.call`; the `screen` capability and `Node::Screen`.
+// Level 17: `clipboard.image`; `Node::Web`'s `on_open`, `Event::WebOpen`
+// and the `browse` capability. Level 18: the `recipient` capability, `recipient.list`,
+// `recipient.call` and `link.pane`. Level 19: `Place::AddDevice`. Level 20:
+// `Node::Screen`'s `audio`, and the manifest's `group` line.
+pub const WIRE_LEVEL: u32 = 20;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -101,7 +113,7 @@ pub use list::{
 mod widget;
 pub use widget::{WidgetCommand, WidgetTarget};
 pub mod web;
-pub use web::{WebCommand, WebState};
+pub use web::{SocketEvent, WebCommand, WebState};
 pub mod media;
 pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState};
 

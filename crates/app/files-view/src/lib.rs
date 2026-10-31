@@ -38,8 +38,9 @@ impl View for Files {
         Capability::Op,
         Capability::File,
         Capability::Clipboard,
+        Capability::Artifact,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 480;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.watch(cx);
@@ -51,6 +52,7 @@ impl Render for Files {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
         self.settle_policy(cx);
+        self.settle_showing(cx);
         if window.touch() {
             ui::phone::render(self, cx)
         } else {

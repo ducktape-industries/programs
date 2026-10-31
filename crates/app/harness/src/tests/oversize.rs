@@ -34,7 +34,7 @@ fn a_request_too_large_for_the_service_leaves_its_largest_result_out_and_asks_ag
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     let (text, _) = result_of(chain, thread, "toolu_l");
     chain.at(5, 0);
     let waiting = json!([{ "type": "text", "text": "Waiting for it." }]);
@@ -126,7 +126,7 @@ fn a_huge_result_a_give_up_already_moved_past_is_the_one_left_out_not_the_new_in
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     let (text, _) = result_of(chain, thread, "toolu_l");
     chain.at(5, 0);
     let waiting = json!([{ "type": "text", "text": "Waiting for it." }]);
@@ -200,7 +200,7 @@ fn a_huge_result_already_sealed_is_left_out_of_its_sealed_part_too() {
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     let (text, _) = result_of(chain, thread, "toolu_l");
     chain.at(5, 0);
     let waiting = json!([{ "type": "text", "text": "Waiting for it." }]);

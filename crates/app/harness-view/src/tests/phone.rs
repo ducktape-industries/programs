@@ -45,7 +45,7 @@ fn the_root_lists_the_agents_with_their_state_then_what_else_the_view_holds() {
     let (cx, _) = phone(Net::default(), EDDY);
     for text in [
         "Agents",
-        "garage · 1 relay node",
+        "garage",
         "My agents",
         "Scout",
         "Working",
@@ -90,7 +90,7 @@ fn an_empty_network_says_so_and_offers_create() {
 #[test]
 fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     let (mut cx, _) = phone(Net::default(), EDDY);
-    tap(&mut cx, &["agent-12"]);
+    tap(&mut cx, &["agent-12", "agent-tab-conversations"]);
     for text in [
         "account 12 · managed by Eddy",
         "In #general · waiting for the model",
@@ -101,22 +101,28 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
         "Current",
         "waiting for the model · 3 frames",
         "Setup",
+    ] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    tap(&mut cx, &["agent-tab-setup"]);
+    for text in [
         "Model, thinking, tools",
         "claude-sonnet-5-5 · model's default · 2 tools",
         "Configuration file",
         "/home/Eddy/agents/scout.md · only Eddy may change it",
         "System prompt",
         "1 line · “You are Scout.”",
-        "Usage",
-        "39,926 tokens over 1 conversation shown",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     assert!(!cx.has_text("#release · 3"));
-    tap(&mut cx, &["agent-sessions-closed"]);
+    tap(
+        &mut cx,
+        &["agent-tab-conversations", "agent-sessions-closed"],
+    );
     assert!(cx.has_text("#release · 3"), "{:?}", cx.texts());
     assert!(cx.back_handler().is_some());
-    tap(&mut cx, &["agent-part-model"]);
+    tap(&mut cx, &["agent-tab-setup", "agent-part-model"]);
     for text in [
         "Model",
         "4,096 tokens",
@@ -132,15 +138,15 @@ fn an_agent_page_says_what_it_does_and_opens_each_part_of_its_setup() {
     }
     cx.simulate_back();
     cx.run_until_parked();
-    tap(&mut cx, &["agent-part-prompt"]);
+    tap(&mut cx, &["agent-tab-setup", "agent-part-prompt"]);
     assert!(cx.has_text("You are Scout."), "{:?}", cx.texts());
     cx.simulate_back();
     cx.run_until_parked();
-    tap(&mut cx, &["agent-part-file"]);
+    tap(&mut cx, &["agent-tab-setup", "agent-part-file"]);
     assert!(cx.has_text("Only Eddy may change it"), "{:?}", cx.texts());
     cx.simulate_back();
     cx.run_until_parked();
-    assert!(cx.has_text("Conversations"), "{:?}", cx.texts());
+    assert!(cx.has_text("Conversations · 1"), "{:?}", cx.texts());
     cx.simulate_back();
     cx.run_until_parked();
     assert!(cx.has_text("My agents"), "{:?}", cx.texts());
@@ -236,7 +242,10 @@ fn the_agent_sheet_renames_suspends_and_revokes_for_its_manager() {
 #[test]
 fn a_conversation_hides_where_each_entry_is_and_a_long_press_opens_its_facts() {
     let (mut cx, _) = phone(Net::default(), EDDY);
-    tap(&mut cx, &["agent-12", "thread-7"]);
+    tap(
+        &mut cx,
+        &["agent-12", "agent-tab-conversations", "thread-7"],
+    );
     for text in [
         "#general · 7",
         "Scout · current conversation",
@@ -280,7 +289,15 @@ fn the_conversation_sheet_copies_its_link_opens_its_usage_and_closes_on_a_second
     let (mut cx, _) = phone(Net::default(), EDDY);
     cx.host()
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
-    tap(&mut cx, &["agent-12", "thread-7", "thread-actions"]);
+    tap(
+        &mut cx,
+        &[
+            "agent-12",
+            "agent-tab-conversations",
+            "thread-7",
+            "thread-actions",
+        ],
+    );
     for text in [
         "Open in chat",
         "Copy link",
@@ -334,7 +351,10 @@ fn a_stuck_conversation_says_nothing_recovers_it_and_what_waits() {
         },
     )];
     let (mut cx, _) = phone(net, EDDY);
-    tap(&mut cx, &["agent-12", "thread-7"]);
+    tap(
+        &mut cx,
+        &["agent-12", "agent-tab-conversations", "thread-7"],
+    );
     for text in [
         "Stuck",
         "Still waiting for the model",
@@ -352,14 +372,14 @@ fn a_stuck_conversation_says_nothing_recovers_it_and_what_waits() {
 #[test]
 fn no_node_and_a_refused_read_say_so_on_a_phone() {
     let net = Net {
-        serving: vec![(egress::RELAY.into(), 1)],
+        serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = phone(net, EDDY);
     tap(&mut cx, &["agent-12"]);
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("The model is not asked; the agent stays silent in chat. An operator assigns a node to the service and turns relay on."),
+        cx.has_text("The model is not asked; the agent stays silent in chat. An operator assigns a node to the service."),
         "{:?}",
         cx.texts()
     );
@@ -451,11 +471,12 @@ fn sweep() {
         assert_eq!(cx.back_handler(), None);
         tap(cx, &["agent-12", "agent-actions"]);
         cx.simulate_back();
-        tap(cx, &["agent-part-model", "setup-edit"]);
+        tap(cx, &["agent-tab-setup", "agent-part-model", "setup-edit"]);
         cx.simulate_back();
-        tap(cx, &["agent-part-usage"]);
-        cx.simulate_back();
-        tap(cx, &["thread-7", "thread-actions"]);
+        tap(
+            cx,
+            &["agent-tab-conversations", "thread-7", "thread-actions"],
+        );
         cx.simulate_back();
         long_press(cx, "entry-1");
         cx.simulate_back();
@@ -488,4 +509,19 @@ fn the_root_folds_a_revoked_agent_away_until_it_is_opened() {
 
     let (cx, _) = phone(Net::default(), EDDY);
     assert!(cx.find("agents-revoked").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_metrics_tab_reads_the_figures_and_a_row_opens_its_calls() {
+    let (mut cx, _) = phone(Net::default(), EDDY);
+    tap(&mut cx, &["agent-12"]);
+    for text in ["Tokens", "117", "Failure rate", "reported-model"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    tap(&mut cx, &["usage-models-0", "usage-call-1"]);
+    assert!(
+        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write · 2 tool calls asked"),
+        "{:?}",
+        cx.texts()
+    );
 }

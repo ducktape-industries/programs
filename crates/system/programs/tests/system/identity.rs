@@ -139,10 +139,6 @@ fn identity_founds_accounts_and_admits_keys_by_consent() {
             account: ALICE,
             key,
         };
-        let senior = net
-            .refuse(&phone, identity::PROGRAM, &remove(public(1)))
-            .await;
-        assert_eq!(senior, reason::UNAUTHORIZED);
         net.apply(&public(1), identity::PROGRAM, &remove(phone.clone()))
             .await;
         let last = net

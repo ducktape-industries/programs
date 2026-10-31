@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use describe::{Description, Field, Value, field};
 
 use crate::{
-    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, hex, notice_text,
-    plain_text,
+    Notices, Op, PeerMessage, PeerWrite, PostPolicy, Principal, dm_peers, hex, is_direct,
+    notice_text, plain_text,
 };
 
 fn noticed(
@@ -53,6 +53,20 @@ pub fn describe(op: &Op) -> Description {
                 ],
             };
         }
+        Op::CreateForeignDm { counterpart, name } => {
+            let with = format!(
+                "account {} of network {}",
+                counterpart.account,
+                hex(&counterpart.network)
+            );
+            return Description {
+                title: "Open a DM with a user of another network".into(),
+                fields: vec![
+                    field("with", Value::text(with)),
+                    field("name", Value::text(name)),
+                ],
+            };
+        }
         Op::RenameChannel { channel_id, name } => (
             "Rename channel",
             channel_id,
@@ -84,6 +98,18 @@ pub fn describe(op: &Op) -> Description {
         } => {
             let text = plain_text(&crate::parse_message(text));
             return posted(channel_id, message_id, text, thread);
+        }
+        Op::PostAlsoInChannel {
+            channel_id,
+            message_id,
+            blocks,
+            thread,
+        } => {
+            let text = plain_text(blocks);
+            let mut said = posted(channel_id, message_id, text, &Some(*thread));
+            said.fields
+                .push(field("also in the channel", Value::Text("yes".into())));
+            return said;
         }
         Op::EditMessage {
             channel_id,
@@ -193,10 +219,40 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![field("channel", Value::text(channel_id))],
             };
         }
+        Op::AddEmoji { name, .. } => {
+            return Description {
+                title: format!("Add the custom emoji :{name}:"),
+                fields: vec![field("name", Value::text(name))],
+            };
+        }
+        Op::RemoveEmoji { name } => {
+            return Description {
+                title: format!("Remove the custom emoji :{name}:"),
+                fields: vec![field("name", Value::text(name))],
+            };
+        }
+        Op::Migrate { height, .. } => {
+            return Description {
+                title: "Move place watchers to their renamed program ids".to_owned(),
+                fields: vec![field("height", Value::count(*height))],
+            };
+        }
         Op::IndexText { .. } => {
             return Description {
                 title: "Index messages for search".to_owned(),
                 fields: vec![],
+            };
+        }
+        Op::FillPostedIn { .. } => {
+            return Description {
+                title: "List the rooms accounts wrote in before chat kept that list".to_owned(),
+                fields: vec![],
+            };
+        }
+        Op::SetRoomNames { patterns } => {
+            return Description {
+                title: "Set the names this network's rooms take".to_owned(),
+                fields: vec![field("patterns", Value::text(patterns.join(", ")))],
             };
         }
         Op::Watch {
@@ -323,6 +379,21 @@ pub fn describe(op: &Op) -> Description {
                 under(*thread),
             ],
         ),
+        Op::PostSealedAlsoInChannel {
+            channel_id,
+            message_id,
+            thread,
+            epoch,
+            ..
+        } => (
+            "Sealed message also in the channel",
+            channel_id,
+            vec![
+                field("message", Value::text(message_id)),
+                field("epoch", Value::text(epoch.to_string())),
+                under(Some(*thread)),
+            ],
+        ),
         Op::Rekey {
             channel_id,
             epoch,
@@ -384,9 +455,9 @@ fn posted(channel_id: &str, message_id: &str, text: String, thread: &Option<u64>
         ),
     ]);
     Description {
-        title: match dm_peers(channel_id) {
-            Some(_) => "Direct message".into(),
-            None => format!("Post in #{channel_id}"),
+        title: match is_direct(channel_id) {
+            true => "Direct message".into(),
+            false => format!("Post in #{channel_id}"),
         },
         fields,
     }
@@ -415,9 +486,9 @@ fn entries(meta: &BTreeMap<String, String>) -> Value {
 }
 
 fn room_title(channel_id: &str) -> String {
-    match dm_peers(channel_id) {
-        Some(_) => "DM".into(),
-        None => format!("#{channel_id}"),
+    match is_direct(channel_id) {
+        true => "DM".into(),
+        false => format!("#{channel_id}"),
     }
 }
 

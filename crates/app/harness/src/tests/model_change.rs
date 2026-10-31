@@ -91,6 +91,9 @@ fn existing_history_stays_and_pin_changes_only_after_destination_answers() {
     assert_eq!(sent["model"], "claude-next");
     assert!(sent.to_string().contains("Keep this decision"));
     assert_eq!(sent["system"][0]["text"], "Keep this opening.");
+    let last = &sent["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert!(last.to_string().contains("Model change requested"));
     assert_eq!(kept(chain, thread), Some(settings(MODEL)));
     chain.at(5, 0);
     answer(
@@ -152,10 +155,11 @@ fn request_during_active_model_waits_for_that_actual_answer() {
     super::kept::done(chain);
     chain.at(4, 0);
     destination_window(chain, WINDOW);
-    assert_eq!(
-        provider_body(chain, &open_request(chain).0)["model"],
-        "claude-next"
-    );
+    let sent = provider_body(chain, &open_request(chain).0);
+    assert_eq!(sent["model"], "claude-next");
+    let last = &sent["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["role"], "user");
+    assert!(last.to_string().contains("Model change requested"));
 }
 
 #[test]
@@ -369,8 +373,6 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         )]),
         "tool_use",
     );
-    let before = assigned(chain, RELAY);
-    assert_eq!(before.len(), 1);
     change(&world, thread, false);
     chain.at(4, 0);
     super::kept::done(chain);
@@ -380,14 +382,8 @@ fn outstanding_ordinary_tool_is_not_replayed_or_a_switch_gate() {
         provider_body(chain, &open_request(chain).0)["model"],
         "claude-next"
     );
-    assert_eq!(
-        assigned(chain, RELAY)
-            .iter()
-            .map(|row| row.id)
-            .collect::<Vec<_>>(),
-        before.iter().map(|row| row.id).collect::<Vec<_>>()
-    );
-    relay_back(chain, "toolu_once");
+    assert!(assigned(chain, RELAY).is_empty());
+    let_call_run(chain, "toolu_once");
     let Reply::Call(Some(call)) = chain
         .query(
             PROGRAM,
@@ -691,4 +687,25 @@ fn a_destination_refused_for_good_gives_its_account_back() {
         ModelChangeState::Failed { .. }
     ));
     assert_eq!(super::accounts::offer_busy(chain, "a"), 0);
+}
+
+#[test]
+fn a_change_names_each_setting_it_moves() {
+    let provider = model_wire::anthropic::PROVIDER;
+    let compacting = ModelKept {
+        compact_at: Some(450_000),
+        ..settings(MODEL)
+    };
+    assert_eq!(
+        crate::model_change::changes(&settings(MODEL), &compacting),
+        format!("model unchanged ({provider}/{MODEL}), compact_at default → 450000")
+    );
+    let thinking = ModelKept {
+        thinking: Some(crate::config::Thinking::High),
+        ..settings("claude-next")
+    };
+    assert_eq!(
+        crate::model_change::changes(&settings(MODEL), &thinking),
+        format!("model {provider}/{MODEL} → {provider}/claude-next, thinking default → high")
+    );
 }

@@ -8,7 +8,7 @@ fn bound() -> Map<String, Value> {
     let Value::Object(bound) = json!({
         "number": 7,
         "repo": "notes",
-        "change": { "Change": { "source_head": "abc", "reviews": [{ "id": 4 }] } },
+        "change": { "change": { "source_head": "abc", "reviews": [{ "id": 4 }] } },
     }) else {
         unreachable!()
     };
@@ -17,24 +17,24 @@ fn bound() -> Map<String, Value> {
 
 #[test]
 fn a_reference_alone_keeps_its_type_and_inside_text_is_written_in() {
-    let body = json!({ "SquashMerge": {
+    let body = json!({ "squash_merge": {
         "repo": "$repo",
         "change": "$number",
-        "expected_from": "$change.Change.source_head",
-        "first": "$change.Change.reviews.0.id",
+        "expected_from": "$change.change.source_head",
+        "first": "$change.change.reviews.0.id",
         "message": "Merge #$number of $repo.",
-        "held": { "Ref": ["$change.Change.reviews"] },
+        "held": { "ref": ["$change.change.reviews"] },
     } });
     let said = filled(&body, &bound(), &BTreeSet::new()).unwrap();
     assert_eq!(
         said,
-        json!({ "SquashMerge": {
+        json!({ "squash_merge": {
             "repo": "notes",
             "change": 7,
             "expected_from": "abc",
             "first": 4,
             "message": "Merge #7 of notes.",
-            "held": { "Ref": [[{ "id": 4 }]] },
+            "held": { "ref": [[{ "id": 4 }]] },
         } })
     );
 }
@@ -62,14 +62,14 @@ fn a_doubled_dollar_is_one_and_a_dollar_before_no_name_is_refused() {
 #[test]
 fn a_path_that_reaches_nothing_says_where_it_stopped() {
     let missing = filled(
-        &json!("$change.Change.target_head"),
+        &json!("$change.change.target_head"),
         &bound(),
         &BTreeSet::new(),
     )
     .unwrap_err();
     assert_eq!(
         missing,
-        "$change.Change has no target_head: it is an object"
+        "$change.change has no target_head: it is an object"
     );
     let deeper = filled(&json!("$repo.name"), &bound(), &BTreeSet::new()).unwrap_err();
     assert_eq!(deeper, "$repo has no name: it is a string");
@@ -90,12 +90,77 @@ fn an_absent_optional_input_leaves_its_key_out_and_is_refused_inside_text_or_a_l
 }
 
 #[test]
-fn a_path_names_a_variant_by_its_rust_name_or_in_snake_case() {
+fn a_path_names_a_variant_in_snake_case_only() {
     let Value::Object(bound) = json!({ "merged": { "merged": { "oid": "ab" } } }) else {
         unreachable!()
     };
-    for path in ["$merged.Merged.oid", "$merged.merged.oid"] {
-        let said = filled(&json!(path), &bound, &BTreeSet::new()).unwrap();
-        assert_eq!(said, json!("ab"), "{path}");
+    let said = filled(&json!("$merged.merged.oid"), &bound, &BTreeSet::new()).unwrap();
+    assert_eq!(said, json!("ab"));
+    let rust = filled(&json!("$merged.Merged.oid"), &bound, &BTreeSet::new()).unwrap_err();
+    assert_eq!(rust, "$merged has no Merged: it is an object");
+}
+
+#[test]
+fn control_cursor_selects_a_branch_and_restores_nested_bindings() {
+    use super::flow::{Cursor, Node};
+    let branch = Node::If(
+        json!("$flag"),
+        vec![Node::Send(1)].into(),
+        vec![Node::Send(2)].into(),
+    );
+    for (flag, selected) in [(true, 1), (false, 2)] {
+        let mut bound = Map::from_iter([("flag".into(), json!(flag))]);
+        let original = bound.clone();
+        let mut cursor = Cursor::new(vec![branch.clone(), Node::Send(3)].into());
+        let absent = BTreeSet::new();
+        assert_eq!(cursor.next(&mut bound, &absent).unwrap(), Some(selected));
+        bound.insert("local".into(), json!("reply"));
+        assert_eq!(cursor.next(&mut bound, &absent).unwrap(), Some(3));
+        assert_eq!(bound, original);
+        assert_eq!(cursor.next(&mut bound, &absent).unwrap(), None);
+    }
+}
+
+#[test]
+fn control_cursor_resumes_each_body_in_order_without_leaking_previous_results() {
+    use super::flow::{Cursor, Node};
+    let body = vec![Node::Send(0), Node::Send(1)].into();
+    let each = Node::Each(json!(["a", "b"]), "item".into(), body);
+    let mut cursor = Cursor::new(vec![each, Node::Send(2)].into());
+    let mut bound = Map::new();
+    let absent = BTreeSet::new();
+    for item in ["a", "b"] {
+        assert_eq!(cursor.next(&mut bound, &absent).unwrap(), Some(0));
+        assert_eq!(bound["item"], json!(item));
+        assert!(!bound.contains_key("reply"));
+        bound.insert("reply".into(), json!(item));
+        assert_eq!(cursor.next(&mut bound, &absent).unwrap(), Some(1));
+        assert_eq!(bound["reply"], json!(item));
+    }
+    assert_eq!(cursor.next(&mut bound, &absent).unwrap(), Some(2));
+    assert!(bound.is_empty());
+    assert_eq!(cursor.next(&mut bound, &absent).unwrap(), None);
+}
+
+#[test]
+fn control_cursor_skips_empty_lists_and_rejects_wrong_operand_types() {
+    use super::flow::{Cursor, Node};
+    let mut bound = Map::new();
+    let absent = BTreeSet::new();
+    let empty = Node::Each(json!([]), "item".into(), vec![Node::Send(0)].into());
+    let mut cursor = Cursor::new(vec![empty, Node::Send(1)].into());
+    assert_eq!(cursor.next(&mut bound, &absent).unwrap(), Some(1));
+    for (node, why) in [
+        (
+            Node::If(json!(1), vec![].into(), vec![].into()),
+            "if: expected a boolean",
+        ),
+        (
+            Node::Each(json!(false), "item".into(), vec![].into()),
+            "each: expected an array",
+        ),
+    ] {
+        let mut cursor = Cursor::new(vec![node].into());
+        assert_eq!(cursor.next(&mut bound, &absent).unwrap_err(), why);
     }
 }

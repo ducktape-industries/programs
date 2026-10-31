@@ -51,9 +51,6 @@ pub fn list(
     }
     let timeline = pane == Pane::Timeline;
     content
-        .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
-            el.child(older)
-        })
         .when(!messages.is_empty(), |el| {
             el.child(
                 div()
@@ -63,10 +60,11 @@ pub fn list(
                     .flex_1()
                     .min_h(px(0.))
                     .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
-                    .when(timeline, |el| {
-                        el.when_some(jump_to_latest(chat, cx, theme, ladder), |el, jump| {
-                            el.child(jump)
-                        })
+                    .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
+                        el.child(jump)
+                    })
+                    .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
+                        el.child(older)
                     }),
             )
         })
@@ -108,13 +106,21 @@ fn older(chat: &Chat, theme: &Theme) -> Option<AnyElement> {
     if !chat.older_loading() {
         return None;
     }
-    let row = div()
+    let label = div()
         .id("chat-load-older")
+        .px_2()
+        .bg(theme.background)
+        .text_color(theme.muted)
+        .child(words::LOADING_OLDER);
+    let row = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .right_0()
         .flex()
         .justify_center()
         .p_2()
-        .text_color(theme.muted)
-        .child(words::LOADING_OLDER);
+        .child(label);
     Some(row.into_any_element())
 }
 
@@ -199,14 +205,21 @@ fn grid(
         .get(at)
         .filter(|message| !message.pending && !message.deleted)
         .map(|message| (message.seq, message.rev));
+    let own = chat.own_message_under_keys(pane, messages, messages.get(at));
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
-        let Some((seq, rev)) = asked.filter(|_| design::asks_for_menu(&event.keystroke)) else {
+        let shortcut =
+            own.and_then(|own| Some((own.seq, own.rev, own.mode_for(&event.keystroke)?)));
+        let menu = asked
+            .filter(|_| design::asks_for_menu(&event.keystroke))
+            .map(|(seq, rev)| (seq, rev, Mode::More));
+        let Some((seq, rev, mode)) = shortcut.or(menu) else {
             return;
         };
         chat.layout.press = chat.key_spot(pane);
-        chat.open_menu(pane, seq, rev, Mode::More, window, cx);
+        chat.open_menu(pane, seq, rev, mode, window, cx);
         cx.notify();
     });
+    let grid = grid.when_some(own, |grid, own| grid.consumes_keys(own.keys()));
     (grid.on_key_down(keys), active_id, cell)
 }
 
@@ -323,8 +336,6 @@ fn rows(
                 message: message.clone(),
                 pane,
                 active,
-                set,
-                markers: (day.clone(), unread),
                 shared: shared.clone(),
                 ladder,
                 face: message
@@ -333,30 +344,17 @@ fn rows(
                     .map(|author| chat.faces.dep(author, cx)),
             };
             let id = message.id.clone();
+            let shown = message.clone();
             let row = format!("chat-message-{id}-drawn");
-            let drawn = cx.memo(row, deps, move |chat, _, cx| {
-                row_of(
-                    chat,
-                    message,
-                    (day, unread),
-                    pane,
-                    active,
-                    set,
-                    cx,
-                    &theme,
-                    &ladder,
-                )
+            let body = cx.memo(row, deps, move |chat, _, cx| {
+                body_of(chat, message, pane, active, cx, &theme, &ladder)
             });
+            let body = body.into_any_element();
+            let row = message::row(chat, &shown, pane, set, body, cx);
+            let drawn = marked(&id, row, (day, unread), &theme);
             let drawn = match group {
-                Some(burst) => super::bursts::row(
-                    pane,
-                    burst,
-                    Some(drawn.into_any_element()),
-                    cx,
-                    &theme,
-                    &ladder,
-                ),
-                None => drawn.into_any_element(),
+                Some(burst) => super::bursts::row(pane, burst, Some(drawn), cx, &theme, &ladder),
+                None => drawn,
             };
             crate::listing::edged(chat, pane, original_indices[at], &id, drawn, cx)
         }),
@@ -368,61 +366,64 @@ fn rows(
     grid.flex().flex_col().flex_1().min_h(px(0.)).child(list)
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the card's own arguments, and the markers above it"
-)]
-fn row_of(
+fn body_of(
     chat: &mut Chat,
     message: ChatMessage,
-    (day, unread): (Option<String>, bool),
     pane: Pane,
     active: Option<usize>,
-    set: (usize, usize),
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let day = day.map(|day| day_marker(&message.id, day, theme).into_any_element());
-    let unread = unread.then(|| unread_marker(theme));
     let id = message.id.clone();
-    let marked = format!("chat-message-{id}-marked");
-    let (card, controls) = message::card(chat, message, pane, active, set, cx, theme, ladder);
+    let (body, controls) = message::card(chat, message, pane, active, cx, theme, ladder);
     if active.is_some() {
         let cursor = chat.cursor_mut(pane);
         cursor.controls = controls;
         cursor.controls_of = Some(id);
     }
+    body
+}
+
+fn marked(
+    id: &str,
+    row: AnyElement,
+    (day, unread): (Option<String>, bool),
+    theme: &Theme,
+) -> AnyElement {
+    let day = day.map(|day| day_marker(id, day, theme).into_any_element());
+    let unread = unread.then(|| unread_marker(theme));
     if day.is_none() && unread.is_none() {
-        return card;
+        return row;
     }
     div()
-        .id(marked)
+        .id(format!("chat-message-{id}-marked"))
         .w_full()
         .flex()
         .flex_col()
         .children(day)
         .children(unread)
-        .child(card)
+        .child(row)
         .into_any_element()
 }
 
 fn jump_to_latest(
     chat: &Chat,
+    pane: Pane,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let room = chat.room.as_ref()?;
-    if room.filter.is_some() {
+    if !chat.latest_offered(pane) {
         return None;
     }
-    if !room.landed && room.at_tail {
-        return None;
-    }
-    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_to_newest(cx));
+    let (id, button) = match pane {
+        Pane::Timeline => ("chat-jump-latest", "chat-jump-latest-button"),
+        Pane::Thread => ("chat-thread-jump-latest", "chat-thread-jump-latest-button"),
+    };
+    let latest = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.jump_latest(pane, cx));
     let jump = div()
-        .id("chat-jump-latest")
+        .id(id)
         .absolute()
         .left_0()
         .right_0()
@@ -430,7 +431,7 @@ fn jump_to_latest(
         .flex()
         .justify_center()
         .child(div().bg(theme.background).shadow_lg().child(super::button(
-            "chat-jump-latest-button",
+            button,
             "Jump to latest",
             ladder,
             theme,

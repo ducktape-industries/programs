@@ -27,66 +27,94 @@
 //! - words: [`sentence`], [`failure`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
+mod blocks;
+mod chart;
 mod format;
+#[cfg(test)]
+mod gallery_tests;
 mod pages;
+mod parts;
 pub mod placeholder;
+#[cfg(test)]
+mod web_tests;
 mod words;
+pub use blocks::{
+    Column, cell, fact, figures, legend, section, section_bar, share_part, share_row, share_track,
+    status_line, table_head, table_row, widths,
+};
+pub use chart::{
+    Chart, Series, Span, Stacks, chart, column_at, nearest, plot, shade, stacked, time_at, trace,
+};
 pub(crate) use format::set_utc_offset;
 pub use format::{ago, clock, date, day, grouped, initial, local, plural};
-pub use pages::{CAPSULE_CLEARANCE, Nav, Page, Pages, page};
+pub use pages::{CAPSULE_CLEARANCE, Nav, Page, PageHeader, Pages, page, page_header};
+pub use parts::{Figure, Meter, Tone, figure, meter, status};
 pub use words::{failure, sentence};
 
 use crate::element::Capitals;
 use crate::prelude::*;
-use crate::{AnyElement, Div, FontWeight, Hsla, Pixels, Stateful, StyleRefinement};
+use crate::{AnyElement, Div, FontWeight, Hsla, Pixels, Rems, Stateful, StyleRefinement};
 pub use gpui::Orientation;
 use gpui::{BoxShadow, ScrollStrategy};
 
+pub const ROOT: f64 = ::design::ROOT;
+
+pub const fn rem(px: f64) -> Rems {
+    Rems((px / ROOT) as f32)
+}
+
+pub fn of_px(length: Pixels) -> Rems {
+    Rems(f32::from(length) / ROOT as f32)
+}
+
 /// [`type_scale`] as sizes an element takes.
 pub mod text {
-    use crate::{Pixels, px};
+    use super::rem;
+    use crate::Rems;
 
-    pub const TITLE: Pixels = px(::design::type_scale::TITLE as f32);
-    pub const SECTION: Pixels = px(::design::type_scale::SECTION as f32);
-    pub const BODY: Pixels = px(::design::type_scale::BODY as f32);
-    pub const SECONDARY: Pixels = px(::design::type_scale::SECONDARY as f32);
-    pub const CAPTION: Pixels = px(::design::type_scale::CAPTION as f32);
-    pub const MONO: Pixels = px(::design::type_scale::MONO as f32);
+    pub const TITLE: Rems = rem(::design::type_scale::TITLE);
+    pub const SECTION: Rems = rem(::design::type_scale::SECTION);
+    pub const BODY: Rems = rem(::design::type_scale::BODY);
+    pub const SECONDARY: Rems = rem(::design::type_scale::SECONDARY);
+    pub const CAPTION: Rems = rem(::design::type_scale::CAPTION);
+    pub const MONO: Rems = rem(::design::type_scale::MONO);
 }
 
 /// [`height`] as sizes an element takes.
 pub mod size {
-    use crate::{Pixels, px};
+    use super::rem;
+    use crate::Rems;
 
-    pub const ROW: Pixels = px(::design::height::ROW as f32);
-    pub const CONTROL: Pixels = px(::design::height::CONTROL as f32);
-    pub const AVATAR_SM: Pixels = px(::design::height::AVATAR_SM as f32);
-    pub const AVATAR: Pixels = px(::design::height::AVATAR as f32);
-    pub const AVATAR_LG: Pixels = px(::design::height::AVATAR_LG as f32);
+    pub const ROW: Rems = rem(::design::height::ROW);
+    pub const CONTROL: Rems = rem(::design::height::CONTROL);
+    pub const AVATAR_SM: Rems = rem(::design::height::AVATAR_SM);
+    pub const AVATAR: Rems = rem(::design::height::AVATAR);
+    pub const AVATAR_LG: Rems = rem(::design::height::AVATAR_LG);
     /// The host's vertical scroll bar, its hover width and insets: a
     /// scroller keeps this much of its right edge clear.
-    pub const SCROLLBAR: Pixels = px(16.);
+    pub const SCROLLBAR: crate::Pixels = crate::px(16.);
 }
 
 /// [`spacing`] as gaps and insets an element takes.
 pub mod space {
-    use crate::{Pixels, px};
+    use super::rem;
+    use crate::Rems;
 
-    pub const HAIR: Pixels = px(::design::spacing::HAIR as f32);
-    pub const XXS: Pixels = px(::design::spacing::XXS as f32);
-    pub const XS: Pixels = px(::design::spacing::XS as f32);
-    pub const SM: Pixels = px(::design::spacing::SM as f32);
-    pub const MD: Pixels = px(::design::spacing::MD as f32);
-    pub const LG: Pixels = px(::design::spacing::LG as f32);
-    pub const BLOCK: Pixels = px(::design::spacing::BLOCK as f32);
-    pub const XL: Pixels = px(::design::spacing::XL as f32);
+    pub const HAIR: Rems = rem(::design::spacing::HAIR);
+    pub const XXS: Rems = rem(::design::spacing::XXS);
+    pub const XS: Rems = rem(::design::spacing::XS);
+    pub const SM: Rems = rem(::design::spacing::SM);
+    pub const MD: Rems = rem(::design::spacing::MD);
+    pub const LG: Rems = rem(::design::spacing::LG);
+    pub const BLOCK: Rems = rem(::design::spacing::BLOCK);
+    pub const XL: Rems = rem(::design::spacing::XL);
 }
 
 /// How wide the body a view is laid out in is, for the one-pane question
 /// ([`width::COMPACT_BELOW`], [`width::WIDE_FROM`]): a Compact body shows
 /// one page of the view's [`Pages`] at a time; Medium and Wide dock panes,
 /// by the view's own [`docks`] arithmetic. Read once per render from the
-/// viewport (`design::width_class(window.viewport_size().width.into())`)
+/// viewport (`design::width_class(window.viewport_size().width, window.rem_size())`)
 /// and matched visibly, never a view-private threshold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidthClass {
@@ -96,10 +124,11 @@ pub enum WidthClass {
 }
 
 /// The [`WidthClass`] of a body `width` logical px wide.
-pub fn width_class(width: f32) -> WidthClass {
-    if width < width::COMPACT_BELOW as f32 {
+pub fn width_class(width: Pixels, rem_size: Pixels) -> WidthClass {
+    let rems = width / rem_size;
+    if rems < rem(width::COMPACT_BELOW).0 {
         WidthClass::Compact
-    } else if width < width::WIDE_FROM as f32 {
+    } else if rems < rem(width::WIDE_FROM).0 {
         WidthClass::Medium
     } else {
         WidthClass::Wide
@@ -113,8 +142,8 @@ pub fn width_class(width: f32) -> WidthClass {
 /// finger's are the Expo app's (`theme.ts` `type`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Type {
-    pub size: Pixels,
-    pub line: Option<Pixels>,
+    pub size: Rems,
+    pub line: Option<Rems>,
     /// Added after each letter (CSS `letter-spacing`, Expo's
     /// `letterSpacing`); negative sets the letters tighter.
     pub letter_spacing: Option<Pixels>,
@@ -122,7 +151,7 @@ pub struct Type {
 
 impl Type {
     /// A role at `size` on the host's line height.
-    pub const fn size(size: Pixels) -> Self {
+    pub const fn size(size: Rems) -> Self {
         Self {
             size,
             line: None,
@@ -132,8 +161,8 @@ impl Type {
     /// A role at `size` on a `line` tall line.
     pub const fn lined(size: f64, line: f64) -> Self {
         Self {
-            size: px(size as f32),
-            line: Some(px(line as f32)),
+            size: rem(size),
+            line: Some(rem(line)),
             letter_spacing: None,
         }
     }
@@ -169,7 +198,7 @@ impl<E: Styled> TextType for E {}
 /// `Avatar`, whose initial sizes are a table, not one ratio, and medium.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Face {
-    pub side: Pixels,
+    pub side: Rems,
     pub text: Type,
     pub weight: Option<FontWeight>,
 }
@@ -179,14 +208,14 @@ impl Face {
     /// own weight.
     pub const fn of(side: f32) -> Self {
         Self {
-            side: px(side),
-            text: Type::size(px(side * 0.45)),
+            side: rem(side as f64),
+            text: Type::size(rem(side as f64 * 0.45)),
             weight: None,
         }
     }
     const fn kit(side: f64, text: f64) -> Self {
         Self {
-            side: px(side as f32),
+            side: rem(side),
             text: Type::lined(text, text * 1.25),
             weight: Some(FontWeight::MEDIUM),
         }
@@ -196,6 +225,12 @@ impl Face {
 impl From<Pixels> for Face {
     fn from(side: Pixels) -> Self {
         Self::of(side.into())
+    }
+}
+
+impl From<Rems> for Face {
+    fn from(side: Rems) -> Self {
+        Self::of(side.0 * ROOT as f32)
     }
 }
 
@@ -211,20 +246,20 @@ pub struct Ladder {
     /// The session's pointer is a finger: the set this is.
     pub touch: bool,
     /// a page's title row
-    pub header: Pixels,
+    pub header: Rems,
     /// a list row
-    pub row: Pixels,
+    pub row: Rems,
     /// a list row with a caption under its title; under a pointer, the row
-    pub row_tall: Pixels,
+    pub row_tall: Rems,
     /// a bar of [`tab`]s, its hairline included; under a pointer, a tab's
     /// least height
-    pub strip: Pixels,
+    pub strip: Rems,
     /// a row of a sheet
-    pub sheet_row: Pixels,
+    pub sheet_row: Rems,
     /// a control on one line
-    pub control: Pixels,
+    pub control: Rems,
     /// the smallest box a press lands in, each way
-    pub hit: Pixels,
+    pub hit: Rems,
     /// a person's initial in a row or beside a message
     pub avatar: Face,
     /// a person's initial inline: a title row, a mention
@@ -234,11 +269,11 @@ pub struct Ladder {
     /// a person's initial heading their own page
     pub avatar_detail: Face,
     /// an icon on an icon button or in a title row
-    pub icon: Pixels,
+    pub icon: Rems,
     /// an icon leading a list row
-    pub icon_row: Pixels,
+    pub icon_row: Rems,
     /// an icon leading a sheet row
-    pub icon_sheet: Pixels,
+    pub icon_sheet: Rems,
     /// a code to read out or compare (the join code, a key's
     /// fingerprint). The role is a size, line and spacing; the caller adds
     /// the data face and weight Expo sets beside it,
@@ -279,17 +314,17 @@ pub const POINTER: Ladder = Ladder {
     header: size::ROW,
     row: size::ROW,
     row_tall: size::ROW,
-    strip: px(::design::height::HIT as f32),
+    strip: rem(::design::height::HIT),
     sheet_row: size::ROW,
     control: size::CONTROL,
-    hit: px(::design::height::HIT as f32),
+    hit: rem(::design::height::HIT),
     avatar: Face::of(::design::height::AVATAR as f32),
     avatar_inline: Face::of(::design::height::AVATAR_SM as f32),
     avatar_sheet: Face::of(::design::height::AVATAR_LG as f32),
     avatar_detail: Face::of(::design::height::AVATAR_LG as f32),
-    icon: px(::design::height::ICON as f32),
-    icon_row: px(::design::height::ICON as f32),
-    icon_sheet: px(::design::height::ICON as f32),
+    icon: rem(::design::height::ICON),
+    icon_row: rem(::design::height::ICON),
+    icon_sheet: rem(::design::height::ICON),
     display: Type::size(text::TITLE),
     big_title: Type::size(text::TITLE),
     heading: Type::size(text::TITLE),
@@ -310,20 +345,20 @@ pub const TOUCH: Ladder = {
     use ::design::{height::touch as h, type_scale::touch as t};
     Ladder {
         touch: true,
-        header: px(h::HEADER as f32),
-        row: px(h::ROW as f32),
-        row_tall: px(h::ROW_TALL as f32),
-        strip: px(h::STRIP as f32),
-        sheet_row: px(h::SHEET_ROW as f32),
-        control: px(h::CONTROL as f32),
-        hit: px(h::HIT as f32),
+        header: rem(h::HEADER),
+        row: rem(h::ROW),
+        row_tall: rem(h::ROW_TALL),
+        strip: rem(h::STRIP),
+        sheet_row: rem(h::SHEET_ROW),
+        control: rem(h::CONTROL),
+        hit: rem(h::HIT),
         avatar: Face::kit(h::AVATAR, h::AVATAR_TEXT),
         avatar_inline: Face::kit(h::AVATAR_INLINE, h::AVATAR_INLINE_TEXT),
         avatar_sheet: Face::kit(h::AVATAR_SHEET, h::AVATAR_SHEET_TEXT),
         avatar_detail: Face::kit(h::AVATAR_DETAIL, h::AVATAR_DETAIL_TEXT),
-        icon: px(h::ICON as f32),
-        icon_row: px(h::ICON_ROW as f32),
-        icon_sheet: px(h::ICON_SHEET as f32),
+        icon: rem(h::ICON),
+        icon_row: rem(h::ICON_ROW),
+        icon_sheet: rem(h::ICON_SHEET),
         display: Type::lined(t::DISPLAY, t::DISPLAY_LINE).spaced(t::DISPLAY_LETTER_SPACING),
         big_title: Type::lined(t::BIG_TITLE, t::BIG_TITLE_LINE).spaced(t::BIG_TITLE_LETTER_SPACING),
         heading: Type::lined(t::HEADING, t::HEADING_LINE),
@@ -372,9 +407,9 @@ pub fn sheet(
 /// its sides (the Expo kit's `SheetHead` and `SheetRow`, `Sheet.tsx:148`,
 /// `:162`; a form's body, `Agents.tsx:194`, `programs.tsx:465`). A form
 /// sheet's body: `div().flex().flex_col().gap(space::LG).p(SHEET_INSET)`.
-pub const SHEET_INSET: Pixels = px(20.);
+pub const SHEET_INSET: Rems = rem(20.);
 
-const SHEET_ROW_GAP: Pixels = px(14.);
+const SHEET_ROW_GAP: Rems = rem(14.);
 
 /// What a sheet is about, at its top (the Expo kit's `SheetHead`,
 /// `Sheet.tsx:144-152`): 4 over, 12 under, 20 in from each side, a
@@ -561,7 +596,7 @@ where
 /// `AllAssets`, Lucide 1.43). An older name is an alias there and has no
 /// file: the Expo app's `Trash2` is `trash`, its `AlertCircle` is
 /// `circle-alert`.
-pub fn icon(name: &str, size: Pixels) -> crate::Svg {
+pub fn icon(name: &str, size: Rems) -> crate::Svg {
     crate::svg()
         .path(format!("icons/{name}.svg"))
         .size(size)
@@ -583,25 +618,19 @@ pub fn icon(name: &str, size: Pixels) -> crate::Svg {
 /// parent's declared height less its border, so the parent declares one;
 /// a box that reaches nowhere is measured as any press, off the nearest
 /// declared row above it.
-/// The 44 is our rule, not Expo's: React Native's `hitSlop` is set per
-/// control, and the Expo kit's reaction chips set none. A reaction chip 30
-/// tall and at least 40 wide:
-/// `div().h(px(30.)).min_w(px(40.)).child("👍 2").child(design::hit("react",
-/// px(40.), px(30.), px(0.), &ladder).role(Role::Button).aria_label("👍 2")
-/// .focusable().on_click(..))`.
 pub fn hit(
     id: impl Into<ElementId>,
-    width: Pixels,
-    height: Pixels,
+    width: Rems,
+    height: Rems,
     edge: Pixels,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let inset = |side: Pixels| {
+    let inset = |side: Rems| {
         let reach = match ladder.touch {
-            true => px(((f32::from(side) - f32::from(ladder.hit)) / 2.).min(0.)),
-            false => px(0.),
+            true => ((side.0 - ladder.hit.0) / 2.).min(0.),
+            false => 0.,
         };
-        reach - edge
+        Rems(reach) - of_px(edge)
     };
     let (x, y) = (inset(width), inset(height));
     div().id(id).absolute().top(y).bottom(y).left(x).right(x)
@@ -647,7 +676,7 @@ impl FieldControl for crate::Input {}
 impl FieldControl for crate::Textarea {}
 
 mod control {
-    use super::space;
+    use super::{of_px, space};
     use crate::prelude::*;
 
     pub trait Control: Styled + IntoElement {
@@ -672,7 +701,7 @@ mod control {
             self.description(caption)
         }
         fn text_inset(self, thicker: Pixels) -> Self {
-            self.px(space::LG - thicker)
+            self.px(space::LG - of_px(thicker))
         }
     }
 
@@ -685,7 +714,8 @@ mod control {
             self.description(caption)
         }
         fn text_inset(self, thicker: Pixels) -> Self {
-            self.px(space::LG - thicker).py(space::MD - thicker)
+            self.px(space::LG - of_px(thicker))
+                .py(space::MD - of_px(thicker))
         }
     }
 }
@@ -788,7 +818,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
             false => control.text_type(ladder.body),
         };
         let control = match &self.lead {
-            Some(_) => control.pl(space::LG - thicker + ladder.icon_row + space::SM),
+            Some(_) => control.pl(space::LG - of_px(thicker) + ladder.icon_row + space::SM),
             None => control,
         };
         let line = |words: SharedString, tone: Hsla| {
@@ -818,7 +848,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
                         .absolute()
                         .top_0()
                         .bottom_0()
-                        .left(space::LG + HAIRLINE)
+                        .left(space::LG + of_px(HAIRLINE))
                         .flex()
                         .items_center()
                         .child(icon(&name, ladder.icon_row).text_color(theme.muted)),
@@ -841,7 +871,7 @@ impl<C: FieldControl> IntoElement for Field<C> {
     }
 }
 
-const LEAD: Pixels = px(24.);
+const LEAD: Rems = rem(24.);
 
 /// The column a [`row`] leads with (the Expo kit's `Row` `lead`): 24 wide,
 /// its child centred in it: an icon at [`Ladder::icon_row`], an avatar.
@@ -877,7 +907,7 @@ pub fn row(id: impl Into<ElementId>, ladder: &Ladder, theme: &Theme) -> Stateful
         .border_color(theme.border)
 }
 
-const TITLE_GAP: Pixels = px(1.);
+const TITLE_GAP: Rems = rem(1.);
 
 /// A [`row`]'s words (the Expo kit's `Row`, `Row.tsx:58-73`): a column
 /// taking the row's slack, `title` on top (a [`row_title`]) and, 1 under
@@ -924,7 +954,7 @@ pub fn chevron(ladder: &Ladder, theme: &Theme) -> crate::Svg {
     icon("chevron-right", ladder.icon_row).text_color(theme.faint)
 }
 
-const SECTION_HEAD: Pixels = px(40.);
+const SECTION_HEAD: Rems = rem(40.);
 
 /// A list's section head (the Expo kit's `SectionHead`, `Row.tsx:80-107`):
 /// at least 40 tall, 12 over and 4 under, 16 in; `label` in caption
@@ -957,11 +987,11 @@ pub fn section_head(
         .child(label)
 }
 
-const EMPTY_Y: Pixels = px(40.);
+const EMPTY_Y: Rems = rem(40.);
 
-const EMPTY_X: Pixels = px(32.);
+const EMPTY_X: Rems = rem(32.);
 
-const EMPTY_DETAIL: Pixels = px(280.);
+const EMPTY_DETAIL: Rems = rem(280.);
 
 /// Nothing to show yet: what is missing, then what would fill it. Under a
 /// finger it is the Expo kit's `EmptyState` (`States.tsx:11-37`): centred,
@@ -990,9 +1020,7 @@ pub fn empty_state(
             .gap(space::SM)
             .py(EMPTY_Y)
             .px(EMPTY_X)
-            .child(
-                icon(glyph, px(::design::height::touch::ICON_EMPTY as f32)).text_color(theme.faint),
-            )
+            .child(icon(glyph, rem(::design::height::touch::ICON_EMPTY)).text_color(theme.faint))
             .child(
                 div()
                     .text_type(ladder.body)
@@ -1011,21 +1039,26 @@ pub fn empty_state(
             ),
         false => div()
             .id(id)
+            .size_full()
             .flex()
             .flex_col()
-            .gap_1()
-            .p_6()
-            .max_w(px(420.))
+            .items_center()
+            .justify_center()
+            .gap(space::XXS)
+            .p(space::XL)
             .child(
                 div()
                     .text_size(text::SECTION)
                     .font_weight(FontWeight::MEDIUM)
+                    .text_center()
                     .child(title),
             )
             .child(
                 div()
+                    .max_w(EMPTY_DETAIL)
                     .text_size(text::SECONDARY)
                     .text_color(theme.muted)
+                    .text_center()
                     .child(detail),
             ),
     }
@@ -1065,7 +1098,7 @@ pub fn refused(
                 .id(retry_id)
                 .px_2()
                 .py_1()
-                .w(px(64.))
+                .w(rem(64.))
                 .min_h(ladder.hit)
                 .bg(theme.surface)
                 .hover(move |style| style.bg(theme.surface_raised))
@@ -1076,9 +1109,9 @@ pub fn refused(
         )
 }
 
-const NOTICE_ACTION: Pixels = px(30.);
+const NOTICE_ACTION: Rems = rem(30.);
 
-const NOTICE_SLOP: Pixels = px(8.);
+const NOTICE_SLOP: Rems = rem(8.);
 
 fn notice_refused(
     id: ElementId,
@@ -1443,12 +1476,12 @@ where
         };
         let (height, inset, words) = match (small, kind) {
             (true, _) => (
-                px(::design::height::touch::SMALL as f32),
+                rem(::design::height::touch::SMALL),
                 space::LG,
                 ladder.secondary,
             ),
             (false, Kind::Primary) => (
-                px(::design::height::touch::PRIMARY as f32),
+                rem(::design::height::touch::PRIMARY),
                 space::BLOCK,
                 ladder.label,
             ),
@@ -2016,7 +2049,7 @@ pub fn item(mut element: Stateful<Div>, role: Role, active: bool) -> Stateful<Di
         .when(active, |item| item.aria_active_descendant())
 }
 
-const MENU_W: Pixels = px(200.);
+const MENU_W: Rems = rem(200.);
 
 /// A menu at a point in the window, as a right press, the Menu key or
 /// Shift+F10 opens one over a page: a row's actions, a folder's writes.
@@ -2114,7 +2147,7 @@ impl IntoElement for Menu {
             .min_w(MENU_W)
             .flex()
             .flex_col()
-            .gap(px(::design::spacing::HAIR as f32))
+            .gap(space::HAIR)
             .p(space::XXS)
             .border_1()
             .border_color(theme.border)
@@ -2310,7 +2343,7 @@ fn segment(
         .child(label.into())
 }
 
-const SEGMENT_HEIGHT: Pixels = px((::design::height::touch::SEGMENTED - 2.) as f32);
+const SEGMENT_HEIGHT: Rems = rem(::design::height::touch::SEGMENTED - 2.);
 
 fn touch_segment(
     id: ElementId,
@@ -2359,14 +2392,14 @@ pub fn switch(
     theme: &Theme,
     toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let knob = div().size(px(12.)).rounded_full().bg(theme.background);
+    let knob = div().size(rem(12.)).rounded_full().bg(theme.background);
     let pill = div()
-        .w(px(28.))
-        .h(px(16.))
+        .w(rem(28.))
+        .h(rem(16.))
         .flex_none()
         .flex()
         .items_center()
-        .px(px(2.))
+        .px(rem(2.))
         .rounded_full()
         .bg(if on {
             theme.primary
@@ -2388,6 +2421,53 @@ pub fn switch(
         .aria_label(label.into())
         .aria_toggled(on.into())
         .child(pill);
+    match enabled {
+        true => focus_shown(
+            element.cursor_pointer().focusable().on_click(toggle),
+            theme,
+            |style| style,
+        ),
+        false => element.opacity(0.5).aria_disabled(true),
+    }
+}
+
+pub fn checkbox(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    on: bool,
+    enabled: bool,
+    ladder: &Ladder,
+    theme: &Theme,
+    toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let label = label.into();
+    let tick = div()
+        .size(rem(16.))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_sm()
+        .border_1()
+        .map(|tick| match on {
+            true => tick
+                .bg(theme.primary)
+                .border_color(theme.primary)
+                .child(icon("check", rem(12.)).text_color(theme.primary_foreground)),
+            false => tick.bg(theme.background).border_color(theme.border_strong),
+        });
+    let element = div()
+        .id(id)
+        .min_h(ladder.hit)
+        .flex()
+        .items_center()
+        .gap(space::SM)
+        .text_type(ladder.label)
+        .role(Role::CheckBox)
+        .aria_label(label.clone())
+        .aria_toggled(on.into())
+        .child(tick)
+        .child(div().min_w_0().truncate().child(label));
     match enabled {
         true => focus_shown(
             element.cursor_pointer().focusable().on_click(toggle),
@@ -2423,7 +2503,7 @@ pub fn setting_row(
         .child(
             div()
                 .flex_1()
-                .min_w(px(200.))
+                .min_w(rem(200.))
                 .flex()
                 .flex_col()
                 .gap(space::HAIR)
@@ -2599,7 +2679,7 @@ pub fn badge(
     let tag = div().id(id).bg(background).text_color(foreground);
     match ladder.touch {
         true => tag
-            .h(px(::design::height::touch::BADGE as f32))
+            .h(rem(::design::height::touch::BADGE))
             .flex()
             .flex_none()
             .items_center()
@@ -2609,6 +2689,33 @@ pub fn badge(
         false => tag.px_1().py_0p5().text_type(ladder.caption),
     }
     .child(label.into())
+}
+
+pub fn count(
+    id: impl Into<ElementId>,
+    count: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let (height, text) = match ladder.touch {
+        true => (::design::height::touch::BADGE, ladder.tiny),
+        false => (::design::height::AVATAR_SM, ladder.caption),
+    };
+    div()
+        .id(id)
+        .h(rem(height))
+        .min_w(rem(height))
+        .px(space::XS)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(theme.accent_soft)
+        .text_color(theme.foreground)
+        .text_type(text)
+        .font_weight(FontWeight::MEDIUM)
+        .child(count.to_string())
 }
 
 /// A link: subdued mono text that underlines under the pointer and opens
@@ -2648,6 +2755,7 @@ pub fn link(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::drawn_px;
     use crate::wire;
     use gpui::Toggled;
 
@@ -2738,7 +2846,7 @@ mod tests {
 
     #[test]
     fn the_menu_key_or_shift_f10_asks_for_the_menu() {
-        let asks = |key: &str| asks_for_menu(&gpui::Keystroke::parse(key).unwrap());
+        let asks = |key: &'static str| asks_for_menu(&gpui::Keystroke::parse(key).unwrap());
         assert!(asks("menu") && asks("shift-f10"));
         for key in ["f10", "ctrl-shift-f10", "shift-menu", "m"] {
             assert!(!asks(key), "{key}");
@@ -2763,9 +2871,9 @@ mod tests {
 
     #[test]
     fn the_touch_ladder_is_the_expo_theme() {
-        let role = |(size, line, letter_spacing): (f32, f32, Option<f32>)| Type {
-            size: px(size),
-            line: Some(px(line)),
+        let role = |(size, line, letter_spacing): (f64, f64, Option<f32>)| Type {
+            size: rem(size),
+            line: Some(rem(line)),
             letter_spacing: letter_spacing.map(px),
         };
         let roles = |l: Ladder| {
@@ -2798,7 +2906,7 @@ mod tests {
                 t.icon_row,
                 t.icon_sheet
             ],
-            [56., 48., 56., 44., 52., 44., 44., 22., 18., 20.].map(px)
+            [56., 48., 56., 44., 52., 44., 44., 22., 18., 20.].map(rem)
         );
         assert_eq!(
             roles(t),
@@ -2822,8 +2930,8 @@ mod tests {
         assert_eq!(
             faces.map(|face| (face.side, face.text.size, face.weight)),
             [(24., 11.), (32., 13.), (40., 16.), (56., 22.)].map(|(side, text)| (
-                px(side),
-                px(text),
+                rem(side),
+                rem(text),
                 Some(FontWeight::MEDIUM)
             ))
         );
@@ -2855,7 +2963,7 @@ mod tests {
         let style = &styles[node.style().expect("a styled container")];
         assert_eq!(
             (style.size.width, style.size.height),
-            (Some(px(44.).into()), Some(px(44.).into()))
+            (Some(rem(44.).into()), Some(rem(44.).into()))
         );
         assert_eq!(style.background, Some(theme.primary.into()));
         assert_eq!(style.text.color, Some(theme.primary_foreground));
@@ -2878,11 +2986,11 @@ mod tests {
             styles[node.style().expect("a styled container")].clone()
         };
         let plain = style(Kind::Plain);
-        assert_eq!(plain.size.height, Some(px(44.).into()));
+        assert_eq!(plain.size.height, Some(rem(44.).into()));
         assert_eq!(plain.border_color, Some(theme.border_strong));
         assert_eq!(plain.background, None);
         let primary = style(Kind::Primary);
-        assert_eq!(primary.size.height, Some(px(48.).into()));
+        assert_eq!(primary.size.height, Some(rem(48.).into()));
         assert_eq!(primary.background, Some(theme.primary.into()));
     }
 
@@ -2899,10 +3007,10 @@ mod tests {
         crate::testing::assert_fits(&row, &styles, &[], 360., &TOUCH);
         let press = &row.children()[0];
         let reach = look(press, &styles);
-        assert_eq!(reach.size.height, Some(px(44.).into()));
+        assert_eq!(drawn_px(reach.size.height), Some(44.));
         assert_eq!(
-            (reach.margin.top, reach.margin.bottom),
-            (Some(px(-4.).into()), Some(px(-4.).into()))
+            (drawn_px(reach.margin.top), drawn_px(reach.margin.bottom)),
+            (Some(-4.), Some(-4.))
         );
         let control = interactivity(press);
         assert_eq!(control.role, Some(Role::Button));
@@ -2912,9 +3020,9 @@ mod tests {
             Some(0.6)
         );
         let face = look(&press.children()[0], &styles);
-        assert_eq!(face.size.height, Some(px(36.).into()));
-        assert_eq!(face.min_size.width, Some(px(44.).into()));
-        assert_eq!(face.padding.left, Some(px(12.).into()));
+        assert_eq!(face.size.height, Some(rem(36.).into()));
+        assert_eq!(face.min_size.width, Some(rem(44.).into()));
+        assert_eq!(face.padding.left, Some(rem(12.).into()));
         assert_eq!(face.text.font_size, Some(TOUCH.secondary.size.into()));
     }
 
@@ -2999,14 +3107,14 @@ mod tests {
         let key = || field(crate::Input::new("key", &text, "Key"), &TOUCH, &theme);
         let calm = control(key());
         assert_eq!(calm.border_widths.left, Some(px(1.).into()));
-        assert_eq!(calm.padding.left, Some(px(12.).into()));
+        assert_eq!(calm.padding.left, Some(rem(12.).into()));
         let refused = control(key().problem("Too long."));
         assert_eq!(refused.border_widths.left, Some(px(2.).into()));
         assert_eq!(refused.border_color, Some(theme.danger));
-        assert_eq!(refused.padding.left, Some(px(11.).into()));
+        assert_eq!(refused.padding.left, Some(rem(11.).into()));
         assert_eq!(
             control(key().lead("search")).padding.left,
-            Some(px(38.).into())
+            Some(rem(38.).into())
         );
         let mono = control(key().mono());
         assert_eq!(mono.text.font_family, Some(fonts::FAMILY_MONO.into()));
@@ -3032,7 +3140,7 @@ mod tests {
             let words = row_words(row_title("Ada", ladder, &theme))
                 .child(row_caption("#42", ladder, &theme));
             let (words, styles) = lower_styled(words);
-            assert_eq!(look(&words, &styles).gap.height, Some(px(1.).into()));
+            assert_eq!(look(&words, &styles).gap.height, Some(rem(1.).into()));
             let [title, caption] = words.children() else {
                 panic!("a title and a caption: {words:?}")
             };
@@ -3143,7 +3251,7 @@ mod tests {
             look(&node, &styles)
         };
         let touch = bar(&TOUCH);
-        assert_eq!(touch.size.height, Some(px(44.).into()));
+        assert_eq!(touch.size.height, Some(rem(44.).into()));
         assert_eq!(touch.border_widths.bottom, Some(px(1.).into()));
         let pointer = bar(&POINTER);
         assert_eq!(pointer.size.height, None);
@@ -3164,10 +3272,10 @@ mod tests {
         assert_eq!(faults(&empty), []);
         let state = look(&empty, &styles);
         assert_eq!(state.align_items, Some(gpui::AlignItems::Center));
-        assert_eq!(state.padding.top, Some(px(40.).into()));
-        assert_eq!(state.padding.left, Some(px(32.).into()));
+        assert_eq!(state.padding.top, Some(rem(40.).into()));
+        assert_eq!(state.padding.left, Some(rem(32.).into()));
         let glyph = look(&empty.children()[0], &styles);
-        assert_eq!(glyph.size.height, Some(px(28.).into()));
+        assert_eq!(glyph.size.height, Some(rem(28.).into()));
         assert_eq!(glyph.text.color, Some(theme.faint));
     }
 
@@ -3201,12 +3309,12 @@ mod tests {
         let control = interactivity(retry);
         assert!(control.focusable && control.on_click.is_some());
         let reach = look(retry, &styles);
-        assert_eq!(reach.size.height, Some(px(46.).into()));
+        assert_eq!(drawn_px(reach.size.height), Some(46.));
         assert_eq!(
-            (reach.margin.top, reach.margin.left),
-            (Some(px(-8.).into()), Some(px(-8.).into()))
+            (drawn_px(reach.margin.top), drawn_px(reach.margin.left)),
+            (Some(-8.), Some(-8.))
         );
-        assert_eq!(reach.padding.left, Some(px(16.).into()));
+        assert_eq!(reach.padding.left, Some(rem(16.).into()));
     }
 
     #[test]
@@ -3341,6 +3449,26 @@ mod tests {
     }
 
     #[test]
+    fn a_ticked_checkbox_reports_toggled_true() {
+        let theme = Theme::light();
+        for (on, toggled) in [(true, Toggled::True), (false, Toggled::False)] {
+            let node = lower(checkbox(
+                "also",
+                "Also send to the channel",
+                on,
+                true,
+                &POINTER,
+                &theme,
+                |_, _, _| {},
+            ));
+            let control = interactivity(&node);
+            assert_eq!(control.role, Some(Role::CheckBox));
+            assert_eq!(control.aria.toggled, Some(toggled));
+            assert_eq!(faults(&node), []);
+        }
+    }
+
+    #[test]
     fn the_picked_segment_reports_toggled_true_and_is_the_active_one() {
         let theme = Theme::light();
         let node = lower(segment(
@@ -3391,11 +3519,11 @@ mod tests {
         let style = |node: &wire::Node| styles[node.style().expect("a styled node")].clone();
         for (segment, chosen) in node.children().iter().zip([false, true]) {
             let look = style(segment);
-            assert_eq!(look.size.height, Some(px(34.).into()));
+            assert_eq!(look.size.height, Some(rem(34.).into()));
             assert_eq!(look.flex_grow, Some(1.));
             assert_eq!(look.flex_basis, Some(gpui::Length::Auto));
-            assert_eq!(look.text.font_size, Some(px(13.).into()));
-            assert_eq!(look.text.line_height, Some(px(18.).into()));
+            assert_eq!(look.text.font_size, Some(rem(13.).into()));
+            assert_eq!(look.text.line_height, Some(rem(18.).into()));
             assert_eq!(segment.interactivity().and_then(|i| i.on_click), None);
             let press = segment.children().last().expect("the press");
             let control = interactivity(press);
@@ -3405,12 +3533,12 @@ mod tests {
             assert!(control.on_click.is_some() && !control.focusable);
             let inset = style(press).inset;
             assert_eq!(
-                (inset.top, inset.bottom),
-                (Some(px(-5.).into()), Some(px(-5.).into()))
+                (drawn_px(inset.top), drawn_px(inset.bottom)),
+                (Some(-5.), Some(-5.))
             );
             assert_eq!(
                 (inset.left, inset.right),
-                (Some(px(0.).into()), Some(px(0.).into()))
+                (Some(rem(0.).into()), Some(rem(0.).into()))
             );
         }
         assert_eq!(faults(&node), []);
@@ -3438,10 +3566,10 @@ mod tests {
         crate::testing::assert_fits(&bar, &styles, &[], 360., &TOUCH);
         let tab = &bar.children()[0];
         let look = &styles[tab.style().expect("a styled tab")];
-        assert_eq!(look.size.height, Some(px(44.).into()));
+        assert_eq!(look.size.height, Some(rem(44.).into()));
         assert_eq!(look.padding.bottom, Some(px(1.).into()));
-        assert_eq!(look.padding.left, Some(px(10.).into()));
-        assert_eq!(look.text.font_size, Some(px(14.).into()));
+        assert_eq!(look.padding.left, Some(rem(10.).into()));
+        assert_eq!(look.text.font_size, Some(rem(14.).into()));
         assert_eq!(look.text.font_weight, Some(FontWeight::MEDIUM));
         assert_eq!(look.text.color, Some(theme.foreground));
         assert_eq!(look.border_widths.bottom, None);
@@ -3456,8 +3584,8 @@ mod tests {
                 underline.inset.bottom
             ),
             (
-                Some(px(10.).into()),
-                Some(px(10.).into()),
+                Some(rem(10.).into()),
+                Some(rem(10.).into()),
                 Some(px(1.).into())
             )
         );
@@ -3509,7 +3637,7 @@ mod tests {
         let theme = Theme::light();
         let (head, styles) = lower_styled(section_head("keys", "Keys", &TOUCH, &theme).child("3"));
         let look = &styles[head.style().expect("a styled head")];
-        assert_eq!(look.text.font_size, Some(px(12.).into()));
+        assert_eq!(look.text.font_size, Some(rem(12.).into()));
         assert_eq!(look.text.color, Some(theme.muted));
         assert_eq!(look.justify_content, None);
         let [label, count] = head.children() else {

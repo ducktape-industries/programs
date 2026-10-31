@@ -4,6 +4,7 @@
 use base64::Engine;
 
 use super::*;
+use crate::schema::tests::code_with;
 
 const LOCAL: &str = "local-harness";
 
@@ -89,10 +90,12 @@ fn raw(status: u16, media: &str, body: &[u8]) -> Answer {
 }
 
 fn png(width: u32, height: u32) -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    bytes.extend(width.to_be_bytes());
-    bytes.extend(height.to_be_bytes());
-    bytes.resize(96, 7);
+    let plain = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([40, 120, 200]));
+    let mut bytes = Vec::new();
+    let mut cursor = std::io::Cursor::new(&mut bytes);
+    plain
+        .write_to(&mut cursor, ::image::ImageFormat::Png)
+        .unwrap();
     bytes
 }
 
@@ -255,7 +258,12 @@ fn an_image_answer_is_kept_in_the_agents_home_and_shown_to_the_model_in_its_resu
             &read["width"],
             &read["height"]
         ),
-        (&json!("image/png"), &json!(96), &json!(64), &json!(48)),
+        (
+            &json!("image/png"),
+            &json!(bytes.len()),
+            &json!(64),
+            &json!(48)
+        ),
         "{seen}"
     );
     let stat = files::Query::Stat {
@@ -308,7 +316,11 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
         "target = \"/v1/read\"",
         "method = \"FETCH\"\ntarget = \"/v1/read\"",
     );
+    let streamed = BASH
+        .replace("name = \"bash\"", "name = \"streamed\"")
+        .replace("stream = true\n", "stream = true\nkeep = \"/tmp/kept\"\n");
     for (name, text) in [
+        ("streamed", streamed),
         ("early", early),
         ("aimless", aimless),
         ("reserved", reserved),
@@ -321,6 +333,7 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
         panic!("AgentTools answers AgentTools")
     };
     let said = [
+        "tool streamed: step 1 (service local-harness): keep holds an HTTP answer",
         "tool early: step 1: only the last step streams",
         "tool aimless: step 1: a service step names its target",
         "tool reserved: step 1: http is no egress service's name",
@@ -448,12 +461,13 @@ fn second_stream(world: &World, measured_at: u64) -> Vec<(String, String)> {
         "end_turn",
     );
     chain.at(75, 71_000);
+    serves_again(chain, &[SERVICE, RELAY, LOCAL]);
     world.mention("m2", "again");
     chain.at(76, 72_000);
     let uses = json!([tool_use("b2", "bash", json!({ "command": "cargo build" }))]);
     model_says(chain, uses, "tool_use");
     chain.at(77, 73_000);
-    relay_back(chain, "b2");
+    let_call_run(chain, "b2");
     chain.at(78, measured_at);
     chain.at(79, measured_at + 1000);
     let rows: Vec<RequestRow> = asked(chain)
@@ -599,7 +613,7 @@ fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, 0);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 
@@ -735,4 +749,136 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     let ended = "bash call b1 (local-harness /v1/bash) ended: ";
     assert!(woke[1].starts_with(ended), "{woke:?}");
     assert_eq!(on_its_line(chain, thread, "b1"), None);
+}
+
+const KEEP: &str = r#"name = "keep"
+description = "Ask and keep the answer."
+
+[input]
+to = { type = "string", description = "the folder" }
+
+[[step]]
+service = "local-harness"
+method = "GET"
+target = "/v1/raw"
+keep = "$to/answer"
+as = "got"
+"#;
+
+const ASK: &str = r#"name = "ask"
+description = "Ask through egress and keep the answer."
+
+[input]
+
+[[step]]
+op = "egress"
+body = { request = { request = { http = { service = "local-harness", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
+keep = "/home/Scout/kept/asked"
+as = "got"
+"#;
+
+fn read_bytes(chain: &MockChain, path: &str) -> Vec<u8> {
+    let asked = files::Query::Read {
+        path: path.into(),
+        at: None,
+        offset: 0,
+        len: u64::MAX,
+    };
+    let files::Reply::Contents(contents) = chain.query(files::PROGRAM, &asked).unwrap() else {
+        panic!("Read answers Contents")
+    };
+    contents.bytes
+}
+
+fn kept_whole(tool: &str, text: &str, input: Value, path: &str) {
+    let mut world = local(world());
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    let chain = &world.chain;
+    let egress = code_with(&::program::schema::interface::<Egress>());
+    crate::schema::tests::listed(chain, &[(egress::PROGRAM, egress)]);
+    commit(chain, ADA, &format!("/home/Scout/tools/{tool}.toml"), text);
+    let thread = world.opened("m1", "keep it", Some(WINDOW));
+    turn(chain, 3, &[("k1", tool, input)]);
+    chain.at(5, 0);
+    let [row]: [RequestRow; 1] = asked(chain).try_into().unwrap();
+    assert_eq!(head_of(&row).method, http::Method::Get);
+    let bytes = b"no such file\0\xff".to_vec();
+    answer(chain, row.id, raw(404, "text/plain", &bytes));
+    let result = json_result(chain, thread, "k1");
+    let got = &result["got"];
+    let head = (&got["path"], &got["status"], &got["size"], &got["headers"]);
+    let media = json!([["content-type", "text/plain"]]);
+    assert_eq!(
+        head,
+        (&json!(path), &json!(404), &json!(14), &media),
+        "{result}"
+    );
+    assert!(got["snapshot"].is_string(), "{result}");
+    assert_eq!(read_bytes(chain, path), bytes);
+}
+
+#[test]
+fn a_service_steps_kept_answer_is_written_whole_whatever_its_status_and_its_head_bound() {
+    let input = json!({ "to": "/home/Scout/kept" });
+    kept_whole("keep", KEEP, input, "/home/Scout/kept/answer");
+}
+
+#[test]
+fn an_egress_op_steps_kept_answer_is_written_whole_whatever_its_status_and_its_head_bound() {
+    kept_whole("ask", ASK, json!({}), "/home/Scout/kept/asked");
+}
+
+#[test]
+fn control_iteration_waits_for_each_service_completion_and_binds_its_reply() {
+    let world = local(world());
+    let chain = &world.chain;
+    let text = r#"name = "composed"
+description = "Compose service calls without exposing intermediate replies."
+[[step]]
+each = ["a", "b"]
+as = "item"
+[[step.do]]
+service = "local-harness"
+target = "/first"
+body = { item = "$item" }
+as = "reply"
+[[step.do]]
+service = "local-harness"
+target = "/second"
+body = { item = "$item", token = "$reply.token" }
+[returns]
+text = "done"
+"#;
+    commit(chain, ADA, "/home/Scout/tools/composed.toml", text);
+    let thread = world.opened("m1", "compose it", Some(WINDOW));
+    turn(chain, 3, &[("c1", "composed", json!({}))]);
+    for (height, item, path) in [
+        (5, "a", "/first"),
+        (6, "a", "/second"),
+        (7, "b", "/first"),
+        (8, "b", "/second"),
+    ] {
+        chain.at(height, 0);
+        let rows = asked(chain);
+        let [row] = rows.as_slice() else {
+            panic!("one pending send: {rows:?}")
+        };
+        assert_eq!(target(row), path);
+        assert_eq!(sender(chain, row.id), Some(world.agent));
+        let expected = match path {
+            "/first" => json!({ "item": item }),
+            _ => json!({ "item": item, "token": format!("{item}-token") }),
+        };
+        assert_eq!(body(chain, row), expected);
+        answer(
+            chain,
+            row.id,
+            Answer::Output(response(200, json!({ "token": format!("{item}-token") }))),
+        );
+    }
+    assert!(asked(chain).is_empty());
+    assert_eq!(
+        json_result(chain, thread, "c1"),
+        json!({ "ok": true, "text": "done" })
+    );
 }

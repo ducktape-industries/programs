@@ -6,13 +6,13 @@
 use std::collections::BTreeMap;
 
 use ::program::Range;
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, not_found};
-use borsh::{BorshDeserialize, BorshSerialize};
+use ::program::{BlobId, Error, ExecCtx, ProgramId, QueryCtx, not_found};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
-    AccountNumber, Block, ChannelRow, MemberRow, MsgRow, NetworkId, Notices, Peer, Principal,
-    Reaction, plain_text, tags,
+    AccountNumber, Block, ChannelRow, Emoji, MemberRow, MsgRow, NetworkId, Notices, Peer,
+    Principal, Reaction, plain_text, tags,
 };
 
 type ChannelId = String;
@@ -54,9 +54,13 @@ pub const LISTENING: Set<(AccountNumber, ChannelId)> = Set::new("listening/");
 pub const POSTED: Map<(ChannelId, Principal), Seq> = Map::new("posted/");
 // the channels each account wrote in the timeline of, beside `POSTED`: `(account, channel)`
 pub const POSTED_IN: Set<(AccountNumber, ChannelId)> = Set::new("posted-in/");
+pub const POSTED_IN_FILLED: Item<()> = Item::new("posted-in-filled");
 // each principal's first mention in each thread's replies (its root says its own):
 // `(channel, root, principal)` → the seq of the reply that mentioned it
 pub const MENTIONED: Map<(ChannelId, Seq, Principal), Seq> = Map::new("mentioned/");
+pub const OPEN_ASKS: Map<(AccountNumber, ChannelId, Seq, Seq), u64> = Map::new("open-ask/");
+pub const ASK_THREADS: Map<(AccountNumber, ChannelId, Seq), u64> = Map::new("ask-thread/");
+pub const WAITING_SINCE: Set<(AccountNumber, u64, ChannelId, Seq)> = Set::new("waiting-since/");
 // what of each channel still tells an account that cut its notices: `(account, channel)`
 pub const NOTICES: Map<(AccountNumber, ChannelId), Notices> = Map::new("notices/");
 // who watches each channel for a wait, and the height each began: `(channel, account)` → height
@@ -79,12 +83,48 @@ pub const WRAPS: Map<(ChannelId, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
     Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
+pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
+pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
+pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
+
+pub(crate) const TABLES: &[::program::schema::Table] = &[
+    CHANNELS.table(),
+    CHANNEL_META.table(),
+    HEADS.table(),
+    MESSAGES.table(),
+    MESSAGE_IDS.table(),
+    MEMBERS.table(),
+    CLIENTS.table(),
+    ANSWERED.table(),
+    PARTICIPANTS.table(),
+    LISTENERS.table(),
+    POSTED.table(),
+    POSTED_IN_FILLED.table(),
+    MENTIONED.table(),
+    OPEN_ASKS.table(),
+    ASK_THREADS.table(),
+    NOTICES.table(),
+    WATCHERS.table(),
+    LEASES.table(),
+    PLACE_WATCHERS.table(),
+    PEERS.table(),
+    INDEX_BUILT.table(),
+    DEVICES.table(),
+    DEVICE_COUNTS.table(),
+    ROOM_EPOCHS.table(),
+    WRAPS.table(),
+    WRAPS_BY_EPOCH.table(),
+    SEALED_BODIES.table(),
+    EMOJIS.table(),
+    ATTACHED.table(),
+    ROOM_NAMES.table(),
+];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a
 // read derives (its flat text and `#tags`, from `blocks`; whether the
 // reader chose a reaction). [`put_message`] and [`Stored::row`] are the one
 // mapping between the two.
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Stored {
     pub(crate) channel_id: ChannelId,
     pub(crate) seq: Seq,
@@ -175,6 +215,7 @@ pub(crate) fn messages(
 pub(crate) fn put_message(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     let key = (row.channel_id.clone(), row.seq);
     let before = MESSAGES.get(ctx, &key)?.map(|kept| kept.blocks);
+    crate::attached::rewrite(ctx, before.as_deref(), row)?;
     crate::index::rewrite(ctx, before, row)?;
     MESSAGES.put(ctx, &key, &Stored::from(row.clone()));
     Ok(())
@@ -259,16 +300,20 @@ impl Kind for ChannelRow {
     const KIND: &'static str = "chat.channel";
 }
 
+impl Kind for Emoji {
+    const KIND: &'static str = "chat.emoji";
+}
+
 // A draft as chat keeps it beside its pieces: the thread root it answers under, the block and time
 // it opened, what its author says it is doing, and how many pieces its text has.
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Lease {
     pub(crate) holder: Principal,
     pub(crate) height: u64,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Device {
     pub(crate) account: AccountNumber,
     pub(crate) signer: Vec<u8>,
@@ -279,13 +324,13 @@ pub struct Device {
     pub(crate) framed_under: String,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Wrapping {
     pub(crate) wrapped: Vec<u8>,
     pub(crate) unopenable: bool,
 }
 
-#[derive(BorshSerialize, BorshDeserialize)]
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Body {
     pub(crate) epoch: u64,
     pub(crate) nonce: [u8; 24],

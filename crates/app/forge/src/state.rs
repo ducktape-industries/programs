@@ -11,14 +11,16 @@ use gitcore::{Hash, Oid};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::contract::{
-    Bounds, Change, ChangeState, CommitStatus, ObjectKind, Principal, Repo, Review, Revision,
-    Watched, valid_repo_name,
+    Bounds, Change, ChangeState, Collection, CommitStatus, ObjectKind, Principal, Repo, Review,
+    Revision, Watched, valid_repo_name,
 };
 use crate::objects::hash_of;
 
 /// The bounds forge was founded with.
 pub const BOUNDS: Item<Bounds> = Item::new("bounds");
 pub const REVIEW_REQUIRED: Set<String> = Set::new("review-required/");
+/// Each repository's required statuses: a context and the reporter whose status it must be.
+pub const STATUS_REQUIRED: Map<(String, String), Principal> = Map::new("status-required/");
 pub const WRITES: Item<u64> = Item::new("writes");
 /// One record per repository, by name.
 pub const REPOS: Map<String, Repo> = Map::new("p/");
@@ -29,6 +31,10 @@ pub const REFS: Map<(String, Vec<u8>), Vec<u8>> = Map::new("r/");
 /// The last change number each repository gave out.
 pub const NUMBERS: Map<String, u64> = Map::new("n/");
 pub const CHANGES: Map<(String, u64), Change> = Map::new("c/");
+pub type ChangeHeads = (Option<String>, Option<String>);
+pub const CLOSED_HEADS: Map<(String, u64), ChangeHeads> = Map::new("closed-heads/");
+pub const INITIAL_REF_TARGETS: Map<(String, Vec<u8>), Option<Vec<u8>>> =
+    Map::new("initial-ref-targets/");
 /// Reviews by repository, change number and review id.
 // Each review is its author's, of the kind `forge.review`: no op rewrites or deletes one.
 pub const REVIEWS: Map<(String, u64, u64), Owned<Review>> = Map::new("v/");
@@ -70,6 +76,10 @@ pub const STATUSES: Map<(String, String, Principal, String), CommitStatus> = Map
 pub const ARCHIVED: Set<String> = Set::new("h/");
 pub const REPOS_DEFAULTING_TO_OWNER: Set<String> = Set::new("d/");
 pub const PLACES: Map<Vec<u8>, Place> = Map::new("e/");
+pub const COLLECTION: Item<Collection> = Item::new("collection");
+pub const KEPT: Set<(u64, Vec<u8>)> = Set::new("collect-kept/");
+pub const FRONTIER: Set<(u64, Vec<u8>)> = Set::new("collect-frontier/");
+pub const STAGED: Map<Vec<u8>, u64> = Map::new("collect-staged/");
 
 /// Where an object's entry lies in a pack blob Forge holds; an object with no place is the blob whose id is its oid.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -180,8 +190,10 @@ pub fn load_ref(
 pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Result<(), Error> {
     let key = ref_key(name, reference);
     let old = REFS.get(ctx, &key)?;
+    remember_initial_ref(ctx, &key, &old);
     let head_moved = old.as_deref() != Some(target.as_bytes());
     REFS.put(ctx, &key, &target.as_bytes().to_vec());
+    crate::collect::reached_bytes(ctx, &[old.as_deref(), Some(target.as_bytes())])?;
     moved(ctx, name, reference, old, Some(target.to_hex()))?;
     if head_moved {
         crate::discussion::heads_moved(ctx, name, reference, &target.to_hex())?;
@@ -192,8 +204,16 @@ pub fn set_ref(ctx: &ExecCtx, name: &str, reference: &[u8], target: &Oid) -> Res
 pub fn delete_ref(ctx: &ExecCtx, name: &str, reference: &[u8]) -> Result<(), Error> {
     let key = ref_key(name, reference);
     let old = REFS.get(ctx, &key)?;
+    remember_initial_ref(ctx, &key, &old);
     REFS.remove(ctx, &key);
+    crate::collect::reached_bytes(ctx, &[old.as_deref()])?;
     moved(ctx, name, reference, old, None)
+}
+
+fn remember_initial_ref(ctx: &ExecCtx, key: &(String, Vec<u8>), old: &Option<Vec<u8>>) {
+    if !INITIAL_REF_TARGETS.has(ctx, key) {
+        INITIAL_REF_TARGETS.put(ctx, key, old);
+    }
 }
 
 fn moved(
@@ -336,7 +356,7 @@ pub fn save_change(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Err
         involve(ctx, principal, repo, change.n);
     }
     CHANGES.put(ctx, &row, change);
-    Ok(())
+    crate::collect::reached(ctx, &crate::collect::change_roots(change))
 }
 
 pub fn index_open_changes_by_source_once(ctx: &ExecCtx, repo: &str) -> Result<(), Error> {
@@ -374,10 +394,11 @@ fn has_reviewed(ctx: &QueryCtx, repo: &str, n: u64, principal: &Principal) -> bo
     .is_empty()
 }
 
-pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) {
+pub fn save_review(ctx: &ExecCtx, repo: &str, n: u64, review: &Review) -> Result<(), Error> {
     REVIEWS.put(ctx, &(repo.to_owned(), n, review.id), review);
     AUTHORED.insert(ctx, &(repo.to_owned(), n, review.author.clone(), review.id));
     involve(ctx, &review.author, repo, n);
+    crate::collect::reached(ctx, &crate::collect::review_roots(review))
 }
 
 pub fn load_review(ctx: &QueryCtx, repo: &str, n: u64, id: u64) -> Result<Review, Error> {

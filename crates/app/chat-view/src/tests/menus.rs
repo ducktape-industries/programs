@@ -201,7 +201,9 @@ fn message_menu_offers_only_what_the_reader_may_do_and_executes_it() {
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text("😀") && cx.has_text("✎") && cx.has_text("🗑"));
+    for label in ["Add reaction", "Edit message", "Delete message"] {
+        assert!(cx.has_text(label));
+    }
     cx.update(&view, |chat, _, cx| {
         chat.session.account = Some(7);
         cx.notify();
@@ -287,7 +289,7 @@ fn reaction_picker_keeps_labels_and_its_stable_action_id() {
     let Some(wire::Node::Container(view::wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
-    })) = cx.find("chat-reaction-🔥")
+    })) = cx.find("chat-reaction-recent-🔥")
     else {
         panic!("reaction is a native cell");
     };
@@ -300,7 +302,7 @@ fn reaction_picker_keeps_labels_and_its_stable_action_id() {
             .as_deref(),
         Some("React with 😀")
     );
-    cx.simulate_click("chat-reaction-🔥");
+    cx.simulate_click("chat-reaction-recent-🔥");
     cx.run_until_parked();
     assert!(
         cx.host()
@@ -368,13 +370,80 @@ fn an_archived_room_draws_the_strip_and_the_chips_with_no_live_reaction() {
 }
 
 #[test]
-fn an_emoji_search_shows_every_match() {
+fn the_picker_sends_a_screenful_of_every_emoji_and_a_tone_tones_them() {
     let (mut cx, view) = opened();
-    let found = crate::emoji::search("c");
+    cx.update(&view, |chat, _, cx| {
+        chat.menu = Some(Menu {
+            pane: Pane::Timeline,
+            seq: 1,
+            rev: 0,
+            mode: Mode::Reactions,
+            at: (333., 222.),
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let flag = crate::emoji::SECTIONS[8].emoji[0].as_str();
     assert!(
-        found.len() > crate::emoji::PER_TAB,
-        "a query that overflows a tab"
+        cx.find(&format!("chat-reaction-Flags-{flag}")).is_none(),
+        "the last section waits for its scroll"
     );
+    cx.simulate_click("chat-reaction-tone");
+    cx.simulate_click("chat-reaction-tone-3");
+    view.read(|chat| {
+        assert_eq!(chat.skin_tone, 3);
+        assert!(!chat.picker.toning, "a pick closes the tones");
+    });
+    assert_eq!(cx.host().kept::<usize>("tone"), Some(3));
+    cx.simulate_click("chat-reaction-tab-People");
+    assert!(cx.find("chat-reaction-People-👋🏽").is_some(), "toned");
+}
+
+#[test]
+fn after_a_rail_jump_the_list_top_lights_its_section_and_a_search_starts_at_its_first_match() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        chat.menu = Some(Menu {
+            pane: Pane::Timeline,
+            seq: 1,
+            rev: 0,
+            mode: Mode::Reactions,
+            at: (333., 222.),
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let selected = |cx: &TestAppContext, tab: &str| {
+        cx.interactivity(&format!("chat-reaction-tab-{tab}"))
+            .aria
+            .selected
+    };
+    cx.simulate_click("chat-reaction-tab-Flags");
+    assert_eq!(selected(&cx, "Flags"), Some(true));
+    cx.simulate_range("chat-reaction-list", 0..12);
+    assert_eq!(selected(&cx, "Recent"), Some(true), "back at the top");
+    assert_eq!(selected(&cx, "Flags"), Some(false));
+    cx.simulate_click("chat-reaction-tab-Flags");
+    let focus = crate::ui::menu::focus_key(Pane::Timeline, Mode::Reactions);
+    cx.simulate_input(&focus, "face");
+    let first = crate::emoji::search("face", 0)[0];
+    assert!(
+        cx.interactivity(&format!("chat-reaction-results-{first}"))
+            .aria
+            .active_descendant,
+        "the first match"
+    );
+    view.read(|chat| {
+        assert_eq!(chat.picker.cursor, (0, 0));
+        assert!(chat.picker.jump.is_none(), "a search forgets the rail");
+    });
+}
+
+#[test]
+fn an_emoji_search_lists_its_matches_a_screenful_at_a_time() {
+    let (mut cx, view) = opened();
+    let found = crate::emoji::search("c", 0);
+    assert!(found.len() > 200, "a query of many lines");
     cx.update(&view, |chat, _, cx| {
         chat.menu = Some(Menu {
             pane: Pane::Timeline,
@@ -387,14 +456,19 @@ fn an_emoji_search_shows_every_match() {
         cx.notify();
     });
     cx.run_until_parked();
-    assert!(cx.has_text(&format!("{} MATCHES", found.len())));
-    assert!(cx.find("chat-reaction-results-scroll").is_some());
-    for emoji in found {
-        assert!(
-            cx.find(&format!("chat-reaction-{emoji}")).is_some(),
-            "{emoji}"
-        );
-    }
+    assert!(cx.has_text(&format!("{} matches for “c”", found.len())));
+    let sent = found
+        .iter()
+        .filter(|emoji| cx.find(&format!("chat-reaction-results-{emoji}")).is_some())
+        .count();
+    assert!(sent > 0 && sent < found.len(), "{sent} of {}", found.len());
+    let lines = found.len().div_ceil(10) + 1;
+    cx.simulate_range("chat-reaction-list", lines - 3..lines);
+    let last = found.last().unwrap();
+    assert!(
+        cx.find(&format!("chat-reaction-results-{last}")).is_some(),
+        "the last line once it shows"
+    );
 }
 
 #[test]
@@ -491,4 +565,61 @@ fn the_message_menu_walks_its_items_and_enter_runs_one() {
         cx.find("chat-menu-overlay"),
         Some(wire::Node::Overlay { label: Some(label), .. }) if label == "Add reaction"
     ));
+}
+
+#[test]
+fn message_menu_icons_use_the_catalog_and_current_theme() {
+    for dark in [false, true] {
+        let (mut cx, view) = opened();
+        cx.simulate_theme(dark);
+        context_menus::right_press(&mut cx, "chat-message-m1-row");
+        if let Some(out) = view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
+            let name = if dark {
+                "menu-dark.json"
+            } else {
+                "menu-light.json"
+            };
+            std::fs::write(
+                out.join(name),
+                serde_json::to_vec(&cx.whole_frame()).unwrap(),
+            )
+            .unwrap();
+        }
+        let theme = if dark {
+            view::Theme::dark()
+        } else {
+            view::Theme::light()
+        };
+        for (id, icon) in [
+            ("quote", "quote"),
+            ("copy-quote", "clipboard-copy"),
+            ("reply", "message-square-reply"),
+            ("add-reaction", "face-slightly-smiling-plus"),
+            ("copy-text", "copy"),
+            ("copy-link", "link"),
+            ("who-can-edit", "lock-keyhole"),
+            ("edit", "pencil"),
+            ("delete", "trash"),
+        ] {
+            let Some(wire::Node::Container(row)) = cx.find(&format!("chat-menu-{id}")) else {
+                panic!("menu action {id} must remain visible");
+            };
+            let wire::Node::Container(slot) = &row.children[0] else {
+                panic!("the icon must retain its menu slot");
+            };
+            let wire::Node::Svg { source, style, .. } = &slot.children[0] else {
+                panic!("menu action {id} must use a catalog icon, not an emoji");
+            };
+            assert!(
+                matches!(source, wire::SvgSource::Asset(path) if path == &format!("icons/{icon}.svg"))
+            );
+            let color = if id == "delete" {
+                theme.danger
+            } else {
+                theme.foreground
+            };
+            assert_eq!(cx.styles()[*style].text.color, Some(color));
+        }
+        drop(view);
+    }
 }

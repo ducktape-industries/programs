@@ -32,6 +32,10 @@ pub(crate) fn set_concurrent() -> Op {
     Op::SetConcurrent { most: 4 }
 }
 
+pub(crate) fn register() -> Op {
+    Op::Register
+}
+
 pub(crate) fn run_of() -> Query {
     Query::Run { check: CHECK }
 }

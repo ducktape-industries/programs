@@ -3,8 +3,8 @@ use ::program::{BlobId, HashKind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::state::{
-    ACTIVITY, ARCHIVED, AUTHORED, BOUNDS, CHANGES, INVOLVED, PROTECTED, REFS, REPOS, REVIEWS,
-    STATUSES,
+    ACTIVITY, ARCHIVED, AUTHORED, BOUNDS, CHANGES, CLOSED_HEADS, INITIAL_REF_TARGETS, INVOLVED,
+    PROTECTED, REFS, REPOS, REVIEWS, STATUSES,
 };
 
 pub use crate::read_contract::*;
@@ -82,7 +82,7 @@ pub enum Op {
         pack: Option<BlobId>,
     } = 4,
     /// The client publishes immutable objects first. Consensus only checks both heads.
-    #[tool_op(description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an exact-pair Approve from a named reviewer other than its author. Returns Merged.", returns = OpReply, example = crate::examples::merge)]
+    #[tool_op(description = "Move into (a full ref name, like refs/heads/main) to a result commit you built and published, with both heads checked against expected_into and expected_from, and mark change merged when one is named. from is a revision, a ref or an oid; expected_into, expected_from and result are full oids. Whoever the repository's policy admits; a repository requiring review refuses without an open change and an Approve of expected_from from a named reviewer other than its author. Returns Merged.", returns = OpReply, example = crate::examples::merge)]
     Merge {
         repo: String,
         into: Vec<u8>,
@@ -120,7 +120,7 @@ pub enum Op {
     #[tool_op(description = "Store a pack's objects without moving a ref, for a Merge result. Whoever the repository's policy admits.", example = crate::examples::stage)]
     Stage { repo: String, pack: BlobId },
     // forge builds the merge itself: one squash commit on `into`'s head, under `Merge`'s CAS.
-    #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change with exact-pair approval by a named independent reviewer. A text conflict is refused naming each path. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
+    #[tool_op(description = "forge builds one squash commit of from onto into's head and moves into to it, both heads checked, and marks change merged. into is a full ref name, from a revision (a ref or an oid), and expected_into and expected_from full oids; message null takes the change's title. Whoever the repository's policy admits. A repository requiring review needs an open change whose source a named independent reviewer approved. A text conflict is refused naming each path. Returns Merged.", returns = OpReply, example = crate::examples::squash)]
     SquashMerge {
         repo: String,
         into: Vec<u8>,
@@ -201,6 +201,15 @@ pub enum Op {
     },
     #[tool_op(description = "Require exact source/target approval by a named independent reviewer for merges in this repository, or disable the requirement. Whoever the repository settings policy admits.", example = crate::examples::require_review)]
     RequireReview { repo: String, required: bool },
+    #[tool_op(description = "Collect objects no forge root reaches. Mark walks every root (each repository's refs, archived ones too, change endpoints, closed changes' heads, review pins and commit statuses) a page of limit units a block until marked; a root that moves meanwhile joins the walk. Release reads a list blob (one sha1:<hex> or sha256:<hex> id a line) limit lines a block from byte from and lets go of forge's own hold on each listed object the finished mark left out (another holder keeps its own). Finish clears the mark, a page a block. Anyone may. Returns the collection.", returns = Collection, example = crate::examples::collect)]
+    Collect { step: CollectStep },
+    #[tool_op(description = "Require, for both merge APIs in this repository, that the source head carry a Passed status in context reported by reporter (a status is its reporter's, so the requirement names whose), or stop requiring it with required false. Whoever the repository settings policy admits.", example = crate::examples::require_status)]
+    RequireStatus {
+        repo: String,
+        context: String,
+        reporter: Principal,
+        required: bool,
+    },
 }
 
 impl Op {
@@ -208,6 +217,7 @@ impl Op {
         match self {
             Op::Create { repo, .. }
             | Op::RequireReview { repo, .. }
+            | Op::RequireStatus { repo, .. }
             | Op::Configure { repo, .. }
             | Op::Push { repo, .. }
             | Op::Merge { repo, .. }
@@ -225,7 +235,9 @@ impl Op {
             | Op::SetTrain { repo, .. }
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. } => Some(repo),
-            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } => None,
+            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } | Op::Collect { .. } => {
+                None
+            }
         }
     }
 }
@@ -330,7 +342,7 @@ pub enum Query {
     /// None base means the empty tree, for a root commit's diff.
     #[reads(REFS)]
     #[ask(Reply::Diff { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileDiff> })]
-    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given.", example = crate::examples::diff)]
+    #[tool_query(description = "What changed from base (null: the empty tree) to head, per file with hunks, or one file when path is given. A page holds limit files (with a path, limit lines of that file) and at most Bounds.blob_bytes of line bytes; a file cut short goes on in the next page, its header repeated.", example = crate::examples::diff)]
     Diff {
         repo: String,
         base: Option<String>,
@@ -355,9 +367,9 @@ pub enum Query {
         page: PageRequest,
     } = 11,
     /// The change, its two heads and a page of its reviews.
-    #[reads(CHANGES, REVIEWS, REFS)]
+    #[reads(CHANGES, REVIEWS, REFS, REPOS, CLOSED_HEADS, INITIAL_REF_TARGETS)]
     #[ask(Reply::Change { height: u64, change: Change, source_head: Option<String>, target_head: Option<String>, reviews: PageResponse<Review> })]
-    #[tool_query(description = "One change: its record and body, its current source and target heads, and a page of its reviews.", example = crate::examples::change)]
+    #[tool_query(description = "One change: its record and body, its source and target heads (fixed after closing or merging), and a page of its reviews.", example = crate::examples::change)]
     Change {
         repo: String,
         n: u64,
@@ -383,7 +395,7 @@ pub enum Query {
     // what `Diff` answers less the hunks: each file's paths as text, kinds, sizes and line counts
     #[reads(REFS)]
     #[ask(Reply::DiffStat { height: u64, base: Option<String>, head: String, total_files: u64, page: PageResponse<FileStat> })]
-    #[tool_query(description = "What Diff answers less the hunks: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
+    #[tool_query(description = "What Diff answers less the hunks, each changed file once and limit files a page: each file's path as text, status, kinds, sizes and line counts.", example = crate::examples::diff_stat)]
     DiffStat {
         repo: String,
         base: Option<String>,
@@ -430,7 +442,16 @@ pub enum Query {
         into: Revision,
         from: Vec<Revision>,
     },
-    #[reads(INVOLVED, CHANGES, AUTHORED, REVIEWS, REFS)]
+    #[reads(
+        INVOLVED,
+        CHANGES,
+        AUTHORED,
+        REVIEWS,
+        REFS,
+        REPOS,
+        CLOSED_HEADS,
+        INITIAL_REF_TARGETS
+    )]
     #[ask(Reply::ReviewRequests { height: u64, page: PageResponse<ChangeSummary> })]
     #[tool_query(description = "The open changes, across every repository, that ask principal's review at their current head, paged over the changes principal is involved in. A page can be empty with a next cursor: go on until next is null.", example = crate::examples::review_requests)]
     ReviewRequests {
@@ -443,6 +464,7 @@ pub enum Query {
     Bounds = 29,
     #[ask(Reply::ReviewRequired { height: u64, required: bool })]
     #[reads(REPOS, crate::state::REVIEW_REQUIRED)]
+    #[tool_query(description = "Whether the repository requires independent approval of the source before merging.", example = crate::examples::review_required)]
     ReviewRequired { repo: String },
     #[ask(Reply::LinkPreviews(PageResponse<(Vec<String>, Option<String>)>))]
     #[tool_query(description = "Plain-text title and state labels for [repo, change number] or [repo, change, change number] link paths, sorted and deduplicated, a page at a time. Missing or unsupported targets have a null label. An omitted limit returns one reference; resume the same paths with next.", example = crate::examples::link_previews)]
@@ -451,11 +473,31 @@ pub enum Query {
         page: store::PageRequest,
     },
     #[ask(Reply::Entries { height: u64, entries: Vec<ObjectEntry> })]
+    #[tool_query(description = "For a fetch: how Forge stores each named object, loose (read it as the blob whose id is its oid) or packed (its kind, size, delta base and a slice of its pack entry's bytes). Packed bytes stop at the founded diff bytes; first_entry_from resumes the first object's entry at that byte.", example = crate::examples::entries)]
     Entries {
         repo: String,
         oids: Vec<String>,
         first_entry_from: u64,
     },
+    #[reads(crate::state::COLLECTION, crate::state::KEPT)]
+    #[ask(Reply::Collection { height: u64, collection: Option<Collection>, page: Option<ListPage> })]
+    #[tool_query(description = "The stale-root collection: its generation, phase and counts, and, once marked and given a list blob (one sha1:<hex> or sha256:<hex> id a line), how many of the ids in its limit lines from byte from the mark left out and still name an object, their bytes, and the byte the next page starts at: what Release would let go of.", example = crate::examples::collection)]
+    Collection {
+        list: Option<BlobId>,
+        from: u64,
+        limit: u64,
+    },
+    #[reads(REFS)]
+    #[ask(Reply::Lines { height: u64, page: PageResponse<(LineRead, Option<FileLines>)> })]
+    #[tool_query(description = "Lines of files at commits, a batch of reads sorted and deduplicated, a page at a time. Each read names a repository, a commit or tree at, a file path and lines first..=last counted from 1, and answers the file's blob oid, whether it is text, its line count and those lines cut at its end, or null where the repository, commit or file is not there or the range does not count from 1 in order. A file over the founded blob_bytes answers Oversize and a binary one Binary, both with no lines. A page holds limit reads and at most blob_bytes of line bytes; resume the same reads with next.", example = crate::examples::lines)]
+    Lines {
+        reads: Vec<LineRead>,
+        page: PageRequest,
+    },
+    #[reads(REPOS, crate::state::STATUS_REQUIRED)]
+    #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
+    #[tool_query(description = "The statuses both merge APIs require at the source head in this repository: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
+    StatusRequired { repo: String, page: PageRequest },
 }
 
 impl Query {
@@ -472,7 +514,8 @@ impl Query {
     /// The page a listing asks for; an unpaged query has none.
     pub fn page(&self) -> Option<&PageRequest> {
         match self {
-            Query::Repos { page }
+            Query::StatusRequired { page, .. }
+            | Query::Repos { page }
             | Query::Refs { page, .. }
             | Query::Log { page, .. }
             | Query::Tree { page, .. }
@@ -485,7 +528,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. } => Some(page),
+            | Query::LinkPreviews { page, .. }
+            | Query::Lines { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -498,14 +542,16 @@ impl Query {
             | Query::Compares { .. }
             | Query::Bounds
             | Query::ReviewRequired { .. }
-            | Query::Entries { .. } => None,
+            | Query::Entries { .. }
+            | Query::Collection { .. } => None,
         }
     }
 
     /// [`Query::page`], to continue a listing with its `next` cursor.
     pub fn page_mut(&mut self) -> Option<&mut PageRequest> {
         match self {
-            Query::Repos { page }
+            Query::StatusRequired { page, .. }
+            | Query::Repos { page }
             | Query::Refs { page, .. }
             | Query::Log { page, .. }
             | Query::Tree { page, .. }
@@ -518,7 +564,8 @@ impl Query {
             | Query::DiffStat { page, .. }
             | Query::Statuses { page, .. }
             | Query::ArchivedRepos { page }
-            | Query::LinkPreviews { page, .. } => Some(page),
+            | Query::LinkPreviews { page, .. }
+            | Query::Lines { page, .. } => Some(page),
             Query::Advertise { .. }
             | Query::Upload { .. }
             | Query::Repo { .. }
@@ -531,7 +578,8 @@ impl Query {
             | Query::Compares { .. }
             | Query::Bounds
             | Query::ReviewRequired { .. }
-            | Query::Entries { .. } => None,
+            | Query::Entries { .. }
+            | Query::Collection { .. } => None,
         }
     }
 }
@@ -688,6 +736,65 @@ pub enum Reply {
         height: u64,
         entries: Vec<ObjectEntry>,
     },
+    Collection {
+        height: u64,
+        collection: Option<Collection>,
+        page: Option<ListPage>,
+    },
+    Lines {
+        height: u64,
+        page: PageResponse<(LineRead, Option<FileLines>)>,
+    },
+    StatusRequired {
+        height: u64,
+        page: PageResponse<(String, Principal)>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ListPage {
+    pub listed: u64,
+    pub unkept: u64,
+    pub unkept_bytes: u64,
+    pub next: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CollectStep {
+    Mark { limit: u64 },
+    Release { list: BlobId, from: u64, limit: u64 },
+    Finish { limit: u64 },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Collection {
+    pub generation: u64,
+    pub phase: CollectPhase,
+    pub kept: u64,
+    pub released: u64,
+    pub released_bytes: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum CollectPhase {
+    Roots {
+        table: RootTable,
+        after: Option<Vec<u8>>,
+    },
+    Walking,
+    WalkingStaged,
+    Marked,
+    Clearing,
+    Finished,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum RootTable {
+    Refs,
+    Changes,
+    Reviews,
+    Statuses,
+    Staged,
 }
 
 /// One object a fetch asked for, as Forge stores it.
@@ -998,6 +1105,11 @@ pub enum Watched {
         commit: String,
         by: Principal,
     } = 7,
+    Status {
+        repo: String,
+        commit: String,
+        status: CommitStatus,
+    },
 }
 
 // A commit's status in one context, as its reporter sees it; Errored means the checker or what

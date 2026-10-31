@@ -31,3 +31,18 @@ program written with it alone
 `MockChain` keeps preparation tickets separately from ordinary reads. `preparations`,
 `answer_preparation`, `ready_preparation` and `refuse_preparation` let a test drive the
 pure byte preparation lifecycle explicitly; ordinary `answer_reads` is unchanged.
+
+`ExecCtx::blob_hold_on(id, line)` attaches an already-readable blob to a program-owned
+line without reading, copying or hashing its payload. It returns the host refusal
+when the id is not logically readable. Reusing a line replaces its old hold; repeating
+the same id on that line is idempotent. Prefix release removes only this program's
+lines. Attachment does not transfer or retire an upload bundle's independent custody.
+
+`section::read` reads the first named custom section from a code blob.
+`section::list` finds custom-section names and payload ranges with header-sized
+reads and section names, not whole payloads. Both reject boundaries
+beyond the blob body. These offsets address the body, not the framed blob.
+
+`MockHost` keeps host-operation counts in `work`: `sets` includes owned sets,
+`deletes` counts delete calls, and `emissions` includes foreign emissions. These
+count calls, including same-value sets, not distinct committed state changes.

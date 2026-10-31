@@ -7,6 +7,7 @@ fn roster_of(count: usize) -> Vec<MentionChoice> {
             token: format!("<@{n}>"),
             label: format!("user{n:04}"),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -30,8 +31,10 @@ fn lowered_in(draft: &Draft, choices: &[MentionChoice], pane: Place) -> (wire::N
             "Send",
             None,
             true,
+            false,
             choices,
             Some(pane),
+            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -58,7 +61,7 @@ fn menu_style(root: &wire::Node, styles: &wire::Styles) -> StyleRefinement {
 }
 
 fn margin() -> f32 {
-    f32::from(design::space::SM)
+    f32::from(design::space::SM.to_pixels(px(view::design::ROOT as f32)))
 }
 
 #[test]
@@ -70,12 +73,18 @@ fn the_composer_hears_where_it_is() {
 }
 
 #[test]
-fn many_accounts_scroll_inside_the_room_above_the_composer() {
+fn many_accounts_scroll_inside_twelve_rows_above_the_composer() {
     let choices = roster_of(2_000);
     let (root, styles) = lowered_in(&typed_at(COMPOSER), &choices, PANE);
     let room = COMPOSER.y - PANE.y - margin();
+    let row = f32::from(design::size::ROW.to_pixels(px(view::design::ROOT as f32)));
+    let rows = row * super::super::MENU_ROWS + 2.;
+    assert!(
+        rows < room,
+        "the pane has room for more than the menu shows"
+    );
     let frame = menu_style(&root, &styles);
-    assert_eq!(frame.max_size.height, Some(px(room).into()));
+    assert_eq!(frame.max_size.height, Some(px(rows).into()));
     assert_eq!(frame.size.width, Some(px(COMPOSER.width).into()));
     assert_eq!(
         opened_at(&root),
@@ -100,7 +109,7 @@ fn the_arrows_reach_the_last_match_and_bring_it_into_view() {
     let choices = roster_of(300);
     let last = choices.len() - 1;
     let mut draft = typed_at(COMPOSER);
-    let press = |draft: &mut Draft, keystroke: &str| {
+    let press = |draft: &mut Draft, keystroke: &'static str| {
         let tag = draft
             .key_tag(&key(keystroke), false, &choices)
             .expect("the open menu claims the arrows");

@@ -1,13 +1,44 @@
 mod chats;
+mod config;
 mod history;
 mod login;
+mod notifier;
 mod protocol;
+mod screens;
 mod security;
 mod send;
 mod server;
+mod stickers;
+mod threads;
+mod topics;
 mod updates;
 use super::*;
 use server::Boxed;
+
+fn choose(cx: &mut view::testing::TestAppContext, item: &str) {
+    cx.simulate_click("account");
+    cx.simulate_click(&format!("account-menu/{item}"));
+}
+
+fn wheel(cx: &mut view::testing::TestAppContext, id: &str, lines: f32) {
+    let mut wheel =
+        view::wire::interactivity::ScrollWheel::from(&view::ScrollWheelEvent::default());
+    wheel.delta = view::wire::mouse::ScrollDelta::Lines { x: 0., y: lines };
+    cx.simulate_scroll_wheel(id, wheel.into_gpui());
+}
+
+fn new_session(cx: &mut view::testing::TestAppContext, server: &mut server::Server) {
+    server.send(
+        cx,
+        grammers_tl_types::types::NewSessionCreated {
+            first_msg_id: 1,
+            unique_id: 2,
+            server_salt: 3,
+        }
+        .boxed(),
+    );
+    server.pump(cx);
+}
 
 fn session(cx: &view::testing::TestAppContext) -> Session {
     let account = cx.host().kept::<Account>("account").unwrap_or_default();
@@ -355,7 +386,7 @@ fn transport_floods_back_off_and_explicit_connect_retries_immediately() {
     server.frame(&mut cx, (-429i32).to_le_bytes().to_vec());
     cx.run_until_parked();
     let sent = cx.host().requests::<SocketSendMessage>().len();
-    cx.simulate_click("logout");
+    choose(&mut cx, "logout");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<SocketSendMessage>().len(), sent);
     for key in ["account", "session", "peers", "updates"] {

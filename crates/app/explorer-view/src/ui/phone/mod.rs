@@ -24,6 +24,7 @@ mod pages;
 mod parts;
 mod program;
 mod programs;
+mod send;
 mod tx;
 mod txs;
 mod unlinked;
@@ -33,6 +34,7 @@ struct Look {
     theme: Theme,
     ladder: Ladder,
     depth: usize,
+    rem: Pixels,
 }
 
 pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
@@ -40,6 +42,7 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
         theme: *cx.global::<Theme>(),
         ladder: design::TOUCH,
         depth: view.pages.depth(),
+        rem: px(view.rem),
     };
     let gone = match &view.note {
         Some(note @ Note::Unlinked(_)) => Some(unlinked::unlinked(note, cx, k)),
@@ -69,6 +72,7 @@ pub(crate) fn render(view: &Explorer, cx: Cx) -> AnyElement {
     let sheet = match &view.sheet {
         Some(Sheet::Add) => Some(programs::add_sheet(view, cx, k)),
         Some(Sheet::Program(name)) => programs::program_sheet(view, name, cx, k),
+        None if view.sending.is_some() => send::sheet(view, cx, k),
         None => form::sheet(view, cx, k),
     };
     let drawn = sheet.is_some();

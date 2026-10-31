@@ -78,6 +78,8 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         Reply::Statuses { page, .. } => page.next.as_ref(),
         Reply::ArchivedRepos { page, .. } => page.next.as_ref(),
         Reply::ReviewRequests { page, .. } => page.next.as_ref(),
+        Reply::Lines { page, .. } => page.next.as_ref(),
+        Reply::StatusRequired { page, .. } => page.next.as_ref(),
         // a log is never read whole: `log_page`
         Reply::Log { .. }
         | Reply::Repo { .. }
@@ -89,7 +91,8 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Compares { .. }
         | Reply::Bounds { .. }
         | Reply::ReviewRequired { .. }
-        | Reply::Entries { .. } => None,
+        | Reply::Entries { .. }
+        | Reply::Collection { .. } => None,
     }
 }
 
@@ -111,12 +114,18 @@ fn extend(into: &mut Reply, more: Reply) {
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
-        (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => absorb(page, more),
+        (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
+            forge::join_diff_pages(&mut page.items, more.items);
+            page.next = more.next;
+        }
         (Reply::Changes { page, .. }, Reply::Changes { page: more, .. }) => absorb(page, more),
         (Reply::Change { reviews, .. }, Reply::Change { reviews: more, .. }) => {
             absorb(reviews, more)
         }
         (Reply::Statuses { page, .. }, Reply::Statuses { page: more, .. }) => absorb(page, more),
+        (Reply::StatusRequired { page, .. }, Reply::StatusRequired { page: more, .. }) => {
+            absorb(page, more)
+        }
         (Reply::ReviewRequests { page, .. }, Reply::ReviewRequests { page: more, .. }) => {
             absorb(page, more)
         }

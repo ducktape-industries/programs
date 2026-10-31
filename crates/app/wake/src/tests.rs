@@ -11,6 +11,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::Item;
 use valset::{Genesis, Member, Valset};
 
+use crate::state::{ENTRIES, SCHEDULED};
 use crate::*;
 
 const NODE: [u8; 32] = [1; 32];
@@ -326,6 +327,26 @@ impl World {
         Ok(abi::decode(&made).unwrap())
     }
 
+    fn lose_entry(&self, id: u64) {
+        let host = self.chain.host(PROGRAM);
+        let read = host.query(MockHost::env(PROGRAM));
+        let entry = SCHEDULED.get(&read, &id).unwrap().expect("a booked wake");
+        host.borrow_mut().state.remove(&ENTRIES.key(&entry));
+    }
+
+    fn overdue(&self, blocks: u64, page: PageRequest) -> PageResponse<WakeRow> {
+        let asked = Query::Overdue { blocks, page };
+        let Reply::Overdue(page) = self.chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("Overdue answers Overdue");
+        };
+        page
+    }
+
+    fn overdue_ids(&self, blocks: u64) -> Vec<u64> {
+        let page = self.overdue(blocks, PageRequest::every());
+        page.items.into_iter().map(|row| row.id).collect()
+    }
+
     fn row(&self, id: u64) -> Option<WakeRow> {
         let Reply::Wake(row) = self.chain.query(PROGRAM, &Query::Wake { id }).unwrap() else {
             panic!("Wake answers Wake");
@@ -491,6 +512,60 @@ fn a_height_wake_is_told_once_at_its_block_through_attribution() {
     world.to(9);
     assert_eq!(world.told(world.ada).len(), 1, "it is told once");
     assert!(world.told(world.bo).is_empty());
+}
+
+#[test]
+fn overdue_answers_the_open_height_wakes_more_than_blocks_past_their_block() {
+    let mut world = world();
+    let lost = world.wake_on(ADA, WaitFor::Height { height: 5 }).unwrap();
+    let told = world.wake_on(BO, WaitFor::Height { height: 5 }).unwrap();
+    let later = world.wake_on(BO, WaitFor::Height { height: 12 }).unwrap();
+    world.lose_entry(lost);
+    world.lose_entry(later);
+    world.to(5);
+    assert!(world.overdue_ids(0).is_empty(), "block 5 is not past at 5");
+    world.to(9);
+    assert!(world.row(told).unwrap().ended.is_some());
+    assert_eq!(world.overdue_ids(3), [lost]);
+    assert!(
+        world.overdue_ids(4).is_empty(),
+        "block 5 is 4 blocks before 9, not more"
+    );
+    world.to(14);
+    assert_eq!(world.overdue_ids(0), [lost, later]);
+}
+
+#[test]
+fn an_overdue_page_looks_at_limit_booked_wakes_and_goes_on_from_next() {
+    let mut world = world();
+    let first = world.wake_on(ADA, WaitFor::Height { height: 4 }).unwrap();
+    world.wake_on(ADA, WaitFor::Height { height: 30 }).unwrap();
+    let third = world.wake_on(BO, WaitFor::Height { height: 4 }).unwrap();
+    world.lose_entry(first);
+    world.lose_entry(third);
+    world.to(8);
+    let (mut seen, mut after, mut pages) = (Vec::new(), None, 0);
+    loop {
+        let page = world.overdue(
+            0,
+            PageRequest {
+                after,
+                limit: Some(1),
+            },
+        );
+        assert!(page.items.len() <= 1);
+        seen.extend(page.items.iter().map(|row| row.id));
+        pages += 1;
+        after = page.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    assert_eq!(seen, [first, third]);
+    assert!(
+        pages >= 3,
+        "the wake booked for block 30 takes a page of its own"
+    );
 }
 
 #[test]
@@ -881,7 +956,7 @@ fn left_open_on_a_pod(world: &World, name: &str) -> u64 {
 
 fn moved(id: u64, name: &str) -> String {
     format!(
-        "Wake {id} is over: wake no longer follows pods, so it stopped waiting on pod {name}: wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one."
+        "Wake {id} is over: {PROGRAM} no longer follows pods, so it stopped waiting on pod {name}: wait with the pods service's own wait stream, such as the pod_wait tool where a network offers one."
     )
 }
 

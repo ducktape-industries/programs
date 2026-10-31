@@ -1,7 +1,10 @@
 //! Tools over `chat`: channels, messages, threads and search read as the agent reads them, and
 //! posts and reactions the agent makes as itself. A post lands whole once its call runs (its draft
 //! shows the text as it arrives), a reaction once its input is whole.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
+use abi::role::identity::AccountNumber;
 use chat::{ChannelInfo, MsgRow, Query, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -9,8 +12,8 @@ use store::PageRequest;
 
 use super::prefix::prefix;
 use super::{
-    LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
-    principal, unexpected,
+    Following, LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object,
+    page, principal, unexpected,
 };
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
@@ -21,10 +24,12 @@ fn agent(seat: &Seat) -> Principal {
     Principal::Account(seat.agent)
 }
 
-fn channel(info: &ChannelInfo) -> Value {
+fn channel(ctx: &QueryCtx, info: &ChannelInfo, member: bool) -> Value {
     json!({
         "id": info.channel.id,
         "name": info.channel.name,
+        "owner": principal(ctx, &info.channel.owner),
+        "member": member,
         "members_only": info.channel.members_only(),
         "archived": info.channel.archived,
         "newest_seq": info.head_seq,
@@ -64,7 +69,10 @@ fn channel_schema() -> Value {
 #[derive(Deserialize)]
 pub(crate) struct ChannelsArgs {
     name: Option<String>,
+    account: Option<AccountNumber>,
+    member: Option<bool>,
     cursor: Option<String>,
+    limit: Option<u64>,
 }
 
 fn channels(
@@ -78,6 +86,23 @@ fn channels(
     }
 }
 
+fn seated(
+    ctx: &ExecCtx,
+    seat: &Seat,
+    principal: Principal,
+    rows: &[ChannelInfo],
+) -> Result<BTreeSet<String>, Error> {
+    let channel_ids = rows.iter().map(|info| info.channel.id.clone()).collect();
+    let asked = Query::Seated {
+        principal,
+        channel_ids,
+    };
+    match ask(ctx, seat, asked)? {
+        Reply::Seated(ids) => Ok(ids.into_iter().collect()),
+        other => Err(unexpected(chat::PROGRAM, "Seated", &other)),
+    }
+}
+
 fn named(info: &ChannelInfo, wanted: &str) -> bool {
     info.channel.name.to_lowercase().contains(wanted)
         || info.channel.id.to_lowercase().contains(wanted)
@@ -87,13 +112,16 @@ pub(crate) struct Channels;
 
 impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
-    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, whether only members post, and the newest message's seq. With name, only the channels whose name or id holds it, from every page at once.";
+    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, whether only members post, and the newest message's seq. Only the owner and seated members post in a members-only room, and only a direct room's two seated peers read it. With name, filter each page to channels whose name or id holds it; with member, to the rooms where you (or account) hold a seat, or don't. A page can be empty with a next cursor.";
     type Args = ChannelsArgs;
 
     fn schema() -> Value {
         object(
             json!({
                 "name": { "type": "string", "description": "only the channels whose name or id holds this text, in any case, like j-071 or engineering" },
+                "account": { "type": "integer", "minimum": 1, "description": "whose seat each channel's member says, like the account you mean to point there; you if omitted" },
+                "member": { "type": "boolean", "description": "true: only the rooms where you (or account) hold a member seat; false: only the rooms where not; every room if omitted" },
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many channels examined per page; the normal chat page if omitted" },
                 "cursor": cursor_schema(),
             }),
             &[],
@@ -102,26 +130,85 @@ impl Tool for Channels {
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: ChannelsArgs) -> Result<Run, Error> {
         let mut asked = page(&args.cursor)?;
-        let Some(name) = args.name else {
-            let rows = channels(ctx, seat, asked)?;
-            return Ok(Run::Done(json!({
-                "channels": rows.items.iter().map(channel).collect::<Vec<_>>(),
-                "next": next(&rows.next),
-            })));
+        asked.limit = args.limit;
+        let rows = channels(ctx, seat, asked)?;
+        let account = args.account.map_or_else(|| agent(seat), Principal::Account);
+        let seats = seated(ctx, seat, account, &rows.items)?;
+        let wanted = args.name.map(|name| name.to_lowercase());
+        let listed: Vec<Value> = rows
+            .items
+            .iter()
+            .filter_map(|info| {
+                let member = seats.contains(&info.channel.id);
+                let is_named = wanted.as_ref().is_none_or(|name| named(info, name));
+                let is_seated_as_asked = args.member.is_none_or(|asked| asked == member);
+                let is_listed = is_named && is_seated_as_asked;
+                is_listed.then(|| channel(ctx, info, member))
+            })
+            .collect();
+        Ok(Run::Done(json!({
+            "channels": listed,
+            "next": next(&rows.next),
+        })))
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct MembersArgs {
+    channel: String,
+    limit: Option<u64>,
+    cursor: Option<String>,
+}
+
+pub(crate) struct Members;
+
+impl Tool for Members {
+    const NAME: &'static str = "chat_members";
+    const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers, and only they read it.";
+    type Args = MembersArgs;
+
+    fn schema() -> Value {
+        object(
+            json!({
+                "channel": channel_schema(),
+                "limit": { "type": "integer", "minimum": 1, "description": "at most this many members; the normal chat page if omitted" },
+                "cursor": cursor_schema(),
+            }),
+            &["channel"],
+        )
+    }
+
+    fn run(ctx: &ExecCtx, seat: &Seat, args: MembersArgs) -> Result<Run, Error> {
+        let asked = Query::Channel {
+            channel_id: args.channel.clone(),
         };
-        let wanted = name.to_lowercase();
-        let mut kept = Vec::new();
-        loop {
-            let rows = channels(ctx, seat, asked)?;
-            let matching = rows.items.iter().filter(|info| named(info, &wanted));
-            kept.extend(matching.map(channel));
-            let Some(after) = rows.next else { break };
-            asked = PageRequest {
-                after: Some(after),
-                ..PageRequest::every()
-            };
-        }
-        Ok(Run::Done(json!({ "channels": kept, "next": null })))
+        let room = match ask(ctx, seat, asked)? {
+            Reply::Channel(room) => room,
+            other => return Err(unexpected(chat::PROGRAM, "Channel", &other)),
+        };
+        let Some(room) = room else {
+            return Err(::program::invalid(format!("no channel {}", args.channel)));
+        };
+        let mut page = page(&args.cursor)?;
+        page.limit = args.limit;
+        let asked = Query::Members {
+            channel_id: args.channel,
+            page,
+        };
+        let rows = match ask(ctx, seat, asked)? {
+            Reply::Members(rows) => rows,
+            other => return Err(unexpected(chat::PROGRAM, "Members", &other)),
+        };
+        let members: Vec<Value> = rows
+            .items
+            .iter()
+            .map(|row| principal(ctx, &row.principal))
+            .collect();
+        Ok(Run::Done(json!({
+            "owner": principal(ctx, &room.channel.owner),
+            "members": members,
+            "next": next(&rows.next),
+        })))
     }
 }
 
@@ -341,19 +428,10 @@ pub(crate) struct PostArgs {
     citations: Vec<chat::Citation>,
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Posted {
+struct Placed {
     channel: String,
     reply_to: Option<u64>,
-    text: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    citations: Vec<chat::Citation>,
-}
-
-impl Posted {
-    fn blocks(&self) -> Vec<chat::Block> {
-        chat::citations::normalize(&chat::parse_message(&self.text), &self.citations)
-    }
+    blocks: Vec<chat::Block>,
 }
 
 pub(crate) fn message_id(thread: u64, call: &str) -> String {
@@ -376,29 +454,31 @@ fn moved_id(own: &str) -> String {
     format!("{own}-moved")
 }
 
-fn post(message_id: String, posted: &Posted) -> Write {
+fn post(message_id: String, placed: &Placed) -> Write {
     let op = chat::Op::PostMessage {
-        channel_id: posted.channel.clone(),
+        channel_id: placed.channel.clone(),
         message_id,
-        blocks: posted.blocks(),
-        thread: posted.reply_to,
+        blocks: placed.blocks.clone(),
+        thread: placed.reply_to,
     };
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
-fn edit(row: &MsgRow, posted: &Posted) -> Write {
+fn edit(row: &MsgRow, placed: &Placed) -> Write {
     let op = chat::Op::EditMessage {
         channel_id: row.channel_id.clone(),
         seq: row.seq,
-        blocks: posted.blocks(),
+        blocks: placed.blocks.clone(),
         base_rev: None,
     };
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -410,7 +490,38 @@ fn delete(row: &MsgRow) -> Write {
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
+}
+
+// the message id a call's message stands under and the writes that make it say what placed says,
+// none when it already does
+fn placing(ctx: &ExecCtx, seat: &Seat, placed: &Placed) -> Result<(String, Vec<Write>), Error> {
+    let own = message_id(seat.thread, seat.call);
+    let Some(row) = standing(ctx, seat, own.clone())? else {
+        return Ok((own.clone(), vec![post(own, placed)]));
+    };
+    let same_place = row.channel_id == placed.channel && row.thread == placed.reply_to;
+    let same_blocks = row.blocks == placed.blocks;
+    match (same_place, same_blocks) {
+        (true, true) => Ok((own, Vec::new())),
+        (true, false) => Ok((own, vec![edit(&row, placed)])),
+        (false, _) => {
+            let moved = moved_id(&own);
+            Ok((moved.clone(), vec![delete(&row), post(moved, placed)]))
+        }
+    }
+}
+
+fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
+    let own = message_id(seat.thread, seat.call);
+    let mut writes = Vec::new();
+    for id in [moved_id(&own), own] {
+        if let Some(row) = standing(ctx, seat, id)? {
+            writes.push(delete(&row));
+        }
+    }
+    Ok(Undo::Writes(writes))
 }
 
 // where a chat_post call's input says it posts, once it says so, and its text so far: under its
@@ -431,7 +542,8 @@ pub(crate) struct Post;
 
 impl Tool for Post {
     const NAME: &'static str = "chat_post";
-    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Message citations must carry duck://<network-label>-<salt>/chat/<channel-id>/<seq> links (plain or Markdown targets); construct them from the known network, channel id and seq without a lookup. Bare message references are refused. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text.";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
+    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Message citations must carry duck://<network-label>-<salt>/chat/<channel-id>/<seq> links (plain or Markdown targets); construct them from the known network, channel id and seq without a lookup. Bare message references are refused. Cite code as a duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> link with the full commit id, never pasted: a code block over 10 lines is refused. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
@@ -467,37 +579,133 @@ impl Tool for Post {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
-        let posted = Posted {
+        let blocks = chat::parse_message(&args.text);
+        let placed = Placed {
             channel: args.channel,
             reply_to: args.reply_to,
-            text: args.text,
-            citations: args.citations,
+            blocks: chat::citations::normalize(&blocks, &args.citations),
         };
-        let own = message_id(seat.thread, seat.call);
-        let Some(row) = standing(ctx, seat, own.clone())? else {
-            return Ok(Run::Write(vec![post(own, &posted)]));
-        };
-        let same_place = row.channel_id == posted.channel && row.thread == posted.reply_to;
-        let same_text = row.blocks == posted.blocks();
-        match (same_place, same_text) {
-            (true, true) => Ok(Run::Done(json!({ "ok": true }))),
-            (true, false) => Ok(Run::Write(vec![edit(&row, &posted)])),
-            (false, _) => Ok(Run::Write(vec![
-                delete(&row),
-                post(moved_id(&own), &posted),
-            ])),
+        let (_, writes) = placing(ctx, seat, &placed)?;
+        match writes.is_empty() {
+            true => Ok(Run::Done(json!({ "ok": true }))),
+            false => Ok(Run::Write(writes)),
         }
     }
 
     fn void(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
-        let own = message_id(seat.thread, seat.call);
-        let mut writes = Vec::new();
-        for id in [moved_id(&own), own] {
-            if let Some(row) = standing(ctx, seat, id)? {
-                writes.push(delete(&row));
-            }
+        unpost(ctx, seat)
+    }
+}
+
+#[derive(Deserialize)]
+struct ChoiceInput {
+    label: String,
+    detail: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AskInput {
+    channel: String,
+    reply_to: Option<u64>,
+    to: Vec<AccountNumber>,
+    question: String,
+    options: Option<Vec<ChoiceInput>>,
+    default: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "AskInput")]
+pub(crate) struct AskArgs {
+    channel: String,
+    reply_to: Option<u64>,
+    ask: chat::asking::Ask,
+}
+
+impl TryFrom<AskInput> for AskArgs {
+    type Error = String;
+
+    fn try_from(input: AskInput) -> Result<Self, String> {
+        let options = (input.options.unwrap_or_default().into_iter())
+            .map(|choice| chat::asking::Choice {
+                label: choice.label,
+                detail: choice.detail.unwrap_or_default(),
+            })
+            .collect();
+        let ask = chat::asking::Ask {
+            to: input.to,
+            question: input.question,
+            options,
+            default: input.default,
+        };
+        chat::asking::check(&ask)?;
+        Ok(AskArgs {
+            channel: input.channel,
+            reply_to: input.reply_to,
+            ask,
+        })
+    }
+}
+
+fn asked(ctx: &QueryCtx, agent: AccountNumber, message_id: String) -> Result<Run, Error> {
+    match crate::reading::chat_for(ctx, agent, &Query::MessageById { message_id })? {
+        Reply::Message(Some(row)) => Ok(Run::Done(
+            json!({ "channel": row.channel_id, "seq": row.seq }),
+        )),
+        other => Err(unexpected(chat::PROGRAM, "Message", &other)),
+    }
+}
+
+pub(crate) struct Ask;
+
+impl Tool for Ask {
+    const NAME: &'static str = "chat_ask";
+    const DESCRIPTION: &'static str = "Put a question to people as an ask: one message chat lists in each addressee's asks until they reply in its thread. Whenever you need a person's decision, ask it this way, not in prose. to names the accounts asked; question is one line; options are none (an open question) or 2 to 4, each a one-line label with an optional one-line detail; default, counted from 0, is the option you go on with unless they pick another. A malformed ask is refused, never posted. It answers the ask's channel and seq. They answer in its thread: a reply that is an option's number or its label picks that option, and other words are theirs to read.";
+    const WRITES: bool = true;
+    type Args = AskArgs;
+
+    fn schema() -> Value {
+        object(
+            json!({
+                "channel": channel_schema(),
+                "reply_to": { "type": "integer", "description": "the seq of the message whose thread the ask goes in" },
+                "to": { "type": "array", "items": { "type": "integer" }, "description": "the account numbers asked, at least one" },
+                "question": { "type": "string", "description": "the question, one line" },
+                "options": {
+                    "type": "array",
+                    "description": "none for an open question, else 2 to 4 answers to pick from, each label told apart from the others",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": { "type": "string", "description": "the answer, one line" },
+                            "detail": { "type": "string", "description": "what picking it means, one line" }
+                        },
+                        "required": ["label"],
+                        "additionalProperties": false
+                    }
+                },
+                "default": { "type": "integer", "description": "the option you go on with unless they pick another, counted from 0" },
+            }),
+            &["channel", "to", "question"],
+        )
+    }
+
+    fn run(ctx: &ExecCtx, seat: &Seat, args: AskArgs) -> Result<Run, Error> {
+        let placed = Placed {
+            channel: args.channel,
+            reply_to: args.reply_to,
+            blocks: chat::asking::blocks(&args.ask),
+        };
+        let (id, writes) = placing(ctx, seat, &placed)?;
+        let agent = seat.agent;
+        if writes.is_empty() {
+            return asked(ctx, agent, id);
         }
-        Ok(Undo::Writes(writes))
+        let then: Following = Box::new(move |ctx, _| asked(ctx, agent, id));
+        Ok(Run::Then { writes, then })
+    }
+
+    fn void(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
+        unpost(ctx, seat)
     }
 }
 
@@ -525,6 +733,7 @@ fn reaction(args: &ReactArgs, on: bool) -> Write {
     Write {
         target: chat::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -532,6 +741,7 @@ pub(crate) struct React;
 
 impl Tool for React {
     const NAME: &'static str = "chat_react";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "React to a chat message with an emoji, as yourself.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;

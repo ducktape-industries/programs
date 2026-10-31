@@ -537,6 +537,16 @@
               15,
               "SetStatus",
               "Op__SetStatus"
+            ],
+            [
+              16,
+              "RevokeMany",
+              "Op__RevokeMany"
+            ],
+            [
+              17,
+              "AddReaderKey",
+              "Op__AddReaderKey"
             ]
           ]
         }
@@ -559,6 +569,33 @@
               [
                 "consent",
                 "Consent"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AddReaderKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "label",
+                "Option<String>"
               ]
             ]
           }
@@ -699,6 +736,21 @@
               [
                 "account",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RevokeMany",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "accounts",
+                "Vec<u64>"
               ]
             ]
           }
@@ -1137,6 +1189,29 @@
       }
     ],
     [
+      "PageResponse<ReaderKey>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<ReaderKey>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -1295,6 +1370,21 @@
               13,
               "Status",
               "Query__Status"
+            ],
+            [
+              14,
+              "RemovalAgreements",
+              "Query__RemovalAgreements"
+            ],
+            [
+              15,
+              "ReadsAs",
+              "Query__ReadsAs"
+            ],
+            [
+              16,
+              "ReaderKeys",
+              "Query__ReaderKeys"
             ]
           ]
         }
@@ -1478,6 +1568,55 @@
       }
     ],
     [
+      "Query__ReaderKeys",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ReadsAs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "key",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__RemovalAgreements",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Resolve",
       {
         "struct": {
@@ -1527,6 +1666,41 @@
       }
     ],
     [
+      "ReaderKey",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "scheme",
+                "Scheme"
+              ],
+              [
+                "key",
+                "Vec<u8>"
+              ],
+              [
+                "label",
+                "Option<String>"
+              ],
+              [
+                "added_at",
+                "u64"
+              ],
+              [
+                "added_by",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reference",
       {
         "enum": {
@@ -1565,6 +1739,25 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RemovalAgreement",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "removed",
+                "Vec<u8>"
+              ],
+              [
+                "agreeing",
+                "Vec<u8>"
+              ]
             ]
           }
         }
@@ -1630,6 +1823,16 @@
               10,
               "Status",
               "Reply__Status"
+            ],
+            [
+              11,
+              "RemovalAgreements",
+              "Reply__RemovalAgreements"
+            ],
+            [
+              12,
+              "ReaderKeys",
+              "Reply__ReaderKeys"
             ]
           ]
         }
@@ -1745,6 +1948,30 @@
                 "next",
                 "Option<u64>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ReaderKeys",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<ReaderKey>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RemovalAgreements",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<RemovalAgreement>"
             ]
           }
         }
@@ -2034,10 +2261,49 @@
       }
     ],
     [
+      "Vec<ReaderKey>",
+      {
+        "sequence": {
+          "elements": "ReaderKey",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Reference>",
       {
         "sequence": {
           "elements": "Reference",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RemovalAgreement>",
+      {
+        "sequence": {
+          "elements": "RemovalAgreement",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

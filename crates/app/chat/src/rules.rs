@@ -3,7 +3,7 @@
 use ::program::{Env, Error, Origin, QueryCtx, invalid, unauthorized, wrong_state};
 
 use crate::state::MEMBERS;
-use crate::{Block, ChannelRow, MsgRow, Notice, Principal, dm_peers};
+use crate::{Block, ChannelRow, MsgRow, Notice, Principal, is_direct};
 
 pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
     if id.is_empty() {
@@ -20,7 +20,7 @@ pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
         return Ok(());
     };
     let allowed = match &env.origin {
-        Origin::Program(program) => prefix == program,
+        Origin::Program(program) => prefix == ::program::slug(program),
         Origin::Root => true,
         Origin::Signed(_) => false,
     };
@@ -35,8 +35,10 @@ pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
 pub(crate) fn channel_id(channel_id: &str, env: &Env) -> Result<(), Error> {
     id("channel_id", channel_id)?;
     namespace(channel_id, env)?;
-    if dm_peers(channel_id).is_some() {
-        return Err(unauthorized("dm ids open only through CreateDmChannel"));
+    if is_direct(channel_id) {
+        return Err(unauthorized(
+            "dm ids open only through CreateDmChannel or CreateForeignDm",
+        ));
     }
     Ok(())
 }
@@ -51,6 +53,19 @@ pub(crate) fn name(name: &str) -> Result<(), Error> {
 pub(crate) fn emoji(emoji: &str) -> Result<(), Error> {
     if emoji.is_empty() || emoji.contains('/') {
         return Err(invalid("not an emoji"));
+    }
+    Ok(())
+}
+
+pub(crate) fn emoji_name(name: &str) -> Result<(), Error> {
+    if name.is_empty() {
+        return Err(invalid("an emoji's name is not empty"));
+    }
+    let spelled = name
+        .chars()
+        .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-'));
+    if !spelled {
+        return Err(invalid("an emoji's name holds only a-z, 0-9, _ and -"));
     }
     Ok(())
 }
@@ -75,7 +90,7 @@ pub(crate) fn writable(
 }
 
 pub(crate) fn not_dm(channel: &ChannelRow) -> Result<(), Error> {
-    if dm_peers(&channel.id).is_some() {
+    if is_direct(&channel.id) {
         return Err(unauthorized(format!(
             "{} is a dm; neither peer reshapes it: open a regular channel to change its shape",
             channel.id
@@ -92,7 +107,7 @@ pub(crate) fn standing(row: &MsgRow) -> Result<(), Error> {
 }
 
 pub(crate) fn no_notice(blocks: &[Block]) -> Result<(), Error> {
-    if blocks.iter().any(|block| matches!(block, Block::Notice(_))) {
+    if crate::every_block(blocks).any(|block| matches!(block, Block::Notice(_))) {
         return Err(invalid(
             "a notice is posted whole with Notify, never as a block of another message",
         ));

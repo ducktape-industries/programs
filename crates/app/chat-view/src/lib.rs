@@ -17,6 +17,7 @@
 mod actions;
 #[cfg(not(feature = "notifier"))]
 mod activity;
+mod answered;
 #[cfg(not(feature = "notifier"))]
 mod asks;
 #[cfg(not(feature = "notifier"))]
@@ -26,15 +27,23 @@ mod bursts;
 #[cfg(not(feature = "notifier"))]
 mod channel_meta;
 #[cfg(not(feature = "notifier"))]
+mod code_cards;
+#[cfg(not(feature = "notifier"))]
 mod compose;
 #[cfg(not(feature = "notifier"))]
 mod composer;
+#[cfg(not(feature = "notifier"))]
+mod copy_picture;
+#[cfg(not(feature = "notifier"))]
+mod custom;
 #[cfg(not(feature = "notifier"))]
 mod emoji;
 #[cfg(not(feature = "notifier"))]
 mod filters;
 #[cfg(not(feature = "notifier"))]
 mod find;
+#[cfg(not(feature = "notifier"))]
+mod folds;
 #[cfg(not(feature = "notifier"))]
 mod kept;
 mod links;
@@ -47,6 +56,8 @@ mod names;
 #[cfg(not(feature = "notifier"))]
 mod notices;
 mod notifier;
+#[cfg(not(feature = "notifier"))]
+mod origins;
 #[cfg(not(feature = "notifier"))]
 mod policies;
 #[cfg(not(feature = "notifier"))]
@@ -61,6 +72,7 @@ mod queries;
 mod questions;
 #[cfg(not(feature = "notifier"))]
 mod quoting;
+mod read;
 #[cfg(not(feature = "notifier"))]
 mod room;
 #[cfg(not(feature = "notifier"))]
@@ -75,6 +87,14 @@ mod sealing;
 mod search;
 #[cfg(not(feature = "notifier"))]
 mod session;
+#[cfg(not(feature = "notifier"))]
+mod shortcuts;
+#[cfg(not(feature = "notifier"))]
+mod snippets;
+#[cfg(not(feature = "notifier"))]
+mod specs;
+#[cfg(not(feature = "notifier"))]
+mod stamped;
 #[cfg(not(feature = "notifier"))]
 mod state;
 #[cfg(not(feature = "notifier"))]
@@ -120,11 +140,12 @@ impl View for Chat {
         Capability::File,
         Capability::Artifact,
         Capability::Key,
+        Capability::Sound,
     ];
     // at 480 an agent message's head line is cut at the room's edge
-    const MIN_WINDOW_WIDTH: u32 = 560;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(560.);
     // the room list, the room and a thread open beside it, none squeezed
-    const WINDOW_WIDTH: Option<u32> = Some(1200);
+    const WINDOW_WIDTH: Option<view::Rems> = Some(view::design::rem(1200.));
 
     /// Follows the host and reads what the screen shows: on a first mount,
     /// and again after a snapshot, whose in-flight work it parks.
@@ -139,6 +160,7 @@ impl View for Chat {
         self.menu = None;
         self.copy = None;
         self.watch(cx);
+        self.learn_hosted(cx);
         if self.session.connected {
             self.load_kept(cx);
         }
@@ -146,6 +168,7 @@ impl View for Chat {
             self.load_names(cx);
         }
         self.load_avatars(cx);
+        self.load_emojis(cx);
         if self.channels.is_idle() {
             self.load_channels(cx);
         }
@@ -171,10 +194,12 @@ impl Render for Chat {
         self.seat_drafts();
         self.settle_quotes(cx);
         self.settle_previews(cx);
+        self.settle_code_cards(cx);
         self.stand_post_facts(cx);
         // names land async: the frame is the one place that sees each
         self.settle_title(cx);
         self.settle_opened(cx);
+        self.settle_reads(window.touch(), cx);
         self.settle_showing(cx);
         self.settle_dm_heads(cx);
         self.settle_files(cx);
@@ -206,6 +231,7 @@ impl Chat {
     fn take_viewport(&mut self, window: &Window) {
         let size = window.viewport_size();
         self.layout.viewport = (size.width.into(), size.height.into());
+        self.layout.rem = window.rem_size().into();
     }
 }
 

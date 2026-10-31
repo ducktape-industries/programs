@@ -379,7 +379,7 @@ impl View for Members {
         Capability::Blob,
     ];
     // the list and the detail fit at 320, the desk's smallest window
-    const MIN_WINDOW_WIDTH: u32 = 320;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.pictures.is_none() {
@@ -718,7 +718,7 @@ async fn roster(host: Host) -> Result<Vec<Row>, Error> {
         .await?;
     Ok(accounts
         .iter()
-        .filter(|account| identity::view::listed(&account.kind()))
+        .filter(|account| identity::view::account_listed(account))
         .map(|account| row(account, &members))
         .collect())
 }

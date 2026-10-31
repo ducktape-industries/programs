@@ -46,22 +46,45 @@ pub(crate) fn read(ctx: &QueryCtx, thread: u64) -> Result<Option<Partial>, Error
 pub(crate) fn folded(
     ctx: &QueryCtx,
     thread: u64,
-    event: &Event,
-) -> Result<Option<(Partial, Partial)>, Error> {
+    events: &[Event],
+) -> Result<Option<(Partial, Partial, usize)>, Error> {
+    let event = &events[0];
     let Some(head) = PARTIALS.get(ctx, &thread)? else {
         return Ok(None);
     };
-    let lean = crate::streams::fold(head.clone(), event);
+    let mut lean = crate::streams::fold(head.clone(), event);
+    let mut used = 1;
     let head_holds_no_text = head.said.iter().all(|said| text(said).is_empty());
     let folds_into_the_head = head_holds_no_text && only_forming_grew(&head, &lean);
     if folds_into_the_head {
-        return forming_text(ctx, thread, head, lean).map(Some);
+        let same_block = event.seq == head.next_seq
+            && matches!(head.forming, Forming::Kept { .. })
+            && lean.forming == head.forming
+            && lean.said.len() == head.said.len();
+        if same_block {
+            for event in &events[1..] {
+                if event.seq != lean.next_seq {
+                    break;
+                }
+                let next = crate::streams::fold(lean.clone(), event);
+                let keeps_block = next.forming == head.forming
+                    && next.said.len() == head.said.len()
+                    && only_forming_grew(&head, &next);
+                if !keeps_block {
+                    break;
+                }
+                lean = next;
+                used += 1;
+            }
+        }
+        return forming_text(ctx, thread, head, lean)
+            .map(|(before, after)| Some((before, after, used)));
     }
     let Some(whole) = read(ctx, thread)? else {
         return Ok(None);
     };
     let after = crate::streams::fold(whole.clone(), event);
-    Ok(Some((whole, after)))
+    Ok(Some((whole, after, used)))
 }
 
 pub(crate) fn only_forming_grew(before: &Partial, after: &Partial) -> bool {

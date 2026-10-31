@@ -195,7 +195,7 @@ fn header(
         chat.toggle_details(cx);
         cx.notify();
     });
-    let direct = chat::dm_peers(&room.id).is_some();
+    let direct = chat::is_direct(&room.id);
     let peer = chat.dm_peer();
     let mut title = div().flex().items_center().gap_2();
     let picture = chat.dm_peer_picture(cx);
@@ -471,13 +471,13 @@ fn hit_list(
 
 fn hit(chat: &Chat, row: &MsgRow, cx: &mut Context<Chat>, theme: &Theme) -> AnyElement {
     let names = chat.names.ready();
-    let room = match chat::dm_peers(&row.channel_id) {
-        Some(_) => chat
+    let room = match chat::is_direct(&row.channel_id) {
+        true => chat
             .my_account()
-            .and_then(|me| crate::names::dm_peer_of(me, &row.channel_id))
+            .and_then(|me| crate::names::direct_peer_of(me, &row.channel_id))
             .zip(names)
-            .map(|(peer, names)| names.member(&chat::Principal::Account(peer))),
-        None => chat
+            .map(|(peer, names)| names.member(&peer)),
+        false => chat
             .info(&row.channel_id)
             .map(|info| format!("#{}", info.channel.name)),
     };
@@ -564,7 +564,8 @@ pub fn composer(
         .drafts
         .get(&key)
         .expect("seated by `Chat::render` before the frame");
-    let choices = chat.mention_choices();
+    let naming = draft.typed().map(|(sigil, _)| sigil);
+    let choices = naming.map_or_else(Vec::new, |sigil| chat.naming_choices(sigil));
     let (commit, cancel) = match target {
         Target::Post { .. } => (words::SEND, None),
         Target::Edit { .. } => (
@@ -575,6 +576,13 @@ pub fn composer(
             })) as crate::composer::Click),
         ),
     };
+    let offers_channel = matches!(
+        target,
+        Target::Post {
+            thread: Some(_),
+            ..
+        }
+    );
     let label = match target {
         Target::Post { thread: None, .. } => words::NEW_MESSAGE,
         Target::Post {
@@ -590,8 +598,10 @@ pub fn composer(
         commit,
         cancel,
         editable,
+        offers_channel,
         &choices,
         chat.layout.pane,
+        chat.layout.rem,
         cx,
         move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx),
     )

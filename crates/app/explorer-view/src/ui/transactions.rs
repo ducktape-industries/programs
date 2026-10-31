@@ -89,7 +89,7 @@ pub(super) fn tx(
     let program = div()
         .flex()
         .gap_2()
-        .child(mono(tx.target.clone()))
+        .child(mono(abi::shown_name(&tx.target).to_owned()))
         .children(code.map(|code| mono(format!("code {code}")).text_color(theme.faint)));
     let title = clip(&tx.title());
     let copy = copy_button(view, &Route::Tx { height, position }, cx, theme);
@@ -104,45 +104,49 @@ pub(super) fn tx(
                 .child(div().flex_1().child(titled("Transaction", title, theme)))
                 .children(copy.map(|copy| div().px_5().child(copy))),
         )
-        .child(field(
-            "Block",
-            link(
-                "explorer-tx-block".into(),
-                words::in_block(tx.height),
-                Route::Block(tx.height),
-                cx,
-                theme,
-            ),
-            theme,
-        ))
-        .children(
-            tx.receipt
-                .as_ref()
-                .map(|run| field("Status", status(run, "explorer-tx", theme, ladder), theme)),
+        .child(
+            design::section(theme)
+                .gap(design::space::XXS)
+                .child(field(
+                    "Block",
+                    link(
+                        "explorer-tx-block".into(),
+                        words::in_block(tx.height),
+                        Route::Block(tx.height),
+                        cx,
+                        theme,
+                    ),
+                    theme,
+                ))
+                .children(
+                    tx.receipt.as_ref().map(|run| {
+                        field("Status", status(run, "explorer-tx", theme, ladder), theme)
+                    }),
+                )
+                .child(field("Hash", mono(abi::hex(&tx.hash)), theme))
+                .child(field("From", from(view, tx, cx, theme), theme))
+                .child(field("Program", program, theme))
+                .child(field(
+                    "Anchor",
+                    link(
+                        "explorer-tx-anchor".into(),
+                        words::block(tx.anchor),
+                        Route::Block(tx.anchor),
+                        cx,
+                        theme,
+                    ),
+                    theme,
+                ))
+                .child(field(
+                    "Time",
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(date(tx.time))
+                        .child(mono(words::age(now, tx.time)).text_color(theme.faint)),
+                    theme,
+                )),
         )
-        .child(field("Hash", mono(abi::hex(&tx.hash)), theme))
-        .child(field("From", from(view, tx, cx, theme), theme))
-        .child(field("Program", program, theme))
-        .child(field(
-            "Anchor",
-            link(
-                "explorer-tx-anchor".into(),
-                words::block(tx.anchor),
-                Route::Block(tx.anchor),
-                cx,
-                theme,
-            ),
-            theme,
-        ))
-        .child(field(
-            "Time",
-            div()
-                .flex()
-                .gap_2()
-                .child(date(tx.time))
-                .child(mono(words::age(now, tx.time)).text_color(theme.faint)),
-            theme,
-        ))
         .child(div().h(design::space::LG))
         .child(
             div()
@@ -235,7 +239,7 @@ fn nested(
                 .pl(NEST_W * depth as f32)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(mono(run.program.clone()).flex_shrink_0())
+                .child(mono(abi::shown_name(&run.program).to_owned()).flex_shrink_0())
                 .child(status(run, &id, theme, ladder))
                 .into_any_element(),
         );
@@ -282,7 +286,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
                 .gap_4()
                 .child(
                     mono(field.label.clone())
-                        .w(OP_LABEL_W)
+                        .w(design::widths::LABEL)
                         .flex_shrink_0()
                         .text_color(theme.muted),
                 )
@@ -310,7 +314,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
         .children(fields)
 }
 
-fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
+pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, theme: &Theme) -> AnyElement {
     match shown {
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account(view, *number, at, cx, theme),

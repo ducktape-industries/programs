@@ -9,13 +9,14 @@ use crate::attributed::report;
 use crate::listen::note;
 use crate::mentions::resolve_typed;
 use crate::rules;
+use crate::state::PEERS;
 use crate::state::{
     ANSWERED, CHANNEL_META, CHANNELS, HEADS, MEMBERS, MESSAGE_IDS, PARTICIPANTS, REACTIONS,
     REPLIES, ROOTS, channel, message, newest_first, put_message, rooted, toggle,
 };
 use crate::{
-    AccountNumber, Block, ChannelRow, MemberRow, MsgRow, Notice, PostPolicy, Principal, Reaction,
-    dm_channel_id,
+    AccountNumber, Block, ChannelRow, Foreign, MemberRow, MsgRow, Notice, Peer, PostPolicy,
+    Principal, Reaction, dm_channel_id, foreign_dm_channel_id,
 };
 
 pub(crate) fn create_channel(
@@ -28,6 +29,7 @@ pub(crate) fn create_channel(
 ) -> Result<(), Error> {
     rules::channel_id(&id, &ctx.env())?;
     rules::name(&name)?;
+    crate::room_names::admits(ctx, &id, &name)?;
     if CHANNELS.has(ctx, &id) {
         return Err(already_exists(format!("channel {id} exists")));
     }
@@ -81,10 +83,59 @@ pub(crate) fn open_dm(
     Ok(())
 }
 
+pub(crate) fn open_foreign_dm(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    counterpart: Foreign,
+    name: String,
+) -> Result<(), Error> {
+    let me = ctx.sender_account()?;
+    let id = foreign_dm_channel_id(me, counterpart);
+    if CHANNELS.has(ctx, &id) {
+        return Ok(());
+    }
+    rules::name(&name)?;
+    let peer = crate::linked::direct_peer(ctx, me, counterpart)?;
+    let channel = room(ctx, sender, &id, name, PostPolicy::MembersOnly);
+    open_direct(ctx, channel, me, counterpart, peer)
+}
+
+pub(crate) fn open_from_afar(
+    ctx: &ExecCtx,
+    id: &str,
+    account: AccountNumber,
+    foreign: Foreign,
+) -> Result<(), Error> {
+    if CHANNELS.has(ctx, &id.to_owned()) {
+        return Ok(());
+    }
+    ctx.require_account(account)?;
+    let peer = crate::linked::direct_peer(ctx, account, foreign)?;
+    let name = crate::linked::foreign_name(ctx, foreign)?.handle();
+    let owner = Principal::Account(account);
+    let channel = room(ctx, &owner, id, name, PostPolicy::MembersOnly);
+    open_direct(ctx, channel, account, foreign, peer)
+}
+
+fn open_direct(
+    ctx: &ExecCtx,
+    channel: ChannelRow,
+    account: AccountNumber,
+    foreign: Foreign,
+    peer: Peer,
+) -> Result<(), Error> {
+    CHANNELS.put(ctx, &channel.id, &channel);
+    seat(ctx, &channel.id, Principal::Account(account))?;
+    seat(ctx, &channel.id, Principal::Foreign(foreign))?;
+    PEERS.put(ctx, &channel.id, &peer);
+    Ok(())
+}
+
 pub(crate) fn rename(ctx: &ExecCtx, id: &str, name: String) -> Result<(), Error> {
     rules::name(&name)?;
     let mut channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
+    crate::room_names::admits(ctx, id, &name)?;
     channel.name = name;
     CHANNELS.put(ctx, &channel.id, &channel);
     Ok(())
@@ -212,9 +263,23 @@ pub(crate) fn post(
     blocks: Vec<Block>,
     thread: Option<u64>,
 ) -> Result<(), Error> {
+    post_placed(ctx, sender, channel_id, message_id, blocks, thread, false)
+}
+
+pub(crate) fn post_placed(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
+) -> Result<(), Error> {
     rules::no_notice(&blocks)?;
     let blocks = crate::citations::normalize(&blocks, &[]);
-    write(ctx, sender, channel_id, message_id, blocks, thread)
+    write_placed(
+        ctx, sender, channel_id, message_id, blocks, thread, in_channel,
+    )
 }
 
 pub(crate) fn notify(
@@ -292,9 +357,23 @@ pub(crate) fn write(
     blocks: Vec<Block>,
     thread: Option<u64>,
 ) -> Result<(), Error> {
+    write_placed(ctx, sender, channel_id, message_id, blocks, thread, false)
+}
+
+pub(crate) fn write_placed(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
+) -> Result<(), Error> {
     rules::id("message_id", &message_id)?;
     rules::namespace(&message_id, &ctx.env())?;
-    store(ctx, sender, channel_id, message_id, blocks, thread)
+    store_placed(
+        ctx, sender, channel_id, message_id, blocks, thread, in_channel,
+    )
 }
 
 pub(crate) fn store(
@@ -304,6 +383,18 @@ pub(crate) fn store(
     message_id: String,
     blocks: Vec<Block>,
     thread: Option<u64>,
+) -> Result<(), Error> {
+    store_placed(ctx, sender, channel_id, message_id, blocks, thread, false)
+}
+
+fn store_placed(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    channel_id: String,
+    message_id: String,
+    blocks: Vec<Block>,
+    thread: Option<u64>,
+    in_channel: bool,
 ) -> Result<(), Error> {
     rules::writable(ctx, &channel(ctx, &channel_id)?, sender)?;
     if MESSAGE_IDS.has(ctx, &message_id) {
@@ -325,9 +416,12 @@ pub(crate) fn store(
         thread,
         ..MsgRow::by(sender.clone())
     };
-    match thread {
-        Some(root) => answer(ctx, &channel_id, root, seq, sender)?,
-        None => ROOTS.insert(ctx, &(channel_id.clone(), newest_first(seq))),
+    if let Some(root) = thread {
+        answer(ctx, &channel_id, root, seq, sender)?;
+    }
+    let in_timeline = thread.is_none() || in_channel;
+    if in_timeline {
+        ROOTS.insert(ctx, &(channel_id.clone(), newest_first(seq)));
     }
     put_message(ctx, &row)?;
     if let Some(client) = ctx.client() {
@@ -335,6 +429,7 @@ pub(crate) fn store(
     }
     note(ctx, &row);
     seat_involved(ctx, &row)?;
+    crate::open_asks::posted(ctx, &row)?;
     report(ctx, sender, None, &row)?;
     MESSAGE_IDS.put(ctx, &message_id, &(channel_id.clone(), seq));
     HEADS.put(ctx, &channel_id, &seq);
@@ -406,6 +501,7 @@ pub(crate) fn edit(
     touch_message_for_author_policy(ctx, &old)?;
     note(ctx, &row);
     seat_involved(ctx, &row)?;
+    crate::open_asks::edited(ctx, &old, &row)?;
     report(ctx, sender, Some(&old), &row)?;
     crate::linked::mentioned(ctx, &row.blocks);
     crate::linked::edited(ctx, sender, &row)
@@ -426,7 +522,7 @@ pub(crate) fn delete(
         true => touch_message_for_author_policy(ctx, &old)?,
         false => touch_channel_for_policy(ctx, &room),
     }
-    forget_answer(ctx, &old);
+    crate::open_asks::deleted(ctx, &old)?;
     let reacted = REACTIONS.scan(ctx, REACTIONS.prefix_of(&(channel_id.to_owned(), seq)))?;
     let mut withdrawn = Vec::new();
     for key in reacted {

@@ -1,6 +1,6 @@
 //! A draft's files as they go up (picked, pasted or dropped; put, then committed to files under the
-//! draft's message, landed once a block holds them), and the files messages carry, read from files
-//! alone, by the path and snapshot the message names: each one's chunks to save, its picture.
+//! draft's message, landed once a block holds them), and the files messages carry, read by the file
+//! object chat holds for each, else by its path and snapshot: each one's chunks to save, its picture.
 pub(crate) mod gallery;
 
 use chat::Block;
@@ -17,6 +17,7 @@ pub(crate) struct Shown {
     pub(crate) chunks: Option<Vec<[u8; 32]>>,
     pub(crate) picture: Option<Picture>,
     pub(crate) site: bool,
+    pub(crate) text: Option<String>,
 }
 
 const END_RECORD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
@@ -85,6 +86,11 @@ pub(crate) struct Opening {
 }
 
 type Spot = (Page, Option<String>, Option<u64>);
+
+pub(crate) struct Playing {
+    pub(crate) key: FileKey,
+    _asked: view::Task<()>,
+}
 
 #[derive(Clone)]
 pub(crate) enum Enlarged {
@@ -487,9 +493,7 @@ impl Chat {
         let Some(message) = messages.iter().find(|message| message.seq == seq) else {
             return Vec::new();
         };
-        message
-            .blocks
-            .iter()
+        chat::every_block(&message.blocks)
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file.clone()),
                 _ => None,
@@ -514,7 +518,10 @@ impl Chat {
             .chain(replies)
             .chain(&room.pending);
         let mut unread: Vec<Attachment> = Vec::new();
-        for block in rows.filter(|row| !row.deleted).flat_map(|row| &row.blocks) {
+        for block in rows
+            .filter(|row| !row.deleted)
+            .flat_map(|row| chat::every_block(&row.blocks))
+        {
             let Block::Attachment(file) = block else {
                 continue;
             };
@@ -728,6 +735,38 @@ impl Chat {
         }
     }
 
+    pub(crate) fn play_sound(&mut self, file: &Attachment, cx: &mut Context<Self>) {
+        let key = (file.path.clone(), file.snapshot);
+        let shown = self.shown_files.get(&key);
+        let Some(blobs) = shown.and_then(|shown| shown.chunks.clone()) else {
+            return;
+        };
+        let sound = SaveFile {
+            name: file.name.clone(),
+            blobs,
+        };
+        let ask = cx.host().ask::<SoundPlay>(sound);
+        let played = key.clone();
+        let asked = cx.spawn(async move |this, cx| {
+            let answer = ask.await;
+            let _ = this.update(cx, |chat, cx| {
+                chat.playing = None;
+                if let Err(refusal) = answer {
+                    chat.sound_refused = Some((played, design::sentence(&refusal)));
+                }
+                cx.notify();
+            });
+        });
+        self.sound_refused = None;
+        self.playing = Some(Playing { key, _asked: asked });
+        cx.notify();
+    }
+
+    pub(crate) fn stop_sound(&mut self, cx: &mut Context<Self>) {
+        self.playing = None;
+        cx.notify();
+    }
+
     pub(crate) fn open_on_device(&mut self, file: &Attachment, cx: &mut Context<Self>) {
         let key = (file.path.clone(), file.snapshot);
         let again = self
@@ -859,17 +898,16 @@ async fn read_attachment(
     file: &Attachment,
     mut metadata: impl FnMut(Vec<[u8; 32]>),
 ) -> Result<Found, Error> {
-    let stat = |at| files::ask::Stat {
+    let asked = chat::ask::Attached {
         path: file.path.clone(),
-        at,
+        snapshot: file.snapshot,
     };
-    let recorded = Some(BlobId::Sha256(file.snapshot));
-    let (at, entry) = match host.query(stat(recorded)).await {
-        Err(refusal) if refusal.code == program::code::NOT_FOUND => host.query(stat(None)).await?,
-        answer => answer?,
-    };
-    let Some(files::Node::File { file: object, .. }) = entry.map(|entry| entry.node) else {
-        return Ok(Found::Absent(at));
+    let (at, object) = match host.query(asked).await? {
+        Some(object) => (None, object),
+        None => match named_at(&host, file).await? {
+            (at, Some(object)) => (at, object),
+            (at, None) => return Ok(Found::Absent(at)),
+        },
     };
     let object: files::FileObj = abi::decode(&blob(&host, &object).await?)
         .map_err(|refusal| view::host::malformed(refusal.sentence))?;
@@ -889,6 +927,11 @@ async fn read_attachment(
         true => picture(&host, &object.chunks).await?,
         false => None,
     };
+    let snippet = crate::snippets::is_snippet(file);
+    let text = match (snippet, object.chunks.first()) {
+        (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
+        _ => None,
+    };
     let zipped = file.name.to_ascii_lowercase().ends_with(".zip");
     let site = match zipped {
         true => holds_a_site(&host, file, at).await.unwrap_or(false),
@@ -898,7 +941,28 @@ async fn read_attachment(
         chunks: Some(chunks),
         picture,
         site,
+        text,
     }))
+}
+
+async fn named_at(
+    host: &Host,
+    file: &Attachment,
+) -> Result<(Option<BlobId>, Option<BlobId>), Error> {
+    let stat = |at| files::ask::Stat {
+        path: file.path.clone(),
+        at,
+    };
+    let recorded = Some(BlobId::Sha256(file.snapshot));
+    let (at, entry) = match host.query(stat(recorded)).await {
+        Err(refusal) if refusal.code == program::code::NOT_FOUND => host.query(stat(None)).await?,
+        answer => answer?,
+    };
+    let object = match entry.map(|entry| entry.node) {
+        Some(files::Node::File { file, .. }) => Some(file),
+        _ => None,
+    };
+    Ok((at, object))
 }
 
 async fn range(

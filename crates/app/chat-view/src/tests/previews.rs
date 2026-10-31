@@ -112,7 +112,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
                 account: 18,
             });
             message.blocks = chat::parse_message(&body);
-            chat.room.as_mut().unwrap().messages = Loadable::Ready(vec![message]);
+            chat.room.as_mut().unwrap().messages = super::ready(vec![message]);
             cx.notify();
         });
         cx.run_until_parked();
@@ -202,7 +202,7 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         cx.host().never::<NamedQuery>();
         cx.update(&view, |chat, _, cx| {
             let room = chat.room.as_mut().unwrap();
-            room.messages = Loadable::Ready(vec![room.messages.ready().unwrap()[0].clone()]);
+            room.messages = super::ready(vec![room.messages.ready().unwrap()[0].clone()]);
             cx.notify();
         });
         cx.run_until_parked();

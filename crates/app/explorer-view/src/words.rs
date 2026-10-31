@@ -203,6 +203,7 @@ pub(crate) fn device(index: usize) -> String {
 }
 
 pub(crate) fn transactions_to(program: &str) -> String {
+    let program = abi::shown_name(program);
     format!("Transactions · {program}")
 }
 
@@ -316,7 +317,8 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Clipboard => "reads and writes the clipboard",
         Capability::Notify => "posts notifications",
         Capability::Store => "keeps its own data on this device",
-        Capability::Web => "shows web pages, and takes the web links the app opens",
+        Capability::Web => "shows web pages",
+        Capability::Browse => "takes the web links the app opens",
         Capability::Live => {
             "sends and hears live streams in its program's rooms, as the program grants"
         }
@@ -336,5 +338,66 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Key => {
             "signs what it asks in your name, apart from any operation, when you press for it"
         }
+        Capability::Voice => {
+            "makes voice calls with your microphone and speakers: the app records and plays, the view never hears it"
+        }
+        Capability::Sound => "plays sound files on your speakers",
+        Capability::Perf => {
+            "sees what every open view costs this device: memory, work, bytes and calls"
+        }
+        Capability::Vault => {
+            "reads and changes your secrets in the network's vault, each as its sharing allows"
+        }
+        Capability::Screen => {
+            "shares your screen when you ask it to: the app captures and sends it, the view never sees it"
+        }
+        Capability::Recipient => {
+            "on a server that carries many people's notices, tells each their own, reading only as each"
+        }
+        Capability::Session => {
+            "plays live in its program's rooms: sends your moves and sees the room as the node running it signs it"
+        }
     }
+}
+
+pub(crate) const SEND_AN_OP: &str = "Send an op";
+pub(crate) const SEND: &str = "Send";
+pub(crate) const OP: &str = "Op";
+pub(crate) const OP_HINT: &str = "JSON as network_schema shows it, or hex, or base64";
+pub(crate) const READING_OP: &str = "Reading the op…";
+pub(crate) const NOT_AN_OP: &str = "This reads as neither JSON, hex nor base64.";
+
+pub(crate) fn send_to(program: &str) -> String {
+    let program = abi::shown_name(program);
+    format!("Send an op to {program}")
+}
+
+pub(crate) fn not_json(why: &str) -> String {
+    format!("This isn't JSON: {why}.")
+}
+
+pub(crate) fn nothing_runs_as(program: &str) -> String {
+    format!("Nothing runs as {program}.")
+}
+
+pub(crate) fn code_unread(program: &str, why: &str) -> String {
+    format!("{program}'s code didn't read: {why}")
+}
+
+pub(crate) fn code_not_held(program: &str) -> String {
+    format!(
+        "This node doesn't hold {program}'s code, so the op can't be read as JSON; send it as hex or base64."
+    )
+}
+
+pub(crate) fn no_schema(program: &str) -> String {
+    format!("{program}'s code carries no schema, so it takes an op as hex or base64.")
+}
+
+pub(crate) fn bad_schema(program: &str) -> String {
+    format!("{program}'s schema doesn't read, so it takes an op as hex or base64.")
+}
+
+pub(crate) fn sent(title: &str) -> String {
+    format!("Sent: {title}")
 }

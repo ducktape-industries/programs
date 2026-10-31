@@ -13,6 +13,7 @@ use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod faces;
 mod phone;
+mod screens;
 mod status;
 
 #[test]
@@ -191,6 +192,7 @@ fn respond(cx: &mut TestAppContext) {
                 identity::Life::Suspended { keys: Vec::new() },
             ),
             agent(13, "gone", 7, identity::Life::Revoked),
+            person(14, "j733-we", Vec::new()),
             person(11, "ada", vec![key(b"\x0b", "phone")]),
         ])))
     });
@@ -373,11 +375,12 @@ fn a_program_has_no_devices_and_is_dmed_as_any_account() {
 }
 
 #[test]
-fn a_suspended_agent_stays_listed_dimmed_and_a_revoked_one_is_not_listed() {
+fn a_suspended_agent_stays_listed_dimmed_and_a_revoked_agent_or_user_is_not_listed() {
     let (cx, _) = ready();
     let theme = Theme::light();
     assert_eq!(color_of(&cx, "members-row-10", "relay"), Some(theme.faint));
     assert!(cx.find("members-row-13").is_none(), "{:?}", cx.texts());
+    assert!(cx.find("members-row-14").is_none(), "{:?}", cx.texts());
     assert_ne!(color_of(&cx, "members-row-9", "scout"), Some(theme.faint));
 }
 

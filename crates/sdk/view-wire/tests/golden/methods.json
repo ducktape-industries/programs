@@ -1019,6 +1019,34 @@
     }
   },
   {
+    "kind": "recipient.list",
+    "request": null,
+    "reply": [
+      {
+        "connected": true,
+        "chain_id": "local#1",
+        "signer": "ab01",
+        "account": 5,
+        "endpoint": "http://127.0.0.1:1"
+      }
+    ]
+  },
+  {
+    "kind": "recipient.call",
+    "request": {
+      "account": 5,
+      "kind": "program.query",
+      "payload": [
+        1,
+        2
+      ]
+    },
+    "reply": [
+      3,
+      4
+    ]
+  },
+  {
     "kind": "host.visible",
     "request": null,
     "reply": true
@@ -1087,6 +1115,11 @@
   {
     "kind": "host.show",
     "request": "MicrophoneSettings",
+    "reply": null
+  },
+  {
+    "kind": "host.show",
+    "request": "AddDevice",
     "reply": null
   },
   {
@@ -1403,6 +1436,94 @@
     "reply": null
   },
   {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": "speaker-2",
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Offer": {
+        "sdp": "v=0"
+      }
+    }
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Event": "{\"type\":\"session.started\"}"
+    }
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": "Connected"
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Microphone": {
+        "problem": "denied"
+      }
+    }
+  },
+  {
+    "kind": "voice.open",
+    "request": {
+      "call": 1,
+      "input": null,
+      "output": null,
+      "channel": "oai-events"
+    },
+    "reply": {
+      "Closed": {
+        "reason": "remote_hangup"
+      }
+    }
+  },
+  {
+    "kind": "voice.answer",
+    "request": {
+      "call": 1,
+      "sdp": "v=0"
+    },
+    "reply": null
+  },
+  {
+    "kind": "voice.send",
+    "request": {
+      "call": 1,
+      "event": "{}"
+    },
+    "reply": null
+  },
+  {
+    "kind": "voice.mute",
+    "request": {
+      "call": 1,
+      "muted": true
+    },
+    "reply": null
+  },
+  {
     "kind": "host.random",
     "request": 4,
     "reply": [
@@ -1434,7 +1555,125 @@
     "reply": null
   },
   {
+    "kind": "vault.call",
+    "request": "{\"route\":\"shared\"}",
+    "reply": "{\"items\":[],\"next\":null}"
+  },
+  {
     "kind": "host.debug",
+    "request": null,
+    "reply": true
+  },
+  {
+    "kind": "perf.views",
+    "request": {
+      "after": null,
+      "limit": 0
+    },
+    "reply": {
+      "recording": false,
+      "app_memory": null,
+      "views": [],
+      "next": null
+    }
+  },
+  {
+    "kind": "perf.views",
+    "request": {
+      "after": {
+        "program": "chat",
+        "instance": 1
+      },
+      "limit": 2
+    },
+    "reply": {
+      "recording": true,
+      "app_memory": 536870912,
+      "views": [
+        {
+          "seat": {
+            "program": "monitor",
+            "instance": 2
+          },
+          "memory": 8388608,
+          "fuel": {
+            "n": 3,
+            "sum": 9000,
+            "max": 4000
+          },
+          "tick_micros": {
+            "n": 3,
+            "sum": 600,
+            "max": 300
+          },
+          "frame_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "events_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "render_micros": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "host_calls": [
+            {
+              "kind": "chain.status",
+              "micros": {
+                "n": 2,
+                "sum": 80000,
+                "max": 50000
+              }
+            }
+          ]
+        },
+        {
+          "seat": {
+            "program": "town",
+            "instance": 3
+          },
+          "memory": null,
+          "fuel": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "tick_micros": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "frame_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "events_bytes": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "render_micros": {
+            "n": 0,
+            "sum": 0,
+            "max": 0
+          },
+          "host_calls": []
+        }
+      ],
+      "next": {
+        "program": "monitor",
+        "instance": 2
+      }
+    }
+  },
+  {
+    "kind": "perf.record",
     "request": null,
     "reply": true
   },
@@ -1564,6 +1803,92 @@
     "reply": true
   },
   {
+    "kind": "sound.play",
+    "request": {
+      "name": "quack.wav",
+      "blobs": [
+        [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17
+        ]
+      ]
+    },
+    "reply": null
+  },
+  {
+    "kind": "clipboard.image",
+    "request": {
+      "name": "tape.png",
+      "blobs": [
+        [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17
+        ]
+      ]
+    },
+    "reply": null
+  },
+  {
     "kind": "file.save",
     "request": {
       "name": "tape.png",
@@ -1650,6 +1975,11 @@
     "reply": null
   },
   {
+    "kind": "link.pane",
+    "request": "duck://chat/room",
+    "reply": null
+  },
+  {
     "kind": "host.route",
     "request": null,
     "reply": "tx/00ff"
@@ -1703,7 +2033,9 @@
       "link": "duck://chat/room",
       "kind": "Notice",
       "until": 0,
-      "end_link": ""
+      "end_link": "",
+      "attention": false,
+      "answers": []
     },
     "reply": "Banner"
   },
@@ -1716,7 +2048,9 @@
       "link": "duck://chat/room",
       "kind": "Notice",
       "until": 0,
-      "end_link": ""
+      "end_link": "",
+      "attention": false,
+      "answers": []
     },
     "reply": "Logged"
   },
@@ -1729,7 +2063,9 @@
       "link": "duck://chat/room",
       "kind": "Notice",
       "until": 0,
-      "end_link": ""
+      "end_link": "",
+      "attention": false,
+      "answers": []
     },
     "reply": "Blocked"
   },
@@ -1742,9 +2078,46 @@
       "link": "duck://local/huddle/call/c-1",
       "kind": "Call",
       "until": 1700000045,
-      "end_link": "duck://local/huddle/call/c-1/leave"
+      "end_link": "duck://local/huddle/call/c-1/leave",
+      "attention": false,
+      "answers": []
     },
     "reply": "Banner"
+  },
+  {
+    "kind": "notify.post",
+    "request": {
+      "title": "tech asks you in #j-212",
+      "body": "Which cache size?",
+      "tag": "ask/j-212/12",
+      "link": "duck://local/chat/j-212/12",
+      "kind": "Notice",
+      "until": 0,
+      "end_link": "",
+      "attention": true,
+      "answers": [
+        {
+          "key": "pick:0",
+          "label": "128 MB",
+          "typed": false
+        },
+        {
+          "key": "words",
+          "label": "Answer…",
+          "typed": true
+        }
+      ]
+    },
+    "reply": "Banner"
+  },
+  {
+    "kind": "notify.answered",
+    "request": null,
+    "reply": {
+      "tag": "ask/j-212/12",
+      "key": "words",
+      "text": "256 MB"
+    }
   },
   {
     "kind": "store.get",
@@ -2227,6 +2600,119 @@
     }
   },
   {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": {
+      "Reset": {
+        "tick": 4,
+        "state": [
+          {
+            "key": [
+              112,
+              47,
+              53
+            ],
+            "value": [
+              1,
+              2
+            ]
+          }
+        ],
+        "at_micros": 1000
+      }
+    }
+  },
+  {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": {
+      "Tick": {
+        "tick": 9,
+        "inputs": [
+          {
+            "account": 5,
+            "event": "Joined"
+          },
+          {
+            "account": 5,
+            "event": {
+              "Sent": {
+                "seq": 3,
+                "key": [
+                  7,
+                  7,
+                  7,
+                  7
+                ],
+                "body": [
+                  1
+                ]
+              }
+            }
+          },
+          {
+            "account": 6,
+            "event": "Left"
+          }
+        ],
+        "writes": [
+          {
+            "key": [
+              112,
+              47,
+              53
+            ],
+            "value": [
+              3
+            ]
+          },
+          {
+            "key": [
+              112,
+              47,
+              54
+            ],
+            "value": null
+          }
+        ],
+        "at_micros": 2000
+      }
+    }
+  },
+  {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": {
+      "Rejected": {
+        "reason": "bad_signature"
+      }
+    }
+  },
+  {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": "Reopening"
+  },
+  {
+    "kind": "session.send",
+    "request": {
+      "room": "plaza",
+      "body": [
+        1,
+        0
+      ]
+    },
+    "reply": {
+      "key": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "seq": 3
+    }
+  },
+  {
     "kind": "program.watch",
     "request": [
       7,
@@ -2245,6 +2731,541 @@
       "q"
     ],
     "reply": null
+  },
+  {
+    "kind": "chain.traffic",
+    "request": {
+      "halo_after": null,
+      "halo_limit": 0,
+      "peer_after": null,
+      "peer_limit": 0,
+      "egress_after": null,
+      "egress_limit": 0
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "node_started_at_ms": 100,
+      "node_started_at_height": 1,
+      "tip_height": 9,
+      "halo": {
+        "total": {
+          "bytes_received": 1,
+          "bytes_sent": 2,
+          "streams_opened": 3,
+          "streams_active": 4,
+          "datagrams_received": 5,
+          "datagrams_sent": 6,
+          "open_failures": 7,
+          "read_failures": 8,
+          "write_failures": 9,
+          "datagram_failures": 10,
+          "datagrams_dropped": 11
+        },
+        "rows": [],
+        "next": null
+      },
+      "peers": {
+        "total": 4,
+        "rows": [],
+        "next": null
+      },
+      "blobs": {
+        "fetching": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        },
+        "serving": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        }
+      },
+      "http": {
+        "requests": 1,
+        "in_flight": 2,
+        "response_heads": 3,
+        "client_errors": 4,
+        "server_errors": 5,
+        "completed": 6,
+        "body_errors": 7,
+        "cancelled": 8
+      },
+      "egress": {
+        "total": {
+          "requests": 1,
+          "in_flight": 2,
+          "response_heads": 3,
+          "completed": 4,
+          "failed": 5,
+          "cancelled": 6,
+          "client_errors": 7,
+          "server_errors": 8,
+          "bytes_sent": 9,
+          "bytes_received": 10
+        },
+        "rows": [],
+        "next": null
+      }
+    }
+  },
+  {
+    "kind": "chain.traffic",
+    "request": {
+      "halo_after": {
+        "lane": "blocks",
+        "peer": [
+          1
+        ]
+      },
+      "halo_limit": 2,
+      "peer_after": [
+        1
+      ],
+      "peer_limit": 3,
+      "egress_after": "alpha",
+      "egress_limit": 4
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "node_started_at_ms": 100,
+      "node_started_at_height": 1,
+      "tip_height": 9,
+      "halo": {
+        "total": {
+          "bytes_received": 1,
+          "bytes_sent": 2,
+          "streams_opened": 3,
+          "streams_active": 4,
+          "datagrams_received": 5,
+          "datagrams_sent": 6,
+          "open_failures": 7,
+          "read_failures": 8,
+          "write_failures": 9,
+          "datagram_failures": 10,
+          "datagrams_dropped": 11
+        },
+        "rows": [
+          {
+            "key": {
+              "lane": "blocks",
+              "peer": [
+                3
+              ]
+            },
+            "counts": {
+              "bytes_received": 1,
+              "bytes_sent": 2,
+              "streams_opened": 3,
+              "streams_active": 4,
+              "datagrams_received": 5,
+              "datagrams_sent": 6,
+              "open_failures": 7,
+              "read_failures": 8,
+              "write_failures": 9,
+              "datagram_failures": 10,
+              "datagrams_dropped": 11
+            }
+          },
+          {
+            "key": {
+              "lane": "blocks",
+              "peer": [
+                4
+              ]
+            },
+            "counts": {
+              "bytes_received": 1,
+              "bytes_sent": 2,
+              "streams_opened": 3,
+              "streams_active": 4,
+              "datagrams_received": 5,
+              "datagrams_sent": 6,
+              "open_failures": 7,
+              "read_failures": 8,
+              "write_failures": 9,
+              "datagram_failures": 10,
+              "datagrams_dropped": 11
+            }
+          }
+        ],
+        "next": {
+          "lane": "blocks",
+          "peer": [
+            4
+          ]
+        }
+      },
+      "peers": {
+        "total": 4,
+        "rows": [
+          {
+            "status": {
+              "key": [
+                2
+              ],
+              "signed": null
+            },
+            "local": true,
+            "paths": []
+          },
+          {
+            "status": {
+              "key": [
+                3
+              ],
+              "signed": 8
+            },
+            "local": false,
+            "paths": [
+              "Direct",
+              "Relayed"
+            ]
+          },
+          {
+            "status": {
+              "key": [
+                4
+              ],
+              "signed": null
+            },
+            "local": false,
+            "paths": null
+          }
+        ],
+        "next": [
+          4
+        ]
+      },
+      "blobs": {
+        "fetching": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        },
+        "serving": {
+          "started": 1,
+          "in_flight": 2,
+          "completed": 3,
+          "unserved": 4,
+          "failed": 5,
+          "superseded": 6,
+          "cancelled": 7
+        }
+      },
+      "http": {
+        "requests": 1,
+        "in_flight": 2,
+        "response_heads": 3,
+        "client_errors": 4,
+        "server_errors": 5,
+        "completed": 6,
+        "body_errors": 7,
+        "cancelled": 8
+      },
+      "egress": {
+        "total": {
+          "requests": 1,
+          "in_flight": 2,
+          "response_heads": 3,
+          "completed": 4,
+          "failed": 5,
+          "cancelled": 6,
+          "client_errors": 7,
+          "server_errors": 8,
+          "bytes_sent": 9,
+          "bytes_received": 10
+        },
+        "rows": [
+          {
+            "service": "beta",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          },
+          {
+            "service": "gamma",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          },
+          {
+            "service": "node",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          },
+          {
+            "service": "other",
+            "counts": {
+              "requests": 1,
+              "in_flight": 2,
+              "response_heads": 3,
+              "completed": 4,
+              "failed": 5,
+              "cancelled": 6,
+              "client_errors": 7,
+              "server_errors": 8,
+              "bytes_sent": 9,
+              "bytes_received": 10
+            }
+          }
+        ],
+        "next": "other"
+      }
+    }
+  },
+  {
+    "kind": "chain.storage",
+    "request": {
+      "namespace_after": null,
+      "namespace_limit": 0
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "tip_height": 9,
+      "disk": null,
+      "workspace": [
+        {
+          "name": "blobs",
+          "allocated_bytes": 120
+        },
+        {
+          "name": "state",
+          "allocated_bytes": null
+        }
+      ],
+      "blobs": {
+        "segments": 1,
+        "segment_bytes": 2,
+        "live_bytes": 3,
+        "dead_bytes": 4,
+        "records": 5,
+        "framed_files": 6,
+        "framed_bytes": 7
+      },
+      "namespaces": {
+        "total": 7,
+        "rows": [],
+        "next": null
+      }
+    }
+  },
+  {
+    "kind": "chain.storage",
+    "request": {
+      "namespace_after": "blobs",
+      "namespace_limit": 2
+    },
+    "reply": {
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "tip_height": 9,
+      "disk": {
+        "total_bytes": 900,
+        "free_bytes": 400,
+        "available_bytes": 300
+      },
+      "workspace": [
+        {
+          "name": "blobs",
+          "allocated_bytes": 120
+        },
+        {
+          "name": "state",
+          "allocated_bytes": 80
+        }
+      ],
+      "blobs": {
+        "segments": 1,
+        "segment_bytes": 2,
+        "live_bytes": 3,
+        "dead_bytes": 4,
+        "records": 5,
+        "framed_files": 6,
+        "framed_bytes": 7
+      },
+      "namespaces": {
+        "total": 7,
+        "rows": [
+          {
+            "namespace": "blobs",
+            "programs": [],
+            "keys": 3,
+            "key_bytes": 24,
+            "value_bytes": 120
+          },
+          {
+            "namespace": "chat",
+            "programs": [
+              "chat",
+              "chat-v2"
+            ],
+            "keys": 12,
+            "key_bytes": 96,
+            "value_bytes": 480
+          }
+        ],
+        "next": "chat"
+      }
+    }
+  },
+  {
+    "kind": "chain.slow_blocks",
+    "request": {
+      "since": 0,
+      "before": null,
+      "limit": 0
+    },
+    "reply": {
+      "observed_at_ms": 0,
+      "node_started_at_ms": 0,
+      "node_started_at_height": 0,
+      "tip_height": 0,
+      "block_time_ms": 0,
+      "oldest_remembered": null,
+      "blocks": [],
+      "next_before": null
+    }
+  },
+  {
+    "kind": "chain.slow_blocks",
+    "request": {
+      "since": 2,
+      "before": 10,
+      "limit": 3
+    },
+    "reply": {
+      "observed_at_ms": 1000,
+      "node_started_at_ms": 1,
+      "node_started_at_height": 1,
+      "tip_height": 12,
+      "block_time_ms": 50,
+      "oldest_remembered": 3,
+      "blocks": [
+        {
+          "height": 9,
+          "total_ms": 300,
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "executing_ms": 0,
+          "committing_ms": 0,
+          "verifying_ms": 0,
+          "publishing_ms": 0,
+          "recording_ms": 0,
+          "proposer_ms": 0,
+          "history_ms": 0,
+          "receipting_ms": 0,
+          "seating_ms": 0,
+          "snapshot_ms": 0,
+          "slowest": {
+            "ms": 100,
+            "program": "chat",
+            "position": 1,
+            "tx": "abcd"
+          },
+          "commit_step": {
+            "step": "merkleize",
+            "program": "chat",
+            "ms": 50
+          }
+        },
+        {
+          "height": 8,
+          "total_ms": 200,
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "executing_ms": 0,
+          "committing_ms": 0,
+          "verifying_ms": 0,
+          "publishing_ms": 0,
+          "recording_ms": 0,
+          "proposer_ms": 0,
+          "history_ms": 0,
+          "receipting_ms": 0,
+          "seating_ms": 0,
+          "snapshot_ms": 0,
+          "slowest": null,
+          "commit_step": null
+        },
+        {
+          "height": 7,
+          "total_ms": 80,
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "executing_ms": 0,
+          "committing_ms": 0,
+          "verifying_ms": 0,
+          "publishing_ms": 0,
+          "recording_ms": 0,
+          "proposer_ms": 0,
+          "history_ms": 0,
+          "receipting_ms": 0,
+          "seating_ms": 0,
+          "snapshot_ms": 0,
+          "slowest": null,
+          "commit_step": {
+            "step": "sync",
+            "program": null,
+            "ms": 20
+          }
+        }
+      ],
+      "next_before": 7
+    }
   },
   {
     "kind": "chain.facts",
@@ -2656,7 +3677,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2699,7 +3728,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2742,7 +3779,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2785,7 +3830,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2828,7 +3881,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2871,7 +3932,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2914,7 +3983,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -2957,7 +4034,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3000,7 +4085,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3043,7 +4136,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3086,7 +4187,15 @@
             "File",
             "Artifact",
             "Socket",
-            "Key"
+            "Key",
+            "Voice",
+            "Sound",
+            "Perf",
+            "Vault",
+            "Screen",
+            "Browse",
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [

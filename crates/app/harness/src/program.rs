@@ -23,6 +23,7 @@ impl Program for Harness {
     type Query = Query;
     type Reply = Reply;
     const RETURNS: &'static [Return] = <Op as Described>::RETURNS;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -47,12 +48,85 @@ impl Program for Harness {
     fn answer(ctx: &QueryCtx, query: Query) -> Result<Vec<u8>, Error> {
         match query {
             Query::Tool { thread, call } => crate::reading::answer(ctx, thread, &call),
+            Query::Replied {
+                thread,
+                call,
+                reply,
+            } => crate::reading::replied(ctx, thread, &call, reply),
             query => Ok(abi::encode(&Self::query(ctx, query)?)),
         }
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
+            Query::UsageEgress {
+                conversation,
+                call,
+                page,
+            } => Ok(Reply::UsageEgress(crate::usage::egress::read(
+                ctx,
+                conversation,
+                call,
+                &page,
+            )?)),
+            Query::Usage {
+                agent,
+                from,
+                to,
+                page,
+            } => Ok(Reply::Usage(crate::usage::read(
+                ctx, agent, from, to, &page,
+            )?)),
+            Query::Meter { hour, agent, page } => {
+                Ok(Reply::Meter(crate::meter::read(ctx, hour, agent, &page)?))
+            }
+            Query::UsageHours { from, to, page } => Ok(Reply::UsageHours(
+                crate::usage::hours::by_model(ctx, from, to, &page)?,
+            )),
+            Query::UsageThreadHours {
+                agent,
+                from,
+                to,
+                page,
+            } => Ok(Reply::UsageThreadHours(crate::usage::hours::by_thread(
+                ctx, agent, from, to, &page,
+            )?)),
+            Query::UsageStats {
+                agent,
+                from,
+                to,
+                facets,
+                step,
+                page,
+            } => Ok(Reply::UsageStats(crate::usage::stats::read(
+                ctx, agent, from, to, facets, step, &page,
+            )?)),
+            Query::UsageCalls {
+                agent,
+                from,
+                to,
+                facet,
+                page,
+            } => Ok(Reply::UsageCalls(crate::usage::stats::calls(
+                ctx, agent, from, to, facet, &page,
+            )?)),
+            Query::Context { thread, largest } => Ok(Reply::Context(crate::context_shares::read(
+                ctx, thread, largest,
+            )?)),
+            Query::ServiceKept { service, page } => Ok(Reply::ServiceKept(crate::providers::kept(
+                ctx, service, &page,
+            )?)),
+            Query::ChannelTallies { channels, page } => Ok(Reply::ChannelTallies(
+                crate::channels::tallies(ctx, channels, &page)?,
+            )),
+            Query::ThreadPlaces {
+                conversations,
+                page,
+            } => Ok(Reply::ThreadPlaces(crate::channels::places(
+                ctx,
+                conversations,
+                &page,
+            )?)),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),
@@ -125,6 +199,9 @@ impl Program for Harness {
             Query::ProviderRoute { provider } => Ok(Reply::ProviderRoute(crate::providers::route(
                 ctx, &provider,
             )?)),
+            Query::ProviderModels { provider, page } => Ok(Reply::ProviderModels(
+                crate::models::listed(ctx, &provider, &page)?,
+            )),
             Query::ProviderRoutes { page } => {
                 Ok(Reply::ProviderRoutes(crate::providers::routes(ctx, &page)?))
             }
@@ -135,6 +212,7 @@ impl Program for Harness {
                 queries::conversations(ctx, agent, &page)?,
             )),
             Query::BudgetFacts => Ok(Reply::BudgetFacts(budget::facts(ctx)?)),
+            Query::Placed { page } => Ok(Reply::Placed(crate::routes::placed(ctx, &page)?)),
             Query::ThreadCard { thread } => {
                 Ok(Reply::Agent(crate::kept::thread_card(ctx, thread)?))
             }
@@ -152,9 +230,9 @@ impl Program for Harness {
                 status.unwrap_or(crate::SessionStatus::Live),
                 &page,
             )?)),
-            Query::Tool { .. } => Err(Error::new(
+            Query::Tool { .. } | Query::Replied { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool with the result's text, not with a Reply",
+                "harness answers Tool and Replied with the result's text, not with a Reply",
             )),
         }
     }
@@ -163,6 +241,10 @@ impl Program for Harness {
 impl Awaiting for Harness {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         match op {
+            Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
+            Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
+            Op::FillUsageStats { limit } => crate::usage::stats::fill(&ctx, limit).await,
+            Op::IndexChannels { limit } => crate::channels::index(&ctx, limit).await,
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
             }
@@ -175,6 +257,9 @@ impl Awaiting for Harness {
             Op::Close { thread } => close(&ctx, thread).await,
             Op::Attributed(change) => attributed(ctx, *change).await,
             Op::Streamed { thread, event } => streamed(&ctx, thread, event).await,
+            Op::StreamedBatch { thread, events } => {
+                crate::streams::batch(&ctx, thread, events).await
+            }
             Op::NewThread { agent } => new_thread(&ctx, agent),
             Op::ForkThread { agent } => fork_thread(&ctx, agent),
             Op::OpenThread { agent, place } => open_thread(&ctx, agent, place),
@@ -201,14 +286,38 @@ impl Awaiting for Harness {
                 crate::providers::set_route(&ctx, provider, services)
             }
             Op::RemoveRoute { provider } => crate::providers::remove_route(&ctx, provider),
+            Op::ListModels { provider } => crate::models::list(&ctx, provider).await,
             Op::AdoptTallies { after, limit } => tallies::adopt(&ctx, after, limit).await,
             Op::HoldSealed => crate::relined::hold_sealed(&ctx).await,
-            Op::RunEnded { thread, ended } => crate::fleet_runs::ended(&ctx, thread, ended).await,
             Op::Sweep => crate::sweep::sweep(&ctx).await,
             Op::Renew { thread } => crate::agents::renew(&ctx, thread),
             Op::RetirePromises { after, limit } => {
                 crate::promises::retire(&ctx, after, limit).await
             }
+            Op::RunCall { thread, call, made } => {
+                crate::calls::run_booked_call(&ctx, thread, call, made).await
+            }
+            Op::RetireWaits { ids } => waits::retire_unreadable(&ctx, ids),
+            Op::Bind { thread, place } => crate::conversations::bind(&ctx, thread, place),
+            Op::OpenExternal {
+                agent,
+                place,
+                topic,
+            } => crate::external::open_external(&ctx, agent, place, topic),
+            Op::Record {
+                thread,
+                from,
+                bodies,
+                forming,
+            } => crate::external::record(&ctx, thread, from, bodies, forming),
+            Op::ServeManaged {
+                service,
+                managed_only,
+            } => crate::providers::serve_managed(&ctx, service, managed_only),
+            Op::ShareService { service, accounts } => {
+                crate::providers::share_service(&ctx, service, accounts)
+            }
+            Op::SetContext { root } => crate::network_context::set(&ctx, root),
         }
     }
 }

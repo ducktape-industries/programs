@@ -45,7 +45,7 @@ VIEW_FORBIDDEN := blst commonware-cryptography wasm-bindgen js-sys web-sys
 # Cargo uses this directory for both workspaces.
 BUILD_TARGET := $(abspath $(or $(CARGO_TARGET_DIR),target))
 # The Cargo.toml profile every wasm build below comes out of: `release`, the
-# bytes a release ships (`make wasm-publish`), or `fast`,
+# bytes a release ships (`make dl-stage CHANNEL=main`), or `fast`,
 # the edit loop's and garage's, the network that runs dev (`make dev` builds
 # with it; garage's code is `make wasm-modules WASM_PROFILE=fast`), whose
 # views wasm-opt skips. Each profile has its own output dir,
@@ -195,7 +195,7 @@ wasm-schemas:
 	@mkdir -p $(WASM_OUT)
 	@$(CARGO) run --locked -p founding --bin schemas -- $(WASM_OUT) $(PROGRAMS)
 
-.PHONY: wasm-modules wasm-reproducible wasm-founding wasm-publish wasm-publish-check dl-stage dl-publish-check
+.PHONY: wasm-modules wasm-reproducible wasm-founding dl-stage dl-publish-check
 
 # The commit a founding stamps into each program it packs (its `ducktape.source` section, which
 # the programs role's `Sources` reads back): HEAD while git sees no change in the checkout, else
@@ -211,8 +211,7 @@ wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-notifier
 ## packs what wasm-modules built as a founding (crates/sdk/founding):
 ## founding.toml and every file it names, under $(WASM_OUT)/founding/ and as
 ## $(WASM_OUT)/founding.tar.gz. Its SHA256SUMS lists every file the bundle
-## wrote into its fresh directory, which is every file the founding names and
-## founding.toml (the founding crate's bundle test holds the two equal). The
+## wrote into its fresh directory. The
 ## archive is the same bytes each time the same modules are packed at the
 ## same commit (names sorted, owner 0, each file dated at the commit), so a
 ## second publish of it finds it unchanged.
@@ -220,7 +219,7 @@ wasm-founding: wasm-modules
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz
 	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
 	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(WASM_OUT) $(WASM_OUT)/founding
-	@cd $(WASM_OUT)/founding && sha256sum * > SHA256SUMS
+	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar
 	@echo "founding.tar.gz  $$(wc -c < $(WASM_OUT)/founding.tar.gz)"
@@ -255,20 +254,8 @@ $(error usage: make dl-stage CHANNEL=dev|main [WASM_PROFILE=fast] [DL_OUT=dir])
 endif
 endif
 
-# wasm-publish and dl-stage take what wasm-founding builds, their
-# prerequisite. A caller that has just built runs them with `-o wasm-founding`
-# (make builds nothing then): the release workflow builds main once for both.
-
-## builds and publishes this commit's release modules and founding as the
-## GitHub release wasm-<commit> (tools/publish-wasm.sh). Its refusals (not
-## the reference host, not the release profile, uncommitted changes, a commit
-## on no branch of origin, a commit published already) come before the build,
-## and again before the release.
-wasm-publish: wasm-publish-check wasm-founding
-	@tools/publish-wasm.sh $(ARTIFACTS)
-
-wasm-publish-check:
-	@tools/publish-wasm.sh check
+# dl-stage takes what wasm-founding builds, its prerequisite. A caller that
+# has just built runs it with `-o wasm-founding` (make builds nothing then).
 
 # Where dl-stage writes the stage.
 DL_OUT = $(BUILD_TARGET)/dl/$(CHANNEL)
@@ -277,8 +264,8 @@ DL_OUT = $(BUILD_TARGET)/dl/$(CHANNEL)
 ## https://dl.ducktape.industries/programs/$(CHANNEL)/ (tools/publish-dl.py
 ## stage): `make dl-stage CHANNEL=dev WASM_PROFILE=fast`, or `CHANNEL=main` for
 ## the release profile. $(DL_OUT) then holds each file and the manifest, and
-## the upload order is printed; this needs no credentials. The release
-## workflow's upload job uploads the stage (`tools/publish-dl.py upload`).
+## the upload order is printed; this needs no credentials.
+## `tools/publish-dl.py upload` uploads the stage.
 dl-stage: wasm-founding
 	@tools/publish-dl.py stage $(CHANNEL) $(WASM_PROFILE) $(DL_OUT) \
 	  $(addprefix $(WASM_OUT)/,$(ARTIFACTS)) $(WASM_OUT)/founding.tar.gz
@@ -304,10 +291,17 @@ wasm-reproducible:
 
 # Telegram is deployed later by SetView, outside VIEWS and genesis. view-gate
 # keeps the backend symbol internal before applying the five-export ABI gate.
+# Its notifier builds as every notifier does, with Telegram's cfg, and is
+# embedded in the view module as its `ducktape.notify` section.
 .PHONY: wasm-telegram-view
 wasm-telegram-view:
 	@$(TELEGRAM_BUILD) --locked --target-dir $(BUILD_TARGET) -p telegram-view
 	@$(VIEW_GATE) telegram-view $(WASM_OUT)/telegram_view.wasm
+	+@$(call notifier_build,telegram-view,$(TELEGRAM_CFG)) && \
+	  $(call place,$(call notifier_artifact,telegram-view),$(WASM_OUT)/telegram_view.notify.wasm) && \
+	  tools/view-gate.sh telegram-view.notify $(WASM_OUT)/telegram_view.notify.wasm notifier
+	@$(CARGO) run --locked -q --release --target-dir $(BUILD_TARGET)/founding -p founding --bin embed-notify -- \
+	  $(WASM_OUT)/telegram_view.wasm $(WASM_OUT)/telegram_view.notify.wasm $(WASM_OUT)/telegram_view.wasm
 
 ## builds every view for wasm32 under $(WASM_OUT)/, optimized (the bytes
 ## before wasm-opt stay beside it as <name>.wasm.unoptimized; a fast build
@@ -326,7 +320,7 @@ wasm-views:
 NOTIFY_TARGET = $(BUILD_TARGET)/notify/$1
 # tools/pack.sh reads this line too, so out-of-tree notifiers get the same stack.
 NOTIFY_STACK = 65536
-notifier_build = RUSTFLAGS="$(WASM_RUSTFLAGS)" $(CARGO) rustc --target wasm32-unknown-unknown --profile notify \
+notifier_build = RUSTFLAGS="$(WASM_RUSTFLAGS) $2" $(CARGO) rustc --target wasm32-unknown-unknown --profile notify \
   --target-dir $(call NOTIFY_TARGET,$1) -p $1 --features notifier --lib --crate-type cdylib -- -C link-arg=-zstack-size=$(NOTIFY_STACK)
 notifier_artifact = $(call NOTIFY_TARGET,$1)/wasm32-unknown-unknown/notify/$(subst -,_,$1).wasm
 

@@ -9,7 +9,8 @@ use crate::ui::components::{PRESS_TARGET, button, empty_state, heading, id, ref_
 use crate::ui::{pending, staged};
 use crate::words;
 use forge::{Query, Reply, RepoInfo};
-use view::design::Ladder;
+use view::Rems;
+use view::design::{Ladder, widths};
 
 fn query() -> Query {
     Query::Repos { page: PAGE }
@@ -26,46 +27,43 @@ fn listed<'a>(forge: &'a Forge, reply: &'a Reply) -> Vec<&'a RepoInfo> {
         .collect()
 }
 
-const OWNER_W: Pixels = px(150.);
-const HEAD_W: Pixels = px(120.);
-const REFS_W: Pixels = px(64.);
-const ACTIVITY_W: Pixels = px(130.);
 const SEARCH_W: Pixels = px(260.);
-const NAME_MIN_W: Pixels = px(120.);
-const ROW_H: Pixels = px(48.);
-const HEADER_H: Pixels = px(30.);
-const CELL_X: Pixels = px(12.);
+const NAME_MIN_W: Rems = widths::LABEL;
+const OWNER_W: Rems = widths::LABEL;
+const HEAD_W: Rems = widths::NUMBER;
+const REFS_W: Rems = widths::NUMBER;
+const ACTIVITY_W: Rems = widths::LABEL;
 
-fn table_fits(width: f32) -> bool {
-    let columns = NAME_MIN_W + OWNER_W + HEAD_W + REFS_W + ACTIVITY_W;
-    width >= f32::from(columns + design::space::SM * 2. + design::size::SCROLLBAR)
+fn table_fits(layout: &crate::state::Layout) -> bool {
+    let columns = [NAME_MIN_W, OWNER_W, HEAD_W, REFS_W, ACTIVITY_W]
+        .into_iter()
+        .fold(px(0.), |sum, width| sum + layout.pixels(width));
+    let gutters = layout.pixels(design::space::BLOCK * 2.) + layout.pixels(design::space::MD * 4.);
+    layout.width >= f32::from(columns + gutters + design::size::SCROLLBAR)
 }
 
-fn table_header(theme: &Theme) -> Stateful<Div> {
+fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let cell = |label: &'static str| {
         div()
             .id(id(format!("forge-repos-column-{label}")))
-            .px(CELL_X)
-            .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
-            .text_color(theme.muted)
             .role(Role::ColumnHeader)
             .child(label)
     };
-    div()
+    design::table_head(ladder, theme)
         .id(id("forge-repos-columns"))
-        .mx(design::space::SM)
-        .h(HEADER_H)
-        .flex()
-        .items_center()
-        .border_b_1()
-        .border_color(theme.border)
+        .mx(design::space::BLOCK)
         .role(Role::Row)
         .child(cell("Name").flex_1().min_w(NAME_MIN_W))
-        .child(cell("Owner").w(OWNER_W))
-        .child(cell("Default").w(HEAD_W))
-        .child(cell("Refs").w(REFS_W).flex().justify_end())
-        .child(cell("Last active").w(ACTIVITY_W).flex().justify_end())
+        .child(cell("Owner").flex_none().w(OWNER_W))
+        .child(cell("Default").flex_none().w(HEAD_W))
+        .child(cell("Refs").flex_none().w(REFS_W).flex().justify_end())
+        .child(
+            cell("Last active")
+                .flex_none()
+                .w(ACTIVITY_W)
+                .flex()
+                .justify_end(),
+        )
 }
 
 const CELLS: usize = 3;
@@ -102,18 +100,12 @@ fn repo_row(
         .inset_0()
         .role(Role::GridCell)
         .child(design::item(press, Role::Button, active == Some(0)));
-    div()
-        .id(id(format!("forge-repo-{name}")))
+    design::table_row(id(format!("forge-repo-{name}")), ladder, theme)
         .group(group.clone())
         .relative()
-        .mx(design::space::SM)
-        .min_h(ROW_H)
-        .flex_none()
-        .flex()
+        .mx(design::space::BLOCK)
+        .min_h(ladder.row_tall)
         .flex_wrap()
-        .items_center()
-        .border_b_1()
-        .border_color(theme.border)
         .hover(|style| style.bg(theme.surface))
         .when(active.is_some() && forge.repos_cursor.is_some(), |row| {
             row.bg(theme.surface)
@@ -152,7 +144,6 @@ fn repo_title(
     div()
         .flex_1()
         .min_w(NAME_MIN_W)
-        .px(CELL_X)
         .py(design::space::XS)
         .flex()
         .flex_col()
@@ -239,17 +230,17 @@ fn repo_facts(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let column = |cell: Div, width: Pixels| cell.when(table, |cell| cell.w(width));
+    let column = |cell: Div, width: Rems| cell.when(table, |cell| cell.flex_none().w(width));
     let refs = info.repo.refs_count;
     div()
         .flex()
         .items_center()
+        .gap(design::space::MD)
         .when(!table, |facts| {
             facts.w_full().flex_wrap().pb(design::space::XS)
         })
         .child(
             column(div(), OWNER_W)
-                .px(CELL_X)
                 .flex()
                 .items_center()
                 .gap_1p5()
@@ -263,7 +254,6 @@ fn repo_facts(
         )
         .child(
             column(div(), HEAD_W)
-                .px(CELL_X)
                 .truncate()
                 .font_family(design::fonts::FAMILY_MONO)
                 .text_size(design::text::CAPTION)
@@ -271,7 +261,6 @@ fn repo_facts(
         )
         .child(
             column(div(), REFS_W)
-                .px(CELL_X)
                 .flex()
                 .justify_end()
                 .child(match table {
@@ -282,7 +271,6 @@ fn repo_facts(
         .child(
             column(div(), ACTIVITY_W)
                 .id(id(format!("forge-repo-{}-activity-cell", info.name)))
-                .px(CELL_X)
                 .flex()
                 .justify_end()
                 .role(Role::GridCell)
@@ -358,6 +346,7 @@ pub(crate) fn overview(
             ))
             .into_any_element();
     }
+    column = column.child(summary(forge, &rows, theme, ladder));
     let names: Vec<String> = rows.iter().map(|info| info.name.clone()).collect();
     let heights: Vec<u64> = rows.iter().map(|info| info.repo.last_activity).collect();
     let (at, cell) = forge
@@ -400,9 +389,9 @@ pub(crate) fn overview(
         .overflow_y_scroll()
         .flex()
         .flex_col();
-    let table = table_fits(forge.layout.width);
+    let table = table_fits(&forge.layout);
     if table {
-        list = list.child(table_header(theme));
+        list = list.child(table_header(theme, ladder));
     }
     for (index, info) in rows.into_iter().enumerate() {
         let owner = forge.principal_name(&info.repo.owner);
@@ -412,6 +401,38 @@ pub(crate) fn overview(
         ));
     }
     column.child(list).into_any_element()
+}
+
+fn summary(forge: &Forge, rows: &[&RepoInfo], theme: &Theme, ladder: &Ladder) -> Div {
+    let refs: u64 = rows.iter().map(|info| info.repo.refs_count).sum();
+    let mut owners: Vec<String> = rows
+        .iter()
+        .map(|info| forge.principal_name(&info.repo.owner))
+        .collect();
+    owners.sort();
+    owners.dedup();
+    let figure = |key: &str, label: &'static str, value: String| {
+        design::figure(
+            id(format!("forge-repos-{key}")),
+            label,
+            value,
+            ladder,
+            theme,
+        )
+    };
+    let mut cells = vec![
+        figure("owners", "Owners", design::grouped(owners.len() as u64)).into_any_element(),
+        figure("refs", "Refs", design::grouped(refs)).into_any_element(),
+    ];
+    if let Some(newest) = rows.iter().max_by_key(|info| info.repo.last_activity) {
+        let at = format!("block {}", design::grouped(newest.repo.last_activity));
+        cells.push(
+            figure("newest", "Last active", newest.name.clone())
+                .note(at)
+                .into_any_element(),
+        );
+    }
+    design::section(theme).child(design::figures(cells, ladder))
 }
 
 pub(crate) fn rail(

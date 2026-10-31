@@ -111,7 +111,7 @@ impl Rig {
         let agent = self.world.agent;
         let (key, spot, text) = match (arrival.heard, arrival.spot) {
             (true, spot) => (ADA, spot, format!("<@{agent}> note {}", self.sent)),
-            (false, Spot::Dm) => (BO, Spot::Foot, format!("chatter {}", self.sent)),
+            (false, Spot::Dm | Spot::Thread) => (BO, Spot::Foot, format!("chatter {}", self.sent)),
             (false, spot) => (BO, spot, format!("chatter {}", self.sent)),
         };
         let before = held(&self.world.chain, self.thread).len();
@@ -168,7 +168,7 @@ fn posted(case: &Case) -> (Rig, (String, bool)) {
     model_says(&rig.world.chain, json!([first]), "tool_use");
     arrive(&mut rig, Phase::Running);
     rig.world.chain.at(4, 0);
-    relay_back(&rig.world.chain, "toolu_p");
+    let_call_run(&rig.world.chain, "toolu_p");
     let result = result_of(&rig.world.chain, rig.thread, "toolu_p");
     (rig, result)
 }
@@ -260,7 +260,7 @@ fn a_message_a_wait_heard_after_the_read_does_not_refuse_a_post() {
         "tool_use",
     );
     chain.at(8, 0);
-    relay_back(chain, "toolu_p");
+    let_call_run(chain, "toolu_p");
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
 }
@@ -286,7 +286,7 @@ fn notified(world: &World, id: &str) {
 fn lands(world: &World, thread: u64, at: u64) {
     let chain = &world.chain;
     chain.at(at + 1, 0);
-    relay_back(chain, "toolu_p");
+    let_call_run(chain, "toolu_p");
     let (text, failed) = result_of(chain, thread, "toolu_p");
     assert!(!failed, "{text}");
     let asked = chat::Query::MessageById {

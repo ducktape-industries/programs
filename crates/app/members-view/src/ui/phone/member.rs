@@ -9,7 +9,7 @@
 //! host's links.
 use view::design::{self, Ladder, Nav, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use super::parts::{face, name_line, quiet};
 use crate::activity::Signed;
@@ -279,15 +279,17 @@ fn manages(
 ) -> Vec<AnyElement> {
     let head = design::section_head("members-manages", words::MANAGES, ladder, theme)
         .child(managed.len().to_string());
-    let rows = managed
-        .iter()
-        .map(|agent| managed_row(agent, view.picture(agent, cx), cx, ladder, theme));
+    let rows = view::keyed(managed.iter(), |agent| {
+        format!("members-manages-{}", agent.number)
+    })
+    .map(|(id, agent)| managed_row(id, agent, view.picture(agent, cx), cx, ladder, theme));
     std::iter::once(head.into_any_element())
         .chain(rows)
         .collect()
 }
 
 fn managed_row(
+    id: ElementId,
     agent: &Row,
     picture: Option<std::sync::Arc<view::Image>>,
     cx: &mut Context<Members>,
@@ -297,28 +299,25 @@ fn managed_row(
     let number = agent.number;
     let about = words::agent(number);
     let life = agent.life();
-    let row = design::pressed(
-        design::row(format!("members-manages-{number}"), ladder, theme),
-        ladder,
-    )
-    .min_h(ladder.row_tall)
-    .role(Role::Button)
-    .aria_label(agent.name.clone())
-    .aria_description(format!("{about} · {life}"))
-    .focusable()
-    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
-    .child(design::lead(face(agent, picture, ladder.avatar, theme)))
-    .child(
-        design::row_words(div().truncate().child(agent.name.clone()))
-            .child(design::row_caption(about, ladder, theme)),
-    )
-    .children(standing_badge(
-        "members-manages-standing",
-        agent,
-        ladder,
-        theme,
-    ))
-    .child(design::chevron(ladder, theme));
+    let row = design::pressed(design::row(id, ladder, theme), ladder)
+        .min_h(ladder.row_tall)
+        .role(Role::Button)
+        .aria_label(agent.name.clone())
+        .aria_description(format!("{about} · {life}"))
+        .focusable()
+        .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
+        .child(design::lead(face(agent, picture, ladder.avatar, theme)))
+        .child(
+            design::row_words(div().truncate().child(agent.name.clone()))
+                .child(design::row_caption(about, ladder, theme)),
+        )
+        .children(standing_badge(
+            "members-manages-standing",
+            agent,
+            ladder,
+            theme,
+        ))
+        .child(design::chevron(ladder, theme));
     row.into_any_element()
 }
 
@@ -418,7 +417,7 @@ fn inline_link(
         .whitespace_nowrap()
         .child(label.clone())
         .child(
-            design::hit(id, px(0.), line, px(0.), ladder)
+            design::hit(id, Rems(0.), line, px(0.), ladder)
                 .role(Role::Link)
                 .aria_label(label)
                 .focusable()

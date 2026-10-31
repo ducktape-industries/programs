@@ -59,6 +59,7 @@ impl Program for Heard {
                     next_out: 1,
                     refused: None,
                     closed: false,
+                    validators: Vec::new(),
                 })
         };
         Ok(match query {
@@ -86,7 +87,9 @@ impl Program for Heard {
             role::Query::Outbound { .. }
             | role::Query::Receipts { .. }
             | role::Query::Status { .. }
-            | role::Query::Ports => return Err(Error::new(code::UNSUPPORTED, "not here")),
+            | role::Query::Ports
+            | role::Query::Alias(_)
+            | role::Query::Holder => return Err(Error::new(code::UNSUPPORTED, "not here")),
         })
     }
 }

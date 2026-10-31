@@ -409,3 +409,33 @@ pub(crate) fn armed(
 pub(crate) fn wait_row(ctx: &QueryCtx, wait: u64) -> Result<Option<WaitRow>, Error> {
     WAITS.get(ctx, &wait)
 }
+
+pub(crate) fn retire_unreadable(ctx: &ExecCtx, ids: Vec<u64>) -> Result<(), Error> {
+    let mut retired = Vec::new();
+    for id in ids {
+        let Some(row) = ctx.get(WAITS.key(&id)) else {
+            continue;
+        };
+        let still_reads = abi::decode::<WaitRow>(&row).is_ok();
+        if still_reads {
+            continue;
+        }
+        WAITS.remove(ctx, &id);
+        if let Some((agent, thread)) = owners(&row) {
+            WAITING.remove(ctx, &(agent, id));
+            ARMED.remove(ctx, &(thread, id));
+        }
+        if let Some(woke) = WAIT_WAKES.get(ctx, &id)? {
+            WAIT_WAKES.remove(ctx, &id);
+            WAKE_WAITS.remove(ctx, &woke);
+        }
+        retired.push(id);
+    }
+    ctx.set_return_data(abi::encode(&retired));
+    Ok(())
+}
+
+fn owners(row: &[u8]) -> Option<(AccountNumber, u64)> {
+    let word = |at: usize| row.get(at..at + 8)?.try_into().ok().map(u64::from_le_bytes);
+    Some((word(8)?, word(16)?))
+}

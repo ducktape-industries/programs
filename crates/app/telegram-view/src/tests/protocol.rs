@@ -32,7 +32,7 @@ fn old_messages_are_ignored_without_disconnecting() {
     );
     server.pump(&mut cx);
     assert!(!cx.has_text("Too old"));
-    assert!(cx.has_text(words::SIGNED_IN));
+    assert!(!cx.has_text(words::RECONNECTING));
     assert_eq!(cx.host().kept::<Position>("updates").unwrap().pts, 10);
 }
 
@@ -121,7 +121,7 @@ fn chain_heads_cannot_overwrite_telegram_time() {
         assert_eq!(view.live.connection.as_ref().unwrap().unix, server::UNIX);
     });
     login::sign_in(&mut cx, &mut server);
-    assert!(cx.has_text(words::SIGNED_IN));
+    assert!(cx.find("account").is_some());
 }
 
 #[test]

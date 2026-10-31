@@ -21,6 +21,16 @@ pub(crate) fn set_rules() -> Op {
     }
 }
 
+pub(crate) fn set_reporters() -> Op {
+    Op::SetReporters {
+        reporters: vec![Principal::Account(37)],
+    }
+}
+
+pub(crate) fn reporters() -> Query {
+    Query::Reporters
+}
+
 pub(crate) fn rules() -> Query {
     Query::Rules
 }
@@ -35,5 +45,16 @@ pub(crate) fn room() -> Query {
     Query::Room {
         repo: "project".into(),
         n: 7,
+    }
+}
+
+pub(crate) fn index_rooms() -> Op {
+    Op::IndexRooms { limit: 200 }
+}
+
+pub(crate) fn room_changes() -> Query {
+    Query::RoomChanges {
+        rooms: vec!["j-7".into()],
+        page: store::PageRequest::default(),
     }
 }

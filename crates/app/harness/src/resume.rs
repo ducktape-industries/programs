@@ -1,6 +1,6 @@
 //! Turns and tool calls a node restart or a harness update cut off. A model call, a tool call's
 //! write and a watched stream keep egress's deadline, and new code's first run wakes each turn
-//! under way before it: harness records what streamed whole, relays, fails or asks again.
+//! under way before it: harness records what streamed whole, reruns, fails or asks again.
 use ::program::{BlobId, Cause, Ctx, EntryId, Error, ExecCtx, Principal, QueryCtx, all, code};
 use ::program::{Range, unexpected_reply, wrong_state};
 use abi::role::egress::{self, DEFAULT_WAIT, http};
@@ -13,8 +13,8 @@ use crate::conversations::{binding, conversation};
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CALLS, FLIGHTS, FRAMES, Flight, MODEL_FAILURES, PARTIALS, REPORTING,
-    REPORTS, RETRIES, RUNNING, Retry, STREAMING, THREADS, WATCHES,
+    ASKED, AWAITED, Awaited, CALLS, DROPPED, FLIGHTS, FRAMES, Flight, MODEL_FAILURES, PARTIALS,
+    REPORTING, REPORTS, RETRIES, RUNNING, Retry, STREAMING, THREADS, WATCHES,
 };
 use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
@@ -309,7 +309,12 @@ async fn lost_streams(ctx: &Ctx, id: u64, since: Option<u64>) -> Result<(), Erro
             continue;
         }
         let own = matches!(env.cause, Cause::Scheduled { entry } if Some(entry) == flight.watch);
-        if delivered(ctx, &heard_as(watch))? {
+        if delivered(
+            ctx,
+            &[egress::Delivery::Events {
+                deliver: heard_as(watch),
+            }],
+        )? {
             if own || height > end {
                 let moved = Flight {
                     moved: height.max(flight.moved),
@@ -610,6 +615,9 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     let mut fronts = crate::kept::Fronts::default();
     let mut wakes = Vec::new();
     for (id, _) in THREADS.all(ctx)? {
+        if crate::external::is_external(ctx, id) {
+            continue;
+        }
         adopt(ctx, id)?;
         let mut row = thread(ctx, id)?;
         row.open_calls = CALLS
@@ -661,10 +669,20 @@ fn still_streaming(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
 }
 
 fn held_by_egress(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
-    delivered(ctx, &streamed_as(id))
+    delivered(
+        ctx,
+        &[
+            egress::Delivery::Events {
+                deliver: streamed_as(id),
+            },
+            egress::Delivery::Batches {
+                deliver: crate::streamed_batch_as(id),
+            },
+        ],
+    )
 }
 
-fn delivered(ctx: &QueryCtx, deliver: &[u8]) -> Result<bool, Error> {
+fn delivered(ctx: &QueryCtx, deliveries: &[egress::Delivery]) -> Result<bool, Error> {
     use abi::role::validators::{Query, Reply};
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let members = match ctx.query::<Query, Reply>(&validators, &Query::Members)? {
@@ -672,16 +690,13 @@ fn delivered(ctx: &QueryCtx, deliver: &[u8]) -> Result<bool, Error> {
         other => return Err(unexpected_reply(&validators, "Members", &other)),
     };
     let program = bound(ctx)?;
-    let ours = egress::Delivery::Events {
-        deliver: deliver.to_vec(),
-    };
     for member in members {
         let asked = egress::Query::Assigned { key: member.key };
         let rows = match ctx.query(&program, &asked)? {
             egress::Reply::Requests(rows) => rows,
             other => return Err(unexpected_reply(&program, "Assigned", &other)),
         };
-        let held = rows.iter().any(|row| row.delivery == ours);
+        let held = rows.iter().any(|row| deliveries.contains(&row.delivery));
         if held {
             return Ok(true);
         }
@@ -745,16 +760,11 @@ pub(crate) async fn recover(ctx: &Ctx, id: u64) -> Result<crate::turns::Calls, E
                 Some(config) => config,
                 None => configured_now(ctx, &row)?,
             };
-            let whole = crate::replies::read(ctx, id)?.is_some_and(|partial| streamed(&partial));
             let read = move |partial: Option<Partial>| match partial.filter(streamed) {
                 Some(partial) => Ok(wire::folded(partial)),
                 None => Err(Failure::lost(text)),
             };
             calls.extend(conclude(ctx, id, upto, config, read).await?);
-            if whole {
-                let line = "its model's reply had streamed whole when the call was cut off; harness recorded it and placed its calls";
-                tell(ctx, &row, line.to_owned(), "its model call was lost").await?;
-            }
         }
         Asking::Running => {
             let mut row = row;
@@ -787,11 +797,25 @@ pub(crate) fn queue_report(ctx: &ExecCtx, manager: AccountNumber, thread: u64, l
     REPORTS.put(ctx, &(manager, thread), &line);
 }
 
+pub(crate) fn dropped(
+    ctx: &ExecCtx,
+    manager: AccountNumber,
+    agent: AccountNumber,
+    seq: u64,
+    line: String,
+) {
+    DROPPED.put(ctx, &(manager, agent, seq), &line);
+}
+
 pub(crate) async fn book_report(ctx: &Ctx, manager: AccountNumber) {
     let Ok(reports) = REPORTS.scan(ctx, REPORTS.prefix_of(&manager)) else {
         return;
     };
-    let booked_or_empty = REPORTING.has(ctx, &manager) || reports.is_empty();
+    let Ok(dropped) = DROPPED.scan(ctx, DROPPED.prefix_of(&manager)) else {
+        return;
+    };
+    let empty = reports.is_empty() && dropped.is_empty();
+    let booked_or_empty = REPORTING.has(ctx, &manager) || empty;
     if booked_or_empty {
         return;
     }
@@ -864,6 +888,11 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
     if row.closed {
         return Err(wrong_state("a closed conversation cannot be retried"));
     }
+    if crate::external::is_external(&ctx, id) {
+        return Err(wrong_state(
+            "a conversation its agent keeps outside harness runs its loop there: harness has nothing to retry",
+        ));
+    }
     let active = running(&ctx, row.agent)?.is_some();
     if !active {
         return Err(wrong_state(
@@ -886,9 +915,13 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
 
 pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     thread(&ctx, id)?;
+    if crate::external::is_external(&ctx, id) {
+        return Ok(());
+    }
     adopt(&ctx, id)?;
     rewatch(&ctx, id).await;
     repace(&ctx, id).await;
+    crate::idle_compaction::checked(&ctx, id).await?;
     let_go(&ctx, id);
     reask(&ctx, id)?;
     converse(&ctx, id).await;
@@ -957,19 +990,27 @@ async fn rewatch(ctx: &Ctx, id: u64) {
 
 pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error> {
     REPORTING.remove(&ctx, &manager);
-    let mut lines = Vec::new();
     let reports = REPORTS.scan(&ctx, REPORTS.prefix_of(&manager))?;
-    for (_, line) in &reports {
-        lines.push(format!("- {line}"));
+    let dropped = DROPPED.scan(&ctx, DROPPED.prefix_of(&manager))?;
+    let mut parts = Vec::new();
+    if !reports.is_empty() {
+        let mut lines = Vec::new();
+        for (_, line) in &reports {
+            lines.push(format!("- {line}"));
+        }
+        let turns = match lines.len() {
+            1 => "a turn".to_owned(),
+            count => format!("{count} turns"),
+        };
+        parts.push(format!("harness reports {turns}:\n{}", lines.join("\n")));
     }
-    if lines.is_empty() {
+    for (_, line) in &dropped {
+        parts.push(format!("harness reports: {line}"));
+    }
+    if parts.is_empty() {
         return Ok(());
     }
-    let turns = match lines.len() {
-        1 => "a turn".to_owned(),
-        count => format!("{count} turns"),
-    };
-    let text = format!("harness reports {turns}:\n{}", lines.join("\n"));
+    let text = parts.join("\n\n");
     if let Some(agent) = running(&ctx, manager)? {
         let mut row = conversation(&ctx, &agent, "")?;
         let author = own_account(&ctx)?;
@@ -977,6 +1018,9 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
         THREADS.put(&ctx, &row.id, &row);
         for (key, _) in reports {
             REPORTS.remove(&ctx, &key);
+        }
+        for (key, _) in dropped {
+            DROPPED.remove(&ctx, &key);
         }
         converse(&ctx, row.id).await;
         return Ok(());
@@ -988,6 +1032,9 @@ pub(crate) async fn report(ctx: Ctx, manager: AccountNumber) -> Result<(), Error
         if REPORTS.get(&ctx, &key)?.as_ref() == Some(&line) {
             REPORTS.remove(&ctx, &key);
         }
+    }
+    for (key, _) in dropped {
+        DROPPED.remove(&ctx, &key);
     }
     Ok(())
 }
@@ -1032,7 +1079,7 @@ async fn report_in_chat(ctx: &Ctx, manager: AccountNumber, text: String) -> Resu
     Ok(())
 }
 
-fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {
+pub(crate) fn own_account(ctx: &QueryCtx) -> Result<Principal, Error> {
     use abi::role::identity::{Query, Reply};
     let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
     let asked = Query::OfProgram(ctx.env().program.clone());

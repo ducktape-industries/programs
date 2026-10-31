@@ -1,66 +1,46 @@
-//! Nodes: one sheet for the network this app talks to. The connected node's
-//! own numbers head it (height, last block, block time, the epoch), then
-//! every member once, validators then residents: its key and address, and
-//! for a validator the blocks it led of the last 64 and how far its newest
-//! finalize vote is from this node's tip as `chain.network` reports it (one
-//! status word: In sync, N behind, Quiet). A resident's sync state is not
-//! reported: its row is its key and address. A node that is not voting (it
-//! reports no vote of its own) hears none, so then no validator's is
-//! reported either. A node that does not serve `chain.network` says so in
-//! one line, and the validators' cells stay empty.
-//!
-//! The members are valset's (`queries.rs`), each with who operates it as
-//! identity says, re-read on its live heads; the status, the network and
-//! the strip's blocks (`recent.rs`) follow the clock, one ask of each in
-//! flight at a time. A reader whose seated key votes for a validator gets
-//! the vote (`voting.rs`, drawn by `motions.rs`): motions on each row and
-//! the door, the motions that wait, and the scheduled changes with who
-//! made each. A program is changed in Explorer's Programs.
-//!
-//! Under a finger the view is the Expo app's Nodes tab instead
-//! (`ui/phone/`): the list, a member's own page, the door and a press that
-//! enacts as sheets; the desktop's sheet is unchanged. Every word both
-//! show is `words.rs`'s.
+//! Nodes: the connected network, its members and the validators' vote, laid out as Compute is.
 use programs::Programs;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use valset::Valset;
 use view::methods;
 use view::prelude::*;
 
+mod health;
 mod motions;
 mod queries;
-mod recent;
 mod row;
-mod table;
+mod storage;
+mod traffic;
 mod ui;
 mod voting;
+mod watch;
 mod words;
 
 use queries::Node;
-use recent::Recent;
 use row::Row;
 use view::design::Pages;
 use voting::Voting;
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct Nodes {
+    #[serde(default)]
+    pub(crate) health: health::History,
+    #[serde(skip)]
+    pub(crate) generation: u64,
     pub(crate) status: Loadable<NodeStatus>,
     pub(crate) nodes: Reread<Vec<Node>>,
     pub(crate) network: Loadable<NetworkStatus>,
-    pub(crate) recent: Recent,
-    pub(crate) open: Option<Vec<u8>>,
-    #[serde(skip)]
-    pub(crate) door: bool,
+    #[serde(default)]
+    pub(crate) pick: Pick,
+    #[serde(default)]
+    pub(crate) opened: bool,
     #[serde(skip)]
     pub(crate) chain: Option<String>,
     #[serde(skip)]
-    pub(crate) ticks: u64,
+    pub(crate) heads_error: Option<Error>,
     #[serde(skip)]
-    pub(crate) answered: u64,
-    #[serde(skip)]
-    pub(crate) moved: u64,
-    #[serde(skip)]
-    pub(crate) width: f32,
+    pub(crate) heads: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) asking: Asking,
     #[serde(skip)]
@@ -71,12 +51,25 @@ pub struct Nodes {
     pub(crate) reading_reader: Option<Task<()>>,
     #[serde(skip)]
     pub(crate) voting: Voting,
+    #[serde(skip)]
+    pub(crate) traffic: traffic::Traffic,
+    #[serde(skip)]
+    pub(crate) storage: storage::Storage,
+    #[serde(skip)]
+    pub(crate) plots: HashMap<String, Bounds<Pixels>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Pick {
+    #[default]
+    Network,
+    Member(Vec<u8>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Screen {
     Nodes,
-    Node(Vec<u8>),
+    Picked(Pick),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,27 +80,31 @@ pub(crate) enum Unheard {
 
 #[derive(Default)]
 pub(crate) struct Asking {
-    status: bool,
-    network: bool,
-    blocks: bool,
+    status: Read,
+    network: Read,
 }
 
-const TICK: i64 = 1_000;
-pub(crate) const SILENT_TICKS: u64 = 3;
+#[derive(Clone, Copy, Default)]
+enum Read {
+    #[default]
+    Idle,
+    Pending,
+    PendingAgain,
+}
 
 impl View for Nodes {
     const NAME: &'static str = "Nodes";
-    const DESCRIPTION: &'static str = "The network this app talks to: its height and epoch, every member, with how far each validator's signature is from the tip, and the validators' vote.";
+    const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, this node's storage and traffic, and the validators' vote.";
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
         Capability::Op,
         Capability::Host,
-        Capability::Clock,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 480;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.follow::<Changes<Valset>>((), |view, head, cx| match head {
@@ -128,30 +125,18 @@ impl View for Nodes {
             Err(refusal) => cx.log_refused("the programs role's live heads", &refusal),
         })
         .detach();
-        cx.follow::<ClockTicks>(TICK, |view, tick, cx| match tick {
-            Ok(()) => {
-                view.ticks += 1;
-                cx.notify();
-                view.read_status(cx);
-                view.read_network(cx);
-            }
-            Err(refusal) => cx.log_refused("the clock", &refusal),
-        })
-        .detach();
+        self.watch_heads(cx);
         self.read(cx);
         self.read_status(cx);
         self.read_network(cx);
+        self.read_traffic(cx);
+        self.read_storage(true, cx);
     }
 }
 
 impl Render for Nodes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.width = window.viewport_size().width.into();
-        if window.touch() {
-            ui::phone::render(self, cx).into_any_element()
-        } else {
-            ui::render(self, cx).into_any_element()
-        }
+        ui::render(self, window.touch(), cx)
     }
 }
 
@@ -166,40 +151,54 @@ impl Nodes {
     }
 
     pub(crate) fn read_status(&mut self, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.asking.status, true) {
-            return;
+        match std::mem::replace(&mut self.asking.status, Read::Pending) {
+            Read::Idle => {}
+            Read::Pending | Read::PendingAgain => {
+                self.asking.status = Read::PendingAgain;
+                return;
+            }
         }
+        let generation = self.generation;
         let ask = cx.host().ask::<ChainStatus>(());
-        cx.land(ask, |view, answer, cx| view.status_landed(answer, cx))
-            .detach();
+        cx.land(ask, move |view, answer, cx| {
+            if view.generation == generation {
+                view.status_landed(answer, cx);
+            }
+        })
+        .detach();
     }
 
     fn status_landed(&mut self, answer: Result<NodeStatus, Error>, cx: &mut Context<Self>) {
-        self.asking.status = false;
+        let pending = std::mem::replace(&mut self.asking.status, Read::Idle);
         match answer {
             Ok(status) => {
-                if self.status.ready().map(|now| now.height) != Some(status.height) {
-                    self.moved = self.ticks;
-                }
-                self.answered = self.ticks;
                 self.status = Loadable::Ready(status);
-                self.pull(cx);
+                self.read_health(cx);
             }
-            Err(refusal) if self.status.ready().is_none() => {
-                self.status = Loadable::Failed(refusal)
-            }
-            Err(refusal) => cx.log_refused("the node's status", &refusal),
+            Err(refusal) => self.status = Loadable::Failed(refusal),
+        }
+        match pending {
+            Read::PendingAgain => self.read_status(cx),
+            Read::Idle | Read::Pending => {}
         }
         cx.notify();
     }
 
     pub(crate) fn read_network(&mut self, cx: &mut Context<Self>) {
-        if std::mem::replace(&mut self.asking.network, true) {
-            return;
+        match std::mem::replace(&mut self.asking.network, Read::Pending) {
+            Read::Idle => {}
+            Read::Pending | Read::PendingAgain => {
+                self.asking.network = Read::PendingAgain;
+                return;
+            }
         }
+        let generation = self.generation;
         let ask = cx.host().ask::<ChainNetwork>(());
         cx.land(ask, move |view, answer, cx| {
-            view.asking.network = false;
+            if view.generation != generation {
+                return;
+            }
+            let pending = std::mem::replace(&mut view.asking.network, Read::Idle);
             match answer {
                 Ok(network) => view.network = Loadable::Ready(network),
                 Err(refusal) if refusal.code == methods::refusal::UNKNOWN_REQUEST => {
@@ -210,34 +209,9 @@ impl Nodes {
                 }
                 Err(refusal) => cx.log_refused("the validators' votes", &refusal),
             }
-            cx.notify();
-        })
-        .detach();
-    }
-
-    fn pull(&mut self, cx: &mut Context<Self>) {
-        let Some(head) = self.status.ready().map(|status| status.height) else {
-            return;
-        };
-        if self.asking.blocks {
-            return;
-        }
-        let Some(page) = self.recent.next(head) else {
-            return;
-        };
-        self.asking.blocks = true;
-        let ask = cx.host().ask::<ChainBlocks>(page.clone());
-        cx.land(ask, move |view, answer, cx| {
-            view.asking.blocks = false;
-            match answer {
-                Ok(blocks) => {
-                    view.recent.land(head, blocks);
-                    let wanted = page.before.map_or(head, |before| before - 1);
-                    if view.recent.led.contains_key(&wanted) {
-                        view.pull(cx);
-                    }
-                }
-                Err(refusal) => cx.log_refused("the recent blocks", &refusal),
+            match pending {
+                Read::PendingAgain => view.read_network(cx),
+                Read::Idle | Read::Pending => {}
             }
             cx.notify();
         })
@@ -246,27 +220,42 @@ impl Nodes {
 
     pub(crate) fn pages(&self) -> Pages<Screen> {
         let mut pages = Pages::root(Screen::Nodes);
-        if let Some(key) = &self.open {
-            pages.push(Screen::Node(key.clone()));
+        if self.opened {
+            pages.push(Screen::Picked(self.pick.clone()));
         }
         pages
     }
 
-    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
-        if self.voting.confirming.is_some() {
-            self.voting.confirming = None;
-        } else if self.door {
-            self.door = false;
-        } else {
+    pub(crate) fn open(&self) -> Option<Vec<u8>> {
+        match (&self.pick, self.opened) {
+            (Pick::Member(key), true) => Some(key.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn choose(&mut self, pick: Pick, cx: &mut Context<Self>) {
+        if self.pick != pick {
             self.close_page();
+        }
+        self.pick = pick;
+        self.opened = true;
+        cx.notify();
+    }
+
+    pub(crate) fn back(&mut self, cx: &mut Context<Self>) {
+        match self.voting.confirming.is_some() {
+            true => self.voting.confirming = None,
+            false => self.close_page(),
         }
         cx.notify();
     }
 
     pub(crate) fn close_page(&mut self) {
-        let Some(page) = self.open.take() else {
+        let Some(page) = self.open() else {
+            self.opened = false;
             return;
         };
+        self.opened = false;
         let landed_here = matches!(self.voting.outcome, Some(Ok(_)))
             && self.voting.pressed_on.as_ref() == Some(&page);
         if landed_here {
@@ -275,7 +264,7 @@ impl Nodes {
     }
 
     pub(crate) fn answering(&self) -> bool {
-        self.status.ready().is_some() && self.ticks - self.answered <= SILENT_TICKS
+        self.status.ready().is_some() && self.heads_error.is_none()
     }
 
     pub(crate) fn heard(&self) -> Option<&NetworkStatus> {
@@ -299,14 +288,6 @@ impl Nodes {
             .is_some_and(|status| status.identity == node.key)
     }
 
-    pub(crate) fn address_line(&self, node: &Node) -> String {
-        let address = node.shown_address();
-        match self.is_this(node) {
-            true => format!("{address} · {}", words::THIS_NODE),
-            false => address.to_owned(),
-        }
-    }
-
     pub(crate) fn scheduled_ahead(&self) -> Option<Vec<&programs::Pending>> {
         let schedule = self.voting.scheduled.ready()?;
         let tip = self.status.ready().map_or(0, |status| status.height);
@@ -314,9 +295,52 @@ impl Nodes {
         Some(ahead.collect())
     }
 
+    pub(crate) fn follow(&mut self, cx: &mut Context<Self>) {
+        self.read_traffic(cx);
+        self.read_storage(false, cx);
+    }
+
+    pub(crate) fn pick_moment(&mut self, picked: Option<u64>, cx: &mut Context<Self>) {
+        let points = self
+            .health
+            .data
+            .ready()
+            .map(|window| window.points.as_slice());
+        let height = picked.zip(points).and_then(|(picked, points)| {
+            points
+                .iter()
+                .min_by_key(|point| point.height.abs_diff(picked))
+                .map(|point| point.height)
+        });
+        if self.health.pointed == height {
+            return;
+        }
+        self.health.pointed = height;
+        if height.is_some() {
+            self.health.selected = height;
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn plotted(&mut self, plot: String, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let drawn_alike = self
+            .plots
+            .get(&plot)
+            .is_some_and(|known| known.size == bounds.size && known.origin.x == bounds.origin.x);
+        self.plots.insert(plot, bounds);
+        if !drawn_alike {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn retry_status(&mut self, cx: &mut Context<Self>) {
         self.status = Loadable::Idle;
+        self.watch_heads(cx);
+        self.health.wanted = None;
+        self.health.data = Loadable::Idle;
         self.read_status(cx);
+        self.read_network(cx);
+        self.follow(cx);
         cx.notify();
     }
 

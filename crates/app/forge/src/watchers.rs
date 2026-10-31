@@ -1,6 +1,6 @@
-//! Watchers: programs told of every ref forge moves, every change it opens, closes or merges and
-//! every dispatch a writer sends, each event a message of its own (`deliver ++ borsh(Watched)`)
-//! whose refusal never fails forge's write.
+//! Watchers: programs told of every ref forge moves, every change it opens, closes or merges,
+//! every dispatch a writer sends and every status a reporter sets, each event a message of its own
+//! (`deliver ++ borsh(Watched)`) whose refusal never fails forge's write.
 use ::program::{Error, ExecCtx, ProgramId, Reply, invalid, not_found};
 use gitcore::{Kind, Objects};
 

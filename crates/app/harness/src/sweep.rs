@@ -25,11 +25,13 @@ pub(crate) async fn sweep(ctx: &Ctx) -> Result<(), Error> {
             RETRIES.put(ctx, &id, &booked);
         }
     }
-    let managers: std::collections::BTreeSet<_> = crate::state::REPORTS
+    let mut managers: std::collections::BTreeSet<_> = crate::state::REPORTS
         .all(ctx)?
         .into_iter()
         .map(|((manager, _), _)| manager)
         .collect();
+    let dropped = crate::state::DROPPED.all(ctx)?.into_iter();
+    managers.extend(dropped.map(|((manager, _, _), _)| manager));
     for manager in managers {
         crate::resume::book_report(ctx, manager).await;
     }

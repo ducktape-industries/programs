@@ -95,6 +95,8 @@ pub(crate) struct Entry {
     pub journal: slots::Journal,
     pub dense: Vec<Vec<wire::ElementIdWire>>,
     pub seen: u64,
+    // the memos lowered or kept inside it, which stand while it is kept
+    pub within: Vec<Key>,
 }
 
 pub(crate) struct Hit {
@@ -116,6 +118,8 @@ pub(crate) struct Cache {
     pub anew: Vec<MemoId>,
     // The memos the frame kept, standing in its tree as their shells.
     pub hits: Vec<Hit>,
+    // The memos the frame kept, in the order it reached them, after its hits are placed.
+    pub kept: Vec<MemoId>,
 }
 
 impl Cache {
@@ -123,6 +127,7 @@ impl Cache {
         self.frame += 1;
         self.anew.clear();
         self.hits.clear();
+        self.kept.clear();
     }
 
     // Drops every subtree the frame did not draw, as the routes it took

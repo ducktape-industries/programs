@@ -1,5 +1,5 @@
-//! The type a dotted path reaches in the JSON `decode` writes: a variant or a field by either
-//! spelling, an element by its index, an option and a one-field struct looked through.
+//! The type a dotted path reaches in the JSON `decode` writes: a variant or a field by its
+//! snake_case name, an element by its index, an option and a one-field struct looked through.
 use borsh::schema::{BorshSchemaContainer, Declaration, Fields};
 
 use super::{At, Fault, Kind, kind, named, payload, spelled, spelled_all};
@@ -73,10 +73,7 @@ fn within(
     };
     match fields {
         Fields::NamedFields(listed) => {
-            let spelled_step = spelled(step);
-            let found = listed
-                .iter()
-                .find(|(name, _)| name.as_str() == *step || *name == spelled_step);
+            let found = listed.iter().find(|(name, _)| name.as_str() == *step);
             let Some((name, of)) = found else {
                 return Err(Fault::UnknownField {
                     at: at.render(),

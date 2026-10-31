@@ -81,6 +81,12 @@ pub(crate) fn sources() -> Query {
     Query::Sources
 }
 
+pub(crate) fn sections() -> Query {
+    Query::Sections {
+        page: Default::default(),
+    }
+}
+
 pub(crate) fn owner() -> Query {
     Query::Owner(chat())
 }
@@ -99,4 +105,17 @@ pub(crate) fn hooks_at() -> Query {
 
 pub(crate) fn renames() -> Query {
     Query::Renames(AT)
+}
+
+pub(crate) fn fold() -> Op {
+    Op::Fold
+}
+
+pub(crate) fn landed() -> Query {
+    Query::Landed {
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
 }

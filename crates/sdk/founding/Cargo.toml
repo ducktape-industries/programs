@@ -13,6 +13,7 @@ tempfile = { workspace = true }
 toml = "0.9"
 
 [dependencies]
+toml = "0.9"
 abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
@@ -28,21 +29,25 @@ activity = { path = "../../app/activity" }
 attribution = { path = "../../app/attribution" }
 awaits = { path = "../../system/awaits" }
 blobs = { path = "../../system/blobs" }
+canvas = { path = "../../app/canvas" }
 chat = { path = "../../app/chat" }
 crosspond = { path = "../../system/crosspond" }
 egress = { path = "../../app/egress" }
 files = { path = "../../app/files" }
-fleet = { path = "../../app/fleet" }
 forge = { path = "../../app/forge" }
-forge-reach = { path = "../../app/forge-reach" }
 forge-review-chat = { path = "../../app/forge-review-chat" }
 halo = { path = "../../system/halo" }
 harness = { path = "../../app/harness" }
 identity = { path = "../../system/identity" }
+model-adapter = { path = "../../app/model-adapter" }
 model-routing = { path = "../../app/model-routing" }
 ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 resources = { path = "../../app/resources" }
+secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }
+sessions = { path = "../../app/sessions" }
+town = { path = "../../app/town" }
 valset = { path = "../../system/valset" }
+voice = { path = "../../app/voice" }
 wake = { path = "../../app/wake" }

@@ -162,14 +162,17 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
         Some(words::snapshot(row.seq)),
         k,
     ))
-    .child(line(
-        words::AUTHOR,
-        words::author(&row.author, view.names.ready()),
-        k,
-    ))
-    .child(line(words::TIME, date(row.time), k))
-    .child(line(words::BLOCK, data(grouped(row.height)), k))
-    .child(line(words::SNAPSHOT, data(abi::hex(row.id.digest())), k))
+    .child(
+        design::section(&k.theme)
+            .child(line(
+                words::AUTHOR,
+                words::author(&row.author, view.names.ready()),
+                k,
+            ))
+            .child(line(words::TIME, date(row.time), k))
+            .child(line(words::BLOCK, data(grouped(row.height)), k))
+            .child(line(words::SNAPSHOT, data(abi::hex(row.id.digest())), k)),
+    )
     .child(heading("files/changes-head", words::CHANGES, None, k))
     .child(changes(row, snapshot, k))
     .into_any_element()
@@ -186,7 +189,21 @@ fn changes(row: &SnapshotRow, snapshot: &Snapshot, k: &Kit) -> AnyElement {
     let lines = view::keyed(&snapshot.changes, |entry| {
         format!("files/change:{}", entry.path)
     })
-    .map(|(id, entry)| line(words::diff_kind(entry.kind), data(entry.path.clone()), k).id(id));
+    .map(|(id, entry)| {
+        design::table_row(id, &k.ladder, &k.theme)
+            .px(space::BLOCK)
+            .child(
+                design::cell(
+                    design::Column::Fixed(design::widths::LABEL),
+                    words::diff_kind(entry.kind),
+                )
+                .text_color(k.theme.muted),
+            )
+            .child(design::cell(
+                design::Column::Share(1.),
+                data(entry.path.clone()),
+            ))
+    });
     div()
         .id("files-changes")
         .flex()

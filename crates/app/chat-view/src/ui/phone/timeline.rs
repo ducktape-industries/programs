@@ -61,14 +61,6 @@ pub(super) fn list(
     }
     let timeline = pane == Pane::Timeline;
     frame
-        .when(timeline && chat.older_loading(), |frame| {
-            frame.child(quiet(
-                "chat-load-older",
-                words::LOADING_OLDER,
-                theme,
-                ladder,
-            ))
-        })
         .when_some(
             room.older_failed
                 .as_deref()
@@ -83,10 +75,23 @@ pub(super) fn list(
             },
         )
         .child(rows(chat, pane, cx, theme, ladder))
-        .when(
-            timeline && room.filter.is_none() && (room.landed || !room.at_tail),
-            |frame| frame.child(latest(cx, theme, ladder)),
-        )
+        .when(timeline && chat.older_loading(), |frame| {
+            let label =
+                quiet("chat-load-older", words::LOADING_OLDER, theme, ladder).bg(theme.background);
+            frame.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .flex()
+                    .justify_center()
+                    .child(label),
+            )
+        })
+        .when(chat.latest_offered(pane), |frame| {
+            frame.child(latest(pane, cx, theme, ladder))
+        })
         .into_any_element()
 }
 
@@ -330,8 +335,8 @@ fn replies(root: &ChatMessage, theme: &Theme, ladder: &Ladder) -> AnyElement {
         .into_any_element()
 }
 
-fn latest(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
-    let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| chat.jump_to_newest(cx));
+fn latest(pane: Pane, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| chat.jump_latest(pane, cx));
     div()
         .absolute()
         .left_0()
@@ -340,7 +345,10 @@ fn latest(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement 
         .flex()
         .justify_center()
         .child(parts::small_button(
-            "chat-jump-latest-button",
+            match pane {
+                Pane::Timeline => "chat-jump-latest-button",
+                Pane::Thread => "chat-thread-jump-latest-button",
+            },
             "arrow-down",
             "Latest",
             theme,

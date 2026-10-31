@@ -544,9 +544,26 @@
                 {
                   "Load": "https://example.org/"
                 },
-                "Back"
+                "Back",
+                {
+                  "SocketAccept": 1
+                },
+                {
+                  "SocketSend": {
+                    "socket": 1,
+                    "text": "{}"
+                  }
+                },
+                {
+                  "SocketClose": 1
+                }
               ],
-              "on_state": 17
+              "on_state": 17,
+              "serves": [
+                "wss://example.com/room/"
+              ],
+              "on_socket": 18,
+              "on_open": 19
             }
           },
           {
@@ -633,7 +650,26 @@
                 "Name": "artifact"
               },
               "link": "duck://dognet-b5b6ea90/files/shared/artifacts/plan.html",
-              "style": 0
+              "style": 0,
+              "open": true
+            }
+          },
+          {
+            "Screen": {
+              "id": {
+                "Name": "screen"
+              },
+              "style": 0,
+              "object_fit": "Contain",
+              "on_state": 22,
+              "publish": {
+                "room": "lobby",
+                "name": "screen/3"
+              },
+              "audio": {
+                "room": "lobby",
+                "name": "sound/3"
+              }
             }
           },
           {
@@ -1868,7 +1904,8 @@
       2
     ],
     "unchanged": false,
-    "busy": true
+    "busy": true,
+    "animation_frame": 7
   },
   [
     {
@@ -2199,7 +2236,8 @@
             }
           },
           "repeat": false,
-          "prefer_character_input": false
+          "prefer_character_input": false,
+          "at_micros": 1000
         }
       }
     },
@@ -2228,7 +2266,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 2000
         }
       }
     },
@@ -2257,7 +2296,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 0
         }
       }
     },
@@ -2286,7 +2326,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 0
         }
       }
     },
@@ -2315,7 +2356,8 @@
               "platform": false,
               "function": false
             }
-          }
+          },
+          "at_micros": 0
         }
       }
     },
@@ -2330,7 +2372,8 @@
             "platform": false,
             "function": false
           },
-          "capslock": true
+          "capslock": true,
+          "at_micros": 3000
         }
       }
     },
@@ -2413,7 +2456,8 @@
     {
       "Viewport": {
         "width": 900.0,
-        "height": 501.0
+        "height": 501.0,
+        "rem": 20.0
       }
     },
     {
@@ -2686,7 +2730,8 @@
             "Up": {
               "subscribers": 2
             }
-          }
+          },
+          "audio": "Waiting"
         }
       }
     },
@@ -2705,7 +2750,8 @@
             "Ended": {
               "code": "track_ended"
             }
-          }
+          },
+          "audio": "None"
         }
       }
     },
@@ -2719,6 +2765,46 @@
             "file": 1
           }
         ]
+      }
+    },
+    {
+      "WebSocket": {
+        "handler": 22,
+        "socket": 1,
+        "event": {
+          "Opened": {
+            "url": "wss://example.com/room/a"
+          }
+        }
+      }
+    },
+    {
+      "WebSocket": {
+        "handler": 22,
+        "socket": 1,
+        "event": {
+          "Text": "{}"
+        }
+      }
+    },
+    {
+      "WebSocket": {
+        "handler": 22,
+        "socket": 1,
+        "event": "Closed"
+      }
+    },
+    {
+      "AnimationFrame": {
+        "elapsed_micros": 16667,
+        "requests_through": 7,
+        "at_micros": 18667
+      }
+    },
+    {
+      "WebOpen": {
+        "handler": 23,
+        "url": "https://example.org/new"
       }
     }
   ],

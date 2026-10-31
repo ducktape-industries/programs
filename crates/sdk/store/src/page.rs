@@ -149,6 +149,18 @@ impl Listing {
         }
     }
 
+    pub fn after(&self) -> Option<&[u8]> {
+        self.after.as_deref()
+    }
+
+    pub fn page<T>(&self, items: Vec<T>, resume_after: Option<Vec<u8>>) -> PageResponse<T> {
+        PageResponse {
+            height: self.height,
+            items,
+            next: resume_after.map(|after| self.next(after)),
+        }
+    }
+
     pub fn scan(&self, prefix: &[u8]) -> program::Range {
         let mut scan = program::Range::prefix(prefix);
         if let Some(after) = &self.after {

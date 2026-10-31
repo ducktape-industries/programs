@@ -172,7 +172,7 @@ fn a_row_says_who_operates_a_node_on_an_agent() {
     for row in [0, 2, 3] {
         assert!(cx.find(&format!("nodes-operator-{row}")).is_none(), "{row}");
     }
-    assert!(cx.has_text("10.0.0.1:4000"));
+    assert!(shows(&cx, "10.0.0.1:4000"));
     let asked = cx.host().requests::<Query<identity::Identity>>();
     let listed = |query: &identity::Query| matches!(query, identity::Query::List { .. });
     assert!(!asked.is_empty() && asked.iter().all(listed), "{asked:?}");
@@ -199,18 +199,13 @@ fn a_refused_operator_read_marks_every_row_and_keeps_the_list() {
             "{row}"
         );
     }
-    assert!(cx.has_text("10.0.0.1:4000"));
+    assert!(shows(&cx, "10.0.0.1:4000"));
 }
 
 #[test]
 fn a_reader_who_does_not_vote_gets_no_controls() {
     let cx = sheet(&RESIDENT, 2, Vec::new(), Vec::new());
-    for id in [
-        "nodes-door",
-        "nodes-motions",
-        "nodes-scheduled",
-        "nodes-promote-3",
-    ] {
+    for id in ["nodes-door", "nodes-motions", "nodes-scheduled"] {
         assert!(cx.find(id).is_none(), "{id}");
     }
     assert!(cx.host().requests::<Query<Programs>>().is_empty());
@@ -222,9 +217,6 @@ fn a_reader_who_votes_gets_each_rows_motions_and_the_door() {
     for id in [
         "nodes-door-open",
         "nodes-door-close",
-        "nodes-demote-0",
-        "nodes-remove-1",
-        "nodes-promote-3",
         "nodes-motions",
         "nodes-scheduled",
     ] {
@@ -232,10 +224,12 @@ fn a_reader_who_votes_gets_each_rows_motions_and_the_door() {
     }
     assert!(cx.find("nodes-change").is_none() && cx.find("nodes-change-code").is_none());
     assert!(cx.has_text("Change a program in Explorer, Programs."));
-    assert!(cx.find("nodes-promote-0").is_none() && cx.find("nodes-demote-3").is_none());
     assert!(cx.has_text("No motion waits for votes.") && cx.has_text("No change is scheduled."));
-    cx.simulate_click("nodes-promote-3");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-row-0");
+    assert!(cx.find("nodes-demote").is_some() && cx.find("nodes-promote").is_none());
+    click(&mut cx, "nodes-row-3");
+    assert!(cx.find("nodes-promote").is_some() && cx.find("nodes-demote").is_none());
+    click(&mut cx, "nodes-promote");
     assert_eq!(
         submitted(&cx),
         [Op::Vote(Motion::Promote {

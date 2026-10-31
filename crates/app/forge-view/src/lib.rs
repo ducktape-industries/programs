@@ -29,11 +29,17 @@ mod api;
 #[cfg(not(feature = "notifier"))]
 mod blob;
 #[cfg(not(feature = "notifier"))]
+mod commit;
+#[cfg(not(feature = "notifier"))]
+mod editor;
+#[cfg(not(feature = "notifier"))]
 mod list;
 #[cfg(not(feature = "notifier"))]
 mod markdown;
 #[cfg(not(feature = "notifier"))]
 mod queries;
+#[cfg(not(feature = "notifier"))]
+mod resolve;
 #[cfg(not(feature = "notifier"))]
 mod select;
 #[cfg(not(feature = "notifier"))]
@@ -79,8 +85,9 @@ impl View for Forge {
         Capability::Clipboard,
         // each card's picture (`blob.get`)
         Capability::Blob,
+        Capability::Chain,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 640;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(640.);
 
     /// Every stream this view follows, on a first mount and after a
     /// snapshot. A refused item says so in the notice.
@@ -144,6 +151,7 @@ impl Render for Forge {
         let viewport = window.viewport_size();
         self.layout.width = viewport.width.into();
         self.layout.height = viewport.height.into();
+        self.layout.rem = window.rem_size().into();
         self.settle_title(cx);
         self.settle_showing(cx);
         self.settle_policies(cx);
@@ -182,11 +190,7 @@ impl Forge {
     }
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        let showing = match (&self.nav.repo, self.nav.change) {
-            (None, _) => String::new(),
-            (Some(repo), None) => repo.clone(),
-            (Some(repo), Some(n)) => format!("{repo}/{n}"),
-        };
+        let showing = self.shown_route();
         if self.showing.as_ref() != Some(&showing) {
             cx.host().notify::<HostShowing>(showing.clone());
             self.showing = Some(showing);

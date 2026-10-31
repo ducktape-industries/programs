@@ -134,6 +134,9 @@ fn an_undeclared_piece_is_found_in_the_tree_a_patch_and_a_tooltip() {
         revision: 0,
         commands: Vec::new(),
         on_state: None,
+        serves: Vec::new(),
+        on_socket: None,
+        on_open: None,
     };
     let microphone = Node::Microphone {
         id: ElementIdWire::Name("mic".into()),
@@ -160,6 +163,7 @@ fn an_undeclared_piece_is_found_in_the_tree_a_patch_and_a_tooltip() {
         id: ElementIdWire::Name("artifact".into()),
         link: "duck://dognet-b5b6ea90/files/shared/plan.html".into(),
         style: StyleId(0),
+        open: false,
     };
     let in_tree = Frame {
         root: Some(column(vec![text("a"), column(vec![web])])),
@@ -214,6 +218,23 @@ fn voice(room: &str, name: &str) -> Node {
     }
 }
 
+fn sound(room: &str, name: &str) -> Node {
+    Node::Screen {
+        id: ElementIdWire::Name("screen".into()),
+        style: StyleId(0),
+        object_fit: crate::ImageObjectFit::Contain,
+        on_state: None,
+        publish: Some(crate::methods::LiveTrack {
+            room: "call".into(),
+            name: "screen/2".into(),
+        }),
+        audio: Some(crate::methods::LiveTrack {
+            room: room.into(),
+            name: name.into(),
+        }),
+    }
+}
+
 #[test]
 fn a_piece_on_a_live_track_needs_the_live_capability() {
     use crate::methods::Capability::{Live, Microphone};
@@ -244,6 +265,23 @@ fn a_piece_on_a_live_track_needs_the_live_capability() {
     assert_eq!(publishing.undeclared(&[Microphone]), Some(Live));
     assert_eq!(publishing.undeclared(&[Live]), Some(Microphone));
     assert_eq!(publishing.undeclared(&[Microphone, Live]), None);
+    let sound = Frame {
+        root: Some(Node::Screen {
+            id: ElementIdWire::Name("screen".into()),
+            style: StyleId(0),
+            object_fit: crate::ImageObjectFit::Contain,
+            on_state: None,
+            publish: None,
+            audio: Some(crate::methods::LiveTrack {
+                room: "call".into(),
+                name: "sound/1".into(),
+            }),
+        }),
+        ..Frame::default()
+    };
+    use crate::methods::Capability::Screen;
+    assert_eq!(sound.undeclared(&[Screen]), Some(Live));
+    assert_eq!(sound.undeclared(&[Screen, Live]), None);
 }
 
 #[test]
@@ -252,6 +290,7 @@ fn a_piece_on_a_track_out_of_its_rule_refuses_the_frame() {
     let longest = "x".repeat(MAX_TRACK_NAME);
     sanitized_root(voice("call", &longest));
     sanitized_root(voice(&"r".repeat(MAX_NAMESPACE), "mic/2"));
+    sanitized_root(sound("call", "sound/2"));
     let name =
         Refused::Invalid("a live track's name is `/`-separated segments, none empty or `..`");
     let room = Refused::Invalid("a live room is one line of plain text");
@@ -264,6 +303,8 @@ fn a_piece_on_a_track_out_of_its_rule_refuses_the_frame() {
         (voice("call\nroom", "mic/2"), &room),
         (voice("call\u{202e}", "mic/2"), &room),
         (voice(&"r".repeat(MAX_NAMESPACE + 1), "mic/2"), &room),
+        (sound("call", "../x"), &name),
+        (sound("call\nroom", "sound/2"), &room),
     ] {
         let mut frame = Frame {
             root: Some(column(vec![piece])),

@@ -283,6 +283,60 @@
       }
     ],
     [
+      "Choice",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Takes",
+              "Choice__Takes"
+            ],
+            [
+              1,
+              "Refused",
+              "Choice__Refused"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Choice__Refused",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "waiting",
+                "Vec<Waiting>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Choice__Takes",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offer",
+                "OfferId"
+              ],
+              [
+                "rule",
+                "OfferRule"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Class",
       {
         "struct": {
@@ -497,6 +551,25 @@
       }
     ],
     [
+      "Keeping",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "every",
+                "u64"
+              ],
+              [
+                "span",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KindRow",
       {
         "struct": {
@@ -571,6 +644,33 @@
               [
                 "used",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Logged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ],
+              [
+                "free",
+                "u64"
+              ],
+              [
+                "readings",
+                "Vec<(String, u64)>"
               ]
             ]
           }
@@ -807,6 +907,11 @@
               3,
               "MostRoom",
               "OfferRule__MostRoom"
+            ],
+            [
+              4,
+              "Took",
+              "OfferRule__Took"
             ]
           ]
         }
@@ -838,6 +943,14 @@
     ],
     [
       "OfferRule__Preferred",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "OfferRule__Took",
       {
         "struct": {
           "fields": "empty"
@@ -1083,6 +1196,26 @@
               19,
               "Rank",
               "Op__Rank"
+            ],
+            [
+              20,
+              "Took",
+              "Op__Took"
+            ],
+            [
+              21,
+              "Describe",
+              "Op__Describe"
+            ],
+            [
+              22,
+              "KeepBeats",
+              "Op__KeepBeats"
+            ],
+            [
+              23,
+              "SetOpen",
+              "Op__SetOpen"
             ]
           ]
         }
@@ -1238,6 +1371,29 @@
       }
     ],
     [
+      "Op__Describe",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "attempt",
+                "u32"
+              ],
+              [
+                "card",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Evict",
       {
         "struct": {
@@ -1250,6 +1406,25 @@
               [
                 "provider",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__KeepBeats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "keeping",
+                "Option<Keeping>"
               ]
             ]
           }
@@ -1424,6 +1599,25 @@
       }
     ],
     [
+      "Op__SetOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "open",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetPolicy",
       {
         "struct": {
@@ -1436,6 +1630,29 @@
               [
                 "policy",
                 "Policy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Took",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "spec",
+                "Spec"
               ]
             ]
           }
@@ -1470,6 +1687,25 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "OpenRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
               ]
             ]
           }
@@ -1597,6 +1833,26 @@
       }
     ],
     [
+      "Option<Keeping>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Keeping"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<KindRow>",
       {
         "enum": {
@@ -1671,6 +1927,26 @@
               1,
               "Some",
               "OfferView"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<OpenRow>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "OpenRow"
             ]
           ]
         }
@@ -2201,6 +2477,11 @@
               10,
               "Overflow",
               "Passed__Overflow"
+            ],
+            [
+              11,
+              "NotTrusted",
+              "Passed__NotTrusted"
             ]
           ]
         }
@@ -2298,6 +2579,14 @@
               "OfferState"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Passed__NotTrusted",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -2523,6 +2812,26 @@
               18,
               "Runs",
               "Query__Runs"
+            ],
+            [
+              19,
+              "Card",
+              "Query__Card"
+            ],
+            [
+              20,
+              "Beats",
+              "Query__Beats"
+            ],
+            [
+              21,
+              "Choice",
+              "Query__Choice"
+            ],
+            [
+              22,
+              "Open",
+              "Query__Open"
             ]
           ]
         }
@@ -2579,6 +2888,71 @@
               [
                 "attempt",
                 "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Beats",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "offer",
+                "OfferId"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "points",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Card",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "request",
+                "u64"
+              ],
+              [
+                "attempt",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "spec",
+                "Spec"
+              ],
+              [
+                "by",
+                "u64"
               ]
             ]
           }
@@ -2700,6 +3074,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Open",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
               ]
             ]
           }
@@ -2896,11 +3285,6 @@
               "Reach__Egress"
             ],
             [
-              1,
-              "Fleet",
-              "Reach__Fleet"
-            ],
-            [
               2,
               "Direct",
               "Reach__Direct"
@@ -2930,21 +3314,6 @@
               [
                 "node",
                 "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Reach__Fleet",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "machine",
-                "String"
               ]
             ]
           }
@@ -3121,6 +3490,26 @@
               18,
               "Runs",
               "Reply__Runs"
+            ],
+            [
+              19,
+              "Card",
+              "Reply__Card"
+            ],
+            [
+              20,
+              "Beats",
+              "Reply__Beats"
+            ],
+            [
+              21,
+              "Choice",
+              "Reply__Choice"
+            ],
+            [
+              22,
+              "Open",
+              "Reply__Open"
             ]
           ]
         }
@@ -3169,6 +3558,42 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Assignment>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Beats",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Logged>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Card",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<BlobId>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Choice",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Choice"
             ]
           }
         }
@@ -3241,6 +3666,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<OfferView>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Open",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<OpenRow>"
             ]
           }
         }
@@ -3496,6 +3933,10 @@
               [
                 "Pick",
                 "Placement"
+              ],
+              [
+                "Took",
+                "Placement"
               ]
             ]
           }
@@ -3544,6 +3985,11 @@
               1,
               "Has",
               "Selector__Has"
+            ],
+            [
+              2,
+              "Provider",
+              "Selector__Provider"
             ]
           ]
         }
@@ -3569,6 +4015,18 @@
             "unnamed_fields": [
               "String",
               "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector__Provider",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -3873,6 +4331,19 @@
       {
         "sequence": {
           "elements": "LedgerRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Logged>",
+      {
+        "sequence": {
+          "elements": "Logged",
           "length_range": {
             "end": 4294967295,
             "start": 0

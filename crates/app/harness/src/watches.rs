@@ -188,9 +188,18 @@ pub(crate) async fn watch(ctx: Ctx, watch: u64) -> Result<(), Error> {
         wait: None,
     };
     crate::resume::listening(&ctx, row.thread, watch).await;
+    let started = ctx.env().time;
     let answered = ctx
         .call_raw_as(row.agent, bound(&ctx)?, abi::encode(&op))
         .await;
+    crate::usage::egress::called(
+        &ctx,
+        row.thread,
+        &row.call,
+        &row.request,
+        started,
+        &answered,
+    )?;
     crate::resume::unlistened(&ctx, row.thread, watch);
     if !WATCHES.has(&ctx, &watch) {
         return Ok(());

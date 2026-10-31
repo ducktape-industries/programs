@@ -1,9 +1,4 @@
-//! harness on ducktape's host with the egress role bound: founding registers harness with
-//! attribution, an agent is a program account whose script calls harness and names its
-//! configuration file in files, which only its manager's account number writes, a founder node serves the model's service and the relay, and a
-//! mention in chat, the model's turn and the agent's write each land in their own block while
-//! the thread's loop waits parked; the next turn streams back through egress one event per
-//! block and grows in the thread's partial reply until the stream ends.
+//! Harness model turns, streamed replies and agent-authored tool writes over elected nodes.
 use super::*;
 
 use abi::role::reads;
@@ -18,16 +13,22 @@ const SERVICE: &str = "models";
 const CONFIG: &str = "/home/Ada/agents/scout.md";
 
 fn apps() -> Vec<Founding> {
-    ["egress", "attribution", "harness", "files", "chat"]
-        .into_iter()
-        .map(|name| {
-            let mut app = founding(name, &program(name));
-            if name == chat::PROGRAM {
-                app.params = abi::encode(&vec![harness::PROGRAM.to_owned()]);
-            }
-            app
-        })
-        .collect()
+    [
+        ("egress", "egress"),
+        (attribution::PROGRAM, "attribution"),
+        ("harness", "harness"),
+        ("files", "files"),
+        ("chat", "chat"),
+    ]
+    .into_iter()
+    .map(|(id, name)| {
+        let mut app = founding(id, &program(name));
+        if id == chat::PROGRAM {
+            app.params = abi::encode(&vec![harness::PROGRAM.to_owned()]);
+        }
+        app
+    })
+    .collect()
 }
 
 fn with_forge() -> Vec<Founding> {
@@ -354,6 +355,7 @@ async fn mentioned_in(net: &mut Net, input: ScoutInput) -> Scout {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Keep notes in /shared.".into(),
     };
     let commit = files::Op::Commit {
@@ -462,6 +464,7 @@ fn an_agents_configuration_is_its_managers_to_change_whoever_takes_the_managers_
             server_tools: Vec::new(),
             listen: Vec::new(),
             compact_at: None,
+            single_conversation: false,
             system: "Mine.".into(),
         };
         let commit = |base, changes| files::Op::Commit {
@@ -566,81 +569,34 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         }]);
         net.answer(asked.id, model_reply(write, "tool_use")).await;
         let frames = net.frames(thread.id).await;
-        assert_eq!(frames.len(), 3);
-        assert!(
-            matches!(&frames[1], Body::Turn { config, .. } if *config == snapshot),
-            "the turn names the configuration snapshot its call read"
-        );
-        assert!(
-            matches!(&frames[2], Body::Receipt { call, .. } if call == "toolu_1"),
-            "the call is acknowledged in the frame after its turn"
-        );
+        let [
+            Body::Post { .. },
+            Body::Turn { config, .. },
+            Body::Receipt { call, .. },
+            Body::Arrived {
+                call: arrived,
+                tool,
+                text: result,
+                failed: false,
+                ..
+            },
+        ] = frames.as_slice()
+        else {
+            panic!("the write completes after its turn and receipt: {frames:?}");
+        };
+        assert_eq!(*config, snapshot);
+        assert_eq!(call, "toolu_1");
+        assert_eq!(arrived, call);
+        assert_eq!(tool, "files_write");
         assert!(net.assigned(RELAY).await.is_empty());
         let [next] = net.assigned(SERVICE).await.try_into().unwrap();
-        assert_eq!(net.parked(), 1, "the thread's loop waits parked");
+        assert_eq!(net.parked(), 1, "the thread waits for its model reply");
         let rows = net
             .host
             .view(Layer::Confirmed)
             .scan(PARKED, &Scan::prefix(b"prepare/"))
             .unwrap();
-        let [row] = rows.as_slice() else {
-            panic!("one native preparation is pending");
-        };
-        let id = u64::from_be_bytes(row.key[b"prepare/".len()..].try_into().unwrap());
-        let open: abi::role::reads::PreparationRow = abi::decode(&row.value).unwrap();
-        assert_eq!(open.requester, harness::PROGRAM);
-        assert_eq!(open.preparation.body, b"up");
-        let chunk = net.stored(&open.preparation.kind, &open.preparation.body);
-        let chunk = abi::role::reads::Entry {
-            id: chunk.id,
-            len: chunk.len,
-            kind: chunk.kind,
-        };
-        let prepared = abi::role::reads::Prepared {
-            size: open.preparation.body.len() as u64,
-            chunks: vec![chunk.clone()],
-        };
-        let reply = net.stored(abi::role::reads::KIND, &abi::encode(&prepared));
-        let reply = abi::role::reads::Entry {
-            id: reply.id,
-            len: reply.len,
-            kind: reply.kind,
-        };
-        let mut members: Vec<_> = FOUNDERS.into_iter().map(public).collect();
-        members.sort();
-        let assigned = abi::role::reads::assigned(id, &members).unwrap().to_vec();
-        net.apply(
-            &assigned,
-            abi::role::reads::PROGRAM,
-            &abi::role::reads::Op::PreparedAnswer {
-                id,
-                at: net.height,
-                outcome: Ok(abi::role::reads::Product {
-                    reply,
-                    produced: vec![chunk],
-                }),
-            },
-        )
-        .await;
-        let rows = net
-            .host
-            .view(Layer::Confirmed)
-            .scan(PARKED, &Scan::prefix(b"prepare/"))
-            .unwrap();
-        let [row] = rows.as_slice() else {
-            panic!("preparation awaits custody");
-        };
-        let open: abi::role::reads::PreparationRow = abi::decode(&row.value).unwrap();
-        let abi::role::reads::PreparationState::Putting { bundle, .. } = open.state else {
-            panic!("preparation awaits custody");
-        };
-        net.receipted(bundle, &FOUNDERS).await;
-        net.apply(
-            &public(NODE),
-            abi::role::reads::PROGRAM,
-            &abi::role::reads::Op::Ready { id },
-        )
-        .await;
+        assert!(rows.is_empty(), "the write needs no native preparation");
         let asked = files::Query::Read {
             path: "/shared/status.md".into(),
             at: None,
@@ -662,7 +618,7 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         );
 
         let [asking] = net.assigned(SERVICE).await.try_into().unwrap();
-        assert_eq!(asking.id, next.id, "the result waits for the ask in flight");
+        assert_eq!(asking.id, next.id, "the write has one follow-up ask");
         let results = net.results(thread.id).await;
         assert!(
             matches!(&results[..], [(call, _, false)] if call == "toolu_1"),
@@ -673,17 +629,21 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
             .unwrap()
             .clone();
         assert_eq!(messages.len(), 3);
-        let receipt = &messages[2]["content"][0];
+        let answered = &messages[2]["content"][0];
         assert_eq!(
-            (&receipt["type"], &receipt["tool_use_id"]),
+            (&answered["type"], &answered["tool_use_id"]),
             (&json!("tool_result"), &json!("toolu_1"))
         );
-        let receipt = receipt["content"].as_str().unwrap();
-        assert!(receipt.starts_with("Accepted as call toolu_1"), "{receipt}");
+        assert_eq!(
+            answered["content"],
+            json!(result),
+            "the completed write answers its call in place"
+        );
+        assert_eq!(messages[2]["content"].as_array().unwrap().len(), 1);
         assert_eq!(
             next.delivery,
-            egress::Delivery::Events {
-                deliver: harness::streamed_as(thread.id)
+            egress::Delivery::Batches {
+                deliver: harness::streamed_batch_as(thread.id)
             }
         );
         let start = json!({
@@ -746,14 +706,7 @@ fn a_mentioned_agent_answers_through_elected_nodes_and_writes_as_itself() {
         assert_eq!(said, &[Said::Text("Noted.".into())]);
         assert_eq!((usage.input, usage.output), (1, 2));
 
-        let [last] = net.assigned(SERVICE).await.try_into().unwrap();
-        let asked = net.joined(&last).await.to_string();
-        assert!(
-            asked.contains("Result of tool call toolu_1"),
-            "the held result rides the next ask: {asked}"
-        );
-        net.stream(last.id, &events, 0..events.len()).await;
-        net.end_stream(last.id, events.len() as u64).await;
+        assert!(net.held(thread.id).await.is_empty());
         assert_eq!(net.partial(thread.id).await, None);
         assert!(net.assigned(SERVICE).await.is_empty());
         assert_eq!(net.parked(), 0, "the loop finished");
@@ -772,15 +725,15 @@ fn an_agent_queries_and_calls_a_program_through_the_schema_its_code_carries() {
             asked,
             ..
         } = mentioned(&mut net).await;
-        let post = json!({ "PostMessage": {
+        let post = json!({ "post_message": {
             "channel_id": "general",
             "message_id": "net-1",
-            "blocks": [{ "Paragraph": [{ "text": "hello", "marks": [] }] }],
+            "blocks": [{ "paragraph": [{ "text": "hello", "marks": [] }] }],
             "thread": null,
         } });
         let calls = json!([
             { "type": "tool_use", "id": "toolu_s", "name": "network_schema", "input": { "program": "chat", "whole": true } },
-            { "type": "tool_use", "id": "toolu_q", "name": "network_query", "input": { "program": "chat", "query": { "Channel": { "channel_id": "general" } } } },
+            { "type": "tool_use", "id": "toolu_q", "name": "network_query", "input": { "program": "chat", "query": { "channel": { "channel_id": "general" } } } },
             { "type": "tool_use", "id": "toolu_c", "name": "network_call", "input": { "program": "chat", "op": post } },
             { "type": "tool_use", "id": "toolu_f", "name": "network_schema", "input": { "program": "files" } },
         ]);
@@ -843,8 +796,11 @@ fn a_mentioned_agent_commits_files_to_forge_as_itself() {
             },
         }]);
         net.answer(asked.id, model_reply(commit, "tool_use")).await;
-        let [relay] = net.assigned(RELAY).await.try_into().unwrap();
-        net.answer(relay.id, Vec::new()).await;
+        net.tick().await;
+        assert!(
+            net.assigned(RELAY).await.is_empty(),
+            "forge commits on chain"
+        );
         let results = net.results(thread.id).await;
         let [(call, text, failed)] = &results[..] else {
             panic!("the call has one result: {results:?}");
@@ -1010,10 +966,10 @@ fn streamed_post(input: ScoutInput) {
         assert!(net.threads(echo).await.is_empty(), "a post still forming wakes no one");
 
         net.stream(asked.id, &events, 3..5).await;
-        let [relay] = net.assigned(RELAY).await.try_into().unwrap();
         net.stream(asked.id, &events, 5..events.len()).await;
         net.end_stream(asked.id, events.len() as u64).await;
-        net.answer(relay.id, Vec::new()).await;
+        net.tick().await;
+        assert!(net.assigned(RELAY).await.is_empty(), "chat posts on chain");
         let whole = message(&net, &id).await.expect("the post lands once its call runs");
         assert_eq!(whole.author, program::Principal::Account(agent));
         assert_eq!(
@@ -1021,8 +977,8 @@ fn streamed_post(input: ScoutInput) {
             chat::parse_message(&format!("<@{echo}> please check"))
         );
         let frames = net.frames(thread.id).await;
-        let [.., Body::Turn { .. }, Body::Receipt { call, .. }] = &frames[..] else {
-            panic!("the turn, then its receipt: {frames:?}");
+        let [.., Body::Turn { .. }, Body::Result { call, .. }] = &frames[..] else {
+            panic!("the turn, then its result in place: {frames:?}");
         };
         assert_eq!(call, "toolu_p");
         let results = net.results(thread.id).await;

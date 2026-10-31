@@ -17,12 +17,15 @@ only.
   inspecting objects. `SquashMerge` builds the result itself in consensus: one
   squash commit on the target's head, under the same CAS. A repository can opt into `RequireReview`: both merge
   operations then require an open change and an `Approve` by a named reviewer
-  other than the author, with `commit_oid` equal to the source and `base_oid`
-  equal to the target. Each reviewer's latest non-comment decision controls;
-  a later comment does not revoke it. Repositories default to no review gate. `Rebase` builds the same kind of commit for an open change on
+  other than the author, with `commit_oid` equal to the source; the target may
+  have moved since the review. Each reviewer's latest non-comment decision controls;
+  a later comment does not revoke it. Repositories default to no review gate. A repository
+  can also `RequireStatus`: both merge operations then refuse unless the source head carries
+  that context's status `Passed`, reported by the account the requirement names (anyone
+  reports a status under their own account). Repositories default to none. `Rebase` builds the same kind of commit for an open change on
   a newer base and moves the change's own source to it, so a change keeps its
-  number through a rebase. Callers review and test the exact source and target
-  heads they pass to a merge; statuses report evidence without moving a branch.
+  number through a rebase. Callers review and test the source they pass to a
+  merge; statuses report evidence without moving a branch.
 - Changes keep their title, body, author account, and lifecycle on the forge record.
   A change's authorship is its own owned row (`o/`, kind `forge.change`), its author's
   from `ChangeOpen`: `ChangeEdit`, `ChangeRepoint` and `Rebase` write it, so the change's
@@ -32,7 +35,7 @@ only.
   pack, a branch deleted, a rebase, and closing someone else's change)
   writes it, while the shared record (`p/`) takes every op's activity. Its settings are a
   second owned row (`f/`, kind `forge.settings`), its creator's from `Create`:
-  `Configure`, `Protect`, `RequireReview` and `Archive` write that row, so the
+  `Configure`, `Protect`, `RequireReview`, `RequireStatus` and `Archive` write that row, so the
   settings' own policy decides them. A repository created before the settings row has none,
   and those three write its custody row as the other ops do.
   A repository's number counter allocates the shared future issue/change number space.
@@ -42,7 +45,8 @@ only.
   rows with it. Git objects are the one exception: an object is either the entry
   `PLACES` names in a pack blob (the pack, the entry's byte range, its kind and
   size, and a delta's base oid) or, with no row there, the blob whose id is its oid
-  (`src/objects.rs`).
+  (`src/objects.rs`). Forge holds an object until a collection lets it go
+  ("Collecting objects no root reaches").
 - Forge emits chat creation for `forge:<repo>:<n>`, named `pr/<repo>#<n> <title>` and
   listed for who takes part (see "Who a change's room is listed for"), and a
   notice (chat `NotifyWith` naming the account that acted, and a review's words under it) for opening, closing, merging and
@@ -121,12 +125,13 @@ and decode a `forge::Reply` from the concatenated `Respond` bytes.
 | `Log { repo: r, from: feature, cursor: None, limit: 20 }` | resolved tip, `page<CommitInfo>`: OID, tree, all parents, full message, author and committer with time/timezone |
 | `Tree { repo: r, at: b, path: b"src".to_vec(), cursor: None, limit: 20 }` | resolved tree OID and `page<TreeInfo>`: name, OID, kind/mode; `at` accepts commit or tree |
 | `Blob { repo: r, oid: blob, range: Some(ByteRange { offset: 0, len: 100 }) }` | OID, total size, classification, actual byte range and bytes |
-| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>` |
-| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
+| `Lines { reads: vec![LineRead { repo: r, at: b, path: b"src/lib.rs".to_vec(), first: 120, last: 148 }], page }` | `page<(LineRead, Option<FileLines>)>`: the reads sorted and deduplicated, each with its file's blob OID, classification, line count and lines `first..=last` cut at the file's end, or `None` where the repository, commit or file is not there or the range does not count from 1 in order; a file over `Bounds.blob_bytes` answers `Oversize` with no lines, and a page stops before `Bounds.blob_bytes` of line bytes. Chat draws a `.../blob/<commit>/<path>/L<a>-L<b>` link from it |
+| `Diff { repo: r, base: Some(a), head: b, path: None, cursor: None, limit: 20 }` | normalized endpoints, total matching file count, `page<FileDiff>`: `limit` files a page, or with a `path` `limit` lines of that file, and at most `Bounds.blob_bytes` line bytes |
+| `DiffStat { repo: r, base: Some(a), head: b, page }` | what `Diff` with no path answers, less the hunks, each changed file once and `limit` files a page: `page<FileStat>`, each file's path as a `String` (its new path, or its old one for a delete), status, kinds, sizes, content class and line counts |
 | `Compare { repo: r, from: feature, into: main }` | resolved endpoints, merge base, ahead/behind, mergeability; each side is walked from its tip to where the two histories meet, within `Bounds.log_walk` commits |
 | `Compares { repo: r, into: main, from: vec![feature, clean] }` | `into` resolved, and for each of `from` in order a `Compared`: `Tally::Counted(Comparison)` as `Compare` answers it, or `Tally::Refused(why)` for a branch past the walk bound or no such ref, each counted on a read budget of its own. A view's list of branches reads every standing in this one query |
 | `Changes { repo: r, filter: ChangeFilter { state: Some(ChangeState::Open), ..Default::default() }, cursor: None, limit: 20 }` | `page<ChangeSummary>` with author, endpoints, counts and historical verdict totals |
-| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body/channel, optional current source/target heads, `reviews: PageResponse<Review>` |
+| `Change { repo: r, n: 1, cursor: None, limit: 20 }` | full change record/body/channel, optional source/target heads (current while open, retained after closing or merging), `reviews: PageResponse<Review>` |
 | `ReviewRequests { principal: reviewer, page }` | `page<ChangeSummary>`: the open changes, across every repository, asking this account's review at their current source head; each page reads one page of the changes the account is involved in, so it can be empty with a next cursor |
 | `Advertise { repo: r, service: Service::UploadPack }` | raw Git protocol v2 advertisement |
 | `Upload { repo: r, request: git_v2_ls_refs_bytes }` | raw Git protocol v2 `ls-refs` response |
@@ -224,9 +229,20 @@ files have no hunks; line stats are zero and not applicable to those classificat
 Hunks have three context lines on each edge. A range starts at a **one-based**
 line, except a zero-length range names the preceding line (0 at file start).
 `DiffLine` is typed `Context | Added | Deleted`, with optional old/new line numbers
-and exact bytes including the original newline, if any. Literal `++ x` is data,
+and its exact text including the original newline, if any: `Utf8` with the line
+as text when it is valid UTF-8, else `Bytes`. Literal `++ x` is data,
 not a patch header. Use endpoint trees/blobs to expand context or comment on any
 line of a changed file. No text-patch parsing is needed in the view or host.
+
+A `Diff` page is bounded inside a file too. It holds at most `limit` files, or
+with a `path` at most `limit` lines of that file (a file without lines counts
+one), and stops before its lines pass `Bounds.blob_bytes` bytes; a page always
+holds at least one line. Its cursor names the file and the line to go on from.
+A file cut short comes again first on the next page, with the same header and
+whole-file counts and the hunks that follow; a hunk cut in two answers each piece
+with the line ranges of its own lines. `join_diff_pages` folds a page into the
+files before it, joining the file and the hunk a cut split, so the pages read in
+order rebuild the whole diff. `DiffStat` pages whole files.
 
 `Compare` reports ancestry facts only: `UpToDate`, `FastForward`, `Diverged`
 or `Unrelated`, with the merge base (the deterministic lowest-OID choice among
@@ -250,7 +266,7 @@ A repository's writers are whoever its list in the access program allows, at
 (`access::Op::Set`). A repository created before forge kept that default (it has no row in
 `REPOS_DEFAULTING_TO_OWNER`, `d/`) takes anyone's writes until its owner sets a list. `Push`, `Merge`, `SquashMerge`, `Stage`, `DeleteBranch` and
 a `ChangeClose` by anyone but the change's author need that key; `Configure`,
-`Protect`, `RequireReview` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
+`Protect`, `RequireReview`, `RequireStatus` and `Archive` need `forge::settings_key(repo)`: its owner alone unless
 the owner sets a list there; on a repository from before the default it follows the
 repository's list unless the owner sets one of its own. While the ownership role is bound
 beside access, a write needs both: the access list and the policy of the owned row it writes (the
@@ -260,18 +276,26 @@ since; its owner also links the row to a policy that lets those writers in (`Cre
 `Relink`, or a `SetDefault` before the repository is made), as forge-view's Grant does.
 `Status` needs no key: anyone reports a status under their own account.
 Reviews remain appendable on closed/merged changes.
-Closing is terminal; there is no reopen operation.
+Closing is terminal; there is no reopen operation. Closing records the exact source
+and target OIDs; merging retains the reviewed source and target OIDs. Removing or
+moving their refs does not change those endpoints, reviews, or change text.
+Closed records without saved endpoints retain the ref values still visible when
+endpoint retention begins: each ref's value before its first subsequent mutation
+is recorded once, including absence. Already-lost historical heads cannot be
+reconstructed by this record. These initial ref values are endpoint lookup data,
+not independent object-retention roots; a surviving change is what needs its OIDs.
 
 | Operation example | Effect/output |
 | --- | --- |
 | `Create { repo: r, hash: HashKind::Sha1 }` | actor owns a new repo; empty output |
-| `RequireReview { repo: r, required: true }` | repository settings writers opt into exact-pair independent approval for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
+| `RequireReview { repo: r, required: true }` | repository settings writers opt into independent approval of the source for both merge APIs; `ReviewRequired { repo: r }` reads the flag; empty output |
+| `RequireStatus { repo: r, context: "ci/test".into(), reporter, required: true }` | repository settings writers require that context's `Passed` status from `reporter` at the source head for both merge APIs (`required: false` drops it); `StatusRequired { repo: r, page }` lists them; empty output |
 | `Configure { repo: r, settings: Settings::default() }` | owner configures default ref and force/delete policy; empty output |
 | `Push { repo: r, request: receive_pack_commands, pack: Some(pack) }` | Git receive-pack: the ref commands in `request`, the objects in the held `pack`; Git's report |
 | `Stage { repo: r, pack }` | stores the held pack's objects and moves no ref; empty output |
 | `ChangeOpen { repo: r, from: feature, into: b"refs/heads/main".to_vec(), title: "Fix parser".into(), body: "Why this changes".into(), reviewers: vec![reviewer] }` | assigns `n`, stores body, queues channel/opened notice; `OpReply::Change { height, n }` |
 | `ChangeEdit { repo: r, n: 1, title: None, body: Some("Updated rationale".into()), reviewers: None }` | `None` leaves a field unchanged; `Some(vec![])` clears requests; `OpReply::Change` |
-| `ChangeClose { repo: r, n: 1 }` | open to closed, queues a notice; `OpReply::Change` |
+| `ChangeClose { repo: r, n: 1 }` | open to closed, retains both endpoint OIDs and queues a notice; `OpReply::Change` |
 | `ReviewSubmit { repo: r, n: 1, review: ReviewDraft { commit_oid: b, base_oid: Some(a), verdict: Verdict::RequestChanges, body: "Please check this".into(), comments: vec![LineComment { path: b"src/lib.rs".to_vec(), side: Side::New, line: 12, body: "Check this bound".into() }] } }` | one immutable review and all comments, one chat root; `OpReply::Review { height, n, id }` |
 | `Merge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, result: client_result_oid, change: Some(1) }` | both-head CAS and open to merged together; `OpReply::Merged { height, oid, change }` |
 | `SquashMerge { repo: r, into: b"refs/heads/main".to_vec(), from: feature, expected_into: a, expected_from: b, message: None, change: Some(1) }` | one squash commit built in consensus on `a`, the same CAS, open to merged together; `OpReply::Merged { height, oid, change }` |
@@ -311,18 +335,26 @@ the target ref when the repository does not require review.
 
 With `RequireReview { required: true }`, both merge APIs require `change: Some(n)`
 and an open change whose endpoints match. A current named reviewer other than
-its author must have an `Approve` at `commit_oid = expected_from` and
-`base_oid = Some(expected_into)`. Each reviewer's latest non-comment decision
-controls; neither a `Comment` saying PASS nor an approval of a different pair
-permits the merge. Moving either head retains the existing `stale` refusal.
+its author must have an `Approve` at `commit_oid = expected_from`; its
+`base_oid` records the target the reviewer saw and does not bind the merge.
+Each reviewer's latest non-comment decision controls; neither a `Comment`
+saying PASS nor an approval of a different source permits the merge. A head
+that moves between reading `expected_into`/`expected_from` and the merge
+retains the existing `stale` refusal.
 `ReviewRequired` answers the repository's current opt-in flag.
+
+With `RequireStatus { context, reporter, required: true }`, both merge APIs refuse
+`wrong_state` unless `expected_from` carries a status in `context` reported by
+`reporter` whose state is `Passed`, naming the state they found (or `absent`). A
+status of the same context from anyone else does not count. The target may have
+moved since; a rebase makes a new source head, which needs the status again.
 
 An author opens with `reviewers` naming who should review; Forge sends those
 reviewers a notice directly. A passing reviewer submits `ReviewSubmit` with
 `verdict: Approve`, `commit_oid` set to the reviewed source and `base_oid` set
-to the reviewed target. The author then merges with those same expected heads;
-a moved head needs review of the new pair, not substitution of freshly read
-heads. A prose PASS submitted as `Comment` is discussion, not permission to
+to the reviewed target. The author then merges that source onto the target's
+current head; a moved source needs a new review, a moved target does not. A
+prose PASS submitted as `Comment` is discussion, not permission to
 merge. The author owns any subsequent deployment and live verification within
 their existing authority; repository opt-in changes no deployment authority.
 
@@ -343,7 +375,11 @@ is refused `wrong_state` and writes nothing. The refusal message has one sentenc
 then a JSON object on the immediately following line, then one escaped plain line
 per conflict hunk or nontext conflict. The JSON object's `conflicts` list has
 string `path` values. Text entries have `kind` (`both-changed` or `add-add`) and
-`base`, `target`, `change` ranges, each `{ "start": N, "count": N }`. Ranges
+`base`, `target`, `change` ranges, each `{ "start": N, "count": N, "text": S }`,
+where `text` is that side's lines in the hunk, newlines included (lossy UTF-8).
+The texts of one refusal hold at most `Bounds.blob_bytes` together, cut at a line
+end; a side cut short carries `"truncated": true` and keeps its whole range, so
+the rest reads at that range. Ranges
 refer to the original files, never the transient marked merge. A nonempty range
 starts at a 1-based line; an empty range uses git's preceding-line position
 (`0,0` before the first line). An `add-add` hunk has an empty base range.
@@ -392,8 +428,9 @@ again.
 status. Status reports do not schedule checks or move refs.
 
 Merge queues, trains and Preview execution are retired. Their old operation tags
-refuse without writes. Merge the exact tested and reviewed source and target heads
-with `SquashMerge`; a moved head is refused, not silently refreshed or carried.
+refuse without writes. Merge the reviewed source onto the target's current head
+with `SquashMerge`; only a head that moves between reading it and the merge is
+refused, not silently refreshed or carried.
 Watchers receive ref moves, changes opening, reviews, closing, merging and dispatch;
 retired Preview and queue-exit event tags are not accepted as other events.
 
@@ -404,6 +441,45 @@ is refused, telling no one. It answers to the gate a `Push` answers to (the same
 need on the repository, and its custody written again for the ownership guard), so whoever
 may push may dispatch and nobody else. `payload` reaches the watchers as given; actions runs
 the workflows whose `on.dispatch` names `event_type` at that commit.
+
+### Collecting objects no root reaches
+
+Anyone may send `Collect { step }`; it lets go of forge's own hold on a git object no root
+reaches. The roots are every ref of every repository, archived ones included; each change's
+oid source, merge commit and merged heads; each closed change's two heads as
+`change_heads::load` answers them (`CLOSED_HEADS`, or a legacy close's `INITIAL_REF_TARGETS`),
+so a closed change keeps its commits and diff after its branch is deleted; each review's commit
+and base; each commit a status names; and each object a `Stage` stored (`STAGED`, with the height it was staged at) for
+`STAGE_ROOTED_BLOCKS` (86,400, a day of one-second blocks) blocks after. Only the height ends a
+row, never a mark, so no sequence of `Mark`, `Finish` and `Release` takes a stage out from under
+its push or merge within that day; a mark reading an older row removes it. A multi-part push or
+a merge that lands after its stage's day may find objects released, and lands on them as on
+any missing object. From a root the mark keeps a commit's tree and
+parents, a tree's entries, a tag's object and a packed entry's delta base.
+
+Every step's `limit`, and the query's, is at least 1 and at most `Bounds.push_walk`.
+
+- `Mark { limit }` opens a generation (one more than a finished one) and spends `limit` rows a
+  block: first the root tables a batch at a time, then the walk into `KEPT`. It runs again the
+  next block (`ownership::again_next_block`) until its phase is `Marked`. While a generation is
+  open, a ref set or deleted, a change saved or closed, a review, a status and an admitted pack
+  add what they name to the walk, and a `Marked` generation goes back to `Walking`.
+- `Release { list, from, limit }` is refused `wrong_state` until the phase is `Marked`. `list`
+  is a blob of ids, one `sha1:<hex>` or `sha256:<hex>` a line; a line that is not one is
+  refused `invalid`. It reads `limit` lines from byte `from`, and for each id the mark left out
+  whose blob is a git object it calls `blob_release`, counting them and their bytes; every
+  other id is skipped. It runs again the next block from the line after, until the list ends.
+  Pack blobs and their `PLACES` rows are not released.
+- `Finish { limit }` clears the generation's rows, again each block until the phase is
+  `Finished`. A `Mark` while it clears, and a `Finish` of a finished
+  collection, are refused `wrong_state`.
+
+`Collection { list, from, limit }` answers the collection and, once it is `Marked` and given a
+list, a `ListPage` of `limit` lines from byte `from`: how many ids it listed, how many of them
+`Release` would let go of and their bytes, and the byte the next page starts at. What a release can still take is what no ref, change, review,
+status or stage reaches: a `Merge` lands only a commit forge holds, and a ref moved back onto an
+object while a release runs reopens the mark, but the pages released before it are gone, and a
+push or merge onto such an object brings its objects again.
 
 ### Archiving a repository
 
@@ -499,6 +575,7 @@ watchers `first..=last`) has run over it; a watch set under the new id already i
 | `Closed { n, by }` | `ChangeClose` |
 | `Merged { n, oid, by }` | a merge naming the change |
 | `Reviewed { n, id, verdict, by }` | `ReviewSubmit` |
+| `Status { commit, status }` | `Status`: a reporter set `status` (its `CommitStatus` row) on `commit` |
 
 ### A change in another room
 
@@ -591,7 +668,7 @@ of a pack forge holds or the blob whose id is its oid. It links `gitcore` for gi
 natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which is where
 `fixtures/` comes from; `forge-view` links `forge` with `program` off. A program that
 sends `Watch { deliver }` hears every ref forge moves (push, merge, squash), every
-change it opens and every `Dispatch { repo, event_type, payload,
+change it opens, every status a reporter sets and every `Dispatch { repo, event_type, payload,
 at }` a writer sends (held to the gate a push answers to, heard as `Watched::Dispatched`
 at the commit `at` resolves to: a branch's head or a full commit id forge holds), each
 as `deliver ++ borsh(Watched)`; its refusal never fails forge's write.

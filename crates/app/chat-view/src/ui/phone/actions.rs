@@ -1,18 +1,19 @@
-//! What a pressed message offers (Expo `src/chat/Actions.tsx`, design §4.4, boards 40/41/43): who
-//! wrote it, quick reactions, Reply in thread, Copy text and link, Who can edit, and Edit or Delete
-//! where the reader may; the kit `Dialog` a delete asks first; and who chose a reaction.
+//! What a pressed message offers (Expo `Actions.tsx`, design §4.4): who wrote it, quick reactions,
+//! Reply in thread, Copy text and link, each link in a new pane, Who can edit, Edit or Delete where
+//! the reader may; the `Dialog` a delete asks first; and who chose a reaction.
+use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use super::picker::{self, Cell};
 use crate::message::ChatMessage;
 use crate::words;
-use crate::{CANCEL_DELETE, CONFIRM_DELETE, Chat, Mode, Pane, emoji};
+use crate::{CANCEL_DELETE, CONFIRM_DELETE, Chat, Mode, Pane};
 use view::FontWeight;
 use view::design::Ladder;
 
 const QUICK: usize = 6;
-const ALL_REACTIONS_ICON: Pixels = px(20.);
+const ALL_REACTIONS_ICON: Rems = design::rem(20.);
 const SCRIM_LIGHT: f32 = 0.4;
 const SCRIM_DARK: f32 = 0.55;
 
@@ -142,7 +143,8 @@ fn quick(
     theme: &Theme,
 ) -> Stateful<Div> {
     let (seq, rev) = (message.seq, message.rev);
-    let cells: Vec<AnyElement> = emoji::frequent(&chat.recent_emoji)
+    let cells: Vec<AnyElement> = chat
+        .frequent_reactions()
         .into_iter()
         .take(QUICK)
         .map(|emoji| {
@@ -153,10 +155,12 @@ fn quick(
                 chat.close_menu();
                 chat.react(seq, react.clone(), !mine, cx)
             });
+            let glyph = chat.custom.glyph(&emoji, picker::CELL_EMOJI);
             picker::cell(
                 Cell {
                     id: format!("chat-actions-react-{emoji}").into(),
                     emoji,
+                    glyph,
                     mine,
                 },
                 press,
@@ -278,6 +282,34 @@ fn rows(
             Box::new(copy),
         ));
     }
+    if chat.opens_panes {
+        for (at, (label, link)) in chat.message_links(message).into_iter().enumerate() {
+            let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+                cx.notify();
+                chat.open_in_pane(link.clone(), cx);
+            });
+            let id = format!("chat-actions-open-pane-{at}");
+            rows.push(
+                design::sheet_row(id, words::OPEN_IN_NEW_PANE, ladder, theme, open)
+                    .icon("panel-right")
+                    .hint(label)
+                    .into_any_element(),
+            );
+        }
+    }
+    if let Some(file) = chat.picture_to_copy(pane, seq) {
+        let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.copy_picture(file.clone(), cx);
+        });
+        rows.push(row(
+            "chat-actions-copy-image",
+            "image",
+            words::COPY_IMAGE,
+            false,
+            Box::new(copy),
+        ));
+    }
     let reopen = |mode: Mode, cx: &mut Context<Chat>| -> Press {
         Box::new(cx.listener(move |chat, _: &ClickEvent, window, cx| {
             cx.notify();
@@ -316,7 +348,14 @@ fn rows(
     rows
 }
 
-fn open(chat: &mut Chat, pane: Pane, seq: u64, rev: u32, mode: Mode, window: &mut Window) {
+pub(super) fn open(
+    chat: &mut Chat,
+    pane: Pane,
+    seq: u64,
+    rev: u32,
+    mode: Mode,
+    window: &mut Window,
+) {
     if !chat.show_menu(pane, seq, rev, mode) {
         return;
     }

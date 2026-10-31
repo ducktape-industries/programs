@@ -1,15 +1,15 @@
-//! Every read the screens make: the roster (harness's cards, the accounts, the relay nodes, the
-//! rooms its conversations sit in), one agent in full (who writes, topics, tallies, bound
+//! Every read the screens make: the roster (harness's cards, the accounts, the rooms
+//! its conversations sit in), one agent in full (who writes, topics, tallies, bound
 //! conversations), one transcript as far as its list shows it, the models and services.
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
-use egress::{RELAY, ServiceRow};
+use egress::ServiceRow;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
-    Partial, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow, ToolInfo, Usage,
-    WaitRow, WithheldFrame,
+    Partial, ProviderModel, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow,
+    ToolInfo, Usage, WaitRow, WithheldFrame,
 };
 use identity::{Ownership, PageRequest};
 use policy_view::link;
@@ -31,8 +31,6 @@ pub(crate) struct Roster {
     pub avatars: HashMap<u64, BlobId>,
     // the rooms the session has named, by channel id, which a thread's place holds
     pub rooms: Rooms,
-    /// member nodes that serve relay: no tool call runs without one
-    pub relaying: usize,
     // the newest head's time, in milliseconds: now, as the chain tells it
     pub now: u64,
 }
@@ -95,7 +93,7 @@ async fn name_rooms(host: &Host, rooms: &Rooms, channels: Vec<&str>) -> Result<(
         let named = rooms.borrow();
         let unnamed = channels
             .into_iter()
-            .filter(|id| chat::dm_peers(id).is_none() && !named.contains_key(*id));
+            .filter(|id| !chat::is_direct(id) && !named.contains_key(*id));
         unnamed.map(str::to_owned).collect()
     };
     if ids.is_empty() {
@@ -128,7 +126,6 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     let cards = host
         .query_all(|after| harness::ask::Cards { page: page(after) })
         .await?;
-    let relaying = served(&host, RELAY).await?;
     let spoken = cards
         .iter()
         .flat_map(|card| card.newest.iter().chain(&card.asking));
@@ -166,7 +163,6 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
             .map(|account| (account.number, account.card.name))
             .collect(),
         rooms,
-        relaying,
         now: now.get(),
     })
 }
@@ -175,14 +171,193 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
 pub(crate) struct Budgeted {
     pub report: harness::BudgetFactsReport,
     pub routes: Vec<ProviderRouteRow>,
+    pub offers: Vec<resources::OfferView>,
+    pub next: Vec<Next>,
+    pub placed: Vec<harness::PlacedTurn>,
+    pub tiers: Vec<Ranked>,
+    pub offered: Vec<harness::AccountBudget>,
 }
 
-pub(crate) async fn budget(host: &Host) -> Result<Budgeted, Error> {
+#[derive(PartialEq)]
+pub(crate) struct Ranked {
+    pub kind: String,
+    pub provider: u64,
+    pub tier: u32,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Next {
+    pub provider: String,
+    pub choice: Option<resources::Choice>,
+}
+
+pub(crate) fn askers<'a>(
+    agents: impl IntoIterator<Item = (&'a AgentSetup, u64)>,
+) -> Vec<(String, u64)> {
+    let mut newest: Vec<(String, u64, u64)> = Vec::new();
+    for (setup, moved) in agents {
+        let harness::Configured::Routed { provider, .. } = &setup.configured else {
+            continue;
+        };
+        match newest.iter_mut().find(|(held, _, _)| held == provider) {
+            Some(held) if held.2 < moved => *held = (provider.clone(), setup.agent, moved),
+            Some(_) => {}
+            None => newest.push((provider.clone(), setup.agent, moved)),
+        }
+    }
+    newest
+        .into_iter()
+        .map(|(provider, agent, _)| (provider, agent))
+        .collect()
+}
+
+pub(crate) async fn budget(
+    host: &Host,
+    askers_known: Option<Vec<(String, u64)>>,
+) -> Result<Budgeted, Error> {
     let report = host.query(harness::ask::BudgetFacts).await?;
     let routes = host
         .query_all(|after| harness::ask::ProviderRoutes { page: page(after) })
         .await?;
-    Ok(Budgeted { report, routes })
+    let placed = host
+        .query_all(|after| harness::ask::Placed { page: page(after) })
+        .await?;
+    let askers = match askers_known {
+        Some(askers) => askers,
+        None => {
+            let cards = host
+                .query_all(|after| harness::ask::Cards { page: page(after) })
+                .await?;
+            askers(cards.iter().map(|card| (&card.setup, card.last_time)))
+        }
+    };
+    let mut offers = Vec::new();
+    let mut next = Vec::new();
+    let mut tiers = Vec::new();
+    for route in &routes {
+        let spec = harness::model_spec(&route.provider, None);
+        let kind = spec.kind.clone();
+        let offered = host
+            .query_all(|after| resources::ask::Offers {
+                kind: kind.clone(),
+                page: page(after),
+            })
+            .await?;
+        let mut providers: Vec<u64> = offered.iter().map(|view| view.offer.provider).collect();
+        providers.sort_unstable();
+        providers.dedup();
+        for provider in providers {
+            let asked = resources::ask::Admission {
+                kind: kind.clone(),
+                provider,
+            };
+            let admission = host.query(asked).await?;
+            tiers.push(Ranked {
+                kind: kind.clone(),
+                provider,
+                tier: admission.map_or(0, |admission| admission.tier),
+            });
+        }
+        offers.extend(offered);
+        let asker = askers
+            .iter()
+            .find(|(provider, _)| *provider == route.provider);
+        let Some((_, by)) = asker else {
+            continue;
+        };
+        let choice = host
+            .query(resources::ask::Choice { spec, by: *by })
+            .await
+            .ok();
+        next.push(Next {
+            provider: route.provider.clone(),
+            choice,
+        });
+    }
+    Ok(Budgeted {
+        offered: offered_rows(&report.budget.accounts, &offers),
+        report,
+        routes,
+        offers,
+        next,
+        placed,
+        tiers,
+    })
+}
+
+pub(crate) fn offered_rows(
+    read: &[harness::AccountBudget],
+    offers: &[resources::OfferView],
+) -> Vec<harness::AccountBudget> {
+    let mut rows: Vec<harness::AccountBudget> = Vec::new();
+    let mut taking_first: Vec<&resources::OfferView> = offers.iter().collect();
+    taking_first
+        .sort_by_key(|view| !(view.admitted && view.offer.state == resources::OfferState::Ready));
+    for view in taking_first {
+        let offered = &view.offer.offer;
+        let resources::Reach::Egress { service, .. } = &offered.reach else {
+            continue;
+        };
+        if rows.iter().any(|row| row.account == offered.name) {
+            continue;
+        }
+        let newest = read
+            .iter()
+            .filter(|row| row.account == offered.name)
+            .max_by_key(|row| row.time);
+        let beat = view.beat.as_ref();
+        let windows = beat.map(beaten).unwrap_or_default();
+        let height = beat.map_or(0, |beat| beat.height);
+        let row = match newest {
+            None => harness::AccountBudget {
+                service: service.clone(),
+                account: offered.name.clone(),
+                label: Some(offered.name.clone()),
+                organization: None,
+                status: None,
+                fallback: None,
+                error: None,
+                height,
+                time: 0,
+                windows,
+            },
+            Some(row) if row.service == *service && height > row.height && !windows.is_empty() => {
+                harness::AccountBudget {
+                    status: None,
+                    fallback: None,
+                    error: None,
+                    height,
+                    windows,
+                    ..row.clone()
+                }
+            }
+            Some(_) => continue,
+        };
+        rows.push(row);
+    }
+    rows
+}
+
+fn beaten(beat: &resources::BeatRow) -> Vec<harness::WindowOutlook> {
+    let reading = |name: &str| {
+        let found = beat.readings.iter().find(|(read, _)| read == name);
+        found.map(|(_, value)| *value)
+    };
+    let windows = [("five_hour", "5h"), ("weekly", "7d")];
+    let shown = windows.into_iter().filter_map(|(read, name)| {
+        let percent = reading(read)?.min(100);
+        let reset = reading(&format!("{read}_resets"))?;
+        Some(harness::WindowOutlook {
+            name: name.to_owned(),
+            utilization: format!("{}", percent as f64 / 100.),
+            used: percent * (harness::WHOLE_WINDOW / 100),
+            reset,
+            status: None,
+            since: 0,
+            runs_out: None,
+        })
+    });
+    shown.collect()
 }
 
 /// How many member nodes the chain would elect for `service` now.
@@ -201,17 +376,6 @@ async fn topic(host: &Host, thread: u64) -> Result<Option<String>, Error> {
 // what `thread`'s turns used and how often it was summarized, as harness keeps it
 async fn tally(host: &Host, thread: u64) -> Result<Tally, Error> {
     host.query(harness::ask::Tally { thread }).await
-}
-
-pub(crate) fn sum<'a>(usages: impl IntoIterator<Item = &'a Usage>) -> Usage {
-    let mut total = Usage::default();
-    for usage in usages {
-        total.input += usage.input;
-        total.output += usage.output;
-        total.cache_read += usage.cache_read;
-        total.cache_write += usage.cache_write;
-    }
-    total
 }
 
 async fn owned_writers(
@@ -359,8 +523,10 @@ pub(crate) async fn detail(
     let ownership = ownership.unwrap_or(Ownership::Anyone);
     let config_writers = async {
         Ok::<_, Error>(match &setup {
-            Some(setup) => Some(file_writers(&host, &setup.path).await?),
-            None => None,
+            Some(setup) if crate::words::runs_here(&setup.configured) => {
+                Some(file_writers(&host, &setup.path).await?)
+            }
+            _ => None,
         })
     };
     let conversation_writers = async {
@@ -820,6 +986,42 @@ impl Route {
     }
 }
 
+// a provider's own models as harness last listed them; picking the provider asks harness to list
+// them when it keeps none, and reading the screen only reads
+#[derive(PartialEq)]
+pub(crate) struct Offered {
+    pub provider: String,
+    pub models: Vec<ProviderModel>,
+}
+
+async fn kept_models(host: Host, provider: String) -> Result<Vec<ProviderModel>, Error> {
+    host.query_all(|after| harness::ask::ProviderModels {
+        provider: provider.clone(),
+        page: page(after),
+    })
+    .await
+}
+
+pub(crate) async fn models(host: Host, provider: String) -> Result<Offered, Error> {
+    let models = kept_models(host, provider.clone()).await?;
+    Ok(Offered { provider, models })
+}
+
+pub(crate) async fn listed(host: Host, provider: String) -> Result<Offered, Error> {
+    let offered = models(host.clone(), provider).await?;
+    if !offered.models.is_empty() {
+        return Ok(offered);
+    }
+    let list = harness::Op::ListModels {
+        provider: offered.provider.clone(),
+    };
+    let asked = host.ask::<Submit<harness::Harness>>(list).await;
+    if crate::applied(asked).is_err() {
+        return Ok(offered);
+    }
+    models(host, offered.provider).await
+}
+
 pub(crate) async fn routes(host: Host, me: Option<u64>) -> Result<Vec<Route>, Error> {
     let reader = me.map(ownership::Party::Account);
     let rows = host
@@ -931,7 +1133,7 @@ pub(crate) async fn waits(host: &Host, thread: &ThreadRow) -> Result<Vec<Wait>, 
             };
             let theirs = match &on {
                 Awaited::Reply { thread: id } => *id == thread.id,
-                Awaited::Window { .. } | Awaited::Summary | Awaited::Relay { .. } => true,
+                Awaited::Window { .. } | Awaited::Summary => true,
             };
             if theirs {
                 waits.push(Wait {

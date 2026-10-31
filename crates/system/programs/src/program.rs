@@ -5,8 +5,8 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
 
 use crate::rules::{
-    BY, Roster, at, cancel, fold, holder_of, hooks_at, init, own, renames_at, roles_at, roster,
-    schedule_over, schedule_over_in, sources, to_land, views_at,
+    BY, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, own, renames_at,
+    roles_at, roster, schedule_over, schedule_over_in, sections, sources, to_land, views_at,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
 
@@ -41,6 +41,7 @@ impl Program for Programs {
                 change,
                 expected,
             } => schedule_over_in(ctx, blocks, change, expected),
+            Op::Fold => Ok(()),
         }
     }
 
@@ -103,6 +104,8 @@ impl Program for Programs {
                 holder: holder_of(ctx, &program)?,
             },
             Query::Renames(height) => Reply::Renames(renames_at(ctx, height)?),
+            Query::Sections { page } => Reply::Sections(sections(ctx, height, &page)?),
+            Query::Landed { page } => Reply::Landed(landed_page(ctx, &page)?),
         })
     }
 }

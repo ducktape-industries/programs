@@ -13,8 +13,9 @@ pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoic
     let accounts = names.people().map(Principal::Account);
     let members = members.iter().filter(|principal| names.pickable(principal));
     let mut choices: Vec<MentionChoice> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for principal in accounts.chain(members.cloned()) {
-        if !choices.iter().any(|choice| choice.principal == principal) {
+        if seen.insert(principal.clone()) {
             choices.push(MentionChoice {
                 label: names.mention(&principal)[1..].to_string(),
                 offered: offered(names, &principal),
@@ -22,7 +23,7 @@ pub fn mention_choices(names: &Names, members: &[Principal]) -> Vec<MentionChoic
             });
         }
     }
-    choices.sort_by_key(|choice| choice.label.to_lowercase());
+    choices.sort_by_cached_key(|choice| choice.label.to_lowercase());
     choices
 }
 
@@ -113,24 +114,57 @@ pub fn dm_peer_of(mine: u64, channel_id: &str) -> Option<u64> {
     (mine == a).then_some(b).or((mine == b).then_some(a))
 }
 
+pub fn direct_peer_of(mine: u64, channel_id: &str) -> Option<Principal> {
+    if let Some(peer) = dm_peer_of(mine, channel_id) {
+        return Some(Principal::Account(peer));
+    }
+    let (account, foreign) = chat::foreign_dm_peers(channel_id)?;
+    (account == mine).then_some(Principal::Foreign(foreign))
+}
+
+pub(crate) fn direct_room(mine: u64, peer: &Principal) -> Option<String> {
+    match peer {
+        Principal::Account(account) => Some(chat::dm_channel_id(mine, *account)),
+        Principal::Foreign(foreign) => Some(chat::foreign_dm_channel_id(mine, *foreign)),
+        Principal::Root => None,
+    }
+}
+
+pub(crate) fn peer_key(peer: &Principal) -> String {
+    match peer {
+        Principal::Account(account) => account.to_string(),
+        Principal::Foreign(foreign) => {
+            format!("{}@{}", foreign.account, chat::hex(&foreign.network))
+        }
+        Principal::Root => "root".into(),
+    }
+}
+
+pub(crate) fn unnamed(peer: &Principal) -> String {
+    match peer {
+        Principal::Account(account) => crate::words::account(*account),
+        other => peer_key(other),
+    }
+}
+
 #[cfg(not(feature = "notifier"))]
 impl crate::Chat {
     pub(crate) fn dm_peer(&self) -> Option<(String, bool)> {
         let room = self.room.as_ref()?;
         let names = self.names.ready()?;
-        let peer = Principal::Account(dm_peer_of(self.my_account()?, &room.id)?);
+        let peer = direct_peer_of(self.my_account()?, &room.id)?;
         Some((names.member(&peer), crate::message::agent(names, &peer)))
     }
 
     pub(crate) fn room_name(&self, id: &str) -> String {
         let peer = self
             .my_account()
-            .and_then(|me| dm_peer_of(me, id))
+            .and_then(|me| direct_peer_of(me, id))
             .zip(self.names.ready())
-            .map(|(peer, names)| names.member(&Principal::Account(peer)));
-        let name = |name: &str| match chat::dm_peers(id) {
-            Some(_) => name.to_owned(),
-            None => format!("#{name}"),
+            .map(|(peer, names)| names.member(&peer));
+        let name = |name: &str| match chat::is_direct(id) {
+            true => name.to_owned(),
+            false => format!("#{name}"),
         };
         peer.unwrap_or_else(|| match self.info(id) {
             Some(info) => name(&info.channel.name),

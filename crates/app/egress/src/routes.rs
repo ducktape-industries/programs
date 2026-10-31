@@ -4,7 +4,7 @@
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Reply as Wanted, invalid, not_found};
 use resources::{AssignState, Isolation, Needs, OnLoss, Outcome, Placement, Reach, Spec};
 
-use crate::state::{PICKED, ROUTES};
+use crate::state::{PICKED, ROUTES, UNLABELLED, Unlabelled};
 use crate::{Request, Route, http};
 
 pub(crate) fn set(ctx: &ExecCtx, service: String, route: Option<Route>) -> Result<(), Error> {
@@ -13,17 +13,23 @@ pub(crate) fn set(ctx: &ExecCtx, service: String, route: Option<Route>) -> Resul
         Some(route) if route.kind.is_empty() => Err(invalid("a route names a resources kind")),
         Some(route) => {
             ROUTES.put(ctx, &service, &route);
+            UNLABELLED.remove(ctx, &service);
             Ok(())
         }
         None => {
             ROUTES.remove(ctx, &service);
+            UNLABELLED.remove(ctx, &service);
             Ok(())
         }
     }
 }
 
 pub(crate) fn of(ctx: &QueryCtx, service: &str) -> Result<Option<Route>, Error> {
-    ROUTES.get(ctx, &service.to_owned())
+    let service = service.to_owned();
+    if let Some(route) = ROUTES.get(ctx, &service)? {
+        return Ok(Some(route));
+    }
+    Ok(UNLABELLED.get(ctx, &service)?.map(Unlabelled::labelled))
 }
 
 fn named(target: &str, segment: u32) -> Option<&str> {
@@ -104,7 +110,7 @@ async fn pick(ctx: &Ctx, route: &Route) -> Result<Placement, Error> {
         kind: route.kind.clone(),
         needs: Needs {
             units: 1,
-            labels: Vec::new(),
+            labels: route.labels.clone(),
             pin: None,
             isolation: Isolation::None,
             notarized: false,

@@ -61,17 +61,8 @@ fn recording_work(files: usize) -> (Work, Work) {
     for program in [files::PROGRAM, PROGRAM] {
         chain.host(program).borrow_mut().work = Work::default();
     }
-    let note = b"toolu_g".to_vec();
-    let relaying = assigned(chain, RELAY)
-        .iter()
-        .any(|row| row.request == Request::Relay { note: note.clone() });
-    match relaying {
-        true => relay_back(chain, "toolu_g"),
-        false => {
-            for id in reads_of_the_grep() {
-                chain.ready_read(id).unwrap();
-            }
-        }
+    for id in reads_of_the_grep() {
+        chain.ready_read(id).unwrap();
     }
     let work = |program: &str| chain.host(program).borrow().work;
     let recorded = (work(files::PROGRAM), work(PROGRAM));
@@ -119,7 +110,7 @@ fn grepped(world: &World) -> u64 {
     let grep = tool_use("toolu_g", "files_grep", input);
     model_says(chain, json!([grep]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_g");
+    let_call_run(chain, "toolu_g");
     received(chain);
     thread
 }
@@ -203,7 +194,7 @@ fn thread_read_reads_a_read_results_words_from_its_blob() {
     );
     model_says(chain, json!([call]), "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_r");
+    let_call_run(chain, "toolu_r");
     let (read, failed) = result_of(chain, thread, "toolu_r");
     assert!(!failed, "{read}");
     let read: Value = serde_json::from_str(&read).unwrap();
@@ -316,7 +307,7 @@ fn thread_search_finds_words_only_a_read_results_blob_holds() {
     let call = tool_use("toolu_s", "thread_search", json!({ "pattern": pattern }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_s");
+    let_call_run(chain, "toolu_s");
     let (said, failed) = result_of(chain, thread, "toolu_s");
     assert!(!failed, "{said}");
     let said: Value = serde_json::from_str(&said).unwrap();
@@ -340,8 +331,8 @@ fn a_window_too_small_leaves_out_the_read_whose_blob_is_largest_though_its_frame
     let list = tool_use("toolu_l", "files_list", json!({ "path": "/shared/stack" }));
     model_says(chain, json!([grep, list]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_g");
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_g");
+    let_call_run(chain, "toolu_l");
     received(chain);
     let (blob, len, _) = read_of(chain, thread);
     let (listed, failed) = result_of(chain, thread, "toolu_l");

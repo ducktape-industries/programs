@@ -95,10 +95,14 @@ pub struct MediaState {
     /// a frame sends `monitor: false`. A view turns its own switch off on
     /// it; a camera's is always `false`.
     pub monitor_stopped: bool,
-    /// The live track the piece feeds (a camera's or a microphone's
-    /// `publish`) or plays ([`crate::Node::Remote`]): where it stands.
-    /// [`TrackState::None`] on a piece with no track.
+    /// The live track the piece feeds (a camera's, a microphone's or a
+    /// screen's `publish`) or plays ([`crate::Node::Remote`]): where it
+    /// stands. [`TrackState::None`] on a piece with no track.
     pub track: TrackState,
+    /// A screen piece's `audio` track: where it stands, as `track` says of
+    /// `publish`. [`TrackState::None`] on every other piece.
+    #[serde(default)]
+    pub audio: TrackState,
 }
 
 /// Where a piece's live track stands, as the node has it.

@@ -4,8 +4,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Kind, Map, Owned, Set};
 
 use crate::{
-    AccountNumber, AdmittedRow, Assignment, BeatRow, KindRow, OfferRow, Policy, Record, RequestRow,
-    RequestState, Usage,
+    AccountNumber, AdmittedRow, Assignment, BeatRow, BlobId, Keeping, KindRow, Logged, OfferRow,
+    OpenRow, Policy, Record, RequestRow, RequestState, Usage,
 };
 
 pub struct KindOwned;
@@ -40,6 +40,7 @@ pub use crate::ordering::WalkRow;
 pub const KINDS: Map<String, Owned<KindRow, KindOwned>> = Map::new("kind/");
 pub const POLICIES: Map<String, PolicyRow> = Map::new("policy/");
 pub const ADMITTED: Map<(String, AccountNumber), AdmittedRow> = Map::new("admitted/");
+pub const OPEN: Map<String, OpenRow> = Map::new("open/");
 pub const RANKS: Map<(String, AccountNumber), u32> = Map::new("rank/");
 pub const OFFERS: Map<(AccountNumber, String), OfferRow> = Map::new("offer/");
 pub const KIND_OFFERS: Set<(String, AccountNumber, String)> = Set::new("kind-offer/");
@@ -58,6 +59,10 @@ pub const RUNS: Set<(AccountNumber, String, u64, (u64, u32))> = Set::new("runs/"
 pub const ENDED_AT: Map<(u64, u32), u64> = Map::new("ended-at/");
 pub const DECLINED: Set<(u64, AccountNumber, String)> = Set::new("declined/");
 pub const USED: Map<(u64, u32), Usage> = Map::new("used/");
+pub const CARDS: Map<(u64, u32), BlobId> = Map::new("cards/");
+pub const KEEPING: Map<String, Keeping> = Map::new("keeping/");
+pub const KEPT: Map<(AccountNumber, String, u64), Logged> = Map::new("kept/");
+pub const KEPT_AT: Set<(String, u64, AccountNumber, String)> = Set::new("kept-at/");
 pub const LEDGER: Map<(String, String, String, u64), u64> = Map::new("ledger/");
 pub const RECORDS: Map<(AccountNumber, String), Record> = Map::new("record/");
 pub const TAGS: Map<String, (AccountNumber, String)> = Map::new("tag/");

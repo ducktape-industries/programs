@@ -18,9 +18,9 @@ const LISTED: &str = r##"
 title = "Rooms"
 [source]
 program = "chat"
-query = { Channels = { page = {} } }
-rows = "Channels.items"
-cursor = "Channels.page.after"
+query = { channels = { page = {} } }
+rows = "channels.items"
+cursor = "channels.page.after"
 [view]
 kind = "list"
 except = { "channel.id" = "dm-7-8" }
@@ -32,24 +32,24 @@ const COUNTED: &str = r#"
 title = "Open rooms"
 [source]
 program = "chat"
-query = { Channels = { page = {} } }
-rows = "Channels.items"
+query = { channels = { page = {} } }
+rows = "channels.items"
 [view]
 kind = "stat"
 where = { "channel.archived" = false }
 value = "{count}"
-label = "of {Channels.height}"
+label = "of {channels.height}"
 "#;
 
 const OWNED: &str = r##"
 title = "Owners"
 [source]
 program = "chat"
-query = { Channels = { page = {} } }
-rows = "Channels.items"
+query = { channels = { page = {} } }
+rows = "channels.items"
 [view]
 kind = "table"
-columns = [{ title = "Room", value = "#{channel.name}" }, { title = "Owner", value = "{channel.owner.Account|name}" }]
+columns = [{ title = "Room", value = "#{channel.name}" }, { title = "Owner", value = "{channel.owner.account|name}" }]
 on_press = { open = "{channel.id}" }
 "##;
 
@@ -57,8 +57,8 @@ const LANES: &str = r#"
 title = "Lanes"
 [source]
 program = "chat"
-query = { Channels = { page = {} } }
-rows = "Channels.items"
+query = { channels = { page = {} } }
+rows = "channels.items"
 [view]
 kind = "columns"
 group_by = "channel.archived"
@@ -70,8 +70,8 @@ const TICKED: &str = r#"
 title = "Archived"
 [source]
 program = "chat"
-query = { Channels = { page = {} } }
-rows = "Channels.items"
+query = { channels = { page = {} } }
+rows = "channels.items"
 [view]
 kind = "checklist"
 except = { "channel.id" = ["dm-7-8"] }
@@ -247,20 +247,20 @@ fn a_cursor_reads_every_page_putting_each_next_where_it_says() {
 #[test]
 fn a_cursor_whose_reply_has_no_next_beside_its_rows_says_so() {
     let nested = LISTED.replace(
-        "rows = \"Channels.items\"",
-        "rows = \"Channels.items.0.meta\"",
+        "rows = \"channels.items\"",
+        "rows = \"channels.items.0.meta\"",
     );
     let held = held(&[(ROOMS, &nested)]);
     let (cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held);
-    let said = "The widget doesn’t fit chat’s schema: there is no `Channels.items.0.next`";
+    let said = "The widget doesn’t fit chat’s schema: there is no `channels.items.0.next`";
     assert!(said_starting(&cx, said), "{:?}", cx.texts());
 }
 
 #[test]
 fn a_cursor_naming_another_query_than_the_one_asked_says_so_before_any_page() {
     let stale = LISTED.replace(
-        "cursor = \"Channels.page.after\"",
-        "cursor = \"Accounts.page.after\"",
+        "cursor = \"channels.page.after\"",
+        "cursor = \"accounts.page.after\"",
     );
     assert_ne!(stale, LISTED, "the cursor names another query");
     let held = held(&[(ROOMS, &stale)]);
@@ -272,7 +272,7 @@ fn a_cursor_naming_another_query_than_the_one_asked_says_so_before_any_page() {
 
 #[test]
 fn rows_naming_no_part_of_the_reply_say_which_parts_there_are() {
-    let wrong = LISTED.replace("rows = \"Channels.items\"", "rows = \"Channels.rows\"");
+    let wrong = LISTED.replace("rows = \"channels.items\"", "rows = \"channels.rows\"");
     let held = held(&[(ROOMS, &wrong)]);
     let (cx, _) = desk(rooms(&[("widget.pinned", ROOMS)]), held);
     let said = "The widget doesn’t fit chat’s schema: `rows` names no part of the reply: at reply.channels: there is no field rows; the fields are ";
@@ -558,14 +558,14 @@ fn templates_fill_paths_names_and_the_reader() {
     );
     assert_eq!(filled, "J-21 Widgets b 21 |{open");
     assert_eq!(widget::fill("{owner|name}", &row, &scope), "account 7");
-    let query = json!({ "Jobs": { "viewer": "{me}", "note": "by {me}" } });
+    let query = json!({ "jobs": { "viewer": "{me}", "note": "by {me}" } });
     assert_eq!(
         widget::with_me(&query, Some(21)),
-        json!({ "Jobs": { "viewer": 21, "note": "by 21" } })
+        json!({ "jobs": { "viewer": 21, "note": "by 21" } })
     );
-    let mut paged = json!({ "Jobs": { "page": {} } });
-    widget::put(&mut paged, "Jobs.page.after", json!("00ff")).unwrap();
-    assert_eq!(paged, json!({ "Jobs": { "page": { "after": "00ff" } } }));
+    let mut paged = json!({ "jobs": { "page": {} } });
+    widget::put(&mut paged, "jobs.page.after", json!("00ff")).unwrap();
+    assert_eq!(paged, json!({ "jobs": { "page": { "after": "00ff" } } }));
 }
 
 #[test]
@@ -599,7 +599,7 @@ fn a_file_that_misses_what_its_kind_needs_says_so() {
         "a list widget needs `item`"
     );
     let parsed = widget::parse(LISTED).unwrap();
-    assert_eq!(parsed.source.query, json!({ "Channels": { "page": {} } }));
+    assert_eq!(parsed.source.query, json!({ "channels": { "page": {} } }));
     assert_eq!(
         parsed.view.except.get("channel.id"),
         Some(&Value::from("dm-7-8"))
@@ -617,8 +617,8 @@ const BOARDED: &str = r#"
 title = "Board"
 [source]
 program = "chat"
-query = { Channels = { page = {} } }
-rows = "Channels.items"
+query = { channels = { page = {} } }
+rows = "channels.items"
 [view]
 kind = "list"
 except = { status = ["done"] }
@@ -941,8 +941,8 @@ const JOBBED: &str = r#"
 title = "This job"
 [source]
 program = "chat"
-query = { Channel = { channel_id = "{room}" } }
-rows = "Channel"
+query = { channel = { channel_id = "{room}" } }
+rows = "channel"
 [source.text]
 path = "/shared//notes/{channel.id}.md"
 [view]
@@ -1020,10 +1020,10 @@ fn a_text_widget_with_no_file_yet_says_so_and_its_header_says_the_first_line() {
 
 #[test]
 fn room_fills_queries_and_templates() {
-    let query = json!({ "JobIn": { "channel": "{room}" } });
+    let query = json!({ "job_in": { "channel": "{room}" } });
     assert_eq!(
         widget::with_room(&query, Some("j-088")),
-        json!({ "JobIn": { "channel": "j-088" } })
+        json!({ "job_in": { "channel": "j-088" } })
     );
     let scope = Scope {
         me: None,
@@ -1074,8 +1074,8 @@ fn export_job_pane_screens() {
 }
 
 #[test]
-fn a_reply_path_names_a_variant_by_its_rust_name_or_in_snake_case() {
+fn a_reply_path_names_a_variant_in_snake_case_only() {
     let reply = json!({ "jobs": { "items": [1, 2] } });
-    assert_eq!(widget::at(&reply, "Jobs.items"), Some(&json!([1, 2])));
+    assert_eq!(widget::at(&reply, "Jobs.items"), None);
     assert_eq!(widget::at(&reply, "jobs.items"), Some(&json!([1, 2])));
 }

@@ -67,6 +67,7 @@ pub struct TickReport {
     pub lower: std::time::Duration,
     pub diff: std::time::Duration,
     pub encode: std::time::Duration,
+    pub whole: std::time::Duration,
 }
 
 /// One view and its [`FakeHost`], driven as the app drives it: every
@@ -90,8 +91,10 @@ pub struct TestAppContext {
     text_revision: u64,
     edits: Vec<(u64, wire::Edit)>,
     viewport: Option<(f32, f32)>,
+    rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
     touch: bool,
+    input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
 }
 
@@ -142,8 +145,9 @@ impl TestAppContext {
         self.styles = wire::Styles::default();
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
+        let rem = f32::from(self.rem_size());
         self.run(vec![
-            Event::Viewport { width, height },
+            Event::Viewport { width, height, rem },
             Event::Pointer { touch: self.touch },
             Event::Offset { minutes: 0 },
         ]);
@@ -173,6 +177,12 @@ impl TestAppContext {
     pub fn memos_lowered(&mut self) -> Vec<String> {
         let memos = self.app_mut().inner.memos.borrow();
         memos.anew.iter().map(ToString::to_string).collect()
+    }
+    // The memos the last frame the view rendered kept from the frame before, by id, in the
+    // order it reached them: a memo kept inside a kept one stands in it, unnamed here.
+    pub fn memos_kept(&mut self) -> Vec<String> {
+        let memos = self.app_mut().inner.memos.borrow();
+        memos.kept.iter().map(ToString::to_string).collect()
     }
     /// The ticks the last `simulate_*`, `run_until_parked` or `tick` ran,
     /// in order.
@@ -243,7 +253,9 @@ impl TestAppContext {
         owed.extend(events);
         let driver = self.driver.as_mut().expect("open a view first");
         let (renders, spent) = (driver.renders(), driver.spent());
+        let ticked = std::time::Instant::now();
         let (frame, bytes, encode) = driver.tick(owed);
+        let whole = ticked.elapsed();
         let rendered = driver.renders() > renders;
         let now = driver.spent();
         self.dense = driver.app_mut().inner.dense.borrow().clone();
@@ -283,6 +295,7 @@ impl TestAppContext {
             lower: now.lower - spent.lower,
             diff: now.diff - spent.diff,
             encode,
+            whole,
         };
         self.move_focus(&frame, dialogs.unwrap_or_default());
         let mut told = self.adopt();
@@ -491,6 +504,7 @@ impl TestAppContext {
     /// into its dismiss there. A node off the focus path never hears it,
     /// and the test fails instead.
     pub fn simulate_key_down(&mut self, key: &str, keystroke: &str) {
+        let at_micros = micros(self.input_clock);
         let event = gpui::KeyDownEvent {
             keystroke: keystroke_of(keystroke),
             is_held: false,
@@ -503,7 +517,10 @@ impl TestAppContext {
             |handler, phase| Event::KeyDown {
                 handler,
                 phase,
-                event: (&event).into(),
+                event: wire::interactivity::KeyDown {
+                    at_micros,
+                    ..(&event).into()
+                },
             },
             |chain| consumed_at(chain, &event.keystroke),
         );
@@ -512,6 +529,7 @@ impl TestAppContext {
     /// `keystroke` comes up, down the same path as
     /// [`simulate_key_down`](Self::simulate_key_down).
     pub fn simulate_key_up(&mut self, key: &str, keystroke: &str) {
+        let at_micros = micros(self.input_clock);
         let event = gpui::KeyUpEvent {
             keystroke: keystroke_of(keystroke),
         };
@@ -522,7 +540,10 @@ impl TestAppContext {
             |handler, phase| Event::KeyUp {
                 handler,
                 phase,
-                event: (&event).into(),
+                event: wire::interactivity::KeyUp {
+                    at_micros,
+                    ..(&event).into()
+                },
             },
             |_| None,
         );
@@ -531,13 +552,17 @@ impl TestAppContext {
     /// The modifier keys change while `key` holds the keyboard or contains
     /// the node that does: every listener up the focus path hears it.
     pub fn simulate_modifiers_changed(&mut self, key: &str, event: gpui::ModifiersChangedEvent) {
+        let at_micros = micros(self.input_clock);
         let events = self.along_focus(
             key,
             |_| None,
             |i| i.on_modifiers_changed,
             |handler, _| Event::ModifiersChanged {
                 handler,
-                event: (&event).into(),
+                event: wire::interactivity::ModifiersChanged {
+                    at_micros,
+                    ..(&event).into()
+                },
             },
             |_| None,
         );
@@ -710,7 +735,7 @@ impl TestAppContext {
         self.run(events);
     }
     /// A wheel or trackpad scroll over `key`: every listener up the chain.
-    pub fn simulate_scroll_wheel(&mut self, key: &str, event: gpui::ScrollWheelEvent) {
+    pub fn simulate_scroll_wheel(&mut self, key: &str, event: gpui::ScrollEvent) {
         let event = wire::interactivity::ScrollWheel::from(&event);
         let events = self.along_chain(
             key,
@@ -789,6 +814,14 @@ impl TestAppContext {
         if pressed.is_some() {
             self.focus = pressed;
         }
+    }
+
+    /// The text the host holds in the field with key or placeholder `name`:
+    /// what the reader sees, whether or not the view rendered since.
+    pub fn field_text(&self, name: &str) -> Option<String> {
+        let chain = input(self.root(), name)?;
+        let held = self.fields.get(&super::authored_path(&chain))?;
+        Some(held.text.clone())
     }
 
     /// The field with key or placeholder `name` now reads `text`: the
@@ -1106,6 +1139,7 @@ impl TestAppContext {
                 state: (&keystroke_of(keystroke)).into(),
                 repeat: false,
                 prefer_character_input: false,
+                at_micros: micros(self.input_clock),
             },
         };
         self.run(vec![event]);
@@ -1124,7 +1158,18 @@ impl TestAppContext {
     pub fn simulate_resize(&mut self, width: f32, height: f32) {
         self.viewport = Some((width, height));
         if self.driver.is_some() {
-            self.run(vec![Event::Viewport { width, height }]);
+            let rem = f32::from(self.rem_size());
+            self.run(vec![Event::Viewport { width, height, rem }]);
+        }
+    }
+    pub fn rem_size(&self) -> gpui::Pixels {
+        gpui::px(self.rem.unwrap_or(crate::design::ROOT as f32))
+    }
+    pub fn simulate_rem_size(&mut self, rem: f32) {
+        self.rem = Some(rem);
+        if self.driver.is_some() {
+            let (width, height) = self.viewport();
+            self.run(vec![Event::Viewport { width, height, rem }]);
         }
     }
     /// The reader's UTC offset is `minutes` now: the dates the view writes
@@ -1136,6 +1181,38 @@ impl TestAppContext {
     pub fn simulate_resync(&mut self) {
         self.run(vec![Event::Resync]);
     }
+    pub fn wants_animation_frame(&self) -> bool {
+        self.frame.animation_frame.is_some()
+    }
+    /// The host's input clock: what each simulated key, modifier change and
+    /// animation frame is stamped with (`Window::event_at`). It starts at
+    /// zero and moves only when the test moves it.
+    pub fn input_clock(&self) -> std::time::Duration {
+        self.input_clock
+    }
+    /// Sets the input clock to `at`; the host's clock never goes back, and
+    /// neither does this one.
+    pub fn set_input_clock(&mut self, at: std::time::Duration) {
+        assert!(
+            at >= self.input_clock,
+            "the input clock goes back from {:?} to {at:?}",
+            self.input_clock
+        );
+        self.input_clock = at;
+    }
+    pub fn advance_input_clock(&mut self, by: std::time::Duration) {
+        self.input_clock += by;
+    }
+    pub fn simulate_animation_frame(&mut self, elapsed: std::time::Duration) {
+        let requests_through = self.frame.animation_frame.expect(
+            "the host draws an animation frame only for a view whose last frame asked for one",
+        );
+        self.run(vec![Event::AnimationFrame {
+            elapsed_micros: micros(elapsed),
+            requests_through,
+            at_micros: micros(self.input_clock),
+        }]);
+    }
 
     /// A pane `rows` rows tall: every list in the tree is asked for the
     /// rows it would show, as the host asks after it lays the frame out.
@@ -1146,10 +1223,11 @@ impl TestAppContext {
     /// the host does; rows the window holds change nothing.
     pub fn simulate_viewport(&mut self, rows: usize) {
         let mut events = Vec::new();
+        let row = crate::design::size::ROW.to_pixels(self.rem_size());
         super::chain(self.root(), &mut |chain| {
             let node = chain.last().unwrap();
             if let Some(range) = shown(node, rows) {
-                events.extend(range_events(node, range));
+                events.extend(range_events(node, range, row));
             }
             false
         });
@@ -1159,10 +1237,11 @@ impl TestAppContext {
     /// The list at or inside `key` scrolled to show `range`.
     pub fn simulate_range(&mut self, key: &str, range: std::ops::Range<usize>) {
         let mut events = None;
+        let row = crate::design::size::ROW.to_pixels(self.rem_size());
         super::chain(self.node(key), &mut |chain| {
             let node = chain.last().unwrap();
             if matches!(node, Node::UniformList { .. } | Node::List { .. }) {
-                events = Some(range_events(node, range.clone()));
+                events = Some(range_events(node, range.clone(), row));
             }
             events.is_some()
         });
@@ -1173,8 +1252,13 @@ impl TestAppContext {
     }
 }
 
+fn micros(time: std::time::Duration) -> u64 {
+    u64::try_from(time.as_micros()).unwrap_or(u64::MAX)
+}
+
 fn keystroke_of(keystroke: &str) -> gpui::Keystroke {
-    gpui::Keystroke::parse(keystroke).expect("a keystroke gpui reads")
+    gpui::Keystroke::parse_with_os(keystroke, gpui::OperatingSystem::Unknown)
+        .expect("a keystroke gpui reads")
 }
 
 fn route(chain: &[&Node], key: &str, what: &str, pick: fn(&Interactivity) -> Option<u32>) -> u32 {
@@ -1243,9 +1327,11 @@ fn consumed_at(chain: &[&Node], keystroke: &gpui::Keystroke) -> Option<(usize, O
             continue;
         };
         let consumes = interactivity.consumes_keys.iter().any(|consumed| {
-            gpui::Keystroke::parse(consumed).is_ok_and(|consumed| {
-                consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
-            })
+            gpui::Keystroke::parse_with_os(consumed, gpui::OperatingSystem::Unknown).is_ok_and(
+                |consumed| {
+                    consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
+                },
+            )
         });
         if consumes {
             return Some((at, None));
@@ -1342,7 +1428,7 @@ fn shown(node: &Node, rows: usize) -> Option<std::ops::Range<usize>> {
     Some(start..(start + rows).min(count))
 }
 
-fn range_events(node: &Node, range: std::ops::Range<usize>) -> Vec<Event> {
+fn range_events(node: &Node, range: std::ops::Range<usize>, row: gpui::Pixels) -> Vec<Event> {
     match node {
         Node::UniformList {
             path, route, count, ..
@@ -1352,7 +1438,7 @@ fn range_events(node: &Node, range: std::ops::Range<usize>) -> Vec<Event> {
                 route: *route,
                 start: range.start as u32,
                 end: range.end as u32,
-                item_height: f32::from(crate::design::size::ROW),
+                item_height: f32::from(row),
             },
             Event::UniformListState {
                 path: path.clone(),

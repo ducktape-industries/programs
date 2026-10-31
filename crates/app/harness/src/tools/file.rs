@@ -19,6 +19,8 @@ use crate::calls::refusal;
 use crate::pictures::{self, Format, Picture};
 use crate::schema::{Interface, Keeps, schema_of};
 
+mod flow;
+
 pub(crate) const SHARED: &str = "/shared/tools";
 
 pub(crate) fn home(agent: &str) -> String {
@@ -33,9 +35,11 @@ struct Written {
     #[serde(default)]
     input: BTreeMap<String, Field>,
     #[serde(default)]
-    step: Vec<Step>,
+    step: Vec<flow::Step>,
     script: Option<String>,
     returns: Option<Returns>,
+    #[serde(default)]
+    answer: super::Answer,
 }
 
 #[derive(Deserialize)]
@@ -59,6 +63,7 @@ struct Step {
     target: Option<String>,
     stream: Option<bool>,
     body: Option<Value>,
+    keep: Option<String>,
     #[serde(rename = "as")]
     bind: Option<String>,
 }
@@ -99,6 +104,7 @@ struct Checked {
     sends: Sends,
     program: String,
     body: Option<Value>,
+    keep: Option<String>,
     bind: Option<String>,
 }
 
@@ -124,7 +130,9 @@ pub(crate) struct FileTool {
     pub snapshot: BlobId,
     input: BTreeMap<String, Field>,
     steps: Vec<Checked>,
+    flow: flow::Block,
     returns: Option<String>,
+    pub answer: super::Answer,
 }
 
 impl FileTool {
@@ -272,7 +280,7 @@ fn lookup<'b>(path: &[&str], bound: &'b Map<String, Value>) -> Result<&'b Value,
         .ok_or_else(|| format!("${} is not set", path[0]))?;
     for (depth, segment) in path.iter().enumerate().skip(1) {
         let below = match value {
-            Value::Object(fields) => borsh_json::entry(fields, segment),
+            Value::Object(fields) => fields.get(*segment),
             Value::Array(items) => segment.parse::<usize>().ok().and_then(|at| items.get(at)),
             _ => None,
         };
@@ -456,15 +464,11 @@ fn checked(
     if written.step.is_empty() {
         return Err("it has no [[step]]".to_owned());
     }
-    let last = written.step.len();
     let mut known: BTreeSet<String> = written.input.keys().cloned().collect();
     let mut steps = Vec::new();
-    for (index, step) in written.step.into_iter().enumerate() {
-        let n = index + 1;
-        steps.push(step_checked(ctx, n, n == last, step, &mut known, schemas)?);
-    }
+    let flow = flow::checked(ctx, written.step, &mut known, schemas, &mut steps, true)?;
     if let Some(returns) = &written.returns {
-        if steps.last().is_some_and(Checked::streams) {
+        if steps.iter().any(Checked::streams) {
             return Err(
                 "its last step streams, and a stream's end is the call's result: there is no [returns]"
                     .to_owned(),
@@ -480,7 +484,9 @@ fn checked(
         snapshot,
         input: written.input,
         steps,
+        flow,
         returns: written.returns.map(|returns| returns.text),
+        answer: written.answer,
     })
 }
 
@@ -568,9 +574,18 @@ fn step_checked(
         sends,
         program,
         body: step.body,
+        keep: step.keep,
         bind: step.bind,
     };
     let label = checked.label(n);
+    if let Some(keep) = &checked.keep {
+        if matches!(checked.sends, Sends::Query(_)) || checked.streams() {
+            return Err(format!(
+                "{label}: keep holds an HTTP answer, so it belongs to an op step or a service step answered whole"
+            ));
+        }
+        references(&Value::String(keep.clone()), known).map_err(|why| format!("{label}: {why}"))?;
+    }
     if let Some(body) = &checked.body {
         references(body, known).map_err(|why| format!("{label}: {why}"))?;
     }
@@ -728,7 +743,7 @@ pub(crate) fn resolve(
 
 struct Walk {
     tool: FileTool,
-    next: usize,
+    cursor: flow::Cursor,
     bound: Map<String, Value>,
     absent: BTreeSet<String>,
     thread: u64,
@@ -754,8 +769,8 @@ pub(crate) fn run(ctx: &ExecCtx, seat: &Seat, tool: FileTool, input: Value) -> R
     walk(
         ctx,
         Walk {
+            cursor: flow::Cursor::new(tool.flow.clone()),
             tool,
-            next: 0,
             bound,
             absent,
             thread: seat.thread,
@@ -782,13 +797,23 @@ fn headed(method: http::Method, target: String, body: bool) -> http::Head {
 }
 
 fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
-    while let Some(step) = walk.tool.steps.get(walk.next) {
-        let index = walk.next;
-        walk.next += 1;
-        let label = step.label(walk.next);
+    while let Some(index) = walk
+        .cursor
+        .next(&mut walk.bound, &walk.absent)
+        .map_err(invalid)?
+    {
+        let step = &walk.tool.steps[index];
+        let label = step.label(index + 1);
         let body = match &step.body {
             Some(body) => Some(
                 filled(body, &walk.bound, &walk.absent)
+                    .map_err(|why| invalid(format!("{label}: {why}")))?,
+            ),
+            None => None,
+        };
+        let keep = match &step.keep {
+            Some(keep) => Some(
+                kept_at(keep, &walk.bound, &walk.absent)
                     .map_err(|why| invalid(format!("{label}: {why}")))?,
             ),
             None => None,
@@ -815,9 +840,15 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let write = Write {
                     target: step.program.clone(),
                     payload: payload.clone(),
+                    rollback: false,
                 };
                 let interface = interface.clone();
+                let step = label.clone();
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
+                    if let Some(path) = keep {
+                        let response = answered(output).map_err(|error| labelled(&label, error))?;
+                        return kept(ctx, walk, index, label, path, response);
+                    }
                     let step = &walk.tool.steps[index];
                     let answer = interface.returned(&step.program, &payload, output);
                     let value = answer.get("returned").cloned().unwrap_or(Value::Null);
@@ -825,7 +856,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     self::walk(ctx, walk)
                 };
                 return Ok(Run::Step {
-                    step: label,
+                    step,
                     writes: vec![write],
                     then: Box::new(then),
                 });
@@ -870,6 +901,10 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                 let writes = super::service::whole(ctx, request)?;
                 let step = label.clone();
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
+                    if let Some(path) = keep {
+                        let response = answered(output).map_err(|error| labelled(&label, error))?;
+                        return kept(ctx, walk, index, label, path, response);
+                    }
                     let answer =
                         served(&service, output).map_err(|error| labelled(&label, error))?;
                     heard_back(ctx, walk, index, label, answer)
@@ -890,11 +925,15 @@ enum Served {
     Image(Vec<u8>, Format),
 }
 
-fn served(service: &str, output: &[u8]) -> Result<Served, Error> {
-    let response: http::Response = abi::decode(output).map_err(|fault| {
+fn answered(output: &[u8]) -> Result<http::Response, Error> {
+    abi::decode(output).map_err(|fault| {
         let why = format!("the answer is no HTTP response: {}", fault.sentence);
         Error::new(code::UNEXPECTED_REPLY, why)
-    })?;
+    })
+}
+
+fn served(service: &str, output: &[u8]) -> Result<Served, Error> {
+    let response = answered(output)?;
     let media = crate::resume::header(&response, "content-type")
         .map(|value| value.split(';').next().unwrap_or_default().trim())
         .unwrap_or_default()
@@ -959,27 +998,76 @@ fn heard_back(
         size: bytes.len() as u64,
         side: pictures::dimensions(&bytes, format),
     };
+    let path = seen.path.clone();
+    let program = walk.tool.steps[index].program.clone();
+    let then = move |ctx: &ExecCtx, snapshot| shown(ctx, walk, name, seen, snapshot);
+    stored(ctx, label, &program, path, &bytes, then)
+}
+
+fn kept_at(
+    keep: &str,
+    bound: &Map<String, Value>,
+    absent: &BTreeSet<String>,
+) -> Result<String, String> {
+    match filled(&Value::String(keep.to_owned()), bound, absent)? {
+        Value::String(path) if path.starts_with('/') => Ok(path),
+        other => Err(format!("keep is an absolute files path, not {other}")),
+    }
+}
+
+// an HTTP answer's body written whole at the step's keep path, whatever its status, and its
+// status, headers, path and snapshot bound in place of the answer
+fn kept(
+    ctx: &ExecCtx,
+    mut walk: Walk,
+    index: usize,
+    label: String,
+    path: String,
+    response: http::Response,
+) -> Result<Run, Error> {
+    let name = walk.tool.steps[index].bind.clone();
+    let program = walk.tool.steps[index].program.clone();
+    let mut said = json!({
+        "path": path,
+        "status": response.status,
+        "headers": response.headers,
+        "size": response.body.len(),
+    });
+    let then = move |ctx: &ExecCtx, snapshot: BlobId| {
+        said["snapshot"] = json!(super::blob(&snapshot));
+        bind(&mut walk.bound, name, said);
+        self::walk(ctx, walk)
+    };
+    stored(ctx, label, &program, path, &response.body, then)
+}
+
+// bytes at path as the agent, a file already holding them kept as it is
+fn stored(
+    ctx: &ExecCtx,
+    label: String,
+    program: &str,
+    path: String,
+    bytes: &[u8],
+    then: impl FnOnce(&ExecCtx, BlobId) -> Result<Run, Error> + 'static,
+) -> Result<Run, Error> {
     let head = super::files::resolved(ctx, None)?;
     let held = match head.as_ref() {
-        Some(at) => held_at(ctx, &seen.path, at)?,
+        Some(at) => held_at(ctx, &path, at)?,
         None => None,
     };
     if let (Some(at), Some(held)) = (head, &held)
         && *held == bytes
     {
-        return shown(ctx, walk, name, seen, at);
+        return then(ctx, at);
     }
     let base = head.filter(|_| held.is_some());
     let put = files::Change::Put {
-        path: seen.path.clone(),
+        path: path.clone(),
         exec: false,
         meta: BTreeMap::new(),
-        content: super::files::chunked(ctx, &bytes)?,
+        content: super::files::chunked(ctx, bytes)?,
     };
-    let message = format!(
-        "harness thread {} call {}: what {} answered",
-        walk.thread, walk.call, walk.tool.steps[index].program
-    );
+    let message = format!("harness: what {program} answered, kept at {path}");
     let commit = files::Op::Commit {
         base,
         message,
@@ -988,21 +1076,19 @@ fn heard_back(
     let write = Write {
         target: files::PROGRAM.into(),
         payload: abi::encode(&commit),
+        rollback: false,
     };
-    let then = move |ctx: &ExecCtx, output: &[u8]| {
+    let committed = move |ctx: &ExecCtx, output: &[u8]| {
         let snapshot = abi::decode::<BlobId>(output).map_err(|fault| {
-            let why = format!(
-                "files named no snapshot for {}: {}",
-                seen.path, fault.sentence
-            );
+            let why = format!("files named no snapshot for {path}: {}", fault.sentence);
             Error::new(code::UNEXPECTED_REPLY, why)
         })?;
-        shown(ctx, walk, name, seen, snapshot)
+        then(ctx, snapshot)
     };
     Ok(Run::Step {
         step: label,
         writes: vec![write],
-        then: Box::new(then),
+        then: Box::new(committed),
     })
 }
 

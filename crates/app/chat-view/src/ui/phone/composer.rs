@@ -3,13 +3,14 @@
 //! strip that says why the reader may not write. Every key and press goes through the draft.
 use std::rc::Rc;
 
+use view::Rems;
 use view::prelude::*;
 use view::{Deferred, Div, Stateful};
 
 use super::parts::{self, NoticeKind, face};
 use crate::composer::{
     Click, Draft, Event, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
-    matching_choices, mention_popup, opening, picks, press, presses,
+    matching_choices, mention_popup, opening, picks, press, presses, to_channel,
 };
 use crate::words;
 use crate::{Chat, Pane};
@@ -17,7 +18,7 @@ use view::FontWeight;
 use view::design::Ladder;
 
 const FIELD_LINES: f32 = 5.;
-const PENCIL: Pixels = px(18.);
+const PENCIL: Rems = design::rem(18.);
 
 pub(super) fn band(
     chat: &Chat,
@@ -38,6 +39,13 @@ pub(super) fn band(
     let original = editing.as_ref().and(original(chat, pane));
     let target = editing.unwrap_or(post);
     let key = target.key();
+    let offers_channel = matches!(
+        &target,
+        Target::Post {
+            thread: Some(_),
+            ..
+        }
+    );
     let Some(draft) = chat.drafts.get(&key) else {
         return div().into_any_element();
     };
@@ -52,7 +60,8 @@ pub(super) fn band(
         Rc::new(move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx));
     let editable = chat.session.connected;
     let editor_id = editor_id(&key);
-    let choices = chat.mention_choices();
+    let naming = draft.typed().map(|(sigil, _)| sigil);
+    let choices = naming.map_or_else(Vec::new, |sigil| chat.naming_choices(sigil));
     let field = editor(
         draft,
         &editor_id,
@@ -79,6 +88,8 @@ pub(super) fn band(
         }
     };
     let chips = chips(draft, &key, editable, &handle, cx, ladder);
+    let tick =
+        offers_channel.then(|| to_channel(draft, &key, editable, &editor_id, &handle, cx, ladder));
     let restore =
         draft
             .failed_send
@@ -97,7 +108,9 @@ pub(super) fn band(
         .children(original.map(|original| edit_bar(&key, original, cx, theme, ladder)))
         .children(crate::composer::quote_preview(draft, &key, &handle, cx))
         .children(chips)
-        .child(field_row(draft, field, attach, send, edits, theme, ladder))
+        .child(field_row(
+            draft, field, tick, attach, send, edits, theme, ladder,
+        ))
         .children((!draft.note.is_empty()).then(|| {
             let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
             let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
@@ -155,7 +168,12 @@ fn mentions(
     ladder: &Ladder,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(draft.placed?, chat.layout.pane?)?;
+    let opening = opening(
+        draft.placed?,
+        chat.layout.pane?,
+        chat.layout.rem,
+        ladder.row,
+    )?;
     let names = chat.names.ready();
     let matches: Rc<[(MentionChoice, bool)]> = matching_choices(choices, sigil, &partial)
         .into_iter()
@@ -229,6 +247,10 @@ fn mention_row(
         .aria_label(name.clone())
         .focusable()
         .children(account.map(|_| face(&choice.label, agent, picture, ladder.avatar_inline, theme)))
+        .children(choice.picture.as_ref().map(|blob| {
+            let height = crate::custom::height(ladder.body);
+            crate::custom::picture(&choice.shown(), blob, height)
+        }))
         .child(
             div()
                 .flex_1()
@@ -299,32 +321,23 @@ fn edit_bar(
         ))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn field_row(
     draft: &Draft,
     field: Textarea,
+    tick: Option<Stateful<Div>>,
     attach: Option<AnyElement>,
     send: Option<Click>,
     editing: bool,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let tallest = ladder
-        .body
-        .line
-        .map(|line| line * FIELD_LINES + design::space::MD * 2.);
-    let field = field
-        .flex_1()
-        .min_h(ladder.control)
-        .when_some(tallest, |field, tallest| field.max_h(tallest))
-        .px(design::space::LG)
-        .py(design::space::MD)
-        .text_type(ladder.body)
-        .border_1()
-        .border_color(match draft.note.is_empty() {
-            true => theme.border_strong,
-            false => theme.danger,
-        })
-        .bg(theme.background);
+    let lines = ladder.body.line.map(|line| line * FIELD_LINES);
+    let border = match draft.note.is_empty() {
+        true => theme.border_strong,
+        false => theme.danger,
+    };
+    let field = field.px(design::space::LG).text_type(ladder.body);
     let (glyph, name) = match editing {
         true => ("check", "Save edit"),
         false => ("send-horizontal", words::SEND),
@@ -341,16 +354,58 @@ fn field_row(
     )
     .filled(sendable)
     .enabled(sendable);
-    div()
+    let Some(tick) = tick else {
+        let tallest = lines.map(|lines| lines + design::space::MD * 2. + design::space::HAIR);
+        let field = field
+            .flex_1()
+            .min_h(ladder.control)
+            .when_some(tallest, |field, tallest| field.max_h(tallest))
+            .py(design::space::MD)
+            .border_1()
+            .border_color(border)
+            .bg(theme.background);
+        return div()
+            .flex()
+            .items_end()
+            .gap(design::space::SM)
+            .pl(design::space::BLOCK)
+            .pr(design::space::LG)
+            .py(design::space::SM)
+            .children(attach)
+            .child(field)
+            .child(send);
+    };
+    let tallest = lines.map(|lines| lines + design::space::MD + design::space::XXS);
+    let field = field
+        .min_h(ladder.hit)
+        .when_some(tallest, |field, tallest| field.max_h(tallest))
+        .pt(design::space::MD)
+        .pb(design::space::XXS);
+    let actions = div()
         .flex()
-        .items_end()
-        .gap(design::space::SM)
-        .pl(design::space::BLOCK)
-        .pr(design::space::LG)
-        .py(design::space::SM)
+        .items_center()
+        .gap(design::space::XS)
+        .px(design::space::XS)
         .children(attach)
+        .child(
+            tick.flex_1()
+                .min_w_0()
+                .text_type(ladder.small)
+                .text_color(theme.muted),
+        )
+        .child(send);
+    let card = div()
+        .flex()
+        .flex_col()
+        .border_1()
+        .border_color(border)
+        .bg(theme.background)
         .child(field)
-        .child(send)
+        .child(actions);
+    div()
+        .px(design::space::LG)
+        .py(design::space::XS)
+        .child(card)
 }
 
 fn attach_button(key: &str, click: Option<Click>, theme: &Theme, ladder: &Ladder) -> AnyElement {

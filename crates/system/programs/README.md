@@ -18,3 +18,21 @@ list of accounts (any of which acts as the holder) or the vote. The types, rules
 `Programs` program are always built; a view links them with `program` off, and the
 `program` feature adds the wasm exports. Its `tests/system.rs` founds ducktape's host
 over the bytes `make wasm-programs` built and drives every system program
+
+`Query::Sections { page }` lists running programs' code ids and custom-section
+layouts at the query height. Its `PageResponse` is bounded by default and
+resumes through `next`; `PageRequest::every()` explicitly requests all entries.
+`SectionLayout::Module` carries names and payload offsets and lengths in each
+code blob's body, `NoModule` means no module header or malformed section
+boundaries, and `Unread` explains a missing blob or unreadable section name.
+Only the selected page's codes are inspected, using header-sized reads and
+section names rather than reading the whole code or its section payloads.
+View-only entries remain separate in `Query::Roster`.
+
+`Query::Landed { page }` lists the changes that have landed, newest first: each one's height,
+the time of the block that took it in, the name it landed under, the change itself (`Change`, so
+its verb, code and names read from it) and the code it replaced, who scheduled it (null for the vote) and in which block and at what time, and what its
+code says it was built from. A change is listed once a fold takes it in: each schedule books
+`Op::Fold` (anyone) with the scheduler at the change's height, so the fold runs in the block the
+change lands in and its time is that block's. A cancelled change is never listed. Changes that
+landed before this record was kept are not listed. The Releases view counts them.

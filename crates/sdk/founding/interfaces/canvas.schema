@@ -1,0 +1,236 @@
+{
+  "declaration": "Interface<Op, Query, Reply, Returns<Op>>",
+  "definitions": [
+    [
+      "Entry",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "clock",
+                "u64"
+              ],
+              [
+                "diff",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<Op, Query, Reply, Returns<Op>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "Op"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<Op>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Push",
+              "Op__Push"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__Push",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ],
+              [
+                "diff",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Since",
+              "Query__Since"
+            ],
+            [
+              1,
+              "Clock",
+              "Query__Clock"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Clock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Since",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ],
+              [
+                "after",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Entries",
+              "Reply__Entries"
+            ],
+            [
+              1,
+              "Clock",
+              "Reply__Clock"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Clock",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Entries",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Entry>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<Op>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "Push",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Entry>",
+      {
+        "sequence": {
+          "elements": "Entry",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

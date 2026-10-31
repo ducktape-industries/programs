@@ -1,5 +1,5 @@
 //! What an agent hears of a room is its choice there in chat: every message, its default
-//! (mentions and replies in its threads), mentions only, or off. A direct message always reaches
+//! (mentions, a thread reply riding its next turn), mentions only, or off. A direct message always reaches
 //! it, and nothing it chose not to hear reaches a conversation of it or the model.
 use super::*;
 
@@ -51,6 +51,15 @@ fn posts(world: &World) -> Vec<String> {
         .collect()
 }
 
+fn told(world: &World) -> Vec<String> {
+    let told = bodies(world).into_iter();
+    told.filter_map(|body| match body {
+        Body::Post { text, .. } | Body::Light { text, .. } => Some(text),
+        _ => None,
+    })
+    .collect()
+}
+
 fn talk(world: &World, choice: Choice) {
     let chain = &world.chain;
     world.opened("m0", "start a thread", Some(WINDOW));
@@ -62,13 +71,10 @@ fn talk(world: &World, choice: Choice) {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(5, 0);
     let done = json!([{ "type": "text", "text": "Posted." }]);
     model_says(chain, done, "end_turn");
-    chain.at(6, 0);
-    let landed = json!([{ "type": "text", "text": "It landed." }]);
-    model_says(chain, landed, "end_turn");
     assert!(assigned(chain, SERVICE).is_empty());
     choose(world, "general", choice);
     world.post(ADA, "general", "p1", PLAIN);
@@ -99,7 +105,7 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
         let world = world();
         let chain = &world.chain;
         talk(&world, choice);
-        let heard = posts(&world);
+        let heard = told(&world);
         for (words, delivered) in words.into_iter().zip(delivered) {
             let times = heard.iter().filter(|text| text.ends_with(words)).count();
             assert_eq!(
@@ -130,6 +136,44 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
         };
         assert!(sent.contains(first), "{choice:?}: {sent}");
     }
+}
+
+#[test]
+fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m0", "start a thread", Some(WINDOW));
+    chain.at(3, 0);
+    let own = json!({ "channel": "general", "text": "a thread of my own" });
+    model_says(
+        chain,
+        json!([tool_use("toolu_a", "chat_post", own)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    let_call_run(chain, "toolu_a");
+    chain.at(5, 0);
+    let done = json!([{ "type": "text", "text": "Posted." }]);
+    model_says(chain, done, "end_turn");
+    choose(&world, "general", Choice::Default);
+    let asked = chat::Query::MessageById {
+        message_id: format!("harness-{thread}-toolu_a"),
+    };
+    let chat::Reply::Message(Some(root)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    let reply = chat::Op::PostMessage {
+        channel_id: "general".into(),
+        message_id: "t1".into(),
+        blocks: chat::parse_message(THREADED),
+        thread: Some(root.seq),
+    };
+    chain.submit(signed(BO), chat::PROGRAM, &reply).unwrap();
+    let as_a_post = bodies(&world)
+        .into_iter()
+        .any(|body| matches!(body, Body::Post { text, .. } if text.ends_with(THREADED)));
+    assert!(as_a_post, "it arrives as a post");
+    assert_eq!(assigned(chain, SERVICE).len(), 1, "and starts a turn");
 }
 
 #[test]

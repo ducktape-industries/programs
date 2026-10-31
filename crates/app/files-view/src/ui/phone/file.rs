@@ -5,12 +5,12 @@ use files::Node;
 use view::design::space;
 
 use super::*;
-use crate::state::{Holds, Opened, name_of};
+use crate::state::{Holds, Opened, is_page, name_of};
 
 pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
     let page = page("files-file", name_of(path).to_owned(), view, cx, k).caption(path.to_owned());
     let body = match view.file_at(path) {
-        Some(file) => opened(file, cx, k),
+        Some(file) => opened(view, file, cx, k),
         None => match view.file.failed() {
             Some(refusal) => refused("files-file", refusal, cx, k),
             None => quiet("files-file-reading", words::READING_FILE, k),
@@ -21,7 +21,7 @@ pub(super) fn file(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
         .into_any_element()
 }
 
-fn opened(file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
+fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
     let Some(entry) = file.file() else {
         let name = name_of(&file.path).to_owned();
         return design::empty_state(
@@ -34,29 +34,63 @@ fn opened(file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element();
     };
-    let facts = div()
-        .flex()
-        .flex_col()
+    let facts = design::section(&k.theme)
         .child(key_value(
             words::KIND,
             words::kind(&entry.node, file.holds()),
             k,
         ))
         .child(key_value(words::SIZE, words::size(file.size()), k));
-    let shown = match (&entry.node, file.holds(), file.text()) {
-        (Node::Symlink { target }, _, _) => {
-            key_value(words::TARGET, data(target.clone(), k), k).into_any_element()
-        }
-        (_, Holds::Picture, _) => picture(file, k),
-        (_, _, Some(text)) => text_block(text, file, cx, k),
-        (_, _, None) => quiet("files-not-text", words::not_text(file.size()), k),
+    let page = view.page_link(&file.path);
+    let shown = match (&entry.node, file.holds(), file.text(), page) {
+        (Node::Symlink { target }, _, _, _) => design::section(&k.theme)
+            .child(key_value(words::TARGET, data(target.clone(), k), k))
+            .into_any_element(),
+        (_, _, _, Some(link)) => artifact("files-html", link)
+            .open()
+            .w_full()
+            .into_any_element(),
+        (_, Holds::Picture, _, _) => picture(file, k),
+        (_, _, Some(text), _) => text_block(text, file, cx, k),
+        (_, _, None, _) => quiet("files-not-text", words::not_text(file.size()), k),
     };
     div()
         .flex()
         .flex_col()
         .child(facts)
+        .children(shown_as(view, &file.path, cx, k))
         .child(shown)
         .into_any_element()
+}
+
+fn shown_as(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElement> {
+    if !is_page(path) {
+        return None;
+    }
+    let held = path.to_owned();
+    let pick = cx.processor(move |view: &mut Files, index: usize, _window, cx| {
+        view.show_source(&held, index == 1);
+        cx.notify();
+    });
+    let toggle = design::segmented(
+        "files-shown-as",
+        words::SHOWN_AS,
+        &k.ladder,
+        &k.theme,
+        Some(usize::from(view.shows_source(path))),
+        [
+            (ElementId::from("files-preview"), words::SHOW_PREVIEW.into()),
+            (ElementId::from("files-code"), words::SHOW_CODE.into()),
+        ],
+        pick,
+    );
+    Some(
+        div()
+            .px(space::BLOCK)
+            .pt(space::SM)
+            .child(toggle)
+            .into_any_element(),
+    )
 }
 
 // The text in the data face, or a markdown file drawn, and, read only in

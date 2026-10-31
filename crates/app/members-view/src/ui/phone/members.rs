@@ -8,13 +8,13 @@
 //! (`Members::open`).
 use view::design::{self, CAPSULE_CLEARANCE, Ladder, Nav, space};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use super::parts::{face, name_line, quiet};
 use crate::{Group, Members, Roster, Row, name_or_number, standing_badge, words};
 
 const FILTER_ID: &str = "members-filter";
-const CHIP: Pixels = px(32.);
+const CHIP: Rems = design::rem(32.);
 const COUNT_ON_INK: f32 = 0.7;
 
 pub(super) fn page(
@@ -92,10 +92,8 @@ fn filter_row(
         view.cursor = None;
         cx.notify();
     });
-    let input = Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
-        .placeholder(words::FILTER_HINT);
+    let input =
+        Input::new(FILTER_ID, &view.filter, words::FILTER_LABEL).placeholder(words::FILTER_HINT);
     let field = design::field(input, ladder, theme).lead("search");
     div()
         .id("members-roster-title")
@@ -247,12 +245,12 @@ fn list(view: &Members, cx: &mut Context<Members>, ladder: &Ladder, theme: &Them
             )
             .child(members.len().to_string()),
         );
-        for row in members {
+        for (id, row) in view::keyed(members, |row| format!("members-row-{}", row.number)) {
             let place = Place {
                 active: index == active,
                 cursor: cursor == Some(index),
             };
-            list = list.child(member_row(view, row, place, cx, ladder, theme));
+            list = list.child(member_row(view, id, row, place, cx, ladder, theme));
             index += 1;
         }
     }
@@ -268,6 +266,7 @@ struct Place {
 
 fn member_row(
     view: &Members,
+    id: ElementId,
     row: &Row,
     place: Place,
     cx: &mut Context<Members>,
@@ -293,27 +292,24 @@ fn member_row(
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-    let element = design::pressed(
-        design::row(format!("members-row-{number}"), ladder, theme),
-        ladder,
-    )
-    .when(managed_by.is_some(), |row| row.min_h(ladder.row_tall))
-    .when(place.cursor, |row| row.bg(theme.surface_raised))
-    .aria_label(row.name.clone())
-    .aria_description(description)
-    .aria_selected(place.cursor)
-    .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
-    .child(design::lead(face(
-        row,
-        view.picture(row, cx),
-        ladder.avatar,
-        theme,
-    )))
-    .child(
-        design::row_words(name_line(row, me, ladder.body, ladder, theme))
-            .children(managed_by.map(|words| design::row_caption(words, ladder, theme))),
-    )
-    .child(tail)
-    .child(design::chevron(ladder, theme));
+    let element = design::pressed(design::row(id, ladder, theme), ladder)
+        .when(managed_by.is_some(), |row| row.min_h(ladder.row_tall))
+        .when(place.cursor, |row| row.bg(theme.surface_raised))
+        .aria_label(row.name.clone())
+        .aria_description(description)
+        .aria_selected(place.cursor)
+        .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.open(number, cx)))
+        .child(design::lead(face(
+            row,
+            view.picture(row, cx),
+            ladder.avatar,
+            theme,
+        )))
+        .child(
+            design::row_words(name_line(row, me, ladder.body, ladder, theme))
+                .children(managed_by.map(|words| design::row_caption(words, ladder, theme))),
+        )
+        .child(tail)
+        .child(design::chevron(ladder, theme));
     design::item(element, Role::ListBoxOption, place.active)
 }

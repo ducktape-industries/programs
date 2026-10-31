@@ -16,14 +16,18 @@ fn setup() -> (Rig, Story) {
 }
 
 fn merge(story: &Story, raw: bool, change: Option<u64>) -> Op {
+    merge_onto(story, raw, change, &story.root)
+}
+
+fn merge_onto(story: &Story, raw: bool, change: Option<u64>, target: &str) -> Op {
     if raw {
         Op::Merge {
             repo: REPO.into(),
             into: b"refs/heads/main".to_vec(),
             from: reference("feature"),
-            expected_into: story.root.clone(),
+            expected_into: target.to_owned(),
             expected_from: story.feature.clone(),
-            result: story.clean.clone(),
+            result: story.conflict.clone(),
             change,
         }
     } else {
@@ -31,7 +35,7 @@ fn merge(story: &Story, raw: bool, change: Option<u64>) -> Op {
             repo: REPO.into(),
             into: b"refs/heads/main".to_vec(),
             from: reference("feature"),
-            expected_into: story.root.clone(),
+            expected_into: target.to_owned(),
             expected_from: story.feature.clone(),
             message: Some("Reviewed delivery".into()),
             change,
@@ -57,7 +61,7 @@ fn submit(rig: &mut Rig, story: &Story, actor: &[u8], verdict: Verdict, base: Op
 }
 
 #[test]
-fn both_merge_apis_require_an_open_change_and_exact_pair_approval() {
+fn both_merge_apis_require_an_open_change_and_an_approved_source() {
     for raw in [false, true] {
         let (mut rig, story) = setup();
         rig.refused(&merge(&story, raw, None));
@@ -86,16 +90,6 @@ fn both_merge_apis_require_an_open_change_and_exact_pair_approval() {
             Some(story.root.clone()),
         );
         rig.refused(&merge(&story, raw, Some(1)));
-        submit(&mut rig, &story, b"reviewer", Verdict::Approve, None);
-        rig.refused(&merge(&story, raw, Some(1)));
-        submit(
-            &mut rig,
-            &story,
-            b"reviewer",
-            Verdict::Approve,
-            Some(story.clean.clone()),
-        );
-        rig.refused(&merge(&story, raw, Some(1)));
         submit(
             &mut rig,
             &story,
@@ -120,6 +114,34 @@ fn both_merge_apis_require_an_open_change_and_exact_pair_approval() {
             Some(story.root.clone()),
         );
         rig.execute(&merge(&story, raw, Some(1))).unwrap();
+    }
+}
+
+#[test]
+fn an_approval_holds_after_the_target_moves() {
+    for raw in [false, true] {
+        let (mut rig, story) = setup();
+        submit(
+            &mut rig,
+            &story,
+            b"reviewer",
+            Verdict::Approve,
+            Some(story.root.clone()),
+        );
+        rig.execute(&Op::Push {
+            repo: REPO.into(),
+            request: push_request(&[(
+                Oid::from_hex(Hash::Sha1, &story.root).unwrap(),
+                Oid::from_hex(Hash::Sha1, &story.clean).unwrap(),
+                "refs/heads/main",
+            )]),
+            pack: None,
+        })
+        .unwrap();
+        let error = rig.refused(&merge(&story, raw, Some(1)));
+        assert_eq!(error.code, code::STALE);
+        rig.execute(&merge_onto(&story, raw, Some(1), &story.clean))
+            .unwrap();
     }
 }
 

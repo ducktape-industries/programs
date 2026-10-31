@@ -1,5 +1,5 @@
-//! OpenAI's Responses API on the Codex surface a ChatGPT plan opens (`/backend-api/`) as the
-//! harness wire: a request's body under that surface's rules, its server-sent events folded into
+//! OpenAI's Responses API, under an account's base: the Codex surface a ChatGPT plan opens
+//! (`/backend-api/codex`) or the public API an API key opens (`/v1`), as the harness wire: a request's body under that surface's rules, its server-sent events folded into
 //! harness events, an answer that is no reply read as a failure, and a model's window.
 use std::collections::BTreeMap;
 
@@ -7,15 +7,46 @@ use serde_json::{Value, json};
 
 use crate::budget::{self, Budget, Window, header};
 use crate::{
-    Block, Class, Event, Failure, Lane, Message, Reply, Request, ServerTool, Shown, Stop, Thinking,
-    Usage, UserBlock,
+    Block, Class, Event, Failure, Lane, Message, Offered, Reply, Request, ServerTool, Shown, Stop,
+    Thinking, Usage, UserBlock,
 };
 
 pub const PROVIDER: &str = "openai";
 pub const INSTRUCTIONS: &str = "The developer message that opens this conversation, when there is one, carries your instructions.";
-pub const RESPONSES: &str = "/backend-api/codex/responses";
+pub const RESPONSES: &str = "/responses";
+pub const CLIENT_VERSION: &str = "0.165.0";
 const RETRY_AFTER: &str = "retry-after";
 const SESSION_HEADERS: [&str; 3] = ["session-id", "thread-id", "x-client-request-id"];
+
+pub fn listed() -> String {
+    format!("/models?client_version={CLIENT_VERSION}")
+}
+
+pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
+    let value: Value = serde_json::from_slice(body).ok()?;
+    if let Some(rows) = value.get("models").and_then(Value::as_array) {
+        let shown = |row: &&Value| {
+            let visibility = row.get("visibility").and_then(Value::as_str);
+            visibility.is_none_or(|visibility| visibility == "list")
+        };
+        let offered = rows.iter().filter(shown).filter_map(|row| {
+            let id = row.get("slug")?.as_str()?.to_owned();
+            let name = row.get("display_name").and_then(Value::as_str);
+            let name = name.unwrap_or(&id).to_owned();
+            Some(Offered { id, name })
+        });
+        return Some(offered.collect());
+    }
+    let rows = value.get("data")?.as_array()?;
+    let offered = rows.iter().filter_map(|row| {
+        let id = row.get("id")?.as_str()?.to_owned();
+        Some(Offered {
+            name: id.clone(),
+            id,
+        })
+    });
+    Some(offered.collect())
+}
 
 pub fn headers(request: &Request) -> Vec<(String, String)> {
     let fixed = [
@@ -301,8 +332,9 @@ fn opened_item(item: &Value) -> Option<Block> {
     })
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
+    reported_usage: Option<Usage>,
     asked: String,
     model: String,
     places: BTreeMap<u64, u64>,
@@ -317,6 +349,7 @@ pub struct Fold {
 impl Fold {
     pub fn new(asked: &str) -> Fold {
         Fold {
+            reported_usage: None,
             asked: asked.to_owned(),
             model: String::new(),
             places: BTreeMap::new(),
@@ -327,6 +360,10 @@ impl Fold {
             refused: false,
             ended: false,
         }
+    }
+
+    pub fn reported_usage(&self) -> Option<Usage> {
+        self.reported_usage
     }
 
     pub fn event(&mut self, data: &str) -> Vec<Event> {
@@ -447,6 +484,11 @@ impl Fold {
             model => model,
         };
         let (usage, prompt) = usage_of(&response["usage"]);
+        let complete = response["usage"]["input_tokens"]
+            .as_u64()
+            .zip(response["usage"]["output_tokens"].as_u64())
+            .is_some();
+        self.reported_usage = complete.then_some(usage);
         Event::Reply(Reply {
             model,
             lane: Lane::of(PROVIDER, &self.asked),

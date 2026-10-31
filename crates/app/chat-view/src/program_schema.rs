@@ -41,7 +41,7 @@ pub(crate) async fn read(host: &Host, program: &str, schemas: &Schemas) -> Schem
         .await
         .map_err(reading)?
         .ok_or_else(|| words::widget_no_code(program))?;
-    let section = custom_section(&code, ::program::schema::SECTION)
+    let section = ::program::section::find(&code, ::program::schema::SECTION)
         .ok_or_else(|| words::widget_no_schema(program));
     let interface = section.and_then(|section| {
         let interface = interface_of(program, section)?;
@@ -55,31 +55,4 @@ pub(crate) async fn read(host: &Host, program: &str, schemas: &Schemas) -> Schem
 fn interface_of(program: &str, section: &[u8]) -> Schema {
     let read = Interface::read(section).map_err(|_| words::widget_bad_schema(program))?;
     Ok(Rc::new(read))
-}
-
-fn custom_section<'m>(module: &'m [u8], name: &str) -> Option<&'m [u8]> {
-    let mut rest = module.strip_prefix(b"\0asm\x01\0\0\0")?;
-    while let Some((&id, after)) = rest.split_first() {
-        let (size, after) = leb(after)?;
-        let body = after.get(..size)?;
-        rest = &after[size..];
-        if id == 0 {
-            let (length, named) = leb(body)?;
-            if named.get(..length)? == name.as_bytes() {
-                return Some(&named[length..]);
-            }
-        }
-    }
-    None
-}
-
-fn leb(bytes: &[u8]) -> Option<(usize, &[u8])> {
-    let mut value = 0u32;
-    for (index, byte) in bytes.iter().take(5).enumerate() {
-        value |= u32::from(byte & 0x7f).checked_shl(7 * index as u32)?;
-        if byte & 0x80 == 0 {
-            return Some((value as usize, &bytes[index + 1..]));
-        }
-    }
-    None
 }

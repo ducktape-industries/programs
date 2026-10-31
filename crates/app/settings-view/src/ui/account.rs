@@ -27,7 +27,7 @@ pub(super) fn account(
                     theme,
                 ))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
-                .child(key_row(0, "Host key", key, theme, ladder))
+                .child(key_row(0, "Host key", key, true, None, theme, ladder))
                 .child(create_account(view, cx, theme, ladder))
                 .into_any_element()
         }
@@ -37,7 +37,7 @@ pub(super) fn account(
                 .gap_0()
                 .child(who(name, words::AGENT_KEY, None, None, theme))
                 .child(group("settings/keys", words::KEYS, Some(1), theme))
-                .child(key_row(0, "Host key", key, theme, ladder))
+                .child(key_row(0, "Host key", key, true, None, theme, ladder))
                 .child(secondary("settings/account/note", note, theme).pt(design::space::MD))
                 .into_any_element()
         }
@@ -45,9 +45,23 @@ pub(super) fn account(
         | Loadable::Reloading(Some(Seat::Account(account)), _) => {
             let kind = identity::view::kind(&account.kind, |_| None);
             let about = format!("{} · {kind}", words::account(account.number));
+            let mine = design::unhex(&view.session.signer).unwrap_or_default();
             let keys = account.keys.iter().enumerate().map(|(i, key)| {
-                key_row(i, key.label.as_deref().unwrap_or("Key"), key, theme, ladder)
+                let hex = abi::hex(&key.key);
+                let this = key.key == mine;
+                let label = key.label.as_deref().unwrap_or("Key");
+                let (said, press) = key_removal(view, cx, key, this, theme);
+                let row = key_row(i, label, key, this, said, theme, ladder).children(press);
+                let refused = view
+                    .remove_key
+                    .get(&key.key)
+                    .and_then(|form| problem(&format!("key/{hex}/remove"), form, "", theme));
+                column(format!("settings/key/{hex}/block"))
+                    .gap_0()
+                    .child(row)
+                    .children(refused)
             });
+            let keys: Vec<Stateful<Div>> = keys.collect();
             let picture = view.picture(account.avatar, cx);
             let has_picture = account.avatar.is_some();
             let presses =
@@ -62,14 +76,7 @@ pub(super) fn account(
                     theme,
                 ))
                 .children(keys)
-                .child(
-                    secondary(
-                        "settings/keys/help",
-                        "Add a device from the account menu.",
-                        theme,
-                    )
-                    .pt(design::space::MD),
-                )
+                .child(add_device(view, theme))
                 .into_any_element()
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
@@ -97,6 +104,26 @@ pub(super) fn account(
             secondary("settings/account/loading", words::READING, theme).into_any_element()
         }
     }
+}
+
+fn add_device(view: &Settings, theme: &Theme) -> Stateful<Div> {
+    if !view.shows_add_device {
+        return secondary(
+            "settings/keys/help",
+            words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
+            theme,
+        )
+        .pt(design::space::MD);
+    }
+    let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        cx.host()
+            .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
+    };
+    div()
+        .id("settings/keys/add")
+        .flex()
+        .pt(design::space::MD)
+        .child(button("settings/keys/add-device", words::ADD_DEVICE, theme).on_click(open))
 }
 
 fn who(
@@ -141,7 +168,15 @@ fn who(
         .children(presses)
 }
 
-fn key_row(i: usize, label: &str, key: &Key, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+fn key_row(
+    i: usize,
+    label: &str,
+    key: &Key,
+    this: bool,
+    said: Option<Stateful<Div>>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let hex = design::short_hex(&abi::hex(&key.key));
     div()
         .id(format!("settings/key/{i}"))
@@ -166,8 +201,18 @@ fn key_row(i: usize, label: &str, key: &Key, theme: &Theme, ladder: &Ladder) -> 
                     design::mono(hex)
                         .text_size(design::text::CAPTION)
                         .text_color(theme.muted),
-                ),
+                )
+                .children(said),
         )
+        .when(this, |row| {
+            row.child(design::badge(
+                format!("settings/key/{i}/this"),
+                words::THIS_DEVICE,
+                ladder,
+                theme.accent,
+                theme.accent_soft,
+            ))
+        })
         .when(key.validator, |row| {
             row.child(design::badge(
                 format!("settings/key/{i}/validator"),
@@ -177,6 +222,35 @@ fn key_row(i: usize, label: &str, key: &Key, theme: &Theme, ladder: &Ladder) -> 
                 theme.success_soft,
             ))
         })
+}
+
+fn key_removal(
+    view: &Settings,
+    cx: &mut Context<Settings>,
+    key: &Key,
+    this: bool,
+    theme: &Theme,
+) -> (Option<Stateful<Div>>, Option<Stateful<Div>>) {
+    let hex = abi::hex(&key.key);
+    let (verb, said) = words::removal(key.removal, this);
+    let busy = view.remove_key.get(&key.key).is_some_and(|form| form.busy);
+    let said = said.map(|said| secondary(format!("settings/key/{hex}/agreed"), said, theme));
+    let removed = key.key.clone();
+    let press = verb.map(|verb| {
+        let pressed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.remove_key(removed.clone(), cx)
+        });
+        submit(
+            &format!("settings/key/{hex}/remove"),
+            verb,
+            words::WORKING,
+            busy,
+            false,
+            theme,
+            pressed,
+        )
+    });
+    (said, press)
 }
 
 fn create_account(
@@ -252,11 +326,11 @@ fn agents(
 ) -> AnyElement {
     let create = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_create_agent(cx));
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
-    let rows: Vec<AnyElement> = account
-        .agents
-        .iter()
-        .map(|agent| self::agent(view, agent, cx, theme, ladder))
-        .collect();
+    let rows: Vec<AnyElement> = view::keyed(&account.agents, |agent| {
+        format!("settings/agents/{}", agent.number)
+    })
+    .map(|(id, agent)| self::agent(view, id, agent, cx, theme, ladder))
+    .collect();
     let create_control = div()
         .flex()
         .gap(design::space::SM)
@@ -337,6 +411,7 @@ fn agents(
 
 fn agent(
     view: &Settings,
+    row_id: ElementId,
     agent: &Agent,
     cx: &mut Context<Settings>,
     theme: &Theme,
@@ -419,7 +494,7 @@ fn agent(
         theme,
     );
     let row = div()
-        .id(format!("settings/agents/{number}"))
+        .id(row_id)
         .flex()
         .flex_wrap()
         .items_center()
@@ -530,44 +605,48 @@ fn people(
 ) -> Stateful<Div> {
     let number = agent.number;
     let listed = agent.ownership.listed();
-    let rows: Vec<Stateful<Div>> = listed
-        .iter()
-        .map(|party| {
-            let name = agent.party_name(party);
-            let id = words::party_id(party);
-            let removed = party.clone();
-            let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-                v.remove_listed_person(number, &removed, cx)
-            });
-            div()
-                .id(format!("settings/agents/{number}/answers/{id}"))
-                .flex()
-                .items_center()
-                .gap(design::space::LG)
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .items_baseline()
-                        .gap(design::space::SM)
-                        .child(div().child(name))
-                        .child(
-                            design::mono(words::party(party))
-                                .text_size(design::text::CAPTION)
-                                .text_color(theme.muted),
-                        ),
-                )
-                .child(submit(
-                    &format!("settings/agents/{number}/answers/{id}/remove"),
-                    words::REMOVE,
-                    words::WORKING,
-                    busy,
-                    false,
-                    theme,
-                    remove,
-                ))
-        })
-        .collect();
+    let rows: Vec<Stateful<Div>> = view::keyed(listed.iter(), |party| {
+        format!(
+            "settings/agents/{number}/answers/{}",
+            words::party_id(party)
+        )
+    })
+    .map(|(row_id, party)| {
+        let name = agent.party_name(party);
+        let id = words::party_id(party);
+        let removed = party.clone();
+        let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.remove_listed_person(number, &removed, cx)
+        });
+        div()
+            .id(row_id)
+            .flex()
+            .items_center()
+            .gap(design::space::LG)
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_baseline()
+                    .gap(design::space::SM)
+                    .child(div().child(name))
+                    .child(
+                        design::mono(words::party(party))
+                            .text_size(design::text::CAPTION)
+                            .text_color(theme.muted),
+                    ),
+            )
+            .child(submit(
+                &format!("settings/agents/{number}/answers/{id}/remove"),
+                words::REMOVE,
+                words::WORKING,
+                busy,
+                false,
+                theme,
+                remove,
+            ))
+    })
+    .collect();
     let empty = listed.is_empty().then(|| {
         secondary(
             format!("settings/agents/{number}/answers/none"),

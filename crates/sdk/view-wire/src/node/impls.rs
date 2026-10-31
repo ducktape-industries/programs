@@ -28,6 +28,7 @@ impl Node {
             | Self::Sheet { id, .. }
             | Self::Web { id, .. }
             | Self::Camera { id, .. }
+            | Self::Screen { id, .. }
             | Self::Microphone { id, .. }
             | Self::Remote { id, .. }
             | Self::Artifact { id, .. } => Some(id),
@@ -53,6 +54,18 @@ impl Node {
         }
     }
 
+    pub fn interactivity_mut(&mut self) -> Option<&mut crate::Interactivity> {
+        match self {
+            Self::Container(crate::ContainerNode { interactivity, .. })
+            | Self::UniformList { interactivity, .. }
+            | Self::List { interactivity, .. }
+            | Self::ResizeHandle { interactivity, .. }
+            | Self::Image { interactivity, .. }
+            | Self::Svg { interactivity, .. } => interactivity.as_deref_mut(),
+            _ => None,
+        }
+    }
+
     /// The style the node was authored with, by its id in the tree's
     /// table; `Anchored`, `Deferred` and `Space` carry none.
     pub fn style(&self) -> Option<StyleId> {
@@ -74,6 +87,7 @@ impl Node {
             | Self::Camera { style, .. }
             | Self::Microphone { style, .. }
             | Self::Remote { style, .. }
+            | Self::Screen { style, .. }
             | Self::Artifact { style, .. } => Some(*style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {
                 None
@@ -103,6 +117,7 @@ impl Node {
             | Self::Camera { style, .. }
             | Self::Microphone { style, .. }
             | Self::Remote { style, .. }
+            | Self::Screen { style, .. }
             | Self::Artifact { style, .. } => visit(style),
             Self::Anchored { .. } | Self::Deferred { .. } | Self::Space | Self::Unknown { .. } => {}
         }
@@ -145,14 +160,17 @@ impl Node {
         }
     }
 
-    /// The live track the piece publishes into (a camera's or a
-    /// microphone's `publish`) or plays ([`Node::Remote`]); `None` for
-    /// every other node.
-    pub fn live_track(&self) -> Option<&crate::methods::LiveTrack> {
+    /// Every live track the piece publishes into (a camera's or a
+    /// microphone's `publish`, a screen's `publish` and `audio`) or plays
+    /// ([`Node::Remote`]); none for every other node.
+    pub fn live_tracks(&self) -> Vec<&crate::methods::LiveTrack> {
         match self {
-            Self::Camera { publish, .. } | Self::Microphone { publish, .. } => publish.as_ref(),
-            Self::Remote { track, .. } => Some(track),
-            _ => None,
+            Self::Camera { publish, .. } | Self::Microphone { publish, .. } => {
+                publish.iter().collect()
+            }
+            Self::Screen { publish, audio, .. } => publish.iter().chain(audio).collect(),
+            Self::Remote { track, .. } => vec![track],
+            _ => Vec::new(),
         }
     }
 
@@ -175,6 +193,12 @@ impl Node {
             } => &[Capability::Microphone, Capability::Live],
             Self::Remote { .. } => &[Capability::Live],
             Self::Artifact { .. } => &[Capability::Artifact],
+            Self::Screen {
+                publish: None,
+                audio: None,
+                ..
+            } => &[Capability::Screen],
+            Self::Screen { .. } => &[Capability::Screen, Capability::Live],
             Self::RichText { .. }
             | Self::Anchored { .. }
             | Self::UniformList { .. }
@@ -226,6 +250,7 @@ impl Node {
             | Self::Camera { .. }
             | Self::Microphone { .. }
             | Self::Remote { .. }
+            | Self::Screen { .. }
             | Self::Artifact { .. } => &[],
         }
     }
@@ -264,6 +289,7 @@ impl Node {
             | Self::Camera { .. }
             | Self::Microphone { .. }
             | Self::Remote { .. }
+            | Self::Screen { .. }
             | Self::Artifact { .. } => &mut [],
         }
     }
@@ -297,6 +323,7 @@ impl Node {
             | Self::Camera { .. }
             | Self::Microphone { .. }
             | Self::Remote { .. }
+            | Self::Screen { .. }
             | Self::Artifact { .. } => None,
         }
     }

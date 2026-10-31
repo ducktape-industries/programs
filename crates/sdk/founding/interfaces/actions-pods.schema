@@ -213,6 +213,11 @@
               5,
               "SetConcurrent",
               "Op__SetConcurrent"
+            ],
+            [
+              6,
+              "Register",
+              "Op__Register"
             ]
           ]
         }
@@ -239,6 +244,14 @@
               "Offer"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__Register",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

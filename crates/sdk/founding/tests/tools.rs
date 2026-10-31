@@ -1,6 +1,6 @@
 use borsh_json::discover::{Side, unfold};
 use borsh_json::tools::{check, read, section};
-use borsh_json::{Interface, decode, encode, variants};
+use borsh_json::{Interface, decode, encode, spelled, variants};
 
 fn every() -> impl Iterator<Item = &'static str> {
     founding::PROGRAMS
@@ -51,7 +51,7 @@ fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
             (Side::Query, interface.query.as_str(), "query"),
         ] {
             for name in variants(&interface.schema, declaration) {
-                let Ok(unfolded) = unfold(program, &interface, &told, side, &name) else {
+                let Ok(unfolded) = unfold(program, &interface, &told, side, &spelled(&name)) else {
                     broken.push(format!("{program} {root} {name}: does not unfold"));
                     continue;
                 };

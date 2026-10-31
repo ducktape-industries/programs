@@ -6,6 +6,7 @@ use view::methods::{HostSession, Invite, InviteCreate, Session, Submit};
 use view::testing::{StreamSender, TestAppContext};
 use view::{Theme, wire};
 
+mod keys;
 mod phone;
 mod photo;
 mod policies;
@@ -231,6 +232,15 @@ fn seated(state: &str, dark: bool) -> (TestAppContext, StreamSender<HostSession>
             Ok(view::methods::Hosted {
                 level: view::wire::WIRE_LEVEL,
                 kinds: Vec::new(),
+            })
+        }),
+        "before-add-device" => cx.host().handle::<view::methods::HostMethods>(|()| {
+            Ok(view::methods::Hosted {
+                level: view::methods::Place::ADD_DEVICE_SINCE_LEVEL - 1,
+                kinds: view::methods::ALL
+                    .iter()
+                    .map(|kind| (*kind).to_owned())
+                    .collect(),
             })
         }),
         _ => {}

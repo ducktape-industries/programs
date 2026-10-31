@@ -1,7 +1,8 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
-//! reader by the key: the read cursors (the unread dots, the notifier's counts), the frequent
-//! reactions, the room list's folders the reader closed, and the rooms opened here.
-use std::collections::{BTreeMap, BTreeSet};
+//! reader by the key: the read cursors (the unread dots, the notifier's counts), the recent
+//! reactions and skin tone, the folders the reader closed, the rooms opened here, the spec ops
+//! settled and whether long messages fold.
+use std::collections::BTreeSet;
 
 use view::prelude::*;
 use view::store;
@@ -10,9 +11,12 @@ use crate::Chat;
 use crate::room_list::Entry;
 
 const EMOJI: &str = "emoji";
+const TONE: &str = "tone";
 const OPENED: &str = "opened";
 const FOLDERS: &str = "folders";
 const ORDER: &str = "order";
+const SETTLED: &str = "settled";
+const FOLDING: &str = "fold";
 
 impl Chat {
     fn reads_key(&self) -> Option<String> {
@@ -20,11 +24,10 @@ impl Chat {
     }
 
     pub(crate) fn load_kept(&mut self, cx: &mut Context<Self>) {
-        self.reads.kept = None;
         self.load_order(cx);
-        let Some(key) = self.reads_key() else {
+        if self.reads_key().is_none() {
             return;
-        };
+        }
         let emoji = store::get::<Vec<String>>(&cx.host(), EMOJI);
         cx.land(emoji, move |chat, emoji, cx| {
             cx.notify();
@@ -40,6 +43,15 @@ impl Chat {
             chat.recent_emoji.truncate(crate::emoji::RECENT);
         })
         .detach();
+        let tone = store::get::<usize>(&cx.host(), TONE);
+        cx.land(tone, |chat, tone, cx| match tone {
+            Ok(tone) => {
+                chat.skin_tone = tone.unwrap_or_default();
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the kept skin tone", &refusal),
+        })
+        .detach();
         let folders = store::get::<BTreeSet<String>>(&cx.host(), FOLDERS);
         cx.land(folders, |chat, folders, cx| match folders {
             Ok(closed) => {
@@ -49,8 +61,18 @@ impl Chat {
             Err(refusal) => cx.log_refused("the closed folders", &refusal),
         })
         .detach();
+        let folding = store::get::<bool>(&cx.host(), FOLDING);
+        cx.land(folding, |chat, folding, cx| match folding {
+            Ok(on) => {
+                chat.folds.on = on.unwrap_or_default();
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the fold setting", &refusal),
+        })
+        .detach();
         self.load_opened(cx);
-        self.load_reads(key, cx);
+        self.load_settled(cx);
+        self.load_reads(cx);
     }
 
     pub(crate) fn order_key(&self) -> Option<String> {
@@ -135,61 +157,55 @@ impl Chat {
         store::set(&cx.host(), &key, Some(&self.opened));
     }
 
-    fn load_reads(&mut self, key: String, cx: &mut Context<Self>) {
-        let reads = store::get::<BTreeMap<String, u64>>(&cx.host(), &key);
-        cx.land(reads, move |chat, reads, cx| {
-            cx.notify();
-            match reads {
-                Ok(reads) => chat.reads_landed(key, reads.unwrap_or_default(), cx),
-                Err(_) if chat.reads_key().as_ref() != Some(&key) => {}
-                Err(refusal) => {
-                    cx.host().log(format!(
-                        "read cursors not loaded, starting from this session: {refusal}"
-                    ));
-                    chat.reads_landed(key, BTreeMap::new(), cx);
-                    chat.reads.written.clear();
-                    chat.save_reads(cx);
+    pub(crate) fn save_emoji(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), EMOJI, Some(&self.recent_emoji));
+    }
+
+    pub(crate) fn save_tone(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), TONE, Some(&self.skin_tone));
+    }
+
+    pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), FOLDERS, Some(&self.closed_folders));
+    }
+
+    pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), FOLDING, Some(&self.folds.on));
+    }
+
+    fn settled_key(&self) -> Option<String> {
+        self.reads_key().map(|key| format!("{key}/{SETTLED}"))
+    }
+
+    fn load_settled(&mut self, cx: &mut Context<Self>) {
+        self.specs.settled_kept = None;
+        let Some(key) = self.settled_key() else {
+            return;
+        };
+        let settled = store::get::<crate::specs::Kept>(&cx.host(), &key);
+        cx.land(settled, move |chat, settled, cx| {
+            if chat.settled_key().as_ref() != Some(&key) {
+                return;
+            }
+            match settled {
+                Ok(settled) => {
+                    let loaded = settled.unwrap_or_default();
+                    chat.specs.keep(loaded.clone());
+                    chat.specs.settled_kept = Some(key);
+                    if chat.specs.kept() != loaded {
+                        chat.save_settled(cx);
+                    }
+                    cx.notify();
                 }
+                Err(refusal) => cx.log_refused("the settled spec ops", &refusal),
             }
         })
         .detach();
     }
 
-    fn reads_landed(&mut self, key: String, kept: BTreeMap<String, u64>, cx: &mut Context<Self>) {
-        if self.reads_key().as_ref() != Some(&key) {
-            return;
+    pub(crate) fn save_settled(&self, cx: &mut Context<Self>) {
+        if let Some(key) = &self.specs.settled_kept {
+            store::set(&cx.host(), key, Some(&self.specs.kept()));
         }
-        let viewing = self.viewing();
-        for (room, seq) in kept {
-            if Some(&room) != viewing.as_ref() {
-                self.reads.cursors.insert(room, seq);
-            }
-        }
-        self.reads.written = self.reads.cursors.clone();
-        self.reads.kept = Some(key);
-        if let Some(list) = self.channels.ready().cloned() {
-            self.channels_landed(list, cx);
-        }
-    }
-
-    pub(crate) fn save_reads(&mut self, cx: &mut Context<Self>) {
-        let key = self.reads_key();
-        if key.is_none() || key != self.reads.kept || self.reads.written == self.reads.cursors {
-            return;
-        }
-        store::set(
-            &cx.host(),
-            key.as_deref().unwrap_or_default(),
-            Some(&self.reads.cursors),
-        );
-        self.reads.written = self.reads.cursors.clone();
-    }
-
-    pub(crate) fn save_emoji(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), EMOJI, Some(&self.recent_emoji));
-    }
-
-    pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
-        store::set(&cx.host(), FOLDERS, Some(&self.closed_folders));
     }
 }

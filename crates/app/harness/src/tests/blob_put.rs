@@ -46,7 +46,7 @@ fn ran(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, 0);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 
@@ -88,13 +88,13 @@ fn the_agents_text_is_put_as_a_part_and_an_egress_request_names_it_as_its_body()
         "request": { "http": {
             "service": PODS,
             "head": {
-                "method": "Post",
+                "method": "post",
                 "target": "/v1/pods",
                 "headers": [["content-type", "application/json"]],
             },
             "body": [put["in_network_call"]],
         } },
-        "delivery": "Whole",
+        "delivery": "whole",
         "wait": null,
     } } });
     ran(chain, 5, &[("c1", "network_call", request)]);
@@ -205,11 +205,11 @@ fn content_or_source_is_given_alone_and_the_hash_and_the_kind_are_the_networks()
     for (call, problem) in &refused {
         assert!(problem.starts_with("blob_put input"), "{call}: {problem}");
     }
-    assert_eq!(assigned(chain, RELAY).len(), 2);
+    assert!(assigned(chain, RELAY).is_empty());
 
     chain.at(4, 0);
-    relay_back(chain, "p_sha1");
-    relay_back(chain, "p_words");
+    let_call_run(chain, "p_sha1");
+    let_call_run(chain, "p_words");
     let git = "ce013625030ba8dba906f756967f9e9ca394464a";
     let sha1 = json_of(chain, thread, "p_sha1");
     assert_eq!(sha1["blob"], format!("sha1:{git}"));

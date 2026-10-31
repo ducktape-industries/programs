@@ -16,11 +16,14 @@ use crate::{ChannelInfo, ChannelRow, MsgRow, Principal, ReactedBy, Reply, plain_
 
 pub(crate) fn seen_by(
     ctx: &QueryCtx,
+    reader: &Reader,
     mut reply: Reply,
     viewer: Vec<Principal>,
 ) -> Result<Reply, Error> {
+    let mut quoting = crate::quoted::Quoting::new(ctx, reader);
     for row in rows_in(&mut reply) {
         mark_reacted(ctx, &viewer, row);
+        quoting.fill(row)?;
     }
     Ok(reply)
 }
@@ -109,12 +112,15 @@ pub(crate) fn attention(
     author: Principal,
 ) -> Result<Option<MsgRow>, Error> {
     let channel_id = channel_id.to_owned();
-    let newest = ANSWERED.prefix_of(&(channel_id.clone(), author)).limit(1);
-    ANSWERED
-        .scan(ctx, newest)?
-        .first()
-        .map(|(_, root)| message(ctx, &channel_id, *root))
-        .transpose()
+    let mut newest = ANSWERED.prefix_of(&(channel_id.clone(), author)).limit(1);
+    while let Some((key, root)) = ANSWERED.scan(ctx, newest.clone())?.into_iter().next() {
+        let row = message(ctx, &channel_id, root)?;
+        if !row.deleted {
+            return Ok(Some(row));
+        }
+        newest = newest.after(ANSWERED.key(&key));
+    }
+    Ok(None)
 }
 
 pub(crate) fn roots(
@@ -349,6 +355,12 @@ pub(crate) fn clients(
         .collect()
 }
 
+pub(crate) fn in_timeline(ctx: &QueryCtx, channel_id: &str, seqs: &[u64]) -> Vec<u64> {
+    let channel_id = channel_id.to_owned();
+    let shown = |seq: &u64| ROOTS.has(ctx, &(channel_id.clone(), newest_first(*seq)));
+    seqs.iter().copied().filter(shown).collect()
+}
+
 // who is answering in `channel_id`, each draft's pieces folded into its text
 /// Every message row a reply carries.
 fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
@@ -359,6 +371,16 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         Reply::Messages(rows) => rows.iter_mut().collect(),
         Reply::Thread { root, replies } => root.iter_mut().chain(&mut replies.items).collect(),
         Reply::Message(row) | Reply::Attention(row) => row.iter_mut().collect(),
+        Reply::Unreads(page) | Reply::ForMe(page) => (page.items.iter_mut())
+            .flat_map(|place| place.root.iter_mut().chain(&mut place.rows))
+            .collect(),
+        Reply::Asks(page) => (page.items.iter_mut())
+            .flat_map(|place| {
+                (place.root.iter_mut())
+                    .chain(&mut place.asks)
+                    .chain(&mut place.rows)
+            })
+            .collect(),
         Reply::Channels(_)
         | Reply::Channel(_)
         | Reply::Members(_)
@@ -373,6 +395,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Names(_)
         | Reply::PostedIn(_)
         | Reply::ChosenBy(_)
+        | Reply::ReadCounts(_)
         | Reply::Unread(_)
         | Reply::Busy(_)
         | Reply::Holders(_)
@@ -385,7 +408,11 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Wraps(_)
         | Reply::Sealed(_)
         | Reply::Quoted(_)
-        | Reply::LinkPreviews(_) => vec![],
+        | Reply::LinkPreviews(_)
+        | Reply::InTimeline(_)
+        | Reply::Emojis(_)
+        | Reply::Concerned(_)
+        | Reply::Attached(_) => vec![],
     }
 }
 

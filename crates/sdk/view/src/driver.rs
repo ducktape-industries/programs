@@ -1,4 +1,5 @@
 use crate::context::Callback;
+use crate::web::PageSocket;
 use crate::{
     App, Context, Entity, Host, IntoElement, Lowering, Theme, View, executor, px, slots, wire,
 };
@@ -179,10 +180,26 @@ impl<V: View> Driver<V> {
                 self.route(handler, &event.into_gpui())
             }
             wire::Event::Pinch { handler, event, .. } => self.route(handler, &event.into_gpui()),
-            wire::Event::KeyDown { handler, event, .. } => self.route(handler, &event.into_gpui()),
-            wire::Event::KeyUp { handler, event, .. } => self.route(handler, &event.into_gpui()),
+            wire::Event::KeyDown { handler, event, .. } => {
+                let at = std::time::Duration::from_micros(event.at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.event_at.set(None);
+                callback
+            }
+            wire::Event::KeyUp { handler, event, .. } => {
+                let at = std::time::Duration::from_micros(event.at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.event_at.set(None);
+                callback
+            }
             wire::Event::ModifiersChanged { handler, event } => {
-                self.route(handler, &event.into_gpui())
+                let at = std::time::Duration::from_micros(event.at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &event.into_gpui());
+                self.app.inner.event_at.set(None);
+                callback
             }
             wire::Event::Hover { handler, hovered } => self.route(handler, &hovered),
             wire::Event::Back { handler } => self.route(handler, &crate::BackEvent),
@@ -270,10 +287,19 @@ impl<V: View> Driver<V> {
                 }
                 None
             }
-            wire::Event::Viewport { width, height } => {
+            wire::Event::Viewport { width, height, rem } => {
                 let side = |v: f32| px(if v.is_finite() { v.max(0.) } else { 0. });
                 let viewport = gpui::size(side(width), side(height));
-                if self.app.inner.viewport.replace(viewport) != viewport {
+                let rem_is_a_size = rem.is_finite() && rem > 0.;
+                let rem = px(if rem_is_a_size {
+                    rem
+                } else {
+                    crate::design::ROOT as f32
+                });
+                let viewport_moved = self.app.inner.viewport.replace(viewport) != viewport;
+                let rem_moved = self.app.inner.rem.replace(rem) != rem;
+                let layout_moved = viewport_moved || rem_moved;
+                if layout_moved {
                     self.app.inner.memos.borrow_mut().forget();
                     self.app.notify();
                 }
@@ -299,7 +325,25 @@ impl<V: View> Driver<V> {
             }
             wire::Event::A11yAction { handler, data } => self.route(handler, &data),
             wire::Event::Web { handler, state } => self.route(handler, &state),
+            wire::Event::WebSocket {
+                handler,
+                socket,
+                event,
+            } => self.route(handler, &PageSocket { socket, event }),
+            wire::Event::WebOpen { handler, url } => self.route(handler, &url),
             wire::Event::Media { handler, state } => self.route(handler, &state),
+            wire::Event::AnimationFrame {
+                elapsed_micros,
+                requests_through,
+                at_micros,
+            } => {
+                let frame = crate::AnimationFrame {
+                    at: std::time::Duration::from_micros(at_micros),
+                    elapsed: std::time::Duration::from_micros(elapsed_micros),
+                };
+                self.animation_frame(frame, requests_through);
+                None
+            }
             wire::Event::Unknown { .. } => None,
         }
     }
@@ -397,6 +441,13 @@ impl<V: View> Driver<V> {
             cancels,
             unchanged,
             busy: self.busy,
+            animation_frame: self
+                .app
+                .inner
+                .animation_frames
+                .borrow()
+                .last()
+                .map(|(id, _)| *id),
         }
     }
 
@@ -450,7 +501,13 @@ impl<V: View> Driver<V> {
             spent.render += started.elapsed();
             let started = Clock::now();
             let mut lowering = Lowering::new(&mut window, app);
-            let root = lowering.entity(entity.id, |lowering| lowering.lower_element(element));
+            let mut root = lowering.entity(entity.id, |lowering| lowering.lower_element(element));
+            if lacking {
+                back_at_the_root(&mut root);
+            }
+            if let Some(back) = lowering.child_back() {
+                back_of_a_child_at_the_root(&mut root, back);
+            }
             spent.lowered += lowering.lowered();
             spent.lower += started.elapsed();
             root
@@ -510,6 +567,23 @@ impl<V: View> Driver<V> {
         None
     }
 
+    fn animation_frame(&mut self, frame: crate::AnimationFrame, requests_through: u64) {
+        let answered = {
+            let mut standing = self.app.inner.animation_frames.borrow_mut();
+            let (answered, later): (Vec<_>, Vec<_>) = std::mem::take(&mut *standing)
+                .into_iter()
+                .partition(|(id, _)| *id <= requests_through);
+            *standing = later;
+            answered
+        };
+        self.app.inner.event_at.set(Some(frame.at));
+        for (_, callback) in answered {
+            let mut window = self.app.window();
+            callback(&frame, &mut window, &mut self.app);
+        }
+        self.app.inner.event_at.set(None);
+    }
+
     fn settle(&mut self) {
         self.busy |= self.app.settle();
     }
@@ -539,6 +613,27 @@ fn older_host(view: crate::AnyElement, theme: &Theme, touch: bool) -> crate::Any
         .child(line)
         .child(div().flex_1().min_h_0().flex().flex_col().child(view))
         .into_any_element()
+}
+
+fn back_at_the_root(root: &mut wire::Node) {
+    let Some(back) = root
+        .children_mut()
+        .get_mut(1)
+        .and_then(|frame| frame.children_mut().first_mut())
+        .and_then(wire::Node::interactivity_mut)
+        .and_then(|interactivity| interactivity.on_back.take())
+    else {
+        return;
+    };
+    if let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root {
+        interactivity.get_or_insert_default().on_back = Some(back);
+    }
+}
+
+fn back_of_a_child_at_the_root(root: &mut wire::Node, back: u32) {
+    if let wire::Node::Container(wire::ContainerNode { interactivity, .. }) = root {
+        interactivity.get_or_insert_default().on_back = Some(back);
+    }
 }
 
 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]

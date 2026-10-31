@@ -15,9 +15,7 @@ pub(crate) async fn accounts(host: Host) -> Result<Accounts, Error> {
             },
         })
         .await?;
-    let (list, hidden) = list
-        .into_iter()
-        .partition(|account: &identity::Account| identity::view::listed(&account.kind()));
+    let (list, hidden) = list.into_iter().partition(identity::view::account_listed);
     Ok(Accounts { list, hidden })
 }
 

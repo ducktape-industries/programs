@@ -286,7 +286,7 @@ fn replay(tape: &mut Tape) {
                 base: Some(story.root.clone()),
                 head: story.feature.clone(),
                 path: Some(path.as_bytes().to_vec()),
-                page: PageRequest::first(2),
+                page: PageRequest::first(128),
             },
         );
     }

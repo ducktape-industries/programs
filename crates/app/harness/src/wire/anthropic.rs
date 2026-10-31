@@ -26,7 +26,8 @@ pub(crate) fn summarize(instruction: &str) -> String {
     )
 }
 const IMAGE_BASE64: u64 = 5 * 1024 * 1024;
-const IMAGE_SIDE: u32 = 8000;
+pub(super) const IMAGE_SIDE: u32 = 8000;
+pub(super) const LONGEST_IMAGE_SIDE_LOOKED_AT: u32 = 1568;
 
 pub(crate) fn head() -> Head {
     let headers = vec![
@@ -61,7 +62,7 @@ pub(crate) fn awaited(asked: &Head) -> Option<Awaited> {
 }
 
 fn cached() -> Value {
-    json!({ "type": "ephemeral" })
+    json!({ "type": "ephemeral", "ttl": "1h" })
 }
 
 fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
@@ -69,7 +70,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
         json!({
             "name": entry.name,
             "description": entry.description,
-            "input_schema": (entry.schema)(),
+            "input_schema": crate::tools::offered((entry.schema)(), entry.answer),
             "eager_input_streaming": true,
         })
     });
@@ -77,7 +78,7 @@ fn definitions(files: &[tools::file::FileTool]) -> Vec<Value> {
         json!({
             "name": tool.name,
             "description": format!("{} (tool file {})", tool.description, tool.path),
-            "input_schema": tool.schema(),
+            "input_schema": crate::tools::offered(tool.schema(), tool.answer),
             "eager_input_streaming": true,
         })
     });
@@ -703,7 +704,15 @@ fn summary(response: &Response) -> Result<Summary, String> {
         .filter(|iteration| iteration["type"] == "compaction")
         .filter_map(|iteration| iteration["output_tokens"].as_u64())
         .sum();
+    let usage = model_wire::anthropic::summary_usage(&value["usage"]).map(|usage| Usage {
+        input: usage.input,
+        output: usage.output,
+        cache_read: usage.cache_read,
+        cache_write: usage.cache_write,
+    });
     Ok(Summary {
+        model: value["model"].as_str().map(str::to_owned),
+        usage,
         block: Value::Object(present).to_string(),
         tokens,
     })

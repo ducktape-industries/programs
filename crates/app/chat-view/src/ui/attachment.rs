@@ -11,6 +11,7 @@ use view::prelude::*;
 use super::button;
 use super::dialogs::INSET;
 use crate::attach::{Enlarged, Picture, Unread};
+use crate::copy_picture::Holder;
 use crate::{Chat, words};
 
 const FILE_W: Pixels = px(360.);
@@ -37,6 +38,7 @@ pub(crate) fn view(
     chat: &Chat,
     id: String,
     file: &Attachment,
+    holder: Option<Holder>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -77,7 +79,7 @@ pub(crate) fn view(
         let picture = drawn(picture, (FILE_W.into(), PICTURE_H.into()), name, theme)
             .max_w_full()
             .id(format!("{id}/picture"));
-        return div()
+        let button = div()
             .id(id)
             .relative()
             .self_start()
@@ -88,8 +90,17 @@ pub(crate) fn view(
             .focusable()
             .on_click(open)
             .child(picture)
-            .children(note)
-            .into_any_element();
+            .children(note);
+        return match holder {
+            Some(holder) => {
+                crate::copy_picture::opens_its_menu(button, key.clone(), holder, touch, cx)
+                    .into_any_element()
+            }
+            None => button.into_any_element(),
+        };
+    }
+    if let Some(text) = shown.and_then(|shown| shown.text.as_deref()) {
+        return crate::ui::snippet::view(chat, id, file, text, cx, theme, ladder);
     }
     let saves = shown.is_some_and(|shown| shown.chunks.is_some());
     let save = {
@@ -110,15 +121,32 @@ pub(crate) fn view(
         false => "file",
     };
     let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
-    let (said, tone) = match (shown, unread) {
-        (Some(_), _) => (words::size(file.size), theme.muted),
-        (None, Some(Unread::Absent)) => (words::FILE_MISSING.to_owned(), theme.danger),
-        (None, Some(Unread::Failed | Unread::Refused)) => {
+    let playing = chat
+        .playing
+        .as_ref()
+        .is_some_and(|playing| playing.key == key);
+    let refused = chat
+        .sound_refused
+        .as_ref()
+        .filter(|(refused, _)| *refused == key)
+        .map(|(_, sentence)| sentence.clone());
+    let (said, tone) = match (shown, unread, refused) {
+        (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted),
+        (Some(_), _, Some(sentence)) => (sentence, theme.danger),
+        (Some(_), _, None) => (words::size(file.size), theme.muted),
+        (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger),
+        (None, Some(Unread::Failed | Unread::Refused), _) => {
             (words::FILE_FAILED.to_owned(), theme.danger)
         }
-        (None, None | Some(Unread::Reading | Unread::ReadingAgain | Unread::Retrying)) => {
+        (None, None | Some(Unread::Reading | Unread::ReadingAgain | Unread::Retrying), _) => {
             (words::FILE_READING.to_owned(), theme.muted)
         }
+    };
+    let lead = match file.content_type.starts_with("audio/") {
+        true => sound_button(&id, file, playing, saves, cx, theme, ladder),
+        false => design::icon(glyph, ladder.icon)
+            .text_color(theme.muted)
+            .into_any_element(),
     };
     let named = div()
         .flex_1()
@@ -148,10 +176,42 @@ pub(crate) fn view(
         .border_1()
         .border_color(theme.border)
         .bg(theme.surface)
-        .child(design::icon(glyph, ladder.icon).text_color(theme.muted))
+        .child(lead)
         .child(named)
         .child(save)
         .into_any_element()
+}
+
+fn sound_button(
+    id: &str,
+    file: &Attachment,
+    playing: bool,
+    readable: bool,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (glyph, name) = match playing {
+        true => ("circle-stop", words::STOP),
+        false => ("circle-play", words::PLAY),
+    };
+    let press = {
+        let file = file.clone();
+        cx.listener(move |chat, _: &ClickEvent, _, cx| match playing {
+            true => chat.stop_sound(cx),
+            false => chat.play_sound(&file, cx),
+        })
+    };
+    design::icon_button(
+        ElementId::Name(format!("{id}/sound").into()),
+        design::icon(glyph, ladder.icon),
+        name,
+        ladder,
+        theme,
+        press,
+    )
+    .enabled(readable)
+    .into_any_element()
 }
 
 pub(crate) fn over(
@@ -212,7 +272,7 @@ fn whole(
     let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot))?;
     let picture = shown.picture.as_ref()?;
     let inset = 2. * f32::from(INSET);
-    let bar = f32::from(design::space::SM) + f32::from(ladder.hit);
+    let bar = chat.layout.pixels(design::space::SM + ladder.hit);
     let (width, height) = chat.layout.viewport;
     let room = (width - inset, height - inset - bar);
     let save = {

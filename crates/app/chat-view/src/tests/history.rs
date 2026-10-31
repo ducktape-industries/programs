@@ -12,6 +12,14 @@ fn history(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
 }
 
 fn paged(head: Rc<Cell<u64>>, replies: u64) -> (TestAppContext, Entity<Chat>) {
+    paged_with(head, replies, marked_row)
+}
+
+fn paged_with(
+    head: Rc<Cell<u64>>,
+    replies: u64,
+    rows: fn(u64) -> MsgRow,
+) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     cx.host()
@@ -35,7 +43,7 @@ fn paged(head: Rc<Cell<u64>>, replies: u64) -> (TestAppContext, Entity<Chat>) {
                     let oldest = top + 1 - limit;
                     Reply::Roots(::chat::PageResponse {
                         height: 1,
-                        items: (oldest..=top).rev().map(marked_row).collect(),
+                        items: (oldest..=top).rev().map(rows).collect(),
                         next: (limit < top).then(|| chat::roots_below("general", oldest)),
                     })
                 }
@@ -48,7 +56,7 @@ fn paged(head: Rc<Cell<u64>>, replies: u64) -> (TestAppContext, Entity<Chat>) {
                     let half = asked.limit() / 2;
                     let lo = seq.saturating_sub(half).max(1);
                     let hi = seq.saturating_add(half).min(head.get());
-                    Reply::Messages((lo..=hi).map(marked_row).collect())
+                    Reply::Messages((lo..=hi).map(rows).collect())
                 }
                 Query::Thread {
                     root_seq,
@@ -69,7 +77,7 @@ fn paged(head: Rc<Cell<u64>>, replies: u64) -> (TestAppContext, Entity<Chat>) {
                     let last = items.last().map_or(from, |reply| reply.seq);
                     let more = since.next().is_some();
                     Reply::Thread {
-                        root: Some(marked_row(root_seq)),
+                        root: Some(rows(root_seq)),
                         replies: ::chat::PageResponse {
                             height: 1,
                             items,
@@ -234,7 +242,7 @@ fn a_thread_opened_again_shows_its_replies_at_once_and_reads_them_behind() {
     });
     view.read(|chat| {
         let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
-        let shown = thread.replies.ready().map(Vec::len);
+        let shown = thread.replies.ready().map(|replies| replies.len());
         assert_eq!(shown, Some(1), "shown before any read lands");
     });
     cx.run_until_parked();
@@ -271,7 +279,7 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
         chat.choose("random".into(), cx);
         chat.room.as_mut().unwrap().thread = Some(crate::Thread {
             root: 595,
-            replies: Loadable::Ready(Vec::new()),
+            replies: Loadable::Ready(Default::default()),
             earlier: true,
             ..Default::default()
         });
@@ -282,7 +290,10 @@ fn a_page_out_when_the_room_is_left(earlier: bool) -> (usize, bool) {
         let room = chat.room.as_ref().unwrap();
         assert_eq!(room.id, "random");
         let thread = room.thread.as_ref().unwrap();
-        (thread.replies.ready().map_or(0, Vec::len), thread.earlier)
+        (
+            thread.replies.ready().map_or(0, |replies| replies.len()),
+            thread.earlier,
+        )
     })
 }
 
@@ -620,6 +631,37 @@ fn the_first_row_in_view_reads_the_page_before_it_once() {
     assert_eq!(older_reads(&cx, before), 1, "once");
 }
 
+fn one_voice(seq: u64) -> MsgRow {
+    MsgRow {
+        time: 1_790_264_527_000 + seq * 1_000,
+        ..row(seq, 7, "the same voice, the same day")
+    }
+}
+
+#[test]
+fn a_page_by_the_same_voice_on_the_same_day_changes_no_row_on_screen() {
+    let (mut cx, view) = paged_with(Rc::new(Cell::new(600)), 1, one_voice);
+    open(&mut cx, "chat-sidebar-channel-general");
+    let drawn = |view: &Entity<Chat>| view.read(|chat| chat.messages(Pane::Timeline));
+    let before = drawn(&view);
+    assert_eq!(held(&view).1, 590);
+    assert_eq!(
+        before.first().map(|message| message.seq),
+        Some(591),
+        "the oldest row held says only how the first drawn one opens"
+    );
+    reach_first(&mut cx, &view);
+    assert_eq!(held(&view).1, 579);
+    let after = drawn(&view);
+    let first = after.iter().find(|message| message.seq == 591);
+    assert_eq!(
+        first.map(|message| (message.show_author, message.opens_day)),
+        Some((before[0].show_author, before[0].opens_day)),
+        "the row the reader stood on keeps its header and its day"
+    );
+    assert_eq!(after.first().map(|message| message.seq), Some(580));
+}
+
 #[test]
 fn a_list_at_its_end_reads_nothing_older() {
     let (mut cx, _) = history(Rc::new(Cell::new(600)));
@@ -733,7 +775,7 @@ fn a_room_returned_to_opens_its_thread_where_it_stood() {
         let thread = chat.room.as_ref().unwrap().thread.as_ref().unwrap();
         assert_eq!(thread.root, 595);
         assert_eq!(
-            thread.replies.ready().map(Vec::len),
+            thread.replies.ready().map(|replies| replies.len()),
             Some(11),
             "its newest page"
         );
@@ -767,7 +809,7 @@ fn a_room_left_above_its_newest_page_lands_where_the_reader_stood() {
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert!(room.landed);
-        assert_eq!(room.target, 583);
+        assert_eq!(room.target, 584);
     });
 }
 
@@ -882,14 +924,14 @@ fn a_room_left_far_up_on_the_last_run_lands_where_the_reader_stood() {
     stood(&mut cx, "chat-message-rows", 4, 5.);
     cx.run_until_parked();
     let anchor = stored(&cx).expect("where the room stood is kept");
-    assert_eq!(anchor.seq, 583);
+    assert_eq!(anchor.seq, 584);
     let (mut again, view) = history(Rc::new(Cell::new(600)));
     kept_place(&again, &anchor);
     open(&mut again, "chat-sidebar-channel-general");
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert!(room.landed, "above the newest page: it lands");
-        assert_eq!(room.target, 583);
+        assert_eq!(room.target, 584);
     });
     assert_eq!(standing(&view), (anchor.id, 5.));
 }

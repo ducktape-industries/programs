@@ -24,6 +24,10 @@ fn the_agent_page_says_when_its_conversations_compact_and_where_that_comes_from(
         files_take(&cx);
         cx.simulate_click("agent-12");
         cx.run_until_parked();
+        cx.simulate_click("agent-tab-conversations");
+        cx.run_until_parked();
+        cx.simulate_click("agent-tab-setup");
+        cx.run_until_parked();
         assert!(cx.has_text("Compacts at"), "{:?}", cx.texts());
         assert!(cx.has_text(words), "{words}: {:?}", cx.texts());
         if let Some(source) = source {
@@ -37,6 +41,8 @@ fn an_edit_keeps_the_compact_at_the_file_names() {
     let (mut cx, _) = seated(compacting(Some(650_000)), EDDY);
     files_take(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-edit");
     cx.run_until_parked();

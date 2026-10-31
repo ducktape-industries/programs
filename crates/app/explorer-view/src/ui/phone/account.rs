@@ -5,7 +5,7 @@
 //! chip, a row).
 use view::design::{mono, space};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::decode::{grouped, plural, scheme, short};
 use crate::state::landed;
@@ -18,7 +18,7 @@ use super::parts::{
     scroller, section, tail, title_and_caption, tx_line,
 };
 
-const CHIP_H: Pixels = px(32.);
+const CHIP_H: Rems = design::rem(32.);
 const CHIP_COUNT_TEXT: Pixels = px(11.);
 
 pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElement {
@@ -30,7 +30,7 @@ pub(super) fn account(view: &Explorer, number: u64, cx: Cx, k: &Look) -> AnyElem
     let kind = view.kind_of(account);
     let copy = copy_link(view, &Route::Account(number), cx, k);
     let page = over("explorer-account", account.card.name.clone(), view, cx, k)
-        .caption(format!("account {number} · {kind}"));
+        .caption(format!("account {number}"));
     let page = match view.dm_link(account) {
         Some(link) => page.trailing(open_dm(link, k)),
         None => page,
@@ -111,6 +111,7 @@ fn head(
                 )
                 .child(
                     mono(about)
+                        .whitespace_normal()
                         .text_type(k.ladder.caption)
                         .text_color(k.theme.muted),
                 ),
@@ -213,7 +214,7 @@ fn chip(program: String, count: u64, cx: Cx, k: &Look) -> Div {
         .border_color(k.theme.border_strong)
         .text_type(k.ladder.secondary)
         .whitespace_nowrap()
-        .child(program.clone())
+        .child(abi::shown_name(&program).to_owned())
         .child(
             mono(format!("  {count}"))
                 .text_size(CHIP_COUNT_TEXT)

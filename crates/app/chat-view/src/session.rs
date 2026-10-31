@@ -35,7 +35,7 @@ impl Chat {
         let account_changed = self.session.account != prev.account;
         let reader_replaced = reader_changed || account_changed;
         if reader_replaced {
-            self.post_debug.facts = Default::default();
+            self.origins.facts = Default::default();
             self.quotes.clear();
             self.previews = Default::default();
             for draft in self.drafts.values_mut() {
@@ -43,6 +43,7 @@ impl Chat {
             }
         }
         if reader_changed || account_changed {
+            self.reads.places.reset_counts();
             let account = self.session.account;
             if let Some(room) = &mut self.room {
                 room.reader = account;
@@ -65,6 +66,7 @@ impl Chat {
             self.order_kept = None;
             self.load_names(cx);
             self.load_avatars(cx);
+            self.load_emojis(cx);
             self.choices = Loadable::Idle;
             self.managed_choices = Loadable::Idle;
             if self.details.is_some() {
@@ -79,8 +81,11 @@ impl Chat {
                 room.pending.clear();
             }
             self.reads.cursors.clear();
-            self.reads.kept = None;
+            self.reads.places = Default::default();
             self.create = None;
+        }
+        if reader_changed {
+            self.specs = Default::default();
         }
         if self.session.connected && (reader_changed || !prev.connected) {
             self.load_kept(cx);
@@ -221,7 +226,7 @@ impl Chat {
         };
         let asked: Vec<String> = (self.channels.ready().into_iter().flatten())
             .filter(|info| crate::room_list::seats_decide(info))
-            .filter(|info| chat::dm_peers(&info.channel.id).is_none())
+            .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| info.channel.id.clone())
             .collect();
         let settled = !again && asked == self.seated_asked;
@@ -330,7 +335,7 @@ async fn managed_choices(
     room: String,
     known: Option<Vec<u64>>,
 ) -> Result<Vec<(u64, Choice)>, Error> {
-    if room.is_empty() || chat::dm_peers(&room).is_some() {
+    if room.is_empty() || chat::is_direct(&room) {
         return Ok(Vec::new());
     }
     let accounts = match known {

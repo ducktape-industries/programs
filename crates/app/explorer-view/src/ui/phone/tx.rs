@@ -19,7 +19,6 @@ use super::parts::{
     time_and_age, title_of,
 };
 
-const OP_KEY_W: Pixels = px(88.);
 const NEST_STEP: Pixels = px(16.);
 
 pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) -> AnyElement {
@@ -32,7 +31,7 @@ pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) 
     let copy = copy_link(view, &Route::Tx { height, position }, cx, k);
     let page = over("explorer-tx", "Transaction", view, cx, k).caption(format!(
         "{} · {}",
-        tx.target,
+        abi::shown_name(&tx.target),
         clip(&title_of(tx))
     ));
     let page = match copy {
@@ -136,7 +135,7 @@ fn program(view: &Explorer, tx: &TxRow, k: &Look) -> Div {
     div()
         .flex()
         .flex_col()
-        .child(data(tx.target.clone()))
+        .child(data(abi::shown_name(&tx.target).to_owned()))
         .children(code)
 }
 
@@ -195,7 +194,7 @@ fn nested(runs: &[Receipt], depth: usize, at: &str, k: &Look, lines: &mut Vec<An
                 .min_h(k.ladder.row)
                 .pl(NEST_STEP * depth as f32)
                 .child(
-                    data(run.program.clone())
+                    data(abi::shown_name(&run.program).to_owned())
                         .text_type(k.ladder.small)
                         .flex_none(),
                 )
@@ -257,7 +256,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Stateful<Div> {
                 .gap(space::LG)
                 .child(
                     data(field.label.clone())
-                        .w(OP_KEY_W)
+                        .w(design::widths::LABEL)
                         .flex_none()
                         .text_color(k.theme.muted),
                 )
@@ -283,7 +282,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Stateful<Div> {
         .children(fields)
 }
 
-fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) -> AnyElement {
+pub(super) fn value(view: &Explorer, shown: &Value, at: &str, cx: Cx, k: &Look) -> AnyElement {
     match shown {
         Value::Text(text) => div().child(clip(text)).into_any_element(),
         Value::Account(number) => account_value(view, *number, at, cx, k),

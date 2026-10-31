@@ -169,7 +169,7 @@ fn a_session_of_rooms_measured() {
     });
     let shown = view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
-        room.messages.ready().map_or(0, Vec::len)
+        room.messages.ready().map_or(0, |rows| rows.len())
     });
     cx.run_until_parked();
     eprintln!(

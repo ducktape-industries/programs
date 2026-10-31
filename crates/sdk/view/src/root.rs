@@ -53,84 +53,14 @@ pub trait View: Render + Serialize + DeserializeOwned + Default {
     /// and dark values are the app's, so every tile reads beside the
     /// others. With none, the tile is the app's neutral one.
     const TINT: crate::Tint = crate::Tint::None;
+    const GROUP: &'static str = "";
     /// The `<capability>` halves of the method kinds this view asks
     /// through, and the only ones the host lets it reach: a method whose
     /// capability is not here is refused `undeclared_capability`, by the
     /// app and by `TestAppContext` alike.
     const CAPABILITIES: &'static [crate::methods::Capability] = &[];
-    /// The narrowest pointer window, in logical px, at which every
-    /// essential element is visible and nothing is clipped: on a desk the
-    /// app never lays the view out narrower, and never sizes a window
-    /// holding it narrower unless the desk or screen itself is narrower. It
-    /// is not a phone's width: a touch screen seats the view at the
-    /// screen's own width whatever this says, so lowering it "for phones"
-    /// only lets desktop windows shrink. `export_view!` writes it into the
-    /// manifest:
-    ///
-    /// ```
-    /// # use serde::{Deserialize, Serialize};
-    /// # use view::{View, prelude::*};
-    /// #[derive(Default, Serialize, Deserialize)]
-    /// struct Wide;
-    /// impl View for Wide {
-    ///     const NAME: &'static str = "Wide";
-    ///     const MIN_WINDOW_WIDTH: u32 = 640;
-    /// }
-    /// # impl Render for Wide {
-    /// #     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-    /// #         div()
-    /// #     }
-    /// # }
-    /// view::export_view!(Wide);
-    /// # fn main() {}
-    /// ```
-    ///
-    /// ```compile_fail,E0080
-    /// # use serde::{Deserialize, Serialize};
-    /// # use view::{View, prelude::*};
-    /// #[derive(Default, Serialize, Deserialize)]
-    /// struct Zero;
-    /// impl View for Zero {
-    ///     const NAME: &'static str = "Zero";
-    ///     const MIN_WINDOW_WIDTH: u32 = 0;
-    /// }
-    /// # impl Render for Zero {
-    /// #     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-    /// #         div()
-    /// #     }
-    /// # }
-    /// view::export_view!(Zero);
-    /// # fn main() {}
-    /// ```
-    const MIN_WINDOW_WIDTH: u32 = 480;
-    /// The width, in logical px, a pointer window holding the view opens
-    /// at, for a view that wants more room than the app's own share of the
-    /// desk: a desk opens it at the wider of the two, never wider than the
-    /// desk itself, and leaves a window the person has moved or sized as
-    /// they left it. `None`, the default, is the app's share. Like
-    /// [`MIN_WINDOW_WIDTH`](View::MIN_WINDOW_WIDTH) it is not a phone's: a
-    /// touch screen seats the view at the screen's own width. It is never
-    /// under `MIN_WINDOW_WIDTH`, or it does not compile:
-    ///
-    /// ```compile_fail,E0080
-    /// # use serde::{Deserialize, Serialize};
-    /// # use view::{View, prelude::*};
-    /// #[derive(Default, Serialize, Deserialize)]
-    /// struct Cramped;
-    /// impl View for Cramped {
-    ///     const NAME: &'static str = "Cramped";
-    ///     const MIN_WINDOW_WIDTH: u32 = 640;
-    ///     const WINDOW_WIDTH: Option<u32> = Some(600);
-    /// }
-    /// # impl Render for Cramped {
-    /// #     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-    /// #         div()
-    /// #     }
-    /// # }
-    /// view::export_view!(Cramped);
-    /// # fn main() {}
-    /// ```
-    const WINDOW_WIDTH: Option<u32> = None;
+    const MIN_WINDOW_WIDTH: crate::Rems = crate::design::rem(480.);
+    const WINDOW_WIDTH: Option<crate::Rems> = None;
     const HOSTS: &'static [&'static str] = &[];
     fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
         Self::default()
@@ -227,10 +157,13 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Loadable<T> {
 // A `Loadable` the view reads again whenever what it shows may have moved
 // (`Context::reread`): asked for while a read of it is out, the read out is kept and lands what
 // it read, and one more read follows it. A read replaced for every write heard while it runs
-// never lands on a network that writes every block.
+// never lands on a network that writes every block. A failure stays shown while it is read
+// again (`out` holds that read), so a read refused on every block draws nothing new. That read
+// lands only over the failure: once the slot is written, its answer is dropped.
 pub struct Reread<T> {
     shown: Loadable<T>,
     again: bool,
+    out: Option<Task<()>>,
 }
 
 impl<T> Default for Reread<T> {
@@ -238,6 +171,7 @@ impl<T> Default for Reread<T> {
         Self {
             shown: Loadable::Idle,
             again: false,
+            out: None,
         }
     }
 }
@@ -247,6 +181,7 @@ impl<T> From<Loadable<T>> for Reread<T> {
         Self {
             shown,
             again: false,
+            out: None,
         }
     }
 }
@@ -275,6 +210,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Reread<T> {
         Ok(Self {
             shown: Loadable::deserialize(deserializer)?,
             again: false,
+            out: None,
         })
     }
 }
@@ -325,7 +261,9 @@ impl<V: 'static> Context<'_, V> {
     // read of it is out: that read is kept, and once it has landed
     // `read_again` runs, once, however many asks came in meanwhile.
     // `read_again` is the view's own read (`Self::read_roster`), so the
-    // read that follows asks for what the view wants by then.
+    // read that follows asks for what the view wants by then. A failure
+    // stays on screen until the answer lands, and the same refusal again
+    // draws nothing.
     pub fn reread<T, F>(
         &mut self,
         view: &mut V,
@@ -337,14 +275,39 @@ impl<V: 'static> Context<'_, V> {
         F: Future<Output = Result<T, Error>> + 'static,
     {
         let slot = at(view);
-        if matches!(slot.shown, Loadable::Loading(_) | Loadable::Reloading(..)) {
+        let out = matches!(slot.shown, Loadable::Loading(_) | Loadable::Reloading(..));
+        if out || slot.out.is_some() {
             slot.again = true;
             return;
         }
         slot.again = false;
+        let failed = matches!(slot.shown, Loadable::Failed(_));
         let work = work(view, self);
         let at = Rc::new(at);
         let land = at.clone();
+        if failed {
+            let task = self.spawn(async move |this, cx| {
+                let result = work.await;
+                let _ = this.update(cx, |view, cx| {
+                    let slot = land(view);
+                    slot.out = None;
+                    let kept = match (&slot.shown, &result) {
+                        (Loadable::Failed(shown), Err(refusal)) => shown != refusal,
+                        (Loadable::Failed(_), Ok(_)) => true,
+                        _ => false,
+                    };
+                    if kept {
+                        slot.shown = Loadable::from(result);
+                        cx.notify();
+                    }
+                    if std::mem::take(&mut slot.again) {
+                        read_again(view, cx);
+                    }
+                });
+            });
+            at(view).out = Some(task);
+            return;
+        }
         self.load_then(
             view,
             work,
@@ -828,5 +791,91 @@ mod follow_tests {
             2,
             "one more read, and no other"
         );
+    }
+
+    // A read refused on every block keeps its failure on screen while it is read again: the
+    // slot never flips to loading and back, and draws only when what it shows changes.
+    #[test]
+    fn a_reread_keeps_a_failure_shown_until_its_answer_lands() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Counter>>("stale", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
+        let renders = cx.renders();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.run_until_parked();
+        view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
+        assert_eq!(cx.renders(), renders, "the same refusal again drew nothing");
+        cx.host().never::<Query<Counter>>();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        let id = asked(&cx);
+        view.read(|view| assert!(view.value.failed().is_some(), "{:?}", view.value));
+        assert_eq!(cx.renders(), renders, "the failure stays while it is read");
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        assert_eq!(
+            cx.host().requests::<Query<Counter>>().len(),
+            3,
+            "the read out is kept"
+        );
+        cx.host().handle::<Query<Counter>>(|()| Ok(7));
+        cx.tick(vec![answer(id, 6)]);
+        view.read(|view| assert_eq!(view.value.ready(), Some(&6), "{:?}", view.value));
+        cx.run_until_parked();
+        assert!(cx.has_text("7"), "{:?}", cx.texts());
+        assert_eq!(
+            cx.host().requests::<Query<Counter>>().len(),
+            4,
+            "one more read, and no other"
+        );
+    }
+
+    // Blanking a failed slot cancels the read kept beside its failure: what that read was
+    // asked for (another agent's detail, the last reader's roster) never lands over it.
+    #[test]
+    fn a_failed_slot_written_while_it_is_read_again_drops_that_read() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Counter>>("stale", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host().never::<Query<Counter>>();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        let id = asked(&cx);
+        cx.update(&view, |view, _, cx| {
+            *view.value = Loadable::Idle;
+            cx.notify();
+        });
+        cx.tick(vec![answer(id, 6)]);
+        cx.run_until_parked();
+        view.read(|view| assert!(view.value.is_idle(), "{:?}", view.value));
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        view.read(|view| assert!(view.value.is_loading(), "a new read: {:?}", view.value));
+    }
+
+    // A view that only looks at its slot mutably (`ready_mut` on every head) leaves the read
+    // beside its failure to land.
+    #[test]
+    fn a_failed_slot_looked_at_mutably_still_lands_its_read() {
+        let mut cx = TestAppContext::new();
+        cx.host()
+            .refuse::<Query<Counter>>("stale", "the counter moved on");
+        let view = cx.open::<Recount>();
+        cx.run_until_parked();
+        cx.host().never::<Query<Counter>>();
+        cx.update(&view, |view, _, cx| view.read(cx));
+        cx.tick(vec![]);
+        let id = asked(&cx);
+        cx.update(&view, |view, _, _| {
+            assert!(view.value.ready_mut().is_none())
+        });
+        cx.tick(vec![answer(id, 6)]);
+        view.read(|view| assert_eq!(view.value.ready(), Some(&6), "{:?}", view.value));
+        assert!(cx.has_text("6"), "{:?}", cx.texts());
     }
 }

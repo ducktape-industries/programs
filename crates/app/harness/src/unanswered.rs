@@ -1,4 +1,4 @@
-//! Each agent's inputs said to it (a mention, a direct message, a thread reply) until it posts or
+//! Each agent's inputs said to it (a mention or a direct message) until it posts or
 //! reacts in their place: what a conversation still holds when it closes goes to the agent and reaches
 //! its live conversation for each place, in one input naming the conversation, its closer and block.
 use std::collections::BTreeMap;

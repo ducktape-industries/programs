@@ -1,6 +1,7 @@
 //! The harness wire: the one vocabulary harness speaks to a model, and an adapter per provider
 //! that translates it to that provider's own wire and back. A provider's field names appear only
 //! in its adapter's module.
+pub mod adapt;
 pub mod anthropic;
 pub mod budget;
 pub mod codex;
@@ -291,6 +292,12 @@ pub struct Model {
     pub pictures: Option<Pictures>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offered {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pictures {
     pub most_base64: u64,
@@ -306,6 +313,10 @@ pub struct Summarized {
     pub sealed: Option<String>,
     pub lane: Lane,
     pub tokens: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

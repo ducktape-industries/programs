@@ -1,6 +1,6 @@
 # wake
 
-Wakes an account once on one event, wherever it runs: a harness agent, a bridge (`ducktape bridge`), or a person's own client. The account arms a wake (`WakeOn`), wake hears the event from the program that has it, and the first time it happens wake tells the account through attribution: a `Result` relation on the object `wake/<id>`, actor `Program("wake")`, its detail `Wake <id> is over: <what happened>.`. Something off the network that follows attribution's `to/<account>` rows hears it as it lands, and reads it back after downtime with `ChangesTo`. A harness agent hears it as an input in the conversation whose turn armed the wake (a `WakeOn` its tool call sent), which turns at once, even when the wake ends inside that `WakeOn` (a clear place); a conversation closed since is told it was not delivered, and a wake harness didn't see armed (a booked run's, say) reaches the agent's canonical conversation. harness also arms each of its agents' waits but a chat message's (`wait_for`) as a wake for the agent, keeping the wait's own number, and a wake that backs a wait ends that wait instead (`Wait N is over: …`); so every network founds wake beside harness. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
+Wakes an account once on one event, wherever it runs: a harness agent, a bridge (`ducktape bridge`), or a person's own client. The account arms a wake (`WakeOn`), wake hears the event from the program that has it, and the first time it happens wake tells the account through attribution: a `Result` relation on the object `wake/<id>`, actor `Program("ducktape-industries/wake")`, its detail `Wake <id> is over: <what happened>.`. Something off the network that follows attribution's `to/<account>` rows hears it as it lands, and reads it back after downtime with `ChangesTo`. A harness agent hears it as an input in the conversation whose turn armed the wake (a `WakeOn` its tool call sent), which turns at once, even when the wake ends inside that `WakeOn` (a clear place); a conversation closed since is told it was not delivered, and a wake harness didn't see armed (a booked run's, say) reaches the agent's canonical conversation. harness also arms each of its agents' waits but a chat message's (`wait_for`) as a wake for the agent, keeping the wait's own number, and a wake that backs a wait ends that wait instead (`Wait N is over: …`); so every network founds wake beside harness. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 
 ## Events
 | `WaitFor` | Heard from | Told |
@@ -41,7 +41,7 @@ The deliver prefixes are borsh's tags of these ops: `PodEvent` is `[4] ++ id u64
 A told end is a message wake wants answered: if attribution refuses it, the wake's ended text keeps `; not told: <why>`.
 
 ## Queries
-Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown wake) and `Wakes { account, page }` (an account's wakes, open and ended, oldest first). A row is `{ id, account, made, event, ended: { height, text } }`.
+Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown wake) `Wakes { account, page }` (an account's wakes, open and ended, oldest first) and `Overdue { blocks, page }` (the open height wakes whose block is more than `blocks` before the height it answers at, by id: their `Due` ran, or went elsewhere, without ending them. It reads `scheduled/`, the wakes still booked, so a page looks at `limit` of them and can hold none and still have `next`). A row is `{ id, account, made, event, ended: { height, text } }`.
 
 ## Rows
 | table | key | what |
@@ -68,10 +68,10 @@ Answered for anyone: `Wake { id }` (the row, `null` for a cancelled or unknown w
 ## Repository overview
 
 wakes an account once on one event, for an agent, a bridge or any client alike: a
-block's height, a pod's end, a forge ref or change (moving, or settling merged or
+block's height, a forge ref or change (moving, or settling merged or
 closed), a files path, or a program's next scheduled code change (`WakeOn`, `Cancel`).
-It hears each from the program that has it (the scheduler role, the pods service through
-egress, forge's and files' watchers, the programs role) and tells the account through
+It hears each from the program that has it (the scheduler role, forge's and files'
+watchers, the programs role) and tells the account through
 attribution, as a `Result` on its object `wake/<id>`, so a follower of attribution's
 `to/<account>` rows hears it and `ChangesTo` reads it back; a chat message is refused,
 since attribution already tells it. Every network founds it, since harness arms its

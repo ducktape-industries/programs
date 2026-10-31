@@ -85,39 +85,41 @@ fn rows(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let routes = view.routes.ready().map_or(&[][..], Vec::as_slice);
-    let rows = routes.iter().map(|route| {
-        let provider = route.row.provider.clone();
-        let owner = crate::policies::route_words(view, route);
-        let (serving, tone) = serving_words(route.serving(), theme);
-        pressable(format!("route-{provider}"), theme)
-            .on_click(pressing(Press::Open(route.row.clone()), cx))
-            .child(
-                design::mono(provider)
-                    .flex_none()
-                    .w(px(160.))
-                    .font_weight(FontWeight::MEDIUM),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_wrap()
-                    .child(caption(format!("{} · ", services_words(route)), theme))
-                    .child(caption(serving, theme).text_color(tone)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(200.))
-                    .flex()
-                    .gap(space::XXS)
-                    .text_size(view::design::text::CAPTION)
-                    .text_color(theme.muted)
-                    .child(owner),
-            )
-            .child(design::chevron(ladder, theme))
-    });
+    let rows = view::keyed(routes, |route| format!("route-{}", route.row.provider)).map(
+        |(row_id, route)| {
+            let provider = route.row.provider.clone();
+            let owner = crate::policies::route_words(view, route);
+            let (serving, tone) = serving_words(route.serving(), theme);
+            pressable(row_id, theme)
+                .on_click(pressing(Press::Open(route.row.clone()), cx))
+                .child(
+                    design::mono(provider)
+                        .flex_none()
+                        .w(px(160.))
+                        .font_weight(FontWeight::MEDIUM),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_wrap()
+                        .child(caption(format!("{} · ", services_words(route)), theme))
+                        .child(caption(serving, theme).text_color(tone)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(200.))
+                        .flex()
+                        .gap(space::XXS)
+                        .text_size(view::design::text::CAPTION)
+                        .text_color(theme.muted)
+                        .child(owner),
+                )
+                .child(design::chevron(ladder, theme))
+        },
+    );
     group("routes-list", "Routes", routes.len(), theme)
         .children(rows)
         .when(routes.is_empty(), |list| {
@@ -392,9 +394,8 @@ pub(crate) fn providers(
         return shown;
     }
     let routes = view.routes.ready().map_or(&[][..], Vec::as_slice);
-    let rows: Vec<_> = routes
-        .iter()
-        .map(|route| {
+    let rows: Vec<_> = view::keyed(routes, |route| format!("{id}-{}", route.row.provider))
+        .map(|(row_id, route)| {
             let provider = route.row.provider.clone();
             let (now, tone) = serving_words(route.serving(), theme);
             let chose = provider.clone();
@@ -403,34 +404,29 @@ pub(crate) fn providers(
                 set(view, chose.clone(), cx);
                 cx.notify();
             });
-            pick(
-                format!("{id}-{provider}"),
-                picked == Some(provider.as_str()),
-                theme,
-                ladder,
-            )
-            .on_click(choose)
-            .child(
-                design::mono(provider)
-                    .text_type(ladder.small)
-                    .font_weight(FontWeight::MEDIUM),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .child(services_words(route)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_type(ladder.caption)
-                    .text_color(tone)
-                    .child(now),
-            )
+            pick(row_id, picked == Some(provider.as_str()), theme, ladder)
+                .on_click(choose)
+                .child(
+                    design::mono(provider)
+                        .text_type(ladder.small)
+                        .font_weight(FontWeight::MEDIUM),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_type(ladder.caption)
+                        .text_color(theme.muted)
+                        .child(services_words(route)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_type(ladder.caption)
+                        .text_color(tone)
+                        .child(now),
+                )
         })
         .collect();
     let unrouted = picked

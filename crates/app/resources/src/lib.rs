@@ -59,10 +59,11 @@ pub struct KindRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
 pub enum Reach {
-    Egress { service: String, node: Vec<u8> },
-    Fleet { machine: String },
-    Direct,
+    Egress { service: String, node: Vec<u8> } = 0,
+    Direct = 2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -116,6 +117,20 @@ pub struct BeatRow {
     pub readings: Vec<(String, u64)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Keeping {
+    pub every: u64,
+    pub span: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Logged {
+    pub height: u64,
+    pub time: u64,
+    pub free: u64,
+    pub readings: Vec<(String, u64)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct OfferView {
     pub offer: OfferRow,
@@ -131,9 +146,16 @@ pub struct AdmittedRow {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct OpenRow {
+    pub by: AccountNumber,
+    pub height: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Selector {
     Is(String, String),
     Has(String),
+    Provider(PolicyId),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -227,6 +249,7 @@ pub enum OfferRule {
     Preferred,
     FreeLongest,
     MostRoom,
+    Took,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -408,6 +431,7 @@ pub enum Passed {
     NotPinned,
     NoNotary,
     Overflow,
+    NotTrusted,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -416,11 +440,17 @@ pub struct PassedOverRow {
     pub passed: Passed,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Choice {
+    Takes { offer: OfferId, rule: OfferRule },
+    Refused { waiting: Vec<Waiting> },
+}
+
 #[derive(
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The network's resource controller: what each provider offers, who asked for what, which provider each request was placed on and why, and the use each placement met. A kind's owner sets its policy and which providers it admits; providers offer and beat; anyone requests; placement follows the kind's policy alone."
+    "The network's resource controller: what each provider offers, who asked for what, which provider each request was placed on and why, and the use each placement met. A kind's owner sets its policy and which providers it admits, or opens it to every provider; providers offer and beat; anyone requests; placement follows the kind's policy alone."
 )]
 pub enum Op {
     #[tool_op(description = "Register a kind under a name nobody holds, which you then own: what one use is measured in, what one slot of capacity means, how many blocks an offer may be silent before its work is lost (none: the egress wait, DEFAULT_WAIT) and which kind notarizes its uses (none: no request of it can ask for a notarized use). `walk` is how many queued requests one step of a walk of its queue examines before the walk goes on at the next block (0 is refused). A meter whose checker is its own reporter is refused. Naming a notary kind needs its consent: whom that kind's row ownership policy lists, its owner always. As its owner, or whom the kind row's ownership policy lists, replace that spec.", example = crate::examples::register_kind)]
@@ -441,7 +471,7 @@ pub enum Op {
     Offer { offer: Offer },
     #[tool_op(description = "As a provider, withdraw your offer `name`: it takes nothing new, and is gone once what it holds ends.", example = crate::examples::withdraw)]
     Withdraw { name: String },
-    #[tool_op(description = "As a provider, say your offer `name` is there, with the slots you see free and your own readings (a model account's window use). A missed or lapsed offer is ready again.", example = crate::examples::beat)]
+    #[tool_op(description = "As a provider, say your offer `name` is there, with the slots you see free and your own readings (a model account's window use). A missed or lapsed offer is ready again; a withdrawn one keeps draining, and a gone one keeps its readings and stays gone.", example = crate::examples::beat)]
     Beat {
         name: String,
         free: u64,
@@ -449,7 +479,7 @@ pub enum Op {
     },
     #[tool_op(description = "Ask for a use of a kind: what it needs, its class, what a loss makes of it and who is told. It is placed in this frame on an offer that takes it now, unless one of the first `walk` queued requests of its kind takes that offer, else queued until one does. The request is the sending account's: a program that runs an account asks as it through the kernel, and is kept as the request's `via`. Returns the request's id.", returns = u64, example = crate::examples::request)]
     Request { spec: Spec },
-    #[tool_op(description = "Ask for a one-shot use of a kind and have it placed in this frame, for a client that reaches the provider itself (egress for a model call). The placement is claimed at once. Unpinned, it takes the admitted offer with the most free slots, even when every offer is full: slots order the choice and the provider refuses what it can't run. Refused, saying why, only when no admitted, ready offer takes it apart from its slots. Returns where it went.", returns = Placement, example = crate::examples::pick)]
+    #[tool_op(description = "Ask for a one-shot use of a kind and have it placed in this frame, for a client that reaches the provider itself (egress for a model call). The placement is claimed at once. It takes an offer of the lowest tier that takes it (Rank, 0 first); within a tier the preferred offer, else the one with the most free slots, even when every offer is full: slots order the choice and the provider refuses what it can't run. Refused, saying why, only when no admitted, ready offer takes it apart from its slots. Returns where it went.", returns = Placement, example = crate::examples::pick)]
     Pick { spec: Spec },
     #[tool_op(description = "Cancel a request: a queued one ends at once, a placed one is stopping until its provider reports its end. Whom the request row's policy admits; the account it is for always.", example = crate::examples::cancel)]
     Cancel { request: u64 },
@@ -496,6 +526,25 @@ pub enum Op {
         provider: AccountNumber,
         tier: u32,
     },
+    #[tool_op(description = "As a provider, record a use of a kind you started yourself on your offer `name`, for the account `by` that reached you directly, as you attest it: it is kept as a request of `by` placed on that offer and claimed in this frame, its reason saying the provider took it, whatever the offer's free slots, and your Report with an outcome ends it. The offer is yours, of the spec's kind, and the kind admits you. Returns where it went.", returns = Placement, example = crate::examples::took)]
+    Took {
+        name: String,
+        by: AccountNumber,
+        spec: Spec,
+    },
+    #[tool_op(description = "As the provider of the offer a request was placed on, describe that run at that attempt with a blob of your own (what runs, from what, where), replacing any description before. `Card` reads it.", example = crate::examples::describe)]
+    Describe {
+        request: u64,
+        attempt: u32,
+        card: BlobId,
+    },
+    #[tool_op(description = "Keep a kind's beats, or stop keeping them (none): from then on each offer of the kind keeps a beat whenever `every` blocks have passed since the last it kept, its readings and the block's time with it, and each beat of the kind lets go of up to 2 of the kind's kept beats older than `span` blocks, whichever offer kept them. With none, nothing new is kept and each beat of the kind lets go of up to 2 of what was kept. `Beats` reads them. The kind's owner, or whom the kind row's ownership policy lists.", example = crate::examples::keep_beats)]
+    KeepBeats {
+        kind: String,
+        keeping: Option<Keeping>,
+    },
+    #[tool_op(description = "Open a kind to every provider, or close it again (open false): while it is open every offer of the kind takes work, its provider admitted or not, and Admit and Evict change only the admitted list, which placement reads again once it is closed. Closing it books a Lapse at the next block of each offer whose provider isn't admitted, which loses what it holds. The kind's owner, or whom the kind row's ownership policy lists.", example = crate::examples::set_open)]
+    SetOpen { kind: String, open: bool },
 }
 
 #[derive(
@@ -564,7 +613,7 @@ pub enum Query {
     #[tool_query(description = "A kind as another placer reads it at this height: its row, the policy in force (one set in this block rules from the next) and the height it has ruled since, which a share window with no length counts from.", example = crate::examples::in_force)]
     InForce { kind: String },
     #[ask(Reply::Admission(Option<Admission>))]
-    #[tool_query(description = "Whether a kind admits one provider: its admitted row and the tier its owner ranked it in (0 unless ranked), or none.", example = crate::examples::admission)]
+    #[tool_query(description = "Whether a kind admits one provider: its admitted row (in an open kind, for a provider with none, who opened the kind and when) and the tier its owner ranked it in (0 unless ranked), or none.", example = crate::examples::admission)]
     Admission {
         kind: String,
         provider: AccountNumber,
@@ -575,6 +624,23 @@ pub enum Query {
     #[ask(Reply::Runs(PageResponse<Run>))]
     #[tool_query(description = "An offer's runs, newest first: each assignment it took, who asked, how many slots it takes, and the block it ended at once it has.", example = crate::examples::runs)]
     Runs { offer: OfferId, page: PageRequest },
+    #[ask(Reply::Card(Option<BlobId>))]
+    #[tool_query(description = "A run's description at one attempt, as its provider gave it with `Describe`: the blob, or none.", example = crate::examples::card)]
+    Card { request: u64, attempt: u32 },
+    #[ask(Reply::Beats(Vec<Logged>))]
+    #[tool_query(description = "An offer's kept beats from block `from` up to `to`, as at most `points` of them (1 to 512): the span cut into `points` stretches, each from `from + (to - from) * i / points`, the first beat kept in each, a stretch with none left out.", example = crate::examples::beats)]
+    Beats {
+        offer: OfferId,
+        from: u64,
+        to: u64,
+        points: u64,
+    },
+    #[ask(Reply::Choice(Choice))]
+    #[tool_query(description = "What Pick would do now for a spec asked by account `by`, writing nothing: the offer it would take and the rule that chose it, or what keeps every offer from taking it. It runs Pick's own choice, so a reader's next placement and the placement itself agree within a block.", example = crate::examples::choice)]
+    Choice { spec: Spec, by: AccountNumber },
+    #[ask(Reply::Open(Option<OpenRow>))]
+    #[tool_query(description = "Whether a kind is open to every provider: who opened it and when, or none.", example = crate::examples::open)]
+    Open { kind: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -598,6 +664,10 @@ pub enum Reply {
     Admission(Option<Admission>),
     Tagged(Option<OfferView>),
     Runs(PageResponse<Run>),
+    Card(Option<BlobId>),
+    Beats(Vec<Logged>),
+    Choice(Choice),
+    Open(Option<OpenRow>),
 }
 
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -716,6 +786,33 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Rank account {provider} of {name} in tier {tier}"),
             vec![kind(name)],
         ),
+        Op::Took { name, by, spec } => (
+            format!("Record {name}'s run for account {by}"),
+            vec![field("units", Value::count(spec.needs.units))],
+        ),
+        Op::Describe { request: id, .. } => {
+            (format!("Describe request {id}'s run"), vec![request(id)])
+        }
+        Op::KeepBeats {
+            kind: name,
+            keeping,
+        } => (
+            match keeping {
+                Some(keeping) => format!(
+                    "Keep {name}'s beats every {} blocks for {} blocks",
+                    keeping.every, keeping.span
+                ),
+                None => format!("Stop keeping {name}'s beats"),
+            },
+            vec![kind(name)],
+        ),
+        Op::SetOpen { kind: name, open } => (
+            match open {
+                true => format!("Open {name} to every provider"),
+                false => format!("Close {name} to providers it hasn't admitted"),
+            },
+            vec![kind(name)],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -752,7 +849,11 @@ mod tests {
                 "Lapse",
                 "Unclaimed",
                 "Place",
-                "Rank"
+                "Rank",
+                "Took",
+                "Describe",
+                "KeepBeats",
+                "SetOpen"
             ]
         );
     }
@@ -780,7 +881,11 @@ mod tests {
                 "InForce",
                 "Admission",
                 "Tagged",
-                "Runs"
+                "Runs",
+                "Card",
+                "Beats",
+                "Choice",
+                "Open"
             ]
         );
         assert_eq!(
@@ -804,7 +909,11 @@ mod tests {
                 "InForce",
                 "Admission",
                 "Tagged",
-                "Runs"
+                "Runs",
+                "Card",
+                "Beats",
+                "Choice",
+                "Open"
             ]
         );
     }

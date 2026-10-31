@@ -2,8 +2,8 @@ use crate::words;
 use crate::{
     Telegram,
     auth::decode,
-    chats::{Dialog, Peer, message_peer},
-    history::Message,
+    chats::{Peer, message_peer, seen},
+    history::{Message, reactions, reply},
     rpc::Rpc,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
@@ -27,19 +27,19 @@ pub(crate) struct Sync {
 }
 
 #[derive(Clone, Copy)]
-enum Gap {
+pub(crate) enum Gap {
     Global,
     Channel(i64),
 }
 
-enum Counter {
+pub(crate) enum Counter {
     Pts(i32, i32),
     Qts(i32),
     Channel(i64, i32, i32),
 }
 
 impl Position {
-    fn advance(&mut self, counter: Counter) -> Result<bool, Gap> {
+    pub(crate) fn advance(&mut self, counter: Counter) -> Result<bool, Gap> {
         let (current, next, count, gap) = match counter {
             Counter::Pts(next, count) => (&mut self.pts, next, count, Gap::Global),
             Counter::Qts(next) => (&mut self.qts, next, 1, Gap::Global),
@@ -64,7 +64,7 @@ impl Position {
         Ok(true)
     }
 
-    fn set(&mut self, state: tl::enums::updates::State) {
+    pub(crate) fn set(&mut self, state: tl::enums::updates::State) {
         let tl::enums::updates::State::State(state) = state;
         self.pts = state.pts;
         self.qts = state.qts;
@@ -261,35 +261,34 @@ impl Telegram {
             tl::enums::Updates::UpdateShortMessage(message) => {
                 if position.advance(Counter::Pts(message.pts, message.pts_count))? {
                     let peer = Peer::User(message.user_id);
-                    short = Some((
-                        peer,
-                        Message {
-                            id: message.id,
-                            sender: if message.out {
-                                Peer::User(self.live.session.user.unwrap())
-                            } else {
-                                peer
-                            },
-                            author: None,
-                            date: message.date,
-                            text: message.message,
-                        },
-                    ));
+                    let sender = match message.out {
+                        true => Peer::User(self.live.session.user.unwrap()),
+                        false => peer,
+                    };
+                    let mut row = Message::plain(
+                        message.id,
+                        sender,
+                        message.date,
+                        message.message,
+                        message.out,
+                    );
+                    row.reply_to = message.reply_to.as_ref().and_then(reply);
+                    short = Some((peer, row));
                 }
                 (vec![], message.date, 0, 0)
             }
             tl::enums::Updates::UpdateShortChatMessage(message) => {
                 if position.advance(Counter::Pts(message.pts, message.pts_count))? {
-                    short = Some((
-                        Peer::Group(message.chat_id),
-                        Message {
-                            id: message.id,
-                            sender: Peer::User(message.from_id),
-                            author: None,
-                            date: message.date,
-                            text: message.message,
-                        },
-                    ));
+                    let sender = Peer::User(message.from_id);
+                    let mut row = Message::plain(
+                        message.id,
+                        sender,
+                        message.date,
+                        message.message,
+                        message.out,
+                    );
+                    row.reply_to = message.reply_to.as_ref().and_then(reply);
+                    short = Some((Peer::Group(message.chat_id), row));
                 }
                 (vec![], message.date, 0, 0)
             }
@@ -338,18 +337,7 @@ impl Telegram {
             self.change(change, cx);
         }
         if let Some((peer, row)) = short {
-            self.upsert_dialog(Dialog {
-                peer,
-                id: row.id,
-                date: row.date,
-                text: row.text.clone(),
-            });
-            if let Some(history) = &mut self.history {
-                let history_is_for_updated_peer = history.peer == peer;
-                if history_is_for_updated_peer {
-                    history.messages.insert(row.id, row);
-                }
-            }
+            self.arrived(peer, row, true, cx);
         }
         let batch_sequence_gap_after_applying_message_box_counters = seq_gap;
         if batch_sequence_gap_after_applying_message_box_counters {
@@ -360,10 +348,14 @@ impl Telegram {
 
     fn change(&mut self, change: tl::enums::Update, cx: &mut Context<Self>) {
         match change {
-            tl::enums::Update::NewMessage(change) => self.show_message(change.message),
-            tl::enums::Update::NewChannelMessage(change) => self.show_message(change.message),
-            tl::enums::Update::EditMessage(change) => self.show_message(change.message),
-            tl::enums::Update::EditChannelMessage(change) => self.show_message(change.message),
+            tl::enums::Update::NewMessage(change) => self.show_message(change.message, true, cx),
+            tl::enums::Update::NewChannelMessage(change) => {
+                self.show_message(change.message, true, cx)
+            }
+            tl::enums::Update::EditMessage(change) => self.show_message(change.message, false, cx),
+            tl::enums::Update::EditChannelMessage(change) => {
+                self.show_message(change.message, false, cx)
+            }
             tl::enums::Update::DeleteMessages(change) => {
                 self.delete_messages(None, change.messages, cx)
             }
@@ -373,7 +365,103 @@ impl Telegram {
             tl::enums::Update::ChannelTooLong(change) => {
                 self.channel_difference(change.channel_id, cx)
             }
+            tl::enums::Update::UserTyping(change) => {
+                let user = Peer::User(change.user_id);
+                self.typing(user, user, &change.action);
+            }
+            tl::enums::Update::ChatUserTyping(change) => self.typing(
+                Peer::Group(change.chat_id),
+                Peer::from_tl(&change.from_id),
+                &change.action,
+            ),
+            tl::enums::Update::ChannelUserTyping(change) => self.typing(
+                Peer::Channel(change.channel_id),
+                Peer::from_tl(&change.from_id),
+                &change.action,
+            ),
+            tl::enums::Update::UserStatus(change) => {
+                let profile = self
+                    .chats
+                    .profiles
+                    .entry(Peer::User(change.user_id))
+                    .or_default();
+                profile.seen = seen(&change.status);
+            }
+            tl::enums::Update::ReadHistoryOutbox(change) => {
+                self.read_up_to(Peer::from_tl(&change.peer), None, Some(change.max_id))
+            }
+            tl::enums::Update::ReadChannelOutbox(change) => {
+                self.read_up_to(Peer::Channel(change.channel_id), None, Some(change.max_id))
+            }
+            tl::enums::Update::ReadHistoryInbox(change) => self.read_up_to(
+                Peer::from_tl(&change.peer),
+                Some((change.max_id, change.still_unread_count)),
+                None,
+            ),
+            tl::enums::Update::ReadChannelInbox(change) => self.read_up_to(
+                Peer::Channel(change.channel_id),
+                Some((change.max_id, change.still_unread_count)),
+                None,
+            ),
+            tl::enums::Update::MessageReactions(change) => {
+                let peer = Peer::from_tl(&change.peer);
+                let reacted = self
+                    .history
+                    .as_mut()
+                    .filter(|history| history.peer == peer)
+                    .and_then(|history| history.messages.get_mut(&change.msg_id));
+                if let Some(message) = reacted {
+                    message.reactions = reactions(&change.reactions);
+                }
+            }
+            tl::enums::Update::PinnedForumTopic(change) => {
+                self.topic_pinned(Peer::from_tl(&change.peer), change.topic_id, change.pinned)
+            }
+            tl::enums::Update::ReadChannelDiscussionInbox(change) => self.topic_read(
+                Peer::Channel(change.channel_id),
+                change.top_msg_id,
+                change.read_max_id,
+            ),
             _ => {}
+        }
+        cx.notify();
+    }
+
+    fn typing(&mut self, chat: Peer, who: Peer, action: &tl::enums::SendMessageAction) {
+        let stopped = matches!(
+            action,
+            tl::enums::SendMessageAction::SendMessageCancelAction
+        );
+        if stopped {
+            self.stop_typing(chat, who);
+        } else {
+            self.chats.typing.entry(chat).or_default().insert(who);
+        }
+    }
+
+    pub(crate) fn stop_typing(&mut self, chat: Peer, who: Peer) {
+        if let Some(typing) = self.chats.typing.get_mut(&chat) {
+            typing.remove(&who);
+            if typing.is_empty() {
+                self.chats.typing.remove(&chat);
+            }
+        }
+    }
+
+    fn read_up_to(&mut self, peer: Peer, inbox: Option<(i32, i32)>, outbox: Option<i32>) {
+        let Some(dialog) = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == peer)
+        else {
+            return;
+        };
+        if let Some(max_id) = outbox {
+            dialog.state.read_outbox = dialog.state.read_outbox.max(max_id);
+        }
+        if let Some((max_id, still_unread)) = inbox {
+            self.telegram_reported_read_state(peer, max_id, still_unread, None);
         }
     }
 
@@ -455,7 +543,7 @@ impl Telegram {
             };
         self.cache_peers(users, chats, cx);
         for message in messages {
-            self.show_message(message);
+            self.show_message(message, true, cx);
         }
         for change in changes {
             if let Some(Counter::Channel(id, pts, _)) = counter(&change) {
@@ -516,7 +604,7 @@ impl Telegram {
             };
         self.cache_peers(users, chats, cx);
         for message in messages {
-            self.show_message(message);
+            self.show_message(message, true, cx);
         }
         for change in changes {
             self.change(change, cx);
@@ -528,6 +616,25 @@ impl Telegram {
             self.channel_difference(id, cx);
         }
         Ok(())
+    }
+
+    pub(crate) fn advance_past_my_own_change(
+        &mut self,
+        pts: i32,
+        pts_count: i32,
+        cx: &mut Context<Self>,
+    ) {
+        if self.syncing() {
+            return;
+        }
+        let Some(position) = &mut self.sync.position else {
+            return;
+        };
+        match position.advance(Counter::Pts(pts, pts_count)) {
+            Ok(true) => cx.store().set("updates", position),
+            Ok(false) => {}
+            Err(_) => self.start_updates(cx),
+        }
     }
 
     pub(crate) fn channel_position(&mut self, id: i64, pts: i32, cx: &mut Context<Self>) {
@@ -553,7 +660,7 @@ impl Telegram {
     }
 }
 
-fn counter(update: &tl::enums::Update) -> Option<Counter> {
+pub(crate) fn counter(update: &tl::enums::Update) -> Option<Counter> {
     use tl::enums::Update::*;
     let channel = |message: &tl::enums::Message, pts, count| match message_peer(message, None) {
         Some(Peer::Channel(id)) => Some(Counter::Channel(id, pts, count)),

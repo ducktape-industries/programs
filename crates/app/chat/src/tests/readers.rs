@@ -104,6 +104,10 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: room(),
             seqs: vec![1],
         },
+        Query::InTimeline {
+            channel_id: room(),
+            seqs: vec![1],
+        },
         Query::Repliers {
             channel_id: room(),
             roots: vec![1],
@@ -227,6 +231,45 @@ fn a_search_leaves_out_the_rooms_its_reader_cannot_read() {
         "the plan is secret",
     ];
     assert_eq!(bo, all);
+}
+
+#[test]
+fn counts_and_unreads_leave_out_the_rooms_their_reader_cannot_read() {
+    let chat = rooms(&[]);
+    let asked = || {
+        [DM, "general"]
+            .map(|room| (room.to_string(), crate::ReadPosition::at(0)))
+            .to_vec()
+    };
+    let unreads = |account: u64| Query::Unreads {
+        account,
+        rooms: asked(),
+        rows: 1,
+        page: PageRequest::every(),
+    };
+    let counts = |account: u64| Query::ReadCounts {
+        account,
+        rooms: asked(),
+    };
+    let rooms_of = |answer: Result<Reply, Error>| {
+        let mut rooms: Vec<String> = match answer.unwrap() {
+            Reply::Unreads(page) => (page.items.into_iter())
+                .map(|place| place.channel_id)
+                .collect(),
+            Reply::ReadCounts(counts) => {
+                (counts.into_iter()).map(|count| count.channel_id).collect()
+            }
+            other => panic!("answered {other:?}"),
+        };
+        rooms.sort();
+        rooms
+    };
+    let lone = || Origin::Signed(LONE_KEY.to_vec());
+    assert_eq!(rooms_of(chat.read_as(lone(), unreads(3))), ["general"]);
+    assert_eq!(rooms_of(chat.read_as(lone(), counts(3))), ["general"]);
+    let bo = || Origin::Signed(key_of(2));
+    assert_eq!(rooms_of(chat.read_as(bo(), unreads(2))), [DM, "general"]);
+    assert_eq!(rooms_of(chat.read_as(bo(), counts(2))), [DM, "general"]);
 }
 
 #[test]

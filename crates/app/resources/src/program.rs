@@ -4,12 +4,12 @@ use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx};
 
 use crate::rules::{
-    admission, admit, beat, cancel, claim, confirm, count, decline, evict, holds, in_force, lapse,
-    ledger, missed, offer, offer_view, offers, passed_over, pick, place, queued, rank,
-    register_kind, replied, report, request, request_view, runs, set_policy, tagged, unclaimed,
-    why, withdraw,
+    admission, admit, beat, beats, cancel, choice, claim, confirm, count, decline, describe, evict,
+    holds, in_force, keep_beats, lapse, ledger, missed, offer, offer_view, offers, passed_over,
+    pick, place, queued, rank, register_kind, replied, report, request, request_view, runs,
+    set_open, set_policy, tagged, took, unclaimed, why, withdraw,
 };
-use crate::state::{ADMITTED, ASSIGNED, KINDS, POLICIES, RECORDS, USED};
+use crate::state::{ADMITTED, ASSIGNED, CARDS, KINDS, OPEN, POLICIES, RECORDS, USED};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Resources;
@@ -83,6 +83,14 @@ impl Program for Resources {
                 provider,
                 tier,
             } => rank(ctx, kind, provider, tier),
+            Op::Took { name, by, spec } => took(ctx, name, by, spec),
+            Op::Describe {
+                request: id,
+                attempt,
+                card,
+            } => describe(ctx, id, attempt, card),
+            Op::KeepBeats { kind, keeping } => keep_beats(ctx, kind, keeping),
+            Op::SetOpen { kind, open } => set_open(ctx, kind, open),
         }
     }
 
@@ -110,6 +118,16 @@ impl Program for Resources {
             } => Reply::Assignment(ASSIGNED.get(ctx, &(id, attempt))?),
             Query::Holds { offer: id, page } => Reply::Assignments(holds(ctx, id, &page)?),
             Query::Runs { offer: id, page } => Reply::Runs(runs(ctx, id, &page)?),
+            Query::Card {
+                request: id,
+                attempt,
+            } => Reply::Card(CARDS.get(ctx, &(id, attempt))?),
+            Query::Beats {
+                offer: id,
+                from,
+                to,
+                points,
+            } => Reply::Beats(beats(ctx, id, from, to, points)?),
             Query::Usage {
                 request: id,
                 attempt,
@@ -127,6 +145,8 @@ impl Program for Resources {
                 Reply::Admission(admission(ctx, kind, provider)?)
             }
             Query::Tagged { tag } => Reply::Tagged(tagged(ctx, &tag)?),
+            Query::Choice { spec, by } => Reply::Choice(choice(ctx, spec, by)?),
+            Query::Open { kind } => Reply::Open(OPEN.get(ctx, &kind)?),
         })
     }
 }

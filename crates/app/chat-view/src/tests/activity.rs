@@ -184,21 +184,66 @@ fn activity_in_shell(phone: bool, distinct_agents: bool) {
 }
 
 #[test]
-fn activity_failure_is_visible_without_claiming_preparation() {
-    let mut cx = TestAppContext::new();
-    configure(&mut cx);
-    cx.host()
-        .refuse::<Ask<harness::Harness>>("offline", "activity read failed");
-    let _view = cx.open::<Chat>();
-    seat(&mut cx);
-    cx.simulate_click("chat-sidebar-channel-general");
-    cx.run_until_parked();
-    assert!(
-        cx.texts()
-            .iter()
-            .any(|text| text.contains("activity read failed"))
-    );
-    assert!(!cx.texts().iter().any(|text| text.contains("Preparing")));
+fn activity_failure_stays_out_of_the_conversation_in_both_shells() {
+    for phone in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        let _standing = cx.host().stand::<harness::Harness>();
+        let changed = cx.host().stream::<Changes<harness::Harness>>();
+        cx.host().refuse::<Ask<harness::Harness>>(
+            "offline",
+            "rpc_client: error sending request for url (http://127.0.0.1:9100/v1/query)",
+        );
+        let _view = cx.open::<Chat>();
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        cx.simulate_click(if phone {
+            "chat-rooms-channel-general"
+        } else {
+            "chat-sidebar-channel-general"
+        });
+        cx.run_until_parked();
+        for text in [
+            "Activity unavailable",
+            "rpc_client",
+            "/v1/query",
+            "Preparing",
+            "thinking…",
+        ] {
+            assert!(!cx.texts().iter().any(|shown| shown.contains(text)));
+        }
+        assert!(cx.find("activity-unavailable-Timeline").is_none());
+        cx.host().handle::<Ask<harness::Harness>>(|_| {
+            Ok(harness::Reply::PostedWork(harness::PageResponse {
+                height: 2,
+                next: None,
+                items: vec![harness::PostedWork {
+                    message: None,
+                    activity: harness::Activity {
+                        conversation: 41,
+                        agent: 8,
+                        place: harness::Place::Channel {
+                            channel: "general".into(),
+                        },
+                        state: harness::ActivityState::Preparing,
+                        text: String::new(),
+                        tools: harness::PageResponse {
+                            height: 2,
+                            next: None,
+                            items: vec![],
+                        },
+                    },
+                }],
+            }))
+        });
+        changed.send(block(4, vec![]));
+        cx.run_until_parked();
+        assert!(cx.find("chat-activity-41").is_some());
+        assert!(cx.has_text("thinking…"));
+    }
 }
 
 #[test]
@@ -212,13 +257,17 @@ fn unsupported_standing_activity_rereads_on_harness_changes() {
     seat(&mut cx);
     cx.simulate_click("chat-sidebar-channel-general");
     cx.run_until_parked();
-    let reads = cx.host().requests::<Ask<harness::Harness>>().len();
+    let activity_reads = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<Ask<harness::Harness>>()
+            .iter()
+            .filter(|ask| matches!(ask, harness::Query::PostedWork { .. }))
+            .count()
+    };
+    let reads = activity_reads(&cx);
     changed.send(block(4, vec![]));
     cx.run_until_parked();
-    assert_eq!(
-        cx.host().requests::<Ask<harness::Harness>>().len(),
-        reads + 1
-    );
+    assert_eq!(activity_reads(&cx), reads + 1);
 }
 
 #[test]
@@ -364,5 +413,99 @@ fn post_continuation_updates_cached_message_and_clears_in_both_shells() {
             cx.find("chat-message-m1-working").is_none(),
             "another author cannot acquire this status"
         );
+    }
+}
+
+#[test]
+fn quiet_agents_share_one_row_that_names_them_in_both_shells() {
+    for phone in [false, true] {
+        let mut cx = TestAppContext::new();
+        configure(&mut cx);
+        let writing = std::rc::Rc::new(std::cell::Cell::new(false));
+        let state = writing.clone();
+        let standing = cx.host().stand::<harness::Harness>();
+        let _ = cx.host().stand::<::chat::Chat>();
+        cx.host().handle::<Ask<harness::Harness>>(move |_| {
+            let items = [41, 42, 43]
+                .into_iter()
+                .map(|conversation| harness::PostedWork {
+                    message: None,
+                    activity: harness::Activity {
+                        conversation,
+                        agent: conversation + 100,
+                        place: harness::Place::Channel {
+                            channel: "general".into(),
+                        },
+                        state: match conversation {
+                            41 => harness::ActivityState::Tools,
+                            _ => harness::ActivityState::Preparing,
+                        },
+                        text: match conversation == 43 && state.get() {
+                            true => "public answer 43".into(),
+                            false => String::new(),
+                        },
+                        tools: harness::PageResponse {
+                            height: 1,
+                            next: None,
+                            items: match conversation {
+                                41 => vec![harness::ActivityTool {
+                                    id: "read".into(),
+                                    name: "forge_read".into(),
+                                    state: harness::CallState::Relaying,
+                                }],
+                                _ => vec![],
+                            },
+                        },
+                    },
+                })
+                .collect();
+            Ok(harness::Reply::PostedWork(harness::PageResponse {
+                height: 1,
+                next: None,
+                items,
+            }))
+        });
+        let _view = cx.open::<Chat>();
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+        }
+        seat(&mut cx);
+        cx.simulate_click(if phone {
+            "chat-rooms-channel-general"
+        } else {
+            "chat-sidebar-channel-general"
+        });
+        cx.run_until_parked();
+        for conversation in [41, 42, 43] {
+            assert!(cx.find(&format!("chat-activity-{conversation}")).is_none());
+        }
+        assert_eq!(cx.node("chat-activity-gathered-faces").children().len(), 3);
+        let thinking = cx
+            .texts()
+            .iter()
+            .filter(|text| text.contains("Thinking…"))
+            .count();
+        assert_eq!(thinking, 1);
+        assert!(!cx.has_text("thinking…"));
+        assert!(!cx.has_text("forge_read"));
+        let Some(wire::Node::Container(view::wire::ContainerNode {
+            interactivity: Some(row),
+            ..
+        })) = cx.find("chat-activity-gathered")
+        else {
+            panic!("the gathered row is a container");
+        };
+        let described = row.aria.description.clone().unwrap_or_default();
+        assert_eq!(described.split(", ").count(), 3);
+        assert!(described.contains("forge_read"));
+        assert_eq!(described.matches("thinking…").count(), 2);
+        assert!(row.tooltip.is_some(), "hovering names the agents");
+        writing.set(true);
+        standing.moved();
+        cx.run_until_parked();
+        assert!(cx.find("chat-activity-43").is_some());
+        assert!(cx.has_text("public answer 43"));
+        assert_eq!(cx.node("chat-activity-gathered-faces").children().len(), 2);
     }
 }

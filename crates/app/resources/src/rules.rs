@@ -2,23 +2,24 @@
 //! in their own frame or queued, queue walks one bounded step per booked frame, and assignments
 //! that end, decline, miss or lapse, with each side's count and what it rests on.
 use ::program::{
-    Error, ExecCtx, MessageId, Origin, Outcome as Answered, QueryCtx, Reply as Wanted, code,
-    invalid, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, MessageId, Origin, Outcome as Answered, ProgramId, QueryCtx, Reply as Wanted,
+    code, invalid, not_found, unauthorized, wrong_state,
 };
 use abi::role::egress::DEFAULT_WAIT;
 
 use crate::ordering::{self, UNITS, admits, classes, group_of, weight_of};
 use crate::state::{
-    ADMITTED, ASSIGNED, BEATS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
-    KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, POLICIES, PolicyRow, QUEUE, RANKS,
-    RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS, WalkRow,
+    ADMITTED, ASSIGNED, BEATS, CARDS, CHARGED, CHECKS, DECLINED, DISPUTED, ENDED_AT, HOLDS, IDLE,
+    KEEPING, KEPT, KEPT_AT, KIND_OFFERS, KINDS, LAST, LEDGER, NOTARY_OF, OFFERS, OPEN, POLICIES,
+    PolicyRow, QUEUE, RANKS, RECORDS, REQUESTS, RUNS, STATES, StateRow, TAGS, USED, WALK_AT, WALKS,
+    WalkRow,
 };
 use crate::{
-    AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Class,
-    Counter, Event, InForce, Isolation, KindRow, KindSpec, LedgerRow, Notify, Offer, OfferId,
-    OfferRow, OfferRule, OfferState, OfferView, Op, Outcome, PageRequest, PageResponse, Passed,
-    PassedOverRow, Pin, Placement, Policy, Reason, Record, RequestRow, RequestState, RequestView,
-    Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
+    AccountNumber, Admission, AdmittedRow, AssignState, Assignment, BeatRow, BlobId, Choice, Class,
+    Counter, Event, InForce, Isolation, Keeping, KindRow, KindSpec, LedgerRow, Logged, Needs,
+    Notify, Offer, OfferId, OfferRow, OfferRule, OfferState, OfferView, Op, OpenRow, Outcome,
+    PageRequest, PageResponse, Passed, PassedOverRow, Pin, Placement, Policy, Reason, Record,
+    RequestRow, RequestState, RequestView, Run, Selector, Spec, Standing, Usage, Waiting, WhyView,
 };
 
 fn now(ctx: &QueryCtx) -> u64 {
@@ -35,6 +36,11 @@ fn administer(ctx: &ExecCtx, name: &str) -> Result<KindRow, Error> {
     let row = kind_row(ctx, name)?;
     KINDS.put(ctx, &row.name, &row);
     Ok(row)
+}
+
+fn admits_provider(ctx: &QueryCtx, kind: &str, provider: AccountNumber) -> bool {
+    let open = OPEN.has(ctx, &kind.to_owned());
+    open || ADMITTED.has(ctx, &(kind.to_owned(), provider))
 }
 
 fn lapse_of(spec: &KindSpec) -> u64 {
@@ -166,7 +172,7 @@ fn settle_idle(ctx: &ExecCtx, row: &mut OfferRow) {
     }
     let ready = row.state == OfferState::Ready;
     let room = row.busy < row.offer.capacity;
-    let admitted = ADMITTED.has(ctx, &(kind.clone(), row.provider));
+    let admitted = admits_provider(ctx, &kind, row.provider);
     let free = ready && room && admitted;
     row.idle_since = match free {
         true => {
@@ -307,6 +313,40 @@ pub(crate) fn admit(ctx: &ExecCtx, kind: String, provider: AccountNumber) -> Res
     capacity_changed(ctx, &kind)
 }
 
+pub(crate) fn set_open(ctx: &ExecCtx, kind: String, open: bool) -> Result<(), Error> {
+    administer(ctx, &kind)?;
+    match open {
+        true => {
+            let row = OpenRow {
+                by: ctx.sender_account()?,
+                height: now(ctx),
+            };
+            OPEN.put(ctx, &kind, &row);
+        }
+        false => OPEN.remove(ctx, &kind),
+    }
+    let next = now(ctx) + 1;
+    for (_, provider, name) in KIND_OFFERS.scan(ctx, KIND_OFFERS.prefix_of(&kind))? {
+        let at = (provider, name.clone());
+        let Some(mut offer) = OFFERS.get(ctx, &at)? else {
+            continue;
+        };
+        settle_idle(ctx, &mut offer);
+        OFFERS.put(ctx, &at, &offer);
+        let shut_out = !admits_provider(ctx, &kind, provider);
+        if shut_out {
+            schedule(
+                ctx,
+                next,
+                &Op::Lapse {
+                    offer: OfferId { provider, name },
+                },
+            )?;
+        }
+    }
+    capacity_changed(ctx, &kind)
+}
+
 pub(crate) fn evict(ctx: &ExecCtx, kind: String, provider: AccountNumber) -> Result<(), Error> {
     administer(ctx, &kind)?;
     ADMITTED.remove(ctx, &(kind.clone(), provider));
@@ -415,10 +455,6 @@ pub(crate) fn beat(
     readings: Vec<(String, u64)>,
 ) -> Result<(), Error> {
     let (at, mut row) = own_offer(ctx, &name)?;
-    let gone = matches!(row.state, OfferState::Gone | OfferState::Draining);
-    if gone {
-        return Err(wrong_state(format!("offer {name} is withdrawn")));
-    }
     let beat = BeatRow {
         height: now(ctx),
         free,
@@ -426,6 +462,11 @@ pub(crate) fn beat(
     };
     BEATS.put(ctx, &at, &beat);
     let kind = kind_row(ctx, &row.offer.kind)?;
+    let keeping = KEEPING.get(ctx, &kind.name)?;
+    keep_beat(ctx, &kind.name, &at, &beat, keeping)?;
+    if row.state == OfferState::Gone {
+        return Ok(());
+    }
     let back = matches!(row.state, OfferState::Missed | OfferState::Lapsed);
     if back {
         row.state = OfferState::Ready;
@@ -443,16 +484,24 @@ struct Asked {
     group: String,
 }
 
-fn asked(ctx: &ExecCtx, spec: Spec) -> Result<(Asked, KindRow), Error> {
-    let kind = kind_row(ctx, &spec.kind)?;
-    if spec.needs.units == 0 {
-        return Err(invalid("a request needs at least one unit"));
-    }
-    let by = ctx.sender_account()?;
+fn sent(ctx: &ExecCtx) -> Result<(AccountNumber, Option<ProgramId>), Error> {
     let via = match &ctx.env().origin {
         Origin::Program(program) => Some(program.clone()),
         _ => None,
     };
+    Ok((ctx.sender_account()?, via))
+}
+
+fn asked(
+    ctx: &QueryCtx,
+    spec: Spec,
+    by: AccountNumber,
+    via: Option<ProgramId>,
+) -> Result<(Asked, KindRow), Error> {
+    let kind = kind_row(ctx, &spec.kind)?;
+    if spec.needs.units == 0 {
+        return Err(invalid("a request needs at least one unit"));
+    }
     let height = now(ctx);
     let (policy, _) = effective(ctx, &kind.name, height)?;
     let class = classes(&policy)
@@ -507,22 +556,67 @@ fn keep(ctx: &ExecCtx, asked: &Asked) {
 }
 
 pub(crate) fn request(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
-    let (asked, _) = asked(ctx, spec)?;
+    let (by, via) = sent(ctx)?;
+    let (asked, _) = asked(ctx, spec, by, via)?;
     keep(ctx, &asked);
     try_place(ctx, asked.id)?;
     ctx.set_return_data(abi::encode(&asked.id));
     Ok(())
 }
 
-pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
-    let (asked, kind) = asked(ctx, spec)?;
+pub(crate) fn took(
+    ctx: &ExecCtx,
+    name: String,
+    by: AccountNumber,
+    spec: Spec,
+) -> Result<(), Error> {
+    let provider = ctx.sender_account()?;
+    let row = offer_row(ctx, &OfferId { provider, name })?;
+    if row.offer.kind != spec.kind {
+        return Err(invalid(format!(
+            "offer {} is of kind {}, not {}",
+            row.offer.name, row.offer.kind, spec.kind
+        )));
+    }
+    if !admits_provider(ctx, &spec.kind, provider) {
+        return Err(unauthorized(format!(
+            "kind {} doesn't admit provider {provider}",
+            spec.kind
+        )));
+    }
+    let (asked, _) = asked(ctx, spec, by, None)?;
+    keep(ctx, &asked);
+    let taken = Taken {
+        offer: row,
+        notary: None,
+        rule: OfferRule::Took,
+    };
+    let placement = assign(ctx, asked.id, taken, true)?;
+    ctx.set_return_data(abi::encode(&placement));
+    Ok(())
+}
+
+fn chosen(
+    ctx: &QueryCtx,
+    spec: Spec,
+    by: AccountNumber,
+    via: Option<ProgramId>,
+) -> Result<(Asked, Result<Taken, Vec<Waiting>>), Error> {
+    let (asked, kind) = asked(ctx, spec, by, via)?;
     let state = StateRow {
         attempt: 0,
         state: RequestState::Queued,
         class: asked.class.name.clone(),
         group: asked.group.clone(),
     };
-    let taken = match choose(ctx, &asked.request, &state, &kind, Fill::Over)? {
+    let taken = choose(ctx, &asked.request, &state, &kind, Fill::Over)?;
+    Ok((asked, taken))
+}
+
+pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
+    let (by, via) = sent(ctx)?;
+    let (asked, taken) = chosen(ctx, spec, by, via)?;
+    let taken = match taken {
         Ok(taken) => taken,
         Err(waiting) => {
             return Err(wrong_state(format!(
@@ -534,6 +628,20 @@ pub(crate) fn pick(ctx: &ExecCtx, spec: Spec) -> Result<(), Error> {
     let placement = assign(ctx, asked.id, taken, true)?;
     ctx.set_return_data(abi::encode(&placement));
     Ok(())
+}
+
+pub(crate) fn choice(ctx: &QueryCtx, spec: Spec, by: AccountNumber) -> Result<Choice, Error> {
+    let (_, taken) = chosen(ctx, spec, by, None)?;
+    Ok(match taken {
+        Ok(taken) => Choice::Takes {
+            offer: OfferId {
+                provider: taken.offer.provider,
+                name: taken.offer.offer.name,
+            },
+            rule: taken.rule,
+        },
+        Err(waiting) => Choice::Refused { waiting },
+    })
 }
 
 struct Taken {
@@ -557,7 +665,20 @@ fn holds_label(offer: &Offer, selector: &Selector) -> bool {
             .iter()
             .any(|(held, its)| held == name && its == value),
         Selector::Has(name) => offer.labels.iter().any(|(held, _)| held == name),
+        Selector::Provider(_) => true,
     }
+}
+
+fn trusts_provider(ctx: &QueryCtx, needs: &Needs, provider: AccountNumber) -> Result<bool, Error> {
+    for selector in &needs.labels {
+        let Selector::Provider(trusted) = selector else {
+            continue;
+        };
+        if !admits(ctx, trusted, provider)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn passed(
@@ -568,7 +689,7 @@ fn passed(
 ) -> Result<Option<Passed>, Error> {
     let needs = &request.spec.needs;
     let offer = &row.offer;
-    if !ADMITTED.has(ctx, &(offer.kind.clone(), row.provider)) {
+    if !admits_provider(ctx, &offer.kind, row.provider) {
         return Ok(Some(Passed::NotAdmitted));
     }
     if row.state != OfferState::Ready {
@@ -583,6 +704,9 @@ fn passed(
         .all(|selector| holds_label(offer, selector))
     {
         return Ok(Some(Passed::Labels));
+    }
+    if !trusts_provider(ctx, needs, row.provider)? {
+        return Ok(Some(Passed::NotTrusted));
     }
     if !covers(offer.isolation, needs.isolation) {
         return Ok(Some(Passed::Isolation));
@@ -690,7 +814,14 @@ fn choose(
         }
     }
     let mut no_notary = false;
+    let mut tiered = Vec::with_capacity(candidates.len());
     for (candidate, rule) in candidates {
+        let ranked_at = (kind.name.clone(), candidate.provider);
+        let tier = RANKS.get(ctx, &ranked_at)?.unwrap_or(0);
+        tiered.push((tier, candidate, rule));
+    }
+    tiered.sort_by_key(|(tier, _, _)| *tier);
+    for (_, candidate, rule) in tiered {
         let Some(row) = OFFERS.get(ctx, &key(&candidate))? else {
             continue;
         };
@@ -1248,6 +1379,122 @@ pub(crate) fn report(
     }
 }
 
+const LET_GO: u64 = 2;
+pub(crate) const MOST_POINTS: u64 = 512;
+
+fn keep_beat(
+    ctx: &ExecCtx,
+    kind: &str,
+    at: &(AccountNumber, String),
+    beat: &BeatRow,
+    keeping: Option<Keeping>,
+) -> Result<(), Error> {
+    let kind = kind.to_owned();
+    let expired = match keeping {
+        Some(keeping) => {
+            keep_due(ctx, &kind, at, beat, keeping.every)?;
+            let cutoff = beat.height.saturating_sub(keeping.span);
+            ::program::Range::new(KEPT_AT.key(&kind), Some(KEPT_AT.key(&(kind, cutoff))))
+        }
+        None => KEPT_AT.prefix_of(&kind),
+    };
+    for (kind, height, provider, name) in KEPT_AT.scan(ctx, expired.limit(LET_GO))? {
+        KEPT.remove(ctx, &(provider, name.clone(), height));
+        KEPT_AT.remove(ctx, &(kind, height, provider, name));
+    }
+    Ok(())
+}
+
+fn keep_due(
+    ctx: &ExecCtx,
+    kind: &str,
+    at: &(AccountNumber, String),
+    beat: &BeatRow,
+    every: u64,
+) -> Result<(), Error> {
+    let newest = KEPT.scan(ctx, KEPT.prefix_of(at).reverse().limit(1))?;
+    let due = newest
+        .first()
+        .is_none_or(|((_, _, height), _)| height.saturating_add(every) <= beat.height);
+    if due {
+        let logged = Logged {
+            height: beat.height,
+            time: ctx.env().time,
+            free: beat.free,
+            readings: beat.readings.clone(),
+        };
+        KEPT.put(ctx, &(at.0, at.1.clone(), beat.height), &logged);
+        KEPT_AT.insert(ctx, &(kind.to_owned(), beat.height, at.0, at.1.clone()));
+    }
+    Ok(())
+}
+
+pub(crate) fn keep_beats(
+    ctx: &ExecCtx,
+    kind: String,
+    keeping: Option<Keeping>,
+) -> Result<(), Error> {
+    administer(ctx, &kind)?;
+    match keeping {
+        Some(keeping) if keeping.every == 0 || keeping.span == 0 => Err(invalid(
+            "a kind keeps a beat every block or more, for a block or more",
+        )),
+        Some(keeping) => {
+            KEEPING.put(ctx, &kind, &keeping);
+            Ok(())
+        }
+        None => {
+            KEEPING.remove(ctx, &kind);
+            Ok(())
+        }
+    }
+}
+
+pub(crate) fn beats(
+    ctx: &QueryCtx,
+    offer: OfferId,
+    from: u64,
+    to: u64,
+    points: u64,
+) -> Result<Vec<Logged>, Error> {
+    if points == 0 || points > MOST_POINTS || to <= from {
+        return Err(invalid(format!(
+            "beats are read over a span from below to, as 1 to {MOST_POINTS} points"
+        )));
+    }
+    let head = (offer.provider, offer.name);
+    let span = u128::from(to - from);
+    let edge = |i: u64| from + (span * u128::from(i) / u128::from(points)) as u64;
+    let mut kept = Vec::new();
+    for i in 0..points {
+        let (start, end) = (edge(i), edge(i + 1));
+        if start == end {
+            continue;
+        }
+        let stretch = ::program::Range::new(
+            KEPT.key(&(head.0, head.1.clone(), start)),
+            Some(KEPT.key(&(head.0, head.1.clone(), end))),
+        )
+        .limit(1);
+        if let Some((_, logged)) = KEPT.scan(ctx, stretch)?.into_iter().next() {
+            kept.push(logged);
+        }
+    }
+    Ok(kept)
+}
+
+pub(crate) fn describe(
+    ctx: &ExecCtx,
+    request: u64,
+    attempt: u32,
+    card: BlobId,
+) -> Result<(), Error> {
+    let assignment = assignment_at(ctx, request, attempt)?;
+    provider_of(ctx, &assignment)?;
+    CARDS.put(ctx, &(request, attempt), &card);
+    Ok(())
+}
+
 pub(crate) fn count(
     ctx: &ExecCtx,
     request: u64,
@@ -1351,7 +1598,7 @@ pub(crate) fn lapse(ctx: &ExecCtx, offer: OfferId) -> Result<(), Error> {
     let lapse = lapse_of(&kind.spec);
     let last = BEATS.get(ctx, &at)?.map_or(row.since, |beat| beat.height);
     let silent = height >= last.saturating_add(lapse);
-    let admitted = ADMITTED.has(ctx, &(kind.name.clone(), offer.provider));
+    let admitted = admits_provider(ctx, &kind.name, offer.provider);
     if row.state == OfferState::Gone {
         return Ok(());
     }
@@ -1359,7 +1606,7 @@ pub(crate) fn lapse(ctx: &ExecCtx, offer: OfferId) -> Result<(), Error> {
     if alive {
         return book_check(ctx, &at, lapse);
     }
-    if silent {
+    if silent && row.state != OfferState::Draining {
         row.state = OfferState::Lapsed;
     }
     settle_idle(ctx, &mut row);
@@ -1478,7 +1725,7 @@ pub(crate) fn offer_view(ctx: &QueryCtx, offer: &OfferId) -> Result<Option<Offer
         return Ok(None);
     };
     let beat = BEATS.get(ctx, &key(offer))?;
-    let admitted = ADMITTED.has(ctx, &(row.offer.kind.clone(), row.provider));
+    let admitted = admits_provider(ctx, &row.offer.kind, row.provider);
     Ok(Some(OfferView {
         offer: row,
         beat,
@@ -1590,8 +1837,14 @@ pub(crate) fn admission(
     provider: AccountNumber,
 ) -> Result<Option<Admission>, Error> {
     let at = (kind, provider);
-    let Some(admitted) = ADMITTED.get(ctx, &at)? else {
-        return Ok(None);
+    let admitted = match (ADMITTED.get(ctx, &at)?, OPEN.get(ctx, &at.0)?) {
+        (Some(admitted), _) => admitted,
+        (None, Some(open)) => AdmittedRow {
+            provider,
+            by: open.by,
+            height: open.height,
+        },
+        (None, None) => return Ok(None),
     };
     let tier = RANKS.get(ctx, &at)?.unwrap_or(0);
     Ok(Some(Admission { admitted, tier }))

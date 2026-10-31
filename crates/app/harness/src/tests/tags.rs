@@ -147,7 +147,7 @@ fn model_id() -> Vec<u8> {
     encoded(&"claude-opus-5-5".to_owned())
 }
 
-fn retired_ops() -> [Vec<u8>; 7] {
+fn retired_ops() -> [Vec<u8>; 8] {
     let service = || encoded(&"anthropic".to_owned());
     let wire = encoded(&Wire::AnthropicMessages);
     let services = encoded(&vec!["anthropic".to_owned()]);
@@ -162,6 +162,7 @@ fn retired_ops() -> [Vec<u8>; 7] {
         tagged(SET_SERVICES_TAG, &[model_id(), services]),
         tagged(READ_BUDGETS_TAG, &[]),
         tagged(13, &[encoded(&144_u64)]),
+        tagged(34, &[encoded(&9_u64)]),
     ]
 }
 
@@ -298,10 +299,10 @@ fn result_window_tags_stay_retired_without_shifting_wakes() {
             ("Stream", 7),
             ("Booking", 8),
             ("RetryAfter", 9),
-            ("Run", 10),
         ],
     );
     assert!(abi::decode::<Reply>(&tagged(17, &[encoded(&0_u8)])).is_err());
     assert!(abi::decode::<Wake>(&tagged(5, &[encoded(&100_u64)])).is_err());
+    assert!(abi::decode::<Wake>(&tagged(10, &[encoded(&100_u64)])).is_err());
     assert_eq!(encoded(&Wake::Wait { wait: 7 })[0], 6);
 }

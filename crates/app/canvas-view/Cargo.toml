@@ -1,0 +1,19 @@
+[package]
+name = "canvas-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+canvas = { path = "../canvas" }
+serde.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
+borsh.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "canvas"

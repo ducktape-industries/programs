@@ -18,11 +18,17 @@ pub(crate) const RESTORE: &str = "Restore";
 pub(crate) const EDITED: &str = "edited";
 pub(crate) const NAME: &str = "Name";
 pub(crate) const RENAME: &str = "Rename";
+pub(crate) const ANSWER_ON_NOTICE: &str = "Answer…";
+pub(crate) const ASK_BACK_ON_NOTICE: &str = "Ask back…";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NEW_CHANNEL: &str = "New channel";
 pub(crate) const TODAY: &str = "Today";
 pub(crate) const YESTERDAY: &str = "Yesterday";
 pub(crate) const NOTICE_MARK: &str = "●";
+pub(crate) const COPY_CODE: &str = "Copy code";
+pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
+pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
+pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of text show ten, with Show more. Pictures, files and quotes always show whole.";
 pub(crate) const NOTICE_FOR: &str = "for";
 
 pub(crate) const CHAT: &str = "Chat";
@@ -170,8 +176,17 @@ pub(crate) fn open(name: &str) -> String {
     format!("Open {name}")
 }
 pub(crate) const ADD_REACTION: &str = "Add reaction";
+pub(crate) const ADD_EMOJI: &str = "Add emoji";
+pub(crate) const CUSTOM_EMOJI: &str = "Custom";
+pub(crate) const NO_CUSTOM_EMOJI: &str = "No custom emoji yet";
+pub(crate) const SEALED_CUSTOM_EMOJI: &str = "A sealed room takes standard emoji only";
+pub(crate) const EMOJI_NAME: &str = "Emoji name";
+pub(crate) const NOT_A_PICTURE: &str = "That file is not a picture";
 pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
+pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to channel";
+pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
+pub(crate) const OPEN_IN_NEW_PANE: &str = "Open in new pane";
 pub(crate) const MOVE_UP: &str = "Move up";
 pub(crate) const MOVE_DOWN: &str = "Move down";
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";
@@ -179,13 +194,40 @@ pub(crate) const DELETE_MESSAGE: &str = "Delete message";
 pub(crate) const DELETE_QUESTION: &str = "Delete this message?";
 pub(crate) const MESSAGE_LINK: &str = "message link";
 pub(crate) const COPY_TEXT: &str = "Copy text";
+pub(crate) const COPY_IMAGE: &str = "Copy image";
+pub(crate) const COPIED_IMAGE: &str = "Copied image";
 pub(crate) const MESSAGE_TEXT: &str = "message text";
 pub(crate) const ROOM_ACTIONS: &str = "Room actions";
 pub(crate) const ROOM_LINK: &str = "room link";
 pub(crate) const EMOJI_CATEGORIES: &str = "Emoji categories";
-pub(crate) const FREQUENTLY_USED: &str = "Frequently used";
-pub(crate) const NO_EMOJI_MATCH: &str = "No emoji match";
+pub(crate) const RECENT_EMOJI: &str = "Recent";
 pub(crate) const SEARCH_EMOJI: &str = "Search emoji";
+pub(crate) const SKIN_TONE: &str = "Skin tone";
+pub(crate) const FIND_EMOJI: &str = "Find an emoji to react with";
+pub(crate) const SKIN_TONES: [&str; 6] = [
+    "No skin tone",
+    "Light skin tone",
+    "Medium-light skin tone",
+    "Medium skin tone",
+    "Medium-dark skin tone",
+    "Dark skin tone",
+];
+pub(crate) const EMOJI: &str = "Emoji";
+
+pub(crate) fn matches_for(count: usize, query: &str) -> String {
+    match count {
+        1 => format!("1 match for “{query}”"),
+        count => format!("{count} matches for “{query}”"),
+    }
+}
+
+pub(crate) fn no_emoji_matches(query: &str) -> String {
+    format!("No emoji matches “{query}”")
+}
+
+pub(crate) fn add_named(name: &str) -> String {
+    format!("Add :{name}: as custom emoji")
+}
 
 pub(crate) fn react_with(emoji: &str) -> String {
     format!("React with {emoji}")
@@ -252,6 +294,35 @@ pub(crate) fn managed_notices(name: &str) -> String {
 
 pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const SAVE: &str = "Save";
+pub(crate) const DETAILS: &str = "Details";
+pub(crate) const SHOW_LESS: &str = "Show less";
+
+fn lines(count: usize) -> String {
+    match count {
+        1 => "1 line".to_owned(),
+        count => format!("{count} lines"),
+    }
+}
+
+pub(crate) fn show_all_lines(count: usize) -> String {
+    format!("Show all {}", lines(count))
+}
+
+pub(crate) fn snippet(count: usize, bytes: u64) -> String {
+    format!("{} · {}", lines(count), size(bytes))
+}
+
+pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
+    format!(
+        "The first {} of {}: Save for the whole file",
+        lines(count),
+        size(bytes)
+    )
+}
+
+pub(crate) const PLAY: &str = "Play";
+pub(crate) const STOP: &str = "Stop";
+pub(crate) const PLAYING: &str = "Playing…";
 pub(crate) const OPEN_IN_FILES: &str = "Open in Files";
 pub(crate) const UPLOADING: &str = "Uploading…";
 pub(crate) const PUT_CLOSED: &str = "The upload stopped before the network held the file";

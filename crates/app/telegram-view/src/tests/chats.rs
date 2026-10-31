@@ -123,7 +123,7 @@ fn dialogs_show_users_groups_channels_and_previews_newest_first_with_paging() {
         texts.iter().position(|text| text == "A group")
             < texts.iter().position(|text| text == "Bob")
     );
-    cx.simulate_click("more-chats");
+    super::wheel(&mut cx, "dialogs", -1.);
     server.pump(&mut cx);
     let (id, request) = server.take::<tl::functions::messages::GetDialogs>();
     assert_eq!(request.offset_id, 10);
@@ -165,7 +165,9 @@ fn dialogs_show_users_groups_channels_and_previews_newest_first_with_paging() {
     );
     assert!(cx.has_text("A channel"));
     assert!(cx.has_text("Channel preview"));
-    assert!(cx.find("more-chats").is_none());
+    super::wheel(&mut cx, "dialogs", -1.);
+    server.pump(&mut cx);
+    assert!(server.calls.is_empty(), "no more chats to read");
     let peers = cx
         .host()
         .kept::<std::collections::BTreeMap<crate::chats::Peer, crate::chats::PeerInfo>>("peers")
@@ -174,11 +176,20 @@ fn dialogs_show_users_groups_channels_and_previews_newest_first_with_paging() {
 }
 
 #[test]
-fn refreshing_keeps_the_chat_list_visible_until_the_answer_arrives() {
+fn a_new_session_rereads_the_chats_and_keeps_them_visible_until_the_answer_arrives() {
     let (mut cx, mut server) = listed();
     assert!(cx.has_text("Bob"));
-    cx.simulate_click("refresh");
-    server.pump(&mut cx);
+    super::new_session(&mut cx, &mut server);
+    let (id, _) = server.take::<tl::functions::updates::GetDifference>();
+    server.reply(
+        &mut cx,
+        id,
+        tl::types::updates::DifferenceEmpty {
+            date: server::UNIX as i32,
+            seq: 1,
+        }
+        .boxed(),
+    );
     assert!(cx.has_text("Hello from Bob"));
     let (id, _) = server.take::<tl::functions::messages::GetDialogs>();
     server.reply(&mut cx, id, dialogs());
@@ -208,7 +219,7 @@ fn a_page_of_only_pinned_chats_can_continue_to_the_unpinned_chats() {
         }
         .boxed(),
     );
-    cx.simulate_click("more-chats");
+    super::wheel(&mut cx, "dialogs", -1.);
     server.pump(&mut cx);
     let (id, request) = server.take::<tl::functions::messages::GetDialogs>();
     assert!(request.exclude_pinned);

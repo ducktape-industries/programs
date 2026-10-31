@@ -149,6 +149,7 @@ fn sanitize_fields(
         | Node::Camera { style, .. }
         | Node::Microphone { style, .. }
         | Node::Remote { style, .. }
+        | Node::Screen { style, .. }
         | Node::Artifact { style, .. } => walk.style(*style)?,
         Node::Anchored {
             fit,
@@ -222,7 +223,7 @@ fn sanitize_fields(
             walk.style(*style)?;
         }
     }
-    if let Some(track) = node.live_track() {
+    for track in node.live_tracks() {
         track.check()?;
     }
     Ok(())

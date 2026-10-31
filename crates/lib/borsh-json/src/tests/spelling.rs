@@ -36,7 +36,7 @@ fn a_variant_is_spelled_in_snake_case() {
 }
 
 #[test]
-fn snake_case_and_the_rust_name_encode_to_the_same_bytes() {
+fn a_variant_encodes_by_its_snake_case_name_and_its_rust_name_is_refused() {
     let value = Op::RemoveChannelMeta {
         channel_id: "c".into(),
         key: "widget.pinned".into(),
@@ -45,25 +45,25 @@ fn snake_case_and_the_rust_name_encode_to_the_same_bytes() {
     let snake = json!({ "remove_channel_meta": { "channel_id": "c", "key": "widget.pinned" } });
     let rust = json!({ "RemoveChannelMeta": { "channel_id": "c", "key": "widget.pinned" } });
     assert_eq!(bytes_of::<Op>(snake.clone()).unwrap(), bytes);
-    assert_eq!(bytes_of::<Op>(rust).unwrap(), bytes);
+    assert_eq!(
+        bytes_of::<Op>(rust).unwrap_err().to_string(),
+        "at value: there is no variant named RemoveChannelMeta; the variants are remove_channel_meta, http_get, sha256_hex, pin"
+    );
     assert_eq!(json_of(&value), snake);
-    assert_eq!(bytes_of::<Op>(json!("HTTPGet")).unwrap(), [1]);
+    assert!(bytes_of::<Op>(json!("HTTPGet")).is_err());
     assert_eq!(bytes_of::<Op>(json!("http_get")).unwrap(), [1]);
     assert_eq!(json_of(&Op::HTTPGet), json!("http_get"));
     assert_eq!(json_of(&Op::Sha256Hex(3)), json!({ "sha256_hex": 3 }));
 }
 
 #[test]
-fn an_option_of_an_option_names_some_in_snake_case_and_reads_either() {
+fn an_option_of_an_option_names_some_in_snake_case_only() {
     assert_eq!(
         json_of(&Op::Pin(Some(None))),
         json!({ "pin": { "some": null } })
     );
     let four = borsh::to_vec(&Op::Pin(Some(Some(4)))).unwrap();
-    assert_eq!(
-        bytes_of::<Op>(json!({ "pin": { "Some": 4 } })).unwrap(),
-        four
-    );
+    assert!(bytes_of::<Op>(json!({ "pin": { "Some": 4 } })).is_err());
     assert_eq!(
         bytes_of::<Op>(json!({ "pin": { "some": 4 } })).unwrap(),
         four
@@ -96,6 +96,10 @@ fn shapes_examples_and_refusals_speak_snake_case() {
         Some("RemoveChannelMeta")
     );
     assert_eq!(
+        variant_named(&schema, declaration, "RemoveChannelMeta"),
+        None
+    );
+    assert_eq!(
         bytes_of::<Op>(json!("http")).unwrap_err().to_string(),
         "at value: there is no variant named http; the variants are remove_channel_meta, http_get, sha256_hex, pin"
     );
@@ -104,16 +108,4 @@ fn shapes_examples_and_refusals_speak_snake_case() {
         missing.to_string(),
         "at value.remove_channel_meta: field channel_id is missing"
     );
-}
-
-#[test]
-fn a_path_step_finds_a_field_by_its_rust_name_while_replies_change_spelling() {
-    let reply = json!({ "change": { "source_head": "ab" } });
-    let fields = reply.as_object().unwrap();
-    assert_eq!(
-        entry(fields, "Change"),
-        Some(&json!({ "source_head": "ab" }))
-    );
-    assert_eq!(entry(fields, "change"), entry(fields, "Change"));
-    assert_eq!(entry(fields, "Merged"), None);
 }

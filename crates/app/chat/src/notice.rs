@@ -7,7 +7,9 @@ use ::program::{Error, QueryCtx};
 use crate::attributed::mentioned;
 use crate::listen::followed;
 use crate::state::{HEADS, LISTENING, NOTICES, Stored, stored_between};
-use crate::{AccountNumber, Followed, MsgRow, Notices, Principal, UnreadCount, dm_peers};
+use crate::{
+    AccountNumber, Followed, MsgRow, Notices, Principal, UnreadCount, dm_peers, foreign_dm_peers,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -32,7 +34,9 @@ pub fn why(
         let mut threads = followed.threads.iter();
         threads.find_map(|&(at, since)| (at == root).then_some(since))
     };
-    let direct = dm_peers(&row.channel_id).is_some_and(|(a, b)| me == a || me == b);
+    let here = dm_peers(&row.channel_id).is_some_and(|(a, b)| me == a || me == b);
+    let afar = foreign_dm_peers(&row.channel_id).is_some_and(|(account, _)| me == account);
+    let direct = here || afar;
     if row.deleted || row.author == Principal::Account(me) || cut == Some(Notices::Off) {
         None
     } else if let Some(notice) = row.notice() {

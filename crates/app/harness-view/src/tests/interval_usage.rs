@@ -1,0 +1,97 @@
+use super::*;
+
+pub(super) fn sample() -> harness::UsageRecord {
+    harness::UsageRecord {
+        agent: SCOUT,
+        conversation: 7,
+        frame: Some(3),
+        event: 1,
+        height: 9001,
+        time: LAST_TIME,
+        started: Some(LAST_TIME - 40),
+        finished: Some(LAST_TIME),
+        execution: Some("model/1".into()),
+        attribution_known: true,
+        kind: harness::UsageKind::Model {
+            model: "reported-model".into(),
+            usage: Usage {
+                input: 100,
+                output: 10,
+                cache_read: 5,
+                cache_write: 2,
+            },
+            tools: vec![
+                harness::UsageTool {
+                    id: "first".into(),
+                    name: "network_call".into(),
+                    server: false,
+                },
+                harness::UsageTool {
+                    id: "second".into(),
+                    name: "network_query".into(),
+                    server: false,
+                },
+            ],
+        },
+    }
+}
+
+const PROBLEM: &str = "Use YYYY-MM-DD dates, with End after Start. Dates are UTC.";
+
+#[test]
+fn the_metrics_show_the_ranges_figures_and_a_row_opens_the_calls_behind_it() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    for text in ["Tokens", "117", "Response time", "Models", "reported-model"] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    assert!(
+        !cx.has_text("0 input · 0 output · 0 cache read · 0 cache write"),
+        "no all-zero lines: {:?}",
+        cx.texts()
+    );
+    cx.simulate_click("usage-models-0");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Model response · reported-model"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("117 tokens"), "{:?}", cx.texts());
+    cx.simulate_click("usage-call-1");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("100 input · 10 output · 5 cache read · 2 cache write · 2 tool calls asked"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click("usage-clear-filter");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Every call in the range, newest first"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn custom_dates_read_their_range_and_a_wrong_one_says_why() {
+    let (mut cx, _) = seated(Net::default(), EDDY);
+    cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("usage-span-Custom");
+    cx.run_until_parked();
+    cx.simulate_input("usage-from", "2025-10-08");
+    cx.simulate_input("usage-to", "2025-10-10");
+    cx.simulate_click("usage-apply");
+    cx.run_until_parked();
+    assert!(cx.has_text("117"), "{:?}", cx.texts());
+    cx.simulate_input("usage-to", "2025-10-07");
+    cx.simulate_click("usage-apply");
+    cx.run_until_parked();
+    assert!(cx.has_text(PROBLEM), "{:?}", cx.texts());
+    cx.simulate_click("usage-span-7days");
+    cx.run_until_parked();
+    assert!(!cx.has_text(PROBLEM), "{:?}", cx.texts());
+}

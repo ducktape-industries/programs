@@ -38,13 +38,18 @@ use view_wire::{
     keyboard, mouse,
 };
 
+#[path = "golden/storage.rs"]
+mod storage_fixture;
+#[path = "golden/traffic.rs"]
+mod traffic_fixture;
+
 const MESSAGE: &str =
     "the wire changed: if intended, regenerate with WIRE_GOLDEN_WRITE=1 (this changes WIRE_ID)";
 
 /// Bumped by hand with the enum: `node_variant` and `event_variant` fail to compile until
 /// the fixture names the new one, and this count keeps the fixture honest.
-const NODE_VARIANTS: usize = 21;
-const EVENT_VARIANTS: usize = 39;
+const NODE_VARIANTS: usize = 22;
+const EVENT_VARIANTS: usize = 42;
 
 fn golden(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -188,6 +193,15 @@ impl Program for Golden {
 }
 
 type Exchange = (String, Vec<u8>, Vec<u8>);
+
+fn voice_open() -> methods::VoiceOpen {
+    methods::VoiceOpen {
+        call: 1,
+        input: None,
+        output: None,
+        channel: "oai-events".into(),
+    }
+}
 
 fn exchange<D: Method>(request: D::Request, reply: D::Reply) -> (Exchange, serde_json::Value)
 where
@@ -404,6 +418,24 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 endpoint: "http://127.0.0.1:1".into(),
             },
         ),
+        exchange::<RecipientList>(
+            (),
+            vec![Session {
+                connected: true,
+                chain_id: "local#1".into(),
+                signer: "ab01".into(),
+                account: Some(5),
+                endpoint: "http://127.0.0.1:1".into(),
+            }],
+        ),
+        exchange::<RecipientCall>(
+            Addressed {
+                account: 5,
+                kind: "program.query".into(),
+                payload: vec![1, 2],
+            },
+            vec![3, 4],
+        ),
         exchange::<HostVisible>((), true),
         exchange::<HostFloat>(
             Float {
@@ -444,6 +476,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<HostShow>(Place::Account, ()),
         exchange::<HostShow>(Place::CameraSettings, ()),
         exchange::<HostShow>(Place::MicrophoneSettings, ()),
+        exchange::<HostShow>(Place::AddDevice, ()),
         exchange::<CameraDevices>(
             (),
             vec![
@@ -589,10 +622,120 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             (),
         ),
+        exchange::<methods::VoiceConnect>(
+            methods::VoiceOpen {
+                call: 1,
+                input: None,
+                output: Some("speaker-2".into()),
+                channel: "oai-events".into(),
+            },
+            methods::VoiceItem::Offer { sdp: "v=0".into() },
+        ),
+        exchange::<methods::VoiceConnect>(
+            methods::VoiceOpen {
+                call: 1,
+                input: None,
+                output: None,
+                channel: "oai-events".into(),
+            },
+            methods::VoiceItem::Event("{\"type\":\"session.started\"}".into()),
+        ),
+        exchange::<methods::VoiceConnect>(voice_open(), methods::VoiceItem::Connected),
+        exchange::<methods::VoiceConnect>(
+            voice_open(),
+            methods::VoiceItem::Microphone {
+                problem: "denied".into(),
+            },
+        ),
+        exchange::<methods::VoiceConnect>(
+            voice_open(),
+            methods::VoiceItem::Closed {
+                reason: "remote_hangup".into(),
+            },
+        ),
+        exchange::<methods::VoiceAnswerOffer>(
+            methods::VoiceAnswer {
+                call: 1,
+                sdp: "v=0".into(),
+            },
+            (),
+        ),
+        exchange::<methods::VoiceSendEvent>(
+            methods::VoiceSend {
+                call: 1,
+                event: "{}".into(),
+            },
+            (),
+        ),
+        exchange::<methods::VoiceMuting>(
+            methods::VoiceMute {
+                call: 1,
+                muted: true,
+            },
+            (),
+        ),
         exchange::<methods::HostRandom>(4, vec![9, 8, 7, 6]),
         exchange::<methods::StoreSecretGet>("dc/2".into(), Some(vec![1, 2, 3])),
         exchange::<methods::StoreSecretSet>(("dc/2".into(), Some(vec![1, 2, 3])), ()),
+        exchange::<methods::VaultCall>(
+            r#"{"route":"shared"}"#.into(),
+            r#"{"items":[],"next":null}"#.into(),
+        ),
         exchange::<methods::HostDebug>((), true),
+        exchange::<methods::PerfViews>(methods::PerfAsk::default(), methods::PerfPage::default()),
+        exchange::<methods::PerfViews>(
+            methods::PerfAsk {
+                after: Some(methods::Seat {
+                    program: "chat".into(),
+                    instance: 1,
+                }),
+                limit: 2,
+            },
+            methods::PerfPage {
+                recording: true,
+                app_memory: Some(512 << 20),
+                views: vec![
+                    methods::ViewCost {
+                        seat: methods::Seat {
+                            program: "monitor".into(),
+                            instance: 2,
+                        },
+                        memory: Some(8 << 20),
+                        fuel: methods::Samples {
+                            n: 3,
+                            sum: 9000,
+                            max: 4000,
+                        },
+                        tick_micros: methods::Samples {
+                            n: 3,
+                            sum: 600,
+                            max: 300,
+                        },
+                        host_calls: vec![methods::HostCalls {
+                            kind: "chain.status".into(),
+                            micros: methods::Samples {
+                                n: 2,
+                                sum: 80_000,
+                                max: 50_000,
+                            },
+                        }],
+                        ..Default::default()
+                    },
+                    methods::ViewCost {
+                        seat: methods::Seat {
+                            program: "town".into(),
+                            instance: 3,
+                        },
+                        ..Default::default()
+                    },
+                ],
+                next: Some(methods::Seat {
+                    program: "monitor".into(),
+                    instance: 2,
+                }),
+            },
+        ),
+        exchange::<methods::PerfRecord>((), true),
         exchange::<methods::KeySign>(
             methods::Signing {
                 purpose: "seal-device/v1".into(),
@@ -609,6 +752,20 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 0,
             ),
             true,
+        ),
+        exchange::<methods::SoundPlay>(
+            SaveFile {
+                name: "quack.wav".into(),
+                blobs: vec![[0x11; 32]],
+            },
+            (),
+        ),
+        exchange::<methods::ClipboardImage>(
+            SaveFile {
+                name: "tape.png".into(),
+                blobs: vec![[0x11; 32]],
+            },
+            (),
         ),
         exchange::<FileSave>(
             SaveFile {
@@ -644,6 +801,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         ),
         exchange::<LinkOpen>("duck://chat/room".into(), ()),
         exchange::<LinkWindow>("duck://chat/room".into(), ()),
+        exchange::<LinkPane>("duck://chat/room".into(), ()),
         exchange::<HostRoute>((), "tx/00ff".into()),
         exchange::<HostId>("msg".into(), "msg-1".into()),
         exchange::<ClockTicks>(1000, ()),
@@ -673,8 +831,40 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 kind: NoticeKind::Call,
                 until: 1_700_000_045,
                 end_link: "duck://local/huddle/call/c-1/leave".into(),
+                ..Notification::default()
             },
             Delivery::Banner,
+        ),
+        exchange::<NotifyPost>(
+            Notification {
+                title: "tech asks you in #j-212".into(),
+                body: "Which cache size?".into(),
+                tag: "ask/j-212/12".into(),
+                link: "duck://local/chat/j-212/12".into(),
+                attention: true,
+                answers: vec![
+                    NoticeAnswer {
+                        key: "pick:0".into(),
+                        label: "128 MB".into(),
+                        typed: false,
+                    },
+                    NoticeAnswer {
+                        key: "words".into(),
+                        label: "Answer…".into(),
+                        typed: true,
+                    },
+                ],
+                ..Notification::default()
+            },
+            Delivery::Banner,
+        ),
+        exchange::<NotifyAnswered>(
+            (),
+            Answered {
+                tag: "ask/j-212/12".into(),
+                key: "words".into(),
+                text: "256 MB".into(),
+            },
         ),
         exchange::<StoreGet>("reads/alice".into(), Some(vec![1, 2])),
         exchange::<StoreSet>(("reads/alice".into(), None), ()),
@@ -851,8 +1041,150 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 up: true,
             }),
         ),
+        exchange::<SessionWatch>(
+            "plaza".into(),
+            SessionItem::Reset {
+                tick: 4,
+                state: vec![SessionEntry {
+                    key: b"p/5".to_vec(),
+                    value: vec![1, 2],
+                }],
+                at_micros: 1_000,
+            },
+        ),
+        exchange::<SessionWatch>(
+            "plaza".into(),
+            SessionItem::Tick {
+                tick: 9,
+                inputs: vec![
+                    SessionInput {
+                        account: 5,
+                        event: SessionEvent::Joined,
+                    },
+                    SessionInput {
+                        account: 5,
+                        event: SessionEvent::Sent {
+                            seq: 3,
+                            key: vec![7; 4],
+                            body: vec![1],
+                        },
+                    },
+                    SessionInput {
+                        account: 6,
+                        event: SessionEvent::Left,
+                    },
+                ],
+                writes: vec![
+                    SessionWrite {
+                        key: b"p/5".to_vec(),
+                        value: Some(vec![3]),
+                    },
+                    SessionWrite {
+                        key: b"p/6".to_vec(),
+                        value: None,
+                    },
+                ],
+                at_micros: 2_000,
+            },
+        ),
+        exchange::<SessionWatch>(
+            "plaza".into(),
+            SessionItem::Rejected {
+                reason: "bad_signature".into(),
+            },
+        ),
+        exchange::<SessionWatch>("plaza".into(), SessionItem::Reopening),
+        exchange::<SessionSendInput>(
+            SessionSend {
+                room: "plaza".into(),
+                body: vec![1, 0],
+            },
+            Queued {
+                key: vec![7; 4],
+                seq: 3,
+            },
+        ),
         exchange::<Watch<Golden>>((7, "q".into()), Some(vec![1, 2, 3])),
         exchange::<Watch<Golden>>((7, "q".into()), None),
+        exchange::<methods::ChainTraffic>(traffic::Ask::default(), traffic_fixture::page(false)),
+        exchange::<methods::ChainTraffic>(
+            traffic::Ask {
+                halo_after: Some(traffic::HaloKey {
+                    lane: "blocks".into(),
+                    peer: vec![1],
+                }),
+                halo_limit: 2,
+                peer_after: Some(vec![1]),
+                peer_limit: 3,
+                egress_after: Some("alpha".into()),
+                egress_limit: 4,
+            },
+            traffic_fixture::page(true),
+        ),
+        exchange::<methods::ChainStorage>(
+            storage::StorageAsk::default(),
+            storage_fixture::page(false),
+        ),
+        exchange::<methods::ChainStorage>(
+            storage::StorageAsk {
+                namespace_after: Some("blobs".into()),
+                namespace_limit: 2,
+            },
+            storage_fixture::page(true),
+        ),
+        exchange::<methods::ChainSlowBlocks>(
+            methods::SlowBlocksAsk::default(),
+            methods::SlowBlocksPage::default(),
+        ),
+        exchange::<methods::ChainSlowBlocks>(
+            methods::SlowBlocksAsk {
+                since: 2,
+                before: Some(10),
+                limit: 3,
+            },
+            methods::SlowBlocksPage {
+                observed_at_ms: 1000,
+                node_started_at_ms: 1,
+                node_started_at_height: 1,
+                tip_height: 12,
+                block_time_ms: 50,
+                oldest_remembered: Some(3),
+                blocks: vec![
+                    methods::SlowBlock {
+                        height: 9,
+                        total_ms: 300,
+                        slowest: Some(methods::SlowestTransaction {
+                            ms: 100,
+                            program: "chat".into(),
+                            position: 1,
+                            tx: "abcd".into(),
+                        }),
+                        commit_step: Some(methods::SlowestCommitStep {
+                            step: "merkleize".into(),
+                            program: Some("chat".into()),
+                            ms: 50,
+                        }),
+                        ..Default::default()
+                    },
+                    methods::SlowBlock {
+                        height: 8,
+                        total_ms: 200,
+                        ..Default::default()
+                    },
+                    methods::SlowBlock {
+                        height: 7,
+                        total_ms: 80,
+                        commit_step: Some(methods::SlowestCommitStep {
+                            step: "sync".into(),
+                            program: None,
+                            ms: 20,
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                next_before: Some(7),
+            },
+        ),
         exchange::<methods::ChainFacts>(
             methods::FactsAsk {
                 before: Some(10),
@@ -983,6 +1315,7 @@ fn notification() -> methods::Notification {
         kind: methods::NoticeKind::Notice,
         until: 0,
         end_link: String::new(),
+        ..methods::Notification::default()
     }
 }
 

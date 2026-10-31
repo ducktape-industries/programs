@@ -31,6 +31,20 @@ pub fn describe(op: &Op) -> Description {
             repo,
             vec![field("required", Value::Text(required.to_string()))],
         ),
+        Op::RequireStatus {
+            repo,
+            context,
+            reporter,
+            required,
+        } => (
+            "Require status",
+            repo,
+            vec![
+                field("context", Value::text(context)),
+                field("reporter", principal(reporter)),
+                field("required", Value::Text(required.to_string())),
+            ],
+        ),
         Op::Configure { repo, settings } => (
             "Configure",
             repo,
@@ -207,6 +221,29 @@ pub fn describe(op: &Op) -> Description {
                 false => "Un-archive repository",
             };
             (verb, repo, Vec::new())
+        }
+        Op::Collect { step } => {
+            let (title, fields) = match step {
+                crate::contract::CollectStep::Mark { limit } => (
+                    "Mark forge's roots",
+                    vec![field("limit", Value::count(*limit))],
+                ),
+                crate::contract::CollectStep::Release { from, limit, .. } => (
+                    "Release unmarked objects",
+                    vec![
+                        field("from", Value::count(*from)),
+                        field("limit", Value::count(*limit)),
+                    ],
+                ),
+                crate::contract::CollectStep::Finish { limit } => (
+                    "Finish the collection",
+                    vec![field("limit", Value::count(*limit))],
+                ),
+            };
+            return Description {
+                title: title.into(),
+                fields,
+            };
         }
         Op::AdoptOwners { kind, .. } => {
             return Description {

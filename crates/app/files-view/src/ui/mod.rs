@@ -27,7 +27,6 @@ mod side;
 
 const BAR_H: Pixels = px(44.);
 const ROW_H: Pixels = px(40.);
-const LABEL_W: Pixels = px(110.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
@@ -352,25 +351,19 @@ fn heading(id: &str, title: &str, right: Option<String>, k: &Kit) -> Stateful<Di
 }
 
 fn title(id: &str, text: &str, under: Option<String>, k: &Kit) -> Div {
-    div()
-        .px_5()
-        .pt_4()
-        .pb_2()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(design::heading(
+    design::section(&k.theme).child(design::status_line(
+        design::heading(
             ElementId::Name(id.to_owned().into()),
             text.to_owned(),
             1,
             &k.theme,
-        ))
-        .children(under.map(|under| {
-            div()
-                .text_size(design::text::SECONDARY)
-                .text_color(k.theme.muted)
-                .child(under)
-        }))
+        ),
+        None,
+        under.map(SharedString::from),
+        None,
+        &k.ladder,
+        &k.theme,
+    ))
 }
 
 fn row_look(
@@ -380,24 +373,11 @@ fn row_look(
     aside: impl IntoElement,
     k: &Kit,
 ) -> Stateful<Div> {
-    div()
-        .id(id)
-        .h(ROW_H)
-        .flex()
-        .items_center()
-        .gap_3()
-        .px_5()
-        .border_b_1()
-        .border_color(k.theme.border)
+    design::table_row(id, &k.ladder, &k.theme)
+        .px(space::BLOCK)
         .child(design::icon(glyph, k.ladder.icon_row).text_color(k.theme.muted))
-        .child(div().flex_1().min_w_0().truncate().child(label))
-        .child(
-            div()
-                .flex_none()
-                .text_size(design::text::SECONDARY)
-                .text_color(k.theme.muted)
-                .child(aside),
-        )
+        .child(design::cell(design::Column::Share(1.), label))
+        .child(div().flex_none().text_color(k.theme.muted).child(aside))
 }
 
 fn row(
@@ -425,22 +405,7 @@ fn mark(row: Stateful<Div>, marked: bool, k: &Kit) -> Stateful<Div> {
 }
 
 fn line(label: &'static str, value: impl IntoElement, k: &Kit) -> Div {
-    div()
-        .min_h(ROW_H)
-        .flex()
-        .items_center()
-        .px_5()
-        .border_b_1()
-        .border_color(k.theme.border)
-        .child(
-            div()
-                .w(LABEL_W)
-                .flex_none()
-                .text_size(design::text::SECONDARY)
-                .text_color(k.theme.muted)
-                .child(label),
-        )
-        .child(div().flex_1().min_w_0().child(value))
+    design::fact(label, value, &k.ladder, &k.theme)
 }
 
 fn reading(id: &'static str, sentence: &'static str, k: &Kit) -> AnyElement {
@@ -517,5 +482,4 @@ pub(crate) fn listed_input(form: &Form) -> Input {
     Input::new("files/write/listed", &form.listed, words::LISTED)
         .w_full()
         .placeholder("7, 12, harness")
-        .autocapitalize(view::Autocapitalize::None)
 }

@@ -1,5 +1,6 @@
 //! Message cards and their native GPUI actions.
 
+use view::Rems;
 use view::accesskit::Action;
 use view::prelude::*;
 use view::{Div, FontStyle, FontWeight, HighlightStyle, Stateful, UnderlineStyle};
@@ -12,6 +13,7 @@ use chat::view::Names;
 use chat::{Block, Principal, Span};
 mod controls;
 pub(crate) mod rich;
+use crate::copy_picture::Holder;
 use crate::find::Found;
 use crate::markup::{Piece, opens, pieces};
 use crate::words;
@@ -26,8 +28,6 @@ pub(crate) struct RowDeps {
     pub message: ChatMessage,
     pub pane: Pane,
     pub active: Option<usize>,
-    pub set: (usize, usize),
-    pub markers: (Option<String>, bool),
     pub seen: Seen,
     pub shared: std::rc::Rc<Shared>,
     pub ladder: Ladder,
@@ -48,13 +48,20 @@ pub(crate) struct Seen {
     current_find: bool,
     diagnostics: Option<String>,
     focused: bool,
+    specs: u64,
+    quotes: Vec<Option<chat::MsgRow>>,
+    code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
+    fold: crate::folds::Fold,
+    opened: Vec<String>,
 }
 
 #[derive(PartialEq)]
 struct FileSeen {
-    shown: Option<(Option<crate::attach::Picture>, bool)>,
+    shown: Option<(Option<crate::attach::Picture>, bool, bool)>,
     unread: Option<crate::attach::Unread>,
     opening: bool,
+    playing: bool,
+    sound_refused: Option<String>,
 }
 
 impl Seen {
@@ -72,28 +79,37 @@ impl Seen {
                 .as_ref()
                 .and_then(|room| room.reactors.get(&seq))
                 .cloned(),
-            files: message
-                .blocks
-                .iter()
+            files: chat::every_block(&message.blocks)
                 .filter_map(|block| match block {
                     Block::Attachment(file) => Some(file),
                     _ => None,
                 })
                 .map(|file| {
                     let key = (file.path.clone(), file.snapshot);
-                    let shown = chat
-                        .shown_files
-                        .get(&key)
-                        .map(|shown| (shown.picture.clone(), shown.chunks.is_some()));
+                    let shown = chat.shown_files.get(&key).map(|shown| {
+                        let text = shown.text.is_some();
+                        (shown.picture.clone(), shown.chunks.is_some(), text)
+                    });
                     let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
                     let opening = chat
                         .opening
                         .as_ref()
                         .is_some_and(|opening| opening.key == key);
+                    let playing = chat
+                        .playing
+                        .as_ref()
+                        .is_some_and(|playing| playing.key == key);
+                    let sound_refused = chat
+                        .sound_refused
+                        .as_ref()
+                        .filter(|(refused, _)| *refused == key)
+                        .map(|(_, sentence)| sentence.clone());
                     FileSeen {
                         shown,
                         unread,
                         opening,
+                        playing,
+                        sound_refused,
                     }
                 })
                 .collect(),
@@ -103,6 +119,11 @@ impl Seen {
             diagnostics: chat.post_debug_line(message),
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
+            specs: crate::specs::revision(chat, &message.id),
+            quotes: chat.quotes_seen(&message.blocks),
+            code_cards: chat.code_cards_seen(&message.id, &message.blocks),
+            fold: chat.fold_of(pane, message),
+            opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
         }
     }
 }
@@ -122,6 +143,7 @@ pub(crate) struct Shared {
     chain: String,
     room: String,
     find_terms: Vec<String>,
+    custom: crate::custom::Custom,
 }
 
 impl Shared {
@@ -132,11 +154,12 @@ impl Shared {
             chain: chat.session.chain_id.clone(),
             room: chat.room_id(),
             find_terms: chat.find_terms().to_vec(),
+            custom: chat.custom.clone(),
         })
     }
 }
-const STRIP_OVERHANG: f32 = 13.;
-const RUN_GAP: Pixels = design::space::SM;
+const STRIP_OVERHANG: Rems = design::rem(13.);
+const RUN_GAP: Rems = design::space::SM;
 
 struct Cells {
     active: Option<usize>,
@@ -150,24 +173,11 @@ impl Cells {
     }
 }
 
-/// A message's row of the pane's grid, and its controls in paint order.
-/// The row is `{id}-row`: its first cell is the message, then one cell
-/// per control, the card's (block link, program link, chips, `+`,
-/// replies) and the action strip's. `active`: the cell the arrows are on,
-/// when this is their row. `set`: the row's place among the pane's
-/// messages, 1-based, and their count — said by the row itself, since the
-/// host positions only a list item's own node, and a message under a day
-/// or unread marker is wrapped.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the ladder rides beside the theme into every sized helper; the phone rework of this view reshapes the row"
-)]
 pub fn card(
     chat: &Chat,
     message: ChatMessage,
     pane: Pane,
     active: Option<usize>,
-    set: (usize, usize),
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -236,13 +246,33 @@ pub fn card(
             theme,
             ladder,
         ));
-    let row_hover = hovers(key, false, cx);
-    let mut outer = div()
-        .id(format!("chat-message-{id}-row"))
+    let strip = (!message.pending && !message.deleted && (chosen || chat.pointer_on(key)))
+        .then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
+    let body = div()
+        .id(format!("chat-message-{id}-body"))
         .relative()
         .w_full()
         .pt(gap(&message))
-        .on_hover(row_hover)
+        .child(card)
+        .children(strip);
+    (body.into_any_element(), cells.controls)
+}
+
+pub fn row(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    set: (usize, usize),
+    body: AnyElement,
+    cx: &mut Context<Chat>,
+) -> AnyElement {
+    let (id, seq) = (&message.id, message.seq);
+    let focused = chat.message_focused(pane, seq);
+    let mut row = div()
+        .id(format!("chat-message-{id}-row"))
+        .relative()
+        .w_full()
+        .on_hover(hovers((pane, seq), false, cx))
         .role(view::Role::Row)
         .when(focused, |row| row.aria_description("Linked message"))
         .aria_label(format!(
@@ -251,15 +281,11 @@ pub fn card(
         ))
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
-        .child(card);
+        .child(body);
     if !message.pending && !message.deleted && seq > 0 {
-        outer = pointed(outer, pane, seq, message.rev, cx);
+        row = pointed(row, pane, seq, message.rev, cx);
     }
-    if !message.pending && !message.deleted && (chosen || chat.pointer_on(key)) {
-        let strip = action_strip(chat, &message, pane, &mut cells, cx, theme);
-        outer = outer.child(strip);
-    }
-    (outer.into_any_element(), cells.controls)
+    row.into_any_element()
 }
 
 fn pointed(
@@ -289,10 +315,10 @@ fn pointed(
         })
 }
 
-fn gap(message: &ChatMessage) -> Pixels {
+fn gap(message: &ChatMessage) -> Rems {
     match message.show_author {
         true => RUN_GAP,
-        false => px(0.),
+        false => Rems(0.),
     }
 }
 
@@ -476,7 +502,7 @@ fn action_strip(
         .id(format!("chat-message-{id}-actions"))
         .absolute()
         .right_2()
-        .top(gap(message) - px(STRIP_OVERHANG))
+        .top(gap(message) - STRIP_OVERHANG)
         .flex()
         .bg(theme.background)
         .border_1()
@@ -559,7 +585,15 @@ fn content(
         true => Some(header(&message, cells, theme, ladder)),
         false => None,
     };
-    let blocks = blocks(chat, &message, cells, cx, theme);
+    let blocks = blocks(chat, &message, pane, cells, cx, theme);
+    let blocks = match message.system.is_some() {
+        true => blocks.into_iter().map(|(_, block)| block).collect(),
+        false => {
+            let column = || div().flex().flex_col().gap_1();
+            vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
+        }
+    };
+    let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
     let reactions = match message.reactions.is_empty() {
@@ -578,6 +612,7 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
+        .children(fold)
         .children(edited_mark(&message, theme))
         .children(ask)
         .children(working)
@@ -610,7 +645,7 @@ fn ask_controls(
     let (seq, rev) = (message.seq, message.rev);
     let mut row = div().id(id.clone()).flex().flex_wrap().gap_1().pt_1();
     for (at, choice) in ask.options.iter().enumerate() {
-        let default = at == ask.default;
+        let default = Some(at) == ask.default;
         let control = Control::Pick(at);
         let active = cells.push(control.clone());
         let pick = format!("{id}-{}", at + 1);
@@ -637,22 +672,49 @@ fn ask_controls(
     Some(row.into_any_element())
 }
 
-fn blocks(
+fn fold_control(
     chat: &Chat,
     message: &ChatMessage,
+    pane: Pane,
     cells: &mut Cells,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let said = crate::folds::toggle(chat, pane, message)?;
+    let id = format!("chat-message-{}-fold-toggle", message.id);
+    let control = Control::Fold(message.id.clone());
+    let active = cells.push(control.clone());
+    let click = acts(pane, message.seq, message.rev, control, cx);
+    let button = design::button(id.clone(), said, ladder, theme, click)
+        .kind(design::Kind::Quiet)
+        .small()
+        .item(active);
+    Some(
+        div()
+            .flex()
+            .child(cell(&id, true, button))
+            .into_any_element(),
+    )
+}
+
+fn blocks(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> Vec<(bool, AnyElement)> {
     if let Some(post) = &message.system {
-        return vec![program_post(chat, message, post, cells, cx, theme)];
+        return vec![(false, program_post(chat, message, post, cells, cx, theme))];
     }
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .cursor_text()
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
     let found = Found::of(chat, message, theme);
@@ -660,11 +722,20 @@ fn blocks(
         chat,
         &key,
         &message.blocks,
-        Some(&message.from),
+        Whose {
+            author: Some(&message.from),
+            holder: crate::copy_picture::holder(pane, message),
+        },
         &found,
         cx,
         theme,
     )
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Whose<'a> {
+    pub(crate) author: Option<&'a Principal>,
+    pub(crate) holder: Option<Holder>,
 }
 
 pub(crate) fn drawn(
@@ -675,48 +746,96 @@ pub(crate) fn drawn(
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    found_drawn(chat, key, blocks, author, &Found::default(), cx, theme)
+    let whose = Whose {
+        author,
+        holder: None,
+    };
+    found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
 }
 
 fn found_drawn(
     chat: &Chat,
     key: &str,
     blocks: &[Block],
-    author: Option<&Principal>,
+    whose: Whose<'_>,
     found: &Found,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
-    pieces(blocks, names, &chat.session.chain_id, author, &sites)
+    pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
-        .map(|(index, piece)| match piece {
-            Piece::Chat(block) => block_view(chat, key, index, block, found, cx, theme),
-            Piece::Gallery(files) => crate::ui::attachment::gallery::view(
-                chat,
-                format!("{key}-gallery"),
-                &files,
-                cx,
-                theme,
-                &design::POINTER,
-            ),
-            Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Markdown(block) => {
-                let key = format!("{key}-block-{index}");
-                div()
-                    .cursor_text()
-                    .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
-                    .into_any_element()
-            }
+        .map(|(index, piece)| {
+            let folds = piece.folds(chat);
+            (
+                folds,
+                piece_view(chat, (key, index), piece, whose, found, cx, theme),
+            )
         })
         .collect()
+}
+
+fn piece_view(
+    chat: &Chat,
+    (key, index): (&str, usize),
+    piece: Piece<'_>,
+    whose: Whose<'_>,
+    found: &Found,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> AnyElement {
+    match piece {
+        Piece::Chat(block) => {
+            let key = format!("{key}-block-{index}");
+            block_view(chat, key, block, found, whose, cx, theme)
+        }
+        Piece::Gallery(files) => crate::ui::attachment::gallery::view(
+            chat,
+            format!("{key}-gallery"),
+            &files,
+            whose.holder,
+            cx,
+            theme,
+            &design::POINTER,
+        ),
+        Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Code(url, link, n) => crate::code_cards::card(
+            chat,
+            &format!("{key}-block-{index}-code-{n}"),
+            (url.as_str(), &link),
+            false,
+            cx,
+            (theme, &design::POINTER),
+        ),
+        Piece::Spec(source) => crate::specs::draw(
+            chat,
+            &format!("{key}-block-{index}"),
+            source,
+            &design::POINTER,
+            theme,
+            cx,
+        ),
+        Piece::Markdown(block) => {
+            let key = format!("{key}-block-{index}");
+            div()
+                .cursor_text()
+                .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
+                .into_any_element()
+        }
+    }
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
@@ -739,6 +858,16 @@ fn replies(
 ) -> Option<AnyElement> {
     let mark = crate::ui::answering::mark(&message.id, answering, theme)
         .map(|mark| mark.text_size(design::text::CAPTION));
+    let shown_from_its_thread = pane == Pane::Timeline && message.thread.is_some();
+    if shown_from_its_thread {
+        let active = cells.push(Control::Replies);
+        let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
+        let id = format!("chat-message-{}-in-thread", message.id);
+        let said = words::IN_A_THREAD.to_owned();
+        let button = replies_button(id.clone(), said, theme, active, open);
+        let link = div().flex().items_center().gap_2().pt_1();
+        return Some(link.child(cell(&id, true, button)).into_any_element());
+    }
     if message.reply_count == 0 {
         return mark.map(|mark| div().flex().pt_1().child(mark).into_any_element());
     }
@@ -746,7 +875,8 @@ fn replies(
         let active = cells.push(Control::Replies);
         let open = acts(pane, message.seq, message.rev, Control::Replies, cx);
         let id = format!("chat-message-{}-replies", message.id);
-        let button = replies_button(id.clone(), message.reply_count, theme, active, open);
+        let replies = design::plural(message.reply_count, "reply", "replies");
+        let button = replies_button(id.clone(), replies, theme, active, open);
         return Some(
             div()
                 .flex()
@@ -786,6 +916,9 @@ fn header(message: &ChatMessage, cells: &mut Cells, theme: &Theme, ladder: &Ladd
                 .font_weight(view::FontWeight::MEDIUM)
                 .child(message.author.clone()),
         );
+    if let Some(origin) = crate::origins::draw(message, theme, ladder) {
+        header = header.child(origin);
+    }
     if let Some(label) = &message.badge {
         let (foreground, background) = match message.agent {
             true => (theme.agent, theme.agent_soft),
@@ -849,7 +982,7 @@ fn program_post(
         .child(design::mono(post.said.clone()));
     let elsewhere = post.room != chat.room_id();
     let link = (message.show_author || elsewhere)
-        .then(|| crate::links::program_link(&chat.session.chain_id, &post.room))
+        .then(|| crate::links::program_link(&chat.session.chain_id, &post.program, &post.room))
         .flatten();
     if let Some(link) = link {
         let active = cells.push(Control::ProgramOpen(link.clone()));
@@ -906,7 +1039,9 @@ fn reactions(
             .flatten()
             .map(|principal| names.author(principal))
             .collect::<Vec<_>>();
+        let text = design::Type::size(design::text::SECONDARY);
         let face = Face::Emoji {
+            glyph: chat.custom.glyph(&reaction.emoji, text),
             emoji: &reaction.emoji,
             count: reaction.count,
             who: who.join(", "),
@@ -940,16 +1075,16 @@ fn reactions(
 
 fn block_view(
     chat: &Chat,
-    key: &str,
-    index: usize,
+    key: String,
     block: &Block,
     found: &Found,
+    whose: Whose<'_>,
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> AnyElement {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
-    let id = ElementId::from(format!("{key}-block-{index}"));
+    let id = ElementId::from(key.clone());
     match block {
         Block::Citations(citations) => {
             let rows = citations
@@ -958,12 +1093,10 @@ fn block_view(
                 .map(|(number, citation)| {
                     let spans = crate::message::citation_spans(citation, number);
                     rich_line(
-                        ElementId::from(format!(
-                            "{key}-block-{index}-source-{}",
-                            citation.reference
-                        )),
+                        ElementId::from(format!("{key}-source-{}", citation.reference)),
                         &spans,
                         names,
+                        &chat.custom,
                         found,
                         cx,
                         theme,
@@ -984,46 +1117,88 @@ fn block_view(
                 .children(rows)
                 .into_any_element()
         }
+        Block::Details { summary, blocks } => {
+            let said = match summary.is_empty() {
+                true => vec![Span::plain(words::DETAILS)],
+                false => summary.clone(),
+            };
+            let label: String = said.iter().map(|span| span.text.as_str()).collect();
+            let said_id = ElementId::from(format!("{key}-said"));
+            let summary = rich_line(said_id, &said, names, &chat.custom, found, cx, theme);
+            let folded = chat.opened(&key).then(|| {
+                let folded_key = format!("{key}-folded");
+                let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
+                drawn.into_iter().map(|(_, block)| block).collect()
+            });
+            let summary = summary.into_any_element();
+            crate::ui::folded::view(key, label, summary, folded, cx, theme, &design::POINTER)
+        }
         Block::Divider => div()
             .id(id)
             .h(px(1.))
             .w_full()
             .bg(theme.border)
             .into_any_element(),
-        // its language over the shared code panel, coloured by it
+        // its language and Copy over the shared code panel, coloured by it
         Block::Code { lang, text } => {
             let lang = lang.as_deref().unwrap_or_default();
-            let caption = (!lang.is_empty()).then(|| {
-                div()
-                    .text_size(design::text::CAPTION)
-                    .text_color(theme.muted)
-                    .child(lang.to_owned())
-            });
-            let key = format!("{key}-block-{index}");
+            let copied = text.clone();
+            let copy = design::icon_button(
+                format!("{key}-copy"),
+                design::icon("copy", design::POINTER.caption.size),
+                words::COPY_CODE,
+                &design::POINTER,
+                theme,
+                cx.listener(move |chat, _: &ClickEvent, _, cx| {
+                    chat.copy_text(copied.clone(), "code", cx)
+                }),
+            );
+            let header = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .text_size(design::text::CAPTION)
+                .text_color(theme.muted)
+                .child(lang.to_owned())
+                .child(copy);
             div()
                 .id(id)
                 .flex()
                 .flex_col()
-                .gap_1()
                 .cursor_text()
-                .children(caption)
+                .child(header)
                 .child(markdown::desktop::code(&key, lang, text, theme))
                 .into_any_element()
         }
-        Block::Quote(spans) => div()
-            .border_l_2()
-            .border_color(theme.border_strong)
-            .pl_2()
-            .cursor_text()
-            .text_color(theme.muted)
-            .child(rich_line(id, spans, names, found, cx, theme))
-            .into_any_element(),
+        Block::Quote(spans) => match chat.quoted(&key, spans) {
+            Some((link, row)) => {
+                let body = match row {
+                    Some(row) => drawn(
+                        chat,
+                        &format!("{key}{}", crate::quoting::QUOTED_SOURCE),
+                        &row.blocks,
+                        Some(&row.author),
+                        cx,
+                        theme,
+                    ),
+                    None => Vec::new(),
+                };
+                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
+            }
+            None => div()
+                .border_l_2()
+                .border_color(theme.border_strong)
+                .pl_2()
+                .cursor_text()
+                .text_color(theme.muted)
+                .child(rich_line(id, spans, names, &chat.custom, found, cx, theme))
+                .into_any_element(),
+        },
         Block::Attachment(file) => {
-            let id = format!("{key}-block-{index}");
-            crate::ui::attachment::view(chat, id, file, cx, theme, &design::POINTER)
+            crate::ui::attachment::view(chat, key, file, whose.holder, cx, theme, &design::POINTER)
         }
         Block::Notice(notice) => div()
-            .id(format!("{key}-block-{index}-notice"))
+            .id(format!("{key}-notice"))
             .flex()
             .gap_2()
             .cursor_text()
@@ -1040,6 +1215,7 @@ fn block_view(
                     id,
                     &crate::message::notice_spans(notice, &chat.session.chain_id),
                     names,
+                    &chat.custom,
                     found,
                     cx,
                     theme,
@@ -1050,7 +1226,7 @@ fn block_view(
             .into_any_element(),
         Block::Paragraph(spans) => match chat::list_item(spans) {
             Some((marker, item)) => div()
-                .id(format!("{key}-block-{index}-item"))
+                .id(format!("{key}-item"))
                 .cursor_text()
                 .flex()
                 .gap_2()
@@ -1064,12 +1240,12 @@ fn block_view(
                         }),
                 )
                 .child(
-                    rich_line(id, &item, names, found, cx, theme)
+                    rich_line(id, &item, names, &chat.custom, found, cx, theme)
                         .flex_1()
                         .min_w(px(0.)),
                 )
                 .into_any_element(),
-            None => rich_line(id, spans, names, found, cx, theme)
+            None => rich_line(id, spans, names, &chat.custom, found, cx, theme)
                 .cursor_text()
                 .into_any_element(),
         },

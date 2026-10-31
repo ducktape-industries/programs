@@ -3,6 +3,7 @@
 //! with each other's; their words are `words`'. Colour says something: an agent's tint, a state.
 mod agent;
 pub(crate) mod budget;
+mod context;
 mod create;
 mod list;
 pub(crate) mod payload;
@@ -11,6 +12,7 @@ mod routes;
 mod setup;
 mod thread;
 mod timeline;
+pub(crate) mod tokens;
 
 use harness::Thinking;
 use view::design::Ladder;
@@ -26,18 +28,35 @@ const LIST: f32 = 400.;
 
 pub(crate) fn docked(view: &Agents) -> bool {
     let opens = matches!(view.screen, Screen::List | Screen::Agent(_));
-    let keeps = LIST + f32::from(space::BLOCK) * 3.;
-    let side = f32::from(budget::full(budget::SESSION_WEEKLY_SCOPED));
+    let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
+    let side = f32::from(budget::narrowest(budget::SESSION_WEEKLY_SCOPED, view.rem));
     opens && design::docks(view.width, keeps, side)
+}
+
+pub(crate) fn side_width(view: &Agents) -> f32 {
+    let block = f32::from(space::BLOCK.to_pixels(px(view.rem)));
+    match docked(view) {
+        true => view.width - LIST - block * 3.,
+        false => view.width - block * 2.,
+    }
 }
 
 fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let side = match view.screen {
         Screen::Agent(agent) => agent::body(view, agent, cx, theme, ladder),
-        _ => budget::strip(view, theme, ladder)
-            .map(|strip| strip.into_any_element())
-            .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
-            .unwrap_or_else(|| div().into_any_element()),
+        _ => {
+            let budget = budget::strip(view, cx, theme, ladder)
+                .map(|strip| strip.into_any_element())
+                .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
+                .unwrap_or_else(|| div().into_any_element());
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::BLOCK)
+                .child(budget)
+                .child(tokens::render(view, cx, theme, ladder))
+                .into_any_element()
+        }
     };
     div()
         .flex_1()
@@ -368,12 +387,11 @@ pub(crate) fn no_node(
     id: &'static str,
     service: &str,
     serving: usize,
-    relaying: usize,
     theme: &Theme,
 ) -> Option<Stateful<Div>> {
     let shown = panel(id, theme.danger_soft, theme);
-    let shown = match (serving, relaying) {
-        (0, _) => shown
+    let shown = match serving {
+        0 => shown
                 .child(div().font_weight(FontWeight::MEDIUM).child(format!(
                     "No member node serves {service}. The model is not asked, and the agent stays silent in chat."
                 )))
@@ -382,16 +400,8 @@ pub(crate) fn no_node(
                     "1. The service owner registers {service} and assigns node keys to it."
                 ))
                 .child(format!(
-                    "2. Each assigned node’s operator writes egress.toml with {service} and relay = true, then restarts the node."
+                    "2. Each assigned node’s operator writes egress.toml with {service}, then restarts the node."
                 )),
-        (_, 0) => shown
-            .child(div().font_weight(FontWeight::MEDIUM).child(
-                "No member node serves relay, so no tool call can run, chat_post included.",
-            ))
-            .child(caption("What an operator does:", theme))
-            .child(
-                "A member node’s operator writes relay = true in egress.toml, then restarts the node.",
-            ),
         _ => return None,
     };
     Some(shown)
@@ -405,11 +415,15 @@ pub(crate) struct Groups<'a> {
     pub revoked: Vec<&'a Card>,
 }
 
+pub(crate) fn agent_row_id(card: &Card) -> String {
+    format!("agent-{}", card.setup.agent)
+}
+
 pub(crate) fn groups(roster: &Roster, me: Option<u64>) -> Groups<'_> {
-    let (revoked, standing): (Vec<&Card>, Vec<&Card>) = roster
-        .agents
-        .iter()
-        .partition(|card| !identity::view::standing_listed(card.setup.standing));
+    let (revoked, standing): (Vec<&Card>, Vec<&Card>) =
+        view::keyed(&roster.agents, |card| agent_row_id(card))
+            .map(|(_, card)| card)
+            .partition(|card| !identity::view::standing_listed(card.setup.standing));
     let (mine, others) = standing
         .into_iter()
         .partition(|card| Some(card.setup.manager) == me);
@@ -476,9 +490,14 @@ pub(crate) fn fold(
         }))
 }
 
-pub(crate) fn pick(id: String, picked: bool, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+pub(crate) fn pick(
+    id: impl Into<ElementId>,
+    picked: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let row = div()
-        .id(SharedString::from(id))
+        .id(id)
         .flex()
         .items_center()
         .gap(space::LG)

@@ -70,14 +70,14 @@ pub(crate) fn header(header: &Header) -> String {
         json!({
             "name": entry.name,
             "description": entry.description,
-            "schema": (entry.schema)(),
+            "schema": crate::tools::offered((entry.schema)(), entry.answer),
         })
     });
     let written = header.file_tools.iter().map(|tool| {
         json!({
             "name": tool.name,
             "description": format!("{} (tool file {})", tool.description, tool.path),
-            "schema": tool.schema(),
+            "schema": crate::tools::offered(tool.schema(), tool.answer),
         })
     });
     let tools: Vec<Value> = native.chain(written).collect();
@@ -314,6 +314,8 @@ pub(crate) fn own_summary(block: &str) -> String {
     let summary: model_wire::Summarized = match serde_json::from_str(block) {
         Ok(summary) => summary,
         Err(_) => model_wire::Summarized {
+            model: None,
+            usage: None,
             text: block.to_owned(),
             sealed: None,
             lane: model_wire::Lane::default(),
@@ -371,6 +373,13 @@ pub(crate) fn summarized(response: &Response) -> Summarized {
     }
     match serde_json::from_slice::<model_wire::Summarized>(&response.body) {
         Ok(summary) => Summarized::Summary(Summary {
+            model: summary.model.clone(),
+            usage: summary.usage.as_ref().map(|usage| crate::Usage {
+                input: usage.input,
+                output: usage.output,
+                cache_read: usage.cache_read,
+                cache_write: usage.cache_write,
+            }),
             tokens: summary.tokens,
             block: serde_json::to_string(&summary).expect("a summary is JSON"),
         }),

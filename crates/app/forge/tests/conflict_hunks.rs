@@ -73,13 +73,13 @@ fn squash_refuses_every_hunk_and_nontext_conflict_without_writing() {
         Some("the squash conflicts, so nothing was written")
     );
     let diagnostic: Value = serde_json::from_str(lines.next().unwrap()).unwrap();
-    let range = |start, count| json!({ "start": start, "count": count });
+    let range = |start, count, text| json!({ "start": start, "count": count, "text": text });
     assert_eq!(
         diagnostic,
         json!({ "conflicts": [
-        { "path": "a", "kind": "both-changed", "base": range(4, 1), "target": range(5, 1), "change": range(4, 1) },
-        { "path": "a", "kind": "both-changed", "base": range(8, 1), "target": range(9, 1), "change": range(8, 1) },
-        { "path": "added", "kind": "add-add", "base": range(0, 0), "target": range(1, 1), "change": range(1, 1) },
+        { "path": "a", "kind": "both-changed", "base": range(4, 1, "d\n"), "target": range(5, 1, "D\n"), "change": range(4, 1, "DD\n") },
+        { "path": "a", "kind": "both-changed", "base": range(8, 1, "h\n"), "target": range(9, 1, "H\n"), "change": range(8, 1, "HH\n") },
+        { "path": "added", "kind": "add-add", "base": range(0, 0, ""), "target": range(1, 1, "x\n"), "change": range(1, 1, "y\n") },
         { "path": "binary", "reason": "binary" },
         { "path": "gone", "reason": "deleted" }
     ] })

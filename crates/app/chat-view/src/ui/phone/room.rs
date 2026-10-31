@@ -37,6 +37,7 @@ pub(super) fn screen(
     };
     page.children(parts::names_notice(chat, theme, ladder))
         .children(parts::room_notice(chat, cx, theme, ladder))
+        .children(parts::confirmation(chat, cx, theme, ladder))
         .children(crate::ui::widget::line(chat, theme, ladder))
         .children(crate::sealing::header_line(chat).map(|line| {
             div()
@@ -83,9 +84,9 @@ fn caption(chat: &Chat, room: &Room) -> Option<String> {
 
 fn info(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let glyph = design::icon("info", ladder.icon);
-    let label = match chat::dm_peers(&chat.room_id()) {
-        Some(_) => words::CONVERSATION_DETAILS,
-        None => words::CHANNEL_DETAILS,
+    let label = match chat::is_direct(&chat.room_id()) {
+        true => words::CONVERSATION_DETAILS,
+        false => words::CHANNEL_DETAILS,
     };
     design::icon_button(
         "chat-room-details",

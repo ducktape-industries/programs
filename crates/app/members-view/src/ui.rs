@@ -9,7 +9,7 @@
 //! the chip and the list's dragged width.
 use view::design::{size, space, text};
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::{Div, FontWeight, Rems, Stateful};
 
 use crate::{
     Group, Members, Roster, Row, explorer_account, explorer_tx, name, name_or_number, opens,
@@ -253,9 +253,10 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
                 .child(group.label())
                 .child(design::mono(members.len().to_string()).text_size(text::CAPTION)),
         );
-        for row in members {
+        for (id, row) in view::keyed(members, |row| format!("members-row-{}", row.number)) {
             list = list.child(member_row(
                 view,
+                id,
                 row,
                 row.number == active_number,
                 all,
@@ -269,6 +270,7 @@ fn rows(view: &Members, cx: &mut Context<Members>, theme: &Theme, ladder: &Ladde
 
 fn member_row(
     view: &Members,
+    id: ElementId,
     row: &Row,
     active: bool,
     all: &[Row],
@@ -288,7 +290,7 @@ fn member_row(
     };
     let me = view.me == Some(number);
     let row = div()
-        .id(format!("members-row-{}", number))
+        .id(id)
         .flex()
         .items_center()
         .gap(space::MD)
@@ -358,7 +360,7 @@ fn member_row(
 fn avatar(
     row: &Row,
     picture: Option<std::sync::Arc<view::Image>>,
-    size: Pixels,
+    size: Rems,
     dim: bool,
     theme: &Theme,
 ) -> Div {
@@ -488,7 +490,7 @@ fn head(
         .child(avatar(
             row,
             view.picture(row, cx),
-            px(32.),
+            design::rem(32.),
             design::note(&row.kind).is_some(),
             theme,
         ))
@@ -696,57 +698,58 @@ fn manages(
     theme: &Theme,
     ladder: &Ladder,
 ) -> impl IntoElement {
-    let body = managed
-        .iter()
-        .filter_map(|agent| {
-            let identity::Kind::Program {
-                category: identity::Category::Agent,
-                ..
-            } = agent.kind
-            else {
-                return None;
-            };
-            let number = agent.number;
-            let theme = *theme;
-            let about = words::agent(number);
-            let row = line()
-                .id(format!("members-manages-{}", number))
-                .cursor_pointer()
-                .hover(move |style| style.bg(theme.surface))
-                .role(Role::Button)
-                // the agent's name, not the avatar's initial drawn before it
-                .aria_label(agent.name.clone())
-                .aria_description(format!("{about} · {}", agent.life()))
-                .focusable()
-                .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.select(number, cx)))
-                .child(avatar(
-                    agent,
-                    view.picture(agent, cx),
-                    size::AVATAR_SM,
-                    design::note(&agent.kind).is_some(),
-                    &theme,
-                ))
-                .child(
-                    div()
-                        .w(KEY_COLUMN)
-                        .min_w(px(0.))
-                        .truncate()
-                        .child(agent.name.clone()),
-                )
-                .child(
-                    design::mono(about)
-                        .text_size(text::CAPTION)
-                        .text_color(theme.muted),
-                )
-                .child(div().ml_auto().children(standing_badge(
-                    "members-manages-standing",
-                    agent,
-                    ladder,
-                    &theme,
-                )));
-            Some(row.into_any_element())
-        })
-        .collect();
+    let body = view::keyed(managed.iter(), |agent| {
+        format!("members-manages-{}", agent.number)
+    })
+    .filter_map(|(id, agent)| {
+        let identity::Kind::Program {
+            category: identity::Category::Agent,
+            ..
+        } = agent.kind
+        else {
+            return None;
+        };
+        let number = agent.number;
+        let theme = *theme;
+        let about = words::agent(number);
+        let row = line()
+            .id(id)
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme.surface))
+            .role(Role::Button)
+            // the agent's name, not the avatar's initial drawn before it
+            .aria_label(agent.name.clone())
+            .aria_description(format!("{about} · {}", agent.life()))
+            .focusable()
+            .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.select(number, cx)))
+            .child(avatar(
+                agent,
+                view.picture(agent, cx),
+                size::AVATAR_SM,
+                design::note(&agent.kind).is_some(),
+                &theme,
+            ))
+            .child(
+                div()
+                    .w(KEY_COLUMN)
+                    .min_w(px(0.))
+                    .truncate()
+                    .child(agent.name.clone()),
+            )
+            .child(
+                design::mono(about)
+                    .text_size(text::CAPTION)
+                    .text_color(theme.muted),
+            )
+            .child(div().ml_auto().children(standing_badge(
+                "members-manages-standing",
+                agent,
+                ladder,
+                &theme,
+            )));
+        Some(row.into_any_element())
+    })
+    .collect();
     section(
         "members-manages",
         words::MANAGES,
@@ -804,7 +807,7 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
                             .flex_1()
                             .min_w(px(0.))
                             .truncate()
-                            .child(signed.target.clone()),
+                            .child(abi::shown_name(&signed.target).to_owned()),
                     )
                     .child(
                         design::link(

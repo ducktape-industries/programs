@@ -1,24 +1,32 @@
 //! Summary streams retain only their terminal answer; progress extends the model flight.
 use ::program::{Error, ExecCtx};
 use abi::role::egress::http;
-use borsh::{BorshDeserialize, BorshSerialize};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
 use crate::{Event, ThreadRow, Wire, wire};
 
-const STREAMS: Map<u64, Stream> = Map::new("summary-stream/");
+const STREAMS: Map<u64, SummaryStream> = Map::new("summary-stream/");
+pub(crate) const STREAMS_TABLE: ::program::schema::Table = STREAMS.table();
 
-#[derive(BorshDeserialize, BorshSerialize)]
-struct Stream {
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
+struct SummaryStream {
     next_seq: u64,
-    flow: Flow,
+    flow: SummaryFlow,
 }
 
-#[derive(BorshDeserialize, BorshSerialize)]
-enum Flow {
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
+enum SummaryFlow {
     Open,
-    Answer(http::Response),
+    Answer(SummaryAnswer),
     Broken(String),
+}
+
+#[derive(BorshDeserialize, BorshSerialize, BorshSchema)]
+struct SummaryAnswer {
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
 }
 
 pub(crate) fn clear(ctx: &ExecCtx, thread: u64) {
@@ -29,16 +37,16 @@ pub(crate) fn streamed(ctx: &ExecCtx, thread: u64, event: &Event) -> Result<(), 
     let kept = STREAMS.get(ctx, &thread)?;
     let mut stream = match kept.filter(|_| event.seq != 0) {
         Some(kept) => kept,
-        None => Stream {
+        None => SummaryStream {
             next_seq: 0,
-            flow: Flow::Open,
+            flow: SummaryFlow::Open,
         },
     };
     if event.seq < stream.next_seq {
         return Ok(());
     }
     if event.seq > stream.next_seq {
-        stream.flow = Flow::Broken(format!(
+        stream.flow = SummaryFlow::Broken(format!(
             "summary event {} arrived where {} was due",
             event.seq, stream.next_seq
         ));
@@ -46,31 +54,31 @@ pub(crate) fn streamed(ctx: &ExecCtx, thread: u64, event: &Event) -> Result<(), 
     stream.next_seq = event.seq + 1;
     if let Some(data) = model_wire::event_data(&event.data) {
         stream.flow = match stream.flow {
-            Flow::Open => match serde_json::from_str::<model_wire::SummaryEvent>(&data) {
+            SummaryFlow::Open => match serde_json::from_str::<model_wire::SummaryEvent>(&data) {
                 Ok(model_wire::SummaryEvent::Summary(summary)) => answer(200, &summary),
                 Ok(model_wire::SummaryEvent::Failed(failure)) => answer(400, &failure),
-                Err(error) => Flow::Broken(format!(
+                Err(error) => SummaryFlow::Broken(format!(
                     "the summary event is not the harness wire: {error}"
                 )),
             },
-            Flow::Answer(_) => {
-                Flow::Broken("the summary stream carried data after its terminal answer".into())
-            }
-            broken @ Flow::Broken(_) => broken,
+            SummaryFlow::Answer(_) => SummaryFlow::Broken(
+                "the summary stream carried data after its terminal answer".into(),
+            ),
+            broken @ SummaryFlow::Broken(_) => broken,
         };
     }
     STREAMS.put(ctx, &thread, &stream);
     Ok(())
 }
 
-fn answer(status: u16, body: &impl serde::Serialize) -> Flow {
+fn answer(status: u16, body: &impl serde::Serialize) -> SummaryFlow {
     match serde_json::to_vec(body) {
-        Ok(body) => Flow::Answer(http::Response {
+        Ok(body) => SummaryFlow::Answer(SummaryAnswer {
             status,
             headers: Vec::new(),
             body,
         }),
-        Err(error) => Flow::Broken(format!("the summary could not be encoded: {error}")),
+        Err(error) => SummaryFlow::Broken(format!("the summary could not be encoded: {error}")),
     }
 }
 
@@ -85,12 +93,19 @@ pub(crate) fn read(
         return wire::summarized(wire, response);
     }
     match STREAMS.get(ctx, &thread) {
-        Ok(Some(Stream {
-            flow: Flow::Answer(answer),
+        Ok(Some(SummaryStream {
+            flow: SummaryFlow::Answer(answer),
             ..
-        })) => wire::summarized(wire, &answer),
-        Ok(Some(Stream {
-            flow: Flow::Broken(text),
+        })) => {
+            let answer = http::Response {
+                status: answer.status,
+                headers: answer.headers,
+                body: answer.body,
+            };
+            wire::summarized(wire, &answer)
+        }
+        Ok(Some(SummaryStream {
+            flow: SummaryFlow::Broken(text),
             ..
         })) => wire::Summarized::Failed(text),
         Ok(_) => {

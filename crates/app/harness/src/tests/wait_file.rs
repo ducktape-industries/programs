@@ -159,7 +159,7 @@ fn a_removed_path_wakes_its_wait_and_a_cancelled_one_leaves_harness_hearing_file
         6,
         &[("c1", "wait_cancel", json!({ "wait": other }))],
     );
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert!(watching(chain), "the first wait still needs files");
 
     chain.at(8, 0);
@@ -175,7 +175,7 @@ fn an_agent_moves_no_files_watcher() {
     let world = schemed();
     let chain = &world.chain;
     let thread = world.opened("m1", "move files' watcher", Some(WINDOW));
-    let watch = json!({ "program": "files", "op": { "Watch": { "deliver": "" } } });
+    let watch = json!({ "program": "files", "op": { "watch": { "deliver": "" } } });
     turn(&world, 3, &[("f1", "network_call", watch)]);
     let text = refused(chain, thread, "f1");
     let refusal = text.starts_with(code::UNAUTHORIZED) && text.contains("does not send");

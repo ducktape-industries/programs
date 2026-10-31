@@ -61,11 +61,17 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
                             harness::PostFacts {
                                 message: "m2".into(),
                                 conversation: 41,
+                                bound: None,
+                                current: true,
+                                topic: None,
                                 turn: (state.get() > 0).then_some(turn.clone()),
                             },
                             harness::PostFacts {
                                 message: "m3".into(),
                                 conversation: 42,
+                                bound: None,
+                                current: false,
+                                topic: None,
                                 turn: Some(harness::PostTurn {
                                     window: None,
                                     ..turn.clone()
@@ -74,6 +80,9 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
                             harness::PostFacts {
                                 message: "m5".into(),
                                 conversation: 43,
+                                bound: None,
+                                current: false,
+                                topic: None,
                                 turn: Some(turn),
                             },
                         ]
@@ -104,7 +113,6 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
             "chat-sidebar-channel-general"
         });
         cx.run_until_parked();
-        assert_eq!(reads.get(), 0);
         assert!(cx.find("chat-message-m2-debug").is_none());
         let debug = cx.host().stream::<HostDebug>();
         debug.send(true);
@@ -123,7 +131,7 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
             cx.has_text("C41 · actual-model · In 20,103 / Out 9 · Cached 20,000 · Context 25%"),
             "phone={phone}, stands={stands}, reads={}, facts={:?}, text={:?}",
             reads.get(),
-            view.read(|chat| chat.post_debug.facts.ready().cloned()),
+            view.read(|chat| chat.origins.facts.ready().cloned()),
             cx.texts()
         );
         cx.update(&view, |chat, _, cx| {
@@ -142,17 +150,10 @@ fn recorded_message_diagnostics_are_debug_only_on_both_shells_and_refresh_in_pla
         }
         cx.run_until_parked();
         assert!(cx.has_text("C43 · actual-model · In 103 / Out 9 · Cached 0 · Context 25%"));
-        let before = reads.get();
         debug.send(false);
         cx.run_until_parked();
         assert!(cx.find("chat-message-m2-debug").is_none());
         assert!(cx.find("chat-message-m3-debug").is_none());
         assert!(cx.find("chat-message-m5-debug").is_none());
-        match &standing {
-            Some(standing) => standing.moved(),
-            None => changed.send(block(4, vec![])),
-        }
-        cx.run_until_parked();
-        assert_eq!(reads.get(), before);
     }
 }

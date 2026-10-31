@@ -132,10 +132,14 @@ pub struct MockState {
     pub verifier: Option<Verifier>,
     pub work: Work,
     pub client: Option<String>,
+    pub replayed: Option<abi::Root>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Work {
+    pub sets: u64,
+    pub deletes: u64,
+    pub emissions: u64,
     pub gets: u64,
     pub scanned: u64,
     pub blob_gets: u64,
@@ -463,18 +467,37 @@ impl MockHost {
                 )),
             },
             HostOp::Set { key, value } => {
+                mock.work.sets += 1;
                 mock.touch(&key, None);
                 mock.state.insert(key, value);
                 HostReply::Done
             }
             HostOp::SetOwned { key, value, kind } => {
+                mock.work.sets += 1;
                 mock.touch(&key, Some(kind));
                 mock.state.insert(key, value);
                 HostReply::Done
             }
             HostOp::Delete(key) => {
+                mock.work.deletes += 1;
                 mock.touch(&key, None);
                 mock.state.remove(&key);
+                HostReply::Done
+            }
+            HostOp::BlobHold { id, line } => {
+                if !in_op {
+                    return HostReply::Refused(abi::Refusal::new(
+                        code::UNSUPPORTED,
+                        "a query does not write",
+                    ));
+                }
+                if !mock.blobs.contains_key(&id) {
+                    return HostReply::Refused(abi::Refusal::new(
+                        code::NOT_FOUND,
+                        "the network holds no such blob",
+                    ));
+                }
+                mock.hold_on(&env.program, line, id);
                 HostReply::Done
             }
             HostOp::BlobRelease(id) => {
@@ -502,6 +525,7 @@ impl MockHost {
                 HostReply::Done
             }
             HostOp::Emit(message) => {
+                mock.work.emissions += 1;
                 let item = mock.next_message;
                 mock.next_message += 1;
                 mock.emissions.push(message);
@@ -511,6 +535,7 @@ impl MockHost {
                 })
             }
             HostOp::EmitForeign { message, foreign } => {
+                mock.work.emissions += 1;
                 let item = mock.next_message;
                 mock.next_message += 1;
                 let index = mock.emissions.len();
@@ -521,6 +546,13 @@ impl MockHost {
                     item,
                 })
             }
+            HostOp::Replay(_) => match mock.replayed {
+                Some(root) => HostReply::Root(Some(root)),
+                None => HostReply::Refused(abi::Refusal::new(
+                    code::UNSUPPORTED,
+                    "no replay is set on this mock",
+                )),
+            },
             HostOp::Event(payload) => {
                 mock.events.push(payload);
                 HostReply::Done
@@ -610,10 +642,7 @@ impl MockHost {
                 }
             }
             Some(line) => {
-                let on = (env.program.clone(), line.to_vec());
-                if let Some(old) = mock.lines.insert(on, id).filter(|old| *old != id) {
-                    mock.let_go(&old);
-                }
+                mock.hold_on(&env.program, line.to_vec(), id);
             }
         }
         HostReply::BlobId(id)
@@ -633,6 +662,16 @@ impl MockHost {
 }
 
 impl MockState {
+    fn hold_on(&mut self, program: &ProgramId, line: Vec<u8>, id: BlobId) {
+        if let Some(old) = self
+            .lines
+            .insert((program.clone(), line), id)
+            .filter(|old| *old != id)
+        {
+            self.let_go(&old);
+        }
+    }
+
     fn let_go(&mut self, id: &BlobId) {
         let unheld = self.holders.get(id).is_some_and(BTreeSet::is_empty);
         let on_a_line = self.lines.values().any(|held| held == id);
@@ -730,6 +769,7 @@ fn id_of(hash: HashKind, framed: &[u8]) -> Result<BlobId, Error> {
 
 #[cfg(test)]
 mod tests {
+    mod attachment;
     use super::*;
     use crate::Program;
 

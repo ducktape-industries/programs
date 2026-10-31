@@ -101,7 +101,7 @@ pub(crate) fn input(
     };
     let public = place
         .as_ref()
-        .filter(|place| chat::dm_peers(place.channel()).is_none());
+        .filter(|place| !chat::is_direct(place.channel()));
     let origin = crate::state::ACTIVITY_ORIGINS.get(ctx, &row.id)?;
     let changed = origin.as_ref().is_some_and(|origin| Some(origin) != public);
     if changed {
@@ -135,18 +135,24 @@ pub(crate) fn begin(ctx: &ExecCtx, row: &ThreadRow) -> Result<(), Error> {
 
 fn answering_place(ctx: &QueryCtx, row: &ThreadRow, at: Place) -> Result<Option<Place>, Error> {
     let bound = crate::conversations::binding(ctx, row)?;
-    let Some(bound) = bound else {
-        return Ok(crate::state::ACTIVITY_ORIGINS
-            .get(ctx, &row.id)?
-            .filter(|origin| origin.channel() == at.channel()));
-    };
-    if bound.channel() != at.channel() {
+    let also = crate::conversations::also(ctx, row.id)?;
+    let here = bound
+        .iter()
+        .chain(&also)
+        .find(|place| place.channel() == at.channel())
+        .cloned();
+    if let Some(here) = here {
+        return Ok(Some(match here {
+            Place::Channel { .. } => at,
+            Place::Thread { .. } => here,
+        }));
+    }
+    if bound.is_some() {
         return Ok(None);
     }
-    Ok(Some(match bound {
-        Place::Channel { .. } => at,
-        Place::Thread { .. } => bound,
-    }))
+    Ok(crate::state::ACTIVITY_ORIGINS
+        .get(ctx, &row.id)?
+        .filter(|origin| origin.channel() == at.channel()))
 }
 
 pub(crate) fn clear_tools(ctx: &ExecCtx, conversation: u64) -> Result<(), Error> {

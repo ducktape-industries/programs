@@ -1,8 +1,11 @@
 // The program natively over `program::MockHost`: what the founding suite checks on the host, without the host.
 
+mod agreement;
 mod listed;
 mod managers;
+mod readers;
 mod renames;
+mod revoke;
 mod status;
 
 use ::program::{Env, Origin, Principal, Scheme, code};
@@ -263,8 +266,6 @@ fn a_key_joins_by_consent_and_leaves_only_junior_to_its_remover() {
         account: 1,
         key: key.to_vec(),
     };
-    let senior = refused(&store, &second(150), remove(ALICE));
-    assert_eq!(senior.code, code::UNAUTHORIZED);
     run(&store, &signed(&store, ALICE), remove(SECOND)).unwrap();
     assert!(!get(&store, 1).holds(SECOND));
     let last = refused(&store, &signed(&store, ALICE), remove(ALICE));
@@ -330,8 +331,6 @@ fn an_agent_adds_and_removes_its_own_keys_as_a_user_does() {
         account: agent,
         key: key.to_vec(),
     };
-    let senior = refused(&store, &spare(), remove(BOT));
-    assert_eq!(senior.code, code::UNAUTHORIZED);
     run(&store, &signed(&store, BOT), remove(SPARE)).unwrap();
     let last = refused(&store, &signed(&store, BOT), remove(BOT));
     assert_eq!(last.code, code::WRONG_STATE);

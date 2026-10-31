@@ -209,6 +209,8 @@ fn finish(chain: &MockChain, request: &RequestRow, events: u64) {
 
 fn summary(text: &str) -> Vec<u8> {
     model_wire::summary_sse(&model_wire::SummaryEvent::Summary(model_wire::Summarized {
+        model: None,
+        usage: None,
         text: text.into(),
         sealed: None,
         lane: model_wire::Lane::of(model_wire::anthropic::PROVIDER, MODEL),

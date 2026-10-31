@@ -43,10 +43,11 @@ fn contents(
     let Some(entry) = entry else {
         return Ok(Vec::new());
     };
-    if matches!(entry.node, Node::Dir { .. }) {
-        return Err(invalid(format!("{path} is a directory, not a file")));
+    match &entry.node {
+        Node::Dir { .. } => Err(invalid(format!("{path} is a directory, not a file"))),
+        Node::Symlink { target } => Ok(target.clone().into_bytes()),
+        Node::File { .. } => read_all(ctx, path, Some(at)),
     }
-    read_all(ctx, path, Some(at))
 }
 
 fn patch(text: &str, pick: Option<(u64, u64)>, whole: bool) -> Result<Value, Error> {

@@ -20,7 +20,7 @@ pub(super) fn screen(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let dm = chat::dm_peers(&room.id).is_some();
+    let dm = chat::is_direct(&room.id);
     let title = match dm {
         true => words::CONVERSATION_DETAILS,
         false => words::CHANNEL_DETAILS,
@@ -101,6 +101,7 @@ pub(super) fn screen(
     };
     page.caption(caption)
         .children(parts::room_notice(chat, cx, theme, ladder))
+        .children(parts::confirmation(chat, cx, theme, ladder))
         .child(body)
         .into_any_element()
 }
@@ -202,9 +203,8 @@ fn members(
     }
     let changes = chat.may_change_room();
     rows.extend(
-        roster
-            .into_iter()
-            .map(|member| member_row(chat, info, member, changes, cx, theme, ladder)),
+        view::keyed(roster, |(principal, _)| member_id(principal))
+            .map(|(_, member)| member_row(chat, info, member, changes, cx, theme, ladder)),
     );
     if changes {
         let add = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -225,6 +225,13 @@ fn members(
         );
     }
     rows
+}
+
+fn member_id(principal: &Principal) -> String {
+    format!(
+        "chat-details-member-{}",
+        crate::names::mention_token(principal)
+    )
 }
 
 fn member_row(
@@ -253,10 +260,7 @@ fn member_row(
         Principal::Account(account) if changes => Some(*account),
         _ => None,
     };
-    let id = format!(
-        "chat-details-member-{}",
-        crate::names::mention_token(&principal)
-    );
+    let id = member_id(&principal);
     let picture = principal
         .account()
         .and_then(|account| chat.faces.of(account, cx));
@@ -314,7 +318,7 @@ fn owner_actions(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Vec<AnyElement> {
-    if chat::dm_peers(&info.channel.id).is_some() || !chat.may_change_room() {
+    if chat::is_direct(&info.channel.id) || !chat.may_change_room() {
         return Vec::new();
     }
     let rename = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -459,8 +463,6 @@ fn add_body(
         words::ACCOUNT_NUMBER,
     )
     .virtual_keyboard(VirtualKeyboard::Numeric)
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .on_submit(submit);
     let field = design::field(input, ladder, theme)
         .label(words::ACCOUNT_NUMBER)
@@ -519,10 +521,8 @@ fn rename_body(
         cx.notify();
         chat.rename_from_sheet(cx)
     });
-    let input = Input::new("chat-details-rename/name", &details.name_draft, words::NAME)
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
-        .on_submit(submit);
+    let input =
+        Input::new("chat-details-rename/name", &details.name_draft, words::NAME).on_submit(submit);
     vec![
         div()
             .flex()

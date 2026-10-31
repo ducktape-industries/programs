@@ -18,8 +18,9 @@ use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
 use crate::state::{
-    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live, PAIRED, PARTIALS,
-    PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS, SHOWN, THREADS, WITHHELD,
+    ANSWERED, ASKED, ENDING, FLIGHTS, FRAMES, HELD, LANES, LIVE, Lane, Live,
+    PAIRED_WITH_SETTLED_RECEIPTS, PARTIALS, PASSES, RETRIES, SEALED, SEALED_FOR, SEALED_PARTS,
+    SHOWN, THREADS, WITHHELD,
 };
 use crate::tallies;
 use crate::wire::{self, Answered, Foreign, Header, Lanes, Summarized, Summary};
@@ -57,6 +58,7 @@ struct Turn {
     max_tokens: u32,
     header: BlobId,
     compaction_instruction: Option<String>,
+    system: crate::kept_system::Planned,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -76,6 +78,7 @@ pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Resul
     if matches!(frame.body, Body::Turn { .. }) {
         crate::state::LAST_TURNS.put(ctx, &thread.id, &frame.height);
     }
+    crate::usage::recorded(ctx, thread, &frame)?;
     FRAMES.put(ctx, &(thread.id, seq), &frame)?;
     Ok(())
 }
@@ -199,7 +202,8 @@ pub(crate) fn unhold(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 pub(crate) fn give_up(ctx: &ExecCtx, thread: &mut ThreadRow, text: String) -> Result<(), Error> {
     routes::failed(ctx, thread.id, false)?;
     if crate::model_change::failed(ctx, thread.id, text.clone())? {
-        append(ctx, thread, Body::Notice { text })?;
+        append(ctx, thread, Body::Notice { text: text.clone() })?;
+        crate::usage::model_failed(ctx, thread, &text)?;
         return Ok(());
     }
     if thread.paused() {
@@ -287,23 +291,72 @@ pub(crate) async fn request(
     ctx.call_raw(bound(ctx)?, abi::encode(&op)).await
 }
 
+pub(crate) const TURN_WAIT: u64 = 720;
+
 async fn call_model(
     ctx: &Ctx,
     asked: &Asked,
     head: http::Head,
     parts: Vec<BlobId>,
     delivery: egress::Delivery,
+    purpose: Option<&str>,
 ) -> Result<http::Response, Failure> {
     let prompted = !parts.is_empty();
+    let spelled = match asked.wire {
+        Wire::Adapted => {
+            let spelling = crate::adapted::spell(
+                ctx,
+                asked.thread,
+                &asked.provider,
+                &head,
+                &parts,
+                &asked.target(),
+            )
+            .await
+            .map_err(|error| Failure::unreached(&error))?;
+            match spelling {
+                crate::adapted::Spelling::Known(response) => return Ok(response),
+                crate::adapted::Spelling::Send(spelled) => Some(spelled),
+            }
+        }
+        Wire::AnthropicMessages | Wire::Harness => None,
+    };
+    let (head, parts) = match &spelled {
+        Some(spelled) => (spelled.head.clone(), spelled.parts.clone()),
+        None => (head, parts),
+    };
     let request_ = egress::Request::Http {
         service: asked.service.clone(),
         head,
         body: parts,
     };
-    let answer = request(ctx, request_, delivery, asked.wait).await;
+    let started = ctx.env().time;
+    let answer = request(ctx, request_.clone(), delivery, asked.wait).await;
+    if let Some(spelled) = &spelled {
+        crate::adapted::sent(ctx, asked.thread, spelled);
+    }
+    if let Some(purpose) = purpose {
+        let execution = crate::usage::model_execution(ctx, asked.thread, purpose)
+            .map_err(|error| Failure::unreached(&error))?;
+        if let Some(execution) = execution {
+            crate::usage::egress::called(
+                ctx,
+                asked.thread,
+                &execution,
+                &request_,
+                started,
+                &answer,
+            )
+            .map_err(|error| Failure::unreached(&error))?;
+        }
+    }
     let bytes = answer.map_err(|error| Failure::unreached(&error))?;
-    let response: http::Response = abi::decode(&bytes)
+    let mut response: http::Response = abi::decode(&bytes)
         .map_err(|_| Failure::last("the egress answer is not an HTTP response"))?;
+    if let Some(spelled) = &spelled {
+        response = crate::adapted::answered(ctx, &asked.provider, spelled, response)
+            .map_err(|error| Failure::unreached(&error))?;
+    }
     crate::budget::seen(ctx, &asked.service, &asked.provider, &response);
     routes::heard(ctx, asked.thread, &response);
     let answered_a_prompt = prompted && response.status == 200;
@@ -354,8 +407,10 @@ pub(crate) fn held_on(thread: u64, line: &[u8]) -> Vec<u8> {
     [thread.to_be_bytes().as_slice(), b"/", line].concat()
 }
 
-fn grouped(frames: impl IntoIterator<Item = Frame>) -> Vec<(Role, Vec<Frame>)> {
-    let mut groups: Vec<(Role, Vec<Frame>)> = Vec::new();
+type Group = (Role, Vec<Frame>);
+
+fn grouped(frames: impl IntoIterator<Item = Frame>) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
     for frame in frames {
         let Some(role) = frame.body.role() else {
             continue;
@@ -394,7 +449,7 @@ fn summary_part(ctx: &ExecCtx, thread: &ThreadRow, wire: Wire) -> Result<Option<
 
 fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lanes, Error> {
     let mut lanes = Lanes::new();
-    if wire != Wire::Harness {
+    if !wire.lanes() {
         return Ok(lanes);
     }
     for frame in frames
@@ -410,7 +465,7 @@ fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lan
             None => (None, None),
         };
         let lane = model_wire::Lane {
-            provider: lane.provider,
+            provider: crate::providers::spoken(&lane.provider).to_owned(),
             model: lane.model,
             service,
             account,
@@ -476,7 +531,7 @@ fn withheld(seq: u64, body: Body) -> Body {
     }
 }
 
-fn shown(ctx: &ExecCtx, thread: u64, frame: Frame) -> Frame {
+pub(crate) fn shown(ctx: &QueryCtx, thread: u64, frame: Frame) -> Frame {
     match WITHHELD.has(ctx, &(thread, frame.seq)) {
         true => Frame {
             body: withheld(frame.seq, frame.body),
@@ -525,20 +580,43 @@ fn foreign(ctx: &ExecCtx, thread: u64, frames: &[Frame], asked: &Asked) -> Resul
     Ok(found)
 }
 
-fn seal(
-    ctx: &ExecCtx,
-    thread: &mut ThreadRow,
-    asked: &Asked,
-) -> Result<Option<(Role, Vec<Frame>)>, Error> {
+fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<Vec<Group>>, Error> {
     let wire = asked.wire;
     sealed_paired(ctx, thread)?;
-    let owed = owed_before_tail(ctx, thread)?;
+    let newest_sealed = last_sealed_spoken(ctx, thread)?;
+    let sealed_before_its_server_result = newest_sealed
+        .as_ref()
+        .is_some_and(crate::pairing::awaits_server_result);
+    let owed = match sealed_before_its_server_result {
+        true => {
+            unseal(ctx, thread)?;
+            crate::pairing::Owed::default()
+        }
+        false => newest_sealed
+            .as_ref()
+            .map(crate::pairing::owed_by)
+            .unwrap_or_default(),
+    };
     let unpaired = tail(ctx, thread)?;
     let reads = read_marks(&unpaired);
+    let receipts_by_call = crate::pairing::receipts_by_call(&unpaired);
+    let newest_turn_awaits_server_result = unpaired
+        .iter()
+        .rev()
+        .find(|frame| frame.body.role() == Some(Role::Assistant))
+        .is_some_and(crate::pairing::awaits_server_result);
     let mut groups = grouped(crate::pairing::paired(owed, unpaired));
-    let Some(last) = groups.pop() else {
+    let Some(last) = groups.len().checked_sub(1) else {
         return Ok(None);
     };
+    let newest_turn = groups
+        .iter()
+        .rposition(|(role, _)| *role == Role::Assistant);
+    let held_from = match newest_turn_awaits_server_result {
+        true => newest_turn.unwrap_or(last),
+        false => last,
+    };
+    let held = groups.split_off(held_from);
     for (role, frames) in groups {
         let end = frames
             .iter()
@@ -564,21 +642,19 @@ fn seal(
         SEALED.put(ctx, &(thread.id, thread.sealed), &sealed);
         thread.sealed += 1;
     }
-    thread.tail_from = last
-        .1
-        .iter()
-        .map(|frame| frame.seq)
-        .min()
-        .unwrap_or(thread.tail_from);
-    Ok(Some(last))
+    let held_frames = held.iter().flat_map(|(_, frames)| frames);
+    thread.tail_from =
+        crate::pairing::first_seq_counting_settled_receipts(held_frames, &receipts_by_call)
+            .unwrap_or(thread.tail_from);
+    Ok(Some(held))
 }
 
 fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
-    let checked = PAIRED.has(ctx, &thread.id);
+    let checked = PAIRED_WITH_SETTLED_RECEIPTS.has(ctx, &thread.id);
     if checked {
         return Ok(());
     }
-    PAIRED.insert(ctx, &thread.id);
+    PAIRED_WITH_SETTLED_RECEIPTS.insert(ctx, &thread.id);
     let from = FRAMES.key(&(thread.id, thread.base));
     let range = Range::new(from, Some(FRAMES.key(&(thread.id, thread.tail_from))));
     let sealed: Vec<Frame> = FRAMES
@@ -593,17 +669,17 @@ fn sealed_paired(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     Ok(())
 }
 
-fn owed_before_tail(ctx: &ExecCtx, thread: &ThreadRow) -> Result<crate::pairing::Owed, Error> {
+fn last_sealed_spoken(ctx: &ExecCtx, thread: &ThreadRow) -> Result<Option<Frame>, Error> {
     for seq in (thread.base..thread.tail_from).rev() {
         let Some(frame) = FRAMES.get(ctx, &(thread.id, seq))? else {
             continue;
         };
         let spoken = frame.body.role().is_some();
         if spoken {
-            return Ok(crate::pairing::owed_by(&frame));
+            return Ok(Some(frame));
         }
     }
-    Ok(crate::pairing::Owed::default())
+    Ok(None)
 }
 
 fn read_marks(frames: &[Frame]) -> Vec<(String, BlobId)> {
@@ -694,7 +770,8 @@ pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
-    PAIRED.remove(ctx, &thread.id);
+    PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
+    crate::kept_system::let_go(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
@@ -725,7 +802,7 @@ fn reseal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<(), Er
 
 fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<BlobId>, Error> {
     let wire = turn.asked.wire;
-    let Some((role, frames)) = seal(ctx, thread, &turn.asked)? else {
+    let Some(held) = seal(ctx, thread, &turn.asked)? else {
         return Err(wrong_state(
             "a thread with nothing said asks no model: send a message before asking the model",
         ));
@@ -733,11 +810,18 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     let mut parts = opening(ctx, thread, turn)?;
     let sealed = sealed_parts(ctx, thread.id)?;
     parts.extend(sealed_blobs(ctx, thread.id, &sealed)?);
-    let looks = pictures::looks(ctx, thread.id, wire, &frames)?;
-    let foreign = foreign(ctx, thread.id, &frames, &turn.asked)?;
-    let lanes = lanes(ctx, thread.id, wire, &frames)?;
-    let shown = (&looks, &foreign);
-    let last = wire::message(wire, role, &frames, shown, &lanes, opens(thread), true);
+    let mut last = String::new();
+    for (index, (role, frames)) in held.iter().enumerate() {
+        let looks = pictures::looks(ctx, thread.id, wire, frames)?;
+        let foreign = foreign(ctx, thread.id, frames, &turn.asked)?;
+        let lanes = lanes(ctx, thread.id, wire, frames)?;
+        let shown = (&looks, &foreign);
+        let first = index == 0 && opens(thread);
+        let closing = index + 1 == held.len();
+        last.push_str(&wire::message(
+            wire, *role, frames, shown, &lanes, first, closing,
+        ));
+    }
     ctx.blob_release_lines(held_on(thread.id, b"last/"));
     let reads = read_marks(&tail(ctx, thread)?);
     parts.extend(spliced(ctx, thread.id, b"last", last, &reads)?);
@@ -801,30 +885,30 @@ fn settled(
     let from = FRAMES.key(&(thread.id, thread.base));
     let range = Range::new(from, Some(FRAMES.key(&(thread.id, through + 1))));
     let mut open = std::collections::BTreeSet::new();
+    let mut waiting = std::collections::BTreeSet::new();
     let mut settled = std::collections::BTreeSet::new();
     for (_, frame) in FRAMES.scan(ctx, range)? {
-        if let Body::Turn { said, .. } = &frame.body {
-            for said in said {
-                match said {
-                    Said::ToolUse { id, .. } | Said::ServerToolUse { id, .. } => {
-                        open.insert(id.clone());
-                    }
-                    Said::ServerToolResult(block) => {
-                        if let Some(id) = wire::answers(block) {
-                            open.remove(&id);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
         match &frame.body {
-            Body::Result { call, .. } | Body::Refused { call, .. } | Body::Arrived { call, .. } => {
+            Body::Turn { said, .. } => {
+                waiting = crate::pairing::unanswered_server_uses(&frame)
+                    .into_iter()
+                    .collect();
+                open.extend(said.iter().filter_map(|said| match said {
+                    Said::ToolUse { id, .. } => Some(id.clone()),
+                    _ => None,
+                }));
+            }
+            Body::Result { call, .. } | Body::Refused { call, .. } => {
                 open.remove(call);
             }
-            _ => {}
+            Body::Arrived { call, .. } | Body::Read { call, .. } => {
+                open.remove(call);
+                waiting.clear();
+            }
+            body if crate::pairing::only_tool_results(body) => {}
+            _ => waiting.clear(),
         }
-        if open.is_empty() {
+        if open.len() + waiting.len() == 0 {
             settled.insert(frame.seq);
         }
     }
@@ -865,6 +949,9 @@ impl Step {
 }
 
 pub(crate) async fn converse(ctx: &Ctx, id: u64) {
+    if crate::external::is_external(ctx, id) {
+        return;
+    }
     let driven = match resume::recover(ctx, id).await {
         Ok(calls) => drive(ctx, id, calls).await,
         Err(error) => Err(error),
@@ -873,6 +960,9 @@ pub(crate) async fn converse(ctx: &Ctx, id: u64) {
         stall(ctx, id, &error);
     }
     if let Err(error) = retire(ctx, id) {
+        stall(ctx, id, &error);
+    }
+    if let Err(error) = crate::idle_compaction::arm(ctx, id).await {
         stall(ctx, id, &error);
     }
     let display = THREADS.get(ctx, &id).and_then(|row| match row {
@@ -974,8 +1064,10 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
         return Ok(None);
     }
     let idle = !thread.closed && thread.asking == Asking::Idle;
-    let ready = idle && changing || may_ask(&thread);
-    let waiting = resume::waits(ctx, id)? || crate::calls::awaiting_turn_end(ctx, &thread)?;
+    let compacting_idle = crate::idle_compaction::due(ctx, id);
+    let ready = idle && (changing || compacting_idle) || may_ask(&thread);
+    let turn_ended_on_a_wait = !compacting_idle && crate::calls::awaiting_turn_end(ctx, &thread)?;
+    let waiting = resume::waits(ctx, id)? || turn_ended_on_a_wait;
     let stopped = !ready || waiting;
     if stopped {
         return Ok(None);
@@ -990,6 +1082,7 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
+        crate::network_context::tell(ctx, &mut thread)?;
     }
     let step = plan(ctx, &mut thread, &agent)?;
     THREADS.put(ctx, &id, &thread);
@@ -1002,8 +1095,9 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     if crate::model_change::blocked(ctx, thread.id)? {
         return Ok(None);
     }
-    let awaiting_tools =
-        tool_continuation == crate::config::ToolContinuation::Sync && thread.open_calls > 0;
+    let awaiting_tools = tool_continuation == crate::config::ToolContinuation::Sync
+        && thread.open_calls > 0
+        && crate::calls::waited_open(ctx, thread.id)?;
     if awaiting_tools {
         return Ok(None);
     }
@@ -1026,20 +1120,33 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         unready @ (Configured::Unreadable { .. }
         | Configured::Malformed { .. }
         | Configured::NoRoute { .. }
-        | Configured::Unprovided { .. }) => {
+        | Configured::Unprovided { .. }
+        | Configured::External) => {
             let text = unready.problem(&agent.path).unwrap_or_default();
             give_up(ctx, thread, text)?;
             return Ok(None);
         }
     };
     seed(ctx, thread, agent, &config.listen)?;
-    let (pick, spoken) = match routes::pick(ctx, thread, &model)? {
-        Picked::Chosen(pick, spoken) => (pick, spoken),
+    let (pick, spoken) = match routes::pick(ctx, thread, &model, agent.manager)? {
+        Picked::Chosen(pick, spoken) => {
+            let chosen = [pick.service.as_str()];
+            let refused = crate::providers::refused_to(ctx, chosen, thread.agent, agent.manager)?;
+            if let Some(refused) = refused {
+                give_up(ctx, thread, refused)?;
+                return Ok(None);
+            }
+            (pick, spoken)
+        }
         Picked::Place(spec) => {
             let agent = thread.agent;
             return Ok(Some(Step::Place { spec, agent }));
         }
         Picked::Placing => return Ok(None),
+        Picked::Kept(refused) => {
+            give_up(ctx, thread, refused)?;
+            return Ok(None);
+        }
         Picked::Unserved(services) => {
             let text = format!(
                 "no member node serves {}: the model was not asked",
@@ -1054,7 +1161,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         service: pick.service,
         account: pick.account,
         thread: thread.id,
-        wait: config.wait,
+        wait: Some(config.wait.unwrap_or(TURN_WAIT)),
         config: snapshot,
     };
     let learnt = (model.window != Window::Unasked).then(|| model.provider.clone());
@@ -1067,16 +1174,19 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());
     let bound = binding(ctx, thread)?;
-    system.push(manual(agent, &thread.title, bound.as_ref()));
+    let also = crate::conversations::also(ctx, thread.id)?;
+    system.push(manual(agent, &thread.title, bound.as_ref(), &also));
+    system.push(crate::network_list::text(ctx));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
+    let system = crate::kept_system::planned(ctx, thread, system)?;
     let cache_key = thread.id.to_string();
     let header = Header {
         name: &model.name,
         max_tokens: config.max_tokens,
         thinking: config.thinking,
         server_tools: &config.server_tools,
-        system: &system,
+        system: &system.sent,
         file_tools: &files.tools,
         cache_key: &cache_key,
     };
@@ -1092,9 +1202,12 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         max_tokens: config.max_tokens,
         header,
         compaction_instruction,
+        system,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
+    let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
     let compact = compact_source
+        || compacting_idle
         || (!changing && crowded(thread.context, window, turn.max_tokens, threshold));
     match compact {
         true => plan_summary(ctx, thread, turn),
@@ -1103,6 +1216,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
 }
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
+    crate::kept_system::delivered(ctx, thread, &turn.system)?;
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
@@ -1118,7 +1232,14 @@ fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option
 }
 
 fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
-    let Some((through, parts)) = summarize_parts(ctx, thread, &turn)? else {
+    let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
+    crate::idle_compaction::taken(ctx, thread.id);
+    let summarized = summarize_parts(ctx, thread, &turn)?;
+    let nothing_settled_while_idle = compacting_idle && summarized.is_none();
+    if nothing_settled_while_idle {
+        return Ok(None);
+    }
+    let Some((through, parts)) = summarized else {
         if crate::model_change::active(ctx, thread.id)? {
             crate::model_change::failed(
                 ctx,
@@ -1137,7 +1258,10 @@ fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Opt
             return Ok(None);
         }
         return match thread.context {
-            Context::Measured(_) => plan_turn(ctx, thread, turn),
+            Context::Measured(_) => {
+                deferred(ctx, thread)?;
+                plan_turn(ctx, thread, turn)
+            }
             Context::Overflowed => plan_without_largest(ctx, thread, turn),
         };
     };
@@ -1148,6 +1272,18 @@ fn plan_summary(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Opt
         through,
         parts,
     }))
+}
+
+pub(crate) const COMPACTION_DEFERRED: &str = "this conversation is due to compact, but nothing since its last summary has settled to summarize through yet: it goes on and compacts at the next settled input";
+
+fn deferred(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
+    if crate::state::COMPACTION_NOTED.has(ctx, &thread.id) {
+        return Ok(());
+    }
+    crate::state::COMPACTION_NOTED.insert(ctx, &thread.id);
+    let text = COMPACTION_DEFERRED.to_owned();
+    append(ctx, thread, Body::Notice { text })?;
+    Ok(())
 }
 
 fn plan_without_largest(
@@ -1226,8 +1362,17 @@ fn crowded(context: Context, window: Option<u64>, max_tokens: u32, threshold: Op
 }
 
 async fn learn(ctx: &Ctx, id: u64, asked: Asked, model: Reach) -> Result<(), Error> {
+    crate::usage::model_started(ctx, id, "metadata")?;
     let head = wire::model_head(asked.wire, &model.name);
-    let answer = call_model(ctx, &asked, head, Vec::new(), egress::Delivery::Whole).await;
+    let answer = call_model(
+        ctx,
+        &asked,
+        head,
+        Vec::new(),
+        egress::Delivery::Whole,
+        Some("metadata"),
+    )
+    .await;
     let mut thread = thread(ctx, id)?;
     let read = answer.and_then(|response| {
         let read = wire::learned(asked.wire, &response);
@@ -1278,11 +1423,12 @@ async fn compact(
     through: u64,
     parts: Vec<BlobId>,
 ) -> Result<(), Error> {
+    crate::usage::model_started(ctx, id, "summary")?;
     let head = wire::summary_head(asked.wire);
     let delivery = egress::Delivery::Events {
         deliver: streamed_as(id),
     };
-    let answer = call_model(ctx, &asked, head, parts, delivery).await;
+    let answer = call_model(ctx, &asked, head, parts, delivery, Some("summary")).await;
     let mut thread = thread(ctx, id)?;
     let read = answer.map(|response| {
         let read = crate::summaries::read(ctx, id, asked.wire, &response);
@@ -1343,15 +1489,25 @@ fn summarize(
     through: u64,
     summary: Summary,
 ) -> Result<(), Error> {
+    crate::usage::ended(ctx, thread.id, "summary");
+    crate::usage::summary(
+        ctx,
+        thread.id,
+        thread.frames + 1,
+        summary.model,
+        summary.usage,
+    );
     let block = summary.block;
     append(ctx, thread, Body::Compaction { wire, block })?;
     routes::answered(ctx, thread.id, thread.frames)?;
     tallies::summarized(ctx, thread.id)?;
     crate::room_rules::forget(ctx, thread.id)?;
+    crate::network_context::forget(ctx, thread.id);
     thread.summary = Some(thread.frames);
     thread.context = Context::Measured(summary.tokens);
     thread.base = through + 1;
     thread.compact_before = None;
+    crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
     unseal(ctx, thread)
 }
@@ -1363,11 +1519,12 @@ async fn ask(
     upto: u64,
     parts: Vec<BlobId>,
 ) -> Result<Calls, Error> {
+    crate::usage::model_started(ctx, id, "")?;
     let head = wire::turn_head(asked.wire);
-    let delivery = egress::Delivery::Events {
-        deliver: streamed_as(id),
+    let delivery = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(id),
     };
-    let answer = call_model(ctx, &asked, head, parts, delivery).await;
+    let answer = call_model(ctx, &asked, head, parts, delivery, Some("")).await;
     let wire = asked.wire;
     let read = |partial: Option<Partial>| {
         answer.and_then(|response| read_answer(wire, &response, partial))
@@ -1591,22 +1748,36 @@ fn acknowledge(
     call: &str,
     tool: &str,
     input: &str,
-) -> Result<(), Error> {
-    append(
-        ctx,
-        thread,
-        Body::Receipt {
-            call: call.to_owned(),
-            tool: tool.to_owned(),
-        },
-    )?;
-    let ends_turn = serde_json::from_str(input)
-        .ok()
-        .is_some_and(|input| crate::tools::ends_turn(tool, &input));
+) -> Result<bool, Error> {
+    let input: Option<serde_json::Value> = serde_json::from_str(input).ok();
+    let key = (thread.id, call.to_owned());
+    let quiet = crate::tools::answer(ctx, thread.agent, tool) == crate::tools::Answer::Nil;
+    let body = match quiet {
+        true => {
+            crate::calls::QUIET.insert(ctx, &key);
+            Body::Result {
+                call: call.to_owned(),
+                tool: tool.to_owned(),
+                text: crate::tools::NIL_ANSWER.to_owned(),
+                failed: false,
+            }
+        }
+        false => {
+            if !input.as_ref().is_some_and(crate::tools::detached) {
+                crate::calls::WAITED.insert(ctx, &key);
+            }
+            Body::Receipt {
+                call: call.to_owned(),
+                tool: tool.to_owned(),
+            }
+        }
+    };
+    append(ctx, thread, body)?;
+    let ends_turn = input.is_some_and(|input| crate::tools::ends_turn(tool, &input));
     if ends_turn {
         ENDING.insert(ctx, &thread.id);
     }
-    Ok(())
+    Ok(quiet)
 }
 
 fn record(
@@ -1619,6 +1790,7 @@ fn record(
     thread.seen = upto;
     thread.last_stop = Some(reply.stop);
     crate::failures::cleared(ctx, thread)?;
+    crate::usage::ended(ctx, thread.id, "");
     let usage = reply.usage;
     let summed = usage.input + usage.cache_read + usage.cache_write + usage.output;
     let tokens = PASSES.get(ctx, &thread.id)?.unwrap_or(summed);
@@ -1694,10 +1866,16 @@ fn record(
                 )?;
             }
             Some(Live { outcome, .. }) => {
-                acknowledge(ctx, thread, &call, &tool, &input)?;
+                let quiet = acknowledge(ctx, thread, &call, &tool, &input)?;
                 if let Some(body) = outcome {
+                    let key = (thread.id, call.clone());
+                    crate::calls::QUIET.remove(ctx, &key);
+                    crate::calls::WAITED.remove(ctx, &key);
                     let pictures = pictures::taken(ctx, thread.id, &call)?;
-                    say_with(ctx, thread, body, pictures)?;
+                    let settled = quiet && matches!(body, Body::Arrived { failed: false, .. });
+                    if !settled {
+                        say_with(ctx, thread, body, pictures)?;
+                    }
                 }
             }
             None => match place(ctx, thread, &call, &tool, &input, (turn_frame, index))? {

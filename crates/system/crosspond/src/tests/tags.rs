@@ -2,19 +2,20 @@ use borsh::schema::Definition;
 
 use super::*;
 
-const LIVE_OPS: [(&str, i64); 9] = [
+const LIVE_OPS: [(&str, i64); 10] = [
     ("Open", 0),
     ("Repin", 1),
     ("Close", 2),
     ("Port", 3),
     ("Send", 4),
     ("SendFor", 5),
-    ("Pump", 6),
     ("Header", 7),
     ("DeliverProven", 9),
+    ("Hold", 10),
+    ("Acked", 11),
 ];
 
-const RETIRED_OP: i64 = 8;
+const RETIRED_OPS: [i64; 2] = [6, 8];
 
 fn tags_of(declaration: &str) -> Vec<(String, i64)> {
     let schema = ::program::schema::interface::<crate::Crosspond>();
@@ -28,14 +29,14 @@ fn tags_of(declaration: &str) -> Vec<(String, i64)> {
 }
 
 #[test]
-fn each_op_keeps_its_tag_and_tag_8_names_none() {
+fn each_op_keeps_its_tag_and_tags_6_and_8_name_none() {
     let tags = tags_of("Op");
     let live: Vec<(String, i64)> = LIVE_OPS
         .iter()
         .map(|(name, tag)| ((*name).to_owned(), *tag))
         .collect();
     assert_eq!(tags, live);
-    assert!(tags.iter().all(|(_, tag)| *tag != RETIRED_OP));
+    assert!(tags.iter().all(|(_, tag)| !RETIRED_OPS.contains(tag)));
 }
 
 #[test]

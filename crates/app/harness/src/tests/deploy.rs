@@ -1,0 +1,617 @@
+use super::forge_tools::{answered, head, refusal, seeded, turn, world};
+use super::*;
+use crate::schema::tests::{code_with, module};
+use ::program::schema::interface;
+use ::program::source::{SECTION, Source};
+
+struct HeldBlobs;
+
+impl ::program::Program for HeldBlobs {
+    const NAME: &'static str = "blobs";
+    type Op = blob::contract::Op;
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
+        Err(::program::invalid(
+            "the blob fixture only reads held metadata",
+        ))
+    }
+
+    fn query(
+        ctx: &::program::QueryCtx,
+        query: Self::Query,
+    ) -> Result<Self::Reply, ::program::Error> {
+        match query {
+            blob::contract::Query::Held { blob } => Ok(blob::contract::Reply::Held(
+                ctx.blob_stat(blob).map(|header| blob::contract::Holding {
+                    bundle: 0,
+                    len: 0,
+                    kind: header.kind,
+                    since: 0,
+                }),
+            )),
+            _ => Err(::program::invalid("only Held is used here")),
+        }
+    }
+}
+
+struct Validators;
+
+impl ::program::Program for Validators {
+    const NAME: &'static str = "valset";
+    type Op = abi::role::validators::Op;
+    type Query = blob::contract::Query;
+    type Reply = blob::contract::Reply;
+
+    fn execute(_: &::program::ExecCtx, _: Self::Op) -> Result<(), ::program::Error> {
+        Ok(())
+    }
+
+    fn query(_: &::program::QueryCtx, _: Self::Query) -> Result<Self::Reply, ::program::Error> {
+        Err(::program::invalid(
+            "the validators fixture only takes votes",
+        ))
+    }
+}
+
+fn stamped(chain: &MockChain, repo: &str, commit: &str) -> BlobId {
+    let source = abi::encode(&Source {
+        repo: repo.into(),
+        commit: commit.into(),
+    });
+    chain
+        .put_blob(
+            programs::CODE_KIND,
+            module(&[(SECTION, &source), ("build", b"repacked")]),
+        )
+        .unwrap()
+}
+
+fn fixture() -> (World, u64, String, String, String, BlobId) {
+    let mut world = world();
+    world.chain.seat::<HeldBlobs>("blobs");
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    world.chain.seat::<Validators>("valset");
+    let codes = [
+        (
+            programs::PROGRAM,
+            code_with(&interface::<programs::Programs>()),
+        ),
+        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        (PROGRAM, code_with(&interface::<Harness>())),
+        (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
+        (egress::PROGRAM, code_with(&interface::<Egress>())),
+        ("worker", module(&[])),
+        ("valset", code_with(&interface::<Validators>())),
+    ];
+    let roles = world.chain.env(PROGRAM).roles;
+    let mut entries: Vec<programs::Entry> = codes
+        .into_iter()
+        .map(|(program, code)| programs::Entry {
+            program: program.into(),
+            code: world.chain.put_blob(programs::CODE_KIND, code).unwrap(),
+            params: match program {
+                files::PROGRAM => files_params(),
+                chat::PROGRAM => chat_params(),
+                _ => Vec::new(),
+            },
+        })
+        .collect();
+    for (_, program) in roles.iter() {
+        if !entries.iter().any(|entry| entry.program == *program) {
+            entries.push(programs::Entry {
+                program: program.clone(),
+                code: world
+                    .chain
+                    .put_blob(programs::CODE_KIND, module(&[]))
+                    .unwrap(),
+                params: Vec::new(),
+            });
+        }
+    }
+    world
+        .chain
+        .init(
+            programs::PROGRAM,
+            &programs::Genesis {
+                programs: entries,
+                views: Vec::new(),
+                hooks: Vec::new(),
+                roles,
+            },
+        )
+        .unwrap();
+    world
+        .chain
+        .submit(
+            Origin::Program("valset".into()),
+            programs::PROGRAM,
+            &programs::Op::Own {
+                program: "worker".into(),
+                holder: programs::Holder::Account(world.agent),
+            },
+        )
+        .unwrap();
+    let thread = world.opened("deploy", "preserve source ancestry", Some(WINDOW));
+    let live = seeded(&world, thread);
+    let older = head(&world.chain, "notes", "main");
+    turn(
+        &world.chain,
+        7,
+        &[(
+            "next",
+            "forge_commit",
+            json!({
+                "repo":"notes", "branch":"dev", "files":[{"path":"next", "content":"next"}], "message":"next"
+            }),
+        )],
+    );
+    let next = answered(&world.chain, thread, "next")["commit"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let previous = at(&world.chain, 8);
+    let source = abi::encode(&Source {
+        repo: "notes".into(),
+        commit: live.clone(),
+    });
+    let code = world
+        .chain
+        .put_blob(programs::CODE_KIND, module(&[(SECTION, &source)]))
+        .unwrap();
+    world
+        .chain
+        .submit(
+            Origin::Program("valset".into()),
+            programs::PROGRAM,
+            &programs::Op::ScheduleOverIn {
+                blocks: 1,
+                change: programs::Change::Set(programs::Entry {
+                    program: "worker".into(),
+                    code,
+                    params: Vec::new(),
+                }),
+                expected: Some(previous),
+            },
+        )
+        .unwrap();
+    world.chain.at(10, 1_760_000_000_000);
+    (world, thread, older, live, next, code)
+}
+
+fn set(candidate: BlobId, expected: BlobId) -> Value {
+    json!({"program":"programs", "op":{"schedule_over":{
+        "scheduled":{"height":1000,"change":{"set":{
+            "program":"worker","code":{"sha256":abi::hex(candidate.digest())},"params":""
+        }}}, "expected":{"sha256":abi::hex(expected.digest())}
+    }}})
+}
+
+fn at(chain: &MockChain, height: u64) -> BlobId {
+    let programs::Reply::Programs(entries) = chain
+        .query(programs::PROGRAM, &programs::Query::At(height))
+        .unwrap()
+    else {
+        panic!("At")
+    };
+    entries
+        .into_iter()
+        .find(|entry| entry.program == "worker")
+        .unwrap()
+        .code
+}
+
+#[test]
+fn an_agent_set_refuses_an_ancestor_and_accepts_equal_or_descendant_sources() {
+    for choice in ["older", "equal", "next"] {
+        let (world, thread, older, live, next, expected) = fixture();
+        let commit = match choice {
+            "older" => older,
+            "equal" => live,
+            _ => next,
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        turn(
+            &world.chain,
+            11,
+            &[("set", "network_call", set(candidate, expected))],
+        );
+        if choice == "older" {
+            assert!(refusal(&world.chain, thread, "set").starts_with(code::WRONG_STATE));
+            assert_eq!(at(&world.chain, 1000), expected);
+        } else {
+            answered(&world.chain, thread, "set");
+            assert_eq!(at(&world.chain, 1000), candidate);
+        }
+    }
+}
+
+#[test]
+fn a_divergent_or_unresolvable_candidate_never_reaches_scheduled_state() {
+    for choice in ["divergent", "missing", "repository", "unstamped", "broken"] {
+        let (world, thread, _, _, next, expected) = fixture();
+        turn(
+            &world.chain,
+            11,
+            &[(
+                "branch",
+                "forge_commit",
+                json!({
+                    "repo":"notes", "branch":"other", "from":"main",
+                    "files":[{"path":"other", "content":"other"}], "message":"other"
+                }),
+            )],
+        );
+        let other = answered(&world.chain, thread, "branch")["commit"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let candidate = match choice {
+            "missing" => stamped(&world.chain, "notes", &"f".repeat(40)),
+            "repository" => stamped(&world.chain, "elsewhere", &next),
+            "unstamped" => world
+                .chain
+                .put_blob(programs::CODE_KIND, module(&[]))
+                .unwrap(),
+            "broken" => world
+                .chain
+                .put_blob(programs::CODE_KIND, module(&[(SECTION, b"broken")]))
+                .unwrap(),
+            _ => stamped(&world.chain, "notes", &other),
+        };
+        turn(
+            &world.chain,
+            13,
+            &[("set", "network_call", set(candidate, expected))],
+        );
+        refusal(&world.chain, thread, "set");
+        assert_eq!(at(&world.chain, 1000), expected);
+    }
+}
+
+fn relative(input: Value) -> Value {
+    let op = &input["op"]["schedule_over"];
+    json!({"program":"programs", "op":{"schedule_over_in":{
+        "blocks":programs::NOTICE,"change":op["scheduled"]["change"],"expected":op["expected"]
+    }}})
+}
+
+#[test]
+fn relative_sets_use_the_same_lineage_check() {
+    let (world, thread, older, _, next, expected) = fixture();
+    let old = stamped(&world.chain, "notes", &older);
+    turn(
+        &world.chain,
+        11,
+        &[("old", "network_call", relative(set(old, expected)))],
+    );
+    assert!(refusal(&world.chain, thread, "old").starts_with(code::WRONG_STATE));
+    assert_eq!(at(&world.chain, 1000), expected);
+    let new = stamped(&world.chain, "notes", &next);
+    turn(
+        &world.chain,
+        13,
+        &[("new", "network_call", relative(set(new, expected)))],
+    );
+    answered(&world.chain, thread, "new");
+    assert_eq!(at(&world.chain, 1000), new);
+}
+
+#[test]
+fn booked_sets_recheck_live_sources_when_they_execute() {
+    let (world, thread, _, _, next, expected) = fixture();
+    let candidate = stamped(&world.chain, "notes", &next);
+    let mut input = set(candidate, expected);
+    input["height"] = json!(20);
+    turn(&world.chain, 11, &[("book", "schedule_run", input)]);
+    let entry = answered(&world.chain, thread, "book")["entry"]
+        .as_u64()
+        .unwrap();
+    turn(
+        &world.chain,
+        13,
+        &[(
+            "other",
+            "forge_commit",
+            json!({
+                "repo":"notes", "branch":"other", "from":"main",
+                "files":[{"path":"other", "content":"other"}], "message":"other"
+            }),
+        )],
+    );
+    let other = answered(&world.chain, thread, "other")["commit"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let moved = stamped(&world.chain, "notes", &other);
+    world
+        .chain
+        .submit(
+            Origin::Program("valset".into()),
+            programs::PROGRAM,
+            &programs::Op::ScheduleOverIn {
+                blocks: 1,
+                change: programs::Change::Set(programs::Entry {
+                    program: "worker".into(),
+                    code: moved,
+                    params: Vec::new(),
+                }),
+                expected: Some(expected),
+            },
+        )
+        .unwrap();
+    world.chain.at(21, 0);
+    let Reply::Booking(Some(booked)) = world
+        .chain
+        .query(PROGRAM, &Query::Booking { entry })
+        .unwrap()
+    else {
+        panic!("booking")
+    };
+    let ran = booked.ran.unwrap();
+    assert!(ran.failed);
+    assert!(ran.text.contains("does not descend"));
+    assert_eq!(at(&world.chain, 1000), moved);
+}
+
+#[test]
+fn lineage_validation_preserves_the_programs_expected_code_contract() {
+    let (world, thread, older, _, next, expected) = fixture();
+    let stale = stamped(&world.chain, "notes", &older);
+    let candidate = stamped(&world.chain, "notes", &next);
+    turn(
+        &world.chain,
+        11,
+        &[("set", "network_call", set(candidate, stale))],
+    );
+    assert!(refusal(&world.chain, thread, "set").starts_with(code::WRONG_STATE));
+    assert_eq!(at(&world.chain, 1000), expected);
+}
+
+fn unstamped_live(world: &World, expected: BlobId) -> BlobId {
+    let unstamped = world
+        .chain
+        .put_blob(programs::CODE_KIND, module(&[]))
+        .unwrap();
+    world
+        .chain
+        .submit(
+            Origin::Program("valset".into()),
+            programs::PROGRAM,
+            &programs::Op::ScheduleOverIn {
+                blocks: 1,
+                change: programs::Change::Set(programs::Entry {
+                    program: "worker".into(),
+                    code: unstamped,
+                    params: Vec::new(),
+                }),
+                expected: Some(expected),
+            },
+        )
+        .unwrap();
+    unstamped
+}
+
+#[test]
+fn unstamped_live_code_refuses_an_unstamped_replacement_but_not_the_unchanged_code() {
+    let (world, thread, _, _, _, expected) = fixture();
+    let unstamped = unstamped_live(&world, expected);
+    let rebuilt = world
+        .chain
+        .put_blob(programs::CODE_KIND, module(&[("build", b"rebuilt")]))
+        .unwrap();
+    turn(
+        &world.chain,
+        11,
+        &[("set", "network_call", set(rebuilt, unstamped))],
+    );
+    let refused = refusal(&world.chain, thread, "set");
+    assert!(refused.starts_with(code::WRONG_STATE), "{refused}");
+    assert!(
+        refused.contains("candidate has no source commit"),
+        "{refused}"
+    );
+    assert_eq!(at(&world.chain, 1000), unstamped);
+    turn(
+        &world.chain,
+        13,
+        &[("same", "network_call", set(unstamped, unstamped))],
+    );
+    answered(&world.chain, thread, "same");
+    assert_eq!(at(&world.chain, 1000), unstamped);
+}
+
+#[test]
+fn unstamped_live_code_takes_a_stamped_candidate_as_its_first_stamp() {
+    let (world, thread, _, _, next, expected) = fixture();
+    let unstamped = unstamped_live(&world, expected);
+    let candidate = stamped(&world.chain, "notes", &next);
+    turn(
+        &world.chain,
+        11,
+        &[("set", "network_call", set(candidate, unstamped))],
+    );
+    answered(&world.chain, thread, "set");
+    assert_eq!(at(&world.chain, 1000), candidate);
+}
+
+#[test]
+fn a_set_with_no_live_code_has_no_ancestry_to_preserve() {
+    let (world, thread, _, _, _, expected) = fixture();
+    world
+        .chain
+        .submit(
+            Origin::Program("valset".into()),
+            programs::PROGRAM,
+            &programs::Op::ScheduleOverIn {
+                blocks: 1,
+                change: programs::Change::Remove("worker".into()),
+                expected: Some(expected),
+            },
+        )
+        .unwrap();
+    let candidate = world
+        .chain
+        .put_blob(programs::CODE_KIND, module(&[]))
+        .unwrap();
+    let mut input = set(candidate, expected);
+    input["op"]["schedule_over"]["expected"] = Value::Null;
+    turn(&world.chain, 11, &[("set", "network_call", input)]);
+    answered(&world.chain, thread, "set");
+    assert_eq!(at(&world.chain, 1000), candidate);
+}
+
+fn rolled_back(mut input: Value) -> Value {
+    input["rollback"] = json!(true);
+    input
+}
+
+fn branched(world: &World, thread: u64) -> String {
+    turn(
+        &world.chain,
+        11,
+        &[(
+            "branch",
+            "forge_commit",
+            json!({
+                "repo":"notes", "branch":"other", "from":"main",
+                "files":[{"path":"other", "content":"other"}], "message":"other"
+            }),
+        )],
+    );
+    answered(&world.chain, thread, "branch")["commit"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn an_explicit_rollback_passes_an_ancestor_but_never_a_divergent_candidate() {
+    for choice in ["older", "divergent"] {
+        let (world, thread, older, _, _, expected) = fixture();
+        let commit = match choice {
+            "older" => older,
+            _ => branched(&world, thread),
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        turn(
+            &world.chain,
+            13,
+            &[("set", "network_call", rolled_back(set(candidate, expected)))],
+        );
+        if choice == "older" {
+            answered(&world.chain, thread, "set");
+            assert_eq!(at(&world.chain, 1000), candidate);
+        } else {
+            let refused = refusal(&world.chain, thread, "set");
+            assert!(refused.contains("no ancestor of live Sources"), "{refused}");
+            assert_eq!(at(&world.chain, 1000), expected);
+        }
+    }
+}
+
+fn vote(candidate: BlobId, expected: BlobId) -> Value {
+    let op = programs::Op::ScheduleOver {
+        scheduled: programs::Scheduled {
+            height: 1000,
+            change: programs::Change::Set(programs::Entry {
+                program: "worker".into(),
+                code: candidate,
+                params: Vec::new(),
+            }),
+        },
+        expected: Some(expected),
+    };
+    json!({"program":"valset", "op":{"vote":{"role":{
+        "role":"programs", "op":abi::hex(&abi::encode(&op))
+    }}}})
+}
+
+#[test]
+fn a_validators_vote_on_a_programs_set_is_checked_like_a_direct_set() {
+    for choice in ["older", "next", "rollback", "divergent rollback"] {
+        let (world, thread, older, _, next, expected) = fixture();
+        let (commit, rollback) = match choice {
+            "older" => (older, false),
+            "next" => (next, false),
+            "rollback" => (older, true),
+            _ => (branched(&world, thread), true),
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        let input = match rollback {
+            true => rolled_back(vote(candidate, expected)),
+            false => vote(candidate, expected),
+        };
+        turn(&world.chain, 13, &[("vote", "network_call", input)]);
+        match choice {
+            "older" => {
+                let refused = refusal(&world.chain, thread, "vote");
+                assert!(
+                    refused.contains("does not descend from live Sources"),
+                    "{refused}"
+                );
+            }
+            "divergent rollback" => {
+                let refused = refusal(&world.chain, thread, "vote");
+                assert!(refused.contains("no ancestor of live Sources"), "{refused}");
+            }
+            _ => {
+                answered(&world.chain, thread, "vote");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_vote_on_anything_but_a_programs_set_is_not_read_as_one() {
+    let (world, thread, _, _, _, _) = fixture();
+    turn(
+        &world.chain,
+        11,
+        &[(
+            "door",
+            "network_call",
+            json!({"program":"valset", "op":{"vote":{"door":{"open":true}}}}),
+        )],
+    );
+    answered(&world.chain, thread, "door");
+}
+
+#[test]
+fn a_voted_publish_is_held_to_live_sources_like_a_set() {
+    for choice in ["older", "next"] {
+        let (world, thread, older, _, next, expected) = fixture();
+        let commit = match choice {
+            "older" => older,
+            _ => next,
+        };
+        let candidate = stamped(&world.chain, "notes", &commit);
+        let op = programs::Op::ScheduleOverIn {
+            blocks: programs::NOTICE,
+            change: programs::Change::Publish {
+                entry: programs::Entry {
+                    program: "worker".into(),
+                    code: candidate,
+                    params: Vec::new(),
+                },
+                roles: Vec::new(),
+            },
+            expected: Some(expected),
+        };
+        let input = json!({"program":"valset", "op":{"vote":{"role":{
+            "role":"programs", "op":abi::hex(&abi::encode(&op))
+        }}}});
+        turn(&world.chain, 13, &[("publish", "network_call", input)]);
+        if choice == "older" {
+            let refused = refusal(&world.chain, thread, "publish");
+            assert!(
+                refused.contains("does not descend from live Sources"),
+                "{refused}"
+            );
+        } else {
+            answered(&world.chain, thread, "publish");
+        }
+    }
+}

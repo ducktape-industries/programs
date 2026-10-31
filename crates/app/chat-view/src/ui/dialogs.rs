@@ -173,7 +173,7 @@ pub fn dm_pick(
     let pick = chat.dm_pick.as_ref()?;
     let choices = chat.dm_choices(&pick.query.text());
     let at = pick
-        .cursor
+        .cursor()
         .and_then(|peer| choices.iter().position(|choice| choice.peer == peer))
         .unwrap_or(0);
     let submit = cx.listener(|chat, _: &(), _window, cx| {
@@ -249,18 +249,18 @@ fn choices_list(
     if choices.is_empty() {
         return note("chat-dm-pick-none", words::NO_ONE_MATCHES);
     }
-    let peers: Vec<u64> = choices.iter().map(|choice| choice.peer).collect();
+    let peers: Vec<chat::Principal> = choices.iter().map(|choice| choice.peer.clone()).collect();
     let walked = peers.clone();
     let list = design::composite("chat-dm-pick-list", Role::ListBox, words::NEW_MESSAGE)
         .active(at, peers.len())
         .on_move(cx.processor(move |chat, index: usize, _, cx| {
             if let Some(pick) = &mut chat.dm_pick {
-                pick.cursor = walked.get(index).copied();
+                pick.point(walked.get(index));
             }
             cx.notify();
         }))
         .on_press(cx.processor(move |chat, index: usize, _, cx| {
-            let Some(peer) = peers.get(index).copied() else {
+            let Some(peer) = peers.get(index).cloned() else {
                 return;
             };
             cx.notify();
@@ -271,7 +271,8 @@ fn choices_list(
         .flex_col()
         .gap_1()
         .children(choices.iter().enumerate().map(|(index, choice)| {
-            let picture = chat.faces.of(choice.peer, cx);
+            let account = choice.peer.account();
+            let picture = account.and_then(|account| chat.faces.of(account, cx));
             choice_row(choice, index == at, picture, cx, theme, ladder)
         }));
     div()
@@ -291,11 +292,12 @@ fn choice_row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let peer = choice.peer;
-    let id = format!("chat-dm-pick-{peer}");
+    let peer = choice.peer.clone();
+    let id = format!("chat-dm-pick-{}", crate::names::peer_key(&peer));
+    let handle = crate::names::unnamed(&peer);
     let click = cx.listener(move |chat, _: &ClickEvent, _, cx| {
         cx.notify();
-        chat.open_dm(peer, cx)
+        chat.open_dm(peer.clone(), cx)
     });
     let row = div()
         .id(id.clone())
@@ -333,7 +335,7 @@ fn choice_row(
             div()
                 .text_size(design::text::CAPTION)
                 .text_color(theme.muted)
-                .child(words::account(peer)),
+                .child(handle),
         );
     design::item(row, Role::ListBoxOption, active).into_any_element()
 }

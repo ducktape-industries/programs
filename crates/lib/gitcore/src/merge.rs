@@ -59,6 +59,9 @@ pub struct Hunk {
     pub base: LineRange,
     pub target: LineRange,
     pub change: LineRange,
+    pub base_text: Vec<u8>,
+    pub target_text: Vec<u8>,
+    pub change_text: Vec<u8>,
 }
 
 // The merged root tree and the objects it adds; it stands only when `conflicts` is empty.
@@ -398,6 +401,9 @@ pub fn diff3_marked(base: &[u8], ours: &[u8], theirs: &[u8], max_cost: usize) ->
                     base: span.clone().into(),
                     target: side_span(&our_edits[i..oi], &span).into(),
                     change: side_span(&their_edits[j..tj], &span).into(),
+                    base_text: base[span.clone()].concat(),
+                    target_text: ours.clone(),
+                    change_text: theirs.clone(),
                 });
                 between_markers(ours, theirs)
             }

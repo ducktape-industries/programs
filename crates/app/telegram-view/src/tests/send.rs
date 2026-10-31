@@ -3,13 +3,17 @@ use grammers_tl_types as tl;
 use view::methods::*;
 
 fn sent(id: i32) -> Vec<u8> {
+    sent_media(id, None)
+}
+
+fn sent_media(id: i32, media: Option<tl::enums::MessageMedia>) -> Vec<u8> {
     tl::types::UpdateShortSentMessage {
         out: true,
         id,
         pts: id,
         pts_count: 1,
         date: super::server::UNIX as i32,
-        media: None,
+        media,
         entities: None,
         ttl_period: None,
     }
@@ -34,7 +38,7 @@ fn sending_text_uses_random_ids_and_draws_the_confirmed_message() {
     server.reply(&mut cx, id, sent(11));
     assert!(cx.has_text("Hello Telegram"));
     cx.simulate_input("compose", "Second message");
-    cx.simulate_submit("compose");
+    cx.simulate_field_key("compose", "enter");
     server.pump(&mut cx);
     let (id, second) = server.take::<tl::functions::messages::SendMessage>();
     assert_ne!(request.random_id, second.random_id);
@@ -43,6 +47,27 @@ fn sending_text_uses_random_ids_and_draws_the_confirmed_message() {
     assert_eq!(cx.host().requests::<HostRandom>(), [32]);
     cx.simulate_click("back");
     assert!(cx.has_text("Second message"));
+}
+
+#[test]
+fn a_short_send_reply_keeps_telegrams_confirmed_media() {
+    let (mut cx, mut server) = opened();
+    cx.simulate_input("compose", "Photo caption");
+    cx.simulate_click("send");
+    server.pump(&mut cx);
+    let (id, _) = server.take::<tl::functions::messages::SendMessage>();
+    let media = tl::enums::MessageMedia::Photo(tl::types::MessageMediaPhoto {
+        spoiler: false,
+        live_photo: false,
+        photo: None,
+        ttl_seconds: None,
+        video: None,
+    });
+    server.reply(&mut cx, id, sent_media(11, Some(media)));
+    assert!(cx.has_text(&format!(
+        "{}\nPhoto caption",
+        crate::words::capitalised(crate::words::PHOTO)
+    )));
 }
 
 #[test]
@@ -123,7 +148,7 @@ fn signed_in_dc_migration_imports_authorization_and_retries_send_without_restori
     );
     assert_eq!(
         cx.host().requests::<SocketConnect>().last().unwrap().url,
-        "wss://vesta.web.telegram.org/apiws_test"
+        "wss://vesta.web.telegram.org/apiws"
     );
     server.opened(&mut cx);
     let (id, request) = server.take::<tl::functions::auth::ImportAuthorization>();
@@ -186,7 +211,7 @@ fn repeated_import_errors_fail_send_until_explicit_connect_opens_old_home_withou
     );
     assert_eq!(
         cx.host().requests::<SocketConnect>().last().unwrap().url,
-        "wss://vesta.web.telegram.org/apiws_test"
+        "wss://vesta.web.telegram.org/apiws"
     );
     server.opened(&mut cx);
     let (id, request) = server.take::<tl::functions::auth::ImportAuthorization>();
@@ -274,4 +299,31 @@ fn repeated_import_errors_fail_send_until_explicit_connect_opens_old_home_withou
     server.pump(&mut cx);
     let (_, request) = server.take::<tl::functions::messages::SendMessage>();
     assert_eq!(request.message, "Across DCs");
+}
+
+#[test]
+fn a_pasted_picture_is_sent_as_a_photo() {
+    let (mut cx, mut server) = opened();
+    cx.host().handle::<ClipboardFiles>(|()| {
+        Ok(Pasted {
+            files: vec![Picked {
+                name: "Screenshot.png".into(),
+                size: 3,
+                file: 5,
+            }],
+            text: String::new(),
+        })
+    });
+    cx.host()
+        .handle::<FileRead>(|read| Ok(vec![7; read.len.min(3) as usize]));
+    cx.simulate_field_key("compose", "cmd-v");
+    server.pump(&mut cx);
+    let (id, part) = server.take::<tl::functions::upload::SaveFilePart>();
+    assert_eq!(part.bytes, vec![7; 3]);
+    server.reply(&mut cx, id, tl::Serializable::to_bytes(&true));
+    let (_, sent) = server.take::<tl::functions::messages::SendMedia>();
+    assert!(
+        matches!(sent.media, tl::enums::InputMedia::UploadedPhoto(_)),
+        "a pasted picture goes as a photo"
+    );
 }

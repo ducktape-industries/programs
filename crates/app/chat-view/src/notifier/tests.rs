@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use chat::{Block, ChannelRow, Mark, PageResponse, PostPolicy, Query, Reply, Span};
 use view::methods::{
-    self, Change, Changes, HostBadge, HostScreen, HostSession, NotifyPost, Query as Ask, Session,
-    StoreChanges, StoreGet, StoreSet,
+    self, Change, Changes, HostBadge, HostScreen, HostSession, NotifyPost, NotifySeen,
+    Query as Ask, Session, StoreChanges, StoreGet, StoreSet,
 };
 use view::testing::{FakeHost, TestNotifier};
 
@@ -87,8 +87,10 @@ struct World {
     refuse_accounts: Rc<Cell<bool>>,
     refuse_unread: Rc<Cell<bool>>,
     refuse_messages: Rc<Cell<bool>>,
+    unreadable: Rc<RefCell<Vec<String>>>,
     choices: Rc<RefCell<BTreeMap<String, Choice>>>,
     kept: Rc<RefCell<BTreeMap<String, Vec<u8>>>>,
+    asks: Rc<RefCell<Vec<chat::AskPlace>>>,
 }
 
 impl World {
@@ -136,6 +138,7 @@ impl World {
                     ]))
                 }
                 Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
+                Query::Asks { .. } => Reply::Asks(page(world.asks.borrow().clone())),
                 Query::Channels { .. } => Reply::Channels(page(world.rooms.borrow().clone())),
                 Query::Channel { channel_id } => {
                     let rooms = world.rooms.borrow();
@@ -189,9 +192,47 @@ impl World {
                         })
                         .collect(),
                 )),
-                Query::Unread { .. } if world.refuse_unread.get() => {
+                Query::ReadCounts { .. } | Query::Unread { .. } if world.refuse_unread.get() => {
                     return Err(view::host::Error::new("refused", "the node is busy"));
                 }
+                Query::ReadCounts { account, rooms } => Reply::ReadCounts(
+                    rooms
+                        .into_iter()
+                        .filter(|(channel_id, _)| !world.unreadable.borrow().contains(channel_id))
+                        .map(|(channel_id, position)| {
+                            let held = world.rooms.borrow();
+                            let head = held
+                                .iter()
+                                .find(|info| info.channel.id == channel_id)
+                                .map_or(position.since, |info| info.head_seq);
+                            let followed = world.followed.borrow();
+                            let followed = followed.get(&channel_id).cloned().unwrap_or_default();
+                            let choices = world.choices.borrow();
+                            let choice = choices.get(&channel_id).copied().unwrap_or_default();
+                            let rows = world.rows.borrow();
+                            let unread: Vec<_> = rows
+                                .iter()
+                                .filter(|row| {
+                                    row.channel_id == channel_id
+                                        && !position.has_read(row)
+                                        && row.author != Principal::Account(account)
+                                })
+                                .collect();
+                            chat::ReadCount {
+                                channel_id,
+                                to: head,
+                                unread: unread.len() as u64,
+                                meant: unread
+                                    .iter()
+                                    .filter(|row| {
+                                        notification_reason(row, account, &followed, choice)
+                                            .is_some()
+                                    })
+                                    .count() as u64,
+                            }
+                        })
+                        .collect(),
+                ),
                 Query::Unread { account, rooms } => Reply::Unread(
                     rooms
                         .into_iter()
@@ -271,6 +312,10 @@ impl World {
             }));
         notifier.run_until_parked();
     }
+}
+
+fn meant(notifier: &mut TestNotifier<ChatNotices>) -> i64 {
+    notifier.update(|notices, _| notices.meant())
 }
 
 fn posts(notifier: &TestNotifier<ChatNotices>) -> Vec<Notification> {
@@ -379,7 +424,7 @@ fn a_mention_with_no_pane_open_is_one_notice_and_the_badge_until_read() {
     let mut notifier = world.notifier();
     world.start(&mut notifier);
     assert!(posts(&notifier).is_empty(), "history is not news");
-    assert_eq!(badge(&notifier), Some(0));
+    assert_eq!(meant(&mut notifier), 0);
 
     world.post(&mut notifier, vec![mention("general", 2)]);
     let posted = posts(&notifier);
@@ -390,15 +435,21 @@ fn a_mention_with_no_pane_open_is_one_notice_and_the_badge_until_read() {
     );
     assert_eq!(posted[0].tag, "#General");
     assert_eq!(posted[0].link, "duck://testnet-0a1b2c3d/chat/general/2");
-    assert_eq!(badge(&notifier), Some(1));
+    assert_eq!(meant(&mut notifier), 1);
 
-    world.keep("reads/0102", &BTreeMap::from([("general".into(), 2)]));
+    world.kept.borrow_mut().insert(
+        "read-places/0102".into(),
+        methods::encode(&BTreeMap::from([(
+            "general".to_owned(),
+            chat::ReadPosition::at(2),
+        )])),
+    );
     notifier
         .host()
         .stream::<StoreChanges>()
-        .send("reads/0102".into());
+        .send("read-places/0102".into());
     notifier.run_until_parked();
-    assert_eq!(badge(&notifier), Some(0));
+    assert_eq!(meant(&mut notifier), 0);
     assert_eq!(posts(&notifier).len(), 1);
 }
 
@@ -438,12 +489,12 @@ fn what_came_while_closed_is_announced_once() {
             "duck://testnet-0a1b2c3d/chat/general/2"
         ]
     );
-    assert_eq!(badge(&notifier), Some(2));
+    assert_eq!(meant(&mut notifier), 2);
 
     let mut relaunched = world.notifier();
     world.start(&mut relaunched);
     assert!(posts(&relaunched).is_empty(), "announced once");
-    assert_eq!(badge(&relaunched), Some(2));
+    assert_eq!(meant(&mut relaunched), 2);
 }
 
 #[test]
@@ -458,16 +509,16 @@ fn a_room_on_screen_gets_no_notice() {
 
     world.post(&mut notifier, vec![mention("general", 2)]);
     assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
-    assert_eq!(badge(&notifier), Some(0));
+    assert_eq!(meant(&mut notifier), 0);
 
     screen.send(Vec::new());
     notifier.run_until_parked();
     assert!(posts(&notifier).is_empty());
-    assert_eq!(badge(&notifier), Some(0));
+    assert_eq!(meant(&mut notifier), 0);
 
     world.post(&mut notifier, vec![mention("random", 1)]);
     assert_eq!(posts(&notifier).len(), 1);
-    assert_eq!(badge(&notifier), Some(1));
+    assert_eq!(meant(&mut notifier), 1);
 }
 
 #[test]
@@ -496,7 +547,7 @@ fn a_catch_up_announces_every_room_once() {
     }
     assert_eq!(announced, ids.len());
     assert_eq!(posts(&notifier).len(), ids.len());
-    assert_eq!(badge(&notifier), Some(ids.len() as i64));
+    assert_eq!(meant(&mut notifier), ids.len() as i64);
 }
 
 fn titles(notifier: &TestNotifier<ChatNotices>) -> Vec<String> {
@@ -531,7 +582,7 @@ fn a_room_i_am_in_tells_me_of_its_timeline() {
     );
     assert_eq!(titles(&notifier), ["reviewer in #General"]);
     assert_eq!(posts(&notifier)[0].body, "how are you");
-    assert_eq!(badge(&notifier), Some(1));
+    assert_eq!(meant(&mut notifier), 1);
 }
 
 #[test]
@@ -577,7 +628,7 @@ fn a_thread_i_am_in_tells_me_of_every_reply() {
             "duck://testnet-0a1b2c3d/chat/general/6"
         ]
     );
-    assert_eq!(badge(&notifier), Some(2));
+    assert_eq!(meant(&mut notifier), 2);
     let asked = world.asked_roots.borrow().clone();
     assert!(asked.iter().all(|roots| roots.len() <= 3), "{asked:?}");
     assert!(asked.contains(&vec![1, 3, 4]), "{asked:?}");
@@ -591,15 +642,15 @@ fn a_choice_counts_its_room_again() {
     let mut notifier = world.notifier();
     world.start(&mut notifier);
     world.post(&mut notifier, vec![mention("general", 2)]);
-    assert_eq!(badge(&notifier), Some(1));
+    assert_eq!(meant(&mut notifier), 1);
 
     world.choose(&mut notifier, "general", Choice::Cut(Notices::Off));
-    assert_eq!(badge(&notifier), Some(0));
+    assert_eq!(meant(&mut notifier), 0);
     world.post(&mut notifier, vec![mention("general", 3)]);
     assert_eq!(posts(&notifier).len(), 1, "nothing from a room cut off");
 
     world.choose(&mut notifier, "general", Choice::Every);
-    assert_eq!(badge(&notifier), Some(2));
+    assert_eq!(meant(&mut notifier), 2);
     assert_eq!(posts(&notifier).len(), 1);
     world.post(&mut notifier, vec![row("general", 4, 8, say_hi())]);
     assert_eq!(titles(&notifier)[1..], ["reviewer in #General"]);
@@ -741,14 +792,41 @@ fn a_relaunch_counts_every_room_in_one_read_and_reads_no_message() {
         .count();
     let counts: Vec<usize> = (asked.iter())
         .filter_map(|query| match query {
-            Query::Unread { rooms, .. } => Some(rooms.len()),
+            Query::ReadCounts { rooms, .. } => Some(rooms.len()),
             _ => None,
         })
         .collect();
     assert_eq!(read, 0, "messages read to count them");
     assert_eq!(counts, [ids.len()], "not one count for every room");
     assert!(posts(&notifier).is_empty(), "announced before");
-    assert_eq!(badge(&notifier), Some(2 * ids.len() as i64));
+    assert_eq!(meant(&mut notifier), 2 * ids.len() as i64);
+}
+
+#[test]
+fn a_room_the_count_leaves_out_is_asked_once_and_never_told() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![
+        room("general", "General", 1),
+        room("dm-1-2", "ada and bo", 1),
+    ];
+    world.rows.borrow_mut().push(row("general", 1, 8, say_hi()));
+    world.rows.borrow_mut().push(mention("dm-1-2", 1));
+    world.unreadable.borrow_mut().push("dm-1-2".into());
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let asked_for = |notifier: &TestNotifier<ChatNotices>| {
+        let asked = notifier.host().requests::<Ask<chat::Chat>>();
+        let counted = asked.iter().filter(|query| match query {
+            Query::ReadCounts { rooms, .. } => rooms.iter().any(|(room, _)| room == "dm-1-2"),
+            _ => false,
+        });
+        counted.count()
+    };
+    assert_eq!(asked_for(&notifier), 1);
+    world.post(&mut notifier, vec![row("general", 2, 8, say_hi())]);
+    world.post(&mut notifier, vec![mention("dm-1-2", 2)]);
+    assert_eq!(asked_for(&notifier), 1, "the left-out room is asked again");
+    assert!(posts(&notifier).is_empty(), "a left-out room is told");
 }
 
 #[test]
@@ -765,7 +843,7 @@ fn a_message_meant_for_no_one_here_reads_no_message() {
             .filter(|query| matches!(query, Query::MessagesAround { .. } | Query::Followed { .. }));
         let counted = asked
             .iter()
-            .filter(|query| matches!(query, Query::Unread { .. }));
+            .filter(|query| matches!(query, Query::ReadCounts { .. }));
         (read.count(), counted.count())
     };
     let (read, counted) = reads(&notifier);
@@ -864,12 +942,12 @@ fn a_room_never_opened_here_keeps_its_badge_across_a_relaunch() {
     world.start(&mut notifier);
     world.post(&mut notifier, vec![mention("general", 2)]);
     assert_eq!(posts(&notifier).len(), 1);
-    assert_eq!(badge(&notifier), Some(1));
+    assert_eq!(meant(&mut notifier), 1);
 
     let mut relaunched = world.notifier();
     world.start(&mut relaunched);
     assert!(posts(&relaunched).is_empty(), "announced once");
-    assert_eq!(badge(&relaunched), Some(1));
+    assert_eq!(meant(&mut relaunched), 1);
 }
 
 #[test]
@@ -881,4 +959,206 @@ fn a_count_that_does_not_answer_still_reads_the_new_messages() {
     world.refuse_unread.set(true);
     world.post(&mut notifier, vec![mention("general", 1)]);
     assert_eq!(posts(&notifier).len(), 1, "told without its count");
+}
+
+#[test]
+fn a_reply_in_an_unopened_thread_of_the_visible_room_notifies() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 1)];
+    world.followed.borrow_mut().insert(
+        "general".into(),
+        Followed {
+            room: None,
+            threads: vec![(1, 1)],
+        },
+    );
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    notifier
+        .host()
+        .stream::<HostScreen>()
+        .send(vec!["general".into()]);
+    notifier.run_until_parked();
+    world.post(
+        &mut notifier,
+        vec![reply(
+            "general",
+            2,
+            8,
+            1,
+            said("a reply without a mention", vec![]),
+        )],
+    );
+    assert_eq!(titles(&notifier), ["reviewer replied in a thread"]);
+    assert_eq!(meant(&mut notifier), 1);
+}
+
+#[test]
+fn a_thread_route_suppresses_only_that_threads_replies() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 1)];
+    world.followed.borrow_mut().insert(
+        "general".into(),
+        Followed {
+            room: None,
+            threads: vec![(1, 1), (2, 1)],
+        },
+    );
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let screen = notifier.host().stream::<HostScreen>();
+    screen.send(vec!["general/1".into()]);
+    notifier.run_until_parked();
+    world.post(&mut notifier, vec![reply("general", 2, 8, 1, say_hi())]);
+    assert!(posts(&notifier).is_empty());
+    assert_eq!(meant(&mut notifier), 0);
+    world.post(&mut notifier, vec![reply("general", 3, 8, 2, say_hi())]);
+    assert_eq!(posts(&notifier).len(), 1);
+    world.post(&mut notifier, vec![mention("general", 4)]);
+    assert_eq!(posts(&notifier).len(), 2);
+    screen.send(Vec::new());
+    notifier.run_until_parked();
+    assert_eq!(meant(&mut notifier), 2);
+}
+
+#[test]
+fn a_read_timeline_does_not_hide_a_thread_reply_pending_at_relaunch() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 3)];
+    world.rows.borrow_mut().extend([
+        reply("general", 2, 8, 1, say_hi()),
+        row("general", 3, 8, say_hi()),
+    ]);
+    world.followed.borrow_mut().insert(
+        "general".into(),
+        Followed {
+            room: None,
+            threads: vec![(1, 1)],
+        },
+    );
+    world.keep("reads/0102", &BTreeMap::from([("general".into(), 3)]));
+    world.keep("notified/0102", &BTreeMap::from([("general".into(), 1)]));
+    let mut position = chat::ReadPosition::at(1);
+    position.advance(None, 3);
+    world.kept.borrow_mut().insert(
+        "read-places/0102".into(),
+        methods::encode(&BTreeMap::from([("general".to_owned(), position)])),
+    );
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    assert_eq!(titles(&notifier), ["reviewer replied in a thread"]);
+    assert_eq!(meant(&mut notifier), 1);
+}
+
+fn ask_row(seq: u64) -> MsgRow {
+    let ask = chat::asking::Ask {
+        to: vec![7],
+        question: "Ship it?".into(),
+        options: Vec::new(),
+        default: None,
+    };
+    row("general", seq, 8, chat::asking::blocks(&ask))
+}
+
+#[test]
+fn an_open_ask_is_one_notice_until_it_closes_and_the_badge_counts_it() {
+    let world = World::default();
+    world.rooms.borrow_mut().push(room("general", "general", 0));
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    assert_eq!(badge(&notifier), Some(0));
+    let ask = ask_row(1);
+    world.asks.borrow_mut().push(chat::AskPlace {
+        channel_id: "general".into(),
+        thread: 1,
+        root: Some(ask.clone()),
+        asks: vec![ask.clone()],
+        since: 0,
+        rows: Vec::new(),
+    });
+    world.post(&mut notifier, vec![ask]);
+    let told: Vec<_> = (posts(&notifier).into_iter())
+        .map(|post| (post.title, post.body, post.tag))
+        .collect();
+    assert_eq!(
+        told,
+        [(
+            "reviewer asks you in #general".to_string(),
+            "Ship it?".to_string(),
+            "ask/general/1".to_string()
+        )],
+        "one notice for the ask, not a mention as well"
+    );
+    let told = posts(&notifier);
+    let keys: Vec<&str> = (told[0].answers.iter())
+        .map(|answer| answer.key.as_str())
+        .collect();
+    assert!(told[0].attention, "an ask needs the reader");
+    assert_eq!(keys, ["words/1", "back/1/<@8>"]);
+    assert_eq!(badge(&notifier), Some(1));
+    world.asks.borrow_mut().clear();
+    world.post(
+        &mut notifier,
+        vec![reply("general", 2, 7, 1, said("yes", Vec::new()))],
+    );
+    assert_eq!(notifier.host().requests::<NotifySeen>(), ["ask/general/1"]);
+    assert_eq!(badge(&notifier), Some(0));
+    assert_eq!(posts(&notifier).len(), 1);
+}
+
+#[test]
+fn an_ask_back_leaves_the_ask_told_and_out_of_the_badge() {
+    let world = World::default();
+    world.rooms.borrow_mut().push(room("general", "general", 0));
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let ask = ask_row(1);
+    let back = reply("general", 2, 7, 1, said("which build?", Vec::new()));
+    world.asks.borrow_mut().push(chat::AskPlace {
+        channel_id: "general".into(),
+        thread: 1,
+        root: Some(ask.clone()),
+        asks: vec![ask.clone()],
+        since: 0,
+        rows: vec![back.clone()],
+    });
+    world.post(&mut notifier, vec![ask, back]);
+    assert_eq!(posts(&notifier).len(), 1);
+    assert_eq!(badge(&notifier), Some(0), "it waits on its asker");
+    assert!(notifier.host().requests::<NotifySeen>().is_empty());
+}
+
+#[test]
+fn an_ask_in_a_room_cut_to_off_or_on_screen_is_counted_and_not_told() {
+    let world = World::default();
+    world.rooms.borrow_mut().push(room("general", "general", 0));
+    world.rooms.borrow_mut().push(room("ops", "ops", 0));
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    world.choose(&mut notifier, "general", Choice::Cut(Notices::Off));
+    notifier
+        .host()
+        .stream::<HostScreen>()
+        .send(vec!["ops".into()]);
+    notifier.run_until_parked();
+    let place = |ask: &MsgRow| chat::AskPlace {
+        channel_id: ask.channel_id.clone(),
+        thread: ask.seq,
+        root: Some(ask.clone()),
+        asks: vec![ask.clone()],
+        since: 0,
+        rows: Vec::new(),
+    };
+    let muted = ask_row(1);
+    let shown = MsgRow {
+        channel_id: "ops".into(),
+        ..ask_row(1)
+    };
+    world
+        .asks
+        .borrow_mut()
+        .extend([place(&muted), place(&shown)]);
+    world.post(&mut notifier, vec![muted, shown]);
+    assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
+    assert_eq!(badge(&notifier), Some(2));
 }

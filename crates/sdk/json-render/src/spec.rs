@@ -1,0 +1,240 @@
+//! A spec as json-render 0.21.3 writes it (`root`, flat `elements`, `state`), hydrated from a
+//! whole or cut-off JSON text, from SpecStream JSONL patches as they stream, or from the nested
+//! tree a model may write instead.
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use serde_json::{Map, Value, json};
+
+use crate::{partial, pointer};
+
+/// A spec: the root element's key, its elements by key, its initial state, and whether its text
+/// has been read whole.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Spec {
+    pub root: Option<String>,
+    pub elements: BTreeMap<String, Element>,
+    pub state: Value,
+    pub complete: bool,
+}
+
+/// One element: its catalog type, props, children's keys, and its `visible`, `on`, `repeat` and
+/// `watch` fields.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Element {
+    pub kind: String,
+    pub props: Map<String, Value>,
+    pub children: Vec<String>,
+    pub visible: Option<Value>,
+    pub on: BTreeMap<String, Vec<Value>>,
+    pub repeat: Option<Repeat>,
+    pub watch: BTreeMap<String, Vec<Value>>,
+}
+
+/// A repeat: the state array whose items each draw the children, and the item field keying them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Repeat {
+    pub state_path: Value,
+    pub key: Option<String>,
+}
+
+const ELEMENT_FIELDS: [&str; 4] = ["visible", "on", "repeat", "watch"];
+
+fn bindings(value: Option<&Value>) -> BTreeMap<String, Vec<Value>> {
+    let Some(Value::Object(map)) = value else {
+        return BTreeMap::new();
+    };
+    map.iter()
+        .map(|(event, binding)| {
+            let list = match binding {
+                Value::Array(list) => list.clone(),
+                one => vec![one.clone()],
+            };
+            (event.clone(), list)
+        })
+        .collect()
+}
+
+impl Element {
+    pub fn read(value: &Value) -> Option<Self> {
+        let map = value.as_object()?;
+        let kind = map.get("type")?.as_str()?.to_owned();
+        let mut props = map
+            .get("props")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let mut fields: Map<String, Value> = Map::new();
+        for name in ELEMENT_FIELDS {
+            let moved_out_of_props = props.remove(name);
+            if let Some(value) = map.get(name).cloned().or(moved_out_of_props) {
+                fields.insert(name.to_owned(), value);
+            }
+        }
+        let children = map
+            .get("children")
+            .and_then(Value::as_array)
+            .map(|children| {
+                children
+                    .iter()
+                    .filter_map(|child| child.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let repeat = fields.get("repeat").and_then(|repeat| {
+            Some(Repeat {
+                state_path: repeat.get("statePath")?.clone(),
+                key: repeat.get("key").and_then(Value::as_str).map(str::to_owned),
+            })
+        });
+        Some(Self {
+            kind,
+            props,
+            children,
+            visible: fields.get("visible").cloned(),
+            on: bindings(fields.get("on")),
+            repeat,
+            watch: bindings(fields.get("watch")),
+        })
+    }
+}
+
+fn nested_to_flat(node: &Value, elements: &mut Map<String, Value>) -> String {
+    let key = format!("el-{}", elements.len());
+    elements.insert(key.clone(), Value::Null);
+    let mut flat = node.as_object().cloned().unwrap_or_default();
+    let children = match flat.remove("children") {
+        Some(Value::Array(children)) => children
+            .iter()
+            .map(|child| match child {
+                Value::String(key) => key.clone(),
+                nested => nested_to_flat(nested, elements),
+            })
+            .map(Value::String)
+            .collect(),
+        _ => Vec::new(),
+    };
+    flat.insert("children".to_owned(), Value::Array(children));
+    elements.insert(key.clone(), Value::Object(flat));
+    key
+}
+
+impl Spec {
+    pub fn read(value: &Value) -> Self {
+        let nested_root = value.get("root").filter(|root| root.is_object());
+        let is_nested_tree = value.get("type").is_some();
+        let (root, elements) = match (nested_root, is_nested_tree) {
+            (Some(tree), _) => {
+                let mut elements = Map::new();
+                let root = nested_to_flat(tree, &mut elements);
+                (Some(root), Value::Object(elements))
+            }
+            (None, true) => {
+                let mut elements = Map::new();
+                let root = nested_to_flat(value, &mut elements);
+                (Some(root), Value::Object(elements))
+            }
+            (None, false) => (
+                value.get("root").and_then(Value::as_str).map(str::to_owned),
+                value.get("elements").cloned().unwrap_or(Value::Null),
+            ),
+        };
+        let elements = elements
+            .as_object()
+            .map(|elements| {
+                elements
+                    .iter()
+                    .filter_map(|(key, element)| Some((key.clone(), Element::read(element)?)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Self {
+            root,
+            elements,
+            state: value.get("state").cloned().unwrap_or(Value::Null),
+            complete: false,
+        }
+    }
+}
+
+fn starts_as_patches(source: &str) -> bool {
+    let first = source.lines().map(str::trim).find(|line| !line.is_empty());
+    first.is_some_and(|line| line.starts_with("{\"op\""))
+}
+
+fn patch_of(line: &str) -> Option<Value> {
+    serde_json::from_str::<Value>(line.trim())
+        .ok()
+        .filter(pointer::is_patch)
+}
+
+/// What a source has built so far: fed the source again each time it grows, it applies only the
+/// SpecStream lines it has not applied yet.
+#[derive(Clone, Debug, Default)]
+pub struct Hydrator {
+    source: String,
+    consumed: usize,
+    patches: bool,
+    document: Value,
+    spec: Rc<Spec>,
+}
+
+impl Hydrator {
+    pub fn feed(&mut self, source: &str) -> Rc<Spec> {
+        if self.source == source {
+            return self.spec.clone();
+        }
+        let applied = &self.source[..self.consumed];
+        let grows = self.patches & source.starts_with(applied);
+        if !grows {
+            *self = Self {
+                patches: starts_as_patches(source),
+                document: json!({ "root": null, "elements": {} }),
+                ..Self::default()
+            };
+        }
+        self.source = source.to_owned();
+        let spec = match self.patches {
+            true => self.patched(),
+            false => Self::whole(source),
+        };
+        self.spec = Rc::new(spec);
+        self.spec.clone()
+    }
+
+    fn patched(&mut self) -> Spec {
+        let rest = &self.source[self.consumed..];
+        let mut used = 0;
+        for line in rest.split_inclusive('\n') {
+            if !line.ends_with('\n') {
+                break;
+            }
+            if let Some(patch) = patch_of(line) {
+                let _ = pointer::apply(&mut self.document, &patch);
+            }
+            used += line.len();
+        }
+        self.consumed += used;
+        let tail = &self.source[self.consumed..];
+        let mut spec = match patch_of(tail) {
+            Some(patch) => {
+                let mut document = self.document.clone();
+                let _ = pointer::apply(&mut document, &patch);
+                Spec::read(&document)
+            }
+            None => Spec::read(&self.document),
+        };
+        spec.complete = true;
+        spec
+    }
+
+    fn whole(source: &str) -> Spec {
+        let body = source.trim();
+        let Some(value) = partial::complete(body) else {
+            return Spec::default();
+        };
+        let mut spec = Spec::read(&value);
+        spec.complete = serde_json::from_str::<Value>(body).is_ok();
+        spec
+    }
+}

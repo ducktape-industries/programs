@@ -120,9 +120,16 @@ impl Forge {
     }
 
     pub(crate) fn land_link(&mut self, cx: &mut Context<Self>) {
-        let Some(segments) = self.nav.linked.clone() else {
+        let Some(mut segments) = self.nav.linked.clone() else {
             return;
         };
+        let lines = segments
+            .last()
+            .and_then(|last| forge::line_range(last))
+            .map(|(first, last)| (first as usize, last as usize));
+        if lines.is_some() {
+            segments.pop();
+        }
         let refs = match self.stage(&self.refs_query()) {
             Stage::Loading => return,
             Stage::Failed(refusal) => Err(design::sentence(refusal)),
@@ -147,6 +154,7 @@ impl Forge {
         if let Some((rev, path)) = linked(&segments, &refs, oid_hex(hash)) {
             self.nav.linked = None;
             self.nav.rev = Some(rev);
+            self.nav.marked = lines.map(|(first, last)| (path.clone().into_bytes(), first, last));
             return self.land_path(path, cx);
         }
         let names: Vec<Vec<u8>> = match self.tree_query(Vec::new()) {
@@ -178,9 +186,12 @@ impl Forge {
     }
 
     pub(crate) fn blob_route(&self, path: &str) -> Vec<String> {
-        let path: Vec<String> = path.split('/').map(str::to_owned).collect();
+        self.route_at_head("blob", path.split('/').map(str::to_owned).collect())
+    }
+
+    fn route_at_head(&self, kind: &str, path: Vec<String>) -> Vec<String> {
         let rev = self.head_name();
-        if rev == self.default_head() {
+        if rev == self.default_head() && !bare_path_reads_otherwise(&path) {
             return path;
         }
         let named: Vec<String> = words::ref_label(&rev)
@@ -196,10 +207,48 @@ impl Forge {
             (false, Some(oid)) => vec![oid],
             _ => named,
         };
-        std::iter::once("blob".to_owned())
+        std::iter::once(kind.to_owned())
             .chain(first)
             .chain(path)
             .collect()
+    }
+
+    pub(crate) fn shown_route(&self) -> String {
+        let Some(repo) = &self.nav.repo else {
+            return String::new();
+        };
+        let tail = match self.nav.change {
+            Some(n) => vec![n.to_string()],
+            None => self.code_route(),
+        };
+        std::iter::once(repo.clone())
+            .chain(tail)
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+
+    fn code_route(&self) -> Vec<String> {
+        let off_default = self.head_name() != self.default_head();
+        if self.nav.tab == RepoTab::Readme && off_default {
+            return match self.readme() {
+                Some((name, _)) => self.blob_route(&String::from_utf8_lossy(&name)),
+                None => self.route_at_head("tree", Vec::new()),
+            };
+        }
+        if self.nav.tab != RepoTab::Code {
+            return Vec::new();
+        }
+        if let Some((path, _)) = &self.nav.blob {
+            return self.blob_route(&String::from_utf8_lossy(path));
+        }
+        let folder = self.nav.folder.as_ref().filter(|folder| !folder.is_empty());
+        let path = folder.map_or_else(Vec::new, |folder| {
+            String::from_utf8_lossy(folder)
+                .split('/')
+                .map(str::to_owned)
+                .collect()
+        });
+        self.route_at_head("tree", path)
     }
 
     fn land_path(&mut self, path: String, cx: &mut Context<Self>) {
@@ -226,6 +275,7 @@ impl Forge {
         self.nav.blob = kept.blob;
         self.nav.folder = kept.folder;
         self.nav.goto = kept.goto;
+        self.nav.marked = kept.marked;
         self.nav.tab = tab;
         if self.touch && tab != RepoTab::Code {
             self.nav.folder = None;
@@ -349,6 +399,8 @@ impl Forge {
         self.wrap = false;
         self.source = false;
         self.nav.cursor = Some(path.clone());
+        self.nav.marked = None;
+        self.open_in_tab(&path, &oid, self.touch);
         self.nav.blob = Some((path, oid));
         self.moved(cx);
     }
@@ -411,10 +463,28 @@ impl Forge {
             Some((forge::EntryKind::Directory, _)) => {
                 self.nav.expanded.insert(path);
             }
-            Some((_, oid)) => self.nav.blob = Some((path, oid)),
+            Some((_, oid)) => {
+                self.reveal_marked(&path);
+                self.nav.blob = Some((path, oid));
+            }
             None if self.touch => self.nav.missing = Some(path),
             None => self.notice = words::no_path(&path),
         }
+    }
+
+    fn reveal_marked(&mut self, path: &[u8]) {
+        let Some((_, first, _)) = self.nav.marked.as_ref().filter(|(at, ..)| at == path) else {
+            return;
+        };
+        self.editor.line = Some(*first);
+        self.editor
+            .scroll
+            .scroll_to_item(first.saturating_sub(1), ScrollStrategy::Top);
+    }
+
+    pub(crate) fn marked_lines(&self, path: &[u8]) -> Option<(usize, usize)> {
+        let (at, first, last) = self.nav.marked.as_ref()?;
+        (at == path).then_some((*first, *last))
     }
 
     pub(crate) fn nav_close_blob(&mut self, cx: &mut Context<Self>) {
@@ -566,5 +636,13 @@ fn oid_hex(hash: abi::HashKind) -> usize {
     match hash {
         abi::HashKind::Sha1 => 40,
         abi::HashKind::Sha256 => 64,
+    }
+}
+
+fn bare_path_reads_otherwise(path: &[String]) -> bool {
+    match path {
+        [one] => ducklink::number(one).is_some(),
+        [first, _, ..] => first == "blob" || first == "tree",
+        [] => false,
     }
 }

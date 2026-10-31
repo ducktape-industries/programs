@@ -30,6 +30,8 @@ pub enum Event {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome {
     Updated,
+    /// Nothing the composer draws moved: the host already shows the text it changed.
+    Unchanged,
     Action(String),
 }
 
@@ -51,11 +53,14 @@ impl Draft {
         let tag = match event {
             Event::Changed(change) => {
                 self.changed(&change);
-                return Outcome::Updated;
+                return match self.drawn_as == Some(self.drawn()) {
+                    true => Outcome::Unchanged,
+                    false => Outcome::Updated,
+                };
             }
             Event::Key(key, repeat) => match self.key_tag(&key, repeat, choices) {
                 Some(tag) => tag,
-                None => return Outcome::Updated,
+                None => return Outcome::Unchanged,
             },
             Event::Action(tag) => tag,
             Event::Placed(place) => {
@@ -158,6 +163,7 @@ struct MentionItem {
     id: ElementId,
     label: SharedString,
     hint: Option<SharedString>,
+    picture: Option<String>,
     selected: bool,
     on_click: Option<Click>,
 }
@@ -165,6 +171,10 @@ struct MentionItem {
 impl RenderOnce for MentionItem {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
+        let picture = self.picture.as_ref().map(|blob| {
+            let text = design::Type::size(design::text::BODY);
+            crate::custom::picture(&self.label, blob, crate::custom::height(text))
+        });
         let name = match &self.hint {
             Some(hint) => format!("{}, {hint}", self.label).into(),
             None => self.label.clone(),
@@ -204,7 +214,14 @@ impl RenderOnce for MentionItem {
                 theme.foreground
             })
             .text_size(design::text::BODY)
-            .child(self.label)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .children(picture)
+                    .child(self.label),
+            )
             .children(hint);
         if let Some(on_click) = self.on_click {
             row = row.on_click(on_click);
@@ -225,6 +242,30 @@ pub(crate) fn press<V: 'static>(
 ) -> Option<Click> {
     let presses = presses(editable, editor, handle, cx)?;
     Some(picks(&presses, tag))
+}
+
+pub(crate) fn to_channel<V: 'static>(
+    draft: &Draft,
+    key: &str,
+    editable: bool,
+    editor_id: &str,
+    handle: &Handle<V>,
+    cx: &Context<V>,
+    ladder: &design::Ladder,
+) -> Stateful<Div> {
+    let toggle = press(editable, "to-channel".into(), editor_id, handle, cx);
+    let enabled = toggle.is_some();
+    let toggle: Click =
+        toggle.unwrap_or_else(|| Box::new(|_: &ClickEvent, _: &mut Window, _: &mut App| {}));
+    design::checkbox(
+        ElementId::Name(format!("{key}/to-channel").into()),
+        words::ALSO_TO_CHANNEL,
+        draft.to_channel,
+        enabled,
+        ladder,
+        cx.global::<Theme>(),
+        toggle,
+    )
 }
 
 pub(crate) fn picks(presses: &Presses, tag: String) -> Click {
@@ -272,12 +313,12 @@ pub(crate) fn editor<V: 'static>(
     let changed = handle.clone();
     let keyed = handle.clone();
     let mut area = Textarea::new(ElementId::Name(key.to_owned().into()), &draft.field, label)
+        .quiet()
         .placeholder(placeholder)
         .read_only(!editable)
         .on_change(
             cx.listener(move |view, change: &wire::TextChange, window, cx| {
                 changed(view, Event::Changed(change.clone()), window, cx);
-                cx.notify();
             }),
         );
     if editable {
@@ -285,12 +326,13 @@ pub(crate) fn editor<V: 'static>(
             move |view, key: &KeyDownEvent, window, cx| {
                 let state = wire::keyboard::KeyState::from(&key.keystroke);
                 keyed(view, Event::Key(state, key.is_held), window, cx);
-                cx.notify();
             },
         ));
     }
     area.w_full().whitespace_normal()
 }
+
+const MENU_ROWS: f32 = 12.;
 
 pub(crate) struct Opening {
     at: Point<Pixels>,
@@ -299,8 +341,8 @@ pub(crate) struct Opening {
     room: Pixels,
 }
 
-pub(crate) fn opening(composer: Place, pane: Place) -> Option<Opening> {
-    let margin = f32::from(design::space::SM);
+pub(crate) fn opening(composer: Place, pane: Place, rem: f32, row: view::Rems) -> Option<Opening> {
+    let margin = f32::from(design::space::SM.to_pixels(px(rem)));
     let above = composer.y - pane.y - margin;
     let below = pane.y + pane.height - (composer.y + composer.height) - margin;
     let upward = above >= below;
@@ -309,6 +351,7 @@ pub(crate) fn opening(composer: Place, pane: Place) -> Option<Opening> {
         false => (Anchor::TopLeft, composer.y + composer.height, below),
     };
     let fits = room > 0.;
+    let most = f32::from(row.to_pixels(px(rem))) * MENU_ROWS + 2.;
     fits.then(|| Opening {
         at: Point {
             x: px(composer.x),
@@ -316,7 +359,7 @@ pub(crate) fn opening(composer: Place, pane: Place) -> Option<Opening> {
         },
         anchor,
         width: px(composer.width),
-        room: px(room),
+        room: px(room.min(most)),
     })
 }
 
@@ -328,11 +371,12 @@ fn mention_menu<V: 'static>(
     editable: bool,
     choices: &[MentionChoice],
     pane: Option<Place>,
+    rem: f32,
     handle: &Handle<V>,
     cx: &Context<V>,
 ) -> Option<Deferred> {
     let (sigil, partial) = draft.typed()?;
-    let opening = opening(draft.placed?, pane?)?;
+    let opening = opening(draft.placed?, pane?, rem, design::size::ROW)?;
     let matches: Rc<[MentionChoice]> = matching_choices(choices, sigil, &partial)
         .into_iter()
         .cloned()
@@ -355,6 +399,7 @@ fn mention_menu<V: 'static>(
                         id: ElementId::Name(format!("{menu_key}/mention/{}", choice.token).into()),
                         label: choice.shown().into(),
                         hint: choice.hint.clone().map(Into::into),
+                        picture: choice.picture.clone(),
                         selected: index == selected,
                         on_click,
                     }
@@ -415,8 +460,10 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     // `None` for a composer that stays open
     cancel: Option<Click>,
     editable: bool,
+    offers_channel: bool,
     choices: &[MentionChoice],
     pane: Option<Place>,
+    rem: f32,
     cx: &mut Context<V>,
     handle: F,
 ) -> impl IntoElement + use<V, F> {
@@ -432,7 +479,9 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     let mut rows: Vec<AnyElement> = Vec::new();
     rows.extend(quote_preview(draft, key, &handle, cx));
 
-    let menu = mention_menu(draft, key, &editor_id, editable, choices, pane, &handle, cx);
+    let menu = mention_menu(
+        draft, key, &editor_id, editable, choices, pane, rem, &handle, cx,
+    );
     rows.extend(menu.map(IntoElement::into_any_element));
     rows.push(editor.into_any_element());
     let attaches = !super::Target::edits(key);
@@ -460,9 +509,26 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         );
     }
 
+    let tick = offers_channel.then(|| {
+        to_channel(
+            draft,
+            key,
+            editable,
+            &editor_id,
+            &handle,
+            cx,
+            &design::POINTER,
+        )
+        .min_w_0()
+        .px(design::space::SM)
+        .text_type(design::POINTER.small)
+        .text_color(cx.global::<Theme>().muted)
+    });
+
     let mut toolbar = div()
         .mx(design::space::XXS)
         .flex()
+        .when(tick.is_some(), |toolbar| toolbar.flex_wrap())
         .items_center()
         .gap(px(2.));
     let faces: [(&str, &str, &str, Face); 4] = [
@@ -490,22 +556,29 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         });
     }
     let sendable = editable && draft.can_send();
-    toolbar = toolbar.child(div().flex_1());
+    let mut ends = div()
+        .flex_grow(1.)
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(2.))
+        .children(tick)
+        .child(div().flex_1());
     if let Some(cancel) = cancel {
-        toolbar = toolbar.child(ActionButton {
+        ends = ends.child(ActionButton {
             id: ElementId::Name(format!("{key}/cancel").into()),
             label: words::CANCEL.into(),
             primary: false,
             on_click: Some(cancel),
         });
     }
-    toolbar = toolbar.child(ActionButton {
+    ends = ends.child(ActionButton {
         id: ElementId::Name(format!("{key}/send").into()),
         label: commit.to_owned().into(),
         primary: true,
         on_click: press(sendable, "send".into(), &editor_id, &handle, cx),
     });
-    rows.push(toolbar.into_any_element());
+    rows.push(toolbar.child(ends).into_any_element());
 
     let notice = (!draft.note.is_empty()).then(|| {
         let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);
@@ -762,12 +835,17 @@ pub(crate) fn quote_preview<V: 'static>(
             .gap(design::space::SM)
             .p(design::space::MD)
             .child(
-                div().flex_1().min_w_0().child(
-                    draft
-                        .quote_preview
-                        .clone()
-                        .unwrap_or_else(|| "Quoted message · unavailable".into()),
-                ),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .line_clamp(3)
+                    .text_ellipsis()
+                    .child(
+                        draft
+                            .quote_preview
+                            .clone()
+                            .unwrap_or_else(|| "Quoted message · unavailable".into()),
+                    ),
             )
             .children(click.map(|click| {
                 design::icon_button(

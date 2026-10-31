@@ -1,5 +1,6 @@
 //! What each op checks and writes: a service its owner registers and assigns (the access list on
-//! `services/<name>`), a node serving (a member, or a key a registered service's owner assigned), a program's call and the elected node's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! `services/<name>`), a node serving (a member, a key a registered service's owner assigned, or the key a `box-<key>` name names), a program's call and the elected node's answer (whole, or as events in `seq` order, then the stream's end) or expiry.
+//! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
     BlobId, Cause, Ctx, Error, ExecCtx, Need, Origin, Ownership, Party, QueryCtx, Reply, Resource,
@@ -9,12 +10,13 @@ use abi::role::validators;
 use store::{PageRequest, PageResponse};
 
 use crate::state::{
-    ASSIGNED, COUNT, EARLY, EXPIRIES, Ending, NODES, REQUESTS, RETIRED, SENDERS, SERVICES, SERVING,
-    STREAMS, Stored, Stream, TURNS,
+    ASSIGNED, COUNT, EARLY, EXPIRIES, Ending, HANDED, NODES, REQUESTS, RETIRED, SENDERS, SERVED,
+    SERVICES, SERVING, STREAMS, Stored, Stream, TURNS,
 };
 use crate::{
     AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Event, HTTP, NodeRow, Op, PROGRAM,
-    RELAY, RESERVED, Request, RequestRow, ServiceRow, StreamEnd, http,
+    RELAY, RESERVED, Request, RequestRow, ServiceRow, StreamEnd, box_key, box_service, http,
+    names_a_key,
 };
 
 fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
@@ -62,6 +64,11 @@ pub(crate) fn register(ctx: &ExecCtx, name: String) -> Result<(), Error> {
         )));
     }
     service_name(&name)?;
+    if names_a_key(&name) {
+        return Err(invalid(format!(
+            "{name} names the box with that key: that key serves it, with nothing registered or assigned"
+        )));
+    }
     if RESERVED.contains(&name.as_str()) {
         return Err(invalid(format!(
             "{name} is egress's own service, never registered: use the built-in service without registering it"
@@ -91,6 +98,7 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
     RETIRED.put(ctx, &name, &row.owner);
     SERVICES.remove(ctx, &name);
     crate::state::ROUTES.remove(ctx, &name);
+    crate::state::UNLABELLED.remove(ctx, &name);
     Ok(())
 }
 
@@ -165,8 +173,15 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
     let key = ctx.env().signer()?;
     services.sort();
     services.dedup();
+    let own_box = box_service(&key);
     for service in &services {
         service_name(service)?;
+        let anothers_box = names_a_key(service) && *service != own_box;
+        if anothers_box {
+            return Err(unauthorized(format!(
+                "{service} is served by the key it names alone; this key's own is {own_box}"
+            )));
+        }
     }
     let stopping = services.is_empty();
     let own = services
@@ -190,11 +205,13 @@ pub(crate) fn serve(ctx: &ExecCtx, mut services: Vec<String>) -> Result<(), Erro
     };
     if stopping {
         NODES.remove(ctx, &key);
+        SERVED.remove(ctx, &key);
         return Ok(());
     }
     for service in &services {
         SERVING.insert(ctx, &(service.clone(), key.clone()));
     }
+    SERVED.put(ctx, &key, &ctx.env().height);
     NODES.put(
         ctx,
         &key,
@@ -232,7 +249,10 @@ fn check(ctx: &QueryCtx, request: &Request) -> Result<(), Error> {
         RELAY => return Err(invalid("relay is asked with Request::Relay")),
         CROSSPOND => return Err(invalid("crosspond is asked with Request::Crosspond")),
         named => {
-            registered(ctx, named)?;
+            let unregistered_box = names_a_key(named);
+            if !unregistered_box {
+                registered(ctx, named)?;
+            }
             head.check_path().map_err(error_from)?;
         }
     }
@@ -250,6 +270,13 @@ pub(crate) fn serving(ctx: &QueryCtx, service: &str) -> Result<Vec<Vec<u8>>, Err
             .filter(|key| members.contains(key))
             .collect());
     }
+    if let Some(key) = box_key(service) {
+        let its_key_serves = SERVING.has(ctx, &(service.to_owned(), key.clone()));
+        return Ok(match its_key_serves {
+            true => vec![key],
+            false => Vec::new(),
+        });
+    }
     let assigned = SERVICES
         .get(ctx, &service.to_owned())?
         .map(|row| row.nodes)
@@ -261,17 +288,49 @@ pub(crate) fn serving(ctx: &QueryCtx, service: &str) -> Result<Vec<Vec<u8>>, Err
 }
 
 fn elect(ctx: &ExecCtx, service: &str) -> Result<Vec<u8>, Error> {
+    elected(ctx, service)?.ok_or_else(|| {
+        let who = match (RESERVED.contains(&service), names_a_key(service)) {
+            (true, _) => "member node".to_owned(),
+            (false, true) => format!("box with the key {service} names"),
+            (false, false) => "node its owner assigned".to_owned(),
+        };
+        not_found(format!("no {who} serves {service}"))
+    })
+}
+
+fn elected(ctx: &ExecCtx, service: &str) -> Result<Option<Vec<u8>>, Error> {
     let eligible = serving(ctx, service)?;
     if eligible.is_empty() {
-        let who = match RESERVED.contains(&service) {
-            true => "member node",
-            false => "node its owner assigned",
-        };
-        return Err(not_found(format!("no {who} serves {service}")));
+        return Ok(None);
     }
     let turn = TURNS.get(ctx, &service.to_owned())?.unwrap_or(0);
     TURNS.put(ctx, &service.to_owned(), &(turn + 1));
-    Ok(eligible[(turn % eligible.len() as u64) as usize].clone())
+    Ok(Some(
+        eligible[(turn % eligible.len() as u64) as usize].clone(),
+    ))
+}
+
+fn evict(ctx: &ExecCtx, node: &[u8], service: &str) -> Result<(), Error> {
+    SERVING.remove(ctx, &(service.to_owned(), node.to_vec()));
+    let Some(mut row) = NODES.get(ctx, &node.to_vec())? else {
+        return Ok(());
+    };
+    row.services.retain(|served| served != service);
+    if row.services.is_empty() {
+        NODES.remove(ctx, &row.key);
+    } else {
+        NODES.put(ctx, &row.key, &row);
+    }
+    Ok(())
+}
+
+fn hand_to(ctx: &ExecCtx, mut stored: Stored, node: Vec<u8>) {
+    let id = stored.row.id;
+    ASSIGNED.remove(ctx, &(stored.row.node.clone(), id));
+    ASSIGNED.insert(ctx, &(node.clone(), id));
+    stored.row.node = node;
+    REQUESTS.put(ctx, &id, &stored);
+    HANDED.put(ctx, &id, &ctx.env().height);
 }
 
 fn expiry_height(made: u64, wait: u64) -> Result<u64, Error> {
@@ -313,7 +372,10 @@ pub(crate) async fn request(
     check(ctx, &request)?;
     let streams_a_relay = matches!(
         (&request, &delivery),
-        (Request::Relay { .. }, Delivery::Events { .. })
+        (
+            Request::Relay { .. },
+            Delivery::Events { .. } | Delivery::Batches { .. }
+        )
     );
     if streams_a_relay {
         return Err(invalid(
@@ -363,6 +425,7 @@ fn close(ctx: &ExecCtx, stored: Stored, answer: Result<Vec<u8>, Error>) -> Resul
     REQUESTS.remove(ctx, &row.id);
     SENDERS.remove(ctx, &row.id);
     EXPIRIES.remove(ctx, &row.id);
+    HANDED.remove(ctx, &row.id);
     ASSIGNED.remove(ctx, &(row.node.clone(), row.id));
     STREAMS.remove(ctx, &row.id);
     drop_early(ctx, row.id)?;
@@ -397,7 +460,7 @@ fn from_its_node(ctx: &Ctx, id: u64) -> Result<Stored, Error> {
 
 fn stream_event_prefix(stored: &Stored) -> Result<&[u8], Error> {
     match &stored.row.delivery {
-        Delivery::Events { deliver } => Ok(deliver),
+        Delivery::Events { deliver } | Delivery::Batches { deliver } => Ok(deliver),
         Delivery::Whole => Err(wrong_state(format!(
             "request {} asked for its answer whole: send a whole answer instead of events",
             stored.row.id
@@ -407,11 +470,23 @@ fn stream_event_prefix(stored: &Stored) -> Result<&[u8], Error> {
 
 pub(crate) async fn answer(ctx: &Ctx, id: u64, answer: Answer) -> Result<(), Error> {
     let stored = from_its_node(ctx, id)?;
-    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
+    let service = stored.row.request.service().to_owned();
     let answered = match answer {
         Answer::Output(output) => Ok(output),
-        Answer::Failed(reason) => Err(failed(stored.row.request.service(), &reason)),
+        Answer::Failed(reason) => Err(failed(&service, &reason)),
+        Answer::Declined(reason) => {
+            let heard = STREAMS.get(ctx, &id)?.is_some();
+            if !heard {
+                evict(ctx, &stored.row.node, &service)?;
+                if let Some(node) = elected(ctx, &service)? {
+                    hand_to(ctx, stored, node);
+                    return Ok(());
+                }
+            }
+            Err(failed(&service, &reason))
+        }
     };
+    ctx.cancel(expiry_of(ctx, &stored.row)?).await?;
     close(ctx, stored, answered)
 }
 
@@ -437,8 +512,28 @@ pub(crate) async fn events(ctx: &Ctx, events: Vec<Event>) -> Result<(), Error> {
         let same_request = std::iter::once(first).chain(std::iter::from_fn(|| {
             events.next_if(|event| event.id == id)
         }));
+        let mut ready = Vec::new();
         for event in same_request {
-            hear(ctx, &stored.row, &deliver, &mut stream, event)?;
+            hear(ctx, &stored.row, &mut ready, &mut stream, event)?;
+        }
+        if !ready.is_empty() {
+            match stored.row.delivery {
+                Delivery::Batches { .. } => {
+                    let mut payload = deliver;
+                    payload.extend(abi::encode(&ready));
+                    ctx.emit_raw(stored.row.requester.clone(), payload, Reply::Wanted);
+                }
+                Delivery::Events { .. } => {
+                    for event in ready {
+                        ctx.emit_raw(
+                            stored.row.requester.clone(),
+                            event.payload(&deliver),
+                            Reply::Wanted,
+                        );
+                    }
+                }
+                Delivery::Whole => unreachable!(),
+            }
         }
         let heard_out = stream
             .ending
@@ -474,14 +569,14 @@ fn arrival(next: u64, seq: u64) -> Arrival {
 fn hear(
     ctx: &ExecCtx,
     row: &RequestRow,
-    deliver: &[u8],
+    ready: &mut Vec<Event>,
     stream: &mut Stream,
     event: Event,
 ) -> Result<(), Error> {
     match arrival(stream.next, event.seq) {
-        Arrival::Restart => restart(ctx, row, deliver, stream, event),
+        Arrival::Restart => restart(ctx, row, ready, stream, event),
         Arrival::Repeat => Ok(()),
-        Arrival::Due => due(ctx, row, deliver, stream, event),
+        Arrival::Due => due(ctx, row, ready, stream, event),
         Arrival::Early => {
             EARLY.put(ctx, &(row.id, event.seq), &event.data);
             Ok(())
@@ -492,27 +587,27 @@ fn hear(
 fn restart(
     ctx: &ExecCtx,
     row: &RequestRow,
-    deliver: &[u8],
+    ready: &mut Vec<Event>,
     stream: &mut Stream,
     event: Event,
 ) -> Result<(), Error> {
     drop_early(ctx, row.id)?;
     stream.next = 0;
     stream.ending = None;
-    due(ctx, row, deliver, stream, event)
+    due(ctx, row, ready, stream, event)
 }
 
 fn due(
     ctx: &ExecCtx,
     row: &RequestRow,
-    deliver: &[u8],
+    ready: &mut Vec<Event>,
     stream: &mut Stream,
     event: Event,
 ) -> Result<(), Error> {
     let mut event = event;
     loop {
-        ctx.emit_raw(row.requester.clone(), event.payload(deliver), Reply::Wanted);
         stream.next = event.seq + 1;
+        ready.push(event);
         let following = (row.id, stream.next);
         let Some(data) = EARLY.get(ctx, &following)? else {
             return Ok(());
@@ -585,6 +680,16 @@ pub(crate) fn expire(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         return Err(unauthorized(format!(
             "entry {entry} is not request {id}'s expiry"
         )));
+    }
+    let given = HANDED.get(ctx, &id)?.unwrap_or(stored.row.made);
+    let held = env.height.saturating_sub(given) >= DEFAULT_WAIT;
+    let unheard = STREAMS.get(ctx, &id)?.is_none();
+    let signed_since = SERVED
+        .get(ctx, &stored.row.node)?
+        .is_some_and(|served| served > given);
+    let deaf = held && unheard && !signed_since;
+    if deaf {
+        evict(ctx, &stored.row.node, stored.row.request.service())?;
     }
     let waited = env.height.saturating_sub(stored.row.made);
     let expired = Error::new(

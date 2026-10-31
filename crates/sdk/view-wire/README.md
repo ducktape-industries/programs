@@ -6,6 +6,22 @@ written against, the palette, and how keys, bytes and accounts read to a person
 (`short_hex`, `fingerprint`, `unhex`, `preview`, and an account's `badge` and `note`)
 
 
+The `voice` capability (wire level 9) makes WebRTC voice calls on the app's
+own voice I/O: the echo-cancelled microphone and the speaker, encoded as
+Opus, which only the host touches. The view never sees audio; it relays the
+signalling through its program. `voice.open {call, input, output, channel}`
+is a subscription of `VoiceItem`s: first the host's `Offer {sdp}`, then
+`Connected` once `voice.answer {call, sdp}` handed it the peer's answer and
+media flows, then each text message the peer sends on the data channel named
+`channel` as `Event`, `Microphone {problem}` when the microphone fails or is
+refused (the call stays up), and last `Closed {reason}`. Dropping the
+subscription hangs up. `voice.send {call, event}` puts one text message on
+the data channel and answers once it was taken. `voice.mute {call, muted}`
+stops or starts sending the microphone. A second `voice.open` for a call the
+view has open, and an answer, send or mute for no open call, are
+`malformed_request`. A host without calls refuses the four as
+`unknown_request`.
+
 `file.preview` (wire level 8) opens an ordered native file/image preview, starting
 at `PreviewFiles.selected` (zero-based). Its `files` are existing `SaveFile`
 entries: original names and network-held SHA-256 chunks, not local device bytes.
@@ -17,3 +33,35 @@ saved. Cancellation before presentation suppresses opening; after presentation,
 temporary files remain until native completion. Unsupported or unavailable items
 retain their names and positions. A host without a native preview refuses the
 method. Desktop views may retain their app-drawn viewer instead.
+
+`chain.slow_blocks` is an optional Chain method, discoverable through
+`host.methods`. It reads the connected node's existing `/v1/health` JSON
+observations without a node upgrade. `SlowBlocksAsk` supplies an inclusive
+`since`, exclusive `before` cursor and explicit `limit`; pages are newest first.
+A zero limit returns no blocks or continuation. `next_before` continues below
+the last returned height. Each page is a fresh node-local observation, not a
+snapshot across requests. Node start time/height and oldest remembered slow
+height describe retention, not complete coverage. Absence never means zero
+processing or a fast block. Only slow blocks are retained. Pruned/future `since`
+heights and transport/JSON failures remain errors. Existing hosts may refuse
+this method without preventing facts-derived history.
+
+`chain.traffic` is an optional Chain method, discoverable through `host.methods`.
+Its `methods::traffic` request and page mirror the node's typed `/v1/traffic`
+observations: separate bounded lane, peer and service cursors; cumulative payload
+and outcome counts; node/start/time identity; connection paths separate from
+signed-height observations. Zero limits ask for totals only. Pages are current,
+non-atomic observations, not retained history. Payload bytes are not physical
+wire usage; blob traffic overlaps Halo. Missing support or failed observations
+remain unavailable, not zero traffic. No wire-level change is required.
+
+`chain.storage` is an optional Chain method, discoverable through `host.methods`.
+Its `methods::storage` request and page mirror the node's typed `/v1/storage`
+observation: the filesystem's total, free and available bytes and each workspace
+entry's allocated bytes (physical), the blob log's segment, live, dead and framed
+bytes (its own accounting), and per state namespace the keys and key and value
+bytes the confirmed view serves (logical), paged by an exclusive namespace
+cursor. A zero limit asks for physical figures and the namespace total only.
+Each page is one current observation with its time; the node keeps no history,
+so growth needs earlier observations of the same node. Unknown values stay
+unknown, not zero.

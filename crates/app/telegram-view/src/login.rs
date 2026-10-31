@@ -10,7 +10,9 @@ use view::prelude::*;
 pub(crate) enum Screen {
     #[default]
     Phone,
-    Code,
+    Code {
+        email: bool,
+    },
     Password,
     Chats,
 }
@@ -26,13 +28,46 @@ impl Telegram {
             !matches!(
                 call.kind,
                 Rpc::Dialogs
-                    | Rpc::History(_, _)
+                    | Rpc::History(_, _, _)
+                    | Rpc::Discussion(_)
+                    | Rpc::Topics(_, _)
+                    | Rpc::TopicIcons
+                    | Rpc::TopicChange
+                    | Rpc::TopicMuted(_, _, _)
+                    | Rpc::TopicDeleted(_, _)
+                    | Rpc::ReadTopic(_)
                     | Rpc::Send { .. }
                     | Rpc::State
                     | Rpc::Difference
                     | Rpc::ChannelDifference(_)
+                    | Rpc::Read(_)
+                    | Rpc::Details(_)
+                    | Rpc::Onlines(_)
+                    | Rpc::Pinned(_)
+                    | Rpc::File(_, _)
+                    | Rpc::RecentStickers
+                    | Rpc::StickerSets
+                    | Rpc::StickerSet(_)
             )
         })
+    }
+
+    pub(crate) fn resend_code(&mut self, cx: &mut Context<Self>) {
+        let resend_is_unavailable = !self.live.ready || self.login_busy();
+        if resend_is_unavailable {
+            return;
+        }
+        self.failed = None;
+        self.call(
+            Rpc::Resend,
+            tl::functions::auth::ResendCode {
+                phone_number: self.live.phone.clone(),
+                phone_code_hash: self.live.code_hash.clone(),
+                reason: None,
+            }
+            .to_bytes(),
+            cx,
+        );
     }
 
     pub(crate) fn submit_login(&mut self, cx: &mut Context<Self>) {
@@ -51,17 +86,27 @@ impl Telegram {
                 self.phone.reset("");
                 self.call(Rpc::SendCode, config::send_code(phone), cx);
             }
-            Screen::Code => {
+            Screen::Code { email } => {
                 let code = self.code.text().trim().to_owned();
                 self.code.reset("");
                 if code.is_empty() {
                     return;
                 }
+                let (phone_code, email_verification) = if email {
+                    (
+                        None,
+                        Some(tl::enums::EmailVerification::Code(
+                            tl::types::EmailVerificationCode { code },
+                        )),
+                    )
+                } else {
+                    (Some(code), None)
+                };
                 let body = tl::functions::auth::SignIn {
                     phone_number: self.live.phone.clone(),
                     phone_code_hash: self.live.code_hash.clone(),
-                    phone_code: Some(code),
-                    email_verification: None,
+                    phone_code,
+                    email_verification,
                 }
                 .to_bytes();
                 self.call(Rpc::SignIn, body, cx);
@@ -189,8 +234,12 @@ impl Telegram {
         self.live.session = Session::default();
         self.chats = Default::default();
         self.sync = Default::default();
+        self.files = Default::default();
+        self.uploads = Default::default();
         self.live.transfer = None;
         self.history = None;
+        self.forum = Default::default();
+        self.stickers = Default::default();
         self.compose.reset("");
         self.live.calls.clear();
         self.live.password = None;

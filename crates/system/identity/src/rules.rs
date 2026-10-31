@@ -8,7 +8,8 @@ use store::{Item, Map, Set};
 
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control, Key,
-    Life, Op, Reference, Reply, Script, Status,
+    Life, Op, PageRequest, PageResponse, ReaderKey, Reference, RemovalAgreement, Reply, Script,
+    Status,
 };
 
 pub(crate) const ACCOUNTS: Map<AccountNumber, Account> = Map::new("a/");
@@ -20,6 +21,10 @@ pub(crate) const STATUSES: Map<AccountNumber, Status> = Map::new("status/");
 const NEXT: Item<AccountNumber> = Item::new("next");
 // whom a program account answers, where it narrowed it: no row answers anyone
 pub(crate) const ANSWERS: Map<AccountNumber, Ownership> = Map::new("answers/");
+const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("removal/");
+const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
+const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
+const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");
 
 pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
     ACCOUNTS
@@ -28,9 +33,43 @@ pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, 
 }
 
 pub(crate) fn of_key(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
+    if let Some(reader) = READER_KEYS.get(ctx, key)? {
+        return Err(unauthorized(format!(
+            "this key only reads as account {}: it signs nothing",
+            reader.account
+        )));
+    }
     let Some(number) = OF_KEY.get(ctx, key)? else {
         return Ok(None);
     };
+    acts(ctx, number)
+}
+
+pub(crate) fn reads_as(ctx: &QueryCtx, key: &Vec<u8>) -> Result<Option<AccountNumber>, Error> {
+    if let Some(number) = OF_KEY.get(ctx, key)? {
+        return acts(ctx, number);
+    }
+    match READER_KEYS.get(ctx, key)? {
+        Some(reader) => acts(ctx, reader.account),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn reader_keys(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    page: &PageRequest,
+) -> Result<PageResponse<ReaderKey>, Error> {
+    READER_KEYS_OF
+        .range_of(ctx, &number, page)?
+        .try_map(|(_, key)| {
+            READER_KEYS
+                .get(ctx, &key)?
+                .ok_or_else(|| not_found("a listed reader key is not kept"))
+        })
+}
+
+fn acts(ctx: &QueryCtx, number: AccountNumber) -> Result<Option<AccountNumber>, Error> {
     match account(ctx, number)?.control {
         Control::User { .. }
         | Control::System { .. }
@@ -84,7 +123,8 @@ fn next_number(ctx: &ExecCtx) -> Result<AccountNumber, Error> {
 }
 
 fn admit_key(ctx: &ExecCtx, key: &Vec<u8>, number: AccountNumber) -> Result<(), Error> {
-    if OF_KEY.has(ctx, key) {
+    let held = OF_KEY.has(ctx, key) || READER_KEYS.has(ctx, key);
+    if held {
         return Err(already_exists("this key already belongs to an account"));
     }
     OF_KEY.put(ctx, key, &number);
@@ -287,6 +327,12 @@ fn not_managed(number: AccountNumber) -> Error {
     wrong_state(format!("account {number} is not a program account"))
 }
 
+fn revoked_only_by_the_vote(number: AccountNumber) -> Error {
+    unauthorized(format!(
+        "account {number} is a user's: only the validators' vote revokes it"
+    ))
+}
+
 fn self_managed(number: AccountNumber) -> Error {
     unauthorized(format!(
         "account {number} manages itself: only the validators' vote changes its standing"
@@ -315,13 +361,15 @@ pub(crate) fn add_key(
 ) -> Result<(), Error> {
     let env = ctx.env();
     let mut account = account(ctx, consent.account)?;
-    governed(ctx, &account)?;
     let consenting = |keys: &[Key]| {
         keys.iter()
             .find(|key| key.key == consent.key)
             .map(|key| key.scheme)
     };
     let (keys, key, consenting_scheme) = match &mut account.control {
+        Control::User { keys } if keys.is_empty() => {
+            return Err(revoked(consent.account));
+        }
         Control::User { keys } => {
             let consenting_scheme = consenting(keys)
                 .ok_or_else(|| unauthorized("the consenting key is not on this account: sign the consent with a key currently held by the account"))?;
@@ -396,7 +444,21 @@ pub(crate) fn add_key(
     Ok(())
 }
 
-fn remove_own(keys: &[Key], signer: &[u8], key: &[u8]) -> Result<(), Error> {
+/// Whether a removal takes the key now or waits for more of the account's keys to agree.
+enum Removal {
+    /// The key goes now.
+    Now,
+    /// A senior key stays until enough junior keys have asked to remove it.
+    AwaitingAgreement,
+}
+
+fn remove_own(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    keys: &[Key],
+    signer: &[u8],
+    key: &[u8],
+) -> Result<Removal, Error> {
     let held = |wanted: &[u8]| keys.iter().find(|held| held.key == wanted);
     let removed = held(key).ok_or_else(|| {
         not_found(
@@ -409,8 +471,42 @@ fn remove_own(keys: &[Key], signer: &[u8], key: &[u8]) -> Result<(), Error> {
             "an account keeps its last key: add another key before removing this one",
         ));
     }
-    if removed.added_at < remover.added_at {
-        return Err(unauthorized("a key removes only itself or a junior key"));
+    let removes_a_senior_key = removed.added_at < remover.added_at;
+    if !removes_a_senior_key {
+        return Ok(Removal::Now);
+    }
+    REMOVAL_AGREEMENTS.insert(ctx, &(number, key.to_vec(), signer.to_vec()));
+    let agreeing =
+        REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&(number, key.to_vec())))?;
+    let agreements_needed = crate::agreements_needed_to_remove_a_senior_key(keys.len());
+    match agreeing.len() >= agreements_needed {
+        true => Ok(Removal::Now),
+        false => Ok(Removal::AwaitingAgreement),
+    }
+}
+
+pub(crate) fn removal_agreements(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+) -> Result<Vec<RemovalAgreement>, Error> {
+    let agreements = REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&number))?;
+    Ok(agreements
+        .into_iter()
+        .map(|(_, removed, agreeing)| RemovalAgreement { removed, agreeing })
+        .collect())
+}
+
+fn forget_removal_agreements(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    forgets: impl Fn(&[u8], &[u8]) -> bool,
+) -> Result<(), Error> {
+    let agreements = REMOVAL_AGREEMENTS.scan(ctx, REMOVAL_AGREEMENTS.prefix_of(&number))?;
+    for agreement in agreements {
+        let (_, removed, agreeing) = &agreement;
+        if forgets(removed.as_slice(), agreeing.as_slice()) {
+            REMOVAL_AGREEMENTS.remove(ctx, &agreement);
+        }
     }
     Ok(())
 }
@@ -431,13 +527,112 @@ fn remove_managed(
     Ok(())
 }
 
+pub(crate) fn add_reader_key(
+    ctx: &ExecCtx,
+    number: AccountNumber,
+    scheme: Scheme,
+    key: Vec<u8>,
+    label: Option<String>,
+) -> Result<(), Error> {
+    holds_keys_for(ctx, &account(ctx, number)?)?;
+    if key.is_empty() {
+        return Err(invalid(
+            "a reader key is not empty: an unsigned query is signed by the empty key",
+        ));
+    }
+    let held = OF_KEY.has(ctx, &key) || READER_KEYS.has(ctx, &key);
+    if held {
+        return Err(already_exists("this key already belongs to an account"));
+    }
+    let added_by = ctx.env().signer().unwrap_or_default();
+    let reader = ReaderKey {
+        account: number,
+        scheme,
+        key: key.clone(),
+        label,
+        added_at: ctx.env().time,
+        added_by: added_by.clone(),
+    };
+    READER_KEYS.put(ctx, &key, &reader);
+    READER_KEYS_OF.insert(ctx, &(number, key.clone()));
+    READER_KEYS_BY.insert(ctx, &(added_by, key));
+    Ok(())
+}
+
+fn forget_reader_key(ctx: &ExecCtx, reader: ReaderKey) {
+    READER_KEYS.remove(ctx, &reader.key);
+    READER_KEYS_BY.remove(ctx, &(reader.added_by, reader.key.clone()));
+    READER_KEYS_OF.remove(ctx, &(reader.account, reader.key));
+}
+
+fn drop_reader_keys_added_by(ctx: &ExecCtx, key: &Vec<u8>) -> Result<(), Error> {
+    for (_, reader) in READER_KEYS_BY.scan(ctx, READER_KEYS_BY.prefix_of(key))? {
+        if let Some(reader) = READER_KEYS.get(ctx, &reader)? {
+            forget_reader_key(ctx, reader);
+        }
+    }
+    Ok(())
+}
+
+fn holds_keys_for(ctx: &ExecCtx, account: &Account) -> Result<(), Error> {
+    let number = account.number;
+    match &account.control {
+        Control::User { keys } if keys.is_empty() => Err(revoked(number)),
+        Control::User { .. } => {
+            let acting = acting(ctx)?;
+            match acting == number {
+                true => Ok(()),
+                false => Err(unauthorized(format!(
+                    "account {acting} is not account {number}: a user's keys are its own"
+                ))),
+            }
+        }
+        Control::Program {
+            manager,
+            life: Life::Revoked,
+            ..
+        } => {
+            managing(ctx, *manager, number)?;
+            Err(revoked(number))
+        }
+        Control::Program { manager, .. } => match acting(ctx)? == number {
+            true => Ok(()),
+            false => managing(ctx, *manager, number),
+        },
+        Control::System { .. } => Err(wrong_state("a system account holds no keys")),
+    }
+}
+
+fn remove_reader_key(ctx: &ExecCtx, number: AccountNumber, reader: ReaderKey) -> Result<(), Error> {
+    if reader.account != number {
+        return Err(not_found(
+            "that key is not on this account: read the account's reader keys and choose one it holds",
+        ));
+    }
+    holds_keys_for(ctx, &account(ctx, number)?)?;
+    forget_reader_key(ctx, reader);
+    Ok(())
+}
+
+fn drop_reader_keys(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
+    for (_, key) in READER_KEYS_OF.scan(ctx, READER_KEYS_OF.prefix_of(&number))? {
+        if let Some(reader) = READER_KEYS.get(ctx, &key)? {
+            forget_reader_key(ctx, reader);
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) -> Result<(), Error> {
+    if let Some(reader) = READER_KEYS.get(ctx, key)? {
+        return remove_reader_key(ctx, number, reader);
+    }
     let env = ctx.env();
     let mut account = account(ctx, number)?;
-    let keys = match &mut account.control {
+    let (keys, removal) = match &mut account.control {
         Control::User { keys } => {
-            remove_own(keys, &env.signer()?, key)?;
-            keys
+            let removal = remove_own(ctx, number, keys, &env.signer()?, key)?;
+            (keys, removal)
         }
         Control::Program {
             manager,
@@ -445,12 +640,14 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
             ..
         } => {
             let by_itself = acting(ctx)? == number;
-            if by_itself {
-                remove_own(keys, &env.signer()?, key)?;
-            } else {
-                remove_managed(ctx, *manager, number, keys, key)?;
-            }
-            keys
+            let removal = match by_itself {
+                true => remove_own(ctx, number, keys, &env.signer()?, key)?,
+                false => {
+                    remove_managed(ctx, *manager, number, keys, key)?;
+                    Removal::Now
+                }
+            };
+            (keys, removal)
         }
         Control::Program {
             manager,
@@ -458,7 +655,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
             ..
         } => {
             remove_managed(ctx, *manager, number, keys, key)?;
-            keys
+            (keys, Removal::Now)
         }
         Control::Program {
             manager,
@@ -472,8 +669,15 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
             return Err(wrong_state("a system account holds no keys"));
         }
     };
+    if let Removal::AwaitingAgreement = removal {
+        return Ok(());
+    }
     keys.retain(|held| &held.key != key);
     OF_KEY.remove(ctx, key);
+    drop_reader_keys_added_by(ctx, key)?;
+    forget_removal_agreements(ctx, number, |removed, agreeing| {
+        removed == key.as_slice() || agreeing == key.as_slice()
+    })?;
     save(ctx, account);
     Ok(())
 }
@@ -481,14 +685,7 @@ pub(crate) fn remove_key(ctx: &ExecCtx, number: AccountNumber, key: &Vec<u8>) ->
 fn editable(ctx: &ExecCtx, number: AccountNumber) -> Result<Account, Error> {
     let account = account(ctx, number)?;
     stewarded(ctx, &account)?;
-    let revoked_for_good = matches!(
-        account.control,
-        Control::Program {
-            life: Life::Revoked,
-            ..
-        }
-    );
-    if revoked_for_good {
+    if account.revoked() {
         return Err(revoked(number));
     }
     Ok(account)
@@ -508,6 +705,10 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::Revoke { account }
         | Op::SetScript { account, .. }
         | Op::SetOwnership { account, .. } => vec![Need::write(account_key(*account))],
+        Op::RevokeMany { accounts } => accounts
+            .iter()
+            .map(|account| Need::write(account_key(*account)))
+            .collect(),
         Op::RegisterProgram { .. }
         | Op::RenameProgram { .. }
         | Op::Migrate { .. }
@@ -515,6 +716,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         | Op::Create { .. }
         | Op::CreateAgent { .. }
         | Op::AddKey { .. }
+        | Op::AddReaderKey { .. }
         | Op::RemoveKey { .. } => Vec::new(),
     }
 }
@@ -527,10 +729,32 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
         return Ok(Resource::default());
     };
     let (owner, default) = stewards(ctx, &account)?;
+    let default = with_the_vote(ctx, &account, &owner, default)?;
     Ok(Resource {
         owner: Some(owner),
         default: Some(default),
     })
+}
+
+fn with_the_vote(
+    ctx: &QueryCtx,
+    account: &Account,
+    owner: &Party,
+    default: Ownership,
+) -> Result<Ownership, Error> {
+    let vote = Party::Program(ctx.env().role(abi::role::VALIDATORS)?.clone());
+    let is_system_account = matches!(account.control, Control::System { .. });
+    let vote_already_owns_it = *owner == vote;
+    let vote_revokes_it = !is_system_account && !vote_already_owns_it;
+    if !vote_revokes_it {
+        return Ok(default);
+    }
+    let listed = match default {
+        Ownership::Owner => vec![vote],
+        Ownership::Listed(listed) => listed.into_iter().chain([vote]).collect(),
+        Ownership::Anyone => return Ok(Ownership::Anyone),
+    };
+    Ok(Ownership::Listed(listed).settled(Some(owner)))
 }
 
 fn stewards(ctx: &QueryCtx, account: &Account) -> Result<(Party, Ownership), Error> {
@@ -621,13 +845,45 @@ pub(crate) fn resume(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> 
 }
 
 pub(crate) fn revoke(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
-    relive(ctx, number, |life| match life {
-        Life::Active { keys } | Life::Suspended { keys } => {
-            drop_keys_preserving_generations(ctx, &keys);
-            Ok(Life::Revoked)
+    revoke_many(ctx, vec![number])
+}
+
+pub(crate) fn revoke_many(ctx: &ExecCtx, accounts: Vec<AccountNumber>) -> Result<(), Error> {
+    let numbers: std::collections::BTreeSet<AccountNumber> = accounts.into_iter().collect();
+    let revocations = numbers
+        .into_iter()
+        .map(|number| revocation(ctx, number))
+        .collect::<Result<Vec<_>, Error>>()?;
+    for (account, keys) in revocations {
+        drop_keys_preserving_generations(ctx, &keys);
+        for key in &keys {
+            drop_reader_keys_added_by(ctx, &key.key)?;
         }
-        Life::Revoked => Err(revoked(number)),
-    })
+        drop_reader_keys(ctx, account.number)?;
+        forget_removal_agreements(ctx, account.number, |_, _| true)?;
+        save(ctx, account);
+    }
+    Ok(())
+}
+
+fn revocation(ctx: &QueryCtx, number: AccountNumber) -> Result<(Account, Vec<Key>), Error> {
+    let mut account = account(ctx, number)?;
+    let voted = ctx.env().authority().is_ok();
+    if !voted {
+        governed(ctx, &account)?;
+        stewarded(ctx, &account)?;
+    }
+    let keys = match &mut account.control {
+        Control::User { keys } if keys.is_empty() => return Err(revoked(number)),
+        Control::User { .. } if !voted => return Err(revoked_only_by_the_vote(number)),
+        Control::User { keys } => std::mem::take(keys),
+        Control::Program { life, .. } => match std::mem::replace(life, Life::Revoked) {
+            Life::Active { keys } | Life::Suspended { keys } => keys,
+            Life::Revoked => return Err(revoked(number)),
+        },
+        Control::System { .. } => return Err(not_managed(number)),
+    };
+    Ok((account, keys))
 }
 
 pub(crate) fn set_script(
@@ -756,14 +1012,7 @@ pub(crate) fn set_manager(
     let named = ACCOUNTS
         .get(ctx, &manager)?
         .ok_or_else(|| not_found(format!("account {manager}")))?;
-    let gone = matches!(
-        named.control,
-        Control::Program {
-            life: Life::Revoked,
-            ..
-        }
-    );
-    if gone {
+    if named.revoked() {
         return Err(wrong_state(format!(
             "account {manager} is revoked and manages nothing"
         )));

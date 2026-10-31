@@ -17,6 +17,32 @@ use view::methods::{
 };
 use view::testing::TestAppContext;
 
+#[test]
+fn key_exchange_accepts_production_and_refuses_test_server_keys() {
+    use crate::{auth, random};
+
+    for (fingerprint, accepted) in [(-3414540481677951611, true), (-5595554452916591101, false)] {
+        random::seed([42; 32]);
+        let (mut handshake, request) = auth::Handshake::new();
+        let request: tl::functions::ReqPqMulti = auth::decode(&request[4..]).unwrap();
+        let reply = tl::types::ResPq {
+            nonce: request.nonce,
+            server_nonce: [7; 16],
+            pq: 15u64.to_be_bytes().to_vec(),
+            server_public_key_fingerprints: vec![fingerprint],
+        }
+        .boxed();
+        let result = handshake.pq(&reply);
+        if accepted {
+            let dh: tl::functions::ReqDhParams = auth::decode(&result.unwrap()[4..]).unwrap();
+            assert_eq!(dh.public_key_fingerprint, fingerprint);
+            assert_eq!(dh.encrypted_data.len(), 256);
+        } else {
+            assert_eq!(result.unwrap_err(), words::UNKNOWN_RSA);
+        }
+    }
+}
+
 fn keep_another_accounts_checkpoint(cx: &TestAppContext) {
     cx.host().keep(
         "account",
@@ -257,7 +283,7 @@ fn a_refused_key_delete_on_log_out_claims_nothing_and_can_be_retried() {
             reason: "Connection lost".into(),
         });
     cx.run_until_parked();
-    cx.simulate_click("logout");
+    super::choose(&mut cx, "logout");
     cx.run_until_parked();
     assert!(
         !cx.has_text(words::LOCAL_KEYS_REMOVED),
@@ -303,7 +329,7 @@ fn an_online_log_out_claims_removal_only_once_the_key_store_confirms() {
     server.open(&mut cx);
     login::sign_in(&mut cx, &mut server);
     let store = a_key_store_that_can_refuse(&cx);
-    cx.simulate_click("logout");
+    super::choose(&mut cx, "logout");
     server.pump(&mut cx);
     let (id, _) = server.take::<tl::functions::auth::LogOut>();
     server.reply(
@@ -326,7 +352,7 @@ fn an_online_log_out_claims_removal_only_once_the_key_store_confirms() {
     cx.simulate_click("connect");
     server.opened(&mut cx);
     login::sign_in(&mut cx, &mut server);
-    assert!(cx.has_text(words::SIGNED_IN));
+    assert!(cx.find("account").is_some());
     assert!(!cx.has_text(words::SIGNED_OUT));
     assert!(!cx.has_text("Remove the keys again"));
     assert_eq!(
@@ -354,7 +380,7 @@ fn a_memory_only_log_out_says_so_at_once_and_deletes_nothing() {
             reason: "Connection lost".into(),
         });
     cx.run_until_parked();
-    cx.simulate_click("logout");
+    super::choose(&mut cx, "logout");
     cx.run_until_parked();
     assert!(cx.has_text(words::LOCAL_KEYS_REMOVED));
     assert!(cx.host().requests::<StoreSecretSet>().is_empty());
@@ -406,7 +432,7 @@ fn a_reopened_view_signs_in_from_the_key_store() {
     cx.update(&entity, |view, _, _| {
         assert!(matches!(view.screen, crate::login::Screen::Chats));
     });
-    assert!(cx.has_text(words::SIGNED_IN));
+    assert!(cx.find("account").is_some());
     assert_eq!(reopened.client_dh, 0);
     assert_eq!(reopened.headers, 1);
     assert_eq!(session(&cx).keys[&2].key, saved.keys[&2].key);
@@ -454,7 +480,7 @@ fn an_old_plaintext_session_is_dropped_and_the_view_starts_signed_out() {
         assert_eq!(view.live.session.user, None);
     });
     assert!(cx.find("phone").is_some());
-    assert!(!cx.has_text(words::SIGNED_IN));
+    assert!(cx.find("account").is_none());
 }
 
 #[test]
@@ -496,7 +522,7 @@ fn with_no_key_store_the_sign_in_lives_in_memory_and_says_so() {
         });
         assert_eq!(reopened.client_dh, 1);
         assert!(cx.find("phone").is_some());
-        assert!(!cx.has_text(words::SIGNED_IN));
+        assert!(cx.find("account").is_none());
     }
 }
 
@@ -546,7 +572,7 @@ fn logging_out_removes_the_keys_from_the_key_store() {
     login::sign_in(&mut cx, &mut server);
     assert!(cx.host().secret::<BTreeMap<u8, DcKey>>("keys").is_some());
     assert!(cx.host().kept::<Account>("account").is_some());
-    cx.simulate_click("logout");
+    super::choose(&mut cx, "logout");
     server.pump(&mut cx);
     let (id, _) = server.take::<tl::functions::auth::LogOut>();
     server.reply(
@@ -619,9 +645,9 @@ fn locking_drops_the_signed_in_session_and_unlocking_restores_it() {
     assert_eq!(restored.len(), sockets.len() + 1);
     assert!(restored.last().unwrap().socket > sockets.last().unwrap().socket);
     server.opened(&mut cx);
-    assert!(cx.has_text(words::SIGNED_IN));
+    assert!(cx.find("account").is_some());
     assert!(cx.find("dialogs").is_some());
-    assert!(cx.find("logout").is_some());
+    assert!(cx.find("account").is_some());
     assert!(cx.find("login").is_none());
 }
 

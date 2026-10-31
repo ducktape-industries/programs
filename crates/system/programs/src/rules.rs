@@ -14,8 +14,8 @@ use ::program::{
 use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
-    Built, CODE_KIND, Change, Entry, Genesis, Holder, NOTICE, Provenance, Scheduled, Source, View,
-    role_bound,
+    Asked, Built, CODE_KIND, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op,
+    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, role_bound,
 };
 
 const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
@@ -30,6 +30,12 @@ pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
 const FOLDED: Item<u64> = Item::new("folded");
 pub(crate) const BY: Map<At, AccountNumber> = Map::new("b/");
 pub(crate) const RENAMED: Map<At, ProgramId> = Map::new("n/");
+pub(crate) const ASKED: Map<At, Asked> = Map::new("a/");
+pub(crate) const LANDED: Map<(u64, ProgramId), Landed> = Map::new("l/");
+
+fn newest_first(height: u64) -> u64 {
+    u64::MAX - height
+}
 
 pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) {
     for entry in genesis.programs {
@@ -85,7 +91,7 @@ fn actor(env: &Env, name: &str) -> Result<Option<AccountNumber>, Error> {
 fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     if role_bound(&roles_at(ctx, ctx.env().height)?, name) {
         return Err(unauthorized(format!(
-            "{name} fills a role the kernel calls: only the validators' vote changes it"
+            "{name} fills a role the kernel calls: its holder only sets its code, and only the validators' vote removes, renames or publishes it"
         )));
     }
     Ok(())
@@ -165,7 +171,10 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
             "only the validators' vote publishes {name} to fill a role"
         )));
     }
-    fills_no_role(ctx, name)?;
+    let sets_code_alone = matches!(scheduled.change, Change::Set(_));
+    if !sets_code_alone {
+        fills_no_role(ctx, name)?;
+    }
     held_by(ctx, name, account)?;
     let earliest = ctx.env().height.checked_add(NOTICE);
     if earliest.is_none_or(|earliest| scheduled.height < earliest) {
@@ -230,6 +239,12 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     if let Some(id) = landing.filter(|id| !::program::is_id(id)) {
         return Err(invalid(format!(
             "{id:?} is not a program id: a name or owner/name, each name 1..=64 of [a-z0-9_-]"
+        )));
+    }
+    if let Some(id) = landing.filter(|id| ::program::abi::owned_by_the_kernel(id)) {
+        return Err(invalid(format!(
+            "{id} is under the kernel's owner {}/, whose names are the kernel's own namespaces",
+            ::program::abi::KERNEL_OWNER
         )));
     }
     let free = match landing {
@@ -361,6 +376,22 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
     if let Some(account) = by {
         BY.put(ctx, &key, &account);
     }
+    let asked = Asked {
+        height: env.height,
+        time: env.time,
+    };
+    ASKED.put(ctx, &key, &asked);
+    book_fold(ctx, key.0)
+}
+
+fn book_fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
+    let scheduler = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    let fold = abi::role::scheduler::Op::Schedule {
+        height,
+        target: ctx.env().program.clone(),
+        payload: abi::encode(&Op::Fold),
+    };
+    ctx.emit(scheduler, &fold, ::program::Reply::None);
     Ok(())
 }
 
@@ -442,13 +473,11 @@ fn overruled(ctx: &QueryCtx, name: &str) -> Result<Vec<At>, Error> {
 fn remove_change_and_maker(ctx: &ExecCtx, at: &At) {
     SCHEDULE.remove(ctx, at);
     BY.remove(ctx, at);
+    ASKED.remove(ctx, at);
 }
 
 pub(crate) fn cancel(ctx: &ExecCtx, height: u64, program: ProgramId) -> Result<(), Error> {
     let by = actor(&ctx.env(), &program)?;
-    if by.is_some() {
-        fills_no_role(ctx, &program)?;
-    }
     let key = (height, program);
     let Some(change) = SCHEDULE.get(ctx, &key)? else {
         if by.is_none() {
@@ -508,12 +537,35 @@ pub(crate) fn fold(ctx: &ExecCtx, height: u64) -> Result<(), Error> {
         if let Change::Rename { to, .. } = &change {
             RENAMED.put(ctx, &key, to);
         }
+        let landed = landed(ctx, &key, &change, &after)?;
+        LANDED.put(ctx, &(newest_first(key.0), key.1.clone()), &landed);
         apply(&mut after, change);
         remove_change_and_maker(ctx, &key);
     }
     write(ctx, &before, &after);
     FOLDED.put(ctx, &height);
     Ok(())
+}
+
+fn landed(ctx: &ExecCtx, at: &At, change: &Change, before: &Roster) -> Result<Landed, Error> {
+    let code = change.code();
+    Ok(Landed {
+        height: at.0,
+        time: ctx.env().time,
+        program: at.1.clone(),
+        change: change.clone(),
+        before: code_under(before, &at.1),
+        by: BY.get(ctx, at)?,
+        asked: ASKED.get(ctx, at)?,
+        source: code.map(|code| provenance(ctx, code)),
+    })
+}
+
+pub(crate) fn landed_page(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<Landed>, Error> {
+    Ok(LANDED.range(ctx, page)?.map(|(_, landed)| landed))
 }
 
 fn write(ctx: &ExecCtx, before: &Roster, after: &Roster) {
@@ -629,6 +681,50 @@ fn provenance(ctx: &QueryCtx, code: BlobId) -> Provenance {
         },
         Ok(None) => Provenance::Unstamped,
         Err(error) => Provenance::Unread(error.message),
+    }
+}
+
+pub(crate) fn sections(
+    ctx: &QueryCtx,
+    height: u64,
+    page: &PageRequest,
+) -> Result<PageResponse<Sectioned>, Error> {
+    let listing = page.listing(ctx, b"sections".to_vec())?;
+    let entries = listing.reply(
+        at(ctx, height)?
+            .into_iter()
+            .map(|entry| (entry.program.as_bytes().to_vec(), entry)),
+    );
+    let items = entries
+        .items
+        .into_iter()
+        .map(|entry| Sectioned {
+            layout: section_layout(ctx, entry.code),
+            program: entry.program,
+            code: entry.code,
+        })
+        .collect();
+    Ok(PageResponse {
+        height: entries.height,
+        items,
+        next: entries.next,
+    })
+}
+
+fn section_layout(ctx: &QueryCtx, code: BlobId) -> SectionLayout {
+    match ::program::section::list(ctx, code) {
+        Ok(Some(customs)) => SectionLayout::Module(
+            customs
+                .into_iter()
+                .map(|custom| CodeSection {
+                    name: custom.name,
+                    offset: custom.offset,
+                    len: custom.len,
+                })
+                .collect(),
+        ),
+        Ok(None) => SectionLayout::NoModule,
+        Err(error) => SectionLayout::Unread(error.message),
     }
 }
 

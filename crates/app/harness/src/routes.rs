@@ -3,7 +3,7 @@
 //! placement with the call. Unplaced, it goes unpinned to the route's first served service.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, Reply as Wanted};
 use abi::role::egress::http;
-use resources::{AssignState, Isolation, Needs, OnLoss, Outcome, Pin, Placement, Spec};
+use resources::{AssignState, Isolation, Needs, OfferId, OnLoss, Outcome, Pin, Placement, Spec};
 use store::{PageRequest, PageResponse};
 
 use crate::budget::ORGANIZATION;
@@ -11,9 +11,10 @@ use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{
     ANSWERED, PICKS, PLACED, PLACING, PREFERRED, PROVIDER_ROUTES, Pick, Placed, ROUTES, Seat,
+    THREADS,
 };
 use crate::turns::serves;
-use crate::{Answerer, Route, Routed, ThreadRow, Wire};
+use crate::{AccountNumber, Answerer, PlacedTurn, Route, Routed, ThreadRow, Wire};
 
 const KIND: &str = "model.";
 
@@ -69,30 +70,68 @@ pub(crate) enum Picked {
     Place(Spec),
     Placing,
     Unserved(Vec<String>),
+    Kept(String),
 }
 
 fn kind_of(provider: &str) -> String {
     format!("{KIND}{provider}")
 }
 
-fn spec(ctx: &QueryCtx, thread: u64, provider: &str) -> Result<Spec, Error> {
-    let pin = PREFERRED.get(ctx, &thread)?.map(Pin::Prefer);
-    Ok(Spec {
+pub fn model_spec(provider: &str, preferred: Option<OfferId>) -> Spec {
+    Spec {
         kind: kind_of(provider),
         needs: Needs {
             units: 1,
             labels: Vec::new(),
-            pin,
+            pin: preferred.map(Pin::Prefer),
             isolation: Isolation::None,
             notarized: false,
         },
         class: String::new(),
         on_loss: OnLoss::Park,
         notify: None,
+    }
+}
+
+fn spec(ctx: &QueryCtx, thread: u64, provider: &str) -> Result<Spec, Error> {
+    Ok(model_spec(provider, PREFERRED.get(ctx, &thread)?))
+}
+
+pub(crate) fn placed(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<PlacedTurn>, Error> {
+    let rows = PLACED.range(ctx, page)?;
+    let mut turns = Vec::with_capacity(rows.items.len());
+    for (thread, placed) in rows.items {
+        let Some(row) = THREADS.get(ctx, &thread)? else {
+            continue;
+        };
+        let (service, account) = match placed.seat {
+            Seat::Offer { service, offer, .. } => (Some(service), Some(offer.name)),
+            Seat::Unplaced => (PICKS.get(ctx, &thread)?.map(|pick| pick.service), None),
+        };
+        turns.push(PlacedTurn {
+            thread,
+            agent: row.agent,
+            place: row.place,
+            service,
+            account,
+        });
+    }
+    Ok(PageResponse {
+        height: rows.height,
+        items: turns,
+        next: rows.next,
     })
 }
 
-pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<Picked, Error> {
+pub(crate) fn pick(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    reach: &Reach,
+    manager: AccountNumber,
+) -> Result<Picked, Error> {
     let kind = kind_of(&reach.provider);
     let held = PLACED.get(ctx, &thread.id)?;
     let other_kind = held.as_ref().is_some_and(|held| held.kind != kind);
@@ -112,18 +151,28 @@ pub(crate) fn pick(ctx: &ExecCtx, thread: &ThreadRow, reach: &Reach) -> Result<P
         Seat::Offer { offer, service, .. } => (service, Some(offer.name)),
         Seat::Unplaced => {
             let mut first = None;
+            let mut kept = None;
+            let mut open = Vec::new();
             for entry in &reach.services {
+                let listed = [entry.service.as_str()];
+                let refused = crate::providers::refused_to(ctx, listed, thread.agent, manager)?;
+                if let Some(refused) = refused {
+                    kept.get_or_insert(refused);
+                    continue;
+                }
+                open.push(entry.service.clone());
                 if serves(ctx, &entry.service)? {
                     first = Some(entry.service.clone());
                     break;
                 }
             }
-            match first {
-                Some(service) => (service, None),
-                None => {
-                    let services = reach.services.iter().map(|entry| entry.service.clone());
-                    return Ok(Picked::Unserved(services.collect()));
+            let every_service_kept = open.is_empty();
+            match (first, kept) {
+                (Some(service), _) => (service, None),
+                (None, Some(refused)) if every_service_kept => {
+                    return Ok(Picked::Kept(refused));
                 }
+                (None, _) => return Ok(Picked::Unserved(open)),
             }
         }
     };

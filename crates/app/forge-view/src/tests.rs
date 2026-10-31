@@ -28,6 +28,30 @@ fn reply(name: &str) -> Reply {
     borsh::from_slice(&bytes(name)).unwrap_or_else(|error| panic!("decode {name}: {error}"))
 }
 
+fn many_repos() -> Reply {
+    let mut many = reply("repos");
+    if let Reply::Repos { page, .. } = &mut many {
+        let first = page.items[0].clone();
+        let repo = |name: &str, owner: u64, refs: u64, active: u64| {
+            let mut info = first.clone();
+            info.name = name.to_owned();
+            info.repo.owner = forge::Principal::Account(owner);
+            info.repo.refs_count = refs;
+            info.repo.last_activity = active;
+            info
+        };
+        page.items = vec![
+            repo("app", 2, 233, 1_172_940),
+            repo("core", 1, 96, 1_170_512),
+            repo("design", 2, 7, 1_088_406),
+            first.clone(),
+            repo("programs", 1, 412, 1_173_388),
+            repo("services", 9, 18, 990_215),
+        ];
+    }
+    many
+}
+
 fn refusal(name: &str) -> view::host::Error {
     let refusal: abi::Refusal =
         borsh::from_slice(&bytes(name)).unwrap_or_else(|error| panic!("decode {name}: {error}"));
@@ -47,6 +71,7 @@ fn change_fixture(mode: &str) -> &'static str {
 fn answer(query: &Query, mode: &str) -> Reply {
     match query {
         Query::Repos { .. } if mode == "empty" => reply("repos-empty"),
+        Query::Repos { .. } if mode == "many" => many_repos(),
         Query::Repos { .. } => reply("repos"),
         Query::Repo { .. } => reply("repo"),
         Query::Archived { .. } if mode == "archived" => reply("archived"),
@@ -72,6 +97,7 @@ fn answer(query: &Query, mode: &str) -> Reply {
         Query::Tree { path, .. } if path.is_empty() => reply("tree-next"),
         Query::Tree { .. } => reply("tree-directory"),
         Query::Blob { oid, .. } => match oid.as_str() {
+            screen_tests::RUST_OID => screen_tests::rust_blob(),
             "95d586e774a04676a07a142f0e2f97a4f32562cb" => reply("blob-binary"),
             "b90a09e55e43808905fe881245853c1b35b3fb82" => reply("blob-oversize"),
             _ => reply("blob"),
@@ -157,7 +183,9 @@ fn release_diff(files: u64, lines: u64) -> Reply {
                     kind: forge::LineKind::Added,
                     old_line: None,
                     new_line: Some(at + 1),
-                    bytes: format!("pub fn f{n}_{at}(x: u64) -> u64 {{ x ^ {at} }}\n").into_bytes(),
+                    text: forge::LineText::Utf8(format!(
+                        "pub fn f{n}_{at}(x: u64) -> u64 {{ x ^ {at} }}\n"
+                    )),
                 })
                 .collect();
             forge::FileDiff {
@@ -1134,7 +1162,7 @@ fn a_repo_opens_on_its_readme_and_code_holds_the_tree() {
     cx.run_until_parked();
     assert!(cx.find("forge-blob-markdown").is_some());
     assert!(cx.find("forge-blob-lines").is_none());
-    cx.simulate_click("forge-blob-close");
+    cx.simulate_click("forge-editor-tab-close-0");
     cx.run_until_parked();
     view.read(|forge| assert!(forge.nav().blob.is_none()));
 }
@@ -1340,6 +1368,7 @@ fn an_oversize_blob_is_a_header_not_a_body() {
     cx.run_until_parked();
     assert!(cx.has_text("Too large to show"), "{:?}", cx.texts());
     assert!(cx.find("forge-blob-lines").is_none());
+    assert!(cx.find("forge-editor-edit").is_none());
     cx.update(&view, |forge, _, cx| {
         forge.open_file(
             b"image.bin".to_vec(),
@@ -1349,6 +1378,55 @@ fn an_oversize_blob_is_a_header_not_a_body() {
     });
     cx.run_until_parked();
     assert!(cx.has_text("Binary file"));
+    assert!(cx.find("forge-editor-edit").is_none());
+}
+
+#[test]
+fn an_edit_holds_its_tab_and_a_moved_branch_turns_its_commit_to_a_new_branch() {
+    let (mut cx, view) = opened("default");
+    cx.simulate_click("forge-ref-picker");
+    cx.simulate_click("forge-ref-refs/heads/clean");
+    cx.simulate_click("forge-tab-code");
+    cx.run_until_parked();
+    cx.update(&view, |forge, _, cx| {
+        forge.open_file(
+            b"src/config.rs".to_vec(),
+            screen_tests::RUST_OID.to_owned(),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    assert!(cx.find("forge-editor-edit").is_some());
+    cx.update(&view, |forge, _, cx| {
+        use crate::editor::{Destination, Saving};
+        forge.edit_file(cx);
+        let rev = forge.editor.edit.as_ref().map(|edit| edit.rev.clone());
+        assert_eq!(rev, Some(b"refs/heads/clean".to_vec()));
+        let at = forge
+            .editor_tabs()
+            .iter()
+            .position(|tab| tab.path == b"src/config.rs")
+            .unwrap();
+        forge.close_tab(at, cx);
+        assert_eq!(forge.editor_tabs().len(), 1);
+        assert!(forge.editor.edit.is_some());
+        forge.open_commit_form(cx);
+        forge.pick_destination(Destination::Browsed, cx);
+        let clean = b"refs/heads/clean".to_vec();
+        let pushed = Ok(crate::commit::Pushed::Behind);
+        forge.committed(pushed, clean.clone(), clean.clone(), "m".to_owned(), cx);
+        let destination = forge.editor.commit.as_ref().map(|form| form.destination);
+        assert_eq!(destination, Some(Destination::NewBranch));
+        assert!(matches!(forge.editor.saving, Some(Saving::Failed(_))));
+        let refused = Ok(crate::commit::Pushed::Refused("stale info".to_owned()));
+        forge.committed(refused, clean.clone(), clean, "m".to_owned(), cx);
+        let said = match &forge.editor.saving {
+            Some(Saving::Failed(said)) => said.clone(),
+            _ => String::new(),
+        };
+        assert!(said.ends_with("was refused: stale info"), "{said}");
+        assert!(forge.editor.edit.is_some());
+    });
 }
 
 fn marked(node: &wire::Node) -> Vec<(String, bool)> {
@@ -1682,7 +1760,7 @@ fn narrow_side_panes_do_not_follow_the_repositories_toggle() {
         cx.find("forge-tree").is_none(),
         "the tree does not follow the rail"
     );
-    cx.simulate_click("forge-blob-close");
+    cx.simulate_click("forge-editor-tab-close-0");
     cx.run_until_parked();
     assert!(
         cx.find("forge-tree").is_some(),
@@ -1728,7 +1806,7 @@ fn the_repositories_keep_their_table_at_the_width_a_window_opens() {
         assert!(column(&cx).is_some(), "activity column at {width}");
         assert!(cx.find("forge-narrow-bar").is_none(), "bar at {width}");
     }
-    cx.simulate_resize(600., 600.);
+    cx.simulate_resize(560., 600.);
     cx.run_until_parked();
     assert!(cx.find("forge-repos-columns").is_none());
     assert!(
@@ -1929,7 +2007,11 @@ fn the_small_press_targets_are_at_least_24_px_each_way() {
 }
 
 pub(crate) fn pixels(length: Option<impl std::fmt::Display>) -> Option<f32> {
-    length?.to_string().strip_suffix("px")?.parse().ok()
+    let length = length?.to_string();
+    match length.strip_suffix("rem") {
+        Some(rems) => Some(rems.parse::<f32>().ok()? * view::design::ROOT as f32),
+        None => length.strip_suffix("px")?.parse().ok(),
+    }
 }
 
 pub(crate) fn control(cx: &TestAppContext, key: &str) -> wire::ContainerNode {
@@ -2750,7 +2832,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     });
     assert_eq!(
         configured.keys().collect::<Vec<_>>(),
-        ["Repo", "Repos"],
+        ["Repo", "Repos", "ReviewRequests"],
         "{configured:?}"
     );
     let chat = costs(&mut costed, "Readme tab, one Changes<chat> item", |c| {
@@ -3129,4 +3211,102 @@ fn a_hidden_pane_reads_nothing_until_it_shows_again() {
     heads.visible.send(true);
     cx.run_until_parked();
     assert!(cx.host().requests::<Ask>().len() > asked);
+}
+
+#[test]
+fn review_bodies_and_replies_render_markdown_on_both_designs() {
+    const TEXT: &str = "**Review finding** with `inline`\n\n```rust\nlet fixed = true;\n```\n\n| Result | State |\n| --- | --- |\n| Check | Good |";
+    const REPLY: &str = "**Review finding** with `inline`, cc <@4>\n```rust\nlet fixed = true;\n```\n| Result | State |\n| --- | --- |\n| Check | Good |";
+    for phone in [false, true] {
+        let (mut cx, view) = booted("reviewed");
+        cx.host().handle::<Ask>(|query| {
+            let mut reply = answer(&query, "reviewed");
+            if let Reply::Change { reviews, .. } = &mut reply {
+                for review in &mut reviews.items {
+                    review.draft.body = TEXT.into();
+                }
+            }
+            Ok(reply)
+        });
+        cx.host().handle::<ProgramQuery<chat::Chat>>(|query| {
+            let mut reply = chat_answer(query);
+            if let chat::Reply::Roots(page) = &mut reply {
+                for row in &mut page.items {
+                    if row.text == "Reading it now" {
+                        row.blocks = chat::parse_message(REPLY);
+                        row.text = chat::plain_text(&row.blocks);
+                    }
+                }
+            }
+            Ok(reply)
+        });
+        if phone {
+            cx.simulate_touch(true);
+            cx.simulate_resize(390., 844.);
+            cx.run_until_parked();
+        }
+        let repo = if phone {
+            "forge-repo-project"
+        } else {
+            "forge-repo-project-open"
+        };
+        cx.simulate_click(repo);
+        cx.run_until_parked();
+        cx.simulate_click("forge-tab-changes");
+        cx.run_until_parked();
+        let change = if phone {
+            "forge-change-project-1"
+        } else {
+            "forge-change-1"
+        };
+        cx.simulate_click(change);
+        cx.run_until_parked();
+        let (reviews, reply) = view.read(|forge| {
+            let (_, _, _, reviews) = forge.change().expect("loaded change");
+            let reviews: Vec<_> = reviews
+                .items
+                .iter()
+                .map(|review| format!("forge-review-body-{}", review.id))
+                .collect();
+            let rows = forge.conversation().expect("loaded replies");
+            let reply = rows
+                .iter()
+                .find(|row| row.blocks == chat::parse_message(REPLY))
+                .expect("reply fixture");
+            (reviews, format!("forge-message-body-{}", reply.message_id))
+        });
+        assert!(!reviews.is_empty());
+        for id in reviews.iter().chain([&reply]) {
+            assert!(
+                cx.find(&format!("{id}-1-code")).is_some(),
+                "{id} code, phone={phone}"
+            );
+            assert!(
+                cx.find(&format!("{id}-2-table")).is_some(),
+                "{id} table, phone={phone}"
+            );
+        }
+        assert!(
+            cx.has_text("Review finding with inline, cc @Tal"),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(!cx.texts().iter().any(|text| text.contains("<@4>")));
+        assert!(
+            cx.has_text("Review finding with inline"),
+            "{:?}",
+            cx.texts()
+        );
+        assert!(
+            !cx.texts()
+                .iter()
+                .any(|text| text.contains("**Review finding**"))
+        );
+        let verdict = if phone {
+            crate::state::verdict_label(forge::Verdict::RequestChanges)
+        } else {
+            "requested changes"
+        };
+        assert!(cx.has_text(verdict));
+    }
 }

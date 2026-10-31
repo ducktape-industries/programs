@@ -1,12 +1,13 @@
-//! chat's paragraphs read as the shared markdown model where they spell one: a run of `| … |`
-//! lines under a `|---|` row is a table, a `# ` line a heading. Chat keeps each line as typed,
-//! one block per line; a view reads these at display time, as it reads list items.
+//! What a message's blocks draw as: chat's own, a gallery, a page, or the table or heading
+//! `chat::document` reads out of the paragraphs that spell one (a mention in it pressing through
+//! to its account).
 use std::rc::Rc;
 
+use chat::document::{self, Mentions};
 use chat::message::Attachment;
 use chat::view::Names;
-use chat::{Block, Mark, Principal, Span};
-use markdown::{Marks, OnLink, Text};
+use chat::{Block, Mark, Principal};
+use markdown::OnLink;
 use view::prelude::*;
 
 use crate::Chat;
@@ -19,6 +20,25 @@ pub(crate) enum Piece<'a> {
     Markdown(markdown::Block),
     Artifact(String),
     Site(String),
+    Linked(String, usize),
+    Code(String, forge::CodeLink, usize),
+    Spec(&'a str),
+}
+
+impl Piece<'_> {
+    pub(crate) fn folds(&self, chat: &Chat) -> bool {
+        match self {
+            Piece::Chat(Block::Attachment(_) | Block::Details { .. }) => false,
+            Piece::Chat(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
+            Piece::Chat(_) | Piece::Markdown(_) => true,
+            Piece::Gallery(_)
+            | Piece::Artifact(_)
+            | Piece::Site(_)
+            | Piece::Linked(..)
+            | Piece::Code(..)
+            | Piece::Spec(_) => false,
+        }
+    }
 }
 
 pub(crate) fn pieces<'a>(
@@ -51,19 +71,34 @@ pub(crate) fn pieces<'a>(
             at += 1;
             continue;
         }
-        if let Some((rows, taken)) = table(&blocks[at..], names) {
+        let table = document::table(&blocks[at..], names, Mentions::PressThroughToAccount);
+        if let Some((rows, taken)) = table {
             out.push((at, Piece::Markdown(markdown::Block::Table(rows))));
             at += taken;
             continue;
         }
-        let piece = match heading(&blocks[at], names) {
+        let heading = document::heading(&blocks[at], names, Mentions::PressThroughToAccount);
+        let piece = match heading {
             Some((level, text)) => Piece::Markdown(markdown::Block::Heading(level, text)),
-            None => match artifact(&blocks[at], chain).filter(|_| pages) {
-                Some(link) => Piece::Artifact(link),
-                None => Piece::Chat(&blocks[at]),
+            None => match lone_code_link(&blocks[at], chain).filter(|_| pages) {
+                Some((url, link)) => Piece::Code(url, link, 0),
+                None => match artifact(&blocks[at], chain).filter(|_| pages) {
+                    Some(link) => Piece::Artifact(link),
+                    None => match spec_source(&blocks[at]) {
+                        Some(source) => Piece::Spec(source),
+                        None => Piece::Chat(&blocks[at]),
+                    },
+                },
             },
         };
+        let whole = matches!(piece, Piece::Artifact(_) | Piece::Code(..));
         out.push((at, piece));
+        if pages && !whole {
+            let linked = linked_pages(&blocks[at], chain).into_iter().enumerate();
+            out.extend(linked.map(|(n, link)| (at, Piece::Linked(link, n))));
+            let code = code_links(&blocks[at], chain).into_iter().enumerate();
+            out.extend(code.map(|(n, (url, link))| (at, Piece::Code(url, link, n))));
+        }
         let site = site_page(&blocks[at], chain, sites).filter(|_| pages);
         out.extend(site.map(|link| (at, Piece::Site(link))));
         at += 1;
@@ -72,11 +107,11 @@ pub(crate) fn pieces<'a>(
 }
 
 // A press on a link or a mention in a markdown block, opened as one in a
-// paragraph is (`message::line`).
+// paragraph is (`message::drawn_line`).
 pub(crate) fn opens(cx: &mut Context<Chat>) -> OnLink {
     Rc::new(cx.listener(|chat, target: &String, _, cx| {
         cx.notify();
-        chat.open_pressed(target.clone(), cx);
+        chat.open_link(target.clone(), cx);
     }))
 }
 
@@ -88,6 +123,10 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
         }
         _ => return None,
     };
+    page_link(lone_link(spans)?, chain)
+}
+
+fn lone_link(spans: &[chat::Span]) -> Option<&String> {
     let mut url = None;
     for span in spans {
         let link = span.marks.iter().find_map(|mark| match mark {
@@ -101,7 +140,66 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
             None => return None,
         }
     }
-    let url = url?;
+    url
+}
+
+fn lone_code_link(block: &Block, chain: &str) -> Option<(String, forge::CodeLink)> {
+    let Block::Paragraph(spans) = block else {
+        return None;
+    };
+    let url = lone_link(spans)?;
+    Some((url.clone(), code_link(url, chain)?))
+}
+
+pub(crate) fn code_links(block: &Block, chain: &str) -> Vec<(String, forge::CodeLink)> {
+    let Block::Paragraph(spans) = block else {
+        return Vec::new();
+    };
+    let mut found: Vec<(String, forge::CodeLink)> = Vec::new();
+    let targets = spans
+        .iter()
+        .flat_map(|span| &span.marks)
+        .filter_map(|mark| match mark {
+            Mark::Link(target) => Some(target),
+            _ => None,
+        });
+    for target in targets {
+        let seen = found.iter().any(|(url, _)| url == target);
+        let link = code_link(target, chain).filter(|_| !seen);
+        found.extend(link.map(|link| (target.clone(), link)));
+    }
+    found
+}
+
+fn code_link(url: &str, chain: &str) -> Option<forge::CodeLink> {
+    let link = ducklink::Link::parse(url).ok()?;
+    let on_this_chain = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
+    let to_forge = link.program == forge::PROGRAM;
+    match on_this_chain && to_forge {
+        true => forge::code_link(&link.tail),
+        false => None,
+    }
+}
+
+fn linked_pages(block: &Block, chain: &str) -> Vec<String> {
+    let Block::Paragraph(spans) = block else {
+        return Vec::new();
+    };
+    let mut pages: Vec<String> = Vec::new();
+    for span in spans {
+        for mark in &span.marks {
+            if let Mark::Link(target) = mark
+                && let Some(link) = page_link(target, chain)
+                && !pages.contains(&link)
+            {
+                pages.push(link);
+            }
+        }
+    }
+    pages
+}
+
+fn page_link(url: &str, chain: &str) -> Option<String> {
     let link = ducklink::Link::parse(url).ok()?;
     if chain.parse::<ducklink::ChainId>().ok()? != link.chain {
         return None;
@@ -111,7 +209,17 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
         ("blobs", [hex]) => hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()),
         _ => false,
     };
-    page.then(|| url.clone())
+    page.then(|| url.to_owned())
+}
+
+fn spec_source(block: &Block) -> Option<&str> {
+    match block {
+        Block::Code {
+            lang: Some(lang),
+            text,
+        } if json_render::is_spec_fence(lang) => Some(text),
+        _ => None,
+    }
 }
 
 fn site_page(block: &Block, chain: &str, sites: &dyn Fn(&Attachment) -> bool) -> Option<String> {
@@ -128,137 +236,11 @@ fn names_a_page(name: &str) -> bool {
     name.ends_with(".html") || name.ends_with(".htm")
 }
 
-// The table the blocks open with, GFM's: a row, a separator row of as many
-// cells, and every row under them, each padded or cut to the header's
-// width; and how many blocks it took.
-fn table(blocks: &[Block], names: &Names) -> Option<(Vec<Vec<Text>>, usize)> {
-    let [Block::Paragraph(head), Block::Paragraph(rule), rest @ ..] = blocks else {
-        return None;
-    };
-    let head = row(head, names)?;
-    let rule = row(rule, names)?;
-    if rule.len() != head.len() || !rule.iter().all(|cell| is_rule(&cell.text)) {
-        return None;
-    }
-    let width = head.len();
-    let mut rows = vec![head];
-    for block in rest {
-        let Block::Paragraph(spans) = block else {
-            break;
-        };
-        let Some(mut cells) = row(spans, names) else {
-            break;
-        };
-        cells.resize(width, Text::default());
-        rows.push(cells);
-    }
-    let taken = rows.len() + 1;
-    Some((rows, taken))
-}
-
-// A line that opens with `|`, as its cells: split at each `|` that is not
-// escaped (`\|` is a pipe in a cell), the empty cell before the first and
-// after a closing `|` dropped, each cell trimmed with its marks kept.
-fn row(spans: &[Span], names: &Names) -> Option<Vec<Text>> {
-    if !spans.first()?.text.trim_start().starts_with('|') {
-        return None;
-    }
-    let mut cells = vec![Text::default()];
-    for span in spans {
-        let (words, marks) = run(span, names);
-        let mut rest = words.as_str();
-        while let Some(at) = cell_end(rest) {
-            push(&mut cells, &rest[..at], &marks);
-            cells.push(Text::default());
-            rest = &rest[at + 1..];
-        }
-        push(&mut cells, rest, &marks);
-    }
-    cells.remove(0);
-    if cells.last().is_some_and(|cell| cell.text.trim().is_empty()) {
-        cells.pop();
-    }
-    let cells: Vec<Text> = cells.iter().map(Text::trimmed).collect();
-    (!cells.is_empty()).then_some(cells)
-}
-
-fn push(cells: &mut [Text], words: &str, marks: &Marks) {
-    if let Some(cell) = cells.last_mut() {
-        cell.push(&words.replace("\\|", "|"), marks.clone());
-    }
-}
-
-// Where the cell that `text` starts in ends: its first unescaped `|`.
-fn cell_end(text: &str) -> Option<usize> {
-    let mut escaped = false;
-    for (at, c) in text.char_indices() {
-        match c {
-            '|' if !escaped => return Some(at),
-            '\\' => escaped = !escaped,
-            _ => escaped = false,
-        }
-    }
-    None
-}
-
-// A separator cell: dashes, a colon either side for its alignment.
-fn is_rule(cell: &str) -> bool {
-    let cell = cell.strip_prefix(':').unwrap_or(cell);
-    let cell = cell.strip_suffix(':').unwrap_or(cell);
-    !cell.is_empty() && cell.bytes().all(|byte| byte == b'-')
-}
-
-// A paragraph opening with one to six `#` and a space: its level and the
-// rest of it.
-fn heading(block: &Block, names: &Names) -> Option<(usize, Text)> {
-    let Block::Paragraph(spans) = block else {
-        return None;
-    };
-    let first = spans.first().filter(|span| span.marks.is_empty())?;
-    let level = first.text.bytes().take_while(|byte| *byte == b'#').count();
-    let rest = first.text[level..].strip_prefix(' ')?;
-    if !(1..=6).contains(&level) {
-        return None;
-    }
-    let mut text = Text::default();
-    text.push(rest, Marks::default());
-    for span in &spans[1..] {
-        let (words, marks) = run(span, names);
-        text.push(&words, marks);
-    }
-    let text = text.trimmed();
-    (!text.text.is_empty()).then_some((level, text))
-}
-
-// A span's words as the reader sees them (a mention by its name) and its
-// marks: a link, or a mention of an account, presses through as chat's own
-// runs do (`Chat::open_pressed`), the link first.
-fn run(span: &Span, names: &Names) -> (String, Marks) {
-    let mut words = span.text.clone();
-    let mut marks = Marks::default();
-    let mut mention = None;
-    for mark in &span.marks {
-        match mark {
-            Mark::Bold => marks.bold = true,
-            Mark::Italic => marks.italic = true,
-            Mark::Code => marks.code = true,
-            Mark::Citation(_) => {}
-            Mark::Link(url) => marks.link = Some(url.clone()),
-            Mark::Mention(principal) => {
-                words = names.mention(principal);
-                if let Principal::Account(account) = principal {
-                    mention = Some(account.to_string());
-                }
-            }
-        }
-    }
-    marks.link = marks.link.or(mention);
-    (words, marks)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chat::Span;
+    use markdown::{Marks, Text};
 
     fn plain(text: &str) -> Block {
         Block::paragraph(text)
@@ -331,6 +313,92 @@ mod tests {
         );
         assert!(matches!(pieces[2].1, Piece::Chat(Block::Paragraph(_))));
         assert!(matches!(pieces[3].1, Piece::Chat(Block::Paragraph(_))));
+    }
+
+    #[test]
+    fn a_page_linked_inside_a_sentence_draws_under_its_paragraph() {
+        let chain = "duckpond-725bcad1";
+        let board = "duck://duckpond-725bcad1/files/shared/design/telegram.html";
+        let linked = |url: &str| Span {
+            text: url.into(),
+            marks: vec![Mark::Link(url.into())],
+        };
+        let sentence = Block::Paragraph(vec![
+            Span::plain("The proposal is "),
+            linked(board),
+            Span::plain(", beside "),
+            linked(board),
+            Span::plain(" and "),
+            linked("duck://duckpond-725bcad1/files/shared/notes.md"),
+            Span::plain("."),
+        ]);
+        let alone = Block::Paragraph(vec![linked(board)]);
+        let blocks = vec![sentence, alone];
+        let pieces = pieces(&blocks, &Names::empty(), chain, None, &|_| false);
+        assert_eq!(
+            pieces.len(),
+            3,
+            "the sentence, its page once, the lone link"
+        );
+        assert!(matches!(pieces[0], (0, Piece::Chat(Block::Paragraph(_)))));
+        let (0, Piece::Linked(link, 0)) = &pieces[1] else {
+            panic!("the sentence's page under it");
+        };
+        assert_eq!(link, board);
+        assert!(
+            matches!(&pieces[2], (1, Piece::Artifact(link)) if link == board),
+            "a link alone on its line is still the page in its place"
+        );
+        let foreign = Principal::Foreign(chat::Foreign {
+            network: [0x22; 32],
+            account: 18,
+        });
+        let pieces = super::pieces(
+            &blocks[..1],
+            &Names::empty(),
+            chain,
+            Some(&foreign),
+            &|_| false,
+        );
+        assert_eq!(pieces.len(), 1, "another network's sentence draws no page");
+    }
+
+    #[test]
+    fn a_code_link_is_a_card_in_its_place_alone_and_under_its_sentence() {
+        let chain = "duckpond-725bcad1";
+        let code = "duck://duckpond-725bcad1/forge/programs/blob/26607f522099476177a45a8058a93108fba5a84d/src/lib.rs/L3-L9";
+        let linked = |url: &str| Span {
+            text: url.into(),
+            marks: vec![Mark::Link(url.into())],
+        };
+        let sentence = Block::Paragraph(vec![
+            Span::plain("See "),
+            linked(code),
+            Span::plain(" and "),
+            linked(code),
+            Span::plain("."),
+        ]);
+        let alone = Block::Paragraph(vec![linked(code)]);
+        let elsewhere = Block::paragraph(
+            "duck://duckpond-725bcad2/forge/programs/blob/26607f522099476177a45a8058a93108fba5a84d/src/lib.rs/L3",
+        );
+        let blocks = vec![sentence, alone, elsewhere];
+        let pieces = pieces(&blocks, &Names::empty(), chain, None, &|_| false);
+        assert_eq!(
+            pieces.len(),
+            4,
+            "the sentence, its card once, the lone card, the other chain's line"
+        );
+        assert!(matches!(pieces[0], (0, Piece::Chat(Block::Paragraph(_)))));
+        let (0, Piece::Code(url, link, 0)) = &pieces[1] else {
+            panic!("the sentence's card under it");
+        };
+        assert_eq!((url.as_str(), link.first, link.last), (code, 3, 9));
+        let (1, Piece::Code(url, _, 0)) = &pieces[2] else {
+            panic!("the lone link's card in its place");
+        };
+        assert_eq!(url, code);
+        assert!(matches!(pieces[3], (2, Piece::Chat(Block::Paragraph(_)))));
     }
 
     #[test]

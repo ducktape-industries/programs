@@ -102,12 +102,13 @@ by_variant! {
         Overlay { id, label, style, on_dismiss, children },
         Sheet { id, label, style, detents, on_dismiss, child },
         Canvas { style, commands },
-        Web { id, url, style, revision, commands, on_state },
+        Web { id, url, style, revision, commands, on_state, serves, on_socket, on_open },
         Camera { id, style, device, mirror, object_fit, on_state, publish },
         Microphone {
             id, style, device, output, monitor, revision, commands, on_state, publish, muted,
         },
         Remote { id, style, track, media, on_state },
-        Artifact { id, link, style },
+        Artifact { id, link, style, open },
+        Screen { id, style, object_fit, on_state, publish, audio },
     ],
 }

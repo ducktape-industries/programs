@@ -17,6 +17,10 @@ pub type Callback<V> = Rc<dyn Fn(&mut V, &mut Window, &mut Context<V>)>;
 
 pub(crate) type Globals = std::collections::HashMap<TypeId, Rc<dyn Any>>;
 
+/// What a view runs once when the frame it asked for is drawn ([`Window::request_animation_frame`]).
+pub(crate) type AnimationFrameCallback =
+    Box<dyn FnOnce(&crate::AnimationFrame, &mut Window, &mut App)>;
+
 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
 pub(crate) type Root = (u64, fn(&dyn Any) -> Vec<u8>);
 
@@ -53,9 +57,13 @@ pub(crate) struct AppState {
     /// The size the view is laid out in, as the host last said
     /// (`Event::Viewport`): what [`Window::viewport_size`] reads.
     pub viewport: Cell<gpui::Size<gpui::Pixels>>,
+    pub rem: Cell<gpui::Pixels>,
     /// The device's primary pointer is a finger, as the host last said
     /// (`Event::Pointer`): what [`Window::touch`] reads.
     pub touch: Cell<bool>,
+    pub animation_frames: RefCell<Vec<(u64, AnimationFrameCallback)>>,
+    pub next_animation_frame: Cell<u64>,
+    pub event_at: Cell<Option<std::time::Duration>>,
 }
 impl App {
     pub(crate) fn styles(&self) -> crate::wire::Styles {
@@ -96,7 +104,11 @@ impl App {
                 #[cfg(all(debug_assertions, not(target_arch = "wasm32")))]
                 root: Cell::new(None),
                 viewport: Cell::default(),
+                rem: Cell::new(gpui::px(crate::design::ROOT as f32)),
                 touch: Cell::default(),
+                animation_frames: RefCell::default(),
+                next_animation_frame: Cell::new(0),
+                event_at: Cell::new(None),
             }),
         }
     }

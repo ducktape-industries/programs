@@ -56,6 +56,10 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             _ => thread_needs(ctx, *thread)?,
         },
         Op::Renew { thread } => thread_needs(ctx, *thread)?,
+        Op::Bind { thread, .. } => thread_needs(ctx, *thread)?,
+        Op::Record { thread, .. } => thread_needs(ctx, *thread)?,
+        Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
+        Op::OpenExternal { agent, .. } => vec![Need::write(conversation_key(*agent))],
         Op::NewThread { agent } if sent_by_agent(ctx, *agent) => Vec::new(),
         Op::NewThread { agent } | Op::ForkThread { agent } => match harnessed_agent(ctx, *agent)? {
             Some(_) => vec![Need::write(conversation_key(*agent))],
@@ -63,6 +67,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         },
         Op::Attributed(_)
         | Op::Streamed { .. }
+        | Op::StreamedBatch { .. }
         | Op::OpenThread { .. }
         | Op::Book { .. }
         | Op::Unbook { .. }
@@ -79,12 +84,21 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AdoptOwners { .. }
         | Op::SetRoute { .. }
         | Op::RemoveRoute { .. }
+        | Op::ListModels { .. }
+        | Op::ServeManaged { .. }
+        | Op::ShareService { .. }
+        | Op::SetContext { .. }
+        | Op::IndexUsage { .. }
+        | Op::FillUsageHours { .. }
+        | Op::FillUsageStats { .. }
+        | Op::IndexChannels { .. }
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
-        | Op::RunEnded { .. }
         | Op::StoreTranscripts { .. }
         | Op::RetirePromises { .. }
-        | Op::Sweep => Vec::new(),
+        | Op::Sweep
+        | Op::RunCall { .. }
+        | Op::RetireWaits { .. } => Vec::new(),
     })
 }
 

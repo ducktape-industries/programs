@@ -1,7 +1,7 @@
 //! Burst disclosure preserves original messages and their navigation.
 use super::*;
 
-fn program_rows() -> Vec<MsgRow> {
+fn failing_rows() -> Vec<MsgRow> {
     let mut failed = notice_row(1, 9);
     failed.time = 1;
     let mut passed = notice_row(2, 9);
@@ -11,6 +11,15 @@ fn program_rows() -> Vec<MsgRow> {
         notice.detail = "all checks passed".into();
     }
     vec![failed, passed, row(3, 7, "human interruption")]
+}
+
+fn program_rows() -> Vec<MsgRow> {
+    let mut rows = failing_rows();
+    if let chat::Block::Notice(notice) = &mut rows[0].blocks[0] {
+        notice.status = chat::message::Status::Running;
+        notice.detail = "build started".into();
+    }
+    rows
 }
 
 fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
@@ -25,7 +34,7 @@ fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
         ]));
         chat.reads.boundary = 0;
         let room = chat.room.as_mut().unwrap();
-        room.messages = Loadable::Ready(rows);
+        room.messages = super::ready(rows);
         room.has_older = false;
         cx.notify();
     });
@@ -33,24 +42,21 @@ fn install(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
 }
 
 #[test]
-fn a_burst_counts_failures_and_expands_original_rows() {
+fn a_burst_holding_a_failure_starts_open_and_closes_on_toggle() {
     let (mut cx, view) = opened();
-    let rows = program_rows();
+    let rows = failing_rows();
     install(&mut cx, &view, rows.clone());
     assert!(cx.find("chat-burst-m1-toggle").is_some());
-    assert!(cx.find("chat-message-m2-row").is_none());
-    assert!(cx.has_text("gates · 2 messages · 1 failed"));
-    assert!(!cx.texts().iter().any(|text| text.contains("exit code 1")));
-    assert!(!cx.has_text("all checks passed"));
-    assert!(cx.find("chat-message-m3-row").is_some());
-    cx.simulate_click("chat-burst-m1-toggle");
-    cx.run_until_parked();
+    assert!(cx.has_text("Hide messages"));
     assert!(cx.find("chat-message-m1-row").is_some());
     assert!(cx.find("chat-message-m2-row").is_some());
     assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
-    assert!(cx.has_text("Hide messages"));
+    assert!(cx.find("chat-message-m3-row").is_some());
     view.read(|chat| {
-        assert_eq!(chat.room.as_ref().unwrap().messages.ready().unwrap(), &rows);
+        assert_eq!(
+            &**chat.room.as_ref().unwrap().messages.ready().unwrap(),
+            &rows
+        );
         assert_eq!(
             chat.messages(Pane::Timeline)
                 .iter()
@@ -62,6 +68,27 @@ fn a_burst_counts_failures_and_expands_original_rows() {
     cx.simulate_click("chat-burst-m1-toggle");
     cx.run_until_parked();
     assert!(cx.find("chat-message-m2-row").is_none());
+    assert!(!cx.texts().iter().any(|text| text.contains("exit code 1")));
+    assert!(!cx.has_text("all checks passed"));
+    assert!(cx.has_text("gates · 2 messages · 1 failed"));
+    cx.simulate_click("chat-burst-m1-toggle");
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m2-row").is_some());
+}
+
+#[test]
+fn a_burst_without_a_failure_starts_closed_and_opens_on_toggle() {
+    let (mut cx, view) = opened();
+    install(&mut cx, &view, program_rows());
+    assert!(cx.find("chat-burst-m1-toggle").is_some());
+    assert!(cx.has_text("gates · 2 messages"));
+    assert!(cx.find("chat-message-m2-row").is_none());
+    assert!(!cx.has_text("all checks passed"));
+    cx.simulate_click("chat-burst-m1-toggle");
+    cx.run_until_parked();
+    assert!(cx.find("chat-message-m1-row").is_some());
+    assert!(cx.find("chat-message-m2-row").is_some());
+    assert!(cx.has_text("Hide messages"));
 }
 
 #[test]
@@ -192,7 +219,7 @@ fn the_thread_root_and_its_replies_are_not_one_burst() {
         replies[0].thread = Some(1);
         chat.room.as_mut().unwrap().thread = Some(crate::Thread {
             root: 1,
-            replies: Loadable::Ready(replies),
+            replies: super::ready(replies),
             ..Default::default()
         });
         cx.notify();
@@ -218,7 +245,7 @@ fn a_closed_group_includes_new_output_and_preserves_its_disclosure_choice() {
     cx.run_until_parked();
     assert!(cx.find("chat-message-m4-row").is_none());
     assert!(!cx.has_text("next output"));
-    assert!(cx.has_text("gates · 3 messages · 1 failed"));
+    assert!(cx.has_text("gates · 3 messages"));
 }
 
 #[test]
@@ -264,7 +291,7 @@ fn the_original_message_link_reveals_the_exact_middle_target() {
 #[test]
 fn notices_with_body_count_failures_before_a_later_result() {
     let (mut cx, view) = opened();
-    let mut rows = program_rows();
+    let mut rows = failing_rows();
     rows[0]
         .blocks
         .push(chat::Block::paragraph("failure context"));
@@ -273,15 +300,15 @@ fn notices_with_body_count_failures_before_a_later_result() {
         .push(chat::Block::paragraph("result context"));
     install(&mut cx, &view, rows);
     assert!(cx.find("chat-burst-m1-toggle").is_some());
-    assert!(cx.has_text("gates · 2 messages · 1 failed"));
-    assert!(!cx.has_text("failure context"));
-    assert!(!cx.has_text("all checks passed"));
-    cx.simulate_click("chat-burst-m1-toggle");
-    cx.run_until_parked();
+    assert!(cx.has_text("Hide messages"));
     assert!(cx.find("chat-message-m1-row").is_some());
     assert!(cx.find("chat-message-m2-row").is_some());
     assert!(cx.texts().iter().any(|text| text.contains("exit code 1")));
-    assert!(cx.has_text("Hide messages"));
+    cx.simulate_click("chat-burst-m1-toggle");
+    cx.run_until_parked();
+    assert!(cx.has_text("gates · 2 messages · 1 failed"));
+    assert!(!cx.has_text("failure context"));
+    assert!(!cx.has_text("all checks passed"));
 }
 
 #[test]

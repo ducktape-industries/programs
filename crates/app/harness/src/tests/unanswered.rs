@@ -102,13 +102,12 @@ fn a_post_in_its_place_answers_it_and_one_elsewhere_does_not() {
     chain.at(4, 0);
     posts_in(chain, "j-a", "toolu_p");
     chain.at(5, 0);
-    relay_back(chain, "toolu_p");
+    let_call_run(chain, "toolu_p");
     let (posted, failed) = result_of(chain, first, "toolu_p");
     assert!(!failed, "{posted}");
     chain.at(6, 0);
     ends(chain, "Posted.");
     chain.at(7, 0);
-    ends(chain, "It landed.");
     assert!(assigned(chain, SERVICE).is_empty());
     let general = posts(chain, first)
         .into_iter()
@@ -190,7 +189,7 @@ fn what_the_agent_only_listens_to_is_never_carried() {
     chain.at(3, 0);
     posts_in(chain, "general", "toolu_h");
     chain.at(4, 0);
-    relay_back(chain, "toolu_h");
+    let_call_run(chain, "toolu_h");
     chain.at(5, 0);
     ends(chain, "Said hi.");
     let listen = chat::Op::ChooseForMany {
@@ -228,13 +227,12 @@ fn a_reaction_on_its_message_answers_it() {
         "tool_use",
     );
     chain.at(5, 0);
-    relay_back(chain, "toolu_r");
+    let_call_run(chain, "toolu_r");
     let (reacted, failed) = result_of(chain, first, "toolu_r");
     assert!(!failed, "{reacted}");
     chain.at(6, 0);
     ends(chain, "Seen.");
     chain.at(7, 0);
-    ends(chain, "It landed.");
     let general = posts(chain, first)
         .into_iter()
         .find(|text| text.ends_with("answer me in general"))
@@ -277,13 +275,12 @@ fn a_reaction_in_its_direct_room_answers_what_was_said_there() {
     chain.at(4, 0);
     reacts(chain, &room);
     chain.at(5, 0);
-    relay_back(chain, "toolu_r");
+    let_call_run(chain, "toolu_r");
     let (reacted, failed) = result_of(chain, first, "toolu_r");
     assert!(!failed, "{reacted}");
     chain.at(6, 0);
     ends(chain, "Seen.");
     chain.at(7, 0);
-    ends(chain, "It landed.");
     let heard = posts(chain, first);
     assert!(
         heard
@@ -309,7 +306,7 @@ fn a_reaction_harness_cannot_read_for_the_agent_leaves_a_notice() {
     chain.at(3, 0);
     reacts(chain, &room);
     chain.at(4, 0);
-    relay_back(chain, "toolu_r");
+    let_call_run(chain, "toolu_r");
     let (reacted, failed) = result_of(chain, first, "toolu_r");
     assert!(!failed, "{reacted}");
     let noticed: Vec<String> = frames(chain, first)

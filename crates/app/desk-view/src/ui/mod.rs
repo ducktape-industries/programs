@@ -1,0 +1,870 @@
+//! The desk under a pointer, and the parts the phone draws alike: the threads that ask the reader
+//! something, blocked first then oldest, and a picked thread's asks as cards turned one at a time.
+pub(crate) mod phone;
+
+use view::design::Ladder;
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use crate::Desk;
+use crate::stacks::{Card, Reply, Stack};
+use crate::words;
+use view::design::{badge, button};
+
+const CARD_MAX_W: f64 = 720.;
+const SHOWN_REPLIES: usize = 2;
+
+pub(crate) fn card_page(
+    desk: &Desk,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let stack = desk.selected_stack().filter(|_| desk.card_open)?;
+    Some(
+        div()
+            .id("desk")
+            .flex_1()
+            .min_w(px(0.))
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .child(card_pane(desk, stack, true, cx, theme, ladder))
+            .into_any_element(),
+    )
+}
+
+pub(crate) fn list(
+    desk: &Desk,
+    side_by_side: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let order = desk.blocked_first_then_oldest_waiting_last();
+    let count = order.len();
+    let rows: Vec<AnyElement> = order
+        .iter()
+        .enumerate()
+        .map(|(shown_at, &at)| {
+            let picked = side_by_side && shown_at == desk.selected;
+            stack_row(desk, shown_at, &desk.stacks[at], picked, cx, theme, ladder)
+        })
+        .collect();
+    design::composite("desk-list", Role::ListBox, words::WAITING_ON_YOU)
+        .active(desk.selected, count)
+        .on_move(cx.processor(|desk, shown_at: usize, _, cx| {
+            desk.point_desk_stack(shown_at);
+            cx.notify();
+        }))
+        .on_press(cx.processor(|desk, shown_at: usize, _, cx| {
+            desk.select_desk_stack(shown_at);
+            cx.notify();
+        }))
+        .build()
+        .children(rows)
+}
+
+pub(crate) fn stack_row(
+    desk: &Desk,
+    shown_at: usize,
+    stack: &Stack,
+    picked: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let key = format!("desk-{}", stack.key());
+    let open = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.select_desk_stack(shown_at);
+        cx.notify();
+    });
+    let picture = desk.faces.of(stack.from, cx);
+    let theme_copy = *theme;
+    let head = div()
+        .flex()
+        .items_center()
+        .gap_1()
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .truncate()
+                .text_type(ladder.body)
+                .font_weight(view::FontWeight::MEDIUM)
+                .child(stack.title()),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(design::ago(desk.shown_now(), stack.oldest_ask())),
+        );
+    let waiting = stack.waiting_on_asker();
+    let foot = div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_1()
+        .child(
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(format!(
+                    "{} · {}",
+                    stack.author,
+                    words::plural_of(stack.cards.len(), "ask", "asks")
+                )),
+        )
+        .when(stack.blocked(), |foot| {
+            foot.child(badge(
+                format!("{key}-blocked"),
+                words::BLOCKED,
+                ladder,
+                theme.danger,
+                theme.danger_soft,
+            ))
+        })
+        .when(waiting > 0, |foot| {
+            foot.child(badge(
+                format!("{key}-waiting"),
+                words::waiting_on(&stack.author),
+                ladder,
+                theme.foreground,
+                theme.warning_soft,
+            ))
+        });
+    let row = design::row(key.clone(), ladder, theme)
+        .items_start()
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .cursor_pointer()
+        .bg(match picked {
+            true => theme.surface_raised,
+            false => theme.background,
+        })
+        .hover(move |style| style.bg(theme_copy.surface_raised))
+        .aria_label(stack.title())
+        .aria_selected(picked)
+        .on_click(open)
+        .child(design::lead(face(
+            &stack.author,
+            stack.agent,
+            picture,
+            ladder.avatar,
+            theme,
+        )))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(head)
+                .child(
+                    div()
+                        .truncate()
+                        .text_type(ladder.secondary)
+                        .child(stack.headers()),
+                )
+                .child(foot),
+        );
+    design::item(row, Role::ListBoxOption, picked).into_any_element()
+}
+
+fn card_pane(
+    desk: &Desk,
+    stack: &Stack,
+    alone: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement {
+    let key = format!("desk-{}", stack.key());
+    let back = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.close_desk_card();
+        cx.notify();
+    });
+    let all_asks = button(format!("{key}-all"), words::ALL_ASKS, ladder, theme, back)
+        .kind(design::Kind::Quiet)
+        .small();
+    let column = |child: Div| {
+        div()
+            .w_full()
+            .max_w(design::rem(CARD_MAX_W))
+            .px(design::space::XL)
+            .child(child)
+    };
+    let body = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .py(design::space::XL)
+        .when(alone, |body| body.child(div().flex().child(all_asks)))
+        .child(card_head(desk, stack, &key, cx, theme, ladder))
+        .children(card_body(desk, stack, &key, cx, theme, ladder));
+    let foot = div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .py(design::space::LG)
+        .children(answer_bar(desk, stack, &key, cx, theme, ladder))
+        .children(turn_bar(desk, stack, &key, cx, theme, ladder));
+    div()
+        .id("desk-card")
+        .flex_1()
+        .min_w(px(0.))
+        .h_full()
+        .flex()
+        .flex_col()
+        .child(
+            div()
+                .id("desk-card-body")
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_y_scroll()
+                .child(column(body)),
+        )
+        .child(
+            div()
+                .border_t_1()
+                .border_color(theme.border)
+                .child(column(foot)),
+        )
+}
+
+fn card_head(
+    desk: &Desk,
+    stack: &Stack,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement {
+    let picture = desk.faces.of(stack.from, cx);
+    let asks = stack.cards.len();
+    let at = desk.card;
+    let asker = div()
+        .flex_1()
+        .min_w(px(0.))
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(face(
+            &stack.author,
+            stack.agent,
+            picture,
+            ladder.avatar,
+            theme,
+        ))
+        .child(
+            div()
+                .flex_none()
+                .font_weight(view::FontWeight::MEDIUM)
+                .child(stack.author.clone()),
+        )
+        .when(stack.agent, |asker| {
+            asker.child(badge(
+                format!("{key}-agent"),
+                words::AGENT,
+                ladder,
+                theme.agent,
+                theme.agent_soft,
+            ))
+        })
+        .child(
+            div()
+                .min_w(px(0.))
+                .truncate()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(stack.place()),
+        );
+    let earlier = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.turn_desk_card(at.saturating_sub(1));
+        cx.notify();
+    });
+    let later = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.turn_desk_card(at + 1);
+        cx.notify();
+    });
+    let has_earlier = at > 0;
+    let has_later = at + 1 < asks;
+    let pager = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap_1()
+        .child(
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(words::ask_of(at, asks)),
+        )
+        .child(
+            design::icon_button(
+                format!("{key}-previous"),
+                design::icon("chevron-left", ladder.icon),
+                words::PREVIOUS_ASK,
+                ladder,
+                theme,
+                earlier,
+            )
+            .enabled(has_earlier),
+        )
+        .child(
+            design::icon_button(
+                format!("{key}-next-ask"),
+                design::icon("chevron-right", ladder.icon),
+                words::NEXT_ASK,
+                ladder,
+                theme,
+                later,
+            )
+            .enabled(has_later),
+        );
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(asker)
+        .child(pager)
+}
+
+pub(crate) fn card_body(
+    desk: &Desk,
+    stack: &Stack,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    let at = desk.card;
+    let card = stack.cards.get(at)?;
+    let card_key = format!("{key}-card-{}", card.seq);
+    let waited = words::waited(&design::ago(desk.shown_now(), card.asked_at));
+    let head = div().flex().items_center().gap_2().child(
+        div()
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(waited),
+    );
+    let question = div()
+        .id(format!("{card_key}-question"))
+        .text_size(design::text::TITLE)
+        .font_weight(view::FontWeight::SEMIBOLD)
+        .role(Role::Heading)
+        .aria_level(3)
+        .child(card.question.clone());
+    let answers = match card.options.is_empty() {
+        true => div()
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(words::OPEN_ASK)
+            .into_any_element(),
+        false => options(card, &card_key, cx, theme, ladder).into_any_element(),
+    };
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(head)
+            .child(question)
+            .when(card.waiting_on_asker(), |body| {
+                body.child(
+                    div()
+                        .px(design::space::MD)
+                        .py(design::space::SM)
+                        .bg(theme.warning_soft)
+                        .text_type(ladder.secondary)
+                        .child(words::waiting_card(&stack.author)),
+                )
+            })
+            .child(answers)
+            .children(card.worded.clone().map(|worded| {
+                div()
+                    .text_type(ladder.secondary)
+                    .text_color(theme.muted)
+                    .child(words::your_answer(&worded))
+            }))
+            .children((desk.refused.get(&stack.key())).map(|said| {
+                note(words::not_sent(said), theme, ladder).id(format!("{card_key}-not-sent"))
+            }))
+            .children(thread(desk, stack, card, &card_key, cx, theme, ladder)),
+    )
+}
+
+fn note(said: String, theme: &Theme, ladder: &Ladder) -> Div {
+    div()
+        .px(design::space::MD)
+        .py(design::space::SM)
+        .bg(theme.warning_soft)
+        .text_type(ladder.secondary)
+        .child(said)
+}
+
+fn options(
+    card: &Card,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let count = card.options.len();
+    let at = card
+        .picked
+        .or(card.default)
+        .unwrap_or_default()
+        .min(count - 1);
+    let mut radios = design::composite(
+        format!("{key}-options"),
+        Role::RadioGroup,
+        card.question.clone(),
+    )
+    .active(at, count)
+    .on_move(cx.processor(|desk, option: usize, _, cx| {
+        desk.pick_desk_option(option);
+        cx.notify();
+    }))
+    .on_press(cx.processor(|desk, option: usize, _, cx| {
+        desk.pick_desk_option(option);
+        cx.notify();
+    }))
+    .build()
+    .flex()
+    .flex_col()
+    .border_1()
+    .border_color(theme.border);
+    for (option, choice) in card.options.iter().enumerate() {
+        let on = card.picked == Some(option);
+        let recommended = card.default == Some(option);
+        let pick = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+            desk.pick_desk_option(option);
+            cx.notify();
+        });
+        let title = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(design::row_title(choice.label.clone(), ladder, theme))
+            .when(recommended, |title| {
+                title.child(badge(
+                    format!("{key}-option-{option}-recommended"),
+                    words::RECOMMENDED,
+                    ladder,
+                    theme.foreground,
+                    theme.accent_soft,
+                ))
+            });
+        let words_of = design::row_words(title).when(!choice.detail.is_empty(), |words_of| {
+            words_of.child(
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(choice.detail.clone()),
+            )
+        });
+        let row = design::row(format!("{key}-option-{option}"), ladder, theme)
+            .min_h(ladder.row_tall)
+            .when(option > 0, |row| {
+                row.border_t_1().border_color(theme.border)
+            })
+            .when(on, |row| row.bg(theme.surface_raised))
+            .child(design::lead(radio_mark(on, theme)))
+            .child(words_of)
+            .aria_toggled(on.into())
+            .map(|row| design::pressed(row.cursor_pointer().on_click(pick), ladder));
+        radios = radios.child(design::item(row, Role::RadioButton, option == at));
+    }
+    radios
+}
+
+fn thread(
+    desk: &Desk,
+    stack: &Stack,
+    card: &Card,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    if card.replies.is_empty() {
+        return None;
+    }
+    let folded = card.replies.len().saturating_sub(SHOWN_REPLIES);
+    let earlier = button(
+        format!("{key}-earlier"),
+        words::earlier_replies(folded),
+        ladder,
+        theme,
+        opens(stack, card, cx),
+    )
+    .kind(design::Kind::Quiet)
+    .small();
+    let replies: Vec<AnyElement> = card.replies[folded..]
+        .iter()
+        .enumerate()
+        .map(|(index, reply)| {
+            let reply_key = format!("{key}-reply-{}", folded + index);
+            reply_row(desk, reply, reply_key, cx, theme, ladder)
+        })
+        .collect();
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .pt_3()
+            .border_t_1()
+            .border_color(theme.border)
+            .when(folded > 0, |thread| {
+                thread.child(div().flex().child(earlier))
+            })
+            .children(replies),
+    )
+}
+
+fn reply_row(
+    desk: &Desk,
+    reply: &Reply,
+    key: String,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let picture = desk.faces.of(reply.from, cx);
+    let head = div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .font_weight(view::FontWeight::MEDIUM)
+                .child(reply.author.clone()),
+        )
+        .child(
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(design::ago(desk.shown_now(), reply.at)),
+        )
+        .when(reply.asks_back, |head| {
+            head.child(badge(
+                format!("{key}-asked-back"),
+                words::ASKED_BACK,
+                ladder,
+                theme.foreground,
+                theme.warning_soft,
+            ))
+        });
+    div()
+        .id(key)
+        .flex()
+        .items_start()
+        .gap_2()
+        .child(face(
+            &reply.author,
+            reply.agent,
+            picture,
+            ladder.avatar,
+            theme,
+        ))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .child(head)
+                .child(div().text_type(ladder.secondary).child(reply.text.clone())),
+        )
+        .into_any_element()
+}
+
+pub(crate) fn answer_bar(
+    desk: &Desk,
+    stack: &Stack,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    let card = stack.cards.get(desk.card)?;
+    if stack.sealed {
+        let sealed = note(words::SEALED_ANSWER.to_owned(), theme, ladder).flex_1();
+        return Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(sealed)
+                .child(open_thread(stack, card, key, cx, theme, ladder)),
+        );
+    }
+    let placeholder = match ladder.touch {
+        true => words::ANSWER_OR_ASK,
+        false => words::ANSWER_FIELD,
+    };
+    let field = Input::new(format!("{key}-answer"), &desk.draft, words::ANSWER_FIELD)
+        .placeholder(placeholder);
+    let ask_back = button(
+        format!("{key}-ask-back"),
+        words::ASK_BACK,
+        ladder,
+        theme,
+        cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.ask_desk_back(cx);
+            cx.notify();
+        }),
+    )
+    .kind(design::Kind::Outline)
+    .small();
+    let answer_label = match ladder.touch {
+        true => words::ANSWER,
+        false => words::ANSWER_WITH_THIS,
+    };
+    let answer = button(
+        format!("{key}-answer-with"),
+        answer_label,
+        ladder,
+        theme,
+        cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.answer_desk_in_words(cx);
+            cx.notify();
+        }),
+    )
+    .kind(design::Kind::Outline)
+    .small();
+    if ladder.touch {
+        return Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(design::field(field, ladder, theme)),
+                )
+                .child(ask_back)
+                .child(answer),
+        );
+    }
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(design::field(field, ladder, theme))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(ask_back)
+                    .child(answer)
+                    .child(div().flex_1())
+                    .child(open_thread(stack, card, key, cx, theme, ladder)),
+            ),
+    )
+}
+
+pub(crate) fn open_thread(
+    stack: &Stack,
+    card: &Card,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> view::design::Button<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static> {
+    button(
+        format!("{key}-open-thread"),
+        words::OPEN_THREAD,
+        ladder,
+        theme,
+        opens(stack, card, cx),
+    )
+    .kind(design::Kind::Quiet)
+    .small()
+}
+
+pub(crate) fn turn_bar(
+    desk: &Desk,
+    stack: &Stack,
+    key: &str,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Div> {
+    stack.cards.get(desk.card)?;
+    let asks = stack.cards.len();
+    let at = desk.card;
+    let picked = stack.picked();
+    let last = at + 1 == asks;
+    let next = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.turn_desk_card(at + 1);
+        cx.notify();
+    });
+    let verb = match last {
+        true => button(
+            format!("{key}-send"),
+            words::send_answers(picked, asks),
+            ladder,
+            theme,
+            cx.listener(|desk, _: &ClickEvent, _, cx| {
+                desk.send_desk_answers(cx);
+                cx.notify();
+            }),
+        )
+        .kind(design::Kind::Primary)
+        .enabled(picked == asks && !stack.sealed && !desk.sending.contains(&stack.key()))
+        .into_any_element(),
+        false => button(format!("{key}-next"), words::NEXT, ladder, theme, next)
+            .kind(design::Kind::Outline)
+            .into_any_element(),
+    };
+    let later = button(
+        format!("{key}-later"),
+        words::LATER,
+        ladder,
+        theme,
+        cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.later_desk_stack();
+            cx.notify();
+        }),
+    )
+    .kind(design::Kind::Quiet);
+    Some(
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(words::answered_of(picked, asks)),
+            )
+            .child(later)
+            .child(verb),
+    )
+}
+
+pub(crate) fn opens(
+    stack: &Stack,
+    card: &Card,
+    cx: &mut Context<Desk>,
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+    let (room, seq) = (stack.room.clone(), card.seq);
+    cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        cx.notify();
+        desk.open_in_chat(&room, seq, cx)
+    })
+}
+
+pub(crate) fn face(
+    name: &str,
+    agent: bool,
+    picture: Option<std::sync::Arc<view::Image>>,
+    size: design::Face,
+    theme: &Theme,
+) -> Div {
+    match agent {
+        true => design::agent_avatar(name, picture, size, theme),
+        false => design::avatar_with(name, picture, size, theme),
+    }
+}
+
+pub(crate) fn render(desk: &Desk, cx: &mut Context<Desk>) -> Stateful<Div> {
+    let theme = *cx.global::<Theme>();
+    let ladder = &design::POINTER;
+    let shown = match card_page(desk, cx, &theme, ladder) {
+        Some(card) => card,
+        None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
+    };
+    div()
+        .id("desk-view")
+        .flex()
+        .flex_col()
+        .size_full()
+        .bg(theme.background)
+        .text_color(theme.foreground)
+        .text_type(ladder.body)
+        .child(shown)
+}
+
+pub(crate) fn list_page(
+    desk: &Desk,
+    nav: design::Nav,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let page = design::page("desk-waiting", words::WAITING_ON_YOU, nav, ladder, theme);
+    let page = match desk.stacks.len() {
+        0 => page,
+        threads => page.caption(words::waiting_count(
+            threads,
+            desk.asks_not_waiting_on_asker(),
+        )),
+    };
+    page.child(waiting(desk, cx, theme, ladder))
+        .into_any_element()
+}
+
+fn waiting(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let scroll = div()
+        .id("desk-scroll")
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .pb(design::space::LG);
+    if let Some(refusal) = desk.places.failed() {
+        let retry = cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.reread(cx);
+            cx.notify();
+        });
+        let refused = design::refused("desk", design::sentence(refusal), ladder, theme, retry);
+        return scroll.child(refused);
+    }
+    if !desk.stacks.is_empty() {
+        return scroll.child(list(desk, false, cx, theme, ladder));
+    }
+    if desk.places.ready().is_none() {
+        return scroll.child(design::quiet(words::LOADING, theme).p(design::space::BLOCK));
+    }
+    scroll.child(design::empty_state(
+        "desk-empty",
+        "check-check",
+        words::NOTHING_WAITING,
+        words::NOTHING_WAITING_DETAIL,
+        ladder,
+        theme,
+    ))
+}
+
+fn radio_mark(on: bool, theme: &Theme) -> Div {
+    div()
+        .size(px(14.))
+        .flex_none()
+        .rounded_full()
+        .border_1()
+        .border_color(match on {
+            true => theme.foreground,
+            false => theme.border_strong,
+        })
+        .when(on, |dot| dot.bg(theme.foreground))
+}

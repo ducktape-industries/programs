@@ -198,6 +198,20 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
+pub(crate) fn collect() -> Op {
+    Op::Collect {
+        step: CollectStep::Mark { limit: 2000 },
+    }
+}
+
+pub(crate) fn collection() -> Query {
+    Query::Collection {
+        list: Some(BlobId::Sha256([7; 32])),
+        from: 0,
+        limit: 2000,
+    }
+}
+
 pub(crate) fn archive() -> Op {
     Op::Archive {
         repo: repo(),
@@ -369,6 +383,14 @@ pub(crate) fn bounds() -> Query {
     Query::Bounds
 }
 
+pub(crate) fn entries() -> Query {
+    Query::Entries {
+        repo: repo(),
+        oids: vec![oid()],
+        first_entry_from: 0,
+    }
+}
+
 pub(crate) fn archived() -> Query {
     Query::Archived { repo: repo() }
 }
@@ -399,6 +421,10 @@ pub(crate) fn shallow() -> Query {
     }
 }
 
+pub(crate) fn review_required() -> Query {
+    Query::ReviewRequired { repo: repo() }
+}
+
 pub(crate) fn require_review() -> Op {
     Op::RequireReview {
         repo: "project".into(),
@@ -406,9 +432,38 @@ pub(crate) fn require_review() -> Op {
     }
 }
 
+pub(crate) fn require_status() -> Op {
+    Op::RequireStatus {
+        repo: "project".into(),
+        context: "ci/test".into(),
+        reporter: Principal::Account(17),
+        required: true,
+    }
+}
+
+pub(crate) fn status_required() -> Query {
+    Query::StatusRequired {
+        repo: repo(),
+        page: page(),
+    }
+}
+
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews {
         paths: vec![vec![repo(), "1".into()]],
+        page: page(),
+    }
+}
+
+pub(crate) fn lines() -> Query {
+    Query::Lines {
+        reads: vec![LineRead {
+            repo: repo(),
+            at: oid(),
+            path: b"src/lib.rs".to_vec(),
+            first: 120,
+            last: 148,
+        }],
         page: page(),
     }
 }

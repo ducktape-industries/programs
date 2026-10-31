@@ -44,7 +44,7 @@ fn chat_search_answers_the_sentences_holding_each_word_newest_first() {
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_room", "toolu_all", "toolu_none", "toolu_around"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let answer = |call| {
         let (text, failed) = result_of(chain, thread, call);
@@ -108,7 +108,7 @@ fn a_chat_search_asks_chat_one_text_search_whatever_its_limit() {
     chain.at(4, 0);
     let searched = |call| {
         searches.set(0);
-        relay_back(chain, call);
+        let_call_run(chain, call);
         let (text, failed) = result_of(chain, thread, call);
         assert!(!failed, "{text}");
         (found_snippets(&text).len(), searches.get())
@@ -159,7 +159,7 @@ fn chat_search_pages_matching_messages_and_keeps_every_hit_reachable() {
     );
     chain.at(4, 0);
     for call in ["toolu_default", "toolu_two", "toolu_large", "toolu_zero"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let answer = |call| {
         let (text, failed) = result_of(chain, thread, call);
@@ -200,7 +200,7 @@ fn chat_search_pages_matching_messages_and_keeps_every_hit_reachable() {
         "tool_use",
     );
     chain.at(6, 0);
-    relay_back(chain, "toolu_rest");
+    let_call_run(chain, "toolu_rest");
     let rest = answer("toolu_rest");
     assert_eq!(seqs(&rest), vec![2, 1]);
     assert!(rest["next"].is_null());
@@ -239,7 +239,7 @@ fn chat_search_bounds_actual_result_bytes_without_skipping_unreturned_hits() {
             "tool_use",
         );
         chain.at(4 + page * 2, 0);
-        relay_back(chain, &call);
+        let_call_run(chain, &call);
         let (text, failed) = result_of(chain, thread, &call);
         assert!(!failed, "{text}");
         assert!(text.len() <= 32_768, "returned {} bytes", text.len());
@@ -286,7 +286,7 @@ fn chat_search_excerpts_a_huge_sentence_around_its_late_match() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "toolu_late");
+    let_call_run(chain, "toolu_late");
     let (answer, failed) = result_of(chain, thread, "toolu_late");
     assert!(!failed, "{answer}");
     assert!(answer.len() <= 32_768, "returned {} bytes", answer.len());
@@ -319,7 +319,7 @@ fn chat_search_refuses_a_cursor_that_cannot_fit_without_advancing() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "toolu_cursor");
+    let_call_run(chain, "toolu_cursor");
     let (text, failed) = result_of(chain, thread, "toolu_cursor");
     assert!(
         failed,

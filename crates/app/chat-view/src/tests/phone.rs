@@ -83,7 +83,7 @@ fn general_is(cx: &mut TestAppContext, view: &Entity<Chat>, change: impl FnOnce(
 fn rows_are(cx: &mut TestAppContext, view: &Entity<Chat>, rows: Vec<MsgRow>) {
     cx.update(view, |chat, _, cx| {
         let room = chat.room.as_mut().expect("a room is open");
-        room.messages = Loadable::Ready(rows);
+        room.messages = super::ready(rows);
         cx.notify();
     });
     cx.run_until_parked();
@@ -125,6 +125,10 @@ fn an_unread_room_wears_its_dot_and_a_read_one_none() {
     assert!(cx.find("chat-rooms-channel-general-unread").is_none());
     cx.update(&view, |chat, _, cx| {
         chat.reads.cursors.insert("general".into(), 1);
+        chat.reads
+            .places
+            .positions
+            .insert("general".into(), chat::ReadPosition::at(1));
         cx.notify();
     });
     cx.run_until_parked();
@@ -717,6 +721,15 @@ fn a_tap_on_a_message_does_nothing_and_a_long_press_opens_its_actions() {
 }
 
 #[test]
+fn a_message_row_looks_pressed_while_a_finger_is_on_it() {
+    let (cx, _view) = in_general();
+    assert!(
+        cx.interactivity("chat-message-m1-row").active.is_some(),
+        "the row has a pressed look, which the host draws from touch-down until the press ends"
+    );
+}
+
+#[test]
 fn a_long_press_on_a_reaction_names_who_chose_it_and_not_the_rows_actions() {
     let (mut cx, view) = in_general();
     let mut liked = row(1, 7, "hello");
@@ -873,7 +886,7 @@ fn rich_text_draws_its_quote_code_list_and_divider() {
 }
 
 #[test]
-fn a_room_link_opens_the_room_in_place() {
+fn a_room_link_is_the_apps_to_open_and_lands_in_this_view() {
     let (mut cx, view) = in_general();
     let text = "see [#old](duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3)";
     rows_are(&mut cx, &view, vec![parsed_row(1, 7, text)]);
@@ -884,8 +897,71 @@ fn a_room_link_opens_the_room_in_place() {
     assert_eq!(text, "see #Review web#3");
     cx.simulate_rich_click(key, 0);
     cx.run_until_parked();
+    let link = "duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3";
+    let opened = cx.host().requests::<view::methods::LinkOpen>();
+    assert_eq!(opened.last().map(String::as_str), Some(link));
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send(ducklink::Link::parse(link).unwrap().tail.join("/"));
+    cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3"));
+}
+
+#[test]
+fn the_actions_open_each_link_of_the_message_in_a_new_pane() {
+    let (mut cx, view) = in_general();
+    let text =
+        "see [#old](duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3) and [one](https://one.example)";
+    rows_are(&mut cx, &view, vec![parsed_row(1, 7, text)]);
+    long_press(&mut cx, "chat-message-m1-row");
+    assert!(cx.has_text("Open in new pane"), "{:?}", cx.texts());
+    assert!(cx.has_text("#Review web#3"), "{:?}", cx.texts());
+    cx.simulate_click("chat-actions-open-pane-1");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPane>(),
+        vec!["https://one.example".to_string()]
+    );
     assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+    assert!(cx.find("chat-actions-sheet").is_none());
+}
+
+#[test]
+fn the_actions_open_a_notices_link_and_a_citations_source_in_a_new_pane() {
+    let (mut cx, view) = in_general();
+    let mut message = row(1, 7, "Answer [^a].");
+    let citation = chat::Citation {
+        reference: "a".into(),
+        source: Some(chat::CitationSource {
+            title: "Source".into(),
+            url: "https://source.example".into(),
+        }),
+    };
+    let cited = chat::citations::normalize(&chat::parse_message(&message.text), &[citation]);
+    message.blocks = vec![chat::Block::Notice(chat::Notice {
+        kind: "change".into(),
+        group: "forge".into(),
+        subject: "programs #1".into(),
+        link: Some("duck://testnet-0a1b2c3d/forge/programs/1".into()),
+        status: chat::message::Status::Note,
+        detail: String::new(),
+        concerns: Vec::new(),
+    })];
+    message.blocks.extend(cited);
+    rows_are(&mut cx, &view, vec![message]);
+    long_press(&mut cx, "chat-message-m1-row");
+    cx.simulate_click("chat-actions-open-pane-0");
+    cx.run_until_parked();
+    long_press(&mut cx, "chat-message-m1-row");
+    cx.simulate_click("chat-actions-open-pane-1");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPane>(),
+        vec![
+            "duck://testnet-0a1b2c3d/forge/programs/1".to_string(),
+            "https://source.example".to_string()
+        ]
+    );
 }
 
 #[test]
@@ -951,6 +1027,57 @@ fn copy_text_puts_the_words_on_the_clipboard() {
     cx.run_until_parked();
     assert_eq!(*copied.borrow(), "hello");
     assert!(cx.find("chat-actions-sheet").is_none());
+}
+
+#[test]
+fn copy_quote_copies_the_quote_and_says_so_until_dismissed() {
+    let (mut cx, _) = in_general();
+    let copied = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let seen = copied.clone();
+    cx.host()
+        .handle::<view::methods::ClipboardWrite>(move |text| {
+            *seen.borrow_mut() = text;
+            Ok(())
+        });
+    long_press(&mut cx, "chat-message-m1-row");
+    cx.simulate_click("Copy quote");
+    cx.run_until_parked();
+    assert!(
+        copied.borrow().starts_with("> [Quoted message](duck://"),
+        "{}",
+        copied.borrow()
+    );
+    assert!(cx.find("chat-actions-sheet").is_none());
+    assert!(cx.has_text("Copied message quote"), "{:?}", cx.texts());
+    cx.simulate_click("chat-room-confirmation-dismiss");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Copied message quote"));
+}
+
+#[test]
+fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
+    let (mut cx, view) = in_general();
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        let line = chat::MsgRow {
+            channel_id: room.id.clone(),
+            seq: 1,
+            message_id: "snippet".into(),
+            height: 2,
+            blocks: vec![chat::Block::Code {
+                lang: None,
+                text: "cargo test".into(),
+            }],
+            ..chat::MsgRow::by(chat::Principal::Account(7))
+        };
+        room.messages = super::ready(vec![line]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click("chat-message-snippet-block-0-copy");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<view::methods::ClipboardWrite>();
+    assert_eq!(copied.last().map(String::as_str), Some("cargo test"));
 }
 
 #[test]
@@ -1070,7 +1197,7 @@ fn a_link_to_a_reply_opens_its_thread_page_on_it_over_the_room() {
     assert!(cx.find("chat-room-page").is_some());
     assert_eq!(
         scrolled_to(&view, Pane::Timeline),
-        Some(34),
+        Some(33),
         "a screenful above the root"
     );
 }
@@ -1096,7 +1223,7 @@ fn a_link_to_a_root_opens_the_room_page_on_it_over_an_open_thread() {
     assert!(cx.find("chat-room-page").is_some());
     assert_eq!(
         scrolled_to(&view, Pane::Timeline),
-        Some(34),
+        Some(33),
         "a screenful above it"
     );
 }
@@ -1106,14 +1233,15 @@ fn the_picker_browses_by_tab_and_a_pick_reacts_and_closes() {
     let (mut cx, view) = in_general();
     long_press(&mut cx, "chat-message-m1-row");
     cx.simulate_click("All reactions");
-    assert!(cx.has_text("Frequently used") && cx.has_text("Smileys"));
+    assert!(cx.has_text("Recent") && cx.has_text("Smileys"));
     cx.simulate_click("chat-reaction-tab-Nature");
     assert!(
         cx.has_text("Nature") && cx.has_text("🐱"),
         "{:?}",
         cx.texts()
     );
-    cx.simulate_click("chat-reaction-frequent-🎉");
+    cx.simulate_click("chat-reaction-tab-Recent");
+    cx.simulate_click("chat-reaction-recent-🎉");
     cx.run_until_parked();
     assert!(matches!(
         submitted(&cx).pop(),
@@ -1128,9 +1256,13 @@ fn the_picker_counts_what_a_search_found_or_says_none_did() {
     long_press(&mut cx, "chat-message-m1-row");
     cx.simulate_click("All reactions");
     cx.simulate_input("chat-reaction-search", "heart");
-    assert!(cx.texts().iter().any(|text| text.starts_with("Results · ")));
+    assert!(
+        cx.texts()
+            .iter()
+            .any(|text| text.ends_with("matches for “heart”"))
+    );
     cx.simulate_input("chat-reaction-search", "zzzz");
-    assert!(cx.has_text("No emoji match"));
+    assert!(cx.has_text("No emoji matches “zzzz”"));
 }
 
 #[test]
@@ -1140,10 +1272,10 @@ fn the_picker_draws_one_cell_fewer_a_row_than_fit_as_the_expo_app_does() {
     view.read(|chat| assert_eq!(chat.layout.viewport.0, 402.));
     long_press(&mut cx, "chat-message-m1-row");
     cx.simulate_click("All reactions");
-    let row = cx.node("chat-reaction-frequent-row-0");
+    let row = cx.node("chat-reaction-recent-row-0");
     assert_eq!(row.children().len(), 7);
     assert!(
-        cx.find("chat-reaction-frequent-row-1").is_some(),
+        cx.find("chat-reaction-recent-row-1").is_some(),
         "the eighth wraps"
     );
 }
@@ -1466,9 +1598,14 @@ fn at_lists_every_match_in_the_room_above_the_band() {
         panic!("the matches are a list: {:?}", cx.texts())
     };
     assert_eq!(*count, 40, "every match, not the first six");
-    let room = 700. - f32::from(design::space::SM);
+    let room = 700. - f32::from(design::space::SM.to_pixels(cx.rem_size()));
+    let rows = f32::from(design::TOUCH.row.to_pixels(cx.rem_size())) * 12. + 2.;
+    assert!(
+        rows < room,
+        "the screen has room for more than the menu shows"
+    );
     let frame = cx.style("draft-general/mention-menu");
-    assert_eq!(frame.max_size.height, Some(px(room).into()));
+    assert_eq!(frame.max_size.height, Some(px(rows).into()));
     let dense = cx.dense().to_vec();
     view::testing::assert_fits(cx.root(), cx.styles(), &dense, 390., &design::TOUCH);
 }
@@ -1646,7 +1783,7 @@ fn concurrent_thread_catchup_and_paging_keep_one_row_per_message() {
         cx.update(&view, |chat, _, cx| {
             chat.room.as_mut().unwrap().thread = Some(crate::Thread {
                 root: 1,
-                replies: Loadable::Ready(vec![MsgRow {
+                replies: super::ready(vec![MsgRow {
                     thread: Some(1),
                     ..row(3, 8, "reply")
                 }]),

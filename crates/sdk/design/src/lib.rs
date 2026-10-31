@@ -134,6 +134,8 @@ pub mod type_scale {
     }
 }
 
+pub const ROOT: f64 = type_scale::BODY;
+
 /// Where a layout changes shape, in logical px of the body a view is laid
 /// out in: below [`COMPACT_BELOW`] one pane at a time (a phone, 360-430),
 /// from [`WIDE_FROM`] every pane docks (explorer's stack point today);
@@ -143,6 +145,11 @@ pub mod type_scale {
 pub mod width {
     pub const COMPACT_BELOW: f64 = 480.;
     pub const WIDE_FROM: f64 = 960.;
+    pub const NUMBER: f64 = 64.;
+    pub const LABEL: f64 = 120.;
+    pub const COLUMN: f64 = 140.;
+    pub const SIDE: f64 = 300.;
+    pub const DETAIL: f64 = 460.;
 }
 
 /// Corner radii, in pixels. The shell's canvas is square: a control, a
@@ -285,6 +292,7 @@ pub struct Palette {
     pub surface: Color,
     /// a raised surface: a hovered row, a code block
     pub surface_raised: Color,
+    pub code: Color,
     /// hairlines between regions
     pub border: Color,
     /// the border of a control
@@ -325,6 +333,11 @@ const fn hex(value: u32) -> Color {
     ]
 }
 
+const fn wash(value: u32, alpha: f32) -> Color {
+    let [r, g, b, _] = hex(value);
+    [r, g, b, alpha]
+}
+
 pub const LIGHT: Palette = Palette {
     sidebar: hex(0xF5F5F3),
     sidebar_foreground: hex(0x111111),
@@ -334,6 +347,7 @@ pub const LIGHT: Palette = Palette {
     background: hex(0xFFFFFF),
     surface: hex(0xF5F5F3),
     surface_raised: hex(0xEFEFED),
+    code: wash(0x111111, 0.08),
     border: hex(0xE6E6E6),
     border_strong: hex(0xCFCFCF),
     foreground: hex(0x111111),
@@ -364,6 +378,7 @@ pub const DARK: Palette = Palette {
     background: hex(0x262626),
     surface: hex(0x2D2D2D),
     surface_raised: hex(0x333333),
+    code: wash(0xD5D5D5, 0.12),
     border: hex(0x3A3A3A),
     border_strong: hex(0x494949),
     foreground: hex(0xD5D5D5),
@@ -670,6 +685,23 @@ pub fn note(kind: &abi::role::identity::Kind) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inline_code_stands_off_every_ground_it_lies_on() {
+        let over = |[r, g, b, a]: Color, [gr, gg, gb, _]: Color| {
+            css([
+                r * a + gr * (1. - a),
+                g * a + gg * (1. - a),
+                b * a + gb * (1. - a),
+                1.,
+            ])
+        };
+        for p in [&LIGHT, &DARK] {
+            for ground in [p.background, p.surface, p.surface_raised, p.accent_soft] {
+                assert_ne!(over(p.code, ground), css(ground), "{:?}", css(ground));
+            }
+        }
+    }
 
     #[test]
     fn short_hex_keeps_head_and_tail() {

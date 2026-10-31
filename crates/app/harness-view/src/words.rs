@@ -1,16 +1,17 @@
 //! The words both trees read a screen by: a state, a place, a conversation, an agent's setup,
 //! a context and its usage. Each takes what the reads hold and gives a sentence or a few words;
 //! the screens decide where they go.
-use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, WindowOutlook};
+use harness::{AccountBudget, Awaited, BudgetFact, BudgetReport, PlacedTurn, WindowOutlook};
 use harness::{
     AgentSetup, Asking, Body, Configured, Flow, Frame, Partial, ServerTool, Spoken, Stop, Thinking,
     ThreadRow, Usage, Window,
 };
 use identity::{Ownership, Party};
 use program::Writers;
+use resources::{Choice, OfferRule};
 use view::prelude::*;
 
-use crate::read::{self, Card, Detail, Roster, Transcript, Wait};
+use crate::read::{Card, Detail, Next, Roster, Transcript, Wait};
 use crate::ui::budget::{ended, shown_used};
 use crate::{Agents, State, agent_state, links, thread_state};
 
@@ -90,7 +91,7 @@ pub(crate) fn place_label(agent: u64, place: &str, roster: Option<&Roster>) -> S
 }
 
 pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
-    let state = agent_state(card, roster);
+    let state = agent_state(card);
     let busiest = busiest(card).map(|said| &said.thread);
     let model = card.setup.configured.reached();
     match (state, busiest, model) {
@@ -99,10 +100,8 @@ pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
             .configured
             .problem(&card.setup.path)
             .unwrap_or_default(),
-        (State::NoNode, _, Some(model)) if card.serving == Some(0) => {
-            format!("No member node serves {}", model.service)
-        }
-        (State::NoNode, _, _) => "No member node serves relay".to_owned(),
+        (State::NoNode, _, Some(model)) => format!("No member node serves {}", model.service),
+        (State::NoNode, _, None) => "No member node serves its model".to_owned(),
         (_, Some(thread), _) => format!(
             "in {} · {}",
             conversation_place(thread, roster),
@@ -134,7 +133,7 @@ fn spoken_of(card: &Card) -> Option<&Spoken> {
 pub(crate) fn agent_sentence_topic(card: &Card, roster: &Roster) -> String {
     let sentence = agent_sentence(card, roster);
     let names = matches!(
-        agent_state(card, roster),
+        agent_state(card),
         State::Idle | State::Working | State::Stuck
     );
     let topic = spoken_of(card).and_then(|said| said.topic.as_ref());
@@ -320,8 +319,15 @@ pub(crate) fn about(setup: &AgentSetup, detail: &Detail, roster: &Roster) -> Str
 
 pub(crate) const PROBLEM_CAPTION: &str = "Harness says so in a thread once for each message that reaches the agent, and asks no model until the file is fixed.";
 
+pub(crate) const KEPT_OUTSIDE: &str = "Kept outside harness: its agent runs its own loop and records its conversations here, and harness asks no model for it";
+
+pub(crate) fn runs_here(configured: &Configured) -> bool {
+    !matches!(configured, Configured::External)
+}
+
 pub(crate) fn read_at(configured: &Configured) -> String {
     match configured {
+        Configured::External => "recorded by its agent".to_owned(),
         Configured::Unreadable { .. } => "read at each model call".to_owned(),
         Configured::Malformed { snapshot, .. }
         | Configured::Routed { snapshot, .. }
@@ -370,6 +376,7 @@ pub(crate) fn configured_words(configured: &Configured) -> String {
         }
         Configured::Malformed { malformed, .. } => format!("Malformed: {malformed}"),
         Configured::Unreadable { reason } => format!("Unreadable: {reason}"),
+        Configured::External => KEPT_OUTSIDE.to_owned(),
     }
 }
 
@@ -430,6 +437,7 @@ pub(crate) fn prompt(configured: &Configured) -> Result<&str, &'static str> {
         Configured::Unreadable { .. } | Configured::Malformed { .. } => {
             Err("No system prompt is read until the file is fixed.")
         }
+        Configured::External => Err("Its loop runs outside harness, with a prompt of its own."),
     }
 }
 
@@ -437,15 +445,6 @@ fn first_words(prompt: &str) -> String {
     let line = prompt.lines().next().unwrap_or_default();
     let sentence = line.find(['.', '!', '?']).map_or(line, |end| &line[..=end]);
     sentence.to_owned()
-}
-
-pub(crate) fn usage_total(detail: &Detail) -> String {
-    let total = read::sum(detail.threads.iter().map(|(_, usage)| usage));
-    format!(
-        "{} tokens over {} shown",
-        design::grouped(all_tokens(&total)),
-        design::plural(detail.threads.len() as u64, "conversation", "conversations")
-    )
 }
 
 pub(crate) fn no_sessions(closed: bool) -> &'static str {
@@ -551,15 +550,19 @@ pub(crate) struct Status {
     pub caption: String,
 }
 
-pub(crate) fn conversation_state(shown: &Transcript, relaying: usize) -> State {
-    match (shown.serving, relaying) {
-        (None, _) => State::Unconfigured,
-        (Some(0), _) | (_, 0) => State::NoNode,
+pub(crate) fn conversation_state(shown: &Transcript) -> State {
+    let asks_a_model = shown
+        .setup
+        .as_ref()
+        .is_none_or(|setup| runs_here(&setup.configured));
+    match (asks_a_model, shown.serving) {
+        (true, None) => State::Unconfigured,
+        (true, Some(0)) => State::NoNode,
         _ => thread_state(&shown.thread),
     }
 }
 
-pub(crate) fn status(shown: &Transcript, relaying: usize) -> Status {
+pub(crate) fn status(shown: &Transcript) -> Status {
     let row = &shown.thread;
     let frames = design::plural(row.frames, "frame", "frames");
     let turns = shown
@@ -579,7 +582,7 @@ pub(crate) fn status(shown: &Transcript, relaying: usize) -> Status {
             ),
         };
     }
-    let state = conversation_state(shown, relaying);
+    let state = conversation_state(shown);
     let (words, caption) = match thread_state(row) {
         State::Stuck => (
             format!(
@@ -748,16 +751,10 @@ pub(crate) fn network(chain: &str) -> &str {
     chain.split_once('#').map_or(chain, |(label, _)| label)
 }
 
-pub(crate) fn no_node_words(serving: usize, relaying: usize) -> Option<&'static str> {
-    match (serving, relaying) {
-        (0, _) => Some(
-            "The model is not asked; the agent stays silent in chat. An operator assigns a node to the service and turns relay on.",
-        ),
-        (_, 0) => Some(
-            "No member node serves relay, so no tool call can run, chat_post included. An operator turns relay on in a member node’s egress.toml.",
-        ),
-        _ => None,
-    }
+pub(crate) fn no_node_words(serving: usize) -> Option<&'static str> {
+    (serving == 0).then_some(
+        "The model is not asked; the agent stays silent in chat. An operator assigns a node to the service.",
+    )
 }
 
 fn request_words(wait: &Wait) -> String {
@@ -850,6 +847,17 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
     }
 }
 
+pub(crate) const BUDGET_ORDER: &str = "Used top to bottom. Each account rests once a window reaches its stop, and comes back after it resets.";
+pub(crate) const BUDGET_BACKUP: &str = "backup: used once the accounts above rest or refuse";
+pub(crate) const BUDGET_UNOFFERED: &str = "Not offered";
+
+pub(crate) fn budget_stop_label(name: &str, stop: Option<u64>) -> String {
+    match stop {
+        Some(stop) => format!("{} · stop {stop}%", budget_window_label(name)),
+        None => budget_window_label(name),
+    }
+}
+
 pub(crate) fn budget_window_label(name: &str) -> String {
     match name {
         "5h" => "session".into(),
@@ -906,6 +914,61 @@ pub(crate) fn budget_calls(report: &BudgetReport, accounts: usize) -> String {
         design::plural(calls, "call", "calls"),
         design::plural(report.turns, "turn", "turns")
     )
+}
+
+pub(crate) fn budget_next(next: Option<&Next>) -> Option<String> {
+    let next = next?;
+    Some(match &next.choice {
+        Some(Choice::Takes { offer, rule }) => {
+            format!(
+                "A new conversation's next ask goes to {} · {}",
+                offer.name,
+                chosen_by(*rule)
+            )
+        }
+        Some(Choice::Refused { .. }) => {
+            "A new conversation's next ask goes unpinned: no account is offered, so its service picks one".to_owned()
+        }
+        None => return None,
+    })
+}
+
+pub(crate) const BUDGET_STAYS: &str = "A conversation that has been answered stays on the account that answered it last while that account is offered.";
+
+fn chosen_by(rule: OfferRule) -> &'static str {
+    match rule {
+        OfferRule::MostRoom => "the most free slots, then free the longest",
+        OfferRule::FreeLongest => "free the longest",
+        OfferRule::Preferred => "it answered the conversation last",
+        OfferRule::Only => "the ask is pinned to it",
+        OfferRule::Took => "its provider took the ask",
+    }
+}
+
+pub(crate) fn budget_turns(
+    turns: &[&PlacedTurn],
+    lead: &str,
+    name: &dyn Fn(u64) -> String,
+) -> Option<String> {
+    if turns.is_empty() {
+        return None;
+    }
+    let mut counted: Vec<(u64, u64)> = Vec::new();
+    for turn in turns {
+        match counted.iter_mut().find(|(agent, _)| *agent == turn.agent) {
+            Some((_, count)) => *count += 1,
+            None => counted.push((turn.agent, 1)),
+        }
+    }
+    let each: Vec<String> = counted
+        .into_iter()
+        .map(|(agent, count)| match count {
+            1 => name(agent),
+            count => format!("{} ×{count}", name(agent)),
+        })
+        .collect();
+    let calls = design::plural(turns.len() as u64, "turn", "turns");
+    Some(format!("{calls} {lead}: {}", each.join(", ")))
 }
 
 pub(crate) fn budget_percent(window: &WindowOutlook, now: u64) -> String {

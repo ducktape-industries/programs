@@ -4,9 +4,10 @@ The harness wire: the one vocabulary harness speaks to a model, and an adapter p
 translates it to that provider's own wire and back. harness (on chain) writes requests and reads
 events in it; the adapter service (`harness-model-adapter/` in forge's `services`) runs the
 adapters. A provider's field names appear only in its adapter's module: `anthropic` (Messages,
-`/v1/`) and `codex` (OpenAI's Responses on the Codex surface a ChatGPT plan opens,
-`/backend-api/`: the system prompt rides as the developer's message, no `max_output_tokens`,
-`store: false`).
+`/v1/`) and `codex` (OpenAI's Responses, `/responses` under the account's base: the Codex surface
+a ChatGPT plan opens, `https://chatgpt.com/backend-api/codex`, or the public API an API key opens,
+`https://api.openai.com/v1`; one body serves both, under the Codex surface's rules: the system
+prompt rides as the developer's message, no `max_output_tokens`, `store: false`).
 
 ## Endpoints the adapter service answers
 
@@ -102,3 +103,16 @@ A `preferred` target reads as a pin to its account, so the fitted request carrie
 seals. Whoever sends it asks that account first; when the account refuses it or answers 429, the
 same request is fitted again as `unpinned` and asked once more of any account, so no seal reaches
 an account that did not mint it.
+
+`Summarized` optionally preserves `model` (as actually reported, distinct from the selected
+seal lane) and `usage` (the four reported billed token counts). Missing fields remain absent
+when an old summary is decoded and re-encoded. `tokens` remains the compacted context/output
+size used by compaction; consumers must not substitute it for billed input/cache usage.
+Anthropic summary usage uses complete reported aggregate input/output counts, or sums complete
+reported iterations when no aggregate is available. An incomplete compaction iteration is
+unavailable, not an all-zero usage record. Adapters completing a summary through an ordinary
+model turn preserve that reply's reported model and usage.
+`codex::Fold::reported_usage()` preserves whether the terminal provider object actually reported
+both required input and output counters. Missing/partial evidence returns `None`; explicit zero
+counts return `Some(Usage::default())`. Summary producers use this evidence rather than wrapping
+the ordinary reply's default-filled counters as present.

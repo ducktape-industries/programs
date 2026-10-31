@@ -40,7 +40,11 @@ pub(super) fn render(
         (None, None) => thread_gone(id, theme, ladder).into_any_element(),
         (None, Some(shown)) => {
             let transcript = thread(view, shown, cx, theme, ladder);
-            match super::payload::body(view, cx, theme, ladder) {
+            let detail = super::payload::body(view, cx, theme, ladder).or_else(|| {
+                opened(view, crate::context::OPEN, false)
+                    .then(|| super::context::panel(view, cx, theme, ladder))
+            });
+            match detail {
                 Some(detail) => div()
                     .flex_1()
                     .min_h_0()
@@ -87,7 +91,6 @@ fn thread(
     let row = &shown.thread;
     let id = row.id;
     let manages = view.me == Some(row.manager);
-    let relaying = roster.map_or(1, |roster| roster.relaying);
     let current = shown
         .setup
         .as_ref()
@@ -163,13 +166,12 @@ fn thread(
         .gap(space::BLOCK)
         .child(head)
         .children(closing(view, shown, cx, theme, ladder))
-        .child(strip(view, shown, relaying, cx, theme, ladder))
+        .child(strip(view, shown, cx, theme, ladder))
         .children(reached.and_then(|reached| {
             no_node(
                 "thread-no-node",
                 reached.service,
                 shown.serving.unwrap_or_default(),
-                relaying,
                 theme,
             )
         }))
@@ -187,7 +189,6 @@ fn thread(
 fn strip(
     view: &Agents,
     shown: &Transcript,
-    relaying: usize,
     cx: &mut Context<Agents>,
     theme: &Theme,
     ladder: &Ladder,
@@ -195,7 +196,7 @@ fn strip(
     let row = &shown.thread;
     let window = shown.reach().and_then(|reached| reached.window.tokens());
     let threshold = shown.threshold();
-    let status = status(shown, relaying);
+    let status = status(shown);
     let stuck = thread_state(row) == State::Stuck && !row.closed;
     let wait = waiting_words(shown);
     let lost = wait.as_ref().is_some_and(|(_, lost)| *lost);
@@ -211,6 +212,19 @@ fn strip(
         ladder,
         theme,
         toggler("usage".into(), cx),
+    )
+    .kind(design::Kind::Quiet);
+    let context_open = opened(view, crate::context::OPEN, false);
+    let context = design::button(
+        "thread-context-toggle",
+        if context_open {
+            "Context ▾"
+        } else {
+            "Context ▸"
+        },
+        ladder,
+        theme,
+        cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.toggle_context(cx)),
     )
     .kind(design::Kind::Quiet);
     let line = div()
@@ -235,6 +249,7 @@ fn strip(
         .child(caption(status.caption, theme).flex_1().min_w(px(120.)))
         .children(meter(row.context, window, threshold, 96., theme))
         .child(caption(context_short(row.context, window), theme))
+        .child(context)
         .child(usage);
     div()
         .id("thread-strip")

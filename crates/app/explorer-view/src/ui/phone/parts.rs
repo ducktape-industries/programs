@@ -25,7 +25,6 @@ const NOTICE_ACTION_H: Pixels = px(30.);
 const NOTICE_REACH: Pixels = px(8.);
 const MORE_REACH: Pixels = px(12.);
 const LINK_REACH: Pixels = px(18.);
-const KEY_W: Pixels = px(96.);
 const OFF_OPACITY: f32 = 0.5;
 const MARK: Pixels = px(8.);
 const TARGET_TEXT: Pixels = px(12.);
@@ -104,7 +103,7 @@ pub(super) fn reach(
     side: Pixels,
     k: &Look,
 ) -> Stateful<Div> {
-    let to_hit = (f32::from(k.ladder.hit) - f32::from(height)) / 2.;
+    let to_hit = (f32::from(k.ladder.hit.to_pixels(k.rem)) - f32::from(height)) / 2.;
     let y = px(to_hit.max(f32::from(side)));
     div()
         .id(id)
@@ -298,45 +297,26 @@ pub(super) struct Fact {
 }
 
 pub(super) fn facts(id: &'static str, facts: Vec<Fact>, k: &Look) -> Stateful<Div> {
-    div().id(id).flex_none().flex().flex_wrap().children(
-        facts
-            .into_iter()
-            .enumerate()
-            .map(|(index, fact)| figure(id, index, fact, k)),
-    )
-}
-
-fn figure(id: &str, index: usize, fact: Fact, k: &Look) -> Stateful<Div> {
-    let (theme, ladder) = (&k.theme, &k.ladder);
-    let left = index.is_multiple_of(2);
-    div()
-        .id(SharedString::from(format!("{id}-{}", fact.key)))
-        .w_1_2()
-        .flex()
-        .flex_col()
-        .gap(space::HAIR)
-        .py(space::LG)
-        .px(space::BLOCK)
-        .border_b_1()
-        .when(left, |figure| figure.border_r_1())
-        .border_color(theme.border)
-        .child(
-            design::eyebrow(fact.label, ladder, theme)
-                .font_weight(FontWeight::MEDIUM)
-                .mb(space::XXS),
-        )
-        .child(
-            div()
-                .text_type(ladder.heading)
-                .font_weight(FontWeight::MEDIUM)
-                .child(fact.value),
-        )
-        .children(fact.caption.map(|caption| {
-            div()
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(caption)
-        }))
+    let cells = facts
+        .into_iter()
+        .map(|fact| {
+            let figure = design::figure(
+                SharedString::from(format!("{id}-{}", fact.key)),
+                fact.label,
+                fact.value,
+                &k.ladder,
+                &k.theme,
+            );
+            match fact.caption {
+                Some(caption) => figure.note(caption).into_any_element(),
+                None => figure.into_any_element(),
+            }
+        })
+        .collect();
+    design::section(&k.theme)
+        .id(id)
+        .flex_none()
+        .child(design::figures(cells, &k.ladder))
 }
 
 pub(super) fn key_value(
@@ -349,29 +329,11 @@ pub(super) fn key_value(
     div()
         .id(id.into())
         .flex_none()
-        .min_h(k.ladder.control)
-        .flex()
-        .items_start()
-        .gap(space::LG)
-        .py(space::MD)
+        .py(space::XS)
         .px(space::BLOCK)
         .border_b_1()
         .border_color(k.theme.border)
-        .child(
-            div()
-                .w(KEY_W)
-                .flex_none()
-                .text_type(k.ladder.small)
-                .text_color(k.theme.muted)
-                .child(label),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_type(k.ladder.small)
-                .child(value),
-        )
+        .child(design::fact(label, value, &k.ladder, &k.theme))
 }
 
 pub(super) fn data(text: impl Into<SharedString>) -> Div {
@@ -637,7 +599,11 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
     let applied = tx.applied;
     let label = match applied {
         Some(applied) => activity::view::label(&tx.target, applied, &grouped(height), position),
-        None => format!("{}, block {} · {position}", tx.target, grouped(height)),
+        None => format!(
+            "{}, block {} · {position}",
+            abi::shown_name(&tx.target),
+            grouped(height)
+        ),
     };
     let title = div()
         .flex()
@@ -645,7 +611,7 @@ pub(super) fn tx_line(view: &Explorer, tx: &TxRow, who: Who, cx: Cx, k: &Look) -
         .min_w_0()
         .text_type(k.ladder.body)
         .child(
-            mono(format!("{} ", tx.target))
+            mono(format!("{} ", abi::shown_name(&tx.target)))
                 .flex_none()
                 .text_size(TARGET_TEXT)
                 .text_color(k.theme.muted),

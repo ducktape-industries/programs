@@ -13,14 +13,19 @@ fn schemed() -> World {
 }
 
 fn schemed_with(files_code: Vec<u8>) -> World {
+    schemed_listing(files_code, Vec::new())
+}
+
+fn schemed_listing(files_code: Vec<u8>, more: Vec<(&'static str, Vec<u8>)>) -> World {
     let mut world = world();
     world.chain.seat::<Programs>(programs::PROGRAM);
-    let codes = [
+    let mut codes = vec![
         (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
         (files::PROGRAM, files_code),
         (egress::PROGRAM, code_with(&interface::<Egress>())),
         ("valset", module(&[])),
     ];
+    codes.extend(more);
     listed(&world.chain, &codes);
     let closed = chat::Op::CreateChannel {
         channel_id: "closed".into(),
@@ -40,7 +45,6 @@ fn called(world: &World, calls: &[(&str, &str, Value)]) -> u64 {
     thread
 }
 
-// One model turn of `calls` at `height`, each run once its relay comes back, a block later.
 fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     chain.at(height, 0);
     let uses: Vec<Value> = calls
@@ -50,7 +54,7 @@ fn turn(chain: &MockChain, height: u64, calls: &[(&str, &str, Value)]) {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(height + 1, 0);
     for (id, _, _) in calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
 }
 
@@ -136,6 +140,125 @@ fn the_model_reads_a_programs_shapes_asks_its_queries_and_reads_the_replies() {
 }
 
 #[test]
+fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read_back() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "stat the config", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "program": "files", "query": { "stat": { "path": CONFIG } } });
+    let stat = tool_use("q_files", "network_query", input);
+    model_says(chain, json!([stat]), "tool_use");
+    chain.at(4, 0);
+    let asked: Vec<_> = chain
+        .reads()
+        .into_iter()
+        .filter(|(_, open)| open.target != model_adapter::PROGRAM)
+        .map(|(_, open)| open)
+        .collect();
+    assert_eq!(asked.len(), 1, "one read is asked: {asked:?}");
+    assert_eq!(
+        asked[0].target,
+        files::PROGRAM,
+        "files is asked, not harness"
+    );
+    assert!(
+        matches!(
+            abi::decode::<files::Query>(&asked[0].query),
+            Ok(files::Query::Stat { .. })
+        ),
+        "files is asked its own query"
+    );
+    let_call_run(chain, "q_files");
+    let stat = json_result(chain, thread, "q_files");
+    assert_eq!(
+        stat["reply"]["stat"]["snapshot"],
+        json!({ "sha256": abi::hex(head(chain).digest()) })
+    );
+}
+
+#[test]
+fn an_agent_reads_its_own_tally_and_usage_from_a_tool_call_but_no_calls_answer() {
+    let world = schemed_listing(
+        code_with(&interface::<files::Files>()),
+        vec![(PROGRAM, code_with(&interface::<crate::Harness>()))],
+    );
+    let chain = &world.chain;
+    let thread = world.opened("m1", "read your own usage", Some(WINDOW));
+    let asked = |query: Value| json!({ "program": PROGRAM, "query": query });
+    let calls = [
+        (
+            "q_tally",
+            "network_query",
+            asked(json!({ "tally": { "thread": thread } })),
+        ),
+        (
+            "q_usage",
+            "network_query",
+            asked(json!({ "usage": {
+                "agent": world.agent,
+                "from": 0,
+                "to": 1,
+                "page": { "limit": 20 },
+            } })),
+        ),
+        (
+            "q_tool",
+            "network_query",
+            asked(json!({ "tool": { "thread": thread, "call": "q_tally" } })),
+        ),
+    ];
+    turn(chain, 3, &calls);
+
+    let Reply::Tally(tally) = chain.query(PROGRAM, &Query::Tally { thread }).unwrap() else {
+        panic!("harness answers a tally")
+    };
+    assert!(tally.usage.input > 0);
+    let read = json_result(chain, thread, "q_tally");
+    assert_eq!(
+        read["reply"]["tally"]["usage"],
+        json!({
+            "input": tally.usage.input,
+            "output": tally.usage.output,
+            "cache_read": tally.usage.cache_read,
+            "cache_write": tally.usage.cache_write,
+        })
+    );
+
+    let Reply::Usage(report) = chain
+        .query(
+            PROGRAM,
+            &Query::Usage {
+                agent: world.agent,
+                from: 0,
+                to: 1,
+                page: PageRequest::every(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!("harness answers a usage page")
+    };
+    let turns = report
+        .records
+        .items
+        .iter()
+        .filter(|record| !matches!(record.kind, UsageKind::Tool { .. }))
+        .count();
+    assert!(turns > 0);
+    let usage = json_result(chain, thread, "q_usage");
+    let items = usage["reply"]["usage"]["records"]["items"]
+        .as_array()
+        .unwrap();
+    let read_turns = items
+        .iter()
+        .filter(|record| record["kind"].get("tool").is_none())
+        .count();
+    assert_eq!(read_turns, turns);
+
+    assert!(refusal(chain, thread, "q_tool").contains("not from inside another tool call"));
+}
+
+#[test]
 fn an_op_is_the_agents_and_the_program_allows_or_refuses_it() {
     let world = schemed();
     let chain = &world.chain;
@@ -195,7 +318,7 @@ fn an_unknown_program_or_input_that_fits_no_shape_fails_with_its_reason() {
         (
             "u_query",
             "network_query",
-            json!({ "program": "nowhere", "query": "Head" }),
+            json!({ "program": "nowhere", "query": "head" }),
         ),
         ("u_plain", "network_schema", json!({ "program": "valset" })),
         (
@@ -240,7 +363,7 @@ fn a_call_whose_input_is_not_an_object_of_its_fields_is_refused_before_it_runs()
     let thread = world.opened("m1", "use the network", Some(WINDOW));
     chain.at(3, 0);
     let calls = json!([
-        tool_use("b_none", "network_call", json!({ "op": "Leave" })),
+        tool_use("b_none", "network_call", json!({ "op": "leave" })),
         tool_use("b_text", "network_query", json!("chat")),
     ]);
     model_says(chain, calls, "tool_use");
@@ -490,10 +613,10 @@ pub(super) fn pods_get(target: &str) -> Value {
     json!({ "program": "egress", "op": { "request": {
         "request": { "http": {
             "service": PODS,
-            "head": { "method": "Get", "target": target, "headers": [] },
+            "head": { "method": "get", "target": target, "headers": [] },
             "body": [],
         } },
-        "delivery": "Whole",
+        "delivery": "whole",
         "wait": null,
     } } })
 }
@@ -600,7 +723,7 @@ fn an_op_or_query_written_as_json_text_is_read_as_the_json_it_holds() {
         (
             "q_unit",
             "network_query",
-            json!({ "program": "files", "query": "Head" }),
+            json!({ "program": "files", "query": "head" }),
         ),
     ];
     let thread = called(&world, &calls);
@@ -657,17 +780,17 @@ fn the_model_finds_a_program_unfolds_one_op_and_sends_its_example_edited() {
         (
             "d_post",
             "network_schema",
-            json!({ "program": "chat", "op": "PostMessage" }),
+            json!({ "program": "chat", "op": "post_message" }),
         ),
         (
             "d_roots",
             "network_schema",
-            json!({ "program": "chat", "query": "Roots" }),
+            json!({ "program": "chat", "query": "roots" }),
         ),
         (
             "d_commit",
             "network_schema",
-            json!({ "program": "files", "op": "Commit" }),
+            json!({ "program": "files", "op": "commit" }),
         ),
     ];
     let thread = called(&world, &calls);
@@ -753,14 +876,14 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
         (
             "r_side",
             "network_schema",
-            json!({ "program": "chat", "query": "PostMessage" }),
+            json!({ "program": "chat", "query": "post_message" }),
         ),
         (
             "r_both",
             "network_schema",
-            json!({ "program": "chat", "op": "PostMessage", "whole": true }),
+            json!({ "program": "chat", "op": "post_message", "whole": true }),
         ),
-        ("r_alone", "network_schema", json!({ "op": "PostMessage" })),
+        ("r_alone", "network_schema", json!({ "op": "post_message" })),
     ];
     let thread = called(&world, &calls);
 
@@ -772,7 +895,7 @@ fn a_variant_the_program_lacks_or_a_mixed_ask_is_refused_with_what_there_is() {
         "{variant}"
     );
     let side = refusal(chain, thread, "r_side");
-    assert!(side.contains("has no query PostMessage"), "{side}");
+    assert!(side.contains("has no query post_message"), "{side}");
     for call in ["r_both", "r_alone"] {
         let text = refusal(chain, thread, call);
         assert!(text.starts_with(code::INVALID_INPUT), "{text}");
@@ -897,4 +1020,68 @@ fn an_agent_starts_itself_a_fresh_conversation_its_managers_list_and_policy_refu
     assert_ne!(fresh, thread);
     let forked = refusal(chain, thread, "f_self");
     assert!(forked.starts_with(code::UNAUTHORIZED), "{forked}");
+}
+
+#[test]
+fn every_request_carries_the_programs_as_their_live_code_declares_them_and_a_new_roster_moves_it() {
+    let world = described();
+    let chain = &world.chain;
+    world.opened("m1", "what runs here?", Some(WINDOW));
+    let list = || {
+        let (request, _) = open_request(chain);
+        let body = super::adapted::provider_body(chain, &request);
+        let blocks = body["system"].as_array().unwrap().clone();
+        let texts: Vec<String> = blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str().map(str::to_owned))
+            .collect();
+        let found = texts
+            .into_iter()
+            .find(|text| text.starts_with("ducktape network programs:"));
+        found.unwrap_or_else(|| panic!("no program list in {body}"))
+    };
+    let told = <chat::Chat as Program>::tools();
+    let first = list();
+    let chat_line = first
+        .lines()
+        .find(|line| line.starts_with("- chat: "))
+        .unwrap();
+    assert!(chat_line.contains(told.about), "{chat_line}");
+    assert!(chat_line.contains("post_message"), "{chat_line}");
+    assert!(chat_line.contains("members"), "{chat_line}");
+    assert!(chat_line.contains("seated"), "{chat_line}");
+    let files_line = first
+        .lines()
+        .find(|line| line.starts_with("- files: "))
+        .unwrap();
+    assert!(
+        files_line.contains("declares nothing of what it does") && files_line.contains("commit"),
+        "{files_line}"
+    );
+    let odd = first
+        .lines()
+        .find(|line| line.starts_with("- odd: "))
+        .unwrap();
+    assert!(odd.contains("does not read"), "{odd}");
+    assert!(!first.contains("- fresh: "), "{first}");
+    let chat_code = described_code(
+        &interface::<chat::Chat>(),
+        &<chat::Chat as Program>::tools(),
+    );
+    let codes = [
+        (chat::PROGRAM, chat_code.clone()),
+        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        ("fresh", chat_code),
+    ];
+    listed(chain, &codes);
+    turn(chain, 3, &[("d_all", "network_schema", json!({}))]);
+    assert_eq!(
+        list(),
+        first,
+        "the conversation keeps the list its cache holds"
+    );
+    let (request, _) = open_request(chain);
+    let said = super::adapted::provider_body(chain, &request)["messages"].to_string();
+    let fresh = format!("- fresh: {}", told.about);
+    assert!(said.contains(&fresh), "{said}");
 }

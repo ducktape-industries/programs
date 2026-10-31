@@ -10,6 +10,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
+use view::Rems;
 use view::design::{Ladder, TextType};
 use view::prelude::*;
 use view::{Div, FontWeight, HighlightStyle, Stateful, StyledText};
@@ -28,20 +29,19 @@ pub(crate) type Press = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 pub(crate) type Route<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 
 /// The kit's small button (`theme.ts` `size.small`).
-pub(crate) const SMALL: Pixels = px(36.);
+pub(crate) const SMALL: Rems = design::rem(36.);
 /// A small button's icon (`Button.tsx`: 16 small, 18 otherwise).
-const SMALL_ICON: Pixels = px(16.);
+const SMALL_ICON: Rems = design::rem(16.);
 /// A filter chip's height (`theme.ts` `size.chip`).
-pub(crate) const CHIP: Pixels = px(32.);
+pub(crate) const CHIP: Rems = design::rem(32.);
 /// The label column of a key/value row (`Facts.tsx` `KeyValue`).
-const KEY_W: Pixels = px(96.);
 /// A change row's state dot (`parts.tsx` `StateDot`).
 const DOT: Pixels = px(8.);
 /// A checkbox's or a radio's box, its edge, and what it draws when on
 /// (`Toggle.tsx` `Checkbox`, `Radio`).
-const TICK_BOX: Pixels = px(20.);
+const TICK_BOX: Rems = design::rem(20.);
 const TICK_EDGE: Pixels = px(1.5);
-const TICK_ICON: Pixels = px(14.);
+const TICK_ICON: Rems = design::rem(14.);
 const RADIO_DOT: Pixels = px(9.);
 
 // ------------------------------------------------------------------ text
@@ -312,34 +312,15 @@ pub(crate) fn virtual_list(
     list::list(list_id, label, count, Some(scroll), forge, cx, open).child(rows)
 }
 
-/// A key/value row (`Facts.tsx` `KeyValue`): at least a control tall, the
-/// label `small` muted in its column, the value `small` beside it.
-// SDK gap: the kit's `KeyValue`; the SDK builds it later
 pub(crate) fn key_value(
     label: &str,
     value: impl IntoElement,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    div()
+    design::section(theme)
         .w_full()
-        .min_h(ladder.control)
-        .flex()
-        .items_start()
-        .gap(design::space::LG)
-        .py(design::space::MD)
-        .px(design::space::BLOCK)
-        .border_b_1()
-        .border_color(theme.border)
-        .text_type(ladder.small)
-        .child(
-            div()
-                .w(KEY_W)
-                .flex_none()
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(div().flex_1().min_w(px(0.)).child(value))
+        .child(design::fact(label.to_owned(), value, ladder, theme))
 }
 
 /// A value in the data face: a hash, a ref, a number. The caller sizes it
@@ -463,8 +444,8 @@ pub(crate) fn stage<'a>(
 /// How tall a notice's action is: its `secondary` line and 6 over and
 /// under (`Notice.tsx`), and how far its press reaches past it on every
 /// side (its `hitSlop`).
-const NOTICE_ACTION: Pixels = px(30.);
-const NOTICE_SLOP: Pixels = px(8.);
+const NOTICE_ACTION: Rems = design::rem(30.);
+const NOTICE_SLOP: Rems = design::rem(8.);
 
 /// A notice's one action at its right (`Notice.tsx` `action`): medium, in
 /// the notice's tone, 8 in from its left; its press reaches 8 past it on
@@ -1141,8 +1122,6 @@ fn ref_sheet_controls(
         )
     });
     let filter = Input::new(id(format!("{key}-filter")), &forge.menu_search, "Filter")
-        .autocorrect(false)
-        .autocapitalize(Autocapitalize::None)
         .virtual_keyboard(VirtualKeyboard::Search)
         .placeholder("Filter")
         .on_change(cx.listener(|forge, _: &view::wire::TextChange, _, cx| forge.menu_step(0, cx)));
@@ -1268,8 +1247,6 @@ pub(crate) fn people_sheet(
         &forge.people_search,
         words::SEARCH_MEMBERS,
     )
-    .autocorrect(false)
-    .autocapitalize(Autocapitalize::None)
     .virtual_keyboard(VirtualKeyboard::Search)
     .placeholder(words::SEARCH_MEMBERS);
     let head = design::sheet_title(id(format!("{}-head", ask.key)), ask.title, ladder, theme)

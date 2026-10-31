@@ -42,8 +42,10 @@ impl Render for ComposerView {
             "Send",
             None,
             true,
+            false,
             &choices,
             self.pane,
+            view::design::ROOT as f32,
             cx,
             |view, event, window, cx| {
                 view.events.push(match &event {
@@ -103,8 +105,10 @@ fn lowered_styled(
             "Send",
             None,
             true,
+            false,
             choices,
             Some(PANE),
+            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -146,6 +150,7 @@ fn roster() -> Vec<MentionChoice> {
         token: "<@1>".into(),
         label: "Ada".into(),
         hint: None,
+        picture: None,
         offered: true,
         sigil: '@',
         typed: false,
@@ -237,7 +242,7 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
             ..
         }) if interactivity.role == Some(Role::Button) => {
             let style = &styles[*style];
-            let side = px(design::height::CONTROL as f32);
+            let side = view::design::rem(design::height::CONTROL);
             if style.size.width == Some(side.into()) && style.size.height == Some(side.into()) {
                 marks.push(interactivity.aria.label.clone());
             }
@@ -254,7 +259,10 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
         5,
         "attach, bold, italic, code and quote are control-high squares"
     );
-    assert_eq!(body_size, Some(px(design::type_scale::BODY as f32).into()));
+    assert_eq!(
+        body_size,
+        Some(view::design::rem(design::type_scale::BODY).into())
+    );
     // the field grows with what is written, between a floor and a ceiling
     assert!(
         matches!(editor_bounds, Some((Some(_), Some(_)))),
@@ -297,6 +305,7 @@ fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
     draft.failed_send = Some(Send {
         body: "older".into(),
         quote: None,
+        to_channel: false,
     });
     let root = lowered(&draft, "c", &choices);
     for (key, label) in [
@@ -395,8 +404,10 @@ fn no_claim_is_on_a_key_the_engine_owns() {
             "Send",
             None,
             false,
+            false,
             &roster(),
             None,
+            view::design::ROOT as f32,
             cx,
             |_: &mut ComposerView, _, _, _| {},
         )
@@ -413,7 +424,7 @@ fn no_claim_is_on_a_key_the_engine_owns() {
     assert!(claims.is_empty() && on_key.is_none() && options.read_only);
 }
 
-fn key(keystroke: &str) -> wire::keyboard::KeyState {
+fn key(keystroke: &'static str) -> wire::keyboard::KeyState {
     (&Keystroke::parse(keystroke).unwrap()).into()
 }
 
@@ -428,6 +439,7 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
             token: "<@1>".into(),
             label: "Ada".into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -436,13 +448,14 @@ fn menu_navigation_then_enter_picks_a_stable_identity_and_escape_leaves_enter_to
             token: "<@2>".into(),
             label: "Alan".into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
         },
     ];
     let mut draft = caret("@A", 2);
-    let press = |draft: &mut Draft, keystroke: &str, repeat: bool| {
+    let press = |draft: &mut Draft, keystroke: &'static str, repeat: bool| {
         let tag = draft.key_tag(&key(keystroke), repeat, &choices)?;
         Some(draft.act(&tag, "c/editor", &choices))
     };
@@ -591,8 +604,10 @@ impl Render for LazyDraft {
             "Send",
             None,
             true,
+            false,
             &[],
             None,
+            view::design::ROOT as f32,
             cx,
             |view: &mut LazyDraft, event, window, cx| {
                 let draft = view.draft.get_or_insert_default();
@@ -645,6 +660,7 @@ fn a_mention_choice_carries_its_hint() {
             token: "<@1>".into(),
             label: "Ada".into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -653,6 +669,7 @@ fn a_mention_choice_carries_its_hint() {
             token: "<@2>".into(),
             label: "Scout".into(),
             hint: Some("Answers its manager only".into()),
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,

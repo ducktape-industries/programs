@@ -14,6 +14,7 @@ pub mod refuse;
 mod renames;
 pub mod schema;
 pub mod section;
+pub mod session;
 pub mod source;
 pub mod tools;
 pub mod view_sign;

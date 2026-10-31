@@ -12,7 +12,7 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
   every channel its room's own rules list for the reader, then their direct
   rooms. Whether the reader opened, listens to or wrote in a room decides
-  nothing there (only `#` reads it, `Chat::is_in`), and no "N more" row
+  nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
   listed room its name files there. Archived rooms leave both lists. A members-only
   room is listed only where the reader may post (seated, or its owner), and a
@@ -48,6 +48,20 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   `text_search` for this room a screenful at a time, following its cursor,
   and lands on the hit as a link does (`open_at`). Another room opens
   without it.
+- Custom emoji (`custom.rs`, `ui/emoji_add.rs`): chat's `Emojis`, read on
+  attach and again for any block that writes them. A `:name:` with a picture
+  draws as it at the height of the text around it: in a reaction, in the
+  picker, in the mention menu, and in a message's paragraphs, quotes, list
+  items, notices and sources, where a line holding one flows its words and
+  pictures in a wrapping row (code keeps its text); a name with none stays
+  text. The picker's Custom section, under Recent, lists them with Add emoji,
+  and a search nothing matches offers Add :name: as custom emoji when it
+  spells a name: the picked picture is decoded, turned upright and shrunk to
+  fit a 128 px square as a PNG (`image`), named after the search or else its
+  file, and Add puts it (`op.put`, kind
+  `emoji`) and sends chat's `AddEmoji`, whose refusal shows under the name.
+  The picker's search finds custom names first, and `:` at a word's start in
+  the composer offers them in the mention menu, a pick writing `:name:`.
 - Sender profiles: tapping a phone message’s avatar or author name opens that
   account’s identity profile, in the room and its thread. Message-body taps stay
   in the room; long presses keep their message actions. The author name keeps
@@ -55,7 +69,14 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 - The room: its timeline (`ui/timeline.rs`, `ui/phone/timeline.rs`) and
   composer; a message's menu (desktop `ui/menu.rs` at the pointer, phone
   `ui/phone/actions.rs` as a sheet), the reaction picker and the delete
-  confirm. A message's blocks draw as chat keeps them, and a run of `| … |`
+  confirm. The picker (`ui/menu/picker.rs`, the phone's sheet
+  `ui/phone/picker.rs`) is a section rail (a row on the phone), a search
+  with the skin tone the reader keeps on this device, and one list of
+  Recent, Custom and every emoji Unicode lists up to the version the bundled
+  face draws (`emoji.rs`, the `emojis` crate): the list lowers only the lines
+  it shows, a rail press scrolls it to the section, the arrows walk its cells
+  past the heads, and the desktop names the emoji under the pointer or the
+  arrows. A message's blocks draw as chat keeps them, and a run of `| … |`
   lines under a `|---|` row as a table, a `# ` line as a heading (`markup.rs`),
   and a line that is one `duck://` link on the reader's chain to a page (a
   files path ending `.html` or `.htm`, or a blob `duck://<chain>/blobs/<hex>`)
@@ -73,7 +94,15 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   posted. A message from another network (a linked room's foreign author)
   draws none of these as a page: its link stays a link and its file its card;
   code blocks, tables and headings draw through the SDK's `markdown` crate,
-  coloured by a block's language, with no parser linked.
+  coloured by a block's language, with no parser linked. A code block whose
+  language is `spec` or `json-render` holds a json-render spec (a JSON spec or
+  SpecStream JSONL patches) and draws as live UI through the SDK's
+  `json-render` crate (`specs.rs`), filling in while the message streams; an
+  `op` action it asks for waits on an approval card in the message, and an
+  approved op is written by the program's schema and sent as the reader. Its
+  button sits at the right with a Reject beside it. Once sent, cancelled or
+  rejected, the button that asked for it reads Approved or Cancelled,
+  kept per reader on the device (`kept.rs`), so the card asks only once.
 - Multiple image attachments in one message form one compact, two-column gallery
   in their original order, at the first image's position. Thumbnails preserve
   full image proportions. Mobile selection opens an ordered native fullscreen
@@ -89,6 +118,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   the original message rows in order, including their links and actions. A
   different author, thread context, unread boundary, day, deleted or pending
   row breaks a group. Tag-filtered results are not treated as adjacent output.
+  A group holding a failed typed notice starts open; any other starts closed,
+  and the reader's own toggle is kept.
   A closed group shows only its program, message count and explicit count of
   failed typed notices, including notices accompanied by a body. It does not
   copy message bodies or infer status from legacy text. Expanding restores all
@@ -116,6 +147,14 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   Anyone else reads the ask as its text.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping
   query pages retain one row per reply in sequence order.
+- Also in the channel: a thread's reply box offers **Also send to channel**
+  (`design::checkbox`, desktop and phone), off by default and the draft's own
+  (`Draft::to_channel`). A send carries it (`Send::to_channel`), so the reply posts as
+  chat's `PostAlsoInChannel` (`PostSealedAlsoInChannel` in a sealed room): one message
+  in the thread and the timeline. A send that lands clears it; a refused one keeps it,
+  and Restore brings it back with the text. The timeline shows a reply once chat's
+  `InTimeline` says it is there (`Room::in_channel`, asked once for each reply the rows
+  hold, `Room::read_placement`), with **Replied in a thread** opening its thread.
 - Beside the room (desktop) or as a page (phone): the thread, the channel's
   details (`ui/side.rs::details`, `ui/phone/details.rs`) and a widget.
 - Rules: a channel's `rules` meta (`rules.rs`, `ui/rules.rs`), the text or the
@@ -154,6 +193,48 @@ not clickable. Old stored provider markers receive the same read-time projection
 rewriting history. Copy/search text contains source URLs, while editing retains stable
 `[^reference]` identities so unchanged citations keep their sources. Code stays literal.
 
+## Message menus and thread width
+
+Desktop message-menu actions use the existing Lucide icon catalog in the current
+theme, with the destructive action in the danger tone. Reaction emoji remain
+message content, not menu action icons. Labels, order and action routes are unchanged.
+The desktop thread can be widened beyond a fixed maximum; its displayed width
+still fits the available viewport without overwriting the saved width preference.
+Desktop and phone threads offer Latest when scrolled away from the last reply.
+It returns only that thread to its newest reply, following remaining reply pages;
+the room's position and navigation stay unchanged.
+
+## Long messages
+
+Folding is the reader's setting, **Fold long messages**, off until they turn it on: the Chat
+settings gear (beside the search field on the desktop, in the rooms page's title row on the
+phone) opens a small Chat settings popover under it (a sheet on the phone) holding the switch,
+with nothing around it moving, and the choice is kept on the device (`kept.rs`,
+`fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
+shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
+only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
+sources. Pictures, galleries, files, quoted messages, page and code cards and specs
+(`Piece::folds`) always draw whole, and count no line. Each run of text between them is its own
+clip with a sensor under it measuring its natural height; the ten lines are shared down the runs
+in order, so a run past them shuts to nothing while the whole pieces around it still draw. A
+message whose text is measured taller than ten lines gets the toggle, one that fits has none, and
+a message drawn before layout is already shut so nothing jumps when the toggle comes. Open and measured are per pane and per message,
+kept for the session. The current Find match draws whole while it is current. Program posts
+never fold.
+
+## Folded detail and snippets
+
+A `Details` block (chat's README, Folded detail) draws its summary, or Details when it has none,
+as a button with a chevron (`ui/folded.rs`); pressing it shows the blocks it folds under it, inset,
+and pressing it again shuts them. Shut is how every one starts, and which ones a reader opened is
+kept per element for the session (`folds.rs`). A Details block, like a file, counts no line of a
+long message's fold. A file a message carries whose type is `text/*` (but not `text/html`, which
+draws as a page) or `application/json` draws as a snippet (`snippets.rs`, `ui/snippet.rs`): its
+name, its line count and size, Copy and Save over its first six lines in the code panel, coloured
+by the name's extension, and Show all for the rest of its first files chunk read as UTF-8 (a file
+longer than that says to Save it whole); one whose chunk isn't text keeps the file row. The
+composer names common code files by a `text/*` type, so they attach as snippets.
+
 ## Message quotes
 
 Both message menus offer **Quote message**, separately from **Reply in thread**. The quote
@@ -168,9 +249,33 @@ A quote's canonical wire form is one Markdown quote span labelled `Quoted messag
 original `duck://` message link. The view resolves visible references and composer selections
 through chat's paginated `Quotes` batch query. Author/excerpt data is reader-scoped memory,
 never draft persistence or destination storage. Missing, deleted and unreadable sources say
-unavailable; they never substitute nearby text. Source changes reread previews without hiding the previous result while the query is pending;
+unavailable; they never substitute nearby text. A resolved quote draws as a card
+(`quoting::card`): its author, the link to the source, over the source's own blocks drawn as
+any message's are, whole: the message's own fold is the only one it has. Source changes reread previews without hiding the previous result while the query is pending;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
+
+## Code cards
+
+A forge link to lines of a file at a full commit,
+`duck://<chain>/forge/<repo>/blob/<commit>/<path>/L<a>-L<b>` (`forge::code_link`), draws as a
+card (`code_cards::card`), alone in its place or under the sentence that holds it: the path,
+the lines and the repository, which open forge at those lines, over the lines themselves, three
+until Show all. The view reads every card on screen in one forge `Lines` batch, paged until
+`next` is null. A commit's lines never change, so a card is read once while it stays shown. A
+file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
+
+## Which conversation wrote an agent's post
+An agent answers from several conversations at once, so each agent post on desktop and phone
+wears a muted label after its author's name (`origins.rs`): `inbox` for the agent's current
+conversation, the one that hears what no bound conversation does; else the room its
+conversation is bound to, by the part of the room's name before ` · ` (`j-763`), with `thread`
+for a conversation bound to a thread, or `DM <peer>`; else `conversation <n>`. Its tooltip
+is the conversation's topic and number. The labels come from harness `PostFacts`: every
+agent post the panes show, in one bounded question, refreshed by harness events. A post
+harness has no origin for (a script's, or one older than its records) has no label, and
+people's posts are unchanged. A run of one agent's posts breaks where the conversation
+changes, so every label shows.
 
 ## Debug message diagnostics
 Debug mode adds a muted line inside each agent message on desktop and phone:
@@ -182,9 +287,8 @@ recorded cache-read subset already included in In, not an additional token amoun
 writes remain part of In but are not cache hits. Context is that
 turn's measured context divided by its learned model window. Unknown posts have no line;
 a streamed post awaiting its recorded turn shows its conversation alone. Unknown windows
-or unmeasured context leave the percentage out. Turning Debug off hides and drops the
-question immediately; ordinary mode asks for no diagnostics. Loaded messages are read
-in one bounded question, refreshed by harness events, not timers or per-message requests.
+or unmeasured context leave the percentage out. Turning Debug off hides the line. The line
+reads the same `PostFacts` answer the conversation labels do; no further question is asked.
 
 ## Sealed DMs (J-389)
 A direct room between two people can be sealed: chat keeps only ciphertext, and plaintext exists only on the members' devices, in memory (`sealing.rs`, on the `seal` crate).
@@ -250,7 +354,8 @@ picked file only to put its chunks, its chip shows progress with no picture, and
 it lands once a block holds it in files, on the snapshot files minted there (the
 commit's own answer is the node's prediction, and files mints its id in the
 block). Every message, the reader's own as anyone else's, draws its files by the
-path and snapshot it names, read at that snapshot. A read there that answers
+file object chat holds for each (`Query::Attached`), and one chat holds nothing
+for by the path and snapshot it names, read at that snapshot. A read there that answers
 `not_found` (files minted no such snapshot, as for a post that recorded the node's
 prediction, or this node pruned it) is read at files' newest instead, once. A
 picture is named by the chunk blobs its file object names, each a blob of its
@@ -279,9 +384,14 @@ gap between entries, with tight spacing inside each entry; updates preserve conv
 identity and order, and each completed conversation disappears independently. A quiet thinking… nudge becomes one current tool call on that same line, then
 the next running call. Completed, failed and voided tools disappear immediately. Public answer text uses Markdown.
 Only public chat-post text is rendered. Hosts without standing questions reread on
-harness change events. Read failure is visible; a continuation offers
+harness change events. Failed activity reads show no error row or diagnostic text;
+normal activity resumes on successful event-driven reads. A continuation offers
 Show more activity only when a page of working conversations has a continuation.
 No working conversations means no nudge or continuation-only control.
+When two or more working conversations have no public text yet, they share one row:
+their agents' faces overlap beside one Thinking…, and hovering it (a long press on a
+phone) lists each conversation's agent and current work. A conversation writing a public
+answer keeps its own row; a lone quiet conversation keeps its own row.
 
 ## Follows
 The session, routes, visibility, the chain's heads, and the live heads of
@@ -317,7 +427,7 @@ there. `tests/phone.rs` holds the phone screens and the 360/390/430 sweep.
 
 `notifier.rs` is chat's NOTIFIER: the host runs it once per network, whether or not a chat pane is
 open, and the panes post nothing. It hands the host's notification centre a message from someone
-else, landing in a room the reader is not looking at, that is meant for them, as chat's
+else, in a timeline or thread they have not read, that is meant for them, as chat's
 `notice::why` decides: in a direct room of theirs; a mention of them, in any room; a reply in a
 thread they are in (they wrote its root, replied in it, or were mentioned in it, before this reply);
 or in the timeline of a room they are in (they wrote in it before, opened it, or hold a seat in it,
@@ -326,15 +436,57 @@ every server that runs the notifier tells the same: each read of a room's new me
 (`Query::Followed`) for the room and the threads those messages reply in. What the reader chose
 for a room in its details goes over all of that: every message there, mentions only, or nothing.
 
-A notice's title is the sender and why (`<sender> mentioned you`), its body the message, its tag
-the room (`@peer`, `#channel`), its link the message.
+A host that carries notices for many accounts (`crates/pushd`) runs it ONCE for all of them: the
+manifest declares `recipient`, `recipient.list` streams the accounts, and each one is a reader of
+its own (`Reader`) whose queries, store and notices go through `recipient.call` in its name, signed
+with that account's reader key (identity's `AddReaderKey`). A room that grew is read once:
+`Query::Concerned` names whom its new messages may concern, only those readers ask and tell, and
+every other reader only moves past the room's new head. With no `recipient.list` (the app, for the
+person at the screen) it is one reader, as before.
 
-The tab badge counts such messages in rooms the reader has not read, as chat counts them
-(`Query::Unread`, one read for every room behind): no message is read to count them, so a launch
-costs the same however much the reader left unread. The read cursors are the panes'
-(`reads/<signer>`, kept by `kept.rs`); a pane that reads a room moves its cursor, the host tells
-the notifier (`store.changes`), and the pane takes the room's notices down itself (`notify.seen`).
-The room a pane shows on screen (`host.screen`) gets no notice and leaves the badge.
+A notice's title is the sender and why (`<sender> mentioned you`), its body the message,
+its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
+`/thread/<root>`, so reading one place withdraws only that place's notices.
+
+An ask put to the reader is told off Desk (`notifier/asks.rs`): the notifier reads `Query::Asks` as
+chat's heads move, as Desk (`desk-view`) does, tells each open ask once (`<asker> asks you in #room`,
+its question, tag `ask/<room>/<seq>`, its link the ask) and takes it down (`notify.seen`) once
+chat closes it; reading its thread leaves it up. A room cut to Off tells no ask, an ask whose
+place is on screen is not bannered, and both still count on the badge; nothing is told before
+the names, rooms and choices have been read, so a title never lacks its asker or room. The message that carries the ask is not told
+again as a mention, so an ask is one notice wherever it is carried. The asks it told it keeps
+under `asked/<signer>`; a device's very first run tells none of those already open.
+
+An ask's notice needs the reader (`attention`: Time Sensitive on iOS) and offers its answers on
+the notice itself (`answered.rs`): each option, then "Answer…" and "Ask back…", both typed. Each
+answer's key names what it posts and in which thread (`pick/<root>/<label>`, `words/<root>`,
+`back/<root>/<asker>`). Picked on the notice, the host opens the ask and hands the pane
+`notify.answered`: the pane posts the option's label, the words, or the words asked back of the
+asker (`<@asker> **words** #ask`) in the ask's thread, as the Desk does.
+
+The tab badge counts the asks waiting on the reader, not those it asked back on, as Desk
+counts them; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
+returns summaries, not message bodies, which say which rooms hold news to read for a notice. The panes keep
+independent timeline and thread positions under `read-places/<signer>`. Existing `reads/<signer>`
+cursors seed that state only when the new store is absent. Only the new positions are written.
+Opening a timeline advances only its loaded timeline; a thread advances only while its pane
+is displayed. Unopened threads stay unread, including when a newer timeline post is read. The baseline
+advances only through a contiguous prefix of loaded, read messages; a missing or unread
+reply stops it. Pending or refused counts do not clear an uncertain unread mark.
+A room's sidebar dot counts only what is unread past the head it was last on screen at
+(`read-seen/<signer>`): opening a room puts its dot out at once, an older unread thread reply
+never brings it back, and only a message that arrives after it does.
+The host tells the notifier and every other pane when positions change (`store.changes`): a pane
+joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
+and keeps the join, so every pane counts from the same positions and no pane's save takes back
+a read made in another. The pane withdraws
+only the read place's notices (`notify.seen`). `host.showing` keeps the existing room[/seq]
+route grammar: a room names the timeline, a thread root names that thread. A simultaneously
+visible desktop timeline also publishes its own read receipt. Screen suppression never treats
+an open channel as visibility of all its threads.
+
+The asks waiting on the reader are answered in Desk, a view of its own (`desk-view`); chat has no
+list of them. The notifier still tells each ask once and badges the app with how many wait.
 
 What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
 seq moves only once the read of those messages, their rows and where the reader is
@@ -344,8 +496,8 @@ switch of key) leaves them to the next run. A run that starts (a launch, a recon
 deployment) posts, once, what came for the reader past both that and their cursor while nothing
 ran, reading only those messages; a room it never saw is new, read from its start. The very first
 run on a device has nothing kept: what is there is history, not news. A room with no read cursor
-on this device (never opened here) is counted for the badge from where this device first saw it,
-kept under `unread-since/<signer>`, not from what was announced, so its count outlives a launch.
+on this device (never opened here) is counted from where this device first saw it, kept under
+`unread-since/<signer>`, not from what was announced, so its count outlives a launch.
 
 ## Human live typing
 

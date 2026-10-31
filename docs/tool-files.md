@@ -55,7 +55,46 @@ text = "Merged #$number → $merged.merged.oid"
 - A step's `as` holds a query's reply as `network_query` reads it, or what an op returns as
   `network_call` reads its `returned` (null when it returns nothing). Nothing is unwrapped: the
   variant is part of the path (`$change.change.source_head`).
-- With no `[returns]`, the result is every step's `as` as JSON.
+- With no `[returns]`, the result is the top-level steps' `as` bindings as JSON.
+- `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
+  answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
+  as an input. A result tool's input also offers `detach: true`, which acknowledges that call at
+  once instead of waiting for its result.
+
+## Scoped control
+
+A step can instead select a boolean branch or iterate an array.
+Operands use the same `$` substitution as send bodies: a whole reference preserves its JSON type.
+There is no truthiness, arithmetic, general script body or unbounded loop.
+
+```toml
+[[step]]
+each = "$items"
+as = "item"
+
+[[step.do]]
+if = "$item.enabled"
+
+[[step.do.then]]
+query = "chat"
+body = { channel = { channel_id = "$item.channel" } }
+as = "found"
+
+[[step.do.else]]
+query = "chat"
+body = { channel = { channel_id = "general" } }
+as = "fallback"
+```
+
+`if` requires a boolean and `each` requires an array after substitution.
+`then`, optional `else`, and `do` hold ordinary steps, including nested control.
+Only the selected branch runs; array items run in order, each body finishing before the next begins.
+`as` on `each` names the current item and must be a fresh binding.
+Bindings created inside a branch or iteration are local: they may feed later sends in that body, but do not escape it or leak into the next iteration.
+Use `[returns]` to expose only the final summary rather than intermediate top-level bindings.
+All sends still use the original agent's authority and existing continuation/completion path.
+This adds no transaction boundary: existing kernel atomic units remain unchanged, including effects already completed before a later failure.
+A stream ends the tool call, so it can only occur at a terminal position, never inside an iteration or before another step, and cannot be combined with `[returns]`.
 
 ## A step that calls an egress service
 
@@ -78,13 +117,19 @@ as = "read"
 - An image: a 2xx answer whose `content-type` is png, jpeg, gif or webp is written into files as
   the agent, at `/home/<agent>/seen/<thread>-<call>-<step>.<ext>`, and shown to the model as
   `image_view` shows a file. `as` holds `{path, snapshot, media_type, size, width, height}`. The
-  path is the call's own, so a call run again (a relay rerun after a harness update) finds it: the
+  path is the call's own, so a call run again (a rerun after a harness update) finds it: the
   same bytes keep the file already there, other bytes are written over it.
+- `keep = "<files path>"`, on a step answered whole (a service step, or an op step whose op
+  answers an HTTP response, as an egress request with whole delivery does): the answer's body is
+  written whole at that path in files as the agent, whatever its status, and `as` holds
+  `{path, snapshot, status, headers, size}` in its place, so the body never comes into the
+  conversation and a failed status is kept, not refused. The path takes `$` references as a body
+  does. A file there already holding those bytes is kept; other bytes are written over it.
 - `stream = true`, on the last step only: the call answers at once that it streams, and the
   conversation hears its end once, when the service's `text/event-stream` says `ended` (its data is the
   call's result) or `refused` (its failure). A `note` event before then is told to the
-  conversation as it arrives, its data as it is (the pods service notes a pod its wait or exec
-  stream sees the scheduler can't place yet), and the stream goes on. harness puts the heartbeat it wants in the request
+  conversation as it arrives, its data as it is (a compute machine notes each phase of
+  its run: placing inputs, running, keeping), and the stream goes on. harness puts the heartbeat it wants in the request
   header `every` (seconds: half of egress's wait at the block time it measures, the smaller of
   the block the stream was opened over and harness's average up to the block the call was made
   in, so one slow block, a halt included, counts in only one of them; until harness holds a block

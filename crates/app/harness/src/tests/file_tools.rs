@@ -39,11 +39,11 @@ channel = { type = "string", description = "the channel's id" }
 
 [[step]]
 query = "chat"
-body = { Channel = { channel_id = "$channel" } }
+body = { channel = { channel_id = "$channel" } }
 as = "found"
 
 [returns]
-text = "$channel is called $found.Channel.channel.name"
+text = "$channel is called $found.channel.channel.name"
 "#;
 
 // `forge_tools::world` with forge's and chat's schemas listed, as their code carries them
@@ -294,8 +294,6 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
     assert!(listed.tools.contains(&read), "{listed:?}");
 
     chain.at(5, 0);
-    let words = json!([{ "type": "text", "text": "Written." }]);
-    model_says(chain, words, "end_turn");
     let (tools, _) = sent(chain);
     let [tool] = named(&tools, "channel_name").try_into().unwrap();
     assert_eq!(
@@ -314,8 +312,149 @@ fn an_agents_own_tool_file_takes_the_place_of_a_shared_one_and_its_query_answers
         answered(chain, thread, "q2"),
         json!({
             "ok": true,
-            "unsaid": "returns: $found.Channel has no channel: it is null",
+            "unsaid": "returns: $found.channel has no channel: it is null",
             "steps": { "found": { "channel": null } },
         })
     );
+}
+
+const CONTROL: &str = r#"name = "control"
+description = "Open changes with scoped control and machine-local query results."
+[input]
+items = { type = "array" }
+enabled = { type = "boolean" }
+[[step]]
+each = "$items"
+as = "item"
+[[step.do]]
+query = "chat"
+body = { channel = { channel_id = "general" } }
+as = "channel"
+[[step.do]]
+if = "$enabled"
+[[step.do.then]]
+op = "forge"
+body = { change_open = { repo = "$item.repo", from = { ref = { utf8 = "refs/heads/dev" } }, into = { utf8 = "refs/heads/main" }, title = "$item.title", body = "$channel.channel.channel.name", reviewers = [] } }
+as = "opened"
+[[step.do.then]]
+query = "forge"
+body = { change = { repo = "$item.repo", n = "$opened.change.n", page = { limit = 1 } } }
+as = "found"
+[returns]
+text = "control finished"
+"#;
+
+fn controlled() -> (World, u64) {
+    let world = tooled();
+    commit(&world.chain, ADA, "/shared/tools/control.toml", CONTROL);
+    let thread = world.opened("m1", "compose tools", Some(WINDOW));
+    seeded(&world, thread);
+    (world, thread)
+}
+
+fn changed(chain: &MockChain, n: u64) -> forge::Change {
+    let asked = forge::Query::Change {
+        repo: "notes".into(),
+        n,
+        page: PageRequest::first(1),
+    };
+    let forge::Reply::Change { change, .. } = chain.query(forge::PROGRAM, &asked).unwrap() else {
+        panic!("Change reply")
+    };
+    change
+}
+
+#[test]
+fn control_runs_dependent_sends_for_every_item_and_keeps_intermediates_off_the_result() {
+    let (world, thread) = controlled();
+    let input = json!({ "enabled": true, "items": [
+        { "repo": "notes", "title": "first" }, { "repo": "notes", "title": "second" }
+    ] });
+    turn(&world.chain, 7, &[("c1", "control", input)]);
+    assert_eq!(
+        answered(&world.chain, thread, "c1"),
+        json!({ "ok": true, "text": "control finished" })
+    );
+    for (n, title) in [(1, "first"), (2, "second")] {
+        let change = changed(&world.chain, n);
+        assert_eq!(change.title, title);
+        assert_eq!(change.body, "general");
+        assert_eq!(change.author, Principal::Account(world.agent));
+    }
+}
+
+#[test]
+fn control_false_branches_and_empty_lists_send_no_ops() {
+    let (world, thread) = controlled();
+    for (height, id, input) in [
+        (
+            7,
+            "c1",
+            json!({ "enabled": false, "items": [{ "repo": "missing", "title": "skip" }] }),
+        ),
+        (9, "c2", json!({ "enabled": true, "items": [] })),
+    ] {
+        turn(&world.chain, height, &[(id, "control", input)]);
+        answered(&world.chain, thread, id);
+    }
+    let asked = forge::Query::Change {
+        repo: "notes".into(),
+        n: 1,
+        page: PageRequest::first(1),
+    };
+    assert!(
+        world
+            .chain
+            .query::<_, forge::Reply>(forge::PROGRAM, &asked)
+            .is_err()
+    );
+}
+
+#[test]
+fn control_failure_stops_iteration_without_changing_existing_operation_atomic_units() {
+    let (world, thread) = controlled();
+    let input = json!({ "enabled": true, "items": [
+        { "repo": "notes", "title": "survives" }, { "repo": "missing", "title": "fails" },
+        { "repo": "notes", "title": "not reached" }
+    ] });
+    turn(&world.chain, 7, &[("c1", "control", input)]);
+    let why = refusal(&world.chain, thread, "c1");
+    assert!(why.contains("op forge"), "{why}");
+    assert_eq!(changed(&world.chain, 1).title, "survives");
+    let asked = forge::Query::Change {
+        repo: "notes".into(),
+        n: 2,
+        page: PageRequest::first(1),
+    };
+    assert!(
+        world
+            .chain
+            .query::<_, forge::Reply>(forge::PROGRAM, &asked)
+            .is_err()
+    );
+}
+
+#[test]
+fn control_checks_scope_and_nonterminal_streams_before_offering_the_tool() {
+    let world = tooled();
+    let fixtures = [
+        ("escaped", CONTROL.replace("control", "escaped").replace("escaped finished", "$found"), "$found names no input"),
+        ("shadowed", CONTROL.replace("control", "shadowed").replace("as = \"item\"", "as = \"enabled\""), "fresh binding"),
+        ("streamed", "name = \"streamed\"\ndescription = \"invalid stream\"\n[[step]]\neach = [1]\nas = \"item\"\n[[step.do]]\nservice = \"worker\"\ntarget = \"/run\"\nstream = true\n".into(), "only the last step streams"),
+    ];
+    for (name, text, expected) in fixtures {
+        commit(
+            &world.chain,
+            ADA,
+            &format!("/shared/tools/{name}.toml"),
+            &text,
+        );
+        let tools = agent_tools(&world);
+        assert!(!tools.tools.iter().any(|tool| tool.name == name));
+        assert!(
+            tools.problems.iter().any(|why| why.contains(expected)),
+            "{:?}",
+            tools.problems
+        );
+    }
 }

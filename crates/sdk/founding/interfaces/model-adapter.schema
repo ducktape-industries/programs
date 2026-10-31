@@ -1,0 +1,686 @@
+{
+  "declaration": "Interface<(), Query, Reply, Returns<()>>",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(String, String)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
+      "Ask",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Turn",
+              "Ask__Turn"
+            ],
+            [
+              1,
+              "Summary",
+              "Ask__Summary"
+            ],
+            [
+              2,
+              "Model",
+              "Ask__Model"
+            ],
+            [
+              3,
+              "Models",
+              "Ask__Models"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Ask__Model",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Ask__Models",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ask__Summary",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Ask__Turn",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "method",
+                "String"
+              ],
+              [
+                "target",
+                "String"
+              ],
+              [
+                "headers",
+                "Vec<(String, String)>"
+              ],
+              [
+                "streams",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Interface<(), Query, Reply, Returns<()>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "op",
+                "()"
+              ],
+              [
+                "query",
+                "Query"
+              ],
+              [
+                "reply",
+                "Reply"
+              ],
+              [
+                "returns",
+                "Returns<()>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Read>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Read"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Head",
+              "Query__Head"
+            ],
+            [
+              1,
+              "Body",
+              "Query__Body"
+            ],
+            [
+              2,
+              "Translate",
+              "Query__Translate"
+            ],
+            [
+              3,
+              "Known",
+              "Query__Known"
+            ],
+            [
+              4,
+              "Read",
+              "Query__Read"
+            ],
+            [
+              5,
+              "Budget",
+              "Query__Budget"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Body",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "ask",
+                "Ask"
+              ],
+              [
+                "parts",
+                "Vec<BlobId>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Budget",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "headers",
+                "Vec<(String, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Head",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "ask",
+                "Ask"
+              ],
+              [
+                "header",
+                "Vec<u8>"
+              ],
+              [
+                "sealed",
+                "bool"
+              ],
+              [
+                "target",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Known",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "ask",
+                "Ask"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "ask",
+                "Ask"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "headers",
+                "Vec<(String, String)>"
+              ],
+              [
+                "body",
+                "Vec<u8>"
+              ],
+              [
+                "now",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Translate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "ask",
+                "Ask"
+              ],
+              [
+                "model",
+                "String"
+              ],
+              [
+                "fold",
+                "Vec<u8>"
+              ],
+              [
+                "events",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Read",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "body",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Head",
+              "Reply__Head"
+            ],
+            [
+              1,
+              "Body",
+              "Reply__Body"
+            ],
+            [
+              2,
+              "Translated",
+              "Reply__Translated"
+            ],
+            [
+              3,
+              "Read",
+              "Reply__Read"
+            ],
+            [
+              4,
+              "Budget",
+              "Reply__Budget"
+            ],
+            [
+              5,
+              "Known",
+              "Reply__Known"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Body",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Budget",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(String, String)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Head",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Head"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Known",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Read>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Read",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Read"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Translated",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Translated"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Returns<()>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": []
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Translated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "fold",
+                "Vec<u8>"
+              ],
+              [
+                "lines",
+                "Vec<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(String, String)>",
+      {
+        "sequence": {
+          "elements": "(String, String)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<BlobId>",
+      {
+        "sequence": {
+          "elements": "BlobId",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<u8>>",
+      {
+        "sequence": {
+          "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u16",
+      {
+        "primitive": 2
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

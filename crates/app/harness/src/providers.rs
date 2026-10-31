@@ -1,11 +1,11 @@
 //! Routes per provider: the egress services, in order and each with the wire it speaks, that reach
 //! a provider's models; the first account to set a provider's route owns it. An agent names its
 //! provider and is reached through that route, its window learned per provider and vendor's name.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, unexpected_reply};
 use store::{PageRequest, PageResponse};
 
-use crate::state::{PROVIDER_ROUTES, PROVIDER_WINDOWS};
-use crate::{ProviderRouteRow, RouteService, Window, Wire};
+use crate::state::{MANAGED_SERVICES, PROVIDER_ROUTES, PROVIDER_WINDOWS, SHARED_SERVICES};
+use crate::{AccountNumber, ProviderRouteRow, RouteService, ServiceKept, Window, Wire};
 
 pub(crate) struct Reach {
     pub provider: String,
@@ -19,6 +19,10 @@ pub(crate) fn lowercase_name(text: &str) -> bool {
         && text.bytes().all(|byte| {
             byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"-_.".contains(&byte)
         })
+}
+
+pub(crate) fn spoken(provider: &str) -> &str {
+    provider.split_once('.').map_or(provider, |(word, _)| word)
 }
 
 pub(crate) fn route(ctx: &QueryCtx, provider: &str) -> Result<Option<ProviderRouteRow>, Error> {
@@ -54,7 +58,8 @@ pub(crate) fn learned(
     provider: String,
 ) -> Result<Option<String>, Error> {
     let routed = &reach.provider;
-    if provider != *routed {
+    let speaks = spoken(routed);
+    if provider != speaks {
         return Ok(Some(format!(
             "service {service} answers for provider {provider}, not {routed}: provider {routed}'s route lists a service that reaches another provider"
         )));
@@ -107,6 +112,102 @@ pub(crate) fn set_route(
     };
     PROVIDER_ROUTES.put(ctx, &provider, &row);
     crate::budget::routed_only(ctx)
+}
+
+fn service_owner(ctx: &QueryCtx, service: &str) -> Result<Option<AccountNumber>, Error> {
+    let program = crate::turns::bound(ctx)?;
+    let asked = egress::Query::Service {
+        name: service.into(),
+    };
+    match ctx.query(program.clone(), &asked)? {
+        egress::Reply::Service(row) => Ok(row.map(|row| row.owner)),
+        other => Err(unexpected_reply(&program, "Service", &other)),
+    }
+}
+
+pub(crate) fn refused_to<'a>(
+    ctx: &QueryCtx,
+    services: impl IntoIterator<Item = &'a str>,
+    agent: AccountNumber,
+    manager: AccountNumber,
+) -> Result<Option<String>, Error> {
+    for service in services {
+        if !MANAGED_SERVICES.has(ctx, &service.to_owned()) {
+            continue;
+        }
+        let owner = service_owner(ctx, service)?;
+        if owner == Some(manager) {
+            continue;
+        }
+        let shared =
+            |account: AccountNumber| SHARED_SERVICES.has(ctx, &(service.to_owned(), account));
+        let named = shared(agent) || shared(manager);
+        if named {
+            continue;
+        }
+        let owner = owner.map_or("no account".to_owned(), |owner| format!("account {owner}"));
+        return Ok(Some(format!(
+            "service {service} serves only the agents its owner ({owner}) manages, and this agent's manager is account {manager}: the model was not asked"
+        )));
+    }
+    Ok(None)
+}
+
+fn owned_by_sender(ctx: &ExecCtx, service: &str, only: &str) -> Result<(), Error> {
+    let Some(owner) = service_owner(ctx, service)? else {
+        return Err(not_found(format!("no egress service {service}")));
+    };
+    let sender = ctx.sender_account()?;
+    if sender != owner {
+        return Err(unauthorized(format!(
+            "service {service} is account {owner}'s: only its owner {only}"
+        )));
+    }
+    Ok(())
+}
+
+pub(crate) fn serve_managed(
+    ctx: &ExecCtx,
+    service: String,
+    managed_only: bool,
+) -> Result<(), Error> {
+    owned_by_sender(ctx, &service, "keeps it for the agents they manage")?;
+    match managed_only {
+        true => MANAGED_SERVICES.insert(ctx, &service),
+        false => MANAGED_SERVICES.remove(ctx, &service),
+    }
+    Ok(())
+}
+
+pub(crate) fn share_service(
+    ctx: &ExecCtx,
+    service: String,
+    accounts: Vec<AccountNumber>,
+) -> Result<(), Error> {
+    owned_by_sender(ctx, &service, "names whom it shares it with")?;
+    for (_, account) in SHARED_SERVICES.scan(ctx, SHARED_SERVICES.prefix_of(&service))? {
+        SHARED_SERVICES.remove(ctx, &(service.clone(), account));
+    }
+    for account in accounts {
+        SHARED_SERVICES.insert(ctx, &(service.clone(), account));
+    }
+    Ok(())
+}
+
+pub(crate) fn kept(
+    ctx: &QueryCtx,
+    service: String,
+    page: &PageRequest,
+) -> Result<ServiceKept, Error> {
+    let managed_only = MANAGED_SERVICES.has(ctx, &service);
+    let shares = SHARED_SERVICES
+        .range_of(ctx, &service, page)?
+        .try_map(|(_, account)| Ok(account))?;
+    Ok(ServiceKept {
+        service,
+        managed_only,
+        shares,
+    })
 }
 
 pub(crate) fn remove_route(ctx: &ExecCtx, provider: String) -> Result<(), Error> {

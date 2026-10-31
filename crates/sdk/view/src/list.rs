@@ -90,8 +90,11 @@ impl ListState {
         self.0.inner.borrow().item_count
     }
     /// Rows `old_range` become `count` rows. The window the host shows
-    /// follows the edit: one that ends at or before its first row shifts
-    /// the window by the rows added or removed, one inside it or at its
+    /// follows the edit: one that ends before its first row shifts the
+    /// window by the rows added or removed, one that ends at its first row
+    /// shifts it and takes in the new rows the overdraw above it shows (a
+    /// page of history lands drawn, never as stand-ins measured first at a
+    /// stand-in's height), one inside it or at its
     /// end grows the window over the new rows, and one after it leaves the
     /// window alone. So the rows on screen stay on screen through an
     /// arrival at the tail or a page of history above, a reader at the
@@ -109,13 +112,24 @@ impl ListState {
         let delta = count as isize - old_range.len() as isize;
         let shifted = |at: usize| at.saturating_add_signed(delta);
         let edited = if !held.is_empty() && old_range.end <= held.start {
-            shifted(held.start)..shifted(held.end)
+            let above = match old_range.end == held.start {
+                true => margin_rows(inner.overdraw),
+                false => 0,
+            };
+            let start = shifted(held.start).saturating_sub(above);
+            start.max(old_range.start)..shifted(held.end)
         } else if old_range.start > held.end {
             held
         } else if old_range.start <= held.start && held.end <= old_range.end {
             initial_range(inner.item_count, inner.alignment)
         } else {
-            held.start.min(old_range.start)..shifted(held.end.max(old_range.end))
+            let grown = held.start.min(old_range.start)..shifted(held.end.max(old_range.end));
+            let screenful_past_held = held.len() + INITIAL_ROWS;
+            match (grown.len() > screenful_past_held, inner.following_tail) {
+                (false, _) => grown,
+                (true, true) => grown.end - screenful_past_held..grown.end,
+                (true, false) => grown.start..grown.start + screenful_past_held,
+            }
         };
         inner.requested = bounded_range(edited, inner.item_count);
         inner.push(wire::ListCommand::Splice {
@@ -814,15 +828,36 @@ mod tests {
         state.splice(0..0, 64);
         cx.app_mut().notify();
         cx.tick(vec![]);
+        let above = margin_rows(state.0.inner.borrow().overdraw);
         assert_eq!(
             window(&cx),
-            64..76,
-            "the rows on screen, where they are now"
+            64 - above..76,
+            "the rows on screen, where they are now, and the new rows the overdraw above them shows"
         );
 
         let empty = ListState::new(0, ListAlignment::Bottom, px(0.));
         empty.splice(0..0, 100);
         assert_eq!(empty.0.inner.borrow().requested, 100 - INITIAL_ROWS..100);
+    }
+
+    #[test]
+    fn a_page_arriving_at_the_windows_end_grows_it_by_a_screenful_at_most() {
+        let reading = ListState::new(1, ListAlignment::Top, px(0.));
+        reading.splice(1..1, 2_000);
+        assert_eq!(
+            reading.0.inner.borrow().requested,
+            0..1 + INITIAL_ROWS,
+            "a reader at the top keeps the top"
+        );
+
+        let following = ListState::new(1, ListAlignment::Top, px(0.));
+        following.set_follow_mode(FollowMode::Tail);
+        following.splice(1..1, 2_000);
+        assert_eq!(
+            following.0.inner.borrow().requested,
+            2_001 - 1 - INITIAL_ROWS..2_001,
+            "a list following its end keeps the newest"
+        );
     }
 
     #[test]

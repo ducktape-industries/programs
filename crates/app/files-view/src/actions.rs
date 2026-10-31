@@ -139,4 +139,15 @@ impl Files {
         self.read_page(cx);
         cx.notify();
     }
+
+    pub(crate) fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        let showing = match self.page() {
+            Route::Folder(path) | Route::File(path) => path.trim_start_matches('/').to_owned(),
+            Route::Places | Route::History | Route::Snapshot(_) => String::new(),
+        };
+        if self.showing.as_ref() != Some(&showing) {
+            cx.host().notify::<HostShowing>(showing.clone());
+            self.showing = Some(showing);
+        }
+    }
 }

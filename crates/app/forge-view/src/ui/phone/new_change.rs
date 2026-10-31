@@ -6,6 +6,7 @@
 //!
 //! Reads the change form and the comparison of its endpoints; writes the
 //! form, and opens or saves the change (`submit_change`).
+use view::Rems;
 use view::design::{Ladder, Nav};
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful, wire};
@@ -17,7 +18,7 @@ use crate::state::{ChangeForm, Menu, Sheet, change_key};
 use crate::words::{self, ref_label};
 use forge::Reply;
 
-const CHIP_CROSS: Pixels = px(14.);
+const CHIP_CROSS: Rems = design::rem(14.);
 
 pub(super) fn render(
     forge: &Forge,
@@ -144,8 +145,6 @@ fn title_field(
         cx.notify();
     });
     let input = Input::new(id("forge-change-title"), &form.title, "Title")
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
         .placeholder(words::TITLE_PROMPT)
         .on_change(typed);
     design::field(input, ladder, theme)
@@ -156,10 +155,8 @@ fn title_field(
 }
 
 fn body_field(form: &ChangeForm, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
-    let field = Textarea::new(id("forge-change-body"), &form.body, "Body")
-        .autocorrect(true)
-        .autocapitalize(Autocapitalize::Sentences)
-        .placeholder(words::BODY_PROMPT);
+    let field =
+        Textarea::new(id("forge-change-body"), &form.body, "Body").placeholder(words::BODY_PROMPT);
     design::field(field, ladder, theme).label("Body")
 }
 

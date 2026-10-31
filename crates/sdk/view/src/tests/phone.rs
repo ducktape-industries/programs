@@ -144,11 +144,21 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     );
     let row = cx.node("rooms-title").children();
     let keys: Vec<_> = row.iter().map(|node| node.key()).collect();
-    assert_eq!(keys[..2], [Some("rooms-back"), Some("avatar")]);
-    assert_eq!(keys.len(), 4);
-    assert!(keys[3].is_some_and(|key| key.ends_with("new")), "{keys:?}");
-    let words: Vec<_> = row[2].children().iter().map(|node| node.key()).collect();
-    assert_eq!(words, [Some("rooms-heading"), Some("rooms-caption")]);
+    assert_eq!(
+        keys[..4],
+        [
+            Some("rooms-back"),
+            Some("avatar"),
+            Some("rooms-heading"),
+            Some("rooms-caption")
+        ]
+    );
+    assert_eq!(keys.len(), 5);
+    let actions: Vec<_> = row[4].children().iter().map(|node| node.key()).collect();
+    assert!(
+        actions[0].is_some_and(|key| key.ends_with("new")),
+        "{actions:?}"
+    );
     assert!(cx.has_text("1 deep"));
     for key in ["rooms-heading", "rooms-caption"] {
         assert_eq!(
@@ -158,7 +168,7 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
         );
     }
     let height = |cx: &TestAppContext| cx.style("rooms-title").min_size.height;
-    assert_eq!(height(&cx), Some(design::POINTER.row.into()));
+    assert_eq!(height(&cx), Some(design::POINTER.control.into()));
     assert_ne!(
         cx.style("rooms-title").padding.right,
         Some(CAPSULE_CLEARANCE.into())
@@ -168,6 +178,13 @@ fn page_draws_back_by_the_ladder_and_clears_the_capsule_under_touch() {
     assert_eq!(cx.renders(), renders + 1);
     assert_eq!(height(&cx), Some(design::TOUCH.header.into()));
     assert!(cx.find("rooms-back").is_some());
+    let row = cx.node("rooms-title").children();
+    let words: Vec<_> = row[1].children()[1]
+        .children()
+        .iter()
+        .map(|node| node.key())
+        .collect();
+    assert_eq!(words, [Some("rooms-heading"), Some("rooms-caption")]);
     assert_eq!(
         cx.style("rooms-title").padding.right,
         Some(CAPSULE_CLEARANCE.into())
@@ -220,8 +237,8 @@ fn under_touch_a_page_is_the_expo_header() {
     cx.simulate_touch(true);
     let text = |cx: &TestAppContext, key: &str| cx.style(key).text.clone();
     let root = text(&cx, "rooms-heading");
-    assert_eq!(root.font_size, Some(px(22.).into()));
-    assert_eq!(root.line_height, Some(px(27.).into()));
+    assert_eq!(root.font_size, Some(design::rem(22.).into()));
+    assert_eq!(root.line_height, Some(design::rem(27.).into()));
     assert_eq!(root.letter_spacing, Some(px(-0.22)));
     assert_eq!(root.font_weight, Some(gpui::FontWeight::MEDIUM));
     let hairline = |cx: &TestAppContext| {
@@ -232,19 +249,19 @@ fn under_touch_a_page_is_the_expo_header() {
     assert_eq!(hairline(&cx), (Some(px(1.).into()), Some(clear)));
     cx.simulate_click("Open");
     let detail = text(&cx, "rooms-heading");
-    assert_eq!(detail.font_size, Some(px(17.).into()));
-    assert_eq!(detail.line_height, Some(px(21.).into()));
+    assert_eq!(detail.font_size, Some(design::rem(17.).into()));
+    assert_eq!(detail.line_height, Some(design::rem(21.).into()));
     assert_eq!(detail.letter_spacing, None);
     let theme = crate::Theme::light();
     assert_eq!(hairline(&cx), (Some(px(1.).into()), Some(theme.border)));
     assert_eq!(
         cx.style("rooms-title").min_size.height,
-        Some(px(56.).into())
+        Some(design::rem(56.).into())
     );
     let back = cx.style("rooms-back");
     assert_eq!(
         (back.size.width, back.size.height),
-        (Some(px(44.).into()), Some(px(44.).into()))
+        (Some(design::rem(44.).into()), Some(design::rem(44.).into()))
     );
     let arrow = &cx.node("rooms-back").children()[0];
     assert!(
@@ -269,10 +286,13 @@ fn a_first_page_leads_with_the_readers_account() {
     let hit = cx.style("rooms-account");
     assert_eq!(
         (hit.size.width, hit.size.height),
-        (Some(px(44.).into()), Some(px(44.).into()))
+        (Some(design::rem(44.).into()), Some(design::rem(44.).into()))
     );
     let avatar = cx.node("rooms-account").children()[0].style().unwrap();
-    assert_eq!(cx.styles()[avatar].size.width, Some(px(32.).into()));
+    assert_eq!(
+        cx.styles()[avatar].size.width,
+        Some(design::rem(32.).into())
+    );
     assert!(cx.has_text("M"));
     cx.simulate_click("Account");
     assert_eq!(cx.host().requests::<HostShow>(), [Place::Account]);
@@ -315,7 +335,7 @@ fn chip(ladder: Option<&design::Ladder>) -> Stateful<Div> {
     let chip = div().id("chip").h(px(30.)).min_w(px(40.)).child("👍 2");
     match ladder {
         Some(ladder) => chip.child(
-            design::hit("react", px(40.), px(30.), px(0.), ladder)
+            design::hit("react", design::rem(40.), design::rem(30.), px(0.), ladder)
                 .role(crate::Role::Button)
                 .aria_label("👍 2")
                 .focusable()
@@ -365,12 +385,18 @@ fn a_short_chip_fits_a_phone_through_a_hit() {
             style.inset.right,
         ]
     };
-    assert_eq!(inset(&cx), [Some(px(0.).into()); 4]);
+    assert_eq!(inset(&cx), [Some(design::rem(0.).into()); 4]);
     testing::sweep(&mut cx, |cx| {
         assert_eq!(cx.style("chip").size.height, Some(px(30.).into()));
         let [top, bottom, left, right] = inset(cx);
-        assert_eq!((top, bottom), (Some(px(-7.).into()), Some(px(-7.).into())));
-        assert_eq!((left, right), (Some(px(-2.).into()), Some(px(-2.).into())));
+        assert_eq!(
+            (testing::drawn_px(top), testing::drawn_px(bottom)),
+            (Some(-7.), Some(-7.))
+        );
+        assert_eq!(
+            (testing::drawn_px(left), testing::drawn_px(right)),
+            (Some(-2.), Some(-2.))
+        );
     });
 }
 
@@ -386,11 +412,17 @@ fn a_short_chip_without_a_hit_does_not_fit_a_phone() {
 fn loose_chip(row: f32) -> Stateful<Div> {
     div().id("row").h(px(row)).child(
         div().id("chip").min_w(px(40.)).child("👍 2").child(
-            design::hit("react", px(40.), px(30.), px(0.), &design::TOUCH)
-                .role(crate::Role::Button)
-                .aria_label("👍 2")
-                .focusable()
-                .on_click(|_, _, _| {}),
+            design::hit(
+                "react",
+                design::rem(40.),
+                design::rem(30.),
+                px(0.),
+                &design::TOUCH,
+            )
+            .role(crate::Role::Button)
+            .aria_label("👍 2")
+            .focusable()
+            .on_click(|_, _, _| {}),
         ),
     )
 }
@@ -516,8 +548,8 @@ fn the_sweep_refuses_a_20_tall_press_not_marked_dense() {
 fn the_sweep_trusts_a_hit_told_its_parent_is_a_finger_tall() {
     fits_in_a_tall_row(press(design::hit(
         "react",
-        px(44.),
-        px(44.),
+        design::rem(44.),
+        design::rem(44.),
         px(0.),
         &design::TOUCH,
     )));
@@ -549,8 +581,8 @@ fn the_sweep_refuses_a_hit_whose_parent_fills_its_row_by_layout() {
             .h(px(48.))
             .child(div().id("chip").h_full().child(press(design::hit(
                 "react",
-                px(44.),
-                px(30.),
+                design::rem(44.),
+                design::rem(30.),
                 px(0.),
                 &design::TOUCH,
             ))))
@@ -569,8 +601,8 @@ fn bordered_chip(edge: Pixels) -> Stateful<Div> {
             .child("👍 2")
             .child(press(design::hit(
                 "react",
-                px(44.),
-                px(32.),
+                design::rem(44.),
+                design::rem(32.),
                 edge,
                 &design::TOUCH,
             ))),
@@ -583,8 +615,11 @@ fn a_bordered_chip_presses_at_44_through_a_hit_told_its_edge() {
     let hit = &tree.children()[0].children()[1];
     let inset = &styles[hit.style().expect("a styled hit")].inset;
     assert_eq!(
-        (inset.top, inset.bottom),
-        (Some(px(-7.).into()), Some(px(-7.).into()))
+        (
+            testing::drawn_px(inset.top),
+            testing::drawn_px(inset.bottom)
+        ),
+        (Some(-7.), Some(-7.))
     );
     testing::assert_fits(&tree, &styles, &dense, 390., &design::TOUCH);
 }

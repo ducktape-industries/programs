@@ -63,6 +63,26 @@ pub enum Content {
     Oversize,
     Gitlink,
 }
+/// One read of a `Lines` batch: the file at `path` in the commit or tree `at`, lines `first..=last`.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct LineRead {
+    pub repo: String,
+    pub at: String,
+    pub path: Vec<u8>,
+    pub first: u64,
+    pub last: u64,
+}
+/// A file's lines `first..` as `Lines` answers them, with its blob and line count.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct FileLines {
+    pub blob: String,
+    pub content: Content,
+    pub total: u64,
+    pub first: u64,
+    pub lines: Vec<String>,
+}
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct BlobView {
     pub oid: String,
@@ -85,6 +105,35 @@ pub struct LineRange {
     pub start: u64,
     pub count: u64,
 }
+impl LineRange {
+    fn first_line(&self) -> u64 {
+        self.start + u64::from(self.count == 0)
+    }
+
+    pub(crate) fn piece(&self, lines_before: u64, count: u64) -> LineRange {
+        let first_line = self.first_line() + lines_before;
+        LineRange {
+            start: first_line - u64::from(count == 0),
+            count,
+        }
+    }
+
+    fn continued_by(&self, next: &LineRange) -> bool {
+        self.first_line() + self.count == next.first_line()
+    }
+
+    fn joined(&self, next: &LineRange) -> LineRange {
+        let start = if self.count == 0 {
+            next.start
+        } else {
+            self.start
+        };
+        LineRange {
+            start,
+            count: self.count + next.count,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum LineKind {
     Context,
@@ -92,12 +141,32 @@ pub enum LineKind {
     Deleted,
 }
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum LineText {
+    Utf8(String),
+    Bytes(Vec<u8>),
+}
+
+impl LineText {
+    pub fn of(bytes: &[u8]) -> Self {
+        match core::str::from_utf8(bytes) {
+            Ok(text) => Self::Utf8(text.to_owned()),
+            Err(_) => Self::Bytes(bytes.to_vec()),
+        }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Utf8(text) => text.as_bytes(),
+            Self::Bytes(bytes) => bytes,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct DiffLine {
     pub kind: LineKind,
     pub old_line: Option<u64>,
     pub new_line: Option<u64>,
-    /// Includes the original newline, if any. No patch markers or escaping.
-    pub bytes: Vec<u8>,
+    pub text: LineText,
 }
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct DiffHunk {
@@ -121,6 +190,50 @@ pub struct FileDiff {
     pub deletions: u64,
     pub hunks: Vec<DiffHunk>,
 }
+impl DiffHunk {
+    fn continued_by(&self, next: &DiffHunk) -> bool {
+        let old_continues = self.old.continued_by(&next.old);
+        let new_continues = self.new.continued_by(&next.new);
+        old_continues && new_continues
+    }
+
+    fn join(&mut self, next: DiffHunk) {
+        self.old = self.old.joined(&next.old);
+        self.new = self.new.joined(&next.new);
+        self.lines.extend(next.lines);
+    }
+}
+
+impl FileDiff {
+    fn continued_by(&self, next: &FileDiff) -> bool {
+        let same_paths = self.old_path == next.old_path && self.new_path == next.new_path;
+        let same_blobs = self.old_oid == next.old_oid && self.new_oid == next.new_oid;
+        same_paths && same_blobs
+    }
+
+    fn join(&mut self, next: FileDiff) {
+        let mut hunks = next.hunks.into_iter();
+        if let Some(first) = hunks.next() {
+            match self.hunks.last_mut() {
+                Some(last) if last.continued_by(&first) => last.join(first),
+                _ => self.hunks.push(first),
+            }
+        }
+        self.hunks.extend(hunks);
+    }
+}
+
+pub fn join_diff_pages(files: &mut Vec<FileDiff>, more: Vec<FileDiff>) {
+    let mut more = more.into_iter();
+    if let Some(first) = more.next() {
+        match files.last_mut() {
+            Some(last) if last.continued_by(&first) => last.join(first),
+            _ => files.push(first),
+        }
+    }
+    files.extend(more);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Mergeability {
     UpToDate,

@@ -1,25 +1,40 @@
 //! The `harness` program: agents that consensus runs. An agent is a program account whose script
 //! calls harness and names its configuration in files (`config.rs`); what it hears reaches harness
 //! through `attribution`, its model through the egress role (`wire/`, the account by `routes.rs`).
+mod adapted;
 mod adopt;
 mod agents;
 mod bookings;
 mod budget;
 mod calls;
 mod cards;
+mod channels;
+pub use channels::{InChannel, ThreadPlace};
 mod citations;
 mod codec;
 pub mod config;
+mod context_shares;
+pub use context_shares::{ContextKind, ContextReport, ContextShare, FrameShare, ToolShare};
 mod conversations;
+mod deploy;
 mod examples;
+mod external;
 mod failures;
-mod fleet_runs;
 mod gate;
 mod gather;
+mod hearing;
+mod idle_compaction;
 mod kept;
+mod kept_system;
 mod listening;
+mod meter;
+pub use meter::MeterRow;
 mod model_change;
+mod models;
+mod network_context;
+mod network_list;
 mod pairing;
+mod pasted_code;
 mod payloads;
 mod pictures;
 mod post_facts;
@@ -46,6 +61,11 @@ mod tallies;
 mod tests;
 mod tools;
 mod turns;
+mod usage;
+pub use usage::{
+    Summed, ThreadHour, Timing, UsageCause, UsageEgress, UsageFacet, UsageFacets, UsageHour,
+    UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats, UsageTool,
+};
 mod unanswered;
 mod waits;
 mod wakes;
@@ -60,6 +80,7 @@ pub use attribution::Change;
 pub use config::{Config, Malformed, Pin, ServerTool, Thinking};
 pub use program::Harness;
 pub use reading::unescaped as result_text;
+pub use routes::model_spec;
 pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -95,11 +116,11 @@ pub enum Op {
         description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
     )]
     Streamed { thread: u64, event: Event } = 4,
-    #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself, its manager, or whom its conversation list allows. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+    #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself, its manager, or whom its conversation list allows. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
     NewThread { agent: AccountNumber },
-    #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Its manager, or whom its conversation list allows. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
+    #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Its manager, or whom its conversation list allows. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
     ForkThread { agent: AccountNumber },
-    #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
+    #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there, and for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
     OpenThread { agent: AccountNumber, place: Place },
     #[tool_op(description = "As an agent harness runs: run an op of target as yourself at a later height, waking thread with what it did. Returns the booking's entry.", example = examples::book)]
     Book {
@@ -150,13 +171,9 @@ pub enum Op {
     AdoptTallies { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "One-time: put every part an open conversation sealed before harness held sealed parts on lines on its thread's line, and let a closed idle conversation go of its sealed parts, one thread a block from harness's own scheduled run until none is left. Anyone may start it; a start while it runs is refused.", example = examples::hold_sealed)]
     HoldSealed = 33,
-    #[tool_op(
-        description = "From fleet only: a run an agent asked for with the fleet_run tool ended or was lost; the conversation that asked is told, when the run's asker is that conversation's agent."
-    )]
-    RunEnded { thread: u64, ended: fleet::RunEnd },
     #[tool_op(description = "Book every model retry no booking holds (the scheduler refused it in a frame at the kernel's nesting cap), each at its block or the next, then book the next Sweep DEFAULT_WAIT (64) blocks on unless one is booked already. Anyone may.", example = examples::sweep)]
     Sweep = 38,
-    #[tool_op(description = "Close a conversation bound to a place and open its heir there in one op: the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists may, as for Close; a conversation bound to no place, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
+    #[tool_op(description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists may, as for Close; a conversation that is neither, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
     Renew { thread: u64 },
     #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
     RetirePromises { after: Option<u64>, limit: u64 },
@@ -173,6 +190,62 @@ pub enum Op {
     },
     #[tool_op(description = "Move inline transcript payloads to held blobs, at most limit rows after the raw-key cursor. Complete transcript contents and readers are preserved, including closed conversations. Anyone may. Returns the last converted key, or null when this pass is complete.", returns = Option<Vec<u8>>)]
     StoreTranscripts { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(
+        description = "From the program bound to the egress role only: ordered ready events from one delivered frame of a model reply, preserving tool-action boundaries."
+    )]
+    StreamedBatch { thread: u64, events: Vec<Event> },
+    #[tool_op(
+        description = "Index historical timestamped usage evidence in resumable pages, continuing in later blocks until complete. Anyone may. Existing execution records are not counted twice."
+    )]
+    IndexUsage { limit: u64 },
+    #[tool_op(
+        description = "Harness's own scheduled run only: runs a tool call in the block after the one that accepted it, while the call is still the one booked (its made height unchanged)."
+    )]
+    RunCall {
+        thread: u64,
+        call: String,
+        made: u64,
+    },
+    #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
+    RetireWaits { ids: Vec<u64> },
+    #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists, as for Close. Refused for a conversation bound to no place, while the agent has a conversation open there, and for an agent whose configuration says single_conversation; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
+    Bind { thread: u64, place: Place },
+    #[tool_op(
+        description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
+    )]
+    FillUsageHours { limit: u64 },
+    #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers lists them (through model-adapter, so not a service of the Harness wire), and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
+    ListModels { provider: String },
+    #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else its manager, or whom its claimed conversations row's policy lists, as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
+    OpenExternal {
+        agent: AccountNumber,
+        place: String,
+        topic: String,
+    },
+    #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, light inputs, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or whom that row's policy lists, as for Close. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
+    Record {
+        thread: u64,
+        from: u64,
+        bodies: Vec<Body>,
+        forming: Option<Partial>,
+    },
+    #[tool_op(
+        description = "Add the usage records saved before the usage stats began to those stats (`UsageStats`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once, and a record changed after it was counted moves its counts."
+    )]
+    FillUsageStats { limit: u64 },
+    #[tool_op(description = "Keep an egress service for the agents its owner manages (managed_only true), or open it to every agent again (false): through whatever route names it, an agent another account manages asks it no model and is told why. The service's owner in egress only.", example = examples::serve_managed)]
+    ServeManaged { service: String, managed_only: bool },
+    #[tool_op(description = "Name the accounts, beside the agents its owner manages, that may ask a service its owner keeps (ServeManaged): an agent named, and every agent an account named manages. Replaces the list; an empty list names none. The service's owner in egress only.", example = examples::share_service)]
+    ShareService {
+        service: String,
+        accounts: Vec<AccountNumber>,
+    },
+    #[tool_op(
+        description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
+    )]
+    IndexChannels { limit: u64 },
+    #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
+    SetContext { root: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -209,16 +282,22 @@ impl Place {
 pub enum Wire {
     AnthropicMessages,
     Harness,
+    Adapted,
 }
 
 impl Wire {
-    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness];
+    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness, Wire::Adapted];
 
     pub fn label(self) -> &'static str {
         match self {
             Wire::AnthropicMessages => "Anthropic Messages",
             Wire::Harness => "Harness",
+            Wire::Adapted => "Adapted",
         }
+    }
+
+    pub fn lanes(self) -> bool {
+        matches!(self, Wire::Harness | Wire::Adapted)
     }
 }
 
@@ -245,10 +324,24 @@ pub struct RouteService {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ProviderModel {
+    pub provider: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ProviderRouteRow {
     pub provider: String,
     pub owner: AccountNumber,
     pub services: Vec<RouteService>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ServiceKept {
+    pub service: String,
+    pub managed_only: bool,
+    pub shares: PageResponse<AccountNumber>,
 }
 
 // how an agent's model is reached, as its configuration and its provider's route say
@@ -319,6 +412,7 @@ pub enum Configured {
         snapshot: BlobId,
         config: Config,
     },
+    External,
 }
 
 impl Configured {
@@ -336,7 +430,7 @@ impl Configured {
             Configured::Unprovided { .. } => Some(format!(
                 "the agent's configuration {path} names no provider: add a line like provider = \"anthropic\", whose route reaches its model"
             )),
-            Configured::Routed { .. } => None,
+            Configured::Routed { .. } | Configured::External => None,
         }
     }
 
@@ -349,7 +443,9 @@ impl Configured {
                 snapshot, config, ..
             }
             | Configured::Unprovided { snapshot, config } => Some((*snapshot, config)),
-            Configured::Unreadable { .. } | Configured::Malformed { .. } => None,
+            Configured::Unreadable { .. } | Configured::Malformed { .. } | Configured::External => {
+                None
+            }
         }
     }
 
@@ -441,7 +537,7 @@ pub enum Body {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Role {
     User,
     Assistant,
@@ -759,7 +855,7 @@ pub struct FinalError {
     pub count: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Sealed {
     pub end: u64,
     pub role: Role,
@@ -937,6 +1033,15 @@ pub struct Routed {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PlacedTurn {
+    pub thread: u64,
+    pub agent: AccountNumber,
+    pub place: String,
+    pub service: Option<String>,
+    pub account: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Answerer {
     pub seq: u64,
     pub service: String,
@@ -1032,7 +1137,6 @@ pub enum Wake {
     Stream { watch: u64 },
     Booking { entry: u64 },
     RetryAfter { at: u64, until: u64 },
-    Run { run: u64 },
 }
 
 #[derive(
@@ -1173,7 +1277,7 @@ pub enum Query {
         state::BOOKED,
         state::BOOKINGS
     )]
-    #[tool_query(description = "What will wake a conversation again (an unseen input, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking); none means nothing will.", example = examples::wakes)]
+    #[tool_query(description = "What will wake a conversation again (an unseen input harness will ask the model with, not a result of a turn that ended on a wait, a turn, open calls, a call in flight, a retry, a settle window, a wait, a stream, a booking); none means nothing will.", example = examples::wakes)]
     Wakes { thread: u64 },
     #[ask(Reply::AgentTools(AgentTools))]
     #[tool_query(description = "Every tool an agent gets on its next model call, each with where it comes from (harness's own, or a tool file's path and the snapshot it was read at), the shared tool files one of its own takes the place of, and why each tool file left out does not load.", example = examples::agent_tools)]
@@ -1319,14 +1423,142 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::PostFacts(PageResponse<PostFacts>))]
-    #[reads(state::POST_ORIGINS, state::POST_TURNS)]
-    #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
+    #[reads(
+        state::POST_ORIGINS,
+        state::POST_TURNS,
+        state::THREADS,
+        state::CURRENT,
+        state::BY_AGENT,
+        state::BOUND,
+        state::TOPICS,
+        external::EXTERNAL
+    )]
+    #[tool_query(description = "Recorded origin and answering-turn model, usage and context for the requested successful chat message ids, a page at a time, each with the place its conversation is bound to (null for an unbound one), whether that conversation is its agent's current one, and its topic. Unknown posts are omitted; a streamed post whose turn has not recorded yet has no turn facts. Anyone may read. No transcript or tool payloads.", example = examples::post_facts)]
     PostFacts {
         messages: Vec<String>,
         page: PageRequest,
     },
     #[tool_query(description = "One read tool call of a conversation, run as a read: harness asks `$reads` for it, so the member the epoch assigns runs the tool off the block path. It answers the call's result text JSON-escaped (what goes between the quotes of a JSON string) as plain UTF-8 bytes, not as a Reply, so the blob the member puts of it is a request part as it stands; a read the tool refuses answers that refusal.", example = examples::tool)]
     Tool { thread: u64, call: String },
+    #[ask(Reply::Usage(UsagePage))]
+    #[reads(usage::RECORDS, usage::COMPLETE)]
+    #[tool_query(
+        description = "Timestamped model and execution evidence for an agent in [from,to), in milliseconds since Unix epoch. Pages contain records, not lifetime totals. Model tokens belong to the response, never to each tool it produced. Unknown summary usage and duration remain unavailable. Anyone may."
+    )]
+    Usage {
+        agent: u64,
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageEgress(PageResponse<UsageEgress>))]
+    #[reads(usage::egress::REQUESTS, usage::RECORDS)]
+    #[tool_query(
+        description = "A page of actual HTTP egress requests for the usage record execution identity. No request bodies or response payloads. Answer time measures the request round trip, not completion of work accepted by a streaming service. Unknown status/outcome stays unavailable. Anyone may."
+    )]
+    UsageEgress {
+        conversation: u64,
+        call: String,
+        page: PageRequest,
+    },
+    #[ask(Reply::Meter(PageResponse<MeterRow>))]
+    #[reads(meter::HOURS)]
+    #[tool_query(
+        description = "Tokens each conversation spent in one UTC hour (hours since the Unix epoch: a time in milliseconds divided by 3600000), as input, output, cache read and cache write; every agent's, or one agent's. Attributed model answers and reported summary usage, added as harness records them. Anyone may."
+    )]
+    Meter {
+        hour: u64,
+        agent: Option<u64>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Placed(PageResponse<PlacedTurn>))]
+    #[reads(state::PLACED, state::THREADS, state::PICKS)]
+    #[tool_query(description = "The model calls placed now, a page at a time: each one's conversation, agent and place, and the service and account it went to; the account is null for a call that went unpinned, whose service picks it.", example = examples::placed)]
+    Placed { page: PageRequest },
+    #[ask(Reply::UsageHours(PageResponse<UsageHour>))]
+    #[reads(usage::hours::BY_MODEL, usage::hours::PROVIDERS)]
+    #[tool_query(
+        description = "Reported model tokens summed per hour, per agent and model, over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first: each with its call count and the model's provider once a conversation's kept model named it. Summaries count under their model. Anyone may."
+    )]
+    UsageHours {
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageThreadHours(PageResponse<ThreadHour>))]
+    #[reads(usage::hours::BY_THREAD)]
+    #[tool_query(
+        description = "One agent's reported model tokens summed per hour and conversation over the hours that meet [from,to) in milliseconds since Unix epoch, oldest hour first, each with its call count. Anyone may."
+    )]
+    UsageThreadHours {
+        agent: u64,
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::ProviderModels(PageResponse<ProviderModel>))]
+    #[reads(state::PROVIDER_MODELS)]
+    #[tool_query(description = "The models a provider listed when ListModels last asked it, by id, each with the name it gives; empty until one asks.", example = examples::provider_models)]
+    ProviderModels { provider: String, page: PageRequest },
+    #[ask(Reply::UsageStats(UsageStats))]
+    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
+    #[tool_query(
+        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. A page at a time. Anyone may."
+    )]
+    UsageStats {
+        agent: u64,
+        from: u64,
+        to: u64,
+        facets: UsageFacets,
+        step: Option<u64>,
+        page: PageRequest,
+    },
+    #[ask(Reply::UsageCalls(UsagePage))]
+    #[reads(usage::RECORDS, usage::COMPLETE)]
+    #[tool_query(
+        description = "One agent's usage records in [from,to) in milliseconds since Unix epoch, newest first, those of one facet (a model, tool, egress service and method, failure reason or conversation) or all. A page walks at most limit records, so it may hold fewer, or none, and still have next. Anyone may."
+    )]
+    UsageCalls {
+        agent: u64,
+        from: u64,
+        to: u64,
+        facet: Option<UsageFacet>,
+        page: PageRequest,
+    },
+    #[ask(Reply::Context(Option<ContextReport>))]
+    #[reads(state::THREADS, state::FRAMES, state::WITHHELD)]
+    #[tool_query(description = "What fills a conversation's context now, in tokens, from its frames since its last summary: each measured call's prompt grew over the one before by the turn before it (its output tokens) and the frames between them (the rest, split by size), and the conversation's own measure (measured) closes the last growth. A reply that took several passes (server tools) is no measuring point: its frames join the next growth; a prompt that fell starts the measuring again. start is the prompt measuring starts from less the frames it carried (the system prompt and tool list); frames after the last call (unsent) and those before measuring starts are estimated at the tokens per byte measured on the others; other is what no frame accounts for. Answers the tokens by kind and by tool, and the largest frames, at most largest of them; null for no such conversation. Anyone may.", example = examples::context)]
+    Context { thread: u64, largest: u32 },
+    #[tool_query(description = "One network_query call of a conversation read back from its program's reply: harness asks `$reads` to query that program itself, so harness is not on that query's stack and the program may ask harness in turn, then asks this of `$reads` with the reply's blob. It answers the reply read back to JSON, JSON-escaped as plain UTF-8 bytes as Tool does; a call that asks no other program, or a reply not held, is refused.", example = examples::replied)]
+    Replied {
+        thread: u64,
+        call: String,
+        reply: BlobId,
+    },
+    #[ask(Reply::ServiceKept(ServiceKept))]
+    #[reads(state::MANAGED_SERVICES, state::SHARED_SERVICES)]
+    #[tool_query(description = "Whether a service's owner keeps it for the agents they manage (ServeManaged), and a page of the accounts it names beside them (ShareService), by account number.", example = examples::service_kept)]
+    ServiceKept { service: String, page: PageRequest },
+    #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
+    #[reads(
+        channels::BY_CHANNEL,
+        state::THREADS,
+        state::TALLIES,
+        state::INHERITED_THROUGH,
+        channels::INHERITED
+    )]
+    #[tool_query(description = "Every conversation, of any agent, bound to each of the chat channels named, by channel then conversation, each with its agent and its token and cost tally: what it spent itself, the frames a branch copied left out (null for one not tallied yet, or a branch IndexChannels has not split yet), a page at a time. Anyone may.", example = examples::channel_tallies)]
+    ChannelTallies {
+        channels: Vec<String>,
+        page: PageRequest,
+    },
+    #[ask(Reply::ThreadPlaces(PageResponse<ThreadPlace>))]
+    #[reads(state::THREADS)]
+    #[tool_query(description = "For each conversation named, its agent and the chat channel it was opened bound to (null for one opened unbound, such as an agent's canonical conversation), a page at a time; a conversation that does not exist is left out. Anyone may.", example = examples::thread_places)]
+    ThreadPlaces {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1368,10 +1600,32 @@ pub enum Reply {
     ActivityTools(PageResponse<ActivityTool>),
     PostedWork(PageResponse<PostedWork>),
     PostFacts(PageResponse<PostFacts>),
+    Usage(UsagePage),
+    UsageEgress(PageResponse<UsageEgress>),
+    Meter(PageResponse<MeterRow>),
+    Placed(PageResponse<PlacedTurn>),
+    UsageHours(PageResponse<UsageHour>),
+    UsageThreadHours(PageResponse<ThreadHour>),
+    ProviderModels(PageResponse<ProviderModel>),
+    UsageStats(UsageStats),
+    UsageCalls(UsagePage),
+    Context(Option<ContextReport>),
+    ServiceKept(ServiceKept),
+    ChannelTallies(PageResponse<InChannel>),
+    ThreadPlaces(PageResponse<ThreadPlace>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
     vec![1]
+}
+
+pub fn streamed_batch_as(thread: u64) -> Vec<u8> {
+    let mut deliver = abi::encode(&Op::StreamedBatch {
+        thread,
+        events: Vec::new(),
+    });
+    deliver.truncate(deliver.len() - 4);
+    deliver
 }
 
 pub fn streamed_as(thread: u64) -> Vec<u8> {
@@ -1387,26 +1641,13 @@ pub fn heard_as(watch: u64) -> Vec<u8> {
     deliver
 }
 
-pub fn run_ended_as(thread: u64) -> Vec<u8> {
-    let ended = fleet::RunEnd {
-        run: 0,
-        attempt: 0,
-        state: fleet::State::Queued,
-    };
-    let tail = abi::encode(&ended).len();
-    let mut deliver = abi::encode(&Op::RunEnded { thread, ended });
-    deliver.truncate(deliver.len() - tail);
-    deliver
-}
-
 // what one of harness's own egress requests waits for, read back from the request alone: a
-// turn's streamed reply, a model's window, a thread's summary, a tool call's relay
+// turn's streamed reply, a model's window, a thread's summary
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Awaited {
     Reply { thread: u64 },
     Window { name: String },
     Summary,
-    Relay { call: String },
 }
 
 pub fn awaited(
@@ -1415,20 +1656,23 @@ pub fn awaited(
 ) -> Option<Awaited> {
     use abi::role::egress::{Delivery, Request};
     match (request, delivery) {
-        (Request::Relay { note }, _) => {
-            let call = String::from_utf8(note.clone()).ok()?;
-            Some(Awaited::Relay { call })
-        }
-        (Request::Http { head, .. }, Delivery::Events { deliver }) => {
+        (
+            Request::Http { head, .. },
+            Delivery::Events { deliver } | Delivery::Batches { deliver },
+        ) => {
             let bytes: [u8; 8] = deliver.get(1..)?.try_into().ok()?;
             let thread = u64::from_le_bytes(bytes);
-            if streamed_as(thread) != *deliver {
+            let expected = match delivery {
+                Delivery::Batches { .. } => streamed_batch_as(thread),
+                _ => streamed_as(thread),
+            };
+            if expected != *deliver {
                 return None;
             }
             wire::harness::awaited(head).or(Some(Awaited::Reply { thread }))
         }
         (Request::Http { head, .. }, Delivery::Whole) => wire::awaited(head),
-        (Request::Crosspond { .. }, _) => None,
+        (Request::Relay { .. } | Request::Crosspond { .. }, _) => None,
     }
 }
 
@@ -1458,6 +1702,10 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::ForkThread { agent } => (
             format!("Fork agent {agent}'s conversation"),
             vec![field("agent", Value::count(*agent))],
+        ),
+        Op::StreamedBatch { thread, events } => (
+            format!("{} events of thread {thread}'s model reply", events.len()),
+            vec![field("events", Value::count(events.len() as u64))],
         ),
         Op::Streamed { thread, event } => (
             format!("Event {} of thread {thread}'s model reply", event.seq),
@@ -1547,20 +1795,24 @@ pub fn describe(op: &Op) -> describe::Description {
             "Hold sealed parts on their threads' lines".to_owned(),
             Vec::new(),
         ),
-        Op::RunEnded { thread, ended } => (
-            format!(
-                "Tell thread {thread} that run {} is {}",
-                ended.run,
-                ended.state.word()
-            ),
-            vec![
-                field("thread", Value::count(*thread)),
-                field("run", Value::count(ended.run)),
-            ],
-        ),
         Op::Sweep => (
             "Book the model retries no booking holds".to_owned(),
             Vec::new(),
+        ),
+        Op::IndexUsage { limit } => (
+            "Index timestamped usage evidence".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
+        Op::RunCall { thread, call, .. } => (
+            format!("Run tool call {call} of thread {thread}"),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("call", Value::text(call.as_str())),
+            ],
+        ),
+        Op::RetireWaits { ids } => (
+            format!("Remove {} wait rows that no longer read", ids.len()),
+            vec![field("ids", Value::count(ids.len() as u64))],
         ),
         Op::StoreTranscripts { limit, .. } => (
             format!("Store at most {limit} transcript payloads as blobs"),
@@ -1577,6 +1829,61 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Renew { thread } => (
             format!("Renew conversation {thread} at its place"),
             vec![field("thread", Value::count(*thread))],
+        ),
+        Op::Bind { thread, place } => (
+            format!("Bind conversation {thread} to {} too", place.words()),
+            vec![field("thread", Value::count(*thread))],
+        ),
+        Op::FillUsageHours { limit } => (
+            "Fill the hourly usage sums".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
+        Op::ListModels { provider } => (
+            format!("List provider {provider}'s models"),
+            vec![field("provider", Value::text(provider))],
+        ),
+        Op::OpenExternal { agent, place, .. } => (
+            format!("Open a conversation agent {agent} keeps outside harness"),
+            vec![
+                field("agent", Value::count(*agent)),
+                field("place", Value::text(place.as_str())),
+            ],
+        ),
+        Op::Record { thread, bodies, .. } => (
+            format!("Record {} frames in conversation {thread}", bodies.len()),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("frames", Value::count(bodies.len() as u64)),
+            ],
+        ),
+        Op::FillUsageStats { limit } => (
+            "Fill the usage stats".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
+        Op::ServeManaged {
+            service,
+            managed_only,
+        } => {
+            let title = match managed_only {
+                true => format!("Keep service {service} for the agents its owner manages"),
+                false => format!("Open service {service} to every agent"),
+            };
+            (title, vec![field("service", Value::text(service))])
+        }
+        Op::ShareService { service, accounts } => (
+            format!("Share service {service} with {} accounts", accounts.len()),
+            vec![
+                field("service", Value::text(service)),
+                field("accounts", Value::count(accounts.len() as u64)),
+            ],
+        ),
+        Op::SetContext { root } => (
+            format!("Read the network's context from {root}"),
+            vec![field("root", Value::text(root))],
+        ),
+        Op::IndexChannels { limit } => (
+            "Index conversations by the channels they are bound to".to_owned(),
+            vec![field("limit", Value::count(*limit))],
         ),
     };
     describe::Description { title, fields }
@@ -1623,7 +1930,7 @@ fn op_variants_only_append() {
             "AdoptTallies",
             "-",
             "HoldSealed",
-            "RunEnded",
+            "-",
             "-",
             "-",
             "-",
@@ -1633,6 +1940,20 @@ fn op_variants_only_append() {
             "Retry",
             "ChangeModel",
             "StoreTranscripts",
+            "StreamedBatch",
+            "IndexUsage",
+            "RunCall",
+            "RetireWaits",
+            "Bind",
+            "FillUsageHours",
+            "ListModels",
+            "OpenExternal",
+            "Record",
+            "FillUsageStats",
+            "ServeManaged",
+            "ShareService",
+            "IndexChannels",
+            "SetContext",
         ]
     );
 }
@@ -1694,7 +2015,21 @@ fn query_variants_only_append() {
             "CurrentWork",
             "PostedWork",
             "PostFacts",
-            "Tool"
+            "Tool",
+            "Usage",
+            "UsageEgress",
+            "Meter",
+            "Placed",
+            "UsageHours",
+            "UsageThreadHours",
+            "ProviderModels",
+            "UsageStats",
+            "UsageCalls",
+            "Context",
+            "Replied",
+            "ServiceKept",
+            "ChannelTallies",
+            "ThreadPlaces",
         ]
     );
 }
@@ -1767,21 +2102,6 @@ fn the_stream_prefix_decodes_as_streamed() {
     assert_eq!(
         abi::decode::<Op>(&event.payload(&streamed_as(9))).unwrap(),
         Op::Streamed { thread: 9, event }
-    );
-}
-
-#[test]
-fn the_run_end_prefix_decodes_as_run_ended() {
-    let ended = fleet::RunEnd {
-        run: 7,
-        attempt: 2,
-        state: fleet::State::Passed,
-    };
-    let mut told = run_ended_as(9);
-    told.extend(abi::encode(&ended));
-    assert_eq!(
-        abi::decode::<Op>(&told).unwrap(),
-        Op::RunEnded { thread: 9, ended }
     );
 }
 

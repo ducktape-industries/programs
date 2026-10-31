@@ -27,6 +27,12 @@ serde.workspace = true
 # the reader's DM room with an account (`chat::dm_channel_id`), the
 # `duck://<chain>/chat/<room>` link Open DM opens, as members-view mints it
 chat = { path = "../chat" }
+# an op typed or linked in: JSON read by the program's own schema (its
+# code's `ducktape.schema` section), or its bytes as hex or base64
+borsh-json = { path = "../../lib/borsh-json" }
+program = { path = "../../sdk/program" }
+serde_json.workspace = true
+base64.workspace = true
 
 # What a test needs to play the node: the borsh replies the program would
 # write, and the envelope the host method would open.
@@ -39,6 +45,8 @@ blobs = { path = "../../system/blobs" }
 borsh.workspace = true
 forge = { path = "../forge" }
 program = { path = "../../sdk/program" }
+# the screen export's frames
+serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

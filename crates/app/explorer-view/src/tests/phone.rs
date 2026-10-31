@@ -452,7 +452,7 @@ fn an_account_page_shows_its_devices_the_programs_it_used_and_its_activity() {
     let mut cx = on_phone();
     click(&mut cx, "explorer-tab-accounts");
     click(&mut cx, "explorer-account-3");
-    shows(&cx, "account 3 · User");
+    shows(&cx, "account 3 · User · 1 device");
     shows(&cx, "laptop");
     shows(&cx, "Programs used");
     shows(&cx, "Activity");
@@ -481,6 +481,20 @@ fn open_dm_opens_the_readers_room_with_another_account() {
     );
     click(&mut cx, "explorer-account-3");
     assert!(cx.find("explorer-open-dm").is_none(), "the reader");
+}
+
+#[test]
+fn a_revoked_accounts_page_offers_no_dm() {
+    for (number, offered) in [(13, false), (5, true)] {
+        let mut cx = opened(&format!("account/{number}"));
+        on_named_chain(&cx, 3, ADA);
+        cx.run_until_parked();
+        let page = format!("account {number} ");
+        let opened = cx.texts().iter().any(|text| text.starts_with(&page));
+        assert!(opened, "{:?}", cx.texts());
+        let dm = cx.find("explorer-open-dm").is_some();
+        assert_eq!(dm, offered, "account {number}: {:?}", cx.texts());
+    }
 }
 
 #[test]

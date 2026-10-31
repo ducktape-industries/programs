@@ -771,7 +771,7 @@ fn finish_panel(
                 y: px(0.),
             })
             .offset(Point {
-                x: px(0.),
+                x: view::Rems(0.),
                 y: design::size::CONTROL + design::space::XXS,
             })
             .snap_to_window_with_margin(view::Edges::all(design::space::SM))

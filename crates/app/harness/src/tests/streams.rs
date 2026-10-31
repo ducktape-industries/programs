@@ -71,8 +71,8 @@ fn a_turn_asks_for_a_streamed_reply_delivered_as_its_threads_streamed_op() {
     let (thread, request) = asked(&world);
     assert_eq!(
         request.delivery,
-        egress::Delivery::Events {
-            deliver: streamed_as(thread)
+        egress::Delivery::Batches {
+            deliver: crate::streamed_batch_as(thread)
         }
     );
     assert_eq!(provider_body(&world.chain, &request)["stream"], true);
@@ -403,7 +403,7 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
     let events = events(&fixture);
     stream(&world.chain, &request, &events, &[0, 1, 2, 3, 4]);
     world.chain.at(4, 0);
-    relay_back(&world.chain, "toolu_1");
+    let_call_run(&world.chain, "toolu_1");
     let read = || {
         let Reply::PostFacts(page) = world
             .chain
@@ -420,14 +420,13 @@ fn post_facts_join_streamed_success_to_its_completed_answer() {
         };
         page.items
     };
+    let streaming = read();
+    assert_eq!(streaming.len(), 1);
     assert_eq!(
-        read(),
-        [PostFacts {
-            message: format!("harness-{thread}-toolu_1"),
-            conversation: thread,
-            turn: None,
-        }]
+        (&streaming[0].message, streaming[0].conversation),
+        (&format!("harness-{thread}-toolu_1"), thread)
     );
+    assert_eq!(streaming[0].turn, None);
     stream(&world.chain, &request, &events, &[5, 6]);
     end(&world.chain, &request, 7);
     let facts = read();

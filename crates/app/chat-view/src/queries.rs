@@ -28,6 +28,11 @@ pub(crate) async fn channels(host: Host) -> Result<Vec<ChannelInfo>, Error> {
         .await
 }
 
+pub(crate) async fn emojis(host: Host) -> Result<Vec<chat::Emoji>, Error> {
+    host.query_all(|after| ask::Emojis { page: every(after) })
+        .await
+}
+
 pub(crate) async fn roots(
     host: Host,
     channel_id: String,
@@ -84,6 +89,14 @@ pub(crate) async fn answers(
 ) -> Result<Answers, Error> {
     let threads = host.query(ask::Repliers { channel_id, roots }).await?;
     Ok(threads.into_iter().collect())
+}
+
+pub(crate) async fn in_timeline(
+    host: Host,
+    channel_id: String,
+    seqs: Vec<u64>,
+) -> Result<Vec<u64>, Error> {
+    host.query(ask::InTimeline { channel_id, seqs }).await
 }
 
 // A screenful on each side of `seq`: the pane fills wherever the row is drawn in it.

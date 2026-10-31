@@ -1,16 +1,19 @@
-//! The sheet as a view: what it asks the host, and what it draws from the
+//! Nodes as a view: what it asks the host, and what the list and the picked pane draw from the
 //! answers. The row words themselves are `tests/rows.rs`.
 use super::*;
 use view::methods::{
-    Block, BlockList, BlockPage, ChainBlocks, ChainNetwork, ChainStatus, ClockTicks, NetworkStatus,
+    ChainHeads, ChainNetwork, ChainStatus, ChainStorage, ChainTraffic, Head, NetworkStatus,
     NodeStatus, Peer, Query,
 };
 use view::testing::{StreamSender, TestAppContext};
 
+mod health;
 mod network;
 mod phone;
+mod processing;
 mod rows;
 mod screens;
+mod sections;
 mod voting;
 
 const THIS: [u8; 2] = [0xab, 0xcd];
@@ -33,22 +36,6 @@ fn status() -> NodeStatus {
     }
 }
 
-fn blocks(page: BlockPage) -> BlockList {
-    let below = page.before.unwrap_or(4201);
-    let blocks = (below.saturating_sub(page.limit as u64)..below)
-        .rev()
-        .map(|height| Block {
-            height,
-            proposer: Some(if height % 2 == 0 { THIS } else { OTHER }.to_vec()),
-            ..Block::default()
-        })
-        .collect();
-    BlockList {
-        blocks,
-        listed_from: Some(0),
-    }
-}
-
 fn seen(height: u64) -> NetworkStatus {
     let peer = |key: [u8; 2], signed| Peer {
         key: key.to_vec(),
@@ -65,10 +52,44 @@ fn seen(height: u64) -> NetworkStatus {
     }
 }
 
+fn facts(page: FactsAsk) -> FactsPage {
+    let end = page.before.unwrap_or(4201);
+    FactsPage {
+        blocks: (end.saturating_sub(u64::from(page.limit))..end)
+            .rev()
+            .map(|height| Facts {
+                height,
+                time: height * 1000,
+                id: [height as u8; 32],
+                parent: [height.wrapping_sub(1) as u8; 32],
+                txs: (height % 5) as u32,
+                ..Facts::default()
+            })
+            .collect(),
+        listed_from: Some(0),
+    }
+}
+
+fn unreported(cx: &TestAppContext) {
+    cx.host().refuse::<methods::ChainSlowBlocks>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "This host does not report slow blocks",
+    );
+    cx.host().refuse::<ChainTraffic>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "This host does not report traffic",
+    );
+    cx.host().refuse::<ChainStorage>(
+        methods::refusal::UNKNOWN_REQUEST,
+        "This host does not report storage",
+    );
+}
+
 fn node(cx: &mut TestAppContext) {
     cx.simulate_resize(1200., 680.);
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
-    cx.host().handle::<ChainBlocks>(|page| Ok(blocks(page)));
+    cx.host().handle::<ChainFacts>(|page| Ok(facts(page)));
+    unreported(cx);
     cx.host().handle::<ChainNetwork>(|()| Ok(seen(4200)));
     serve_identity(cx, Vec::new(), Vec::new());
 }
@@ -97,7 +118,6 @@ fn serve_identity(
     });
 }
 
-// an account as identity keeps it: the profile's kind, holding the keys `keys` maps to its number
 fn account_of(profile: &identity::Profile, keys: &[(Vec<u8>, u64)]) -> identity::Account {
     let held: Vec<identity::Key> = keys
         .iter()
@@ -181,14 +201,22 @@ fn respond(cx: &mut TestAppContext) {
     );
 }
 
-fn ready() -> (TestAppContext, StreamSender<ClockTicks>) {
+fn head() -> Head {
+    Head {
+        height: 4200,
+        time: 100,
+        id: [0xab; 32],
+    }
+}
+
+fn ready() -> (TestAppContext, StreamSender<ChainHeads>) {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let ticks = cx.host().stream::<ClockTicks>();
+    let heads = cx.host().stream::<ChainHeads>();
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
-    (cx, ticks)
+    (cx, heads)
 }
 
 fn texts_of(cx: &TestAppContext, key: &str) -> Vec<String> {
@@ -211,6 +239,15 @@ fn collect(node: &view::wire::Node, texts: &mut Vec<String>) {
     }
 }
 
+fn shows(cx: &TestAppContext, text: &str) -> bool {
+    cx.texts().iter().any(|shown| shown.contains(text))
+}
+
+fn click(cx: &mut TestAppContext, id: &str) {
+    cx.simulate_click(id);
+    cx.run_until_parked();
+}
+
 #[test]
 fn the_root_tracks_the_shared_theme() {
     let (mut cx, _) = ready();
@@ -229,64 +266,48 @@ fn the_root_tracks_the_shared_theme() {
 }
 
 #[test]
-fn the_head_names_the_network_and_this_node() {
+fn the_network_pane_reads_height_block_time_throughput_and_validators() {
     let mut cx = TestAppContext::new();
     node(&mut cx);
-    let ticks = cx.host().stream::<ClockTicks>();
+    let _heads = cx.host().stream::<ChainHeads>();
     cx.host()
         .refuse::<ChainStatus>("unavailable", "The node is unavailable. Try again.");
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
     assert!(cx.has_text("The node is unavailable. Try again."));
-    assert!(cx.find("nodes-table").is_none());
+    assert!(cx.find("nodes-row-0").is_some(), "the members stay");
     cx.host().handle::<ChainStatus>(|()| Ok(status()));
-    cx.simulate_click("nodes-status-retry");
-    cx.run_until_parked();
+    click(&mut cx, "nodes-status-retry");
     for text in [
         "Workshop",
-        "In sync",
-        "· this node",
-        "abcd",
+        "Connected",
         "Height",
         "4,200",
-        "Last block",
-        "just now",
+        "Epoch 42 · next in 99 blocks",
         "Block time",
         "1.0 s",
-        "Epoch 42 · 1 / 100",
-        "Next epoch in 99 blocks",
+        "mean of blocks 4,101–4,200",
+        "Transactions",
+        "2.0 / s",
+        "200 in this window",
+        "2 of 3 in sync",
+        "1 quiet · 1 resident",
+        "2 of 3 validators in sync · 1 resident · block 4,200",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    cx.host().handle::<ChainStatus>(|()| {
-        Ok(NodeStatus {
-            height: 4201,
-            ..status()
-        })
-    });
-    ticks.send(());
-    cx.run_until_parked();
-    assert!(cx.has_text("4,201"));
 }
 
 #[test]
 fn every_key_is_one_row_validators_first() {
     let (cx, _) = ready();
-    assert!(cx.has_text("Validators · 3") && cx.has_text("Residents · 1"));
+    assert_eq!(texts_of(&cx, "nodes-validators"), ["Validators", "3"]);
+    assert_eq!(texts_of(&cx, "nodes-residents"), ["Residents", "1"]);
     let rows: Vec<_> = (0..4)
         .map(|index| texts_of(&cx, &format!("nodes-row-{index}"))[0].clone())
         .collect();
     assert_eq!(rows, ["abcd", "9c1e", "5f0a", "0102"]);
-    let texts = texts_of(&cx, "nodes-table");
-    for key in ["abcd", "9c1e", "5f0a", "0102"] {
-        assert_eq!(texts.iter().filter(|text| *text == key).count(), 1, "{key}");
-    }
-    assert_eq!(
-        texts_of(&cx, "nodes-row-2")[1],
-        "—",
-        "no membership, no address"
-    );
     let Some(view::wire::Node::Container(view::wire::ContainerNode {
         interactivity: Some(interactivity),
         ..
@@ -298,39 +319,24 @@ fn every_key_is_one_row_validators_first() {
 }
 
 #[test]
-fn the_strip_reads_the_last_64() {
-    let (cx, _) = ready();
-    assert!(cx.has_text("Proposed · last 64 blocks · 4,137 → 4,200"));
-    let pages = cx.host().requests::<ChainBlocks>();
-    assert_eq!(pages.len(), 1, "{pages:?}");
-    assert_eq!(pages[0].before, Some(4201));
-    assert_eq!(
-        texts_of(&cx, "nodes-row-3"),
-        ["0102", "10.0.0.9:4000", "Doesn't propose", "—", "—", "—"]
+fn a_row_picks_its_member_and_the_network_row_picks_the_network() {
+    let (mut cx, _) = ready();
+    assert!(
+        cx.find("nodes-health").is_some(),
+        "the network is picked first"
     );
-}
-
-#[test]
-fn a_new_head_reads_one_block() {
-    let (mut cx, ticks) = ready();
-    cx.host().handle::<ChainStatus>(|()| {
-        Ok(NodeStatus {
-            height: 4201,
-            ..status()
-        })
-    });
-    ticks.send(());
-    cx.run_until_parked();
-    let pages = cx.host().requests::<ChainBlocks>();
-    assert_eq!(
-        pages.last(),
-        Some(&BlockPage {
-            before: Some(4202),
-            limit: 1,
-            most: 0,
-        })
-    );
-    assert!(cx.has_text("Proposed · last 64 blocks · 4,138 → 4,201"));
+    click(&mut cx, "nodes-row-1");
+    assert!(cx.find("nodes-health").is_none());
+    assert!(cx.find("nodes-peer").is_some());
+    assert!(shows(&cx, "1 block under the tip"));
+    assert!(shows(
+        &cx,
+        "A node reports its disk and history only to a client connected to it"
+    ));
+    click(&mut cx, "nodes-row-0");
+    assert!(cx.find("nodes-this").is_some(), "this node's own pane");
+    click(&mut cx, "nodes-network");
+    assert!(cx.find("nodes-health").is_some());
 }
 
 #[test]
@@ -363,9 +369,8 @@ fn a_refusal_shows_its_sentence_and_retry_asks_again() {
     cx.run_until_parked();
     assert!(cx.has_text("valset is not running here"));
     respond(&mut cx);
-    cx.simulate_click("nodes-retry");
-    cx.run_until_parked();
-    assert!(cx.has_text("10.0.0.1:4000"), "{:?}", cx.texts());
+    click(&mut cx, "nodes-retry");
+    assert!(shows(&cx, "10.0.0.1:4000"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -376,20 +381,27 @@ fn a_live_bump_re_reads_and_a_snapshot_restores_the_screen() {
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
+    click(&mut cx, "nodes-row-0");
     let moved = membership(&THIS, "10.9.9.9:4000", valset::Role::Validator);
     serve_set(&cx, vec![THIS.to_vec()], vec![moved]);
     feed.send(None);
     cx.run_until_parked();
-    assert!(cx.has_text("10.9.9.9:4000") && !cx.has_text("10.0.0.1:4000"));
+    assert!(shows(&cx, "10.9.9.9:4000") && !shows(&cx, "10.0.0.1:4000"));
 
     let bytes = cx.snapshot().unwrap();
     let mut restored = TestAppContext::new();
     restored.host().never::<ChainStatus>();
     restored.host().never::<ChainNetwork>();
+    restored.host().never::<ChainTraffic>();
+    restored.host().never::<ChainStorage>();
     restored.host().never::<Query<Valset>>();
     restored.restore::<Nodes>(&bytes).unwrap();
     restored.run_until_parked();
-    assert!(restored.has_text("10.9.9.9:4000") && restored.has_text("Workshop"));
+    assert!(shows(&restored, "10.9.9.9:4000") && restored.has_text("Workshop"));
+    assert!(
+        restored.find("nodes-this").is_some(),
+        "the member picked stays picked"
+    );
     assert_eq!(restored.host().requests::<Query<Valset>>().len(), 1);
 }
 
@@ -410,7 +422,7 @@ fn the_set_lands_though_a_valset_head_comes_in_every_block() {
         feed.send(None);
         cx.tick(Vec::new());
     }
-    assert!(cx.has_text("10.9.9.9:4000"), "{:?}", cx.texts());
+    assert!(shows(&cx, "10.9.9.9:4000"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -422,7 +434,7 @@ fn a_refused_live_head_is_logged_and_the_set_stays() {
     respond(&mut cx);
     cx.open::<Nodes>();
     cx.run_until_parked();
-    assert!(cx.has_text("10.0.0.1:4000"));
+    assert!(shows(&cx, "10.0.0.1:4000"));
     assert!(
         cx.host()
             .requests::<view::methods::HostLog>()
@@ -430,39 +442,5 @@ fn a_refused_live_head_is_logged_and_the_set_stays() {
             .any(|line| line.contains("valset's live heads") && line.contains("no live heads here")),
         "{:?}",
         cx.host().requests::<view::methods::HostLog>()
-    );
-}
-
-#[test]
-fn a_page_that_fills_nothing_is_not_asked_again() {
-    let (mut cx, ticks) = ready();
-    cx.host().handle::<ChainBlocks>(|page| {
-        let mut listed = blocks(page);
-        listed.blocks.retain(|block| block.height > 4201);
-        listed.listed_from = Some(4202);
-        Ok(listed)
-    });
-    let asked = cx.host().requests::<ChainBlocks>().len();
-    for height in [4201, 4201, 4202] {
-        cx.host()
-            .handle::<ChainStatus>(move |()| Ok(NodeStatus { height, ..status() }));
-        ticks.send(());
-        cx.run_until_parked();
-    }
-    let pages = cx.host().requests::<ChainBlocks>();
-    assert_eq!(
-        pages[asked..],
-        [
-            BlockPage {
-                before: Some(4202),
-                limit: 1,
-                most: 0,
-            },
-            BlockPage {
-                before: Some(4203),
-                limit: 1,
-                most: 0,
-            }
-        ]
     );
 }

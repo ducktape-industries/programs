@@ -124,6 +124,10 @@ impl Names {
             .map(|profile| profile.number)
     }
 
+    pub fn foreigners(&self) -> impl Iterator<Item = Foreign> + '_ {
+        self.foreign.keys().copied()
+    }
+
     pub fn pickable(&self, principal: &Principal) -> bool {
         principal.account().is_some()
     }

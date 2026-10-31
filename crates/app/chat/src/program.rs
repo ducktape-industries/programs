@@ -10,8 +10,8 @@ use crate::listen::{
     watch, watched,
 };
 use crate::ops::{
-    create_channel, delete, edit, open_dm, post, react, remove_meta, rename, set_archived,
-    set_membership, set_meta,
+    create_channel, delete, edit, open_dm, open_foreign_dm, post, react, remove_meta, rename,
+    set_archived, set_membership, set_meta,
 };
 use crate::queries::{
     around, attention, by_id, channel, channels, names, quotes, reactors, roots, seen_by, tagged,
@@ -30,6 +30,7 @@ impl Program for Chat {
     type Reply = Reply;
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
+    const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;
@@ -168,7 +169,30 @@ impl Program for Chat {
                 ct,
             } => {
                 let body = crate::state::Body { epoch, nonce, ct };
-                crate::sealed::post_sealed(ctx, &sender, channel_id, message_id, thread, body)
+                crate::sealed::post_sealed(
+                    ctx, &sender, channel_id, message_id, thread, body, false,
+                )
+            }
+            Op::PostSealedAlsoInChannel {
+                channel_id,
+                message_id,
+                thread,
+                epoch,
+                nonce,
+                ct,
+            } => {
+                let body = crate::state::Body { epoch, nonce, ct };
+                let thread = Some(thread);
+                crate::sealed::post_sealed(ctx, &sender, channel_id, message_id, thread, body, true)
+            }
+            Op::PostAlsoInChannel {
+                channel_id,
+                message_id,
+                blocks,
+                thread,
+            } => {
+                let thread = Some(thread);
+                crate::ops::post_placed(ctx, &sender, channel_id, message_id, blocks, thread, true)
             }
             Op::Rekey {
                 channel_id,
@@ -183,6 +207,18 @@ impl Program for Chat {
             } => crate::sealed::unopenable(ctx, &channel_id, epoch, device),
             Op::PrepareLive { channel_id } => crate::live::prepare(ctx, &channel_id),
             Op::IndexText { after, limit } => crate::index::index_text(ctx, after, limit),
+            Op::AddEmoji { name, image } => crate::custom_emoji::add(ctx, &sender, name, image),
+            Op::RemoveEmoji { name } => crate::custom_emoji::remove(ctx, name),
+            Op::Migrate {
+                height,
+                first,
+                last,
+            } => crate::leases::migrate(ctx, height, first, last),
+            Op::FillPostedIn { after, limit } => crate::order::fill_posted_in(ctx, after, limit),
+            Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
+            Op::CreateForeignDm { counterpart, name } => {
+                open_foreign_dm(ctx, &sender, counterpart, name)
+            }
         }
     }
 
@@ -221,6 +257,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             vec![],
         ),
         Query::Channels { page } => (Reply::Channels(channels(ctx, &page)?), vec![]),
+        Query::Emojis { page } => (
+            Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),
+            vec![],
+        ),
         Query::Channel { channel_id } => (Reply::Channel(channel(ctx, &channel_id)?), vec![]),
         Query::MessageById { message_id } => {
             let row = by_id(ctx, &message_id)?;
@@ -288,6 +328,15 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let clients = crate::queries::clients(ctx, &channel_id, &seqs)?;
             (Reply::Clients(clients), vec![])
         }
+        Query::InTimeline { channel_id, seqs } => {
+            reader.room(ctx, &channel_id)?;
+            let shown = crate::queries::in_timeline(ctx, &channel_id, &seqs);
+            (Reply::InTimeline(shown), vec![])
+        }
+        Query::Attached { path, snapshot } => (
+            Reply::Attached(crate::attached::held(ctx, path, snapshot)?),
+            vec![],
+        ),
         Query::Listening { account, page } => {
             (Reply::Listening(listened(ctx, account, &page)?), vec![])
         }
@@ -395,13 +444,71 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         Query::Quotes { sources, page } => {
             (Reply::Quoted(quotes(ctx, reader, sources, &page)?), vec![])
         }
+        Query::ReadCounts { account, rooms } => {
+            let mut readable = Vec::new();
+            for (room, position) in rooms {
+                if reader.may_read(ctx, &room)? {
+                    readable.push((room, position));
+                }
+            }
+            (
+                Reply::ReadCounts(crate::read::counts(ctx, account, &readable)?),
+                vec![],
+            )
+        }
+        Query::Unreads {
+            account,
+            rooms,
+            rows,
+            page,
+        } => {
+            let mut readable = Vec::new();
+            for (room, position) in rooms {
+                if reader.may_read(ctx, &room)? {
+                    readable.push((room, position));
+                }
+            }
+            let places = crate::read::places(ctx, account, &readable, rows, &page, false)?;
+            (Reply::Unreads(places), vec![])
+        }
+        Query::ForMe {
+            account,
+            rooms,
+            rows,
+            page,
+        } => {
+            let mut readable = Vec::new();
+            for (room, position) in rooms {
+                if reader.may_read(ctx, &room)? {
+                    readable.push((room, position));
+                }
+            }
+            let places = crate::read::places(ctx, account, &readable, rows, &page, true)?;
+            (Reply::ForMe(places), vec![])
+        }
+        Query::Concerned {
+            channel_id,
+            after,
+            page,
+        } => (
+            Reply::Concerned(crate::concerned::concerned(ctx, channel_id, after, &page)?),
+            vec![],
+        ),
+        Query::Asks {
+            account,
+            rows,
+            page,
+        } => {
+            let places = crate::open_asks::places(ctx, reader, account, rows, &page)?;
+            (Reply::Asks(places), vec![])
+        }
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",
             ));
         }
     };
-    seen_by(ctx, reply, viewer)
+    seen_by(ctx, reader, reply, viewer)
 }
 
 #[cfg(feature = "program")]

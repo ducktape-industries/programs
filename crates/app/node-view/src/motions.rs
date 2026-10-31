@@ -6,7 +6,7 @@ use view::design::Kind;
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use crate::{Nodes, ui, voting, words};
+use crate::{Nodes, voting, words};
 use view::design::Ladder;
 
 pub(crate) fn confirm(
@@ -112,8 +112,9 @@ pub(crate) fn sections(
         div()
             .flex()
             .flex_col()
-            .gap_3()
-            .pt_4()
+            .gap(design::space::LG)
+            .px(design::space::BLOCK)
+            .py(design::space::MD)
             .child(pending(view, cx, theme, ladder))
             .child(scheduled(view, cx, theme, ladder))
             .child(quiet(
@@ -176,7 +177,8 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
                         theme,
                         vote,
                     )
-                    .kind(Kind::Outline)
+                    .kind(Kind::Primary)
+                    .small()
                     .enabled(voting.pressable())
                 });
                 row.children(press).into_any_element()
@@ -196,7 +198,13 @@ fn pending(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladder
     div()
         .flex()
         .flex_col()
-        .child(ui::section("nodes-motions", words::MOTIONS.into(), theme))
+        .child(head(
+            "nodes-motions",
+            words::MOTIONS,
+            words::WAITING,
+            ladder,
+            theme,
+        ))
         .children(lines)
 }
 
@@ -234,6 +242,7 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
                                 press,
                             )
                             .kind(Kind::Outline)
+                            .small()
                             .enabled(voting.pressable()),
                         )
                         .into_any_element()
@@ -255,12 +264,28 @@ fn scheduled(view: &Nodes, cx: &mut Context<Nodes>, theme: &Theme, ladder: &Ladd
     div()
         .flex()
         .flex_col()
-        .child(ui::section(
-            "nodes-scheduled",
-            words::SCHEDULED.into(),
-            theme,
-        ))
+        .child(head("nodes-scheduled", words::SCHEDULED, "", ladder, theme))
         .children(lines)
+}
+
+fn head(
+    id: &'static str,
+    title: &'static str,
+    aside: &'static str,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(design::space::MD)
+        .pb(design::space::XS)
+        .role(Role::Heading)
+        .aria_level(2)
+        .child(design::row_title(title, ladder, theme))
+        .child(design::quiet(aside, theme))
 }
 
 fn quiet(id: &'static str, text: impl Into<SharedString>, theme: &Theme) -> AnyElement {

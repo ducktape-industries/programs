@@ -253,8 +253,29 @@ pub fn content_type(name: &str) -> &'static str {
         Some("webp") => "image/webp",
         Some("bmp") => "image/bmp",
         Some("svg") => "image/svg+xml",
+        Some("wav") => "audio/wav",
+        Some("mp3") => "audio/mpeg",
+        Some("ogg" | "oga") => "audio/ogg",
+        Some("flac") => "audio/flac",
         Some("pdf") => "application/pdf",
         Some("txt" | "log") => "text/plain",
+        Some("rs") => "text/x-rust",
+        Some("py") => "text/x-python",
+        Some("js" | "mjs") => "text/javascript",
+        Some("ts" | "tsx") => "text/x-typescript",
+        Some("go") => "text/x-go",
+        Some("c" | "h") => "text/x-c",
+        Some("cpp" | "cc" | "hpp") => "text/x-c++",
+        Some("swift") => "text/x-swift",
+        Some("kt") => "text/x-kotlin",
+        Some("java") => "text/x-java",
+        Some("sh" | "bash" | "zsh") => "text/x-shellscript",
+        Some("toml") => "text/x-toml",
+        Some("yaml" | "yml") => "text/yaml",
+        Some("sql") => "text/x-sql",
+        Some("diff" | "patch") => "text/x-diff",
+        Some("css") => "text/css",
+        Some("xml") => "text/xml",
         Some("md" | "markdown") => "text/markdown",
         Some("csv") => "text/csv",
         Some("json") => "application/json",
@@ -346,6 +367,7 @@ mod tests {
     #[test]
     fn a_type_is_named_by_the_extension() {
         assert_eq!(content_type("A.PNG"), "image/png");
+        assert_eq!(content_type("quack.WAV"), "audio/wav");
         assert_eq!(content_type("notes.txt"), "text/plain");
         assert_eq!(content_type("Makefile"), "application/octet-stream");
     }
@@ -410,7 +432,8 @@ mod tests {
             draft.submitted,
             Some(Send {
                 body: String::new(),
-                quote: None
+                quote: None,
+                to_channel: false,
             })
         );
         draft.attachments[0].upload = Upload::Failed("refused".into());

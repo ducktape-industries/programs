@@ -1,7 +1,6 @@
 //! The Overview tab: the head, the latest blocks and transactions.
 use super::*;
 
-const STAT_MIN_W: Pixels = px(200.);
 const PANEL_MIN_W: Pixels = px(320.);
 const TXS_MIN_W: Pixels = px(624.);
 
@@ -51,78 +50,35 @@ fn stats(view: &Explorer, theme: &Theme) -> impl IntoElement {
         .accounts
         .ready()
         .map_or_else(dash, |accounts| grouped(accounts.list.len() as u64));
-    let pair = || {
-        div()
-            .flex()
-            .flex_1()
-            .min_w(STAT_MIN_W * 2.)
-            .border_b_1()
-            .border_color(theme.border)
+    let ladder = &design::POINTER;
+    let figure = |id: &'static str, label: &'static str, value: String, note: String| {
+        let figure = design::figure(id, label, value, ladder, theme);
+        match note.is_empty() {
+            true => figure.into_any_element(),
+            false => figure.note(note).into_any_element(),
+        }
     };
-    div()
+    design::section(theme)
         .id("explorer-stats")
-        .flex()
-        .flex_wrap()
-        .child(
-            pair()
-                .child(stat(
-                    "explorer-stat-height",
-                    "Height",
-                    height,
-                    cadence,
-                    theme,
-                ))
-                .child(stat("explorer-stat-epoch", "Epoch", epoch, next, theme)),
-        )
-        .child(
-            pair()
-                .child(stat(
+        .child(design::figures(
+            vec![
+                figure("explorer-stat-height", "Height", height, cadence),
+                figure("explorer-stat-epoch", "Epoch", epoch, next),
+                figure(
                     "explorer-stat-validators",
                     "Validators",
                     validators,
                     String::new(),
-                    theme,
-                ))
-                .child(stat(
+                ),
+                figure(
                     "explorer-stat-accounts",
                     "Accounts",
                     accounts,
                     String::new(),
-                    theme,
-                )),
-        )
-}
-
-fn stat(
-    id: &'static str,
-    label: &'static str,
-    value: String,
-    note: String,
-    theme: &Theme,
-) -> impl IntoElement {
-    div()
-        .id(id)
-        .flex_1()
-        .min_w(STAT_MIN_W)
-        .flex()
-        .flex_col()
-        .gap_1()
-        .px_5()
-        .py_4()
-        .border_r_1()
-        .border_color(theme.border)
-        .child(
-            mono(label)
-                .text_size(design::text::CAPTION)
-                .text_color(theme.muted),
-        )
-        .child(div().text_size(design::text::TITLE).child(value))
-        .child(
-            div()
-                .text_size(design::text::SECONDARY)
-                .text_color(theme.muted)
-                .child(note),
-        )
+                ),
+            ],
+            ladder,
+        ))
 }
 
 fn latest_blocks(view: &Explorer, side: bool, cx: Cx, theme: &Theme) -> impl IntoElement {

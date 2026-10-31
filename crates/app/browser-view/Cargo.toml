@@ -1,0 +1,16 @@
+[package]
+name = "browser-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+view = { path = "../../sdk/view" }
+serde.workspace = true
+borsh.workspace = true
+
+[package.metadata.ducktape]
+ships = true

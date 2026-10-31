@@ -51,10 +51,70 @@ fn successful_posts_keep_their_origin_and_recorded_answer_after_later_turns_and_
         .chain
         .submit(signed(ADA), PROGRAM, &Op::Close { thread })
         .unwrap();
+    let after = facts(&world.chain, messages, PageRequest::first(1));
+    let after = &after.items[0];
     assert_eq!(
-        facts(&world.chain, messages, PageRequest::first(1)).items,
-        before.items
+        (after.conversation, &after.turn),
+        (post.conversation, &post.turn)
     );
+}
+
+#[test]
+fn a_post_names_where_its_conversation_is_bound_its_topic_and_whether_it_is_still_current() {
+    let world = world();
+    let thread = world.opened("input", "hello", Some(WINDOW));
+    super::schedule::turn(
+        &world,
+        3,
+        &[
+            (
+                "topic",
+                "thread_topic",
+                json!({"topic":"Finding why payments is slow"}),
+            ),
+            (
+                "post",
+                "chat_post",
+                json!({"channel":"general","text":"answer"}),
+            ),
+        ],
+    );
+    let Reply::Thread(Some(row)) = world
+        .chain
+        .query(PROGRAM, &Query::Thread { thread })
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert!(
+        !row.place.is_empty(),
+        "it was opened at the room it woke in"
+    );
+    let messages = vec![format!("harness-{thread}-post")];
+    let open = facts(&world.chain, messages.clone(), PageRequest::first(1));
+    let post = &open.items[0];
+    assert_eq!(post.bound, None, "the agent's inbox is bound to no place");
+    assert!(post.current);
+    assert_eq!(post.topic.as_deref(), Some("Finding why payments is slow"));
+    world.chain.at(5, 0);
+    model_says_after(
+        &world.chain,
+        json!([{"type":"text","text":"done"}]),
+        "end_turn",
+        1234,
+    );
+    world
+        .chain
+        .submit(signed(ADA), PROGRAM, &Op::NewThread { agent: world.agent })
+        .unwrap();
+    let renewed = facts(&world.chain, messages, PageRequest::first(1));
+    let post = &renewed.items[0];
+    assert!(
+        !post.current,
+        "its heir is the agent's current conversation now"
+    );
+    assert_eq!(post.bound, None);
+    assert_eq!(post.topic.as_deref(), Some("Finding why payments is slow"));
 }
 
 #[test]

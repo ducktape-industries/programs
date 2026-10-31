@@ -105,7 +105,7 @@ pub fn details(
     let (Some(details), Some(info)) = (chat.details.as_ref(), chat.room_info()) else {
         return div().id("chat-details-pane");
     };
-    let dm = chat::dm_peers(&info.channel.id).is_some();
+    let dm = chat::is_direct(&info.channel.id);
     let pane = div()
         .id("chat-details-pane")
         .w(px(chat.layout.clamped().details))

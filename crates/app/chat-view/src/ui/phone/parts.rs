@@ -1,8 +1,9 @@
 //! What the phone's chat screens share (Expo `src/chat/parts.tsx`, and the
 //! kit pieces the SDK does not draw yet: `Notice`, `Quiet`, a small
-//! `Button` with an icon): a person's face, the room's notice and
-//! write-gate strip. Reads the open room's notice and gate; writes
+//! `Button` with an icon): a person's face, the room's notice, a copy's
+//! confirmation and the write-gate strip. Reads the open room's notice and gate; writes
 //! only what their actions do (dismiss the notice, unarchive).
+use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
 
@@ -13,10 +14,10 @@ use view::FontWeight;
 use view::design::Ladder;
 
 pub(super) const HAIRLINE: Pixels = px(1.);
-const NOTICE_ICON: Pixels = px(18.);
-const NOTICE_ACTION_HEIGHT: Pixels = px(30.);
-const SMALL_BUTTON: Pixels = px(36.);
-const SMALL_BUTTON_ICON: Pixels = px(16.);
+const NOTICE_ICON: Rems = design::rem(18.);
+const NOTICE_ACTION_HEIGHT: Rems = design::rem(30.);
+const SMALL_BUTTON: Rems = design::rem(36.);
+const SMALL_BUTTON_ICON: Rems = design::rem(16.);
 
 pub(super) fn face(
     name: &str,
@@ -189,6 +190,41 @@ pub(super) fn room_notice(
             theme,
             ladder,
         )
+        .into_any_element(),
+    )
+}
+
+pub(super) fn confirmation(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if chat.confirmation.is_empty() {
+        return None;
+    }
+    let dismiss = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        chat.confirmation.clear();
+        cx.notify();
+    });
+    let dismiss = notice_action(
+        "chat-room-confirmation-dismiss",
+        words::DISMISS,
+        ladder,
+        dismiss,
+    );
+    Some(
+        notice(
+            "chat-room-confirmation",
+            NoticeKind::Quiet,
+            None,
+            chat.confirmation.clone(),
+            Some(dismiss),
+            theme,
+            ladder,
+        )
+        .role(Role::Status)
+        .aria_live(view::accesskit::Live::Polite)
         .into_any_element(),
     )
 }

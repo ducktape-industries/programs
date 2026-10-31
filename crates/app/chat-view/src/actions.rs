@@ -8,6 +8,8 @@ use crate::composer::Target;
 use crate::message::{ChatMessage, chat_message, mark_message_groups, zone};
 use crate::notifier::Choice;
 use crate::room_list::{Chip, chip, chipped};
+use crate::stamped::Stamped;
+use crate::state::RowStamps;
 use crate::{Chat, Control, CopyRange, Folded, Menu, Mode, Pane, links};
 use chat::view::Names;
 use std::collections::BTreeMap;
@@ -132,6 +134,11 @@ impl Chat {
         if mode == Mode::Reactions {
             self.picker = Default::default();
         }
+        let reopened = self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.pane == pane && menu.seq == seq && menu.mode == mode);
+        self.settle_menu_picture(pane, seq, reopened);
         self.menu = Some(Menu {
             pane,
             seq,
@@ -146,6 +153,7 @@ impl Chat {
 
     pub(crate) fn close_menu(&mut self) {
         self.menu = None;
+        self.menu_picture = None;
     }
 
     // Who chose `emoji` on the message at `seq`, by name, as the room last
@@ -191,8 +199,13 @@ impl Chat {
                 self.open_menu(pane, seq, rev, Mode::Reactions, window, cx)
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
-            Control::Replies | Control::Thread | Control::Other => self.reply_in_thread(seq, cx),
+            Control::Replies | Control::Thread | Control::Other => {
+                let shown = self.shown(pane).find(|row| row.seq == seq);
+                let root = shown.and_then(|row| row.thread).unwrap_or(seq);
+                self.reply_in_thread(root, cx)
+            }
             Control::Pick(at) => self.pick(pane, seq, at, cx),
+            Control::Fold(id) => self.toggle_fold(pane, &id, cx),
         }
     }
 
@@ -215,7 +228,7 @@ impl Chat {
                 None => Box::new(
                     fetched
                         .chain(&room.pending)
-                        .filter(|row| row.thread.is_none()),
+                        .filter(move |row| room.in_timeline(row)),
                 ),
             },
             Pane::Thread => {
@@ -244,18 +257,26 @@ impl Chat {
         let boundary = (pane == Pane::Timeline).then_some(self.reads.boundary);
         let zone = zone();
         let rooms = self.rooms();
-        let rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
+        let stamps = self.row_stamps();
+        let facts = self.post_facts();
+        let held_above = pane == Pane::Timeline
+            && (self.room.as_ref()).is_some_and(|room| room.filter.is_none() && room.has_older);
         let mut drawn = self.drawn(pane).borrow_mut();
         let same = |folded: &&Folded| {
-            folded.boundary == boundary
+            folded.stamps == stamps
+                && folded.held_above == held_above
+                && folded.boundary == boundary
                 && folded.zone == zone
                 && folded.names == *names
                 && folded.rooms == rooms
-                && folded.rows == rows
+                && folded.facts == facts
         };
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
+        let mut rows: Vec<MsgRow> = view::keyed(self.shown(pane), |row| row.message_id.clone())
+            .map(|(_, row)| self.opened_row(row))
+            .collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn
@@ -274,17 +295,51 @@ impl Chat {
                 _ => chat_message(row.clone(), names, &rooms),
             })
             .collect();
+        let by_message: BTreeMap<&str, &harness::PostFacts> = facts
+            .iter()
+            .map(|facts| (facts.message.as_str(), facts))
+            .collect();
+        for message in &mut messages {
+            let labelled = message.agent && !message.deleted;
+            let facts = by_message.get(message.id.as_str()).filter(|_| labelled);
+            message.origin =
+                facts.map(|facts| crate::origins::origin(facts, &message.from, names, &rooms));
+        }
         mark_message_groups(&mut messages, boundary);
+        let context = usize::from(held_above && messages.len() > 1);
+        rows.drain(..context);
+        messages.drain(..context);
         let messages: Rc<[ChatMessage]> = messages.into();
         drawn.folded = Some(Folded {
+            stamps,
+            held_above,
             rows,
             names: names.clone(),
             rooms,
+            facts: facts.to_vec(),
             boundary,
             zone,
             messages: messages.clone(),
         });
         messages
+    }
+
+    fn row_stamps(&self) -> RowStamps {
+        let Some(room) = &self.room else {
+            return RowStamps::default();
+        };
+        let seal = self.seals.rooms.get(&room.id);
+        RowStamps {
+            messages: room.messages.ready().map(Stamped::stamp),
+            pending: Some(room.pending.stamp()),
+            filter: room.filter.as_ref().map(|filter| filter.rows.stamp()),
+            thread: room
+                .thread
+                .as_ref()
+                .map(|thread| (thread.root, thread.replies.ready().map(Stamped::stamp))),
+            opened: seal.map(|seal| seal.borrow().opened.stamp()),
+            in_channel: Some(room.in_channel.stamp()),
+        }
     }
 
     /// Who wrote the message at `seq`.
@@ -600,6 +655,7 @@ impl Chat {
         if !text.is_empty() {
             cx.host().notify::<ClipboardWrite>(text);
             self.confirmation = format!("Copied {label}");
+            cx.notify();
         }
     }
 
@@ -660,23 +716,11 @@ impl Chat {
             .ready()
             .into_iter()
             .flatten()
-            .filter(|info| chat::dm_peers(&info.channel.id).is_none())
+            .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| (info.channel.id.clone(), info.channel.name.clone()));
         links::Rooms::new(&self.session.chain_id, listed)
             .with_quotes(self.quote_spans())
             .with_previews(self.preview_labels())
-    }
-
-    // A link pressed in a message: a room of this chain opens here, at the
-    // message it names; any other link as `open_link` opens it.
-    pub(crate) fn open_pressed(&mut self, link: String, cx: &mut Context<Self>) {
-        match links::room_route(&self.session.chain_id, &link) {
-            Some((room, seq)) => {
-                self.search_clear();
-                self.open_at(room, seq, cx);
-            }
-            None => self.open_link(link, cx),
-        }
     }
 
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
@@ -685,6 +729,50 @@ impl Chat {
             Some(url) => cx.host().open_link(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }
+    }
+
+    pub(crate) fn open_in_pane(&mut self, link: String, cx: &mut Context<Self>) {
+        self.close_menu();
+        match links::pressed_link(link, &self.session.chain_id) {
+            Some(url) => cx.host().open_link_pane(&url),
+            None => cx.host().log("no link to open: the session names no chain"),
+        }
+    }
+
+    pub(crate) fn message_links(
+        &self,
+        message: &crate::message::ChatMessage,
+    ) -> Vec<(String, String)> {
+        let chain = &self.session.chain_id;
+        let mut found: Vec<(String, String)> = Vec::new();
+        let blocks = self.rooms().blocks(message.blocks.clone());
+        for block in chat::every_block(&blocks) {
+            let spans = match block {
+                chat::Block::Paragraph(spans) | chat::Block::Quote(spans) => spans.clone(),
+                chat::Block::Details { summary, .. } => summary.clone(),
+                chat::Block::Notice(notice) => crate::message::notice_spans(notice, chain),
+                chat::Block::Citations(citations) => citations
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
+                    .collect(),
+                _ => continue,
+            };
+            for span in spans {
+                let link = span.marks.iter().find_map(|mark| match mark {
+                    chat::Mark::Link(url) => Some(url.clone()),
+                    _ => None,
+                });
+                let Some(link) = link else {
+                    continue;
+                };
+                let listed = found.iter().any(|(_, seen)| *seen == link);
+                if !listed {
+                    found.push((span.text, link));
+                }
+            }
+        }
+        found
     }
 
     // ---------- submitting ----------

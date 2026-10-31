@@ -20,7 +20,7 @@ use crate::queries::{
     advertise, closure, entries, history, listing, protected_branches, ref_names, refs, repos,
     shallow, upload,
 };
-use crate::reads::{blob, comparison, comparisons, diff, log, tree};
+use crate::reads::{blob, comparison, comparisons, diff, lines, log, tree};
 use crate::state::{load_bounds, load_repo};
 use crate::watchers::watch;
 
@@ -68,6 +68,14 @@ impl Program for Forge {
                     crate::state::REVIEW_REQUIRED.remove(ctx, &repo);
                 }
                 Ok(None)
+            }
+            Op::RequireStatus {
+                repo,
+                context,
+                reporter,
+                required,
+            } => {
+                crate::checks::set_required(ctx, &repo, context, reporter, required).map(|()| None)
             }
             Op::Watch { deliver } => return watch(ctx, deliver),
             Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
@@ -213,6 +221,7 @@ impl Program for Forge {
                 at,
             } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at)
                 .map(|()| None),
+            Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
         }?;
         if let Some(repo) = &governed {
             crate::state::kept(ctx, repo, changes_settings)?;
@@ -298,6 +307,9 @@ impl Program for Forge {
                 page,
             } => tree(ctx, height, &bounds, repo, at, path, &listing(page)?)?,
             Query::Blob { repo, oid, range } => blob(ctx, height, &bounds, repo, oid, *range)?,
+            Query::Lines { reads, page } => {
+                lines(ctx, height, &bounds, reads.clone(), &listing(page)?)?
+            }
             Query::Diff {
                 repo,
                 base,
@@ -357,16 +369,7 @@ impl Program for Forge {
                 base,
                 head,
                 page,
-            } => crate::diffs::stat(diff(
-                ctx,
-                height,
-                &bounds,
-                repo,
-                base,
-                head,
-                None,
-                &listing(page)?,
-            )?)?,
+            } => crate::reads::diff_stat(ctx, height, &bounds, repo, base, head, &listing(page)?)?,
             Query::Statuses { repo, commit, page } => Reply::Statuses {
                 height,
                 page: statuses(ctx, repo, commit, &listing(page)?)?,
@@ -386,7 +389,16 @@ impl Program for Forge {
                     required: crate::state::REVIEW_REQUIRED.has(ctx, repo),
                 }
             }
+            Query::StatusRequired { repo, page } => Reply::StatusRequired {
+                height,
+                page: crate::checks::required_statuses(ctx, repo, &listing(page)?)?,
+            },
             Query::Bounds => Reply::Bounds { height, bounds },
+            Query::Collection { list, from, limit } => Reply::Collection {
+                height,
+                collection: crate::state::COLLECTION.get(ctx)?,
+                page: crate::collect::page(ctx, *list, *from, *limit)?,
+            },
         })
     }
 }

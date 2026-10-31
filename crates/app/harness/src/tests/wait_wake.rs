@@ -78,7 +78,7 @@ fn cancelling_a_wait_cancels_its_wake() {
     chain.at(5, 0);
     world.mention("m2", "cancel it");
     turn(&world, 6, &[("c1", "wait_cancel", json!({ "wait": wait }))]);
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert!(
         wakes_of(chain, world.agent).is_empty(),
         "a cancelled wake is gone"
@@ -104,7 +104,7 @@ fn a_wake_the_agent_cancels_itself_drops_the_wait_it_backed() {
     let id = only_wake(chain, world.agent).id;
     chain.at(5, 0);
     world.mention("m2", "cancel the wake itself");
-    let cancel = json!({ "program": wake::PROGRAM, "op": { "Cancel": { "id": id } } });
+    let cancel = json!({ "program": wake::PROGRAM, "op": { "cancel": { "id": id } } });
     turn(&world, 6, &[("c1", "network_call", cancel)]);
     let (text, failed) = result_of(chain, thread, "c1");
     assert!(!failed, "{text}");
@@ -123,7 +123,7 @@ fn a_booked_run_that_cancels_a_waits_wake_drops_the_wait() {
     let id = only_wake(chain, world.agent).id;
     chain.at(5, 0);
     world.mention("m2", "book it");
-    let cancel = json!({ "Cancel": { "id": id } });
+    let cancel = json!({ "cancel": { "id": id } });
     let run = json!({ "height": 8, "program": wake::PROGRAM, "op": cancel });
     turn(&world, 6, &[("b1", "schedule_run", run)]);
     chain.at(9, 0);
@@ -163,7 +163,7 @@ fn wait_cancel_after_wake_dropped_its_wake_drops_the_wait() {
     let world = waking();
     let chain = &world.chain;
     let (thread, wait) = cancelled_with(&world, |_| None);
-    assert_eq!(answered(chain, thread, "c1"), json!({ "ok": true }));
+    super::schedule::quiet(chain, thread, "c1");
     assert_eq!(wait_row(chain, wait), None);
 }
 
@@ -181,7 +181,7 @@ fn wait_cancel_after_wake_ended_its_wake_untold_ends_the_wait_with_wakes_words()
         };
         Some(abi::encode(&ended))
     });
-    answered(chain, thread, "c1");
+    super::schedule::quiet(chain, thread, "c1");
     let over = wait_row(chain, wait)
         .and_then(|row| row.ended)
         .expect("the wait is over, not dropped");
@@ -197,7 +197,7 @@ fn wait_cancel_keeps_the_wait_when_its_wake_cannot_be_read() {
     let chain = &world.chain;
     let (thread, wait) = cancelled_with(&world, |_| Some(b"not a wake row".to_vec()));
     let text = refused(chain, thread, "c1");
-    assert!(text.contains(wake::PROGRAM), "{text}");
+    assert!(text.contains("corrupt: wake/"), "{text}");
     let kept = wait_row(chain, wait).expect("the wait stays");
     assert_eq!(kept.ended, None);
 }

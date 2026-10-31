@@ -114,8 +114,8 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
 
 pub(crate) fn typed_names(blocks: &[Block]) -> BTreeSet<Typed> {
     let mut wanted = BTreeSet::new();
-    for block in blocks {
-        typed_spans(spans_of(block), |typed| {
+    for block in crate::every_block(blocks) {
+        typed_spans(block.spans(), |typed| {
             wanted.insert(typed.clone());
             None
         });
@@ -147,27 +147,8 @@ fn resolve(blocks: Vec<Block>, resolved: &BTreeMap<Typed, Mention>) -> Vec<Block
     let holder = |typed: &Typed| resolved.get(typed).cloned();
     blocks
         .into_iter()
-        .map(|block| match block {
-            Block::Paragraph(spans) => Block::Paragraph(typed_spans(&spans, holder)),
-            Block::Quote(spans) => Block::Quote(typed_spans(&spans, holder)),
-            Block::Code { .. }
-            | Block::Divider
-            | Block::Attachment(_)
-            | Block::Notice(_)
-            | Block::Citations(_) => block,
-        })
+        .map(|block| block.respanned(&mut |spans| typed_spans(&spans, holder)))
         .collect()
-}
-
-fn spans_of(block: &Block) -> &[Span] {
-    match block {
-        Block::Paragraph(spans) | Block::Quote(spans) => spans,
-        Block::Code { .. }
-        | Block::Divider
-        | Block::Attachment(_)
-        | Block::Notice(_)
-        | Block::Citations(_) => &[],
-    }
 }
 
 pub(crate) fn name_key(name: &str) -> String {

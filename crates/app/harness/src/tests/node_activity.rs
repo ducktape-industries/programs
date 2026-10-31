@@ -89,7 +89,7 @@ fn network_activity_reads_the_nodes_index_and_says_why_a_frame_was_refused() {
     model_says(chain, Value::Array(uses), "tool_use");
     chain.at(4, 0);
     for (id, _) in &calls {
-        relay_back(chain, id);
+        let_call_run(chain, id);
     }
     chain.at(5, 0);
     let rows = assigned(chain, NODED);
@@ -105,7 +105,11 @@ fn network_activity_reads_the_nodes_index_and_says_why_a_frame_was_refused() {
         match asked.split_first() {
             Some((0, _)) => {
                 let query: activity::Query = abi::decode(&asked).unwrap();
-                assert!(matches!(query, activity::Query::Acted { account: 21, .. }));
+                let activity::Query::Acted { account, page } = query else {
+                    panic!("an acted query");
+                };
+                assert_eq!(account, 21);
+                assert_eq!(page.limit, Some(store::LISTED));
                 node_says(chain, row, 200, listed());
             }
             Some((5, at)) => match abi::decode::<(u64, u32)>(at).unwrap() {
@@ -147,4 +151,54 @@ fn network_activity_reads_the_nodes_index_and_says_why_a_frame_was_refused() {
         failed && half.contains("height and its position together"),
         "{half}"
     );
+}
+
+#[test]
+fn network_activity_sends_explicit_limits_and_preserves_page_continuations() {
+    let world = world();
+    let chain = &world.chain;
+    noded(chain);
+    let thread = world.opened("m1", "read bounded activity", Some(WINDOW));
+    let calls = [
+        ("default", json!({"account":39})),
+        ("chosen", json!({"account":39,"limit":1,"cursor":"0102"})),
+        ("continued", json!({"account":39,"cursor":"0304"})),
+    ];
+    chain.at(3, 0);
+    let uses = calls
+        .iter()
+        .map(|(id, input)| tool_use(id, "network_activity", input.clone()))
+        .collect();
+    model_says(chain, Value::Array(uses), "tool_use");
+    chain.at(4, 0);
+    for (id, _) in &calls {
+        let_call_run(chain, id);
+    }
+    chain.at(5, 0);
+    let rows = assigned(chain, NODED);
+    let mut pages = Vec::new();
+    for row in &rows {
+        let activity::Query::Acted { account, page } = abi::decode(&sent(chain, row)).unwrap()
+        else {
+            panic!("an acted request");
+        };
+        assert_eq!(account, 39);
+        pages.push((page.after, page.limit));
+        node_says(chain, row, 200, listed());
+    }
+    pages.sort();
+    let mut expected = vec![
+        (None, Some(store::LISTED)),
+        (Some(vec![1, 2]), Some(1)),
+        (Some(vec![3, 4]), Some(store::LISTED)),
+    ];
+    expected.sort();
+    assert_eq!(pages, expected);
+    for (id, _) in calls {
+        let (text, failed) = result_of(chain, thread, id);
+        assert!(!failed, "{text}");
+        let value: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["next"], "0102");
+        assert_eq!(value["frames"][0]["height"], 9);
+    }
 }

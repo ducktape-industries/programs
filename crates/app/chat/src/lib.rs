@@ -25,9 +25,14 @@
 //! its wasm exports.
 mod adopt;
 pub mod asking;
+mod attached;
 pub mod attributed;
 pub mod citations;
+mod concerned;
+mod custom_emoji;
 mod description;
+#[cfg(feature = "document")]
+pub mod document;
 mod emoji;
 mod examples;
 mod gate;
@@ -39,13 +44,19 @@ mod live;
 mod mentions;
 pub mod message;
 pub mod notice;
+pub mod open_asks;
+pub use open_asks::AskPlace;
+pub mod read;
+pub use read::{ReadCount, ReadPosition, UnreadPlace};
 mod ops;
 mod order;
 mod origin;
 mod previews;
 mod program;
 mod queries;
+mod quoted;
 mod reader;
+mod room_names;
 mod rules;
 mod sealed;
 mod state;
@@ -60,7 +71,7 @@ use std::collections::BTreeMap;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::{Deserialize, Serialize};
 
-pub use ::program::{AccountNumber, Foreign, NetworkId, Principal};
+pub use ::program::{AccountNumber, BlobId, Foreign, NetworkId, Principal};
 pub use abi::hex;
 pub use abi::role::identity::{Category, Kind, Profile, Standing};
 pub use description::describe;
@@ -68,7 +79,8 @@ pub use gate::message_key;
 pub use linked::{copied, copy_id, foreign_name};
 pub use live::typing_room;
 pub use message::{
-    Block, Citation, CitationSource, ListMarker, Mark, Notice, Span, list_item, parse_message,
+    Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, Span, every_block,
+    list_item, parse_message,
 };
 pub use program::Chat;
 pub use queries::{replies_after, roots_below, text_search_after};
@@ -81,10 +93,11 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES, FOREIGNERS,
-        HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED, MESSAGE_IDS,
-        MESSAGES, NOTICES, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED, POSTED_IN, REACTIONS,
-        REPLIES, ROOM_EPOCHS, ROOM_WORDS, ROOTS, SEALED_BODIES, WORDS, WRAPS, WRAPS_BY_EPOCH,
+        ACCOUNT_DEVICES, ANSWERED, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES,
+        EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
+        MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
+        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
+        ROOTS, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -131,7 +144,7 @@ pub fn device_statement(
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members.", example = examples::create)]
+    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless channel_id is a program's own.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
@@ -145,7 +158,7 @@ pub enum Op {
         counterpart: AccountNumber,
         name: String,
     },
-    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room.", example = examples::rename)]
+    #[tool_op(description = "Rename a channel. Its owner, or whom the owner lists; never a direct room. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless the channel's id is a program's own.", example = examples::rename)]
     RenameChannel { channel_id: String, name: String },
     #[tool_op(description = "Archive a channel (no one posts there) or bring it back. Archiving ends every hold in it. Its owner, or whom the owner lists; never a direct room.", example = examples::archive)]
     SetChannelArchived { channel_id: String, archived: bool },
@@ -323,6 +336,38 @@ pub enum Op {
     IndexText { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "Refresh the room’s offchain typing permissions from its current read and post policy. Anyone may; this changes no membership or hearing.", example = examples::prepare_live)]
     PrepareLive { channel_id: String },
+    #[tool_op(description = "Reply in a thread and show the same message in the channel's timeline too: one message in both, so its edits, delete and reactions are one. thread is its root's seq or a reply's in it, which lands under the root. message_id and blocks are as PostMessage's.", example = examples::post_also_in_channel)]
+    PostAlsoInChannel {
+        channel_id: String,
+        message_id: String,
+        blocks: Vec<Block>,
+        thread: u64,
+    },
+    #[tool_op(description = "PostSealed for a reply the sealed room's timeline shows too, as PostAlsoInChannel shows one.", example = examples::post_sealed_also_in_channel)]
+    PostSealedAlsoInChannel {
+        channel_id: String,
+        message_id: String,
+        thread: u64,
+        epoch: u64,
+        nonce: [u8; 24],
+        ct: Vec<u8>,
+    },
+    #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Opening it again does nothing.", example = examples::foreign_dm)]
+    CreateForeignDm { counterpart: Foreign, name: String } = 47,
+    #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's. A reaction or text naming it stays the text :name:.", example = examples::add_emoji)]
+    AddEmoji { name: String, image: BlobId },
+    #[tool_op(description = "Remove a custom emoji: only whoever added it may. Reactions and text naming it read as :name: again.", example = examples::remove_emoji)]
+    RemoveEmoji { name: String },
+    #[tool_op(description = "Rewrite the program ids chat stores by the programs role's Renames at height: each renamed place watcher (WatchPlaces) hears places clear under its new id (a watch set there already is kept), over the watchers first..=last (each a program id; null: from the first, or to the last). Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
+    Migrate {
+        height: u64,
+        first: Option<::program::ProgramId>,
+        last: Option<::program::ProgramId>,
+    },
+    #[tool_op(description = "List in PostedIn the rooms accounts wrote in before chat kept that list: reads the first posts chat keeps of the next limit (room, author) pairs after after (null: the first), adds each author account's room PostedIn misses, and walks on by itself, a run a block, until the last, which marks the list filled: a run after that does nothing. Anyone may; running it again adds nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_posted_in)]
+    FillPostedIn { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Set the names this network's rooms take: each pattern an exact name, or one where * stands for any run of characters (draft/*). CreateChannel, CreateChannelWithMeta and RenameChannel then refuse a name no pattern matches, naming the patterns. A direct room, and a room whose id is a program's own (a ':' id such as forge:<repo>:<n>), is named by what opens it and never checked. The empty list, the default, takes any name. Only the validators' vote or an account holding chat's name (programs Owner) may.", example = examples::set_room_names)]
+    SetRoomNames { patterns: Vec<String> },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -615,6 +660,111 @@ pub enum Query {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,
     },
+    #[ask(Reply::ReadCounts(Vec<ReadCount>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ROOTS,
+        state::REPLIES,
+        state::ANSWERED,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Unread and meant-for-reader message counts for the supplied per-room timeline and thread read positions, in the order asked. Each count includes its channel head; bodies stay on the server.", example = examples::read_counts)]
+    ReadCounts {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+    },
+    #[ask(Reply::InTimeline(Vec<u64>))]
+    #[reads(state::ROOTS)]
+    #[tool_query(description = "Which of seqs a channel's timeline shows, in the order asked: its roots, and the replies posted also in the channel.", example = examples::in_timeline)]
+    InTimeline { channel_id: String, seqs: Vec<u64> },
+    #[ask(Reply::Emojis(PageResponse<Emoji>))]
+    #[reads(state::EMOJIS)]
+    #[tool_query(description = "The network's custom emoji a page at a time, by name: each one's name, picture blob, who added it and when.", example = examples::emojis)]
+    Emojis { page: PageRequest },
+    #[ask(Reply::Unreads(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::ROOTS,
+        state::REPLIES,
+        state::ANSWERED,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Every place holding unread messages for the supplied per-room read positions, a room's timeline or one thread each, a page of at most limit unread messages at a time: the room with the newest message first and, within a room, the newest unread first. Each place carries this page's unread and meant-for-reader counts of it (a place a page boundary cuts comes again on the next page with the rest), its oldest unread seq on the page, its thread's root and its newest rows unread messages.", example = examples::unreads)]
+    Unreads {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    },
+    #[ask(Reply::Attached(Option<BlobId>))]
+    #[reads(state::ATTACHED)]
+    #[tool_query(description = "The file object chat holds for an attachment naming path at snapshot, or null. Chat holds it and its chunks while a message names them, so the file reads by blob after files lets that snapshot go.", example = examples::attached)]
+    Attached { path: String, snapshot: [u8; 32] },
+    #[ask(Reply::Asks(PageResponse<AskPlace>))]
+    #[reads(
+        state::WAITING_SINCE,
+        state::OPEN_ASKS,
+        state::MESSAGES,
+        state::REPLIES,
+        state::CHANNELS,
+        state::MEMBERS
+    )]
+    #[tool_query(description = "The asks still open for account, one place per asking thread, the thread waiting longest first, a page at a time. An ask is open for an account it names, in a room that account may post in, from when it is posted, or edited to name them, until they reply in its thread with anything but an ask back to its asker; reading it leaves it open. Each place holds its thread's root, the open asks put to account there, since the time the oldest was put, and rows the thread's newest rows replies after that one. A room its reader may not read, or account may not post in (archived, or members only and account unseated), is left out.", example = examples::asks)]
+    Asks {
+        account: AccountNumber,
+        rows: u32,
+        page: PageRequest,
+    },
+    #[ask(Reply::ForMe(PageResponse<UnreadPlace>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENING,
+        state::NOTICES
+    )]
+    #[tool_query(description = "Unreads with only the unread messages meant for account, by the rule ReadCounts' meant counts by: a mention, a reply in a thread account follows, a notice whose concerns name account, a direct message, or a post in a room account listens to or follows. A page holds at most limit of those messages, walked as Unreads walks; each place's unread and meant count them, first is its oldest on the page and rows its newest rows of them.", example = examples::for_me)]
+    ForMe {
+        account: AccountNumber,
+        rooms: Vec<(String, ReadPosition)>,
+        rows: u32,
+        page: PageRequest,
+    },
+    #[ask(Reply::Concerned(PageResponse<AccountNumber>))]
+    #[reads(
+        state::HEADS,
+        state::MESSAGES,
+        state::CHANNELS,
+        state::MEMBERS,
+        state::POSTED,
+        state::PARTICIPANTS,
+        state::MENTIONED,
+        state::LISTENERS
+    )]
+    #[tool_query(description = "Every account a room's messages after seq after may be meant for, by ReadCounts' rule, in number order a page at a time: a direct room's peers; otherwise each message's mentioned accounts and notice concerns, each replied thread's root author, mentions and repliers, the room's listeners and, for a timeline post, its posters, owner and (members-only) members. Some may find nothing meant for them; none it leaves out does.", example = examples::concerned)]
+    Concerned {
+        channel_id: String,
+        after: u64,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -661,6 +811,14 @@ pub enum Reply {
     Sealed(Vec<SealedRow>),
     Quoted(PageResponse<((String, u64), Option<MsgRow>)>),
     LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
+    ReadCounts(Vec<ReadCount>),
+    InTimeline(Vec<u64>),
+    Emojis(PageResponse<Emoji>),
+    Unreads(PageResponse<UnreadPlace>),
+    Attached(Option<BlobId>),
+    Asks(PageResponse<AskPlace>),
+    ForMe(PageResponse<UnreadPlace>),
+    Concerned(PageResponse<AccountNumber>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -920,6 +1078,15 @@ pub struct Reaction {
     pub reacted_by_me: bool,
 }
 
+/// One custom emoji: `:name:` draws as the picture `image` holds.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
+pub struct Emoji {
+    pub name: String,
+    pub image: BlobId,
+    pub added_by: Principal,
+    pub added_at: u64,
+}
+
 // Who chose one emoji on one message.
 #[derive(
     BorshSerialize,
@@ -1161,15 +1328,39 @@ pub fn dm_peers(channel_id: &str) -> Option<(AccountNumber, AccountNumber)> {
     Some((a.parse().ok()?, b.parse().ok()?))
 }
 
+pub fn foreign_dm_channel_id(account: AccountNumber, foreign: Foreign) -> String {
+    format!("dm-{account}-{}@{}", foreign.account, hex(&foreign.network))
+}
+
+pub fn foreign_dm_peers(channel_id: &str) -> Option<(AccountNumber, Foreign)> {
+    let (account, there) = channel_id.strip_prefix("dm-")?.split_once('-')?;
+    let (theirs, network) = there.split_once('@')?;
+    let foreign = Foreign {
+        network: linked::network_id(network)?,
+        account: theirs.parse().ok()?,
+    };
+    let account = account.parse().ok()?;
+    let canonical = foreign_dm_channel_id(account, foreign) == channel_id;
+    canonical.then_some((account, foreign))
+}
+
+pub fn is_direct(channel_id: &str) -> bool {
+    dm_peers(channel_id).is_some() || foreign_dm_peers(channel_id).is_some()
+}
+
 pub mod namespace {
     /// `program`'s id `name`: `forge:web:3`.
     pub fn id(program: &str, name: &str) -> String {
-        format!("{program}:{name}")
+        format!("{}:{name}", ::program::slug(program))
     }
 
     /// The program an id belongs to, or `None` for one people made.
     pub fn program(id: &str) -> Option<&str> {
         id.split_once(':').map(|(program, _)| program)
+    }
+
+    pub fn is_of(id: &str, program_id: &str) -> bool {
+        program(id) == Some(::program::slug(program_id).as_str())
     }
 }
 
@@ -1243,6 +1434,14 @@ fn op_variants_only_append() {
             "Unopenable",
             "IndexText",
             "PrepareLive",
+            "PostAlsoInChannel",
+            "PostSealedAlsoInChannel",
+            "CreateForeignDm",
+            "AddEmoji",
+            "RemoveEmoji",
+            "Migrate",
+            "FillPostedIn",
+            "SetRoomNames",
         ]
     );
 }

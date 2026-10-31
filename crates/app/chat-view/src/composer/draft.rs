@@ -31,6 +31,8 @@ pub struct MentionChoice {
     /// a word beside the label, said before the pick: why an agent would
     /// not answer the writer
     pub hint: Option<String>,
+    #[serde(default)]
+    pub picture: Option<String>,
     // false for a name `@` does not offer (a program's own account, an
     // agent that does not act): it still names a mention already written
     pub offered: bool,
@@ -45,7 +47,10 @@ pub struct MentionChoice {
 impl MentionChoice {
     // How the field and the menu show it: `@ada`, `#general`.
     pub(crate) fn shown(&self) -> String {
-        format!("{}{}", self.sigil, self.label)
+        match self.sigil {
+            ':' => format!(":{}:", self.label),
+            sigil => format!("{sigil}{}", self.label),
+        }
     }
 
     // Whether a body's `token` names what this choice does: its own token,
@@ -78,6 +83,8 @@ pub struct Send {
     pub body: String,
     #[serde(default)]
     pub quote: Option<String>,
+    #[serde(default)]
+    pub to_channel: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -121,6 +128,8 @@ pub struct Draft {
     pub quote: Option<String>,
     #[serde(skip)]
     pub quote_preview: Option<String>,
+    #[serde(default)]
+    pub to_channel: bool,
     pub field: TextField,
     pub failed_send: Option<Send>,
     pub submitted: Option<Send>,
@@ -163,6 +172,19 @@ pub struct Draft {
     pub waiting: Vec<super::Waiting>,
     #[serde(skip)]
     pub minting: bool,
+    // what the last frame drew of it, which a change the host shows alone leaves standing
+    #[serde(skip)]
+    pub drawn_as: Option<Drawn>,
+}
+
+/// The part of a draft its composer draws, but for the text the host shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Drawn {
+    sendable: bool,
+    words: bool,
+    typed: Option<(char, String)>,
+    menu_index: usize,
+    menu_dismissed: bool,
 }
 
 /// What a formatting mark wraps its selection in.
@@ -273,6 +295,17 @@ impl Draft {
         body
     }
 
+    /// What the composer draws of the draft besides the text the host holds.
+    pub(crate) fn drawn(&self) -> Drawn {
+        Drawn {
+            sendable: self.can_send(),
+            words: !self.body().is_empty(),
+            typed: self.typed(),
+            menu_index: self.menu_index,
+            menu_dismissed: self.menu_dismissed,
+        }
+    }
+
     /// The host's word on the field. Typing closes a dismissed menu's
     /// dismissal and starts the next menu at its first row, and the edit the
     /// host made carries what a send asked to clear to where it now lies:
@@ -334,9 +367,11 @@ impl Draft {
             return None;
         }
         let line = before.rsplit('\n').next()?;
-        let start = line.rfind(['@', '#'])?;
+        let start = line.rfind(['@', '#', ':'])?;
         let partial = &line[start + 1..];
-        let valid = partial.chars().all(|c| handle_char(c) || c == ' ')
+        let names_a_room = line[start..].starts_with('#');
+        let in_name = |c: char| handle_char(c) || c == ' ' || (names_a_room && c == '/');
+        let valid = partial.chars().all(in_name)
             && line[..start]
                 .chars()
                 .next_back()
@@ -409,6 +444,21 @@ impl Draft {
         claims
     }
 
+    fn on_enter(&self) -> &'static str {
+        let range = self.field.selection();
+        let text = self.field.text();
+        let line = text[..range.start.min(text.len())]
+            .rfind('\n')
+            .map_or(0, |at| at + 1);
+        let sent = (self.cleared.iter())
+            .any(|piece| piece.range().end > line && piece.range().start <= range.start);
+        match numbered(&text, range.start).filter(|_| range.is_empty() && !sent) {
+            Some((_, _, _, words)) if words == range.start => "list-end",
+            Some(_) => "list-next",
+            None => "send",
+        }
+    }
+
     /// What a claimed key does; `None` leaves the draft as it is.
     pub(super) fn key_tag(
         &self,
@@ -433,7 +483,7 @@ impl Draft {
                     Some("mention".into())
                 }
                 _ if repeat => None,
-                _ => Some("send".into()),
+                _ => Some(self.on_enter().into()),
             },
             // the arrows and Escape are claimed only while the menu is open;
             // one from a frame before it shut is the engine's to have had
@@ -484,6 +534,7 @@ impl Draft {
                 self.submitted = Some(Send {
                     body: self.body().trim().to_owned(),
                     quote: self.quote.take(),
+                    to_channel: self.to_channel,
                 });
                 // files alone: no text to clear
                 if len == 0 {
@@ -495,6 +546,31 @@ impl Draft {
                 self.cleared = vec![wire::TextRange::from(0..len)];
                 let clear = field.replace_all(target, "");
                 return (vec![clear], Outcome::Action("send".into()));
+            }
+            "list-next" | "list-end" if self.on_enter() != tag => Vec::new(),
+            "list-next" | "list-end" => {
+                let range = field.selection();
+                let text = field.text();
+                match numbered(&text, range.start).filter(|_| range.is_empty()) {
+                    Some((start, _, _, words)) if tag == "list-end" && words == range.start => {
+                        vec![field.replace(target, start..range.start, String::new(), None, start)]
+                    }
+                    Some((_, indent, number, _)) if tag == "list-next" => {
+                        match number.checked_add(1) {
+                            Some(next) => {
+                                let insert = format!("\n{indent}{next}. ");
+                                let caret = range.start + insert.len();
+                                vec![field.replace(target, range, insert, None, caret)]
+                            }
+                            None => Vec::new(),
+                        }
+                    }
+                    _ => Vec::new(),
+                }
+            }
+            "to-channel" => {
+                self.to_channel = !self.to_channel;
+                Vec::new()
             }
             "quote-remove" => {
                 self.quote = None;
@@ -517,6 +593,7 @@ impl Draft {
                 if let Some(send) = self.failed_send.take() {
                     self.seed(&send.body, choices);
                     self.quote = send.quote;
+                    self.to_channel = send.to_channel;
                 }
                 Vec::new()
             }
@@ -595,6 +672,7 @@ impl Draft {
     pub fn failed(&mut self, send: Send) {
         match &mut self.failed_send {
             Some(previous) => {
+                previous.to_channel |= send.to_channel;
                 if !previous.body.is_empty() && !send.body.is_empty() {
                     previous.body.push('\n');
                 }
@@ -692,15 +770,95 @@ pub(super) mod host {
     }
 }
 
+fn numbered(text: &str, caret: usize) -> Option<(usize, &str, u64, usize)> {
+    let rest = text.get(caret..)?;
+    if !rest.is_empty() && !rest.starts_with('\n') {
+        return None;
+    }
+    let start = text[..caret].rfind('\n').map_or(0, |at| at + 1);
+    let line = &text[start..caret];
+    let words = line.trim_start_matches(' ');
+    let indent = &line[..line.len() - words.len()];
+    let digits = words.len() - words.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let number = words[..digits].parse().ok()?;
+    let after = start + indent.len() + digits + 2;
+    words[digits..]
+        .starts_with(". ")
+        .then_some((start, indent, number, after))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enter_after_a_numbered_line_starts_the_next_number_and_on_an_empty_one_ends_the_list() {
+        let mut draft = Draft::from_body("1. milk", &[]);
+        host::selects(&draft.field, 7..7);
+        assert_eq!(draft.on_enter(), "list-next");
+        let (asks, _) = draft.act("list-next", "c/editor", &[]);
+        let [
+            wire::WidgetCommand::Replace {
+                range,
+                text,
+                cursor,
+                ..
+            },
+        ] = asks.as_slice()
+        else {
+            panic!("one insert: {asks:?}")
+        };
+        assert_eq!(
+            (range.range(), text.as_str(), cursor.range()),
+            (7..7, "\n2. ", 11..11)
+        );
+        assert!(draft.submitted.is_none(), "the list went on, nothing sent");
+
+        let mut draft = Draft::from_body("1. milk\n  9. ", &[]);
+        host::selects(&draft.field, 13..13);
+        assert_eq!(draft.on_enter(), "list-end");
+        let (asks, _) = draft.act("list-end", "c/editor", &[]);
+        let [
+            wire::WidgetCommand::Replace {
+                range,
+                text,
+                cursor,
+                ..
+            },
+        ] = asks.as_slice()
+        else {
+            panic!("one removal: {asks:?}")
+        };
+        assert_eq!(
+            (range.range(), text.as_str(), cursor.range()),
+            (8..13, "", 8..8)
+        );
+
+        let mut draft = Draft::from_body("1. milk", &[]);
+        host::selects(&draft.field, 7..7);
+        draft.act("send", "c/editor", &[]);
+        assert!(draft.submitted.take().is_some());
+        assert_eq!(
+            draft.on_enter(),
+            "send",
+            "a line a send spoke for, before its clear lands, is no list to go on"
+        );
+        let (asks, _) = draft.act("list-next", "c/editor", &[]);
+        assert!(asks.is_empty(), "no insert into the text already sent");
+
+        for (body, at) in [("milk", 4), ("1.milk", 6), ("1. milk", 3), ("x 1. milk", 9)] {
+            let draft = Draft::from_body(body, &[]);
+            host::selects(&draft.field, at..at);
+            assert_eq!(draft.on_enter(), "send", "{body:?} at {at}");
+        }
+    }
 
     fn roster() -> Vec<MentionChoice> {
         vec![MentionChoice {
             token: "<@7>".into(),
             label: "Ada".into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -807,6 +965,7 @@ mod tests {
             token: "<@9>".into(),
             label: "forge".into(),
             hint: None,
+            picture: None,
             offered: false,
             sigil: '@',
             typed: false,
@@ -833,6 +992,7 @@ mod tests {
             token: label.into(),
             label: label.into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '@',
             typed: false,
@@ -859,6 +1019,7 @@ mod tests {
             token: format!("[#General]({link})"),
             label: "General".into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '#',
             typed: false,
@@ -894,6 +1055,7 @@ mod tests {
             token: "[#jobs/j-127](duck://testnet-0a1b2c3d/chat/j-127)".into(),
             label: "jobs/j-127 · a filter".into(),
             hint: None,
+            picture: None,
             offered: true,
             sigil: '#',
             typed: true,
@@ -903,6 +1065,47 @@ mod tests {
         assert_eq!(found("j-1"), 1);
         assert_eq!(found("jobs"), 1);
         assert_eq!(found("filter"), 1);
+        assert_eq!(found("jobs/"), 1);
+        assert_eq!(found("jobs/j-12"), 1);
+    }
+
+    #[test]
+    fn a_folder_slash_keeps_the_room_menu_open() {
+        let room = MentionChoice {
+            token: "[#jobs/j-738](duck://testnet-0a1b2c3d/chat/j-738)".into(),
+            label: "jobs/j-738 · QA small fixes".into(),
+            hint: None,
+            picture: None,
+            offered: true,
+            sigil: '#',
+            typed: true,
+        };
+        let choices = [roster().remove(0), room.clone()];
+        let draft = Draft::from_body("see #jobs/", &choices);
+        assert_eq!(draft.typed(), Some(('#', "jobs/".into())));
+        assert_eq!(draft.menu(&choices), Some((vec![&room], 0)));
+        let draft = Draft::from_body("see #jobs/j-7", &choices);
+        assert_eq!(draft.menu(&choices), Some((vec![&room], 0)));
+        let draft = Draft::from_body("hi @ada/", &choices);
+        assert_eq!(draft.typed(), None);
+    }
+
+    #[test]
+    fn a_bare_hash_offers_no_room() {
+        let room = MentionChoice {
+            token: "[#General](duck://testnet-0a1b2c3d/chat/general)".into(),
+            label: "General".into(),
+            hint: None,
+            picture: None,
+            offered: true,
+            sigil: '#',
+            typed: true,
+        };
+        let choices = [room.clone()];
+        assert!(matching_choices(&choices, '#', "").is_empty());
+        assert_eq!(matching_choices(&choices, '#', "g"), [&room]);
+        let draft = Draft::from_body("see #", &choices);
+        assert_eq!(draft.menu(&choices).map(|(rows, _)| rows.len()), Some(0));
     }
 
     #[test]
@@ -1058,6 +1261,7 @@ mod tests {
         draft.failed_send = Some(Send {
             body: "hello".into(),
             quote: None,
+            to_channel: false,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.field.text(), "hello");
@@ -1099,6 +1303,23 @@ mod tests {
     }
 
     #[test]
+    fn the_channel_tick_rides_the_send_and_comes_back_with_a_failed_one() {
+        let mut draft = Draft::from_body("look", &[]);
+        assert!(!draft.to_channel, "off until ticked");
+        draft.act("to-channel", "c/editor", &[]);
+        assert!(draft.to_channel);
+        draft.act("send", "c/editor", &[]);
+        let sent = draft.submitted.take().unwrap();
+        assert!(sent.to_channel);
+        assert!(draft.to_channel, "a send in flight leaves the tick");
+        let mut later = Draft::default();
+        later.failed(sent);
+        later.act("restore", "c/editor", &[]);
+        assert_eq!(later.field.text(), "look");
+        assert!(later.to_channel, "a refused send comes back ticked");
+    }
+
+    #[test]
     fn restore_keeps_a_newly_selected_quote() {
         let mut draft = Draft {
             quote: Some("new".into()),
@@ -1107,6 +1328,7 @@ mod tests {
         draft.failed(Send {
             body: "older".into(),
             quote: Some("old".into()),
+            to_channel: false,
         });
         draft.act("restore", "c/editor", &[]);
         assert_eq!(draft.quote.as_deref(), Some("new"));
@@ -1120,6 +1342,7 @@ mod tests {
             draft.failed(Send {
                 body: body.into(),
                 quote: None,
+                to_channel: false,
             });
         }
         assert_eq!(draft.failed_send.as_ref().unwrap().body, "first\nsecond");
@@ -1146,6 +1369,7 @@ mod tests {
         draft.in_flight.push(Send {
             body: "in flight".into(),
             quote: None,
+            to_channel: false,
         });
         let mut restored: Draft =
             serde_json::from_slice(&serde_json::to_vec(&draft).unwrap()).unwrap();

@@ -301,7 +301,7 @@ pub async fn find(host: Host, typed: String) -> Result<Found, Error> {
     let mut matched = accounts
         .into_iter()
         .filter(|account| account.card.name.to_lowercase() == wanted)
-        .filter(|account| identity::view::listed(&account.kind()))
+        .filter(identity::view::account_listed)
         .map(|account| {
             let party = match account.kind() {
                 identity::Kind::System(program) => Party::Program(program),
@@ -756,9 +756,7 @@ fn transferring<V: 'static>(
                 PERSON.to_owned(),
             )
             .placeholder("Ada or #12")
-            .disabled(busy)
-            .autocorrect(false)
-            .autocapitalize(Autocapitalize::None);
+            .disabled(busy);
             let input = match busy {
                 true => input,
                 false => input.on_submit(

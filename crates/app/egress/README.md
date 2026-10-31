@@ -2,7 +2,7 @@
 
 Outbound HTTP for programs. A service registered here is served by the
 keys its owner assigns to it, member nodes or not, and a program's call is answered by one of
-them, whole or as events. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
+them, whole, as individual events or as ordered event batches. Shapes: `src/lib.rs`; checks: `src/rules.rs`.
 Three services are egress's own and never registered: `http`, `relay` and
 `crosspond`. Any member node that serves one may be elected for it, and
 each is asked only as its own `Request` variant (`Http`, `Relay`,
@@ -14,13 +14,28 @@ Expiry resolves a request with error code `egress::EXPIRED` (`egress_expired`).
 `EndStream::Cut` resolves it with `egress::STREAM_CUT` (`egress_stream_cut`).
 `Answer::Failed` keeps `wrong_state`; it reports the serving node's failure,
 not an expiry or a cut. Callers classify these by code, never by message text.
+
+## A node that declines or stays silent
+
+A node answers `Answer::Declined` when it does not serve the request's service and sent
+nothing. Egress takes the node off that service (its `serving/` row, and the service in its
+`node/` row) and elects the next node serving it, keeping the request's id, wait and expiry.
+With none left the request fails with `wrong_state`, as `Answer::Failed` does, and so does a
+`Declined` that comes after the node sent an event, which takes nothing off. A request that
+expires before its node answered or sent an event, after the node held it for at least
+`DEFAULT_WAIT` blocks, takes the node off that service too, and only that request fails:
+nothing is sent again, since the node may already have sent it upstream. A shorter hold, a
+wait the requester chose or what a hand-off left of it, says nothing about the node, and its
+expiry takes nothing off; nor does the expiry of a request older than the node's latest
+`Serve`, since a node that signs is running. A running node sees that it no longer serves the service and signs `Serve` again;
+a node that stopped answering stays out.
 HTTP errors such as 429 or 503 remain HTTP responses, not egress errors.
 
 ## Routed services
 
-A registered service with a `Route { kind, class, segment, account }` stands for every provider that `resources` admits for `kind`. Callers keep calling it by its name; egress picks the provider itself. It picks as `account`, a program account the service's owner makes whose script calls egress (identity `CreateAgent` and `SetScript`), so the routed service's own account is the requester resources serves, groups and counts; a request routed through an account egress doesn't run is refused `unauthorized`.
+A registered service with a `Route { kind, class, segment, account, labels }` stands for every provider that `resources` admits for `kind` whose offer meets every selector of `labels` (resources `Selector`: `Has(key)` or `Is(key, value)`). Callers keep calling it by its name; egress picks the provider itself. It picks as `account`, a program account the service's owner makes whose script calls egress (identity `CreateAgent` and `SetScript`), so the routed service's own account is the requester resources serves, groups and counts; a request routed through an account egress doesn't run is refused `unauthorized`. A route stored before routes carried labels reads as one with none until its owner routes the service again.
 
-- **No run named:** a request with nothing at path segment `segment` (counted from 0, without the empty ones; `/v1/pods` for `segment: 2`) is placed by resources `Pick` (class `class`, one unit, as `account`) in the request's own frame. It goes to the picked offer's `Reach::Egress` service and is elected and answered there like any request to that service.
+- **No run named:** a request with nothing at path segment `segment` (counted from 0, without the empty ones; `/v1/pods` for `segment: 2`) is placed by resources `Pick` (class `class`, one unit, needing `labels`, as `account`) in the request's own frame. It goes to the picked offer's `Reach::Egress` service and is elected and answered there like any request to that service.
 - **A run named:** a request naming `<label>-<tag>-<seq>` at that segment goes to the offer of that tag (resources `Tagged`, the second dash segment from the end). It is refused `not_found` when no offer holds the tag.
 - **Placements end:** a picked request answered with no 2xx status, or failed, ends its placement with resources `Count` (`Failed` or `Errored`). One that expires is reported `Missed`. Either is sent only while resources still holds the placement live (`Assigned`, `Claimed` or `Stopping`): a placement its provider already reported, or that lapsed, is left as it is, so the request still closes and its caller hears. A 2xx leaves the placement to its provider, which ends it with `Report` when the run ends.
 
@@ -30,9 +45,9 @@ While a picked request is open, `Placed { id }` answers its placement (request, 
 
 | Op | Who may call it |
 |---|---|
-| `Register { service }` | any account for a new name; it owns the service from then on. An unregistered name stays reserved to its last owner: that owner or the validators’ vote may register it again, retaining that owner |
+| `Register { service }` | any account for a new name; it owns the service from then on. An unregistered name stays reserved to its last owner: that owner or the validators’ vote may register it again, retaining that owner. `box-<key>` (`box-` and 64 lowercase hex) is never registered: it is the box with that key |
 | `Assign { service, nodes }` | the service's owner, or whom the access list on `services/<name>` names |
-| `Serve { services }` | any key, signed by its own key. Serving `http`, `relay` or `crosspond` takes a member key (the validators role's `Members`); a registered service is served by the keys its `Assign` names, member or not, so a list of registered names alone needs no membership. A key with no node of its own serves through a validator's node (core's `ducktape egress serve`). An empty list stops its serving |
+| `Serve { services }` | any key, signed by its own key. Serving `http`, `relay` or `crosspond` takes a member key (the validators role's `Members`); a registered service is served by the keys its `Assign` names, member or not, so a list of registered names alone needs no membership. `box-<key>` is served by the key it names and refused to any other, with nothing registered or assigned: a box on someone's computer is reached by its own key, so two boxes never share a name. A key with no node of its own serves through a validator's node (core's `ducktape egress serve`). An empty list stops its serving |
 | `Request { request, delivery, wait }` | programs only: a call from another program (`Cause::Call`), which awaits the answer. An account's own frame is refused, so an account off the chain reaches a service only through a program (agents through harness). It needs a scheduler role on the network |
 | `Answer`, `Events`, `EndStream` | the key the request was elected to, signed by it, in a later block than the request |
 | `Expire { id }` | egress's own scheduled run for that request |
@@ -66,14 +81,18 @@ answer, or its reported failure as a refusal, resolves the program's call. An `H
 request's call answers an encoded `http::Response`. One that asks for its reply as
 events (`Delivery::Events { deliver }`) hears each event of a `text/event-stream` reply
 (`Event`) as its own op, `deliver` followed by the encoded event, and its call answers
-the stream's end (`EndStream`): `Complete` as the `http::Response` with its status and
-headers and an empty body, a cut as a refusal (`egress::STREAM_CUT`, `egress_stream_cut`);
+the stream's end (`EndStream`). `Delivery::Batches { deliver }` instead receives
+`deliver` followed by an encoded `Vec<Event>`: the ordered events ready from one
+contiguous request group in the delivered frame, including events whose gap just
+filled. Empty groups emit nothing. This adds no timer or wait for later frames.
+Both streaming modes answer `Complete` as an encoded `http::Response` with the
+stream status and headers and an empty body, and a cut as a refusal (`egress::STREAM_CUT`, `egress_stream_cut`);
 `Answer::Failed` keeps `wrong_state`, and expiry uses `egress::EXPIRED`
 (`egress_expired`). Each event moves its expiry `wait` blocks on, and any other reply comes whole. An event's `seq` counts from 0 per call the node
 makes: a repeated `seq` is a repeat, and a `seq` back at 0 is the node calling the
 service again (it restarted), which voids what came before; egress passes `seq` through
-unchecked, for the requester to act on. A relay is answered whole, and asking one with
-`Delivery::Events` is refused. A request waits `wait` blocks, `DEFAULT_WAIT` (64) when
+in order, retaining early events until their gap fills and dropping repeats. A relay is answered whole, and asking one with
+either streaming delivery is refused. A request waits `wait` blocks, `DEFAULT_WAIT` (64) when
 the caller names none: egress schedules its own `Expire` for that height through the
 scheduler role as it records the request (a network with no scheduler role refuses every
 request), cancels it when the answer comes, and an `Expire` from that scheduled run

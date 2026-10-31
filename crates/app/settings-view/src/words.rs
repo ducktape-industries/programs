@@ -3,6 +3,7 @@
 //! an agent answers, an agent's standing, why a form did not go, the
 //! network's name, and every sentence both designs show. Pure: nothing here
 //! reads the state or writes.
+use identity::view::Removal;
 use identity::{Kind, Ownership, Party, Standing};
 use view::methods::Session;
 
@@ -89,6 +90,13 @@ pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const RENAME_AGENT: &str = "Rename";
 pub(crate) const REVOKE: &str = "Revoke";
 pub(crate) const REMOVE: &str = "Remove";
+pub(crate) const AGREE_TO_REMOVE: &str = "Agree to remove";
+pub(crate) const THIS_DEVICE: &str = "This device";
+pub(crate) const ADD_DEVICE: &str = "Add a device…";
+pub(crate) const ADD_DEVICE_FROM_THE_ACCOUNT_MENU: &str = "Add a device from the account menu.";
+pub(crate) const REMOVE_AND_SIGN_OUT: &str = "Remove and sign out";
+pub(crate) const SIGNS_THIS_DEVICE_OUT: &str =
+    "This device signs with this key. Removing it signs this device out of your account.";
 pub(crate) const CHANGE_PHOTO: &str = "Change photo…";
 pub(crate) const OPENING: &str = "Opening…";
 pub(crate) const REMOVE_PHOTO: &str = "Remove photo";
@@ -166,6 +174,33 @@ pub(crate) fn what(kind: &Kind) -> String {
         Kind::User => "Person".into(),
         Kind::Program { .. } => "Agent".into(),
         Kind::System(program) => format!("Program · {program}"),
+    }
+}
+
+pub(crate) fn removal(
+    removal: Removal,
+    this_device: bool,
+) -> (Option<&'static str>, Option<String>) {
+    match removal {
+        Removal::Kept => (None, None),
+        Removal::Now if this_device => (
+            Some(REMOVE_AND_SIGN_OUT),
+            Some(SIGNS_THIS_DEVICE_OUT.into()),
+        ),
+        Removal::Now => (Some(REMOVE), None),
+        Removal::Agrees { agreed, needed } => (
+            Some(AGREE_TO_REMOVE),
+            Some(format!(
+                "{} of {needed} of your devices agreed to remove it",
+                agreed - 1
+            )),
+        ),
+        Removal::Agreed { agreed, needed } => (
+            None,
+            Some(format!(
+                "This device agreed to remove it · {agreed} of {needed}"
+            )),
+        ),
     }
 }
 

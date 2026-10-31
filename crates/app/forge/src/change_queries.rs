@@ -6,9 +6,7 @@ use store::Listing;
 
 use crate::contract::*;
 use crate::ops::require_named;
-use crate::state::{
-    AUTHORED, CHANGES, INVOLVED, REVIEWS, load_change, load_ref, load_repo, load_review, repo_hash,
-};
+use crate::state::{AUTHORED, CHANGES, INVOLVED, REVIEWS, load_change, load_repo, load_review};
 
 /// One change, its two heads, and a page of its reviews.
 pub fn change(
@@ -19,7 +17,7 @@ pub fn change(
     listing: &Listing,
 ) -> Result<Reply, Error> {
     let change = load_change(ctx, repo, n)?;
-    let (source_head, target_head) = change_endpoints(ctx, repo, &change)?;
+    let (source_head, target_head) = crate::change_heads::load(ctx, repo, &change)?;
     let reviews = REVIEWS
         .page_of(ctx, &(repo.to_owned(), n), listing)?
         .map(|(_, review)| review);
@@ -103,26 +101,9 @@ fn asks_review(
     let Some((_, _, _, newest)) = AUTHORED.scan(ctx, theirs.reverse().limit(1))?.pop() else {
         return Ok(true);
     };
-    let (source, _) = change_endpoints(ctx, repo, change)?;
+    let (source, _) = crate::change_heads::load(ctx, repo, change)?;
     let review = load_review(ctx, repo, change.n, newest)?;
     Ok(source.as_ref() != Some(&review.draft.commit_oid))
-}
-
-fn change_endpoints(
-    ctx: &QueryCtx,
-    repo: &str,
-    change: &Change,
-) -> Result<(Option<String>, Option<String>), Error> {
-    if let Some(MergedHeads { source, target }) = &change.merged_heads {
-        return Ok((Some(source.clone()), Some(target.clone())));
-    }
-    let hash = repo_hash(&load_repo(ctx, repo)?);
-    let source = match &change.from {
-        Revision::Ref(name) => load_ref(ctx, repo, name, hash)?.map(|oid| oid.to_hex()),
-        Revision::Oid(oid) => Some(oid.clone()),
-    };
-    let target = load_ref(ctx, repo, &change.into, hash)?.map(|oid| oid.to_hex());
-    Ok((source, target))
 }
 
 fn summary(repo: &str, change: &Change) -> ChangeSummary {

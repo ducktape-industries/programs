@@ -1,15 +1,17 @@
-//! Tool calls run independently of the model. A reply acknowledges every accepted call;
-//! actual results enter as separate inputs, held only until their model reply is recorded.
-//! A tool may show partial input and take it back if the reply restarts.
-use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, unauthorized, wrong_state};
-use abi::role::egress::{self, RELAY};
+//! Tool calls run independently of the model. A reply acknowledges each accepted call (a nil tool
+//! with its fixed answer); results enter as inputs of their own, held until their reply is recorded,
+//! a nil tool's only on failure. A tool may show partial input and take it back if the reply restarts.
+use ::program::{
+    BlobId, Cause, Ctx, Error, ExecCtx, HashKind, QueryCtx, Ticket, unauthorized, wrong_state,
+};
+use abi::role::egress;
 use abi::role::reads;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
 use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
-use crate::turns::{append, request, say_with, serves};
+use crate::turns::{append, converse, say_with};
 use crate::watches;
 use crate::{Asking, Body, CallRow, CallState, Op, Said, ThreadRow};
 
@@ -18,6 +20,8 @@ pub(crate) fn refusal(error: &Error) -> String {
 }
 
 const TURN_ENDS: store::Set<(u64, String)> = store::Set::new("call-turn-end/");
+pub(crate) const QUIET: store::Set<(u64, String)> = store::Set::new("call-quiet/");
+pub(crate) const WAITED: store::Set<(u64, String)> = store::Set::new("call-waited/");
 const STOPPED: &str = "the agent stopped running here before the call ran: its script no longer calls harness, or it is not active";
 
 #[derive(Default)]
@@ -59,18 +63,9 @@ fn planned(
     let resolved = tools::resolve(ctx, thread.agent, tool)?
         .ok_or_else(|| format!("there is no tool named {tool}"))?;
     let input: Value = serde_json::from_str(input).map_err(|_| invalid_json(input))?;
-    let reads =
-        matches!(&resolved, Resolved::Native(entry) if matches!(entry.act, tools::Act::Read(_)));
     match &resolved {
         Resolved::Native(entry) => (entry.check)(&input)?,
         Resolved::File(file) => file.check(&input)?,
-    }
-    let prepares = prepares_bytes(&resolved);
-    let relaying = reads || prepares || serves(ctx, RELAY).map_err(|error| error.message)?;
-    if !relaying {
-        return Err(format!(
-            "no member node serves {RELAY}, so no tool call can run"
-        ));
     }
     Ok(())
 }
@@ -92,6 +87,7 @@ pub(crate) fn place(
     input: &str,
     position: (u64, u64),
 ) -> Result<Placed, Error> {
+    let input = &tools::undetached(input);
     let key = (thread.id, call.to_owned());
     let existing = CALLS.get(ctx, &key)?;
     let new_call = existing.is_none();
@@ -125,6 +121,7 @@ pub(crate) fn place(
         crate::public_activity::called(ctx, thread.id, call);
         return Ok(Placed::Refused(refused));
     }
+    crate::usage::tools::started(ctx, thread, call, tool)?;
     let row = match showing {
         Some(row) => CallRow {
             input: input.to_owned(),
@@ -170,20 +167,39 @@ fn shown(ctx: &ExecCtx, id: u64, call: &str) -> Result<Option<Value>, Error> {
     Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
-async fn written(ctx: &Ctx, agent: u64, writes: Vec<Write>) -> Result<Vec<u8>, Error> {
+async fn written(
+    ctx: &Ctx,
+    agent: u64,
+    thread: u64,
+    call: &str,
+    writes: Vec<Write>,
+) -> Result<Vec<u8>, Error> {
     let mut output = Vec::new();
     for write in writes {
-        relayable(ctx, &write.target, &write.payload)?;
-        output = ctx.call_raw_as(agent, write.target, write.payload).await?;
+        relayable(ctx, &write.target, &write.payload, write.rollback)?;
+        let request = crate::usage::egress::request(ctx, &write.target, &write.payload);
+        let started = ctx.env().time;
+        let answer = ctx.call_raw_as(agent, write.target, write.payload).await;
+        if let Some(request) = request {
+            crate::usage::egress::called(ctx, thread, call, &request, started, &answer)?;
+        }
+        output = answer?;
     }
     Ok(output)
 }
 
 // each program here takes the program an op came from as who sent it, and an agent's write
 // reaches it from harness, so the agent would act as harness there
-pub(crate) fn relayable(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<(), Error> {
+pub(crate) fn relayable(
+    ctx: &QueryCtx,
+    target: &str,
+    payload: &[u8],
+    rollback: bool,
+) -> Result<(), Error> {
+    crate::deploy::validate(ctx, target, payload, rollback)?;
     if target == chat::PROGRAM {
         crate::citations::validate(ctx, payload)?;
+        crate::pasted_code::validate(payload)?;
     }
     let env = ctx.env();
     let bound = |role: &str| env.roles.get(role).is_some_and(|program| program == target);
@@ -195,7 +211,7 @@ pub(crate) fn relayable(ctx: &QueryCtx, target: &str, payload: &[u8]) -> Result<
     } else if target == attribution::PROGRAM {
         "attribution would take it as harness's own registration or attribution"
     } else if an_op_of_harness_itself {
-        "harness takes this op only from attribution, egress, fleet or the scheduler"
+        "harness takes this op only from attribution, egress or the scheduler"
     } else if target == forge::PROGRAM && watches(payload) {
         "forge would take it as harness's own watcher: wait for a ref or a change with wait_for"
     } else if target == files::PROGRAM && files_watches(payload) {
@@ -215,10 +231,11 @@ fn harness_own(payload: &[u8]) -> bool {
         abi::decode::<Op>(payload),
         Ok(Op::Attributed(_)
             | Op::Streamed { .. }
+            | Op::StreamedBatch { .. }
             | Op::RunBooked
+            | Op::RunCall { .. }
             | Op::Watch { .. }
-            | Op::Heard { .. }
-            | Op::RunEnded { .. })
+            | Op::Heard { .. })
     )
 }
 
@@ -240,7 +257,7 @@ fn streams(payload: &[u8]) -> bool {
     matches!(
         abi::decode::<egress::Op>(payload),
         Ok(egress::Op::Request {
-            delivery: egress::Delivery::Events { .. },
+            delivery: egress::Delivery::Events { .. } | egress::Delivery::Batches { .. },
             ..
         })
     )
@@ -284,10 +301,12 @@ async fn take_back(ctx: &Ctx, thread: &ThreadRow, row: &CallRow) -> Result<Taken
     let Undo::Writes(writes) = (entry.void)(ctx, &seat)? else {
         return Ok(TakenBack::Stays);
     };
-    Ok(match written(ctx, thread.agent, writes).await {
-        Ok(_) => TakenBack::Undone,
-        Err(error) => TakenBack::Refused(error),
-    })
+    Ok(
+        match written(ctx, thread.agent, thread.id, &row.id, writes).await {
+            Ok(_) => TakenBack::Undone,
+            Err(error) => TakenBack::Refused(error),
+        },
+    )
 }
 
 pub(crate) fn notice(ctx: &ExecCtx, id: u64, text: String) -> Result<(), Error> {
@@ -319,6 +338,9 @@ async fn taken_back(ctx: &Ctx, id: u64, call: &str, why: &str) -> Result<(), Err
 }
 
 fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
+    let key = (id, call.to_owned());
+    QUIET.remove(ctx, &key);
+    WAITED.remove(ctx, &key);
     crate::pictures::dropped(ctx, id, call);
     let height = ctx.env().height;
     mark(ctx, id, call, CallState::Voided { height })?;
@@ -330,6 +352,20 @@ pub(crate) fn release(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
     Ok(Settled::default())
+}
+
+pub(crate) fn waited_open(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
+    for (_, call) in WAITED.scan(ctx, WAITED.prefix_of(&id))? {
+        let key = (id, call);
+        let open = CALLS.get(ctx, &key)?.is_some_and(|row| {
+            !matches!(row.state, CallState::Done { .. } | CallState::Voided { .. })
+        });
+        if open {
+            return Ok(true);
+        }
+        WAITED.remove(ctx, &key);
+    }
+    Ok(false)
 }
 
 pub(crate) fn unrelayed(
@@ -356,15 +392,19 @@ pub(crate) fn unrelayed(
                     ..row
                 },
             );
-            let index = LIVE
-                .scan(ctx, LIVE.prefix_of(&id))?
-                .into_iter()
-                .find(|(_, live)| live.call == call)
-                .map_or(0, |((_, index), _)| index);
+            let index = live_index(ctx, id, &call)?;
             cut.push((index, call));
         }
     }
     Ok(cut)
+}
+
+fn live_index(ctx: &ExecCtx, id: u64, call: &str) -> Result<u64, Error> {
+    Ok(LIVE
+        .scan(ctx, LIVE.prefix_of(&id))?
+        .into_iter()
+        .find(|(_, live)| live.call == call)
+        .map_or(0, |((_, index), _)| index))
 }
 
 fn arrived(
@@ -526,7 +566,7 @@ pub(crate) async fn show(
         opened_showing(ctx, id, index, &call, &tool, &input)?;
     }
     SHOWN.put(ctx, &(id, call.clone()), &shown.to_string());
-    match written(ctx, owner.agent, writes).await {
+    match written(ctx, owner.agent, id, &call, writes).await {
         Ok(_) => Ok(Settled::default()),
         Err(error) => finish(ctx, id, index, &call, refusal(&error), true).await,
     }
@@ -541,6 +581,7 @@ fn opened_showing(
     input: &str,
 ) -> Result<(), Error> {
     let mut owner = thread(ctx, id)?;
+    crate::usage::tools::started(ctx, &owner, call, tool)?;
     owner.open_calls += 1;
     THREADS.put(ctx, &id, &owner);
     let row = CallRow {
@@ -643,7 +684,7 @@ pub(crate) async fn run_call(
     }
     match is_read(ctx, id, &call)? {
         true => run_read(ctx, id, index, call).await,
-        false => relay_call(ctx, id, index, &call).await,
+        false => book_call(ctx, id, index, &call).await,
     }
 }
 
@@ -665,32 +706,78 @@ async fn cancelled_child(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<S
     .await
 }
 
-async fn relay_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
-    let note = call.as_bytes().to_vec();
-    let relay = egress::Request::Relay { note };
+async fn book_call(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
     let owner = thread(ctx, id)?;
     let row = CALLS.get(ctx, &(id, call.to_owned()))?;
     let resolved = row
         .as_ref()
         .and_then(|row| tools::resolve(ctx, owner.agent, &row.tool).ok().flatten());
-    let prepares = resolved.as_ref().is_some_and(prepares_bytes);
-    let relayed = if prepares {
-        Ok(Vec::new())
-    } else {
-        request(ctx, relay, egress::Delivery::Whole, None).await
-    };
+    let writes_in_place = resolved.as_ref().is_some_and(in_place);
+    if let Some(row) = row.filter(|_| !writes_in_place) {
+        let later = Op::RunCall {
+            thread: id,
+            call: call.to_owned(),
+            made: row.made,
+        };
+        let env = ctx.env();
+        let next = env.height.saturating_add(1);
+        if ctx
+            .schedule(next, env.program.clone(), &later)
+            .await
+            .is_ok()
+        {
+            return Ok(Settled::default());
+        }
+    }
+    run_now(ctx, id, index, call).await
+}
+
+pub(crate) async fn run_booked_call(
+    ctx: &Ctx,
+    id: u64,
+    call: String,
+    made: u64,
+) -> Result<(), Error> {
+    let env = ctx.env();
+    let scheduled = matches!(env.cause, Cause::Scheduled { .. });
+    let by_harness = env
+        .sending_program()
+        .is_ok_and(|program| program == env.program);
+    let booked_by_harness = scheduled && by_harness;
+    if !booked_by_harness {
+        return Err(unauthorized(
+            "a tool call runs only as harness's own scheduled run",
+        ));
+    }
+    let still_booked = CALLS.get(ctx, &(id, call.clone()))?.is_some_and(|row| {
+        let waiting = matches!(row.state, CallState::Relaying | CallState::Voided { .. });
+        waiting && row.made == made
+    });
+    if !still_booked {
+        return Ok(());
+    }
+    let index = live_index(ctx, id, &call)?;
+    let settled = run_now(ctx, id, index, &call).await?;
+    match settled.carry_on {
+        true => converse(ctx, id).await,
+        false => {
+            crate::conversations::retire(ctx, id)?;
+            crate::idle_compaction::arm(ctx, id).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, Error> {
     if is_voided(ctx, id, call)? {
         return release(ctx, id);
     }
     if crate::gather::cancelled(ctx, id, call)? {
         return cancelled_child(ctx, id, index, call).await;
     }
-    let (text, failed) = match relayed {
-        Ok(_) => match perform(ctx, id, call).await? {
-            Performed::Result(result) => result,
-            Performed::Gather(settled) => return Ok(settled),
-        },
-        Err(error) => (format!("the relay failed: {}", refusal(&error)), true),
+    let (text, failed) = match perform(ctx, id, call).await? {
+        Performed::Result(result) => result,
+        Performed::Gather(settled) => return Ok(settled),
     };
     if reported_lost(ctx, id, call)? {
         let text = format!(
@@ -714,39 +801,98 @@ pub(crate) async fn run_read(
     index: u64,
     call: String,
 ) -> Result<Settled, Error> {
-    let tool = crate::Query::Tool {
-        thread: id,
-        call: call.clone(),
+    let mut tickets = Vec::new();
+    let answered = match program_reply(ctx, id, &call, &mut tickets).await {
+        Ok(reply) => tool_read(ctx, id, &call, reply, &mut tickets).await,
+        Err(error) => Err(error),
+    };
+    let settled = recorded(ctx, id, index, &call, answered).await;
+    for ticket in tickets {
+        ctx.blob_release_lines(::program::kernel::read_line(ticket));
+    }
+    settled
+}
+
+async fn program_reply(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    tickets: &mut Vec<Ticket>,
+) -> Result<Option<reads::Read>, Error> {
+    let row = CALLS.get(ctx, &(id, call.to_owned()))?;
+    let queried = row.and_then(|row| tools::interface::queried(ctx, &row.tool, &row.input));
+    let Some(queried) = queried else {
+        return Ok(None);
+    };
+    let agent = thread(ctx, id)?.agent;
+    let asked = reads::Op::Read {
+        target: queried.program.clone(),
+        query: tools::interface::asked_of(ctx, agent, &queried)?,
+    };
+    let answered = asked_of_reads(ctx, id, call, &asked, tickets).await?;
+    let reply = abi::decode::<reads::Read>(&answered).map_err(::program::kernel::error_from)?;
+    Ok(Some(reply))
+}
+
+async fn tool_read(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    reply: Option<reads::Read>,
+    tickets: &mut Vec<Ticket>,
+) -> Result<Vec<u8>, Error> {
+    let tool = match &reply {
+        Some(reply) => crate::Query::Replied {
+            thread: id,
+            call: call.to_owned(),
+            reply: reply.entry.id,
+        },
+        None => crate::Query::Tool {
+            thread: id,
+            call: call.to_owned(),
+        },
     };
     let asked = reads::Op::Read {
         target: ctx.env().program.clone(),
         query: abi::encode(&tool),
     };
+    let answered = asked_of_reads(ctx, id, call, &asked, tickets).await?;
+    let Some(reply) = reply else {
+        return Ok(answered);
+    };
+    let words = abi::decode::<reads::Read>(&answered).map_err(::program::kernel::error_from)?;
+    Ok(abi::encode(&reads::Read {
+        entry: words.entry,
+        at: reply.at,
+    }))
+}
+
+async fn asked_of_reads(
+    ctx: &Ctx,
+    id: u64,
+    call: &str,
+    asked: &reads::Op,
+    tickets: &mut Vec<Ticket>,
+) -> Result<Vec<u8>, Error> {
     let writing = CALLS
-        .get(ctx, &(id, call.clone()))?
+        .get(ctx, &(id, call.to_owned()))?
         .is_some_and(|row| row.state == CallState::Writing);
     if writing {
         crate::resume::awaiting(
             ctx,
             id,
-            &call,
+            call,
             &[Write {
                 target: reads::PROGRAM.into(),
-                payload: abi::encode(&asked),
+                payload: abi::encode(asked),
+                rollback: false,
             }],
         )
         .await;
     }
-    let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(&asked));
-    let (ticket, answered) = match reading.ticket() {
-        Ok(ticket) => (Some(ticket), reading.await),
-        Err(refused) => (None, Err(refused)),
-    };
-    let settled = recorded(ctx, id, index, &call, answered).await;
-    if let Some(ticket) = ticket {
-        ctx.blob_release_lines(::program::kernel::read_line(ticket));
-    }
-    settled
+    let mut reading = ctx.call_raw(reads::PROGRAM, abi::encode(asked));
+    tickets.push(reading.ticket()?);
+    reading.await
 }
 
 async fn recorded(
@@ -841,11 +987,7 @@ pub(crate) async fn lost(ctx: &Ctx, id: u64, call: &str, why: String) -> Result<
     };
     match row.state {
         CallState::Writing => {
-            let index = LIVE
-                .scan(ctx, LIVE.prefix_of(&id))?
-                .into_iter()
-                .find(|(_, live)| live.call == call)
-                .map_or(0, |((_, index), _)| index);
+            let index = live_index(ctx, id, call)?;
             finish(ctx, id, index, call, why, true).await?;
             Ok(true)
         }
@@ -857,7 +999,7 @@ pub(crate) async fn lost(ctx: &Ctx, id: u64, call: &str, why: String) -> Result<
     }
 }
 
-fn prepares_bytes(tool: &Resolved) -> bool {
+fn in_place(tool: &Resolved) -> bool {
     matches!(tool, Resolved::Native(entry) if entry.name == <tools::files::Write as tools::Tool>::NAME)
 }
 
@@ -958,40 +1100,6 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
                 ));
             }
             Ok(Run::Done(value)) => return Ok(Performed::Result((value.to_string(), false))),
-            Ok(Run::Prepare { preparation, then }) => {
-                mark(ctx, id, call, CallState::Writing)?;
-                crate::resume::awaiting(ctx, id, call, &[]).await;
-                let op = abi::role::reads::Op::Prepare {
-                    body: preparation.body,
-                    hash: preparation.hash,
-                    kind: preparation.kind,
-                    chunk_bytes: preparation.chunk_bytes,
-                };
-                let mut preparation = ctx.call_raw(abi::role::reads::PROGRAM, abi::encode(&op));
-                let ticket = preparation.ticket()?;
-                let output = preparation.await;
-                next = (|| {
-                    let current_owner = thread(ctx, id)?;
-                    let current = CALLS.get(ctx, &(id, call.to_owned()))?;
-                    let same = current.is_some_and(|current| {
-                        current.state == CallState::Writing
-                            && current.tool == row.tool
-                            && current.input == row.input
-                    });
-                    let active = !current_owner.closed
-                        && current_owner.agent == owner.agent
-                        && running(ctx, owner.agent)?.is_some()
-                        && same;
-                    if !active {
-                        return Err(::program::wrong_state(
-                            "the call stopped before preparation completed",
-                        ));
-                    }
-                    then(ctx, &output?)
-                })();
-                ctx.blob_release_lines([b"read/".as_slice(), &ticket.to_be_bytes()].concat());
-                continue;
-            }
             Ok(Run::Paced {
                 request,
                 body,
@@ -1010,6 +1118,9 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), Some(step)),
             Err(error) => return Ok(Performed::Result((refusal(&error), true))),
         };
+        if let Err(error) = crate::conversations::in_place(ctx, &owner, &writes) {
+            return Ok(Performed::Result((refusal(&error), true)));
+        }
         mark(ctx, id, call, CallState::Writing)?;
         crate::resume::awaiting(ctx, id, call, &writes).await;
         let arming = crate::woken::arming(&writes);
@@ -1021,7 +1132,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
         crate::woken::sending(ctx, &arm, &arming);
         let post_call = crate::gather::origin(ctx, id, call)?;
         let posts = crate::agents::posts_in(&writes);
-        let wrote = written(ctx, owner.agent, writes).await;
+        let wrote = written(ctx, owner.agent, id, call, writes).await;
         if wrote.is_ok() {
             crate::agents::own_posts(ctx, owner.agent, id, &post_call, &posts);
         }
@@ -1128,14 +1239,26 @@ async fn finished(
     ran(&mut row);
     CALLS.put(ctx, &key, &row);
     let mut owner = thread(ctx, id)?;
+    crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
     owner.open_calls = owner.open_calls.saturating_sub(1);
     THREADS.put(ctx, &id, &owner);
+    WAITED.remove(ctx, &key);
+    let quiet = QUIET.has(ctx, &key);
+    QUIET.remove(ctx, &key);
     if let Some(settled) = Box::pin(crate::gather::finished(
         ctx, id, call, &result, failed, ends_turn,
     ))
     .await?
     {
         return Ok(settled);
+    }
+    let succeeded_quietly = quiet && !failed;
+    if succeeded_quietly {
+        crate::gather::forget(ctx, id, call)?;
+        SHOWN.remove(ctx, &key);
+        crate::pictures::dropped(ctx, id, call);
+        let carry_on = owner.asking == Asking::Idle && owner.due();
+        return Ok(Settled { carry_on });
     }
     let live = LIVE.get(ctx, &(id, index))?;
     let unrecorded = live.is_some_and(|live| live.call == call);
@@ -1163,7 +1286,7 @@ pub(crate) fn input(ctx: &QueryCtx, thread: u64, body: &Body) -> bool {
     }
 }
 
-fn source_turn(ctx: &ExecCtx, id: u64, body: &Body) -> Result<Option<u64>, Error> {
+fn source_turn(ctx: &QueryCtx, id: u64, body: &Body) -> Result<Option<u64>, Error> {
     let call = match body {
         Body::Read { call, .. }
         | Body::Arrived { call, .. }
@@ -1177,7 +1300,7 @@ fn source_turn(ctx: &ExecCtx, id: u64, body: &Body) -> Result<Option<u64>, Error
         .map(|position| position.0))
 }
 
-pub(crate) fn awaiting_turn_end(ctx: &ExecCtx, owner: &ThreadRow) -> Result<bool, Error> {
+pub(crate) fn awaiting_turn_end(ctx: &QueryCtx, owner: &ThreadRow) -> Result<bool, Error> {
     let Some(latest) = FRAMES.get(ctx, &(owner.id, owner.last_input))? else {
         return Ok(false);
     };

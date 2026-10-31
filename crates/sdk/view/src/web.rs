@@ -7,9 +7,16 @@ use crate::revised::Revised;
 use crate::{App, Element, ElementId, IntoElement, Lowering, Window, wire};
 use gpui::{StyleRefinement, Styled};
 
+pub use wire::SocketEvent;
 /// What a [`web`] page tells its view: its address now, its title,
 /// whether it loads, whether it can go back or forward.
 pub use wire::WebState;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageSocket {
+    pub socket: u32,
+    pub event: SocketEvent,
+}
 
 /// The navigations a view asks of a [`web`] page, kept until the frame
 /// that carries them: give it to the piece with [`Web::track`], call
@@ -45,6 +52,18 @@ impl WebHandle {
     pub fn stop(&self) {
         self.push(wire::WebCommand::Stop);
     }
+    pub fn accept(&self, socket: u32) {
+        self.push(wire::WebCommand::SocketAccept(socket));
+    }
+    pub fn send(&self, socket: u32, text: impl Into<String>) {
+        self.push(wire::WebCommand::SocketSend {
+            socket,
+            text: text.into(),
+        });
+    }
+    pub fn close(&self, socket: u32) {
+        self.push(wire::WebCommand::SocketClose(socket));
+    }
 }
 
 /// A web page the host draws in this element's box, opened on `url` the
@@ -68,6 +87,9 @@ pub struct Web {
     url: String,
     handle: Option<WebHandle>,
     on_state: Option<EventListener<WebState>>,
+    serves: Vec<String>,
+    on_socket: Option<EventListener<PageSocket>>,
+    on_open: Option<EventListener<String>>,
     style: Box<StyleRefinement>,
 }
 
@@ -77,6 +99,9 @@ pub fn web(id: impl Into<ElementId>, url: impl Into<String>) -> Web {
         url: url.into(),
         handle: None,
         on_state: None,
+        serves: Vec::new(),
+        on_socket: None,
+        on_open: None,
         style: Box::default(),
     }
 }
@@ -95,6 +120,21 @@ impl Web {
         listener: impl Fn(&WebState, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_state = Some(Box::new(listener));
+        self
+    }
+
+    pub fn serves(
+        mut self,
+        prefixes: impl IntoIterator<Item = impl Into<String>>,
+        listener: impl Fn(&PageSocket, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.serves = prefixes.into_iter().map(Into::into).collect();
+        self.on_socket = Some(Box::new(listener));
+        self
+    }
+
+    pub fn on_open(mut self, listener: impl Fn(&String, &mut Window, &mut App) + 'static) -> Self {
+        self.on_open = Some(Box::new(listener));
         self
     }
 }
@@ -125,6 +165,13 @@ impl Element for Web {
             on_state: self
                 .on_state
                 .map(|listener| lowering.route(crate::slots::Kind::WebState, listener)),
+            serves: self.serves,
+            on_socket: self
+                .on_socket
+                .map(|listener| lowering.route(crate::slots::Kind::WebSocket, listener)),
+            on_open: self
+                .on_open
+                .map(|listener| lowering.route(crate::slots::Kind::WebOpen, listener)),
         }
     }
 }
@@ -137,15 +184,10 @@ impl Styled for Web {
 
 impl gpui::prelude::FluentBuilder for Web {}
 
-// An artifact the app draws at `link` (`duck://<chain>/files/<path>`, which
-// it reloads when the file changes, or `duck://<chain>/blobs/<hex>`): the
-// page, as tall as its content, where the app has a web view; the link
-// alone where it has none. The app loads and reloads it, so the element
-// takes no listeners. Only a view whose manifest declares
-// `Capability::Artifact` may draw one: the host refuses any other's frame.
 pub struct Artifact {
     id: ElementId,
     link: String,
+    open: bool,
     style: Box<StyleRefinement>,
 }
 
@@ -153,7 +195,15 @@ pub fn artifact(id: impl Into<ElementId>, link: impl Into<String>) -> Artifact {
     Artifact {
         id: id.into(),
         link: link.into(),
+        open: false,
         style: Box::default(),
+    }
+}
+
+impl Artifact {
+    pub fn open(mut self) -> Self {
+        self.open = true;
+        self
     }
 }
 
@@ -174,6 +224,7 @@ impl Element for Artifact {
             id: wire_id(self.id),
             link: self.link,
             style: lowering.style(&self.style),
+            open: self.open,
         }
     }
 }
@@ -199,6 +250,21 @@ impl crate::testing::TestAppContext {
         };
         let handler = *handler;
         self.simulate_event(wire::Event::Web { handler, state });
+    }
+
+    pub fn simulate_web_open(&mut self, name: &str, url: &str) {
+        let wire::Node::Web {
+            on_open: Some(handler),
+            ..
+        } = self.node(name)
+        else {
+            panic!("{name:?} is no web piece with an open route");
+        };
+        let handler = *handler;
+        self.simulate_event(wire::Event::WebOpen {
+            handler,
+            url: url.to_owned(),
+        });
     }
 }
 

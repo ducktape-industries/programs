@@ -1,11 +1,13 @@
 # programs
 
 The ducktape program SDK, system programs and applications.
-The host and kernel ABI come from the revision pinned in `Cargo.toml`.
+The host and kernel ABI come from the revision pinned in `Cargo.toml`. Native consumers
+that link core alongside the SDK use that same revision so their ABI types agree.
 
 ## Guides
 
 - [Development and builds](docs/development.md)
+- [Opt-in agent-ready founding and default agents](crates/sdk/founding/agents/README.md)
 - [Writing a program](docs/programs.md)
 - [Roles and accounts](docs/roles.md)
 - [SDK](docs/sdk.md)
@@ -42,8 +44,8 @@ The host and kernel ABI come from the revision pinned in `Cargo.toml`.
 - [crates/app/chat-view](crates/app/chat-view/README.md)
 - [crates/app/forge](crates/app/forge/README.md)
 - [crates/app/forge-view](crates/app/forge-view/README.md)
-- [crates/app/forge-reach](crates/app/forge-reach/README.md)
 - [crates/app/model-routing](crates/app/model-routing/README.md)
+- [crates/app/model-adapter](crates/app/model-adapter/README.md)
 - [crates/app/actions](crates/app/actions/README.md)
 - [crates/app/actions-pods](crates/app/actions-pods/README.md)
 - [crates/app/activity](crates/app/activity/README.md)
@@ -52,6 +54,8 @@ The host and kernel ABI come from the revision pinned in `Cargo.toml`.
 - [crates/app/attribution](crates/app/attribution/README.md)
 - [crates/app/wake](crates/app/wake/README.md)
 - [crates/app/egress](crates/app/egress/README.md)
+- [crates/app/voice](crates/app/voice/README.md)
+- [crates/app/voice-view](crates/app/voice-view/README.md)
 - [crates/app/harness](crates/app/harness/README.md)
 - [crates/app/members-view](crates/app/members-view/README.md)
 - [crates/app/node-view](crates/app/node-view/README.md)

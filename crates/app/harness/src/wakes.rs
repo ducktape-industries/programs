@@ -4,13 +4,14 @@ use ::program::{Error, QueryCtx};
 
 use crate::agents::thread;
 use crate::bookings::{Reach, reach};
-use crate::state::{ARMED, BOOKED, BOOKINGS, FLEET_RUNS, FLIGHTS, RETRIES, STREAMING};
+use crate::state::{ARMED, BOOKED, BOOKINGS, FLIGHTS, RETRIES, STREAMING};
 use crate::{Asking, Wake};
 
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     let row = thread(ctx, id)?;
     let mut wakes = Vec::new();
-    if row.due() {
+    let asks_the_model = row.due() && !crate::calls::awaiting_turn_end(ctx, &row)?;
+    if asks_the_model {
         wakes.push(Wake::Unseen);
     }
     if row.asking != Asking::Idle {
@@ -37,9 +38,6 @@ pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     }
     for ((_, watch), _) in STREAMING.scan(ctx, STREAMING.prefix_of(&id))? {
         wakes.push(Wake::Stream { watch });
-    }
-    for (_, run) in FLEET_RUNS.scan(ctx, FLEET_RUNS.prefix_of(&id))? {
-        wakes.push(Wake::Run { run });
     }
     for (_, entry) in BOOKED.scan(ctx, BOOKED.prefix_of(&row.agent))? {
         let Some(booking) = BOOKINGS.get(ctx, &entry)? else {

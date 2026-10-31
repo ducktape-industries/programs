@@ -762,6 +762,75 @@ fn pick_takes_the_offer_with_the_most_room_then_the_one_free_longest() {
 }
 
 #[test]
+fn pick_takes_the_lowest_tier_first_even_over_the_offer_it_prefers() {
+    let world = world();
+    world.build(10, 1);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 3));
+    let rank = Op::Rank {
+        kind: KIND.into(),
+        provider: Q_ACCOUNT,
+        tier: 1,
+    };
+    world.act(OWNER, &rank).unwrap();
+    world.settle();
+    let (p, q) = (id(P_ACCOUNT, "p"), id(Q_ACCOUNT, "q"));
+    let mut preferring_q = spec();
+    preferring_q.needs.pin = Some(Pin::Prefer(q.clone()));
+    let made = world.act(ADA, &Op::Pick { spec: preferring_q }).unwrap();
+    let placement: Placement = abi::decode(&made).unwrap();
+    assert_eq!(
+        placement.offer, p,
+        "a lower tier comes before the preferred offer"
+    );
+    assert_eq!(
+        picked(&world, BO).offer,
+        p,
+        "a full lower tier still takes it"
+    );
+    world.act(P, &Op::Withdraw { name: "p".into() }).unwrap();
+    assert_eq!(
+        picked(&world, CY).offer,
+        q,
+        "the higher tier takes it once the lower is gone"
+    );
+}
+
+#[test]
+fn choice_names_the_offer_pick_takes_next_and_places_nothing() {
+    let world = world();
+    world.build(10, 1);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 3));
+    world.settle();
+    let asked = Query::Choice {
+        spec: spec(),
+        by: ADA_ACCOUNT,
+    };
+    for key in [ADA, BO, CY, ADA, BO] {
+        let Reply::Choice(Choice::Takes { offer, rule }) = world.ask(asked.clone()) else {
+            panic!("an admitted offer takes it");
+        };
+        assert_eq!(rule, OfferRule::MostRoom);
+        let same = Reply::Choice(Choice::Takes {
+            offer: offer.clone(),
+            rule,
+        });
+        assert_eq!(world.ask(asked.clone()), same, "asking placed nothing");
+        assert_eq!(picked(&world, key).offer, offer);
+    }
+    world.register("empty", kind_spec(10, LONG, Vec::new()));
+    let mut nowhere = spec();
+    nowhere.kind = "empty".into();
+    let refused = world.ask(Query::Choice {
+        spec: nowhere,
+        by: ADA_ACCOUNT,
+    });
+    let waiting = vec![Waiting::NoOfferTakes];
+    assert_eq!(refused, Reply::Choice(Choice::Refused { waiting }));
+}
+
+#[test]
 fn pick_never_waits_behind_a_queued_request() {
     let world = world();
     world.build(10, 1);
@@ -1257,6 +1326,86 @@ fn a_silent_offer_lapses_and_its_requests_go_by_on_loss() {
 }
 
 #[test]
+fn a_withdrawn_offer_beats_while_it_drains_and_is_gone_once_its_work_ends() {
+    let world = world();
+    world.register(KIND, kind_spec(10, 5, Vec::new()));
+    world.admit(KIND, P_ACCOUNT);
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    let held = world.request(ADA, spec());
+    world.claim(P, held);
+    world.act(P, &Op::Withdraw { name: "p".into() }).unwrap();
+    let beat = Op::Beat {
+        name: "p".into(),
+        free: 1,
+        readings: Vec::new(),
+    };
+    world.act(P, &beat).unwrap();
+    let start = world.now();
+    for step in 1..=3 {
+        world.to(start + 3 * step);
+        world.act(P, &beat).unwrap();
+    }
+    assert_eq!(
+        world.offer_view(id(P_ACCOUNT, "p")).offer.state,
+        OfferState::Draining
+    );
+    assert_eq!(world.state(held), RequestState::Placed);
+    let after = world.request(BO, spec());
+    assert_eq!(world.state(after), RequestState::Queued);
+    world.end(P, held);
+    assert_eq!(world.state(held), RequestState::Ended);
+    assert_eq!(
+        world.offer_view(id(P_ACCOUNT, "p")).offer.state,
+        OfferState::Gone
+    );
+}
+
+#[test]
+fn a_draining_offer_gone_silent_loses_its_work_and_stays_gone() {
+    let world = world();
+    world.register(KIND, kind_spec(10, 5, Vec::new()));
+    world.admit(KIND, P_ACCOUNT);
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    let parked = world.request(
+        BO,
+        Spec {
+            on_loss: OnLoss::Park,
+            ..spec()
+        },
+    );
+    world.claim(P, parked);
+    world.act(P, &Op::Withdraw { name: "p".into() }).unwrap();
+    world.to(world.now() + 6);
+    assert_eq!(world.state(parked), RequestState::Lost);
+    assert_eq!(
+        world.offer_view(id(P_ACCOUNT, "p")).offer.state,
+        OfferState::Gone
+    );
+    let beat = Op::Beat {
+        name: "p".into(),
+        free: 0,
+        readings: vec![("weekly".into(), 97)],
+    };
+    world.act(P, &beat).unwrap();
+    let view = world.offer_view(id(P_ACCOUNT, "p"));
+    assert_eq!(
+        view.offer.state,
+        OfferState::Gone,
+        "a beat brings nothing back"
+    );
+    let readings = view.beat.map(|beat| beat.readings);
+    assert_eq!(
+        readings,
+        Some(vec![("weekly".into(), 97)]),
+        "its readings kept"
+    );
+    let after = world.request(BO, spec());
+    assert_eq!(world.state(after), RequestState::Queued, "it takes nothing");
+}
+
+#[test]
 fn an_evicted_provider_takes_nothing_and_loses_what_it_held() {
     let world = world();
     world.register(KIND, kind_spec(10, LONG, Vec::new()));
@@ -1541,4 +1690,306 @@ fn an_offers_runs_list_each_assignment_it_took_with_who_asked_and_when_it_ended(
     seen.sort();
     assert_eq!(seen, [(first.request, true), (second.request, false)]);
     assert!(page.items.iter().all(|run| run.by != 0 && run.units == 1));
+}
+
+fn took(world: &World, key: &[u8], name: &str, by: u64) -> Result<Placement, ::program::Error> {
+    let op = Op::Took {
+        name: name.into(),
+        by,
+        spec: spec(),
+    };
+    world.act(key, &op).map(|made| abi::decode(&made).unwrap())
+}
+
+#[test]
+fn a_provider_records_a_run_it_took_itself_for_the_account_that_reached_it() {
+    let world = world();
+    world.build(1, 1);
+    let first = took(&world, P, "p", ADA_ACCOUNT).unwrap();
+    let past = took(&world, P, "p", BO_ACCOUNT).unwrap();
+    let p = id(P_ACCOUNT, "p");
+    assert_eq!(
+        (first.offer.clone(), past.offer.clone()),
+        (p.clone(), p.clone())
+    );
+    let claimed = world.assignment(first.request, first.attempt).unwrap();
+    assert_eq!(claimed.state, AssignState::Claimed);
+    assert_eq!(claimed.reason.rule, OfferRule::Took);
+    world.end(P, first.request);
+    let asked = Query::Runs {
+        offer: p,
+        page: PageRequest::default(),
+    };
+    let Reply::Runs(page) = world.ask(asked) else {
+        panic!("Runs answers runs");
+    };
+    let mut seen: Vec<(u64, u64, bool)> = page
+        .items
+        .iter()
+        .map(|run| (run.assignment.request, run.by, run.ended.is_some()))
+        .collect();
+    seen.sort();
+    let expected = [
+        (first.request, ADA_ACCOUNT, true),
+        (past.request, BO_ACCOUNT, false),
+    ];
+    assert_eq!(
+        seen, expected,
+        "each run names the account the provider attests"
+    );
+}
+
+#[test]
+fn only_an_admitted_provider_records_a_run_on_its_own_offer_of_the_kind() {
+    let world = world();
+    world.build(10, 1);
+    let theirs = took(&world, Q, "p", ADA_ACCOUNT).unwrap_err();
+    assert_eq!(
+        theirs.code,
+        code::NOT_FOUND,
+        "the offer is the sender's own"
+    );
+    world.offer(Q, offer_of("q", KIND, 3));
+    let unadmitted = took(&world, Q, "q", ADA_ACCOUNT).unwrap_err();
+    assert_eq!(unadmitted.code, code::UNAUTHORIZED);
+}
+
+#[test]
+fn a_provider_describes_its_own_run_and_the_card_reads_back() {
+    let world = world();
+    world.build(1, 1);
+    let placed = took(&world, P, "p", ADA_ACCOUNT).unwrap();
+    let describe = |key: &[u8], fill: u8| {
+        let op = Op::Describe {
+            request: placed.request,
+            attempt: placed.attempt,
+            card: BlobId::Sha256([fill; 32]),
+        };
+        world.act(key, &op)
+    };
+    let card = || {
+        let asked = Query::Card {
+            request: placed.request,
+            attempt: placed.attempt,
+        };
+        let Reply::Card(card) = world.ask(asked) else {
+            panic!("Card answers a card");
+        };
+        card
+    };
+    assert_eq!(card(), None);
+    assert_eq!(describe(Q, 1).unwrap_err().code, code::WRONG_STATE);
+    describe(P, 1).unwrap();
+    describe(P, 2).unwrap();
+    assert_eq!(
+        card(),
+        Some(BlobId::Sha256([2; 32])),
+        "the newest card replaces the one before"
+    );
+    world.end(P, placed.request);
+    describe(P, 3).unwrap();
+    assert_eq!(
+        card(),
+        Some(BlobId::Sha256([3; 32])),
+        "an ended run is still described"
+    );
+}
+
+#[test]
+fn an_owner_keeps_a_kinds_beats_every_so_many_blocks_and_lets_go_of_those_past_the_span() {
+    let world = world();
+    world.build(1, 1);
+    let keep = |key: &[u8], keeping: Option<Keeping>| {
+        world.act(
+            key,
+            &Op::KeepBeats {
+                kind: KIND.into(),
+                keeping,
+            },
+        )
+    };
+    let keeping = Keeping { every: 3, span: 10 };
+    assert_eq!(
+        keep(ADA, Some(keeping)).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    assert_eq!(
+        keep(OWNER, Some(Keeping { every: 0, span: 10 }))
+            .unwrap_err()
+            .code,
+        code::INVALID_INPUT
+    );
+    keep(OWNER, Some(keeping)).unwrap();
+    for height in 20..=34 {
+        world.to(height);
+        let beat = Op::Beat {
+            name: "p".into(),
+            free: height,
+            readings: vec![("node.a.cpu_used_m".into(), height)],
+        };
+        world.act(P, &beat).unwrap();
+    }
+    let read = |offer: (u64, &str), from: u64, to: u64, points: u64| {
+        let asked = Query::Beats {
+            offer: id(offer.0, offer.1),
+            from,
+            to,
+            points,
+        };
+        let Reply::Beats(kept) = world.ask(asked) else {
+            panic!("Beats answers beats");
+        };
+        kept.into_iter()
+            .map(|logged| (logged.height, logged.time))
+            .collect::<Vec<(u64, u64)>>()
+    };
+    let p = (P_ACCOUNT, "p");
+    assert_eq!(
+        read(p, 0, 100, 100),
+        [(26, 26_000), (29, 29_000), (32, 32_000)],
+        "a beat every 3 blocks from 20 is kept, and those older than 10 blocks at 34 let go"
+    );
+    assert_eq!(
+        read(p, 26, 35, 1),
+        [(26, 26_000)],
+        "one stretch answers its first beat"
+    );
+    assert_eq!(
+        read(p, 26, 33, 2),
+        [(26, 26_000), (29, 29_000)],
+        "7 blocks in 2 points are the stretches [26, 29) and [29, 33), never a third"
+    );
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 1));
+    world.to(35);
+    let quiet = Op::Beat {
+        name: "q".into(),
+        free: 1,
+        readings: Vec::new(),
+    };
+    world.act(Q, &quiet).unwrap();
+    assert_eq!(read((Q_ACCOUNT, "q"), 0, 100, 100), [(35, 35_000)]);
+    world.act(Q, &Op::Withdraw { name: "q".into() }).unwrap();
+    let beat = |height: u64| {
+        world.to(height);
+        let beat = Op::Beat {
+            name: "p".into(),
+            free: 0,
+            readings: Vec::new(),
+        };
+        world.act(P, &beat).unwrap();
+    };
+    for height in 36..=46 {
+        beat(height);
+    }
+    assert_eq!(
+        read(p, 0, 100, 100),
+        [(36, 36_000), (39, 39_000), (42, 42_000), (45, 45_000)],
+        "older than 10 blocks at 46 is let go"
+    );
+    assert!(
+        read((Q_ACCOUNT, "q"), 0, 100, 100).is_empty(),
+        "a withdrawn offer's kept beats go by the kind's other beats"
+    );
+    keep(OWNER, None).unwrap();
+    beat(47);
+    assert_eq!(
+        read(p, 0, 100, 100),
+        [(42, 42_000), (45, 45_000)],
+        "a kind no longer kept keeps nothing new and lets go of 2 a beat"
+    );
+    beat(48);
+    assert!(
+        read(p, 0, 100, 100).is_empty(),
+        "and so lets go of all it kept"
+    );
+    let refused = |from: u64, to: u64, points: u64| {
+        let asked = Query::Beats {
+            offer: id(P_ACCOUNT, "p"),
+            from,
+            to,
+            points,
+        };
+        let refused: Result<Reply, ::program::Error> = world.chain.query(PROGRAM, &asked);
+        refused.unwrap_err().code
+    };
+    assert_eq!(refused(5, 5, 1), code::INVALID_INPUT);
+    assert_eq!(refused(0, 100, 0), code::INVALID_INPUT);
+    assert_eq!(
+        refused(0, 100_000, crate::rules::MOST_POINTS + 1),
+        code::INVALID_INPUT
+    );
+}
+
+fn set_open(world: &World, open: bool) {
+    let op = Op::SetOpen {
+        kind: KIND.into(),
+        open,
+    };
+    world.act(OWNER, &op).unwrap();
+}
+
+#[test]
+fn an_open_kind_places_on_any_providers_offer_and_closing_it_loses_what_the_unadmitted_held() {
+    let world = world();
+    world.register(KIND, kind_spec(10, LONG, Vec::new()));
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    let held = world.request(ADA, spec());
+    assert_eq!(world.state(held), RequestState::Queued);
+    set_open(&world, true);
+    world.settle();
+    assert_eq!(world.placed_on(held), Some(id(P_ACCOUNT, "p")));
+    world.claim(P, held);
+    assert!(world.offer_view(id(P_ACCOUNT, "p")).admitted);
+    let Reply::Open(Some(open)) = world.ask(Query::Open { kind: KIND.into() }) else {
+        panic!("the kind reads open");
+    };
+    assert_eq!(open.by, OWNER_ACCOUNT);
+    let asked = Query::Admission {
+        kind: KIND.into(),
+        provider: P_ACCOUNT,
+    };
+    let Reply::Admission(Some(admission)) = world.ask(asked) else {
+        panic!("an open kind admits a provider it never admitted");
+    };
+    assert_eq!(admission.admitted.by, OWNER_ACCOUNT);
+    set_open(&world, false);
+    assert!(!world.offer_view(id(P_ACCOUNT, "p")).admitted);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 2));
+    world.to(world.now() + 2);
+    assert_eq!(world.placed_on(held), Some(id(Q_ACCOUNT, "q")));
+    assert_eq!(world.view(held).attempt, 2);
+}
+
+#[test]
+fn a_provider_selector_takes_only_an_offer_whose_provider_its_policy_admits() {
+    let world = world();
+    world.register(KIND, kind_spec(10, LONG, Vec::new()));
+    set_open(&world, true);
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    world.offer(Q, offer_of("q", KIND, 2));
+    world.settle();
+    let anyone = world.request(ADA, spec());
+    assert_eq!(world.placed_on(anyone), Some(id(P_ACCOUNT, "p")));
+    let trusted = world.policy_of(&[Q_ACCOUNT]);
+    let mut trusting = spec();
+    trusting.needs.labels = vec![Selector::Provider(trusted)];
+    let request = world.request(BO, trusting);
+    assert_eq!(world.placed_on(request), Some(id(Q_ACCOUNT, "q")));
+    let asked = Query::PassedOver {
+        request,
+        page: PageRequest::default(),
+    };
+    let Reply::PassedOver(passed) = world.ask(asked) else {
+        panic!("PassedOver answers a page");
+    };
+    let p = passed
+        .items
+        .iter()
+        .find(|row| row.offer == id(P_ACCOUNT, "p"))
+        .map(|row| row.passed.clone());
+    assert_eq!(p, Some(Passed::NotTrusted));
 }

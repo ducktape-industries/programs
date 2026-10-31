@@ -1,6 +1,7 @@
 //! Agents: harness's agents and how each worked: the list, an agent (its conversations, its setup,
 //! its front matter edited by `setup`), a transcript (`timeline`), the routes (`routes`), the create
 //! and edit form (`create`), who may act (`policies`); `read` reads, `ui` draws desktop and phone.
+mod context;
 mod create;
 mod links;
 mod policies;
@@ -9,7 +10,9 @@ mod results;
 mod routes;
 mod setup;
 mod timeline;
+mod tokens;
 mod ui;
+mod usage;
 mod words;
 
 use std::cell::{Cell, RefCell};
@@ -18,7 +21,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
-use view::methods::{ClipboardWrite, Submitted};
+use view::methods::{ClipboardWrite, HostShowing, Submitted};
 use view::prelude::*;
 
 use create::Draft;
@@ -32,6 +35,8 @@ use setup::SetupDraft;
 pub struct Agents {
     screen: Screen,
     draft: Draft,
+    #[serde(skip)]
+    team: Vec<Draft>,
     #[serde(default)]
     route_draft: RouteDraft,
     #[serde(default)]
@@ -55,12 +60,20 @@ pub struct Agents {
     budget: Reread<read::Budgeted>,
     #[serde(skip)]
     detail: Reread<Detail>,
+    #[serde(default)]
+    usage: usage::State,
+    #[serde(default)]
+    tokens: tokens::State,
+    #[serde(skip)]
+    context: context::State,
     #[serde(skip)]
     transcript: Loadable<Option<Transcript>>,
     #[serde(skip)]
     routes: Loadable<Vec<Route>>,
     #[serde(skip)]
     offers: Loadable<Vec<Offer>>,
+    #[serde(skip)]
+    models: Loadable<read::Offered>,
     #[serde(skip)]
     notice: Option<String>,
     #[serde(skip)]
@@ -93,6 +106,8 @@ pub struct Agents {
     #[serde(skip)]
     width: f32,
     #[serde(skip)]
+    rem: f32,
+    #[serde(skip)]
     conversations_policy: policy_view::Editing,
     #[serde(skip)]
     route_policy: policy_view::Editing,
@@ -100,6 +115,8 @@ pub struct Agents {
     pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
     results: Option<Entity<results::Results>>,
+    #[serde(skip)]
+    showing: Option<String>,
 }
 
 pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
@@ -211,12 +228,12 @@ pub(crate) fn thread_state(thread: &ThreadRow) -> State {
     }
 }
 
-pub(crate) fn agent_state(card: &read::Card, roster: &Roster) -> State {
-    let Some(serving) = card.serving else {
-        return State::Unconfigured;
-    };
-    if serving == 0 || roster.relaying == 0 {
-        return State::NoNode;
+pub(crate) fn agent_state(card: &read::Card) -> State {
+    let asks_a_model = crate::words::runs_here(&card.setup.configured);
+    match (asks_a_model, card.serving) {
+        (true, None) => return State::Unconfigured,
+        (true, Some(0)) => return State::NoNode,
+        _ => {}
     }
     let states = card.asking.iter().map(|said| thread_state(&said.thread));
     states.fold(State::Idle, |state, next| match (state, next) {
@@ -284,6 +301,7 @@ impl View for Agents {
         "The agents harness runs, and how each one worked: threads, tool calls and usage.";
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
@@ -293,7 +311,7 @@ impl View for Agents {
         Capability::Clipboard,
         Capability::Blob,
     ];
-    const MIN_WINDOW_WIDTH: u32 = 480;
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if self.pictures.is_none() {
@@ -371,7 +389,9 @@ impl View for Agents {
 impl Render for Agents {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = window.viewport_size().width.into();
+        self.rem = window.rem_size().into();
         self.settle_title(cx);
+        self.settle_showing(cx);
         self.settle_policies(cx);
         match window.touch() {
             true => ui::phone::render(self, cx),
@@ -407,6 +427,12 @@ impl Agents {
             .any(|wrote| matches!(wrote, Written::Budget | Written::Route));
         if budget {
             self.read_budget(cx);
+        }
+        let spent = written
+            .iter()
+            .any(|wrote| matches!(wrote, Written::Tally(_)));
+        if spent {
+            self.read_tokens(cx);
         }
         match self.screen {
             Screen::Agent(agent) | Screen::Part(agent, _) => {
@@ -451,6 +477,10 @@ impl Agents {
     // a new head: its time is now, which says how long ago each conversation moved
     fn ticked(&mut self, time: u64, cx: &mut Context<Self>) {
         self.now.set(time);
+        if self.usage.interval.is_none() {
+            self.read_usage(cx);
+        }
+        self.tokens_ticked(cx);
         if let Some(roster) = self.roster.ready_mut()
             && roster.now != time
         {
@@ -474,9 +504,13 @@ impl Agents {
         cx.reread(
             self,
             |view| &mut view.budget,
-            |_, cx| {
+            |view, cx| {
                 let host = cx.host();
-                async move { read::budget(&host).await }
+                let askers = view.roster.ready().map(|roster| {
+                    let agents = roster.agents.iter();
+                    read::askers(agents.map(|card| (&card.setup, card.last_time.unwrap_or(0))))
+                });
+                async move { read::budget(&host, askers).await }
             },
             Self::read_budget,
         );
@@ -553,7 +587,13 @@ impl Agents {
         let me = self.me;
         match self.screen {
             Screen::List => {}
-            Screen::Create => cx.load(self, read::routes(host, me), |view| &mut view.routes),
+            Screen::Create => {
+                if let Some(provider) = self.draft.provider.clone() {
+                    let models = read::models(host.clone(), provider);
+                    cx.load(self, models, |view| &mut view.models);
+                }
+                cx.load(self, read::routes(host, me), |view| &mut view.routes)
+            }
             Screen::Routes => {
                 cx.load(self, read::routes(host.clone(), me), |view| {
                     &mut view.routes
@@ -561,7 +601,10 @@ impl Agents {
                 cx.load(self, read::offers(host), |view| &mut view.offers);
             }
             Screen::SetRoute => cx.load(self, read::offers(host), |view| &mut view.offers),
-            Screen::Agent(agent) | Screen::Part(agent, _) => self.read_detail(agent, cx),
+            Screen::Agent(agent) | Screen::Part(agent, _) => {
+                self.read_detail(agent, cx);
+                self.read_usage(cx);
+            }
             Screen::Thread(thread) | Screen::Usage(thread) => self.open_transcript(thread, cx),
         }
     }
@@ -580,6 +623,7 @@ impl Agents {
         let task = cx.land(open, |view, opened, cx| {
             view.transcript = Loadable::from(opened);
             view.read_delta(cx);
+            view.follow_context(cx);
             cx.notify();
         });
         self.transcript = match self.transcript.take() {
@@ -619,6 +663,7 @@ impl Agents {
                     if let Some(shown) = shown_mut(&mut view.transcript) {
                         shown.moved(delta);
                     }
+                    view.follow_context(cx);
                     cx.notify();
                 }
                 Err(refusal) => cx.log_refused("the conversation's changes", &refusal),
@@ -688,6 +733,12 @@ impl Agents {
         if screen.agent() != self.screen.agent() {
             *self.detail = Loadable::Idle;
             self.setup_draft = SetupDraft::default();
+        }
+        let another_agent = screen
+            .agent()
+            .is_some_and(|agent| self.usage.agent != Some(agent));
+        if another_agent {
+            self.usage = usage::State::default();
         }
         if screen.thread() != self.screen.thread() {
             self.transcript = Loadable::Idle;
@@ -759,9 +810,42 @@ impl Agents {
         .detach();
     }
 
+    pub fn route(&self) -> String {
+        match self.screen {
+            Screen::Agent(agent) => {
+                let tab = self.usage.tab.word();
+                match self.usage.span.word() {
+                    Some(span) => format!("{agent}/{tab}/{span}"),
+                    None => format!("{agent}/{tab}"),
+                }
+            }
+            Screen::Part(agent, _) => agent.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    fn settle_showing(&mut self, cx: &mut Context<Self>) {
+        let showing = self.route();
+        if self.showing.as_ref() != Some(&showing) {
+            self.showing = Some(showing.clone());
+            cx.host().notify::<HostShowing>(showing);
+        }
+    }
+
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(agent) = links::create_target(route) {
             return self.continue_create(agent, cx);
+        }
+        if let Some(team) = links::team_target(route) {
+            return self.start_team(team, cx);
+        }
+        if let Some((agent, tab, span)) = links::usage_target(route) {
+            self.routing = None;
+            self.go(Screen::Agent(agent), cx);
+            if let Some(span) = span {
+                self.usage_span(span, cx);
+            }
+            return self.usage_tab(tab, cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
             self.notice = Some(format!(
@@ -835,6 +919,19 @@ impl Agents {
                 }
             }
         }));
+    }
+
+    pub(crate) fn pick_provider(&mut self, provider: String, cx: &mut Context<Self>) {
+        self.draft.provider = Some(provider.clone());
+        let listed = self
+            .models
+            .ready()
+            .is_some_and(|offered| offered.provider == provider);
+        if !listed {
+            let host = cx.host();
+            cx.load(self, read::listed(host, provider), |view| &mut view.models);
+        }
+        cx.notify();
     }
 
     pub(crate) fn begin_rename(&mut self, agent: u64, cx: &mut Context<Self>) {

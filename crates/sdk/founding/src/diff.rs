@@ -1,6 +1,6 @@
-//! How one program interface differs from another: each place where the new op, query, reply or
-//! returns read old bytes otherwise than the old did, each enum that grew at its end, and each
-//! variant retired with its tag kept.
+//! How one program interface differs from another: each place where the new op, query, reply,
+//! returns or kept rows read old bytes otherwise than the old did, each enum that grew at its end,
+//! and each variant retired with its tag kept, which a type the program keeps rows of can't do.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -45,6 +45,8 @@ pub fn differences(
     let mut walk = Walk {
         old,
         new,
+        rows_kept: false,
+        sending: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
@@ -52,7 +54,16 @@ pub fn differences(
     walk.types("query", was.query, is.query);
     walk.types("reply", was.reply, is.reply);
     walk.returns(&was, &is);
-    Ok(walk.found)
+    let mut rows = Walk {
+        old,
+        new,
+        rows_kept: true,
+        sending: false,
+        seen: BTreeSet::new(),
+        found: walk.found,
+    };
+    rows.tables(&was, &is);
+    Ok(rows.found)
 }
 
 pub fn decoded(
@@ -63,11 +74,31 @@ pub fn decoded(
     let mut walk = Walk {
         old,
         new,
+        rows_kept: false,
+        sending: false,
         seen: BTreeSet::new(),
         found: Vec::new(),
     };
     walk.types("reply", was.reply, is.reply);
     walk.returns(&was, &is);
+    Ok(walk.found)
+}
+
+pub fn sent(
+    view: &BorshSchemaContainer,
+    live: &BorshSchemaContainer,
+) -> crate::Result<Vec<Difference>> {
+    let (was, is) = (named(view)?, named(live)?);
+    let mut walk = Walk {
+        old: view,
+        new: live,
+        rows_kept: false,
+        sending: true,
+        seen: BTreeSet::new(),
+        found: Vec::new(),
+    };
+    walk.types("op", was.op, is.op);
+    walk.types("query", was.query, is.query);
     Ok(walk.found)
 }
 
@@ -78,6 +109,8 @@ fn named(schema: &BorshSchemaContainer) -> crate::Result<Roots<'_>> {
 struct Walk<'s> {
     old: &'s BorshSchemaContainer,
     new: &'s BorshSchemaContainer,
+    rows_kept: bool,
+    sending: bool,
     seen: BTreeSet<(Declaration, Declaration)>,
     found: Vec<Difference>,
 }
@@ -192,15 +225,31 @@ impl Walk<'_> {
         for (old_tag, old_name, old_type) in old {
             let kept = new.iter().find(|(new_tag, _, _)| new_tag == old_tag);
             let Some((_, new_name, new_type)) = kept else {
-                let tag_still_held = new_last.is_some_and(|last| last > *old_tag);
-                if tag_still_held {
-                    let what = format!("variant {old_tag} {old_name} retired, its tag kept");
-                    self.note(at, Change::Retired, what);
-                } else {
+                if self.sending {
                     let what = format!(
-                        "variant {old_tag} {old_name} is gone from the end, where the next variant appended would take its tag"
+                        "variant {old_tag} {old_name} can be sent, and the receiver doesn't read it"
                     );
                     self.note(at, Change::Breaking, what);
+                    continue;
+                }
+                let tag_still_held = new_last.is_some_and(|last| last > *old_tag);
+                match (tag_still_held, self.rows_kept) {
+                    (true, false) => {
+                        let what = format!("variant {old_tag} {old_name} retired, its tag kept");
+                        self.note(at, Change::Retired, what);
+                    }
+                    (true, true) => {
+                        let what = format!(
+                            "variant {old_tag} {old_name} is gone from a type the program keeps rows of, so a row written with it no longer reads"
+                        );
+                        self.note(at, Change::Breaking, what);
+                    }
+                    (false, _) => {
+                        let what = format!(
+                            "variant {old_tag} {old_name} is gone from the end, where the next variant appended would take its tag"
+                        );
+                        self.note(at, Change::Breaking, what);
+                    }
                 }
                 continue;
             };
@@ -213,6 +262,11 @@ impl Walk<'_> {
         for (tag, name, _) in new {
             let known = old.iter().any(|(old_tag, _, _)| old_tag == tag);
             if known {
+                continue;
+            }
+            if self.sending {
+                let what = format!("variant {tag} {name} is read by the receiver and never sent");
+                self.note(at, Change::Appended, what);
                 continue;
             }
             match old_last {
@@ -269,6 +323,37 @@ impl Walk<'_> {
                     self.note("returns", Change::Retired, what);
                 }
             }
+        }
+    }
+}
+
+impl Walk<'_> {
+    fn tables(&mut self, was: &Roots<'_>, is: &Roots<'_>) {
+        let (old, new) = (self.old, self.new);
+        let Some(old_tables) = was.tables.and_then(|tables| returned(old, tables)) else {
+            return;
+        };
+        let new_tables = is
+            .tables
+            .and_then(|tables| returned(new, tables))
+            .unwrap_or_default();
+        for (name, of) in &old_tables {
+            match new_tables.iter().find(|(table, _)| table == name) {
+                Some((_, now)) => self.types(&format!("tables::{name}"), of, now),
+                None => {
+                    let what =
+                        format!("table {name} is no longer declared, so nothing reads its rows");
+                    self.note("tables", Change::Retired, what);
+                }
+            }
+        }
+        for (name, of) in &new_tables {
+            let declared_before = old_tables.iter().any(|(table, _)| table == name);
+            if declared_before {
+                continue;
+            }
+            let what = format!("table {name} of {of} declared");
+            self.note("tables", Change::Appended, what);
         }
     }
 }

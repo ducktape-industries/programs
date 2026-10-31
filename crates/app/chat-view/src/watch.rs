@@ -1,5 +1,6 @@
-//! What chat follows while it is open: the session, routes opened into
-//! it, whether it is on screen, and the live heads of chat, harness, identity and ownership.
+//! What chat follows while it is open: the session, routes opened into it, whether it is on
+//! screen, the read positions another pane keeps, and the live heads of chat, harness, identity
+//! and ownership.
 //! Every follower says what a refusal means to it; none ends on one.
 use view::prelude::*;
 
@@ -12,7 +13,6 @@ impl Chat {
             let enabled = item.unwrap_or(false);
             if chat.post_debug.enabled != enabled {
                 chat.post_debug.enabled = enabled;
-                chat.post_debug.facts = Default::default();
                 cx.notify();
             }
         })
@@ -30,8 +30,15 @@ impl Chat {
             Err(refusal) => cx.log_refused("chat's live heads", &refusal),
         })
         .detach();
+        cx.follow::<view::methods::StoreChanges>((), |chat, key, cx| match key {
+            Ok(key) if key == crate::read::key(&chat.session.signer) => chat.merge_reads(cx),
+            Ok(key) if key == crate::read::seen_key(&chat.session.signer) => chat.load_seen(cx),
+            Ok(_) => {}
+            Err(refusal) => cx.log_refused("the store's changes", &refusal),
+        })
+        .detach();
         cx.follow::<Changes<harness::Harness>>((), |chat, change, cx| {
-            if !chat.post_debug.facts.stands() {
+            if !chat.origins.facts.stands() {
                 chat.read_post_facts(cx);
             }
             match change {
@@ -57,6 +64,23 @@ impl Chat {
                 }
             }
             Err(refusal) => cx.log_refused("the route", &refusal),
+        })
+        .detach();
+        let hosted = cx.host().hosted();
+        cx.spawn(async move |this, cx| {
+            let Some(hosted) = hosted.await else {
+                return;
+            };
+            let answers_hosted =
+                hosted.has(<view::methods::NotifyAnswered as view::methods::Method>::KIND);
+            let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
+            let _ = this.update(cx, |chat, cx| {
+                chat.opens_panes = opens_panes;
+                if answers_hosted {
+                    chat.follow_answers(cx);
+                }
+                cx.notify();
+            });
         })
         .detach();
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
@@ -87,6 +111,19 @@ impl Chat {
         cx.follow::<Changes<ownership::Ownership>>((), |chat, head, cx| match head {
             Ok(change) => chat.ownership_moved(change, cx),
             Err(refusal) => cx.log_refused("ownership's live heads", &refusal),
+        })
+        .detach();
+    }
+
+    fn follow_answers(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<view::methods::NotifyAnswered>((), |chat, answered, cx| match answered {
+            Ok(answered) => {
+                if let Some(reply) = crate::answered::reply(&answered) {
+                    chat.post_in_thread(reply.room, reply.root, reply.body, cx);
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("answers on notices", &refusal),
         })
         .detach();
     }

@@ -135,6 +135,7 @@ impl SetupDraft {
             listen: self.listen.clone(),
             compact_at,
             system: String::new(),
+            single_conversation: false,
         })
     }
 }
@@ -149,7 +150,8 @@ fn provider_of(configured: &Configured) -> Option<String> {
         }
         Configured::Unreadable { .. }
         | Configured::Malformed { .. }
-        | Configured::Unprovided { .. } => None,
+        | Configured::Unprovided { .. }
+        | Configured::External => None,
     }
 }
 

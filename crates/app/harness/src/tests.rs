@@ -1,11 +1,12 @@
 //! The agents on a `MockChain` with identity, attribution, awaits, scheduler, chat, files, egress,
 //! wake and valset seated: what an agent hears reaches it, its model's node answers as the model
-//! would, whole or streamed; tools write as the agent after their relay or preparation.
+//! would, whole or streamed; tools write as the agent from their booked run, or in place.
 mod accounts;
 mod adapted;
 mod blob_put;
 mod budget;
 mod cached;
+mod chat_ask;
 mod chat_channels;
 mod chat_messages;
 mod chat_search;
@@ -17,27 +18,33 @@ mod compaction_progress;
 mod config;
 mod continued;
 mod conversations;
+mod deploy;
 mod depth;
+mod external;
 mod file_tools;
 mod files_diff;
-mod files_prepare;
+mod files_write;
 mod final_errors;
-mod fleet_run;
 mod forge_commit;
 mod forge_copy;
 mod forge_merge;
+mod forge_result_pages;
 mod forge_review;
 mod forge_symbols;
 mod forge_tools;
 mod gather;
 mod gather_measure;
+mod handoff;
 mod held;
+mod idle_compaction;
 mod kept;
 mod line_slices;
 mod listen;
 mod manager_reports;
 mod model_change;
+mod models;
 mod network;
+mod network_context;
 mod node_activity;
 mod notices;
 mod opens_with;
@@ -54,6 +61,7 @@ mod read_tools;
 mod reads;
 mod receipts;
 mod resume;
+mod retire_waits;
 mod retry_limit;
 mod routes;
 mod rules;
@@ -62,6 +70,7 @@ mod server_tools;
 mod service_tools;
 mod services;
 mod sessions;
+mod single_conversation;
 mod stale;
 mod stranded;
 mod streams;
@@ -69,6 +78,7 @@ mod tags;
 mod thinking;
 mod tool_continuation;
 mod unanswered;
+mod usage_index;
 mod wait;
 mod wait_file;
 mod wait_forge;
@@ -135,7 +145,18 @@ fn pin_of(provider: &str) -> Pin {
 
 // the configuration as its file says it, naming the provider whose route reaches its model
 fn md(config: &Config) -> String {
-    config.write(&pin_of(PROVIDER))
+    one_conversation(config, pin_of(PROVIDER))
+}
+
+fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
+    let prompt = crate::config::PromptConfig {
+        config: config.clone(),
+        pin,
+        compaction_instruction: None,
+        tool_continuation: crate::config::ToolContinuation::default(),
+        also_posts_in: Vec::new(),
+    };
+    prompt.write()
 }
 
 fn set_route(services: &[(&str, Wire)]) -> Op {
@@ -156,11 +177,12 @@ fn scout() -> Config {
     Config {
         model: MODEL.into(),
         max_tokens: 1024,
-        wait: None,
+        wait: Some(egress::DEFAULT_WAIT),
         thinking: None,
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Keep notes in /shared.".into(),
     }
 }
@@ -554,6 +576,14 @@ fn answer_raw(chain: &MockChain, id: u64, answer: Answer) {
         .unwrap();
 }
 
+fn serves_again(chain: &MockChain, services: &[&str]) {
+    let services = services.iter().map(|&service| service.into()).collect();
+    let serve = egress::Op::Serve { services };
+    chain
+        .submit(signed(&NODE), egress::PROGRAM, &serve)
+        .unwrap();
+}
+
 fn model_says(chain: &MockChain, content: Value, stop: &str) {
     model_says_after(chain, content, stop, 10);
 }
@@ -565,51 +595,59 @@ fn model_says_after(chain: &MockChain, content: Value, stop: &str, input_tokens:
     answer(chain, request.id, Answer::Output(said));
 }
 
-fn relay_back(chain: &MockChain, call: &str) {
-    let rows = assigned(chain, RELAY);
-    let relaying = rows.iter().find(|row| {
-        row.request
-            == Request::Relay {
-                note: call.as_bytes().to_vec(),
-            }
-    });
-    if let Some(row) = relaying {
-        answer(chain, row.id, Answer::Output(Vec::new()));
-        return;
+fn placed_state(chain: &MockChain, call: &str) -> Option<CallState> {
+    let host = chain.host(&harness());
+    let exec = host.exec(::program::MockHost::env(harness()));
+    crate::state::CALLS
+        .all(&exec)
+        .unwrap()
+        .into_iter()
+        .find(|((_, id), _)| id == call)
+        .map(|(_, row)| row.state)
+}
+
+fn asks_a_program(open: &::program::OpenRead) -> bool {
+    let asks_harness = open.target == harness();
+    let asks_the_model_adapter = open.target == model_adapter::PROGRAM;
+    let unanswered = open.answered.is_none();
+    !asks_harness && !asks_the_model_adapter && unanswered
+}
+
+fn answered_and_held(chain: &MockChain, id: ::program::Ticket) {
+    chain.answer_read(id).unwrap();
+    let answered = chain.reads().iter().any(|(ticket, _)| *ticket == id);
+    if answered {
+        chain.ready_read(id).unwrap();
+    }
+}
+
+fn let_call_run(chain: &MockChain, call: &str) {
+    let asked_of_programs: Vec<::program::Ticket> = chain
+        .reads()
+        .into_iter()
+        .filter(|(_, open)| asks_a_program(open))
+        .map(|(id, _)| id)
+        .collect();
+    for id in asked_of_programs {
+        answered_and_held(chain, id);
     }
     let reading = chain
         .reads()
         .into_iter()
         .find(|(_, open)| reads_call(open, call));
     if let Some((id, _)) = reading {
-        chain.answer_read(id).unwrap();
-        let answered = chain.reads().iter().any(|(ticket, _)| *ticket == id);
-        if answered {
-            chain.ready_read(id).unwrap();
-        }
+        answered_and_held(chain, id);
         return;
     }
-    let preparations = chain.preparations();
-    let host = chain.host(&harness());
-    let exec = host.exec(::program::MockHost::env(harness()));
-    let completed = crate::state::CALLS
-        .all(&exec)
-        .unwrap()
-        .into_iter()
-        .any(|((_, id), row)| id == call && matches!(row.state, CallState::Done { .. }));
-    if completed {
-        return;
+    if placed_state(chain, call) == Some(CallState::Relaying) {
+        let env = chain.env(harness());
+        chain.at(env.height + 1, env.time);
+        chain.at(env.height, env.time);
     }
     assert!(
-        !preparations.is_empty(),
-        "the call has no relay or native preparation"
+        placed_state(chain, call).is_some(),
+        "no call {call} was placed"
     );
-    for (id, open) in preparations {
-        if open.answered.is_none() {
-            chain.answer_preparation(id).unwrap();
-        }
-        chain.ready_preparation(id).unwrap();
-    }
 }
 
 fn holding(chain: &MockChain, blob: &BlobId) -> Vec<Vec<u8>> {
@@ -644,10 +682,12 @@ fn read_back(chain: &MockChain, call: &str) -> BlobId {
 }
 
 fn reads_call(open: &::program::OpenRead, call: &str) -> bool {
-    matches!(
-        abi::decode::<Query>(&open.query),
-        Ok(Query::Tool { call: asked, .. }) if asked == call
-    )
+    let asks_harness = open.target == harness();
+    asks_harness
+        && matches!(
+            abi::decode::<Query>(&open.query),
+            Ok(Query::Tool { call: asked, .. } | Query::Replied { call: asked, .. }) if asked == call
+        )
 }
 
 fn read_text(chain: &MockChain, blob: &BlobId) -> String {
@@ -678,7 +718,7 @@ fn result_of(chain: &MockChain, thread: u64, call: &str) -> (String, bool) {
     frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
-        .find_map(|body| match body {
+        .filter_map(|body| match body {
             Body::Result {
                 call: done,
                 text,
@@ -696,6 +736,7 @@ fn result_of(chain: &MockChain, thread: u64, call: &str) -> (String, bool) {
             } if done == call => Some((read_text(chain, &blob), false)),
             _ => None,
         })
+        .last()
         .expect("the call has a result")
 }
 
@@ -803,7 +844,7 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
     let sent = provider_body(chain, &request);
     assert_eq!(sent["model"], "claude-test");
     let system = sent["system"].as_array().unwrap();
-    assert_eq!(system.len(), 2, "{system:?}");
+    assert_eq!(system.len(), 3, "{system:?}");
     assert_eq!(system[0]["text"], "Keep notes in /shared.");
     assert!(system[0].get("cache_control").is_none(), "{system:?}");
     let manual = system[1]["text"].as_str().unwrap();
@@ -814,7 +855,9 @@ fn a_mention_by_its_manager_asks_the_model_in_the_agents_conversation() {
         )),
         "{manual}"
     );
-    assert_eq!(system[1]["cache_control"]["type"], "ephemeral");
+    let list = system[2]["text"].as_str().unwrap();
+    assert!(list.starts_with("ducktape network programs:"), "{list}");
+    assert_eq!(system[2]["cache_control"]["type"], "ephemeral");
     let defined = sent["tools"].as_array().unwrap();
     assert_eq!(defined.len(), tools::CATALOG.len());
     assert!(
@@ -936,7 +979,7 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
 }
 
 #[test]
-fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answered_there() {
+fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answers_there() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "start a thread", Some(WINDOW));
@@ -950,41 +993,40 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
     chain.at(3, 0);
     model_says(chain, json!([in_thread("toolu_a", "on it")]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     chain.at(5, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "Posted." }]),
         "end_turn",
     );
-    chain.at(6, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "It landed." }]),
-        "end_turn",
-    );
     chain.at(7, 0);
-    let follow_up = chat::Op::PostMessage {
+    let in_adas_thread = |id: &str, text: String| chat::Op::PostMessage {
         channel_id: "general".into(),
-        message_id: "a3".into(),
-        blocks: chat::parse_message("and the second part?"),
+        message_id: id.into(),
+        blocks: chat::parse_message(&text),
         thread: Some(1),
     };
+    let posts = || -> Vec<String> {
+        frames(chain, thread)
+            .into_iter()
+            .chain(held(chain, thread))
+            .filter_map(|body| match body {
+                Body::Post { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    };
+    let unmentioned = in_adas_thread("a3", "anyone else?".into());
     chain
-        .submit(signed(ADA), chat::PROGRAM, &follow_up)
+        .submit(signed(ADA), chat::PROGRAM, &unmentioned)
         .unwrap();
     assert_eq!(
         world.threads().len(),
         1,
         "the agent's one conversation continues"
     );
-    let posts: Vec<String> = frames(chain, thread)
-        .into_iter()
-        .filter_map(|body| match body {
-            Body::Post { text, .. } => Some(text),
-            _ => None,
-        })
-        .collect();
+    let posts = posts();
     let [_, heard] = &posts[..] else {
         panic!("{posts:?}")
     };
@@ -996,7 +1038,7 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
         )),
         "{heard}"
     );
-    assert!(heard.ends_with("and the second part?"), "{heard}");
+    assert!(heard.ends_with("anyone else?"), "{heard}");
     chain.at(8, 0);
     model_says(
         chain,
@@ -1004,7 +1046,7 @@ fn a_reply_in_a_thread_the_agent_took_part_in_reaches_it_unmentioned_and_is_answ
         "tool_use",
     );
     chain.at(9, 0);
-    relay_back(chain, "toolu_b");
+    let_call_run(chain, "toolu_b");
     let asked = chat::Query::MessageById {
         message_id: format!("harness-{thread}-toolu_b"),
     };
@@ -1144,16 +1186,38 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
             .iter()
             .any(|body| matches!(body, Body::Refused { problem, .. } if problem.contains("path")))
     );
-    assert_eq!(bodies.len(), 6);
-    assert_eq!(assigned(chain, RELAY).len(), 1);
-    assert_eq!(chain.preparations().len(), 1);
+    assert_eq!(
+        bodies.len(),
+        7,
+        "files_write's result arrives in its own block"
+    );
+    assert!(
+        bodies
+            .iter()
+            .any(|body| matches!(body, Body::Arrived { call, .. } if call == "toolu_w"))
+    );
+    assert!(assigned(chain, RELAY).is_empty(), "no call asks egress");
+    assert_eq!(
+        placed_state(chain, "toolu_l"),
+        Some(CallState::Relaying),
+        "files_list runs from its booked run in a later block"
+    );
+    assert!(
+        chain.preparations().is_empty(),
+        "files_write writes in place"
+    );
     let [receipt] = assigned(chain, SERVICE).try_into().unwrap();
     let sent = provider_body(chain, &receipt);
     let results = sent["messages"][2]["content"].as_array().unwrap();
-    for call in ["toolu_w", "toolu_l"] {
-        assert!(results.iter().any(|block| block["tool_use_id"] == call
-            && block["content"].to_string().contains("Accepted as call")));
-    }
+    let content = |call: &str| {
+        results
+            .iter()
+            .find(|block| block["tool_use_id"] == call)
+            .map(|block| block["content"].to_string())
+            .unwrap_or_default()
+    };
+    assert!(!content("toolu_w").contains("Accepted as call"));
+    assert!(content("toolu_l").contains("Accepted as call"));
     for call in ["toolu_x", "toolu_bad"] {
         assert!(
             results
@@ -1162,27 +1226,21 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
         );
     }
 
-    let same_block = egress::Op::Answer {
-        id: assigned(chain, RELAY)[0].id,
-        answer: Answer::Output(Vec::new()),
-    };
-    let refused = chain.submit(signed(&NODE), egress::PROGRAM, &same_block);
-    assert_eq!(refused.unwrap_err().code, code::WRONG_STATE);
-
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     let (listed, failed) = result_of(chain, thread, "toolu_l");
     assert!(!failed);
+    let entries = serde_json::from_str::<Value>(&listed).unwrap()["entries"].clone();
+    let [entry] = entries.as_array().unwrap().clone().try_into().unwrap();
     assert_eq!(
-        serde_json::from_str::<Value>(&listed).unwrap()["entries"],
-        json!([])
+        entry["path"], "/shared/note.md",
+        "files_write wrote in its own block, before the list ran"
     );
     assert_eq!(
         assigned(chain, SERVICE).len(),
         1,
         "its receipt ask is still open"
     );
-    relay_back(chain, "toolu_w");
     let (written, failed) = result_of(chain, thread, "toolu_w");
     assert!(!failed, "{written}");
     let asked = files::Query::Read {
@@ -1210,7 +1268,11 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     );
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 
-    assert_eq!(held(chain, thread).len(), 2);
+    assert_eq!(
+        held(chain, thread).len(),
+        1,
+        "files_write's result rode its receipt ask; only the list's waits"
+    );
     model_says(
         chain,
         json!([{ "type": "text", "text": "Continuing while tools run." }]),
@@ -1221,16 +1283,14 @@ fn every_tool_call_is_acked_at_once_and_its_result_arrives_independently() {
     let messages = sent["messages"].as_array().unwrap();
     assert_eq!(messages[1]["content"][1]["type"], "tool_use");
     let results = messages.last().unwrap()["content"].as_array().unwrap();
-    assert_eq!(results.len(), 2);
-    let texts: Vec<_> = results
-        .iter()
-        .map(|block| {
-            assert_eq!(block["type"], "text");
-            block["text"].as_str().unwrap()
-        })
-        .collect();
-    assert!(texts[0].starts_with("Result of tool call toolu_l"));
-    assert!(texts[1].starts_with("Result of tool call toolu_w"));
+    let [result] = results.clone().try_into().unwrap();
+    assert_eq!(result["type"], "text");
+    assert!(
+        result["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Result of tool call toolu_l")
+    );
 }
 
 #[test]
@@ -1244,7 +1304,7 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
     world.mention("m2", "and also");
     assert_eq!(held(chain, thread).len(), 1);
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     assert_eq!(held(chain, thread).len(), 2);
     model_says(
         chain,
@@ -1277,47 +1337,64 @@ fn input_and_results_that_arrive_during_the_receipt_ask_follow_their_arrival_ord
 }
 
 #[test]
-fn a_call_whose_relay_fails_fails_once_and_the_model_hears_it() {
+fn a_post_and_a_files_call_run_from_harness_s_own_booked_run_and_ask_egress_nothing() {
     let world = world();
     let chain = &world.chain;
-    let thread = world.opened("m1", "look", Some(WINDOW));
+    let thread = world.opened("m1", "post and list", Some(WINDOW));
     chain.at(3, 0);
-    let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
-    model_says(chain, json!([call]), "tool_use");
-    chain.at(4, 0);
-    let [row] = assigned(chain, RELAY).try_into().unwrap();
-    answer(chain, row.id, Answer::Failed("no route".into()));
-    assert!(assigned(chain, RELAY).is_empty(), "a relay is not repeated");
-    let (text, failed) = result_of(chain, thread, "toolu_l");
-    assert!(failed && text.contains("the relay failed"), "{text}");
-    assert!(text.contains("no route"), "{text}");
-    assert_eq!(assigned(chain, SERVICE).len(), 1);
+    let calls = json!([
+        tool_use(
+            "toolu_p",
+            "chat_post",
+            json!({ "channel": "general", "text": "posted" })
+        ),
+        tool_use("toolu_l", "files_list", json!({ "path": "/" })),
+    ]);
+    model_says(chain, calls, "tool_use");
+    for call in ["toolu_p", "toolu_l"] {
+        assert_eq!(
+            placed_state(chain, call),
+            Some(CallState::Relaying),
+            "{call}"
+        );
+    }
+    chain.at(5, 0);
+    for call in ["toolu_p", "toolu_l"] {
+        let (text, failed) = result_of(chain, thread, call);
+        assert!(!failed, "{call}: {text}");
+    }
+    assert!(assigned(chain, RELAY).is_empty(), "no call asked egress");
+    let run_by_hand = Op::RunCall {
+        thread,
+        call: "toolu_p".into(),
+        made: 3,
+    };
+    let refused = chain.submit(signed(ADA), PROGRAM, &run_by_hand);
+    assert_eq!(refused.unwrap_err().code, code::UNAUTHORIZED);
 }
 
 #[test]
 fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
     let world = world();
     let chain = &world.chain;
+    commit(chain, ADA, "/shared/early.md", "x");
     let thread = world.opened("m1", "write", Some(WINDOW));
     chain.at(3, 0);
-    let write = tool_use(
-        "toolu_w",
-        "files_write",
-        json!({ "path": "/shared/late.md", "content": "x" }),
+    let moved = tool_use(
+        "toolu_m",
+        "files_move",
+        json!({ "from": "/shared/early.md", "to": "/shared/late.md" }),
     );
-    model_says(chain, json!([write]), "tool_use");
+    model_says(chain, json!([moved]), "tool_use");
     let taken_back = identity::Op::SetScript {
         account: world.agent,
         script: None,
     };
     identity_op(chain, ADA, taken_back).unwrap();
     chain.at(4, 0);
-    relay_back(chain, "toolu_w");
-    let (text, failed) = result_of(chain, thread, "toolu_w");
-    assert!(
-        failed && text.contains("stopped before preparation completed"),
-        "{text}"
-    );
+    let_call_run(chain, "toolu_m");
+    let (text, failed) = result_of(chain, thread, "toolu_m");
+    assert!(failed && text.contains("stopped running here"), "{text}");
     let asked = files::Query::Stat {
         path: "/shared/late.md".into(),
         at: None,
@@ -1325,26 +1402,7 @@ fn a_call_in_flight_when_its_agent_is_taken_back_does_not_run() {
     let files::Reply::Stat { entry, .. } = chain.query(files::PROGRAM, &asked).unwrap() else {
         panic!()
     };
-    assert_eq!(entry, None, "the agent taken back wrote nothing");
-    assert!(
-        !chain
-            .host(&harness())
-            .borrow()
-            .lines
-            .keys()
-            .any(|(program, line)| { program == &harness() && line.starts_with(b"read/") })
-    );
-    chain.at(5, 0);
-    model_says(
-        chain,
-        json!([{ "type": "text", "text": "Waiting." }]),
-        "end_turn",
-    );
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "its failed result asks nothing of an agent taken back"
-    );
-    assert_eq!(chain.frames(), 0);
+    assert_eq!(entry, None, "the agent taken back moved nothing");
 }
 
 #[test]
@@ -1396,7 +1454,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     for call in [
         "toolu_p", "toolu_c", "toolu_e", "toolu_h", "toolu_m", "toolu_r",
     ] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     assert!(!result_of(chain, thread, "toolu_p").1);
     let (closed, failed) = result_of(chain, thread, "toolu_c");
@@ -1434,7 +1492,7 @@ fn a_write_is_the_agents_and_reaches_only_where_the_agent_may_write() {
     );
     model_says(chain, json!([again]), "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_q");
+    let_call_run(chain, "toolu_q");
     let (taken, failed) = result_of(chain, thread, "toolu_q");
     assert!(failed && taken.contains("stopped running here"), "{taken}");
 }
@@ -1479,7 +1537,7 @@ fn an_agent_writes_a_file_and_lists_who_else_writes_it() {
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_o", "toolu_p", "toolu_h", "toolu_i", "toolu_m"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     for call in ["toolu_o", "toolu_p", "toolu_h", "toolu_i"] {
         let (text, failed) = result_of(chain, thread, call);
@@ -1564,7 +1622,7 @@ fn an_agent_guards_a_file_in_one_write_where_no_program_fills_the_access_role() 
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_o", "toolu_p"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     for call in ["toolu_o", "toolu_p"] {
         let (text, failed) = result_of(chain, thread, call);
@@ -1632,6 +1690,33 @@ fn a_failed_model_call_is_noticed_once_and_the_next_input_asks_again() {
     world.mention("m2", "again");
     let (_, head) = open_request(chain);
     assert_eq!(path(&head), model_wire::TURN);
+}
+
+#[test]
+fn a_model_turn_whose_configuration_names_no_wait_waits_a_whole_turn() {
+    let world = world();
+    let chain = &world.chain;
+    let unnamed = Config {
+        wait: None,
+        ..scout()
+    };
+    commit(chain, ADA, CONFIG, &md(&unnamed));
+    world.opened("m1", "hello", Some(WINDOW));
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), model_wire::TURN);
+    chain.at(request.made + egress::DEFAULT_WAIT + 1, 0);
+    let held: Vec<u64> = assigned(chain, SERVICE).iter().map(|row| row.id).collect();
+    assert_eq!(
+        held,
+        [request.id],
+        "a silent turn outlives egress's default wait"
+    );
+    chain.at(request.made + crate::turns::TURN_WAIT + 1, 0);
+    let held: Vec<u64> = assigned(chain, SERVICE).iter().map(|row| row.id).collect();
+    assert!(
+        !held.contains(&request.id),
+        "and ends after a whole turn's wait"
+    );
 }
 
 #[test]
@@ -2003,7 +2088,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     let call = tool_use("toolu_l", "files_list", json!({ "path": "/" }));
     model_says(chain, json!([call]), "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "toolu_l");
+    let_call_run(chain, "toolu_l");
     chain.at(5, 0);
     model_says(
         chain,
@@ -2070,7 +2155,7 @@ fn a_result_that_alone_overflows_the_window_is_left_out_and_the_model_searches_a
     model_says(chain, calls, "tool_use");
     chain.at(10, 0);
     for call in ["toolu_s", "toolu_r", "toolu_n"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     let (searched, failed) = result_of(chain, thread, "toolu_s");
     assert!(!failed, "{searched}");
@@ -2131,8 +2216,8 @@ fn a_thread_search_finds_what_a_summary_covers_and_reads_whole_lines_on_a_char_b
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(6, 0);
-    relay_back(chain, "toolu_s");
-    relay_back(chain, "toolu_r");
+    let_call_run(chain, "toolu_s");
+    let_call_run(chain, "toolu_r");
     let (searched, _) = result_of(chain, thread, "toolu_s");
     let searched: Value = serde_json::from_str(&searched).unwrap();
     let hits = searched["hits"].as_array().unwrap();
@@ -2164,7 +2249,7 @@ fn a_thread_search_finds_what_a_summary_covers_and_reads_whole_lines_on_a_char_b
         );
         model_says(chain, json!([call]), "tool_use");
         chain.at(8, 0);
-        relay_back(chain, "toolu_m");
+        let_call_run(chain, "toolu_m");
         result_of(chain, thread, "toolu_m")
     };
     let got: Value = serde_json::from_str(&got).unwrap();

@@ -1,13 +1,13 @@
-//! What crosspond keeps: this network's id, each link and the links under each name, the packets
-//! owed to each linked network and their status with the low-water mark of its acks, receipts and
-//! settled rows of packets taken, the ports, the names heard, and the runs whose replies settle.
+//! What crosspond keeps: this network's id, each link and the links by name, the packets owed to
+//! each linked network with their status and its acks' low-water mark, receipts and settled rows
+//! of packets taken, the ports, the names and aliases heard, and the runs whose replies settle.
 use abi::Refusal;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Item, Map, Set};
 
 #[cfg(feature = "program")]
 use crate::Settled;
-use crate::{AccountNumber, CertificateKind, NetworkId, Packet, Status};
+use crate::{AccountNumber, CertificateKind, Foreign, Holder, NetworkId, Packet, Status};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Trusted {
@@ -45,6 +45,7 @@ pub(crate) struct Parked {
 }
 
 pub(crate) const HOME: Item<NetworkId> = Item::new("home");
+pub(crate) const HOLDER: Item<Holder> = Item::new("holder");
 pub(crate) const LINKS: Map<NetworkId, LinkRow> = Map::new("link/");
 pub(crate) const LINKED: Set<(String, NetworkId)> = Set::new("linked/");
 pub(crate) const OUTBOX: Map<(NetworkId, u64), Packet> = Map::new("out/");
@@ -59,5 +60,6 @@ pub(crate) const PRUNED: Map<NetworkId, u64> = Map::new("pruned/");
 pub(crate) const PORTS: Map<String, Vec<NetworkId>> = Map::new("port/");
 pub(crate) const NAMES: Map<(NetworkId, AccountNumber), String> = Map::new("name/");
 pub(crate) const NAMED: Set<(NetworkId, String, AccountNumber)> = Set::new("named/");
+pub(crate) const ALIASES: Map<AccountNumber, Foreign> = Map::new("alias/");
 #[cfg(feature = "program")]
 pub(crate) const REPLIES: Map<(String, u64), Parked> = Map::new("reply/");

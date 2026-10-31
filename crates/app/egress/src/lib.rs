@@ -27,6 +27,30 @@ pub mod tables {
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub const PROGRAM: &str = "egress";
+pub const BOX: &str = "box-";
+
+pub fn box_service(key: &[u8]) -> String {
+    format!("{BOX}{}", abi::hex(key))
+}
+
+pub fn box_key(service: &str) -> Option<Vec<u8>> {
+    let hex = service.strip_prefix(BOX)?.as_bytes();
+    if hex.len() != 64 {
+        return None;
+    }
+    let nibble = |byte: u8| match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        _ => None,
+    };
+    hex.chunks(2)
+        .map(|pair| Some(nibble(pair[0])? << 4 | nibble(pair[1])?))
+        .collect()
+}
+
+pub fn names_a_key(service: &str) -> bool {
+    box_key(service).is_some()
+}
 pub const EXPIRED: &str = "egress_expired";
 pub const STREAM_CUT: &str = "egress_stream_cut";
 
@@ -80,6 +104,7 @@ pub struct Route {
     pub class: String,
     pub segment: u32,
     pub account: AccountNumber,
+    pub labels: Vec<resources::Selector>,
 }
 
 #[derive(
@@ -216,6 +241,7 @@ pub fn describe(op: &Op) -> describe::Description {
             let field = match answer {
                 Answer::Output(output) => field("output", Value::count(output.len() as u64)),
                 Answer::Failed(reason) => field("failed", Value::text(reason)),
+                Answer::Declined(reason) => field("declined", Value::text(reason)),
             };
             (format!("Answer request {id}"), vec![field])
         }
@@ -271,6 +297,7 @@ fn delivered(delivery: &Delivery) -> &'static str {
     match delivery {
         Delivery::Whole => "whole",
         Delivery::Events { .. } => "events",
+        Delivery::Batches { .. } => "event batches",
     }
 }
 

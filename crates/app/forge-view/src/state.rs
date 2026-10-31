@@ -17,7 +17,7 @@ pub(crate) struct Talk {
 
 impl Talk {
     pub(crate) fn of(change: &forge::Change) -> Option<Self> {
-        let own = chat::namespace::program(&change.channel) == Some(forge::PROGRAM);
+        let own = chat::namespace::is_of(&change.channel, forge::PROGRAM);
         own.then(|| Talk {
             channel: change.channel.clone(),
         })
@@ -48,6 +48,7 @@ pub struct Forge {
     #[serde(skip)]
     pub(crate) badge: Option<i64>,
     pub(crate) layout: Layout,
+    pub(crate) editor: crate::editor::Editor,
     #[serde(skip)]
     pub(crate) data: BTreeMap<Query, Loadable<Rc<Reply>>>,
     #[serde(skip)]
@@ -182,6 +183,8 @@ pub(crate) struct Nav {
     pub linked: Option<Vec<String>>,
     #[serde(skip)]
     pub gone: Option<(String, String)>,
+    #[serde(skip)]
+    pub marked: Option<(Vec<u8>, usize, usize)>,
     pub commit: Option<String>,
     pub change: Option<u64>,
     pub change_tab: ChangeTab,
@@ -574,6 +577,8 @@ pub(crate) struct Layout {
     pub width: f32,
     #[serde(skip)]
     pub height: f32,
+    #[serde(skip, default = "root_size")]
+    pub rem: f32,
     /// the repositories rail
     pub tree: f32,
     /// the Code tab's file tree
@@ -587,11 +592,22 @@ impl Default for Layout {
         Self {
             width: 0.,
             height: 0.,
+            rem: root_size(),
             tree: 220.,
             files: 300.,
             tree_open: false,
             dock_open: false,
         }
+    }
+}
+
+fn root_size() -> f32 {
+    view::design::ROOT as f32
+}
+
+impl Layout {
+    pub(crate) fn pixels(&self, size: view::Rems) -> Pixels {
+        size.to_pixels(px(self.rem))
     }
 }
 

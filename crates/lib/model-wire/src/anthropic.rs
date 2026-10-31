@@ -5,13 +5,14 @@ use serde_json::{Map, Value, json};
 
 use crate::budget::{Budget, Window, header};
 use crate::{
-    Block, Class, Event, Failure, Lane, Message, Model, Pictures, Reply, Request, ServerTool,
-    Shown, Stop, Summarized, Thinking, Usage, UserBlock,
+    Block, Class, Event, Failure, Lane, Message, Model, Offered, Pictures, Reply, Request,
+    ServerTool, Shown, Stop, Summarized, Thinking, Usage, UserBlock,
 };
 
 pub const PROVIDER: &str = "anthropic";
 pub const MESSAGES: &str = "/v1/messages";
 pub const VERSION: &str = "2023-06-01";
+pub const LISTED: &str = "/v1/models?limit=1000";
 pub const COMPACTION_BETA: &str = "compact-2026-09-04";
 const WEB_SEARCH: &str = "web_search_20250305";
 const WEB_FETCH: &str = "web_fetch_20250910";
@@ -48,6 +49,18 @@ pub fn model_headers() -> Vec<(String, String)> {
     vec![("anthropic-version".to_owned(), VERSION.to_owned())]
 }
 
+pub fn offered(body: &[u8]) -> Option<Vec<Offered>> {
+    let value: Value = serde_json::from_slice(body).ok()?;
+    let rows = value.get("data")?.as_array()?;
+    let offered = rows.iter().filter_map(|row| {
+        let id = row.get("id")?.as_str()?.to_owned();
+        let name = row.get("display_name").and_then(Value::as_str);
+        let name = name.unwrap_or(&id).to_owned();
+        Some(Offered { id, name })
+    });
+    Some(offered.collect())
+}
+
 fn carries_compaction(request: &Request) -> bool {
     request.messages.iter().any(|message| match message {
         Message::Assistant { lane, blocks } => {
@@ -67,7 +80,7 @@ fn carries_compaction(request: &Request) -> bool {
 }
 
 fn cached() -> Value {
-    json!({ "type": "ephemeral" })
+    json!({ "type": "ephemeral", "ttl": "1h" })
 }
 
 fn mark(block: Option<&mut Value>) {
@@ -430,7 +443,7 @@ pub fn last_pass(usage: &Value) -> Option<u64> {
     Some(counted.iter().filter_map(|key| pass[*key].as_u64()).sum())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Forming {
     Nothing,
     Kept { index: u64 },
@@ -438,7 +451,7 @@ enum Forming {
 }
 
 // a streamed reply as it folds: the blocks so far and the block forming, by the provider's index
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Fold {
     asked: String,
     model: String,
@@ -749,6 +762,8 @@ pub fn summarized(
         .filter_map(|iteration| iteration["output_tokens"].as_u64())
         .sum();
     Ok(Summarized {
+        model: value["model"].as_str().map(str::to_owned),
+        usage: summary_usage(&value["usage"]),
         text: text_of(block, "content"),
         sealed: Some(Value::Object(present).to_string()),
         lane: Lane::of(PROVIDER, asked),
@@ -783,4 +798,34 @@ pub fn model(
             most_side: IMAGE_SIDE,
         }),
     })
+}
+
+pub fn summary_usage(value: &Value) -> Option<Usage> {
+    fn reported(value: &Value) -> Option<Usage> {
+        Some(Usage {
+            input: value["input_tokens"].as_u64()?,
+            output: value["output_tokens"].as_u64()?,
+            cache_read: value["cache_read_input_tokens"]
+                .as_u64()
+                .unwrap_or_default(),
+            cache_write: value["cache_creation_input_tokens"]
+                .as_u64()
+                .unwrap_or_default(),
+        })
+    }
+    if let Some(usage) = reported(value) {
+        return Some(usage);
+    }
+    let iterations = value["iterations"]
+        .as_array()
+        .filter(|items| !items.is_empty())?;
+    let mut usage = Usage::default();
+    for iteration in iterations {
+        let part = reported(iteration)?;
+        usage.input = usage.input.checked_add(part.input)?;
+        usage.output = usage.output.checked_add(part.output)?;
+        usage.cache_read = usage.cache_read.checked_add(part.cache_read)?;
+        usage.cache_write = usage.cache_write.checked_add(part.cache_write)?;
+    }
+    Some(usage)
 }

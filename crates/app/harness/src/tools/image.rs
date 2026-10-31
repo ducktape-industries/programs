@@ -1,6 +1,6 @@
 //! `image_view`: show the model an image file of `files` as it is at a snapshot. The result names
-//! the file, and the image itself comes beside it, read again from files whenever a request is
-//! built (`pictures.rs`), so no row holds its bytes.
+//! the file, and the image itself comes beside it, read again from files and scaled whenever a
+//! request is built (`pictures.rs`), so no row holds its bytes.
 use ::program::{Error, ExecCtx, invalid, not_found};
 use files::{EntryInfo, Node, Query, Reply};
 use serde::Deserialize;
@@ -20,7 +20,7 @@ pub(crate) struct View;
 
 impl Tool for View {
     const NAME: &'static str = "image_view";
-    const DESCRIPTION: &'static str = "Look at an image file of the network's filesystem (png, jpeg, gif or webp): the result names it, and the image itself comes with it. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
+    const DESCRIPTION: &'static str = "Look at an image file of the network's filesystem (png, jpeg, gif or webp): the result names it, and the image itself comes with it, scaled to at most 1568 px on its longest side and sent as a JPEG when that is fewer bytes than the file. It stays in your context until the conversation is summarized, or until the model refuses a request over its images, after which it reads as words. An image kept elsewhere, such as a screenshot, is copied into files first, then viewed here.";
     type Args = ViewArgs;
 
     fn schema() -> Value {

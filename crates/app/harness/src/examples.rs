@@ -1,11 +1,18 @@
 //! A working value of each harness op and query an agent or a person sends, as `#[tool_op]` and
 //! `#[tool_query]` name them; the ops other programs deliver take the example the schema makes.
-use crate::{Op, PageRequest, Place, Query, Wire};
+use crate::{BlobId, Body, Op, PageRequest, Partial, Place, Principal, Query, Said, Wire};
 
 fn page() -> PageRequest {
     PageRequest {
         after: None,
         limit: Some(20),
+    }
+}
+
+pub(crate) fn context() -> Query {
+    Query::Context {
+        thread: 144,
+        largest: 10,
     }
 }
 
@@ -15,6 +22,15 @@ pub(crate) fn close() -> Op {
 
 pub(crate) fn renew() -> Op {
     Op::Renew { thread: 144 }
+}
+
+pub(crate) fn bind() -> Op {
+    Op::Bind {
+        thread: 144,
+        place: Place::Channel {
+            channel: "j-111".into(),
+        },
+    }
 }
 
 pub(crate) fn new_thread() -> Op {
@@ -223,6 +239,47 @@ pub(crate) fn set_route() -> Op {
     }
 }
 
+pub(crate) fn serve_managed() -> Op {
+    Op::ServeManaged {
+        service: "relay-eddy".into(),
+        managed_only: true,
+    }
+}
+
+pub(crate) fn share_service() -> Op {
+    Op::ShareService {
+        service: "relay-eddy".into(),
+        accounts: vec![15],
+    }
+}
+
+pub(crate) fn set_context() -> Op {
+    Op::SetContext {
+        root: "/shared/network".into(),
+    }
+}
+
+pub(crate) fn channel_tallies() -> Query {
+    Query::ChannelTallies {
+        channels: vec!["j-803".into()],
+        page: page(),
+    }
+}
+
+pub(crate) fn thread_places() -> Query {
+    Query::ThreadPlaces {
+        conversations: vec![2585],
+        page: page(),
+    }
+}
+
+pub(crate) fn service_kept() -> Query {
+    Query::ServiceKept {
+        service: "relay-eddy".into(),
+        page: page(),
+    }
+}
+
 pub(crate) fn remove_route() -> Op {
     Op::RemoveRoute {
         provider: "openai".into(),
@@ -237,6 +294,19 @@ pub(crate) fn provider_route() -> Query {
 
 pub(crate) fn provider_routes() -> Query {
     Query::ProviderRoutes { page: page() }
+}
+
+pub(crate) fn list_models() -> Op {
+    Op::ListModels {
+        provider: "anthropic".into(),
+    }
+}
+
+pub(crate) fn provider_models() -> Query {
+    Query::ProviderModels {
+        provider: "anthropic".into(),
+        page: page(),
+    }
 }
 
 pub(crate) fn final_errors() -> Query {
@@ -277,6 +347,10 @@ pub(crate) fn retire_promises() -> Op {
         after: None,
         limit: 20,
     }
+}
+
+pub(crate) fn retire_waits() -> Op {
+    Op::RetireWaits { ids: vec![22903] }
 }
 
 pub(crate) fn thread_card() -> Query {
@@ -340,9 +414,53 @@ pub(crate) fn post_facts() -> Query {
     }
 }
 
+pub(crate) fn placed() -> Query {
+    Query::Placed { page: page() }
+}
+
 pub(crate) fn tool() -> Query {
     Query::Tool {
         thread: 7,
         call: "toolu_1".into(),
+    }
+}
+
+pub(crate) fn replied() -> Query {
+    Query::Replied {
+        thread: 7,
+        call: "toolu_1".into(),
+        reply: BlobId::Sha256([0; 32]),
+    }
+}
+
+pub(crate) fn open_external() -> Op {
+    Op::OpenExternal {
+        agent: 24,
+        place: "chat/j-111".into(),
+        topic: "Fixing the flaky test".into(),
+    }
+}
+
+pub(crate) fn record() -> Op {
+    Op::Record {
+        thread: 144,
+        from: 0,
+        bodies: vec![
+            Body::Post {
+                author: Principal::Account(18),
+                text: "Fix the flaky test".into(),
+            },
+            Body::Notice {
+                text: "Session started on a cloud VM".into(),
+            },
+        ],
+        forming: Some(Partial {
+            said: vec![Said::ToolUse {
+                id: "toolu_1".into(),
+                name: "Bash".into(),
+                input: "{\"command\":\"cargo test\"}".into(),
+            }],
+            ..Partial::new(Wire::Harness)
+        }),
     }
 }

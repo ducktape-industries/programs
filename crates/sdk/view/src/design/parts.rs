@@ -1,0 +1,337 @@
+//! The parts a desktop pane reads its state by: a number under its label
+//! ([`figure`]), a meter in the Agents form ([`meter`]) and a state as a dot
+//! and a word ([`status`]).
+use super::{Ladder, rem, space};
+use crate::prelude::*;
+use crate::{Div, FontWeight, Hsla, Rems, Stateful};
+
+const DOT: Rems = rem(6.);
+const TRACK: Rems = rem(4.);
+const WARNING_FROM: f32 = 0.8;
+const DANGER_FROM: f32 = 1.;
+
+/// What a state means, which picks its dot's colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    /// Working as it should: ready, in sync, passed.
+    Good,
+    /// Wants a look soon: behind, stopping, missed.
+    Warning,
+    /// Broken, refused or used up: failed, lost, spent.
+    Danger,
+    /// No judgement either way: idle, usable, waiting.
+    Quiet,
+}
+
+impl Tone {
+    fn colour(self, theme: &Theme) -> Hsla {
+        match self {
+            Tone::Good => theme.success,
+            Tone::Warning => theme.warning,
+            Tone::Danger => theme.danger,
+            Tone::Quiet => theme.faint,
+        }
+    }
+}
+
+pub fn status(
+    id: impl Into<ElementId>,
+    word: impl Into<SharedString>,
+    tone: Tone,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(space::XS)
+        .text_color(theme.foreground)
+        .child(
+            div()
+                .flex_none()
+                .size(DOT)
+                .rounded_full()
+                .bg(tone.colour(theme)),
+        )
+        .child(word.into())
+}
+
+pub fn figure(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    value: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Figure {
+    Figure {
+        id: id.into(),
+        label: label.into(),
+        value: value.into(),
+        note: None,
+        ladder: *ladder,
+        theme: *theme,
+    }
+}
+
+/// A number with its sentence-case label above it and, if it needs one, a
+/// note under it, the number in the UI face.
+pub struct Figure {
+    id: ElementId,
+    label: SharedString,
+    value: SharedString,
+    note: Option<SharedString>,
+    ladder: Ladder,
+    theme: Theme,
+}
+
+impl Figure {
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+}
+
+impl IntoElement for Figure {
+    type Element = Stateful<Div>;
+    fn into_element(self) -> Self::Element {
+        let (ladder, theme) = (self.ladder, self.theme);
+        div()
+            .id(self.id)
+            .flex()
+            .flex_col()
+            .gap(space::XXS)
+            .min_w_0()
+            .child(
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(self.label),
+            )
+            .child(
+                div()
+                    .text_type(ladder.title)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(theme.foreground)
+                    .child(self.value),
+            )
+            .children(self.note.map(|note| {
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(note)
+            }))
+    }
+}
+
+pub fn meter(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    reading: impl Into<SharedString>,
+    share: f32,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Meter {
+    Meter {
+        id: id.into(),
+        label: label.into(),
+        reading: reading.into(),
+        share: match share.is_nan() {
+            true => 0.,
+            false => share.clamp(0., 1.),
+        },
+        note: None,
+        tone: None,
+        stop: None,
+        ladder: *ladder,
+        theme: *theme,
+    }
+}
+
+/// What a share of a limit measures and its reading on one line, a full
+/// width bar under them that turns the warning colour from 80% and the
+/// danger colour when used up, and a note under the bar if it needs one.
+pub struct Meter {
+    id: ElementId,
+    label: SharedString,
+    reading: SharedString,
+    share: f32,
+    note: Option<SharedString>,
+    tone: Option<Tone>,
+    stop: Option<f32>,
+    ladder: Ladder,
+    theme: Theme,
+}
+
+impl Meter {
+    pub fn note(mut self, note: impl Into<SharedString>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+    pub fn stop(mut self, at: f32) -> Self {
+        self.stop = Some(at.clamp(0., 1.));
+        self
+    }
+}
+
+fn grown(part: Div, share: f32) -> Div {
+    let mut part = part;
+    part.style().flex_grow = Some(share);
+    part
+}
+
+impl IntoElement for Meter {
+    type Element = Stateful<Div>;
+    fn into_element(self) -> Self::Element {
+        let (ladder, theme, share) = (self.ladder, self.theme, self.share);
+        let colour = match (self.tone, share) {
+            (Some(Tone::Good | Tone::Quiet), _) => theme.foreground,
+            (Some(tone), _) => tone.colour(&theme),
+            (None, share) if share >= DANGER_FROM => theme.danger,
+            (None, share) if share >= WARNING_FROM => theme.warning,
+            (None, _) => theme.foreground,
+        };
+        let fill = grown(div().h_full().bg(colour), share)
+            .id(SharedString::from(format!("{}-fill", self.id)));
+        let stop = self.stop.map(|at| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .flex()
+                .child(grown(div(), at))
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{}-stop", self.id)))
+                        .flex_none()
+                        .w(space::HAIR)
+                        .h_full()
+                        .bg(theme.foreground),
+                )
+                .child(grown(div(), 1. - at))
+        });
+        let track = div()
+            .relative()
+            .w_full()
+            .h(TRACK)
+            .flex()
+            .bg(theme.border)
+            .child(fill)
+            .child(grown(div(), 1. - share))
+            .children(stop);
+        let named = div()
+            .flex()
+            .justify_between()
+            .gap(space::XS)
+            .text_type(ladder.caption)
+            .child(div().min_w_0().truncate().child(self.label))
+            .child(div().flex_none().child(self.reading));
+        div()
+            .id(self.id)
+            .flex()
+            .flex_col()
+            .gap(space::HAIR)
+            .min_w_0()
+            .child(named)
+            .child(track)
+            .children(self.note.map(|note| {
+                div()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(note)
+            }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::design::POINTER;
+    use crate::wire;
+
+    fn lower_styled(element: impl IntoElement) -> (wire::Node, wire::Styles) {
+        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| element);
+        (node, styles)
+    }
+
+    fn look(node: &wire::Node, styles: &wire::Styles) -> gpui::StyleRefinement {
+        styles[node.style().expect("a styled node")].clone()
+    }
+
+    #[test]
+    fn a_status_dot_takes_its_tones_colour_and_its_word_the_foreground() {
+        let theme = Theme::light();
+        for (tone, colour) in [
+            (Tone::Good, theme.success),
+            (Tone::Warning, theme.warning),
+            (Tone::Danger, theme.danger),
+            (Tone::Quiet, theme.faint),
+        ] {
+            let (node, styles) = lower_styled(status("state", "Ready", tone, &theme));
+            let [dot, wire::Node::Text(word)] = node.children() else {
+                panic!("a dot and a word: {node:?}");
+            };
+            assert_eq!(look(dot, &styles).background, Some(colour.into()));
+            assert_eq!(word.content, "Ready");
+            assert_eq!(look(&node, &styles).text.color, Some(theme.foreground));
+        }
+    }
+
+    #[test]
+    fn a_meter_told_its_tone_takes_it_and_draws_its_stop_across_the_track() {
+        let theme = Theme::light();
+        let (node, styles) = lower_styled(
+            meter("weekly", "weekly", "40%", 0.4, &POINTER, &theme)
+                .tone(Tone::Danger)
+                .stop(0.9),
+        );
+        let [_, track] = node.children() else {
+            panic!("a named row and a track: {node:?}");
+        };
+        let [fill, _, stop] = track.children() else {
+            panic!("a fill, the rest and a stop: {track:?}");
+        };
+        assert_eq!(look(fill, &styles).background, Some(theme.danger.into()));
+        let [before, mark, after] = stop.children() else {
+            panic!("the stop's offset, its mark and the rest: {stop:?}");
+        };
+        assert_eq!(look(before, &styles).flex_grow, Some(0.9));
+        assert_eq!(
+            look(mark, &styles).background,
+            Some(theme.foreground.into())
+        );
+        assert!((look(after, &styles).flex_grow.unwrap() - 0.1).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_meter_fills_its_share_and_warns_from_80_and_alarms_when_used_up() {
+        let theme = Theme::light();
+        let fill = |share: f32| {
+            let (node, styles) =
+                lower_styled(meter("cpu", "CPU", "1 of 2", share, &POINTER, &theme));
+            let [_, track] = node.children() else {
+                panic!("a named row and a track: {node:?}");
+            };
+            let [fill, rest] = track.children() else {
+                panic!("a fill and the rest: {track:?}");
+            };
+            let (fill, rest) = (look(fill, &styles), look(rest, &styles));
+            (fill.background, fill.flex_grow, rest.flex_grow)
+        };
+        assert_eq!(
+            fill(0.5),
+            (Some(theme.foreground.into()), Some(0.5), Some(0.5))
+        );
+        assert_eq!(fill(0.8).0, Some(theme.warning.into()));
+        assert_eq!(fill(0.99).0, Some(theme.warning.into()));
+        assert_eq!(fill(1.).0, Some(theme.danger.into()));
+        assert_eq!(fill(1.4), (Some(theme.danger.into()), Some(1.), Some(0.)));
+        assert_eq!(fill(-1.).1, Some(0.));
+        assert_eq!(fill(f32::NAN).1, Some(0.));
+    }
+}

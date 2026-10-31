@@ -72,7 +72,11 @@ impl Voting {
 impl Nodes {
     pub(crate) fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
         self.read_reader(session.account, cx);
-        self.chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
+        let chain = Some(session.chain_id).filter(|chain| !chain.is_empty());
+        if self.chain != chain {
+            self.chain = chain;
+            self.network_changed(cx);
+        }
         let signer = design::unhex(&session.signer).filter(|key| !key.is_empty());
         if signer != self.voting.signer {
             self.voting.voices.clear();
@@ -185,12 +189,12 @@ impl Nodes {
     fn vote(&mut self, motion: Motion, cx: &mut Context<Self>) {
         self.voting.busy = true;
         self.voting.outcome = None;
-        self.voting.pressed_on = self.open.clone();
+        self.voting.pressed_on = self.open();
         let ask = cx.host().ask::<Submit<Valset>>(Op::Vote(motion));
         cx.land(ask, |view, answer, cx| {
             view.voting.busy = false;
             let said = said(answer);
-            let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open;
+            let closed = view.voting.pressed_on.is_some() && view.voting.pressed_on != view.open();
             view.voting.outcome = (said.is_err() || !closed).then_some(said);
             view.read_voices(cx);
             cx.notify();
@@ -287,6 +291,7 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                     format!("Hand {program} to accounts {}", listed.join(", "))
                 }
             },
+            Ok(programs::Op::Fold) => "Take in the program changes that have landed".into(),
             Err(_) if op.first() == Some(&0) => {
                 "A plain Schedule the programs role no longer takes".into()
             }

@@ -230,6 +230,9 @@ pub(super) fn gen_web(rng: &mut Rng) -> Node {
         revision: rng.next_u64(),
         commands,
         on_state: rng.next_bool().then(|| rng.next_u64() as u32),
+        serves: vec![gen_url(rng)],
+        on_socket: rng.next_bool().then(|| rng.next_u64() as u32),
+        on_open: rng.next_bool().then(|| rng.next_u64() as u32),
     }
 }
 

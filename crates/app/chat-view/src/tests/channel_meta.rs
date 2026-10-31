@@ -116,6 +116,7 @@ fn channel_metadata_frames() {
     let Some(out) = ::view::testing::screens("CHAT_SCREEN_EXPORT", "chat/channel-meta") else {
         return;
     };
+    let mut manifest = Vec::new();
     for touch in [false, true] {
         let (cx, _view, _) = details(touch, 7);
         let name = if touch {
@@ -128,7 +129,16 @@ fn channel_metadata_frames() {
             serde_json::to_vec(&cx.whole_frame()).unwrap(),
         )
         .unwrap();
+        let (width, height) = cx.viewport();
+        manifest.push(serde_json::json!({
+            "name": name,
+            "width": width as u32,
+            "height": height as u32,
+            "touch": touch,
+        }));
     }
+    let listed = serde_json::to_vec_pretty(&manifest).unwrap();
+    std::fs::write(out.join("channel-meta-manifest.json"), listed).unwrap();
 }
 
 #[test]

@@ -36,6 +36,9 @@ pub struct ChatMessage {
     /// one above, the first unread, or one after a long quiet (see
     /// [`mark_message_groups`]).
     pub show_author: bool,
+    /// The first served row of its day, so its separator is drawn above it
+    /// ([`mark_message_groups`], [`new_day`]).
+    pub opens_day: bool,
     pub initial: String,
     /// the author is an agent: its face wears the agent tint
     pub agent: bool,
@@ -49,6 +52,15 @@ pub struct ChatMessage {
     // a program's own post ([`chat::program_post`]): shown as that program's event, not as a
     // code block
     pub system: Option<SystemLine>,
+    pub origin: Option<Origin>,
+}
+
+/// The conversation an agent's post came from, as the label after its author's name says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    pub conversation: u64,
+    pub label: String,
+    pub tooltip: String,
 }
 
 // A program's own post as the frame draws it: the program, what the line says, and the
@@ -65,7 +77,7 @@ pub struct SystemLine {
 // `<program>:<name>:<n>` and reads `<name> #<n> <event>`: `opened programs 213` is
 // `programs #213 opened`, about `forge:programs:213`.
 pub fn system_line(program: &str, code: &str, channel: &str) -> SystemLine {
-    let own = chat::namespace::program(channel) == Some(program);
+    let own = chat::namespace::is_of(channel, program);
     let about = || {
         let (rest, n) = code.rsplit_once(' ')?;
         let n: u64 = n.parse().ok()?;
@@ -87,6 +99,10 @@ pub fn system_line(program: &str, code: &str, channel: &str) -> SystemLine {
 }
 
 impl ChatMessage {
+    fn conversation(&self) -> Option<u64> {
+        self.origin.as_ref().map(|origin| origin.conversation)
+    }
+
     pub(crate) fn reacted(&self, emoji: &str) -> bool {
         self.reactions
             .iter()
@@ -146,6 +162,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         reply_count: row.reply_count,
         thread: row.thread,
         show_author: true,
+        opens_day: row.time > 0,
         initial: design::initial(&names.member(&row.author)),
         agent: agent(names, &row.author),
         badge: names.badge(&row.author),
@@ -154,6 +171,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         time: row.time,
         reactions: row.reactions,
         system,
+        origin: None,
     }
 }
 
@@ -232,15 +250,10 @@ pub fn day_of(millis: u64) -> u64 {
 }
 
 // The day message `index` opens, as its separator says it ([`day_label`]), when it is the first
-// of its day: a served row whose day differs from the served row above it (or that has none
-// above). Pending rows carry no time and open nothing.
+// of its day as `mark_message_groups` found it.
 pub fn new_day(messages: &[ChatMessage], index: usize, today: Option<u64>) -> Option<String> {
-    let time = messages.get(index)?.time;
-    let above = messages[..index].iter().rev().find(|above| above.time > 0);
-    let opens = time > 0
-        && above
-            .is_none_or(|above| design::local(above.time) / DAY_MS != design::local(time) / DAY_MS);
-    opens.then(|| day_label(time, today))
+    let message = messages.get(index)?;
+    message.opens_day.then(|| day_label(message.time, today))
 }
 
 // A day as both designs' separators say it: Today and Yesterday by `today`, the chain's day in
@@ -255,17 +268,23 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 }
 
 /// Slack-style grouping: a message shows its author header only when it
-/// opens a run. Deleted messages, the unread divider, and a quiet longer
-/// than [`GROUP_GAP_MS`] always break a run.
+/// opens a run. Deleted messages, the unread divider, another of an agent's
+/// conversations, and a quiet longer than [`GROUP_GAP_MS`] always break a run.
+/// A served row whose day differs from the served row above it (or that has
+/// none above) opens its day; pending rows carry no time and open nothing.
 pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) {
     let unread = unread_seq(messages, boundary);
     for index in 0..messages.len() {
         let this = &messages[index];
+        let served_above = messages[..index].iter().rev().find(|above| above.time > 0);
+        let opens_day = this.time > 0
+            && served_above.is_none_or(|above| day_of(above.time) != day_of(this.time));
         let opens = index.checked_sub(1).is_none_or(|i| {
             let above = &messages[i];
             this.deleted
                 || above.deleted
                 || above.from != this.from
+                || above.conversation() != this.conversation()
                 || unread == Some(this.seq)
                 || this.time.saturating_sub(above.time) > GROUP_GAP_MS
                 || (above.time > 0
@@ -273,16 +292,27 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
                     && design::local(above.time) / DAY_MS != design::local(this.time) / DAY_MS)
         });
         messages[index].show_author = opens;
+        messages[index].opens_day = opens_day;
     }
 }
 
 /// The message as one run of plain text — the copy range's lines and the
 /// search hit's preview. A mention reads as the NAME it addresses.
 pub fn message_body(blocks: &[Block], names: &Names) -> String {
-    let blocks = chat::citations::normalize(blocks, &[]);
+    body_text(&chat::citations::normalize(blocks, &[]), names)
+}
+
+fn body_text(blocks: &[Block], names: &Names) -> String {
     blocks
         .iter()
         .map(|block| match block {
+            Block::Details { summary, blocks } => {
+                let pieces = [span_text(summary, names), body_text(blocks, names)];
+                let said: Vec<String> = (pieces.into_iter())
+                    .filter(|piece| !piece.is_empty())
+                    .collect();
+                said.join("\n")
+            }
             Block::Paragraph(spans) => span_text(spans, names),
             Block::Quote(spans) => format!("“{}”", span_text(spans, names)),
             Block::Code { lang, text } => match lang {
@@ -309,6 +339,11 @@ fn editable_markdown_with_mention_ids(blocks: &[Block]) -> String {
                 format!("```{}\n{text}\n```", lang.clone().unwrap_or_default())
             }
             Block::Divider => "---".to_owned(),
+            Block::Details { summary, blocks } => format!(
+                "<details>\n<summary>{}</summary>\n{}\n</details>",
+                draft_spans(summary),
+                editable_markdown_with_mention_ids(blocks)
+            ),
             Block::Attachment(_) | Block::Notice(_) | Block::Citations(_) => String::new(),
         })
         .collect::<Vec<_>>()
@@ -376,37 +411,82 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
     if spans.iter().all(|span| span.marks.is_empty()) {
         return Vec::new();
     }
-    spans
-        .iter()
-        .filter_map(|span| {
-            let text = span_display(span, names);
-            if text.is_empty() {
-                return None;
-            }
-            let link = span.marks.iter().find_map(|mark| match mark {
-                Mark::Link(url) => Some(url.clone()),
-                _ => None,
-            });
-            let mention = span.marks.iter().find_map(|mark| match mark {
-                Mark::Mention(Principal::Account(account)) => Some(account.to_string()),
-                Mark::Mention(_) => Some(String::new()),
-                _ => None,
-            });
-            let bold = span.marks.contains(&Mark::Bold);
-            let italic = span.marks.contains(&Mark::Italic);
-            let code = span.marks.contains(&Mark::Code);
-            let style = match (link, mention, bold, italic) {
-                (Some(url), _, _, _) => SpanStyle::Link(url),
-                (None, Some(account), _, _) => SpanStyle::Mention(account),
-                (None, None, _, _) if code => SpanStyle::Code,
-                (None, None, true, true) => SpanStyle::BoldItalic,
-                (None, None, true, false) => SpanStyle::Bold,
-                (None, None, false, true) => SpanStyle::Italic,
-                (None, None, false, false) => SpanStyle::Plain,
+    let mut styled: Vec<ChatSpan> = Vec::new();
+    for span in spans {
+        let mut text = span_display(span, names);
+        if text.is_empty() {
+            continue;
+        }
+        let is_reference = span
+            .marks
+            .iter()
+            .any(|mark| matches!(mark, Mark::Citation(_)));
+        let raised = is_reference.then(|| raised_figures(&text)).flatten();
+        if let Some(figures) = raised {
+            hug_preceding_text(&mut styled);
+            let follows_raised_figures = styled
+                .last()
+                .is_some_and(|preceding| preceding.text.ends_with(SUPERSCRIPT_FIGURES));
+            text = if follows_raised_figures {
+                format!("\u{2009}{figures}")
+            } else {
+                figures
             };
-            Some(ChatSpan { text, style })
+        }
+        let link = span.marks.iter().find_map(|mark| match mark {
+            Mark::Link(url) => Some(url.clone()),
+            _ => None,
+        });
+        let mention = span.marks.iter().find_map(|mark| match mark {
+            Mark::Mention(Principal::Account(account)) => Some(account.to_string()),
+            Mark::Mention(_) => Some(String::new()),
+            _ => None,
+        });
+        let bold = span.marks.contains(&Mark::Bold);
+        let italic = span.marks.contains(&Mark::Italic);
+        let code = span.marks.contains(&Mark::Code);
+        let style = match (link, mention, bold, italic) {
+            (Some(url), _, _, _) => SpanStyle::Link(url),
+            (None, Some(account), _, _) => SpanStyle::Mention(account),
+            (None, None, _, _) if code => SpanStyle::Code,
+            (None, None, true, true) => SpanStyle::BoldItalic,
+            (None, None, true, false) => SpanStyle::Bold,
+            (None, None, false, true) => SpanStyle::Italic,
+            (None, None, false, false) => SpanStyle::Plain,
+        };
+        styled.push(ChatSpan { text, style });
+    }
+    styled
+}
+
+const SUPERSCRIPT_FIGURES: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+
+fn raised_figures(reference: &str) -> Option<String> {
+    let number = reference.strip_prefix('[')?.strip_suffix(']')?;
+    if number.is_empty() {
+        return None;
+    }
+    number
+        .chars()
+        .map(|figure| {
+            figure
+                .to_digit(10)
+                .map(|digit| SUPERSCRIPT_FIGURES[digit as usize])
         })
         .collect()
+}
+
+fn hug_preceding_text(styled: &mut Vec<ChatSpan>) {
+    let Some(preceding) = styled.last_mut() else {
+        return;
+    };
+    if preceding.style == SpanStyle::Code {
+        return;
+    }
+    preceding.text.truncate(preceding.text.trim_end().len());
+    if preceding.text.is_empty() {
+        styled.pop();
+    }
 }
 
 /// Spans to text; a mention plate shows the account's current name.
@@ -447,15 +527,117 @@ impl Run {
     }
 }
 
+/// A line of a message's text as a frame draws it: its runs in one text, or, where it names a
+/// custom emoji, its words and pictures flowing in a wrapping row.
 #[cfg(not(feature = "notifier"))]
-pub(crate) fn line(
+pub(crate) enum Line {
+    Text(InteractiveText),
+    Flow(view::Stateful<view::Div>),
+}
+
+#[cfg(not(feature = "notifier"))]
+impl Styled for Line {
+    fn style(&mut self) -> &mut view::StyleRefinement {
+        match self {
+            Line::Text(text) => text.style(),
+            Line::Flow(flow) => flow.style(),
+        }
+    }
+}
+
+#[cfg(not(feature = "notifier"))]
+impl IntoElement for Line {
+    type Element = AnyElement;
+
+    fn into_element(self) -> AnyElement {
+        match self {
+            Line::Text(text) => text.into_any_element(),
+            Line::Flow(flow) => flow.into_any_element(),
+        }
+    }
+}
+
+#[cfg(not(feature = "notifier"))]
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn drawn_line(
     id: ElementId,
     spans: &[Span],
     names: &Names,
+    custom: &crate::custom::Custom,
+    found: &crate::find::Found,
+    height: view::Rems,
     cx: &mut Context<Chat>,
     run: impl Fn(&ChatSpan) -> Run,
+) -> Line {
+    let mut styled = styled_spans(spans, names);
+    if styled.is_empty() {
+        styled = vec![ChatSpan {
+            text: span_text(spans, names),
+            style: SpanStyle::Plain,
+        }];
+    }
+    let shows = styled
+        .iter()
+        .any(|span| span.style != SpanStyle::Code && custom.shows(&span.text));
+    if !shows {
+        return Line::Text(marked_line(id, spans, names, found, cx, run));
+    }
+    let mut flow = div()
+        .id(id.clone())
+        .w_full()
+        .flex()
+        .flex_wrap()
+        .items_center();
+    let mut at = 0;
+    for span in &styled {
+        let drawn = run(span);
+        let pieces = match span.style == SpanStyle::Code {
+            true => vec![crate::custom::Piece::Text(drawn.text.clone())],
+            false => custom.pieces(&drawn.text),
+        };
+        for piece in pieces {
+            at += 1;
+            flow = match piece {
+                crate::custom::Piece::Break => flow.child(div().w_full()),
+                crate::custom::Piece::Emoji { shown, picture } => {
+                    flow.child(crate::custom::picture(&shown, &picture, height))
+                }
+                crate::custom::Piece::Text(text) => {
+                    let piece = ElementId::Name(format!("{id}-{at}").into());
+                    flow.child(word(piece, text, &drawn, found, cx))
+                }
+            };
+        }
+    }
+    Line::Flow(flow)
+}
+
+#[cfg(not(feature = "notifier"))]
+fn word(
+    id: ElementId,
+    text: String,
+    drawn: &Run,
+    found: &crate::find::Found,
+    cx: &mut Context<Chat>,
 ) -> InteractiveText {
-    marked_line(id, spans, names, &crate::find::Found::default(), cx, run)
+    let range = 0..text.len();
+    let highlights = found.marks(&text, vec![(range.clone(), drawn.style)]);
+    let mono = match drawn.mono {
+        true => vec![(range.clone(), design::fonts::FAMILY_MONO.into())],
+        false => Vec::new(),
+    };
+    let styled = StyledText::new(text)
+        .with_highlights(highlights)
+        .with_font_family_overrides(mono);
+    let word = InteractiveText::new(id, styled);
+    let Some(target) = drawn.target.clone() else {
+        return word;
+    };
+    let open = cx.processor(move |chat, _: usize, _window, cx| {
+        cx.notify();
+        chat.open_link(target.clone(), cx);
+    });
+    word.on_click(vec![range], open)
 }
 
 #[cfg(not(feature = "notifier"))]
@@ -503,7 +685,7 @@ pub(crate) fn marked_line(
     let open = cx.processor(move |chat, index: usize, _window, cx| {
         if let Some(target) = targets.get(index) {
             cx.notify();
-            chat.open_pressed(target.clone(), cx);
+            chat.open_link(target.clone(), cx);
         }
     });
     InteractiveText::new(id, styled)

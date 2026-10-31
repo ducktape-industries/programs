@@ -2,7 +2,14 @@
 use super::*;
 
 fn coordinates(base: &[u8], target: &[u8], change: &[u8]) -> Vec<Hunk> {
-    diff3_marked(base, target, change, 100).unwrap().hunks
+    let hunks = diff3_marked(base, target, change, 100).unwrap().hunks;
+    let placed = |hunk: Hunk| Hunk {
+        base_text: Vec::new(),
+        target_text: Vec::new(),
+        change_text: Vec::new(),
+        ..hunk
+    };
+    hunks.into_iter().map(placed).collect()
 }
 
 fn hunk(
@@ -17,7 +24,29 @@ fn hunk(
         base: range(base),
         target: range(target),
         change: range(change),
+        base_text: Vec::new(),
+        target_text: Vec::new(),
+        change_text: Vec::new(),
     }
+}
+
+#[test]
+fn each_group_holds_its_lines_from_the_base_and_both_sides() {
+    let base = b"a\nb\nc\nd\n";
+    let target = b"a\nB\nc\nd\n";
+    let change = b"a\nBB\nc\nd\nadded\n";
+    let hunks = diff3_marked(base, target, change, 100).unwrap().hunks;
+    let texts: Vec<_> = hunks
+        .iter()
+        .map(|hunk| {
+            (
+                &hunk.base_text[..],
+                &hunk.target_text[..],
+                &hunk.change_text[..],
+            )
+        })
+        .collect();
+    assert_eq!(texts, vec![(&b"b\n"[..], &b"B\n"[..], &b"BB\n"[..])]);
 }
 
 #[test]

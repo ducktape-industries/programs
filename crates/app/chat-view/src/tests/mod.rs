@@ -21,22 +21,30 @@ mod attachments;
 mod bursts;
 mod channel_meta;
 mod citations;
+mod code_cards;
 mod context_menus;
+mod copy_image;
 mod cost;
+mod custom_emoji;
 mod deeplink;
+mod details;
 mod dms;
 mod faces;
 mod filters;
 mod find;
 mod folders;
+mod folds;
 mod gallery;
 mod held;
 mod history;
+mod in_channel;
+mod latest;
 mod measure;
 mod menus;
 mod message;
 mod notices;
 mod order;
+mod origins;
 mod phone;
 mod placeholders;
 mod policies;
@@ -51,6 +59,8 @@ mod rules;
 mod scroll;
 mod sealed;
 mod search;
+mod shortcuts;
+mod specs;
 mod typing;
 mod widgets;
 mod writing;
@@ -370,6 +380,8 @@ fn rooms_alone(
         // nobody is answering in a room unless a test says so
         Query::Busy { .. } => Ok(Reply::Busy(None)),
         Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
+        Query::Emojis { .. } => Ok(Reply::Emojis(page(Vec::new()))),
+        Query::Asks { .. } => Ok(Reply::Asks(page(Vec::new()))),
         // nothing is sealed and nobody holds a device key unless a test says so
         Query::Sealing { .. } => Ok(Reply::Sealing(Vec::new())),
         Query::DeviceKeys { .. } => Ok(Reply::DeviceKeys(Vec::new())),
@@ -377,8 +389,41 @@ fn rooms_alone(
     }
 }
 
+fn timeline_counts(rooms: Vec<(String, chat::ReadPosition)>, head: impl Fn(&str) -> u64) -> Reply {
+    Reply::ReadCounts(
+        rooms
+            .into_iter()
+            .map(|(channel_id, position)| {
+                let to = head(&channel_id);
+                let unread = u64::from(to > position.cursor(None));
+                chat::ReadCount {
+                    channel_id,
+                    to,
+                    unread,
+                    meant: 0,
+                }
+            })
+            .collect(),
+    )
+}
+
 fn chat_reply(query: Query) -> Reply {
     match query {
+        Query::ReadCounts { rooms, .. } => {
+            let Reply::Channels(listed) = chat_reply(Query::Channels {
+                page: Default::default(),
+            }) else {
+                unreachable!()
+            };
+            timeline_counts(rooms, |id| {
+                listed
+                    .items
+                    .iter()
+                    .find(|info| info.channel.id == id)
+                    .map(|info| info.head_seq)
+                    .unwrap_or(0)
+            })
+        }
         Query::Accounts { .. } => Reply::Accounts(page(vec![
             person(7, "eddy"),
             chat::Profile {
@@ -431,6 +476,7 @@ fn chat_reply(query: Query) -> Reply {
         Query::Repliers { roots, .. } => {
             Reply::Repliers(roots.into_iter().map(|root| (root, Vec::new())).collect())
         }
+        Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),
         Query::Listening { .. } => Reply::Listening(page(Vec::new())),
         Query::Notices { .. } => Reply::Notices(page(Vec::new())),
         Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
@@ -446,11 +492,23 @@ fn chat_reply(query: Query) -> Reply {
                 .collect(),
         ),
         Query::LinkPreviews { .. } => Reply::LinkPreviews(page(Vec::new())),
+        Query::Emojis { .. } => Reply::Emojis(page(Vec::new())),
+        Query::Asks { .. } => Reply::Asks(page(Vec::new())),
+        Query::Attached { .. } => Reply::Attached(None),
         query => panic!("unexpected chat query: {query:?}"),
     }
 }
 
 fn threaded(cx: &TestAppContext, head: u64, thread: impl Fn(u64) -> Option<u64> + 'static) {
+    threaded_shown(cx, head, thread, |_| false);
+}
+
+fn threaded_shown(
+    cx: &TestAppContext,
+    head: u64,
+    thread: impl Fn(u64) -> Option<u64> + 'static,
+    in_timeline: impl Fn(u64) -> bool + 'static,
+) {
     let message = move |seq: u64| MsgRow {
         thread: thread(seq),
         height: seq,
@@ -496,6 +554,9 @@ fn threaded(cx: &TestAppContext, head: u64, thread: impl Fn(u64) -> Option<u64> 
                     }
                 }
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
+                Query::InTimeline { seqs, .. } => {
+                    Reply::InTimeline(seqs.into_iter().filter(|seq| in_timeline(*seq)).collect())
+                }
                 query => chat_reply(query),
             })
         }));
@@ -743,3 +804,7 @@ The fix is one line, `#[cfg(all(test, target_os = \"linux\"))]`:
 #[cfg(all(test, target_os = \"linux\"))]
 fn with_center(x: u32) -> u32 { x * 2 } // dead on macOS
 ```";
+
+pub(crate) fn ready<T>(value: T) -> Loadable<crate::stamped::Stamped<T>> {
+    Loadable::Ready(value.into())
+}

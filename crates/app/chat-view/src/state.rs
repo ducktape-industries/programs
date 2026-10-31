@@ -8,6 +8,7 @@ use view::prelude::*;
 
 use crate::composer::{Draft, Place};
 use crate::message::ChatMessage;
+use crate::stamped::Stamped;
 use chat::view::Names;
 use view::design::Pages;
 
@@ -49,9 +50,17 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) post_debug: crate::post_debug::PostDebug,
     #[serde(skip)]
+    pub(crate) origins: crate::origins::Origins,
+    #[serde(skip)]
     pub(crate) previews: crate::previews::Previews,
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
+    #[serde(skip)]
+    pub(crate) folds: crate::folds::Folds,
+    #[serde(skip)]
+    pub(crate) code_cards: crate::code_cards::CodeCards,
+    #[serde(skip)]
+    pub(crate) specs: crate::specs::Specs,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
     // placeholders, never "Not connected"
@@ -95,6 +104,12 @@ pub struct Chat {
     /// The reader's reactions, newest first: the picker's frequent row.
     #[serde(default)]
     pub(crate) recent_emoji: Vec<String>,
+    #[serde(default)]
+    pub(crate) skin_tone: usize,
+    #[serde(skip)]
+    pub(crate) custom: crate::custom::Custom,
+    #[serde(skip)]
+    pub(crate) adding: Option<crate::custom::Adding>,
     // the rooms the reader opened on this device (`kept.rs`) and the ones
     // they listen to: the phone lists both as theirs
     #[serde(skip)]
@@ -138,6 +153,8 @@ pub struct Chat {
     /// epoch, in the reader's zone): a phone's separator says "Today"
     #[serde(skip)]
     pub(crate) today: Option<u64>,
+    #[serde(skip)]
+    pub(crate) opens_panes: bool,
     /// The room the arrows are on in the sidebar's list; the open room
     /// until they move.
     #[serde(skip)]
@@ -156,6 +173,12 @@ pub struct Chat {
     // press, not under the strip's ⋯
     #[serde(skip)]
     pub(crate) menu_at_pointer: bool,
+    #[serde(skip)]
+    pub(crate) host_copies_pictures: bool,
+    #[serde(skip)]
+    pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
+    #[serde(skip)]
+    pub(crate) menu_picture: Option<crate::attach::FileKey>,
     // the menu of a room in the sidebar, while one is open
     #[serde(skip)]
     pub(crate) room_menu: Option<RoomMenu>,
@@ -208,6 +231,10 @@ pub struct Chat {
     pub(crate) enlarged: Option<crate::attach::Enlarged>,
     #[serde(skip)]
     pub(crate) opening: Option<crate::attach::Opening>,
+    #[serde(skip)]
+    pub(crate) playing: Option<crate::attach::Playing>,
+    #[serde(skip)]
+    pub(crate) sound_refused: Option<(crate::attach::FileKey, String)>,
     // the rooms opened this session and left, by id
     #[serde(skip)]
     pub(crate) visited: BTreeMap<String, Visited>,
@@ -318,6 +345,12 @@ impl Chat {
         if self.enlarged.take().is_some() {
             return;
         }
+        if self.adding.take().is_some() {
+            return;
+        }
+        if std::mem::take(&mut self.folds.settings) {
+            return;
+        }
         if self.menu.take().is_some()
             || self.create.take().is_some()
             || self.dm_pick.take().is_some()
@@ -367,6 +400,7 @@ pub struct Drawn {
     pub(crate) reveal: Option<String>,
     pub(crate) keys: Vec<String>,
     pub(crate) folded: Option<Folded>,
+    pub(crate) projected: Option<crate::bursts::Projected>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -377,10 +411,24 @@ pub enum Shape {
     Tagged,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct RowStamps {
+    pub(crate) messages: Option<u64>,
+    pub(crate) pending: Option<u64>,
+    pub(crate) filter: Option<u64>,
+    pub(crate) thread: Option<(u64, Option<u64>)>,
+    pub(crate) opened: Option<u64>,
+    pub(crate) in_channel: Option<u64>,
+}
+
 pub struct Folded {
+    pub(crate) stamps: RowStamps,
+    // older rows than the oldest held remain: that row only says how the first drawn one opens
+    pub(crate) held_above: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
+    pub(crate) facts: Vec<harness::PostFacts>,
     pub(crate) boundary: Option<u64>,
     pub(crate) zone: u64,
     pub(crate) messages: Rc<[ChatMessage]>,
@@ -397,12 +445,16 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) thread_activity_limit: Option<u64>,
     pub(crate) id: String,
-    pub(crate) messages: Loadable<Vec<MsgRow>>,
+    pub(crate) messages: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) members: Loadable<Vec<MemberRow>>,
     pub(crate) thread: Option<Thread>,
     #[serde(skip)]
-    pub(crate) pending: Vec<MsgRow>,
+    pub(crate) pending: Stamped<Vec<MsgRow>>,
     pub(crate) has_older: bool,
+    #[serde(default)]
+    pub(crate) in_channel: Stamped<BTreeSet<u64>>,
+    #[serde(skip)]
+    pub(crate) placement_asked: BTreeSet<u64>,
     #[serde(skip)]
     pub(crate) older_loading: bool,
     /// why the last read of older messages failed, until one lands: the
@@ -411,8 +463,6 @@ pub struct Room {
     pub(crate) older_failed: Option<String>,
     #[serde(skip)]
     pub(crate) newer_loading: bool,
-    /// the newest seq a landed window has read: past its last row when the
-    /// pages after it held replies alone, which it keeps out
     #[serde(skip)]
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head
@@ -487,6 +537,7 @@ pub struct Visited {
     pub(crate) members: Vec<MemberRow>,
     pub(crate) members_moved: bool,
     pub(crate) reactors: Reactors,
+    pub(crate) in_channel: BTreeSet<u64>,
     pub(crate) thread: Option<KeptThread>,
     pub(crate) thread_open: bool,
     pub(crate) anchor: Option<Anchor>,
@@ -509,14 +560,24 @@ pub(crate) type Reactors = BTreeMap<u64, BTreeMap<String, Vec<Principal>>>;
 /// Who answered each ask the room shows, by its seq: the first reply each account wrote under it.
 pub(crate) type Answers = BTreeMap<u64, Vec<MsgRow>>;
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ThreadScroll {
+    #[default]
+    Reading,
+    AtEnd,
+    SeekingLatest,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 pub struct Thread {
     pub(crate) root: u64,
+    #[serde(skip)]
+    pub(crate) scroll: ThreadScroll,
     // the reply a link opened the thread on (0: none): its pages are read
     // until it is in, and the list opens on it
     #[serde(skip)]
     pub(crate) target: u64,
-    pub(crate) replies: Loadable<Vec<MsgRow>>,
+    pub(crate) replies: Loadable<Stamped<Vec<MsgRow>>>,
     pub(crate) has_more: bool,
     pub(crate) next: Option<Vec<u8>>,
     #[serde(skip)]
@@ -568,6 +629,23 @@ pub struct ChannelCreate {
 pub struct DmPick {
     pub(crate) query: TextField,
     pub(crate) cursor: Option<u64>,
+    #[serde(default)]
+    pub(crate) cursor_afar: Option<chat::Foreign>,
+}
+
+impl DmPick {
+    pub(crate) fn cursor(&self) -> Option<chat::Principal> {
+        let here = self.cursor.map(chat::Principal::Account);
+        here.or(self.cursor_afar.map(chat::Principal::Foreign))
+    }
+
+    pub(crate) fn point(&mut self, peer: Option<&chat::Principal>) {
+        self.cursor = peer.and_then(chat::Principal::account);
+        self.cursor_afar = match peer {
+            Some(chat::Principal::Foreign(foreign)) => Some(*foreign),
+            _ => None,
+        };
+    }
 }
 
 #[derive(Default)]
@@ -609,6 +687,8 @@ pub struct Layout {
     /// the pane's size, read from the window each render
     #[serde(skip)]
     pub(crate) viewport: (f32, f32),
+    #[serde(skip, default = "root_size")]
+    pub(crate) rem: f32,
     pub(crate) sidebar: f32,
     pub(crate) details: f32,
     pub(crate) thread: f32,
@@ -624,6 +704,7 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             viewport: (0., 0.),
+            rem: root_size(),
             sidebar: 236.,
             details: 320.,
             thread: 330.,
@@ -638,12 +719,18 @@ impl Default for Layout {
 const SIDEBAR_W: (f32, f32) = (180., 420.);
 /// The details pane's width bounds.
 const DETAILS_W: (f32, f32) = (260., 520.);
-/// The thread pane's width bounds.
-const THREAD_W: (f32, f32) = (280., 640.);
+const THREAD_MIN_W: f32 = 280.;
 /// What a side pane leaves the room: its narrowest column and the dividers.
 const ROOM_KEEPS_W: f32 = 320. + 20.;
 
+fn root_size() -> f32 {
+    view::design::ROOT as f32
+}
+
 impl Layout {
+    pub(crate) fn pixels(&self, size: view::Rems) -> f32 {
+        f32::from(size.to_pixels(px(self.rem)))
+    }
     /// The panes' widths as this viewport allows them: the person's
     /// settings clamped at read, never written back, so a narrow window
     /// leaves no mark on a wide one after it (rule 12).
@@ -654,8 +741,7 @@ impl Layout {
         let side = w - sidebar - ROOM_KEEPS_W;
         let (lo, hi) = DETAILS_W;
         let details = self.details.clamp(lo, side.clamp(lo, hi));
-        let (lo, hi) = THREAD_W;
-        let thread = self.thread.clamp(lo, side.clamp(lo, hi));
+        let thread = self.thread.clamp(THREAD_MIN_W, side.max(THREAD_MIN_W));
         Layout {
             sidebar,
             details,
@@ -678,7 +764,7 @@ impl Layout {
         self.details = (self.details - dx).clamp(DETAILS_W.0, DETAILS_W.1);
     }
     pub(crate) fn drag_thread(&mut self, dx: f32) {
-        self.thread = (self.thread - dx).clamp(THREAD_W.0, THREAD_W.1);
+        self.thread = (self.thread - dx).max(THREAD_MIN_W);
     }
 
     /// Whether a side pane `side` wide fits beside the sidebar and the
@@ -693,19 +779,14 @@ impl Layout {
 /// unread divider's row is the first message past it.
 #[derive(Serialize, Deserialize, Default)]
 pub struct Reads {
+    #[serde(default)]
+    pub(crate) places: crate::read::Places,
     pub(crate) cursors: BTreeMap<String, u64>,
     #[serde(skip)]
     pub(crate) visible: bool,
     #[serde(skip)]
     pub(crate) entering: bool,
     pub(crate) boundary: u64,
-    /// The store key the cursors were loaded from; nothing is written back
-    /// until they have been.
-    #[serde(default)]
-    pub(crate) kept: Option<String>,
-    /// The cursors last written to the store.
-    #[serde(skip)]
-    pub(crate) written: BTreeMap<String, u64>,
     #[serde(skip)]
     pub(crate) posted: BTreeMap<String, u64>,
 }
@@ -819,6 +900,8 @@ pub enum Control {
     Pick(usize),
     /// an ask's Other: its thread, the reply field taking the keys
     Other,
+    /// a long message's Show more or Show less, by the message's id
+    Fold(String),
 }
 
 impl Chat {
@@ -870,13 +953,59 @@ impl Chat {
     }
 }
 
-/// The reaction picker: what the search holds, which tab is open, and the
-/// cell the arrows are on in one of its grids (the grid's id, the cell).
+/// The reaction picker: what the search holds, the cell the arrows are on (its line of the
+/// list, its place in the line), the list's scroll, the rail's last jump, whether the skin
+/// tones are open, and the emoji under the pointer.
 #[derive(Default, Debug)]
 pub struct Picker {
     pub(crate) query: TextField,
-    pub(crate) tab: usize,
-    pub(crate) cursor: Option<(&'static str, usize)>,
+    pub(crate) cursor: (usize, usize),
+    pub(crate) scroll: PickerScroll,
+    pub(crate) jump: Option<Jump>,
+    pub(crate) toning: bool,
+    pub(crate) hovered: Option<String>,
+}
+
+impl Picker {
+    pub(crate) fn searched(&mut self) {
+        let searching = !self.query.is_blank();
+        if !searching {
+            return;
+        }
+        self.cursor = (0, 0);
+        self.jump = None;
+        self.hovered = None;
+        self.scroll
+            .0
+            .scroll_to_item_strict(0, view::ScrollStrategy::Top);
+    }
+
+    pub(crate) fn hover(&mut self, emoji: String, entered: bool) {
+        let left_it = self.hovered.as_deref() == Some(emoji.as_str());
+        match (entered, left_it) {
+            (true, _) => self.hovered = Some(emoji),
+            (false, true) => self.hovered = None,
+            (false, false) => {}
+        }
+    }
+}
+
+/// A rail press: the section it jumped to, and whether a frame has lowered the list since,
+/// after which the list's top names the section again.
+#[derive(Clone, Debug)]
+pub struct Jump {
+    pub(crate) block: usize,
+    pub(crate) landed: Rc<std::cell::Cell<bool>>,
+}
+
+/// The picker list's scroll handle.
+#[derive(Clone, Default)]
+pub struct PickerScroll(pub(crate) view::UniformListScrollHandle);
+
+impl std::fmt::Debug for PickerScroll {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PickerScroll")
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]

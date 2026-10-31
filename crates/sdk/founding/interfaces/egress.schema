@@ -44,8 +44,25 @@
               1,
               "Failed",
               "Answer__Failed"
+            ],
+            [
+              2,
+              "Declined",
+              "Answer__Declined"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Answer__Declined",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
         }
       }
     ],
@@ -132,8 +149,28 @@
               1,
               "Events",
               "Delivery__Events"
+            ],
+            [
+              2,
+              "Batches",
+              "Delivery__Batches"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Delivery__Batches",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "deliver",
+                "Vec<u8>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1337,7 +1374,73 @@
               [
                 "account",
                 "u64"
+              ],
+              [
+                "labels",
+                "Vec<Selector>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Is",
+              "Selector__Is"
+            ],
+            [
+              1,
+              "Has",
+              "Selector__Has"
+            ],
+            [
+              2,
+              "Provider",
+              "Selector__Provider"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Selector__Has",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector__Is",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String",
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Selector__Provider",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }
@@ -1494,6 +1597,19 @@
       {
         "sequence": {
           "elements": "RequestRow",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Selector>",
+      {
+        "sequence": {
+          "elements": "Selector",
           "length_range": {
             "end": 4294967295,
             "start": 0

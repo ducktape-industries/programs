@@ -26,6 +26,7 @@ design = { path = "../../sdk/design" }
 borsh = { workspace = true }
 describe = { path = "../../sdk/describe" }
 program = { path = "../../sdk/program" }
+programs = { path = "../../system/programs" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 store = { path = "../../sdk/store" }
 activity = { path = "../activity" }
@@ -39,15 +40,19 @@ forge = { path = "../forge" }
 forge-review-chat = { path = "../forge-review-chat" }
 # a wake's end is heard in the conversation whose turn armed it
 wake = { path = "../wake" }
-# a run an agent asks fleet for tells harness when it ends
-fleet = { path = "../fleet" }
 # `forge_commit` builds a commit's git objects and pack
 gitcore = { path = "../../lib/gitcore" }
+# forge_read's `symbol` and `symbols`: the Rust item scan
+symbols = { path = "../../sdk/symbols" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { path = "../../lib/borsh-json" }
 model-wire = { path = "../../lib/model-wire" }
+# a route of wire `adapted`: its asks spelled and its answers read by the model-adapter program
+model-adapter = { path = "../model-adapter" }
 # what a model is shown of an image: its bytes as base64
 base64 = { workspace = true }
+# an image is shown scaled to the side the model looks at, as a JPEG when that is fewer bytes
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
@@ -57,7 +62,6 @@ criterion = "=0.8.2"
 proptest = { version = "=1.11.0", default-features = false, features = ["std"] }
 blobs = { path = "../../system/blobs" }
 halo = { path = "../../system/halo" }
-programs = { path = "../../system/programs" }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }

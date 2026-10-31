@@ -147,18 +147,23 @@ pub fn every_event() -> Vec<Event> {
                 state: key_state(),
                 repeat: false,
                 prefer_character_input: false,
+                at_micros: 1_000,
             },
         },
         Event::KeyUp {
             handler: 12,
             phase: DispatchPhase::Capture,
-            event: interactivity::KeyUp { state: key_state() },
+            event: interactivity::KeyUp {
+                state: key_state(),
+                at_micros: 2_000,
+            },
         },
         Event::KeyUp {
             handler: 12,
             phase: DispatchPhase::Capture,
             event: interactivity::KeyUp {
                 state: key_state_on(keyboard::NativeCode::Android(1)),
+                at_micros: 0,
             },
         },
         Event::KeyUp {
@@ -166,6 +171,7 @@ pub fn every_event() -> Vec<Event> {
             phase: DispatchPhase::Capture,
             event: interactivity::KeyUp {
                 state: key_state_on(keyboard::NativeCode::Windows(2)),
+                at_micros: 0,
             },
         },
         Event::KeyUp {
@@ -173,6 +179,7 @@ pub fn every_event() -> Vec<Event> {
             phase: DispatchPhase::Capture,
             event: interactivity::KeyUp {
                 state: key_state_on(keyboard::NativeCode::Xkb(3)),
+                at_micros: 0,
             },
         },
         Event::ModifiersChanged {
@@ -180,6 +187,7 @@ pub fn every_event() -> Vec<Event> {
             event: interactivity::ModifiersChanged {
                 modifiers,
                 capslock: true,
+                at_micros: 3_000,
             },
         },
         Event::Hover {
@@ -222,6 +230,7 @@ pub fn every_event() -> Vec<Event> {
         Event::Viewport {
             width: 900.0,
             height: 501.0,
+            rem: 20.0,
         },
         Event::Offset { minutes: 540 },
         Event::Select {
@@ -374,6 +383,7 @@ pub fn every_event() -> Vec<Event> {
                 opens_settings: true,
                 monitor_stopped: true,
                 track: TrackState::Up { subscribers: 2 },
+                audio: TrackState::Waiting,
             },
         },
         Event::Media {
@@ -393,6 +403,32 @@ pub fn every_event() -> Vec<Event> {
                 size: 3,
                 file: 1,
             }],
+        },
+        Event::WebSocket {
+            handler: 22,
+            socket: 1,
+            event: view_wire::SocketEvent::Opened {
+                url: "wss://example.com/room/a".into(),
+            },
+        },
+        Event::WebSocket {
+            handler: 22,
+            socket: 1,
+            event: view_wire::SocketEvent::Text("{}".into()),
+        },
+        Event::WebSocket {
+            handler: 22,
+            socket: 1,
+            event: view_wire::SocketEvent::Closed,
+        },
+        Event::AnimationFrame {
+            elapsed_micros: 16_667,
+            requests_through: 7,
+            at_micros: 18_667,
+        },
+        Event::WebOpen {
+            handler: 23,
+            url: "https://example.org/new".into(),
         },
     ]
 }
@@ -438,6 +474,7 @@ pub fn every_frame() -> Frame {
         cancels: vec![2],
         unchanged: false,
         busy: true,
+        animation_frame: Some(7),
     }
 }
 
@@ -482,6 +519,9 @@ pub fn event_variant(event: &Event) -> &'static str {
         Event::Web { .. } => "Web",
         Event::Media { .. } => "Media",
         Event::FileDrop { .. } => "FileDrop",
+        Event::WebSocket { .. } => "WebSocket",
+        Event::AnimationFrame { .. } => "AnimationFrame",
+        Event::WebOpen { .. } => "WebOpen",
         Event::Unknown { .. } => unreachable!("an event this build cannot read never crosses"),
     }
 }

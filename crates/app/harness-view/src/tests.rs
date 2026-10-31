@@ -1,10 +1,13 @@
 mod armed;
 mod budget;
+mod busy;
 mod compact_at;
+mod context;
 mod conversations;
 mod faces;
 mod failing;
 mod frame_capture;
+mod interval_usage;
 mod live_calls;
 mod model_labels;
 mod payload;
@@ -17,6 +20,7 @@ mod routes;
 mod server_tools;
 mod setup;
 mod thinking;
+mod tokens;
 mod waits;
 mod wide;
 
@@ -136,6 +140,7 @@ fn config_of(name: &str) -> Config {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: format!("You are {name}."),
     }
 }
@@ -287,6 +292,7 @@ fn post(seq: u64, text: &str) -> Frame {
 /// The network the fake host answers from. A test changes it before it seats the view,
 /// or through its handle after.
 struct Net {
+    usage: Vec<harness::UsageRecord>,
     accounts: Vec<identity::Account>,
     setups: Vec<AgentSetup>,
     routes: Vec<ProviderRouteRow>,
@@ -295,6 +301,7 @@ struct Net {
     calls: Vec<CallRow>,
     held: Vec<(u64, Body)>,
     withheld: Vec<(u64, WithheldFrame)>,
+    contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
     serving: Vec<(String, usize)>,
     services: Vec<egress::ServiceRow>,
@@ -309,6 +316,10 @@ struct Net {
     // each thread's open settle window
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
+    offers: Vec<resources::OfferView>,
+    ranks: Vec<(u64, u32)>,
+    choice: resources::Choice,
+    placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
     // configuration files by path where one is not its setup's configuration as `write` puts it
@@ -357,7 +368,7 @@ fn turn_request(id: u64, thread: u64, made: u64) -> egress::RequestRow {
 impl Default for Net {
     // Eddy manages Scout (working in #general, a closed thread in #release) and Pager
     // (no script hands it to harness yet); Ada manages Atlas (idle) and the route
-    // anthropic. One node serves anthropic and relay.
+    // anthropic. One node serves anthropic.
     fn default() -> Self {
         let mut general = thread(7, SCOUT, EDDY, "chat/general");
         general.asking = Asking::Asked { upto: 3 };
@@ -365,6 +376,7 @@ impl Default for Net {
         let mut release = thread(3, SCOUT, EDDY, "chat/release");
         release.closed = true;
         Net {
+            usage: vec![interval_usage::sample()],
             accounts: vec![
                 person(EDDY, "Eddy"),
                 person(ADA, "Ada"),
@@ -443,8 +455,9 @@ impl Default for Net {
             }],
             held: Vec::new(),
             withheld: Vec::new(),
+            contexts: Vec::new(),
             partials: Vec::new(),
-            serving: vec![("anthropic".into(), 1), (egress::RELAY.into(), 1)],
+            serving: vec![("anthropic".into(), 1)],
             services: vec![egress::ServiceRow {
                 name: "anthropic".into(),
                 owner: ADA,
@@ -460,6 +473,12 @@ impl Default for Net {
             requests: vec![turn_request(41, 7, 9001)],
             budget: harness::BudgetReport::default(),
             facts: Vec::new(),
+            offers: Vec::new(),
+            ranks: Vec::new(),
+            choice: resources::Choice::Refused {
+                waiting: Vec::new(),
+            },
+            placed: Vec::new(),
             armed: Vec::new(),
             files: Vec::new(),
             failing: Vec::new(),
@@ -542,8 +561,21 @@ fn kept_card(net: &Net, thread: u64, mut setup: AgentSetup) -> AgentSetup {
 
 type Shared = Rc<RefCell<Net>>;
 
-/// The view open over `net`, seated as `me`.
+/// The view open over `net`, seated as `me`, at the newest head.
 fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
+    let (mut cx, net) = seated_before_a_head(net, me);
+    // the newest head, which says how long ago a conversation moved
+    cx.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    cx.run_until_parked();
+    (cx, net)
+}
+
+/// The view open over `net`, seated as `me`, before any head.
+fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     let net = Rc::new(RefCell::new(net));
     let mut cx = TestAppContext::new();
     // every config goes up as one chunk, held as its bytes' stand-in id
@@ -628,6 +660,12 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .map(|(_, withheld)| *withheld)
                     .collect(),
             ),
+            harness::Query::Context { thread, .. } => harness::Reply::Context(
+                net.contexts
+                    .iter()
+                    .find(|(id, _)| *id == thread)
+                    .map(|(_, report)| report.clone()),
+            ),
             harness::Query::Partial { thread } => harness::Reply::Partial(
                 net.partials
                     .iter()
@@ -647,6 +685,63 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .cloned()
                     .collect(),
             )),
+            harness::Query::Usage {
+                agent, from, to, ..
+            } => harness::Reply::Usage(harness::UsagePage {
+                records: page(
+                    net.usage
+                        .iter()
+                        .filter(|r| r.agent == agent)
+                        .filter(|r| r.time >= from)
+                        .filter(|r| r.time < to)
+                        .cloned()
+                        .collect(),
+                ),
+                history_complete: true,
+            }),
+            harness::Query::UsageHours { from, to, .. } => {
+                harness::Reply::UsageHours(page(tokens::hours(&net.usage, from, to)))
+            }
+            harness::Query::UsageThreadHours {
+                agent, from, to, ..
+            } => {
+                harness::Reply::UsageThreadHours(page(tokens::threads(&net.usage, agent, from, to)))
+            }
+            harness::Query::UsageStats {
+                agent,
+                from,
+                to,
+                facets,
+                step,
+                ..
+            } => harness::Reply::UsageStats(harness::UsageStats {
+                rows: page(usage_stats(&net.usage, agent, from, to, facets, step)),
+                complete: true,
+            }),
+            harness::Query::UsageCalls {
+                agent,
+                from,
+                to,
+                facet,
+                ..
+            } => {
+                let mut records: Vec<harness::UsageRecord> = net
+                    .usage
+                    .iter()
+                    .filter(|r| r.agent == agent && r.time >= from && r.time < to)
+                    .filter(|r| {
+                        facet
+                            .as_ref()
+                            .is_none_or(|facet| harness::UsageFacet::of(r).contains(facet))
+                    })
+                    .cloned()
+                    .collect();
+                records.sort_by_key(|record| std::cmp::Reverse(record.time));
+                harness::Reply::UsageCalls(harness::UsagePage {
+                    records: page(records),
+                    history_complete: true,
+                })
+            }
             harness::Query::Tally { thread } => {
                 let mut tally = harness::Tally::default();
                 for (_, frame) in net.frames.iter().filter(|(id, _)| *id == thread) {
@@ -790,6 +885,14 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
                     writes: true,
                 },
             ]),
+            harness::Query::Placed { .. } => harness::Reply::Placed(page(net.placed.clone())),
+            harness::Query::ProviderModels { provider, .. } => {
+                harness::Reply::ProviderModels(page(vec![harness::ProviderModel {
+                    provider,
+                    id: "claude-listed".into(),
+                    name: "Claude Listed".into(),
+                }]))
+            }
             other => panic!("unexpected harness query: {other:?}"),
         })
     });
@@ -849,6 +952,31 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
         };
         Ok(applied(output))
     });
+    let shared = net.clone();
+    cx.host()
+        .handle::<Query<resources::Resources>>(move |query| {
+            let net = shared.borrow();
+            Ok(match query {
+                resources::Query::Offers { .. } => {
+                    resources::Reply::Offers(page(net.offers.clone()))
+                }
+                resources::Query::Choice { .. } => resources::Reply::Choice(net.choice.clone()),
+                resources::Query::Admission { provider, .. } => {
+                    let ranked = net.ranks.iter().find(|(held, _)| held == &provider);
+                    resources::Reply::Admission(ranked.map(|(provider, tier)| {
+                        resources::Admission {
+                            admitted: resources::AdmittedRow {
+                                provider: *provider,
+                                by: 21,
+                                height: 1,
+                            },
+                            tier: *tier,
+                        }
+                    }))
+                }
+                other => panic!("unexpected resources query: {other:?}"),
+            })
+        });
     cx.host().handle::<Query<programs::Programs>>(|query| {
         Ok(match query {
             programs::Query::Roles => {
@@ -872,7 +1000,7 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
             egress::Query::Services { .. } => egress::Reply::Services(page(net.services.clone())),
             egress::Query::Nodes { .. } => egress::Reply::Nodes(page(vec![egress::NodeRow {
                 key: NODE_KEY.to_vec(),
-                services: vec!["anthropic".into(), egress::RELAY.into()],
+                services: vec!["anthropic".into()],
                 since: 1,
             }])),
             egress::Query::Assigned { key } => egress::Reply::Requests(
@@ -906,6 +1034,12 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
     cx.host().handle::<Query<files::Files>>(move |query| {
         let net = shared.borrow();
         Ok(match query {
+            files::Query::Guarded { path } if !path.starts_with('/') => {
+                return Err(view::host::Error::new(
+                    files::code::INVALID_INPUT,
+                    format!("{path:?} is not absolute: a path starts with /"),
+                ));
+            }
             files::Query::Guarded { path } => files::Reply::Guarded(
                 net.setups
                     .iter()
@@ -937,12 +1071,6 @@ fn seated(net: Net, me: u64) -> (TestAppContext, Shared) {
         chain_id: "garage#0a1b2c3d".into(),
         ..Session::default()
     });
-    // the newest head, which says how long ago a conversation moved
-    cx.host().stream::<ChainHeads>().send(Head {
-        height: 9010,
-        time: NOW,
-        ..Head::default()
-    });
     cx.run_until_parked();
     (cx, net)
 }
@@ -965,7 +1093,6 @@ fn the_list_shows_each_agent_with_its_state() {
         "Atlas",
         "Idle",
         "last in #deploys",
-        "1 relay node",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -977,7 +1104,7 @@ fn the_list_shows_each_agent_with_its_state() {
 #[test]
 fn no_node_shows_on_the_agent_and_in_the_thread() {
     let net = Net {
-        serving: vec![(egress::RELAY.into(), 1)],
+        serving: Vec::new(),
         ..Net::default()
     };
     let (mut cx, _) = seated(net, EDDY);
@@ -989,6 +1116,8 @@ fn no_node_shows_on_the_agent_and_in_the_thread() {
     );
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     let missing = "No member node serves anthropic. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     assert!(
@@ -996,33 +1125,12 @@ fn no_node_shows_on_the_agent_and_in_the_thread() {
         "{:?}",
         cx.texts()
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     assert!(cx.has_text("No node"), "{:?}", cx.texts());
-}
-
-#[test]
-fn no_relay_shows_what_an_operator_turns_on() {
-    let net = Net {
-        serving: vec![("anthropic".into(), 1)],
-        ..Net::default()
-    };
-    let (mut cx, _) = seated(net, EDDY);
-    assert!(
-        cx.has_text("No member node serves relay"),
-        "{:?}",
-        cx.texts()
-    );
-    cx.simulate_click("agent-12");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text(
-            "A member node’s operator writes relay = true in egress.toml, then restarts the node."
-        ),
-        "{:?}",
-        cx.texts()
-    );
 }
 
 #[test]
@@ -1048,6 +1156,8 @@ fn a_stuck_thread_shows_its_state_and_what_waits() {
     let (mut cx, _) = seated(net, EDDY);
     assert!(cx.has_text("Stuck"), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
@@ -1099,6 +1209,8 @@ fn a_thread_shows_its_transcript_calls_and_usage() {
     )];
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
@@ -1177,6 +1289,8 @@ fn the_reply_the_model_is_streaming_grows_under_the_transcript() {
     let changes = cx.host().stream::<Changes<harness::Harness>>();
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     for text in [
@@ -1224,8 +1338,14 @@ fn a_window_not_learned_yet_shows_the_tokens_alone() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.has_text("72K tokens"), "{:?}", cx.texts());
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(cx.has_text("not asked yet"), "{:?}", cx.texts());
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.has_text("72K tokens"), "{:?}", cx.texts());
@@ -1240,9 +1360,13 @@ fn close_and_take_back_are_the_managers_alone() {
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(cx.has_text("Scout"), "{:?}", cx.texts());
     assert!(cx.find("agent-more").is_none());
     assert!(cx.find("agent-edit").is_none());
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.has_text("#general · 7"), "{:?}", cx.texts());
@@ -1253,6 +1377,8 @@ fn close_and_take_back_are_the_managers_alone() {
         .handle::<Submit<harness::Harness>>(|_| Ok(applied(Vec::new())));
     identity_takes(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
@@ -1404,6 +1530,7 @@ fn rover() -> Config {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Answer about deploys.".into(),
     }
 }
@@ -1429,7 +1556,7 @@ fn the_create_flow_sends_its_ops_in_order() {
     assert_eq!(
         commits(&cx),
         [edit_of(
-            "/home/Eddy/agents/rover.md",
+            "/shared/agents/rover/agent.md",
             &rover(),
             None,
             "Configure agent Rover (account 31)".into()
@@ -1445,7 +1572,7 @@ fn the_create_flow_sends_its_ops_in_order() {
                 account: ROVER,
                 script: Some(identity::Script {
                     calls: harness::PROGRAM.into(),
-                    config: "/home/Eddy/agents/rover.md".into(),
+                    config: "/shared/agents/rover/agent.md".into(),
                 })
             },
             answering(ROVER, identity::Ownership::Owner),
@@ -1453,12 +1580,12 @@ fn the_create_flow_sends_its_ops_in_order() {
     );
     assert_eq!(
         cx.host().requests::<Submit<access::Access>>(),
-        [kept("/home/Eddy/agents/rover.md")]
+        [kept("/shared/agents/rover/agent.md")]
     );
     assert_eq!(
         cx.host().requests::<Submit<files::Files>>().last(),
         Some(&files::Op::Guard {
-            path: "/home/Eddy/agents/rover.md".into()
+            path: "/shared/agents/rover/agent.md".into()
         }),
         "the new file keeps a guard of its own"
     );
@@ -1628,7 +1755,7 @@ fn a_create_link_continues_an_agent_at_its_configuration() {
             account: PAGER,
             script: Some(identity::Script {
                 calls: harness::PROGRAM.into(),
-                config: "/home/Eddy/agents/pager.md".into(),
+                config: "/shared/agents/pager/agent.md".into(),
             })
         }]
     );
@@ -1640,6 +1767,8 @@ fn edit_commits_a_new_version_of_the_file_and_scripts_only_a_moved_path() {
     identity_takes(&cx);
     files_take(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
@@ -1661,6 +1790,8 @@ fn edit_commits_a_new_version_of_the_file_and_scripts_only_a_moved_path() {
     );
     assert!(cx.host().requests::<Submit<Identity>>().is_empty());
     assert!(cx.host().requests::<Submit<access::Access>>().is_empty());
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(
         cx.has_text("/home/Eddy/agents/scout.md"),
         "{:?}",
@@ -1704,6 +1835,8 @@ fn an_edit_sends_who_may_change_the_file_and_whom_it_answers_only_when_they_chan
     identity_takes(&cx);
     files_take(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
@@ -1762,6 +1895,8 @@ fn editing_a_configuration_in_another_accounts_home_shows_the_refusal_files_retu
         .refuse::<Submit<files::Files>>("unauthorized", refusal);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("agent-edit");
     cx.run_until_parked();
     cx.simulate_input("create-system", "You are Scout, on call.");
@@ -1789,23 +1924,15 @@ fn editing_a_configuration_in_another_accounts_home_shows_the_refusal_files_retu
 }
 
 #[test]
-fn with_no_name_read_for_the_reader_no_home_is_proposed_and_a_typed_path_is_asked_for() {
-    let mut net = Net::default();
-    net.accounts.retain(|account| account.number != EDDY);
-    let (mut cx, _) = seated(net, EDDY);
-    identity_takes(&cx);
-    cx.simulate_click("agents-create");
-    cx.run_until_parked();
-    cx.simulate_input("create-name", "Rover");
-    fill(&mut cx);
-    cx.simulate_click("create-next");
-    cx.run_until_parked();
-    assert!(
-        cx.has_text("Your account's name is not read yet, so no home is proposed: type the configuration file's path."),
-        "{:?}",
-        cx.texts()
+fn the_proposed_configuration_is_the_agents_own_shared_folder() {
+    assert_eq!(
+        crate::create::proposed_path(" Big Scout "),
+        "/shared/agents/big-scout/agent.md"
     );
-    assert!(cx.host().requests::<Submit<Identity>>().is_empty());
+    assert_eq!(
+        crate::create::proposed_path(""),
+        "/shared/agents/<name>/agent.md"
+    );
 }
 
 #[test]
@@ -1813,12 +1940,19 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     for text in [
         "agent · account 12 · managed by Eddy · claude-sonnet-5-5 · 2 tools",
         "#general · 7",
         "Current",
         "waiting for the model",
-        // the setup opens for its manager
+    ] {
+        assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
+    }
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
+    for text in [
         "read at each model call · snapshot abababababab",
         "claude-sonnet-5-5",
         " · anthropic · anthropic (Anthropic Messages), 1 node serving",
@@ -1830,8 +1964,6 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
         " · only Eddy may change it",
         "2 · 1 write as Scout",
         "1 line · “You are Scout.”",
-        "Usage · 39,926 tokens over 1 conversation shown",
-        "input 1,204 · output 312 · cache read 38,410 · cache write 0 · all 39,926",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
@@ -1839,6 +1971,8 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
         !cx.has_text("#release · 3"),
         "a closed one waits behind Closed"
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("agent-sessions-closed");
     cx.run_until_parked();
     for text in ["#release · 3", "closed at block 9,003"] {
@@ -1847,6 +1981,8 @@ fn the_agent_shows_its_configuration_model_threads_and_usage() {
     assert!(!cx.has_text("#general · 7"), "{:?}", cx.texts());
     // the prompt is folded until a press opens it
     assert!(!cx.has_text("You are Scout."));
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     cx.simulate_click("system");
     cx.run_until_parked();
     assert!(cx.has_text("You are Scout."), "{:?}", cx.texts());
@@ -1866,6 +2002,10 @@ fn an_agent_that_answers_more_than_its_manager_names_whom() {
     };
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
     cx.run_until_parked();
     assert!(
         cx.has_text("Its manager, Ada, the forge program"),
@@ -1887,12 +2027,18 @@ fn an_agent_whose_configuration_harness_cannot_run_says_what_is_wrong() {
     assert!(cx.has_text(problem), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(cx.has_text(problem), "{:?}", cx.texts());
     assert!(
         cx.has_text("No system prompt is read until the file is fixed."),
         "{:?}",
         cx.texts()
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     assert!(cx.has_text(problem), "{:?}", cx.texts());
@@ -1912,6 +2058,64 @@ fn a_create_link_to_an_agent_harness_runs_opens_the_agent() {
     cx.run_until_parked();
     assert!(cx.find("create-next").is_none(), "{:?}", cx.texts());
     assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_link_to_an_agent_s_tab_opens_the_agent_on_it() {
+    let mut cx = seated(Net::default(), EDDY).0;
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("{SCOUT}/calls/24h"));
+    cx.run_until_parked();
+    assert!(cx.find("agent-head").is_some(), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("Every call in the range, newest first"),
+        "{:?}",
+        cx.texts()
+    );
+    cx.host()
+        .stream::<HostRoute>()
+        .send(format!("{SCOUT}/metrics/7d"));
+    cx.run_until_parked();
+    assert!(cx.has_text("Tokens"), "{:?}", cx.texts());
+    assert!(
+        !cx.has_text("Every call in the range, newest first"),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn a_link_that_lands_before_the_first_head_reads_its_range_at_the_head() {
+    let route = format!("{SCOUT}/metrics/7d");
+    let mut late = seated(Net::default(), EDDY).0;
+    late.host().stream::<HostRoute>().send(route.clone());
+    late.run_until_parked();
+    let (mut early, _) = seated_before_a_head(Net::default(), EDDY);
+    early.host().stream::<HostRoute>().send(route);
+    early.run_until_parked();
+    early.host().stream::<ChainHeads>().send(Head {
+        height: 9010,
+        time: NOW,
+        ..Head::default()
+    });
+    early.run_until_parked();
+    assert_eq!(early.texts(), late.texts());
+}
+
+#[test]
+fn the_route_shown_is_the_link_that_opened_it() {
+    let mut cx = seated(Net::default(), EDDY).0;
+    for route in [
+        format!("{SCOUT}/calls/24h"),
+        format!("{SCOUT}/metrics/7d"),
+        format!("{SCOUT}/setup/30d"),
+    ] {
+        cx.host().stream::<HostRoute>().send(route.clone());
+        cx.run_until_parked();
+        let shown = cx.host().requests::<HostShowing>();
+        assert_eq!(shown.last(), Some(&route), "{shown:?}");
+    }
 }
 
 #[test]
@@ -1940,6 +2144,8 @@ fn a_manager_renames_suspends_and_revokes_its_agent_on_its_page() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     identity_takes(&cx);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("agent-rename");
     cx.run_until_parked();
@@ -1978,6 +2184,8 @@ fn a_suspended_agent_resumes_and_a_revoked_one_takes_no_standing_action() {
     identity_takes(&cx);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     open_menu(&mut cx);
     assert!(cx.find("agent-menu/suspend").is_none(), "{:?}", cx.texts());
     cx.simulate_click("agent-menu/resume");
@@ -2006,6 +2214,8 @@ fn a_suspended_agent_resumes_and_a_revoked_one_takes_no_standing_action() {
 
     let (mut cx, _) = seated(Net::default(), ADA);
     cx.simulate_click("agent-12");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     for gone in ["agent-rename", "agent-more"] {
         assert!(cx.find(gone).is_none(), "{gone}: {:?}", cx.texts());
@@ -2043,6 +2253,8 @@ fn a_work_link_opens_its_thread() {
         "{:?}",
         cx.texts()
     );
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(cx.has_text("1 line · “You are Scout.”"), "{:?}", cx.texts());
 }
 
@@ -2083,6 +2295,35 @@ fn budget_fact(service: &str, account: &str, identity: Option<&str>) -> harness:
         identity: identity.map(str::to_owned),
         previous: None,
         changed: None,
+    }
+}
+
+fn offered(service: &str, name: &str, busy: u64) -> resources::OfferView {
+    resources::OfferView {
+        admitted: true,
+        beat: None,
+        offer: resources::OfferRow {
+            provider: 39,
+            offer: resources::Offer {
+                name: name.into(),
+                kind: "model.anthropic".into(),
+                labels: Vec::new(),
+                capacity: 1,
+                reach: resources::Reach::Egress {
+                    service: service.into(),
+                    node: Vec::new(),
+                },
+                terms: resources::Terms {
+                    serves: None,
+                    notarizes: false,
+                },
+                isolation: resources::Isolation::None,
+            },
+            state: resources::OfferState::Ready,
+            busy,
+            since: 1,
+            idle_since: None,
+        },
     }
 }
 
@@ -2128,41 +2369,21 @@ fn budgeted() -> Net {
     let hour = 3_600_000;
     let accounts = vec![
         account(
-            "anthropic",
-            "anthropic1-eph",
-            900,
-            vec![
-                window("5h", 1_000_000, 1, None),
-                window("7d", 270_000, 170, None),
-                window(scoped, 0, 170, None),
-            ],
-        ),
-        account(
-            "anthropic",
-            "jesse.claude.ext.5",
-            900,
-            vec![
-                window("5h", 280_000, 3, None),
-                window("7d", 610_000, 110, None),
-                window(scoped, 0, 110, None),
-            ],
-        ),
-        account(
             "models",
             "anthropic1-eph",
-            30,
+            900,
             vec![
-                window("5h", 1_010_000, 1, None),
-                window("7d", 860_000, 170, Some(NOW + 3 * hour)),
-                window(scoped, 0, 170, None),
+                window("5h", 0, 1, None),
+                window("7d", 780_000, 130, None),
+                window(scoped, 0, 130, None),
             ],
         ),
         account(
             "models",
             "anthropic3-eph",
-            10,
+            900,
             vec![
-                window("5h", 0, 5, None),
+                window("5h", 0, 1, None),
                 window("7d", 1_000_000, 7, None),
                 window(scoped, 0, 7, None),
             ],
@@ -2173,19 +2394,33 @@ fn budgeted() -> Net {
             120,
             vec![
                 window("5h", 0, 3, None),
-                window("7d", 1_000_000, 110, None),
+                window("7d", 460_000, 110, None),
                 window(scoped, 0, 110, None),
             ],
         ),
         account(
             "zk-claude",
-            "zk-dev",
+            "zk-dev-1",
             0,
             vec![
-                window("5h", 230_000, 4, Some(NOW + 2 * hour)),
-                window("7d", 170_000, 89, None),
-                window(scoped, 0, 110, None),
+                window("5h", 160_000, 4, Some(NOW + 2 * hour)),
+                window("7d", 670_000, 89, None),
             ],
+        ),
+        account(
+            "zk-claude",
+            "zk-dev-2",
+            0,
+            vec![
+                window("5h", 480_000, 2, None),
+                window("7d", 490_000, 110, None),
+            ],
+        ),
+        account(
+            "zk-claude",
+            "zk-dev-3",
+            240,
+            vec![window("5h", 0, 1, None), window("7d", 990_000, 26, None)],
         ),
         account(
             "zk-claude",
@@ -2194,10 +2429,18 @@ fn budgeted() -> Net {
             vec![window("7d", 10_000, 147, None)],
         ),
     ];
+    let placed =
+        |thread: u64, agent: u64, service: &str, account: Option<&str>| harness::PlacedTurn {
+            thread,
+            agent,
+            place: "chat/general".into(),
+            service: Some(service.into()),
+            account: account.map(str::to_owned),
+        };
     Net {
         budget: harness::BudgetReport {
             time: NOW,
-            turns: 7,
+            turns: 10,
             services: vec![harness::ServicePace {
                 service: "zk-claude".into(),
                 last_minute: 21,
@@ -2213,12 +2456,36 @@ fn budgeted() -> Net {
             harness::BudgetFact {
                 previous: Some("acct-12c9".into()),
                 changed: Some(NOW - 40 * 60_000),
-                ..budget_fact("zk-claude", "zk-dev", Some("acct-7f3a"))
+                ..budget_fact("zk-claude", "zk-dev-1", Some("acct-7f3a"))
             },
+            budget_fact("zk-claude", "zk-dev-2", None),
+            budget_fact("zk-claude", "zk-dev-3", None),
             harness::BudgetFact {
                 provider: Some("openai".into()),
                 ..budget_fact("zk-claude", "zk-dev-codex", None)
             },
+        ],
+        offers: vec![
+            offered("zk-claude", "zk-dev-1", 4),
+            offered("zk-claude", "zk-dev-2", 4),
+        ],
+        choice: resources::Choice::Takes {
+            offer: resources::OfferId {
+                provider: 39,
+                name: "zk-dev-1".into(),
+            },
+            rule: resources::OfferRule::MostRoom,
+        },
+        placed: vec![
+            placed(1, SCOUT, "zk-claude", Some("zk-dev-1")),
+            placed(2, SCOUT, "zk-claude", Some("zk-dev-1")),
+            placed(3, ATLAS, "zk-claude", Some("zk-dev-1")),
+            placed(4, PAGER, "zk-claude", Some("zk-dev-1")),
+            placed(5, ATLAS, "zk-claude", Some("zk-dev-2")),
+            placed(6, ATLAS, "zk-claude", Some("zk-dev-2")),
+            placed(7, SCOUT, "zk-claude", Some("zk-dev-2")),
+            placed(8, PAGER, "zk-claude", Some("zk-dev-2")),
+            placed(9, SCOUT, "models", None),
         ],
         routes: vec![ProviderRouteRow {
             provider: "anthropic".into(),
@@ -2268,7 +2535,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         stuck
     };
     let unserved = || Net {
-        serving: vec![(egress::RELAY.into(), 1)],
+        serving: Vec::new(),
         ..Net::default()
     };
     let withheld = || Net {
@@ -2304,7 +2571,53 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         }
         cx
     };
+    let busy = || Net {
+        usage: busy::busy(),
+        ..Net::default()
+    };
+    let docked = |width: u32, clicks: &[&str]| {
+        let mut cx = open(
+            Net {
+                usage: busy::busy(),
+                ..budgeted()
+            },
+            false,
+            &[],
+        );
+        cx.simulate_resize(width as f32, DESK.1 as f32);
+        cx.run_until_parked();
+        for click in clicks {
+            cx.simulate_click(click);
+            cx.run_until_parked();
+        }
+        cx
+    };
+    let tall = |mut cx: TestAppContext, (width, height): (u32, u32)| {
+        cx.simulate_resize(width as f32, height as f32);
+        cx.run_until_parked();
+        cx
+    };
     vec![
+        (
+            "D2-dashboard",
+            tall(open(busy(), false, &["agent-12"]), (1440, 1760)),
+            (1440, 1760),
+        ),
+        (
+            "D2-dashboard-calls",
+            open(busy(), false, &["agent-12", "usage-tools-0"]),
+            DESK,
+        ),
+        (
+            "D2-dashboard-1200",
+            tall(docked(1200, &["agent-12"]), (1200, 1760)),
+            (1200, 1760),
+        ),
+        (
+            "P2-dashboard",
+            tall(open(busy(), true, &["agent-12"]), (PHONE.0, 2700)),
+            (PHONE.0, 2700),
+        ),
         ("D1-list", open(Net::default(), false, &[]), DESK),
         ("D1-visitor", visitor, DESK),
         ("D1-budget", open(budgeted(), false, &[]), DESK),
@@ -2317,18 +2630,31 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             open(
                 withheld(),
                 false,
-                &["agent-12", "thread-7", "call-toolu_01"],
+                &[
+                    "agent-12",
+                    "agent-tab-conversations",
+                    "thread-7",
+                    "payload-call-2-1",
+                ],
             ),
             DESK,
         ),
         (
             "D3-done",
-            open(answered(), false, &["agent-12", "thread-7"]),
+            open(
+                answered(),
+                false,
+                &["agent-12", "agent-tab-conversations", "thread-7"],
+            ),
             DESK,
         ),
         (
             "D3-stuck",
-            open(stuck(), false, &["agent-12", "thread-7"]),
+            open(
+                stuck(),
+                false,
+                &["agent-12", "agent-tab-conversations", "thread-7"],
+            ),
             DESK,
         ),
         ("D2-no-node", open(unserved(), false, &["agent-12"]), DESK),
@@ -2353,7 +2679,11 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ),
         (
             "D2-setup-edit",
-            open(Net::default(), false, &["agent-12", "setup-edit"]),
+            open(
+                Net::default(),
+                false,
+                &["agent-12", "agent-tab-setup", "setup-edit"],
+            ),
             DESK,
         ),
         ("D5-create", create(false), DESK),
@@ -2366,7 +2696,7 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
                     ..Net::default()
                 },
                 false,
-                &["agent-12", "thread-7"],
+                &["agent-12", "agent-tab-conversations", "thread-7"],
             ),
             DESK,
         ),
@@ -2378,7 +2708,12 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             open(
                 Net::default(),
                 true,
-                &["agent-12", "agent-part-model", "setup-edit"],
+                &[
+                    "agent-12",
+                    "agent-tab-setup",
+                    "agent-part-model",
+                    "setup-edit",
+                ],
             ),
             PHONE,
         ),
@@ -2389,7 +2724,16 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ),
         (
             "P3-working",
-            open(withheld(), true, &["agent-12", "thread-7", "call-toolu_01"]),
+            open(
+                withheld(),
+                true,
+                &[
+                    "agent-12",
+                    "agent-tab-conversations",
+                    "thread-7",
+                    "payload-call-2-1",
+                ],
+            ),
             PHONE,
         ),
         (
@@ -2397,13 +2741,22 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
             open(
                 Net::default(),
                 true,
-                &["agent-12", "thread-7", "thread-actions"],
+                &[
+                    "agent-12",
+                    "agent-tab-conversations",
+                    "thread-7",
+                    "thread-actions",
+                ],
             ),
             PHONE,
         ),
         (
             "P3-done",
-            open(answered(), true, &["agent-12", "thread-7"]),
+            open(
+                answered(),
+                true,
+                &["agent-12", "agent-tab-conversations", "thread-7"],
+            ),
             PHONE,
         ),
         (
@@ -2419,7 +2772,11 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
         ("P5-create", create(true), PHONE),
         (
             "P6-stuck",
-            open(stuck(), true, &["agent-12", "thread-7"]),
+            open(
+                stuck(),
+                true,
+                &["agent-12", "agent-tab-conversations", "thread-7"],
+            ),
             PHONE,
         ),
         ("P6-no-node", open(unserved(), true, &["agent-12"]), PHONE),
@@ -2472,6 +2829,10 @@ fn an_agent_with_no_list_answers_anyone_and_a_new_one_starts_open() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
+    cx.simulate_click("agent-tab-setup");
+    cx.run_until_parked();
     assert!(!cx.has_text("Its manager only"), "{:?}", cx.texts());
     assert!(cx.has_text("Anyone"), "{:?}", cx.texts());
 
@@ -2486,7 +2847,7 @@ fn an_agent_with_no_list_answers_anyone_and_a_new_one_starts_open() {
     cx.run_until_parked();
     assert_eq!(
         cx.host().requests::<Submit<access::Access>>(),
-        [kept("/home/Eddy/agents/rover.md")]
+        [kept("/shared/agents/rover/agent.md")]
     );
 }
 
@@ -2512,11 +2873,15 @@ fn a_conversation_shows_the_model_it_keeps_and_not_its_agents_new_front() {
     let (mut cx, _) = seated(net, EDDY);
     cx.simulate_click("agent-12");
     cx.run_until_parked();
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     assert!(
         cx.has_text("36%"),
         "the row meters against the window it keeps: {:?}",
         cx.texts()
     );
+    cx.simulate_click("agent-tab-conversations");
+    cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
     let opened = format!(
@@ -2524,4 +2889,46 @@ fn a_conversation_shows_the_model_it_keeps_and_not_its_agents_new_front() {
         view::design::day(post(1, "").time)
     );
     assert!(cx.has_text(&opened), "{opened}: {:?}", cx.texts());
+}
+
+const STATS_HOUR: u64 = 3_600_000;
+
+fn usage_stats(
+    records: &[harness::UsageRecord],
+    agent: u64,
+    from: u64,
+    to: u64,
+    facets: harness::UsageFacets,
+    step: Option<u64>,
+) -> Vec<harness::UsageStatRow> {
+    let first = from / STATS_HOUR * STATS_HOUR;
+    let end = to.div_ceil(STATS_HOUR) * STATS_HOUR;
+    let mut rows: Vec<harness::UsageStatRow> = Vec::new();
+    let counted = records
+        .iter()
+        .filter(|record| record.agent == agent && record.time >= first && record.time < end);
+    for record in counted {
+        let hour = record.time / STATS_HOUR * STATS_HOUR;
+        let start = step.map_or(first, |step| first + (hour - first) / step * step);
+        let kept = harness::UsageFacet::of(record)
+            .into_iter()
+            .filter(|facet| facet.is_in(facets));
+        for facet in kept {
+            let found = rows
+                .iter_mut()
+                .find(|row| row.start == start && row.facet == facet);
+            match found {
+                Some(row) => row.stat.add(record),
+                None => {
+                    let mut stat = harness::UsageStat::default();
+                    stat.add(record);
+                    rows.push(harness::UsageStatRow { start, facet, stat });
+                }
+            }
+        }
+    }
+    if step.is_none() {
+        rows.sort_by_key(|row| std::cmp::Reverse((row.stat.tokens(), row.stat.calls())));
+    }
+    rows
 }

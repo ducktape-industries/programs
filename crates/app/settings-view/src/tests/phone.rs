@@ -768,8 +768,8 @@ fn the_phones_fields_carry_their_keyboard_hints() {
     cx.simulate_click("settings/agents/12");
     cx.simulate_click("settings/agents/12/key/open");
     let request = hints(&cx, "settings/agents/key/request");
-    assert!(!request.autocorrect && !request.suggestions);
-    assert_eq!(request.autocapitalize, wire::Autocapitalize::None);
+    assert!(request.autocorrect && request.suggestions);
+    assert_eq!(request.autocapitalize, wire::Autocapitalize::Sentences);
     cx.simulate_back();
     cx.simulate_click("settings/agents/create/open");
     let name = hints(&cx, "settings/agents/create/name");
@@ -783,6 +783,6 @@ fn the_phones_fields_carry_their_keyboard_hints() {
     cx.simulate_click("settings/agents/12/answers/open");
     cx.simulate_click("settings/agents/12/answers/specific");
     let person = hints(&cx, "settings/agents/12/answers/name");
-    assert!(!person.autocorrect);
-    assert_eq!(person.autocapitalize, wire::Autocapitalize::None);
+    assert!(person.autocorrect && person.suggestions);
+    assert_eq!(person.autocapitalize, wire::Autocapitalize::Sentences);
 }

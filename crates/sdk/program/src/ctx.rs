@@ -303,6 +303,14 @@ impl QueryCtx {
             .map_err(crate::kernel::error_from)
     }
 
+    pub fn replay(&self, replay: abi::session::Replay) -> Result<Root, Error> {
+        match self.host(HostOp::Replay(replay)) {
+            HostReply::Root(Some(root)) => Ok(root),
+            HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
+            other => protocol("root", other),
+        }
+    }
+
     /// The SHA-256 of `bytes`, computed by the host.
     pub fn sha256(&self, bytes: impl Into<Vec<u8>>) -> [u8; 32] {
         match self.host(HostOp::Crypto(CryptoOp::Sha256(bytes.into()))) {
@@ -362,6 +370,18 @@ impl ExecCtx {
             Principal::Foreign(foreign) => Err(crate::unauthorized(format!(
                 "only an account of this network does this, not {foreign}"
             ))),
+        }
+    }
+
+    /// The account this write acts as where accounts are numbers, as live
+    /// room grants name them: [`sender_account`](ExecCtx::sender_account),
+    /// or for a user of a linked network the alias it acts as here
+    /// ([`abi::Foreign::alias`]), the account its carried live sessions act
+    /// as. A program that admits such users to its rooms asks this.
+    pub fn live_account(&self) -> Result<AccountNumber, Error> {
+        match self.sender()? {
+            Principal::Foreign(foreign) => Ok(abi::Foreign::from(foreign).alias()),
+            Principal::Account(_) | Principal::Root => self.sender_account(),
         }
     }
 
@@ -429,6 +449,17 @@ impl ExecCtx {
             body.into(),
             Some(line.into()),
         ))
+    }
+
+    pub fn blob_hold_on(&self, id: BlobId, line: impl Into<Vec<u8>>) -> Result<(), Error> {
+        match self.host(HostOp::BlobHold {
+            id,
+            line: line.into(),
+        }) {
+            HostReply::Done => Ok(()),
+            HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
+            other => protocol("done", other),
+        }
     }
 
     fn stored(&self, put: HostOp) -> Result<BlobId, Error> {

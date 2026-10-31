@@ -1,5 +1,5 @@
 //! The change ops: open, edit, close, review and merge. Acceptance reads
-//! refs and records only; no object a node holds or lacks decides an op.
+//! refs and records, and the commit a merge lands or a rebase rewrites.
 
 use std::collections::BTreeSet;
 
@@ -12,7 +12,7 @@ use gitcore::{Commit, Hash, Kind, Object, Objects, Oid, Signature, WriteObjects}
 
 use crate::contract::*;
 use crate::discussion::{self, Event};
-use crate::objects::{ObjectWriter, object_not_held};
+use crate::objects::{ObjectStore, ObjectWriter, object_not_held};
 use crate::ops::{cap, refusal_of, require_named};
 use crate::state::{
     AUTHORSHIP, Authorship, load_bounds, load_change, load_ref, load_repo, next, next_message,
@@ -150,6 +150,9 @@ pub(crate) fn close(
     let env = ctx.env();
     let mut change = load_change(ctx, repo, n)?;
     require_open(&change)?;
+    let heads = crate::change_heads::load(ctx, repo, &change)?;
+    crate::state::CLOSED_HEADS.put(ctx, &(repo.to_owned(), n), &heads);
+    crate::collect::reached(ctx, &crate::collect::hex_roots([&heads.0, &heads.1]))?;
     change.state = ChangeState::Closed;
     change.closed_by = Some(actor.clone());
     touched(&mut change, &env);
@@ -207,7 +210,7 @@ pub(crate) fn submit_review(
     change.system_seq = next(change.system_seq)?;
     enforce_record_size(ctx, &change)?;
     let message = next_message(ctx)?;
-    save_review(ctx, repo, n, &review);
+    save_review(ctx, repo, n, &review)?;
     save_change(ctx, repo, &change)?;
     let reviewed = Event::Reviewed {
         id,
@@ -253,6 +256,7 @@ pub(crate) fn merge_heads(
     let expected_into = parse_oid(hash, &merge.expected_into)?;
     let expected_from = parse_oid(hash, &merge.expected_from)?;
     let result = parse_oid(hash, &merge.result)?;
+    root_tree(&ObjectStore::new(ctx), &result)?;
     let ends = (merge.into.as_slice(), &merge.from);
     heads_still_at_merge_inputs(ctx, repo, hash, ends, (expected_into, expected_from))?;
     if result == expected_into || expected_from == expected_into {
@@ -262,7 +266,8 @@ pub(crate) fn merge_heads(
         .change
         .map(|n| open_change_on_endpoints(ctx, repo, hash, n, ends))
         .transpose()?;
-    require_review(ctx, repo, change.as_ref(), expected_from, expected_into)?;
+    require_review(ctx, repo, change.as_ref(), expected_from)?;
+    crate::checks::require_statuses(ctx, repo, &expected_from.to_hex())?;
     if let Some(change) = change {
         let heads = MergedHeads {
             source: expected_from.to_hex(),
@@ -283,7 +288,6 @@ fn require_review(
     repo: &str,
     change: Option<&Change>,
     source: Oid,
-    target: Oid,
 ) -> Result<(), Error> {
     use crate::state::{AUTHORED, REVIEW_REQUIRED, load_review};
     if !REVIEW_REQUIRED.has(ctx, &repo.to_owned()) {
@@ -291,7 +295,6 @@ fn require_review(
     }
     let change = change.ok_or_else(|| wrong_state("this repository requires a reviewed change"))?;
     let source = source.to_hex();
-    let target = target.to_hex();
     for reviewer in &change.reviewers {
         if reviewer == &change.author {
             continue;
@@ -306,17 +309,14 @@ fn require_review(
             if review.draft.verdict == Verdict::Comment {
                 continue;
             }
-            let approved_pair = review.draft.verdict == Verdict::Approve
-                && review.draft.commit_oid == source
-                && review.draft.base_oid.as_ref() == Some(&target);
-            if approved_pair {
+            if review.draft.verdict == Verdict::Approve && review.draft.commit_oid == source {
                 return Ok(());
             }
             break;
         }
     }
     Err(wrong_state(
-        "merge requires an Approve from a named reviewer other than the author at the exact source and target heads",
+        "merge requires an Approve from a named reviewer other than the author at the source head",
     ))
 }
 
@@ -428,7 +428,8 @@ pub(crate) fn squash(
         Some(n) => Some(open_change_on_endpoints(ctx, repo, hash, n, ends)?),
         None => None,
     };
-    require_review(ctx, repo, change.as_ref(), expected_from, expected_into)?;
+    require_review(ctx, repo, change.as_ref(), expected_from)?;
+    crate::checks::require_statuses(ctx, repo, &expected_from.to_hex())?;
     let message = squash_message(squash.message, change.as_ref())?;
     let bounds = load_bounds(ctx)?;
     let objects = ObjectWriter::new(ctx, hash);
@@ -495,6 +496,7 @@ fn write_squash(
         return Err(wrong_state(crate::merge_conflict_message(
             "the squash conflicts, so nothing was written",
             &merge.conflicts,
+            cap(bounds.blob_bytes),
         )));
     }
     let commit = Commit {

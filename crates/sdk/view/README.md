@@ -29,7 +29,7 @@ view = { path = "../programs/crates/sdk/view" }
 serde = { version = "1", features = ["derive"] }
 
 [patch.crates-io]
-gpui-pre-scheduler = { git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92" }
+gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "e6e76cf07eabda8c24049dc416d051d2af961b3c" }
 ```
 
 The `[patch.crates-io]` line is this workspace's own, at the rev its
@@ -85,7 +85,7 @@ with these; the rest of this page is reference.
 | `cx.follow::<D>(request, \|view, item, cx\| ..).detach()` | 6/6 | A host stream: the session, a program's blocks, the clock. One call a stream, in `attach`. |
 | `cx.log_refused(what, &refusal)` | 6/6 | A refusal nothing on screen waits for, to the host's log under the view's `NAME`. It asks `host.log`, so the view declares `Capability::Host`. |
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
-| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it. |
+| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again. |
 | `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer or stands nothing. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
@@ -154,6 +154,16 @@ colour, family, features, fallbacks, size, line height, weight, slant,
 background, underline, strikethrough, white space, overflow, alignment and
 line clamp. Letter spacing (`.letter_spacing(..)`) crosses too, but the app
 draws text at the font's own spacing whatever it says.
+Sizes are rems (`design::rem(px)`, the design tokens), resolved by the host
+at its window's root as gpui does. That root is `design::ROOT`, 13 px: the
+app's gpui-kit theme takes `design::type_scale::BODY` as its font size, and
+gpui-kit's `Root` makes it each window's rem size, so `design::rem(px)` draws
+at its px. Pixel math a view does itself, against
+`Window::viewport_size()`, converts its rems at that root,
+`size.to_pixels(window.rem_size())`, never at a fixed root; `anchored()`'s
+`snap_to_window_with_margin` and `offset` take rems as they are and resolve
+them as the frame lowers. A `host.float` request is in px: convert its rems
+the same way before asking.
 Ours, defined in this crate:
 
 - `App`, `AppContext`, `AsyncApp`, `Context`, `Entity`, `WeakEntity`
@@ -175,6 +185,16 @@ Ours, defined in this crate:
   none, since the host files a list's state and its rows by path (below);
   `canvas` is drawn by calls (`rect`, `circle`, `line`), since gpui's paint
   closures cannot cross.
+
+`artifact(id, link)` delegates presentation and activation to the host. The
+host shows a document card with the filename and actual source program;
+opening it uses the fenced artifact viewer (an inline page on desktop, a
+full-screen sheet on iOS). A host without an artifact viewer can open its
+link instead. `.open()` says the page is what the view shows there (a
+file opened, not a link mentioned): a host with a web view then draws the
+page at once, with no card to press first. The element takes no
+listeners: reading, reloading and opening belong to the host. Files, blobs and zip members retain their
+existing access checks, and the view must declare `Capability::Artifact`.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
   `child`. gpui hands an element its bounds in its prepaint and paint
   closures, which cannot cross to a view, so the host tells them as an
@@ -211,7 +231,10 @@ Ours, defined in this crate:
   they show. The host owns the editing; what is typed lands in the field
   (read it with `self.name.text()`) and renders the view, with no listener
   written for it. `.on_change(cx.listener(..))` is for a view that does more
-  on a change, and runs after the field took it. A `TextField` is a handle,
+  on a change, and runs after the field took it. `.quiet()` is for a view
+  that draws nothing of the text but what the host shows (a composer): a
+  change lands in the field and renders the view only where `on_change`
+  calls `cx.notify()`. A `TextField` is a handle,
   as gpui's `Entity<Editor>` is: a `Clone` of it is the same field (so
   `vec![Form::default(); n]` is one field `n` times), while equality and the
   snapshot are by value. `reset(text)` starts a new document.
@@ -229,6 +252,26 @@ Ours, defined in this crate:
   names an element by its own id, and the SDK sends the host the whole path
   the frame it renders gives it (`focus_path` when two scopes hold the id);
   `focus_next`/`focus_prev` move as Tab does.
+- `Window::request_animation_frame(callback)` runs `callback` once with an
+  `AnimationFrame { at, elapsed }` when the host next draws: `at` when it
+  drew, `elapsed` the time since the tick that asked (or since the frame
+  before, for a request that frame's callback made): a view that moves
+  for as long as a key is held asks again from the callback and stops
+  asking on the key's KeyUp. `cancel_animation_frame` takes a request back;
+  a frame drawn for an older request runs none made after it. Tests ask with
+  `wants_animation_frame()` and draw with `simulate_animation_frame(elapsed)`.
+  The desktop host draws them; a host without them leaves the request
+  waiting.
+- `Window::event_at()`, inside a key or modifier listener or an animation
+  frame's callback, is when the host took that input or drew that frame, as a time on
+  one monotonic clock for everything the view hears (as a DOM event's
+  `timeStamp`). A KeyUp the host made up as the keyboard left the node
+  (the window went to the back, focus moved, the pane was let go) carries
+  the moment it left. Events reach the view in the order the host took
+  them, a tick's batch included, and the times never go back in that order.
+  `None` elsewhere. In tests every simulated key, modifier change and
+  frame carries `TestAppContext::input_clock()`, which starts at zero and
+  moves only by `set_input_clock` and `advance_input_clock`.
 
 ## The methods
 
@@ -284,7 +327,9 @@ program's reply bytes as they are, and followed with `NamedChanges`, its
 name answered as `Changes<P>` is. They are the same two kinds and bytes on
 the wire, so the host answers them as it answers `Query<P>` and
 `Changes<P>`; the view writes and reads the bytes itself (chat-view does it
-by the program's schema, through `borsh-json`).
+by the program's schema, through `borsh-json`). An op to such a program
+goes with `NamedSubmit`, the same `Call` `Submit<P>` sends, answered with
+its `Submitted` (the explorer's Send an op writes the bytes the same way).
 
 A cursored listing is read one of two ways. `host.query_all(|after| ask)`
 follows it to its end: the closure is handed each page's cursor (`None`
@@ -344,11 +389,13 @@ let keys = store.list("rooms/");
 
 A secret (a sign-in's key, anything that acts as the person somewhere
 else) never goes in that file. `store.secret_get` and `store.secret_set`
-keep it in the OS's key store instead: the Keychain on macOS and iOS
-(this device only, never synced), Secret Service on Linux, and on
-Android a file sealed by a Keystore key. Each
-secret is scoped as the store is, per program, network and seated key,
-and both calls answer once the key store has:
+keep it in the network's vault instead, through the gateway the secrets
+program's params name (crates/app/secrets README): the seated
+account owns it, as `view.<program>.<key>` among its secrets, so it follows
+the person to every device they sign in on and shows in the Secrets view
+beside the secrets they keep by hand. A secret an older host kept in the
+OS's key store moves over to the vault on its first read. Both calls
+answer once the vault has:
 
 ```rust
 store.secret_set("dc/2", Some(&key)).await?;
@@ -356,10 +403,9 @@ let key = store.secret_get::<DcKey>("dc/2").await?;
 store.secret_set::<DcKey>("dc/2", None).await?;
 ```
 
-With no key seated they are refused `session_locked`. On a device with no
-key store they are refused `no_secret_store`, and when the key store says
-no (locked, a prompt dismissed) `secret_store_refused`, each with the
-OS's own words. A host from before them refuses `unknown_request`. A view
+With no key seated they are refused `session_locked`, with no node
+`not_connected`, on a network that names no gateway `no_secret_store`, and
+when the vault says no `secret_store_refused`, with the gateway's own words. A host from before them refuses `unknown_request`. A view
 that can't keep a secret holds it in memory for this run and says so; it
 never falls back to `store.set`.
 
@@ -550,15 +596,20 @@ halves of the kinds it asks through, `&[]` by default: a method whose
 capability is not listed is refused `undeclared_capability`; a view lists no
 programs: it addresses any one by its `Program`'s `NAME` with `op.submit`,
 `program.query`, `program.watch` and `program.changes`, and each program decides what it
-answers and admits), `MIN_WINDOW_WIDTH` (the narrowest pointer window in px it works at,
-default 480, at least 1 or it does not compile: on a desk the app never
-lays it out narrower, and a narrower window scrolls it sideways; a touch
-screen seats the view at its own width whatever this says, so it is not
-lowered for phones), `WINDOW_WIDTH` (the width in px a desk window holding
-it opens at, for a view that wants more room than the app's share of the
-desk: `Some(1200)`, never past the desk, never under `MIN_WINDOW_WIDTH` or it
-does not compile; `None` by default, the app's share; a window the person
-moved or sized stays as they left it, and a phone ignores it),
+answers and admits), `MIN_WINDOW_WIDTH` (the narrowest pointer window, in
+rems, at which every essential element is visible and nothing is clipped,
+default `Rems(30.)`: on a desk the app never lays it out narrower, never
+sizes a window holding it narrower unless the desk or screen itself is, and
+a narrower window scrolls it sideways; a touch screen seats the view at its
+own width whatever this says, so it is not lowered for phones),
+`WINDOW_WIDTH` (the width, in rems, a desk window holding it opens at, for a
+view that wants more room than the app's share of the desk:
+`Some(design::rem(1200.))`, never past the desk; `None` by default, the app's share;
+a window the person moved or sized stays as they left it, and a phone
+ignores it). Both are a whole number of px at `design::ROOT`
+(`design::rem(300.)`, not `Rems(18.7)`), `MIN_WINDOW_WIDTH` is at least 1 px and `WINDOW_WIDTH` never under
+it, or the view does not compile (`Manifested::bytes`, and its tests in
+`src/tests.rs`),
 `new(window, cx)`, the state on
 first mount (`Default::default()` unless the view says otherwise), and
 `attach(window, cx)`, which runs on every mount, first or restored from a
@@ -584,7 +635,11 @@ tells what `cx.subscribe(&child, ..)`s, and `cx.observe(&child, ..)` hears
 its notify, for as long as the `Subscription` is kept. The snapshot is the
 root's serde alone: keep a child `#[serde(skip)]` in an `Option`, beside its
 subscriptions, and build both in `attach`, so a restore builds them again.
-A child is not a `View`: it logs with `cx.host().log(..)`.
+A child is not a `View`: it logs with `cx.host().log(..)`. A child's root
+`on_back` is the view's Back while the child is drawn: the frame carries the
+deepest drawn one at its root, over its parents', so a child with somewhere
+to go back to takes the phone's Back and one at its own root leaves it to
+its parent (`tests/child_back.rs`).
 `tests/gpui_entities.rs` is the whole of it.
 
 ## Keeping a subtree
@@ -617,13 +672,19 @@ the whole of it.
 `export_view!(View)` (`src/lib.rs`) writes the five wasm exports and the
 manifest section `ducktape.view.manifest` from the trait's consts
 (`view-wire/src/manifest.rs`: header, `NAME`, `DESCRIPTION`,
-`CAPABILITIES`, `MIN_WINDOW_WIDTH` in decimal, `WIRE_LEVEL` in decimal (a view
+`CAPABILITIES`, `MIN_WINDOW_WIDTH` in px at `design::ROOT`, in decimal, `WIRE_LEVEL` in decimal (a view
 built before J-085 wrote `WIRE_ID` there), an empty line (views
 built before J-054 listed their targets there; a host reads it past), `ICON`, `TINT`,
-`WINDOW_WIDTH` in decimal or empty for none, and, when `HOSTS` lists any,
-those host names, each followed by a comma (`manifest::hosts`: the hosts
-`socket.open` may reach; lowercase DNS names, no address, port or
-wildcard, or the build fails); the line list is
+`WINDOW_WIDTH` in px at `design::ROOT`, in decimal, or empty for none, the
+`HOSTS` names, each followed by a comma, or empty for none (`manifest::hosts`:
+the hosts `socket.open` may reach; lowercase DNS names, no address, port or
+wildcard, or the build fails), and `13`, the root those two widths were
+written at (`manifest::sizes_root`, since level 11): a host scales them by
+its own root over it, and reads a manifest without it, a view's before level
+11, as fixed px; then `GROUP`, the group the app lists the view in beside
+the others of the same name (a desktop's sidebar row that opens to them, a
+phone's Home tile that opens a page of them), or empty for none
+(`manifest::group`, since level 20; one line, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or
@@ -683,7 +744,7 @@ under `host`), the manifest's hosts line, and `store.secret_get` and
 `program.watch`, `notify.needs` and `host.debug` (a subscription to whether the
 person turned the app's Debug mode on, the first item at subscribe and one
 per change; a view shows its debugging details only while it is true, and
-reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"). What a host answers is
+reads a host's `unknown_request` as off); level 7, the `key` capability and `key.sign` ("Keeping things on the device"); level 8, `file.preview`; level 9, the `voice` capability and `voice.open`, `voice.answer`, `voice.send` and `voice.mute` (view-wire README); level 10, `Event::WebSocket` and the web pane's `SocketAccept`, `SocketSend` and `SocketClose` commands, by which a view serves a socket the page in its web pane opens; level 11, `Event::Viewport`'s `rem`, the logical px one rem is in the window that draws the view (`Window::rem_size()`; a host before it sends none, and the view reads 13, the root every app window has laid rems out at), and the manifest's root line (above); level 14, `Frame::animation_frame`, `Event::AnimationFrame`, and the `at_micros` of it, `KeyDown`, `KeyUp` and `ModifiersChanged` (`Window::request_animation_frame` and `Window::event_at`, above); level 15, `Notification`'s `attention` (the notice needs the person: a carrier raises it past Focus where the OS has a level for that, iOS's Time Sensitive) and `answers` (what the person may answer on the notice itself, each a key, a label and whether it takes typed words), and `notify.answered`, a subscription to the answers picked on this program's notices: the host opens the notice's link and hands the answer (its tag, the answer's key, the words) to the view it opened into. Only the person's gesture on the notice makes one, never a link; a notifier still never signs, the view does; level 16, the `vault` capability and `vault.call`, by which the Secrets view alone asks the vault gateway (a host refuses any other view `undeclared_capability`); level 18, the `recipient` capability, by which a notifier that a host runs for many accounts tells them all at once (`Host::for_recipient`): `recipient.list` (a subscription to the accounts the host carries notices for, each as a `Session`; a host with one person at it refuses it `unknown_request`, and the notifier runs as before) and `recipient.call` (an `Addressed` request, asked in one listed account's name: its queries signed with that account's reader key, its store, notices and badge that account's, its reply the carried request's own). The `perf` capability, and its `perf.views` and `perf.record`, came in within level 13, so a level-13 host from before them refuses both with no update line; every method kind since takes a level of its own. A view declares `perf` to reach them, as the person sees in what the view may do, since they tell one view about every other: `perf.views` (`PerfAsk { after, limit }` to `PerfPage`) answers a page of the views this app runs, each one's memory, fuel, tick and render time, frame and event bytes and each host call's time from the app's perf registry, with the app's own memory and whether the registry is recording; `perf.record` holds the registry recording while the view holds the subscription (one item, `true`, at subscribe). A host before them refuses both `unknown_request`, and keeps `perf` among a manifest's unknown names. What a host answers is
 `host.methods` (`methods::Hosted`): `cx.host().hosted()` asks it once, and
 `Hosted::has("link.window")` says whether to offer what needs it. A host
 before J-085 refuses `host.methods`, and `hosted()` answers `None`: ask the
@@ -691,12 +752,17 @@ kind, and fall back on `unknown_request`.
 
 The first time the host refuses a request `unknown_request`, the SDK asks
 `host.methods` once. When the host refuses that too (a host before J-085),
-or does not list the refused kind, the view has asked for something the
-host lacks, and from then on the SDK draws one line above the view's root:
+or does not list the refused kind while its level is below the view's, the
+view has asked for something the host lacks, and from then on the SDK draws
+one line above the view's root:
 "This app is older than this view. Update the app to see everything." A
 refusal of a kind the host lists is that request's own (no reader's account
 to show), and a host whose level is below the view's says nothing while the
-view asks for nothing it lacks. A view no host refused asks nothing more.
+view asks for nothing it lacks. A host at the view's level or above that
+does not list a kind has none of it on its platform (a phone or a web page
+floats no pane, so `host.placement` is neither listed nor answered): no line,
+and the view's own `unknown_request` handling stands. A view no host refused
+asks nothing more.
 
 What still needs a new app: a new ability of the host's own (a method it
 answers, a node it draws, a style it applies, an event it makes). The view
@@ -761,7 +827,8 @@ view when what it took differs; `simulate_input` types into that text; a
 field drawn from a `TextField` made in `render` is a new generation every
 frame, and loses what is typed. The view opens in a pane the size the
 app gives a new window (`testing::VIEWPORT`; `simulate_resize` moves it,
-before or after the open), reads it as `Window::viewport_size()`, and a
+before or after the open), reads it as `Window::viewport_size()`, and its
+root as `Window::rem_size()` (13 until `simulate_rem_size(px)`), and a
 list's first frame holds the rows that fill it; `simulate_viewport(rows)`
 or `simulate_range(key, range)` then show it the rows the host shows.
 A sensor hears nothing until `simulate_bounds(name, origin, size)` lays
@@ -808,9 +875,18 @@ the styles it names, `TestAppContext::whole_frame`) as JSON, with a
 manifest beside them (`*manifest.json`: each frame's `name`, `width`,
 `height` and `theme`; `cx.viewport()` is the pane's size). It asks
 `testing::screens(var, folder)` where to write: `$SHOTS/<folder>` in a
-build.sh `shot` run, which then draws every listed frame to a PNG with the
-app's renderer; else the view's own `*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
+run of the design canvas's publish (tools `design-canvas/publish.sh`),
+which then draws every listed frame to a PNG with the app's renderer; else the view's own `*_SCREEN_EXPORT` (`FORGE_SCREEN_EXPORT`,
 `crates/app/forge-view/src/screen_tests.rs`; `CHAT_SCREEN_EXPORT`,
 `crates/app/chat-view/src/tests/mod.rs`), an absolute path or `target/<folder>`;
 else the test does nothing. The app draws a frame with `dev/screens/png.sh`
 (headless) or `dev/screens/chat-screens.sh FIXTURES_DIR OUTPUT_DIR`.
+`testing::export_screens(var, folder, &[Screen], open, json)` is the whole
+export for a view whose screens are states: each `Screen` names a state,
+its size and its ladder, `open` makes the state, and every screen is written
+light and dark with the manifest.
+The kit in HTML for the design canvas is `web/`: `kit-tokens.css` is
+generated from the theme and design.rs (`KIT_TOKENS=write cargo test -p view
+--lib design::web_tests`, and the test fails while it is stale), `kit.css`
+mirrors design.rs's components as `kit-*` classes under both ladders, and
+`kit.js` draws their icons.

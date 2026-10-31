@@ -336,11 +336,11 @@ fn a_turn_goes_out_as_harness_writes_it_today() {
             "description": "Read a file.",
             "input_schema": { "type": "object" },
             "eager_input_streaming": true,
-            "cache_control": { "type": "ephemeral" },
+            "cache_control": { "type": "ephemeral", "ttl": "1h" },
         }],
         "system": [
             { "type": "text", "text": "You keep notes." },
-            { "type": "text", "text": "You are tech.", "cache_control": { "type": "ephemeral" } },
+            { "type": "text", "text": "You are tech.", "cache_control": { "type": "ephemeral", "ttl": "1h" } },
         ],
         "messages": [
             {
@@ -358,7 +358,7 @@ fn a_turn_goes_out_as_harness_writes_it_today() {
                 "role": "user",
                 "content": [
                     { "type": "tool_result", "tool_use_id": "toolu_1", "is_error": false, "content": "read" },
-                    { "type": "text", "text": "next", "cache_control": { "type": "ephemeral" } },
+                    { "type": "text", "text": "next", "cache_control": { "type": "ephemeral", "ttl": "1h" } },
                 ],
             },
         ],

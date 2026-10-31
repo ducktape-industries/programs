@@ -261,14 +261,7 @@ fn back_control(
     }
 }
 
-/// A [`page`] being filled: its children go under the title row, in a
-/// column that takes the rest of the page's height. The title row is
-/// built when the page is drawn, so its slots can land after [`page`]:
-/// its Back or the reader's avatar and [`leading`](Self::leading) first,
-/// the words
-/// (the heading over a [`caption`](Self::caption)) taking the slack and
-/// truncating, then [`trailing`](Self::trailing), before what the row
-/// keeps clear for the capsule under touch.
+/// A [`page`] being filled: its title row's slots, and its children in a column under that row.
 pub struct Page {
     id: ElementId,
     root: bool,
@@ -323,37 +316,37 @@ impl IntoElement for Page {
     type Element = Stateful<Div>;
     fn into_element(self) -> Self::Element {
         let (ladder, theme, id, root) = (self.ladder, self.theme, self.id, self.root);
-        let title = match (ladder.touch, root) {
-            (true, true) => ladder.big_title,
-            _ => ladder.title,
-        };
-        let words = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(
-                heading(page_part_key(&id, "heading"), self.title, 1, &theme)
-                    .truncate()
-                    .text_type(title)
-                    .when(ladder.touch, |title| title.font_weight(FontWeight::MEDIUM)),
-            )
-            .children(self.caption.map(|caption| {
+        let header = match ladder.touch {
+            true => {
+                let title = match root {
+                    true => ladder.big_title,
+                    false => ladder.title,
+                };
+                let words = div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        heading(page_part_key(&id, "heading"), self.title, 1, &theme)
+                            .truncate()
+                            .text_type(title)
+                            .font_weight(FontWeight::MEDIUM),
+                    )
+                    .children(self.caption.map(|caption| {
+                        div()
+                            .id(page_part_key(&id, "caption"))
+                            .text_type(ladder.caption)
+                            .text_color(theme.muted)
+                            .truncate()
+                            .child(caption)
+                    }));
                 div()
-                    .id(page_part_key(&id, "caption"))
-                    .text_type(ladder.caption)
-                    .text_color(theme.muted)
-                    .truncate()
-                    .child(caption)
-            }));
-        let title_row = div()
-            .id(page_part_key(&id, "title"))
-            .flex_none()
-            .min_h(ladder.header)
-            .flex()
-            .items_center()
-            .map(|row| match ladder.touch {
-                true => row
+                    .id(page_part_key(&id, "title"))
+                    .flex_none()
+                    .min_h(ladder.header)
+                    .flex()
+                    .items_center()
                     .gap(space::XXS)
                     .px(space::SM)
                     .pr(CAPSULE_CLEARANCE)
@@ -362,32 +355,40 @@ impl IntoElement for Page {
                     .border_color(match root {
                         true => Hsla::transparent_black(),
                         false => theme.border,
-                    }),
-                false => row.gap(space::SM).px(space::LG),
-            })
-            .children(self.nav)
-            .map(|row| match ladder.touch {
-                true => row.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .items_center()
-                        .gap(space::SM)
-                        .px(space::SM)
-                        .children(self.leading)
-                        .child(words),
-                ),
-                false => row.children(self.leading).child(words),
-            })
-            .children(self.trailing);
+                    })
+                    .children(self.nav)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .items_center()
+                            .gap(space::SM)
+                            .px(space::SM)
+                            .children(self.leading)
+                            .child(words),
+                    )
+                    .children(self.trailing)
+                    .into_any_element()
+            }
+            false => PageHeader {
+                id: id.clone(),
+                title: self.title,
+                state: self.caption.map(IntoElement::into_any_element),
+                lead: self.nav.into_iter().chain(self.leading).collect(),
+                actions: self.trailing,
+                ladder,
+                theme,
+            }
+            .into_any_element(),
+        };
         let mut page = div().id(id);
         if ladder.touch
             && let Some(depth) = self.depth
         {
             page.interactivity().interactions().page = Some(depth);
         }
-        page.flex().flex_col().size_full().child(title_row).child(
+        page.flex().flex_col().size_full().child(header).child(
             div()
                 .flex_1()
                 .min_h_0()
@@ -395,6 +396,96 @@ impl IntoElement for Page {
                 .flex_col()
                 .children(self.body),
         )
+    }
+}
+
+pub fn page_header(
+    id: impl Into<ElementId>,
+    title: impl Into<SharedString>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> PageHeader {
+    PageHeader {
+        id: id.into(),
+        title: title.into(),
+        state: None,
+        lead: Vec::new(),
+        actions: Vec::new(),
+        ladder: *ladder,
+        theme: *theme,
+    }
+}
+
+/// A desktop pane's header, [`page`]'s under a pointer: its name, state and actions on one row.
+pub struct PageHeader {
+    id: ElementId,
+    title: SharedString,
+    state: Option<AnyElement>,
+    lead: Vec<AnyElement>,
+    actions: Vec<AnyElement>,
+    ladder: Ladder,
+    theme: Theme,
+}
+
+impl PageHeader {
+    pub fn state(mut self, state: impl IntoElement) -> Self {
+        self.state = Some(state.into_any_element());
+        self
+    }
+    pub fn action(mut self, control: impl IntoElement) -> Self {
+        self.actions.push(control.into_any_element());
+        self
+    }
+}
+
+impl gpui::prelude::FluentBuilder for PageHeader {}
+
+impl IntoElement for PageHeader {
+    type Element = Div;
+    fn into_element(self) -> Self::Element {
+        let (ladder, theme, id) = (self.ladder, self.theme, self.id);
+        let state = self.state.map(|state| {
+            div()
+                .id(page_part_key(&id, "caption"))
+                .min_w_0()
+                .truncate()
+                .text_type(ladder.secondary)
+                .text_color(theme.muted)
+                .child(state)
+        });
+        let actions = (!self.actions.is_empty()).then(|| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(space::XS)
+                .ml_auto()
+                .children(self.actions)
+        });
+        let title_row = div()
+            .id(page_part_key(&id, "title"))
+            .min_h(ladder.control)
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .px(space::BLOCK)
+            .py(space::MD)
+            .children(self.lead)
+            .child(
+                heading(page_part_key(&id, "heading"), self.title, 1, &theme)
+                    .min_w_0()
+                    .truncate()
+                    .text_type(ladder.title),
+            )
+            .children(state)
+            .children(actions);
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .border_b_1()
+            .border_color(theme.border)
+            .child(title_row)
     }
 }
 
@@ -423,5 +514,30 @@ mod tests {
         let bytes = serde_json::to_string(&pages).unwrap();
         assert_eq!(serde_json::from_str::<Pages<&str>>(&bytes).unwrap(), pages);
         assert!(serde_json::from_str::<Pages<&str>>(r#"{"stack":[]}"#).is_err());
+    }
+
+    #[test]
+    fn under_a_pointer_a_page_says_its_state_beside_its_name_and_its_actions_at_the_right_end() {
+        let theme = Theme::light();
+        let (node, styles, _) = crate::testing::lower(|_: &mut Context<()>| {
+            page("nodes", "Nodes", Nav::Child, &super::super::POINTER, &theme)
+                .caption("4 running")
+                .trailing(div().id("add").child("Add"))
+        });
+        let [header, _body] = node.children() else {
+            panic!("a header and a body: {node:?}");
+        };
+        let [title_row] = header.children() else {
+            panic!("the title row alone: {header:?}");
+        };
+        let [heading, state, actions] = title_row.children() else {
+            panic!("name, state, actions on one row: {title_row:?}");
+        };
+        let texts = |node: &crate::wire::Node| format!("{node:?}");
+        assert!(texts(heading).contains("Nodes") && texts(state).contains("4 running"));
+        let look = |node: &crate::wire::Node| styles[node.style().expect("styled")].clone();
+        assert_eq!(look(actions).margin.left, Some(gpui::Length::Auto));
+        assert_eq!(look(state).text.color, Some(theme.muted));
+        assert_eq!(look(header).border_widths.bottom, Some(px(1.).into()));
     }
 }

@@ -262,6 +262,75 @@ pub fn tree(
     })
 }
 
+pub fn lines(
+    ctx: &QueryCtx,
+    height: u64,
+    bounds: &Bounds,
+    mut reads: Vec<LineRead>,
+    listing: &Listing,
+) -> Result<Reply, Error> {
+    reads.sort();
+    reads.dedup();
+    let start = listing.offset()?;
+    if start > reads.len() {
+        return Err(invalid("cursor past the end of this listing"));
+    }
+    let mut items = Vec::new();
+    let mut line_bytes = 0u64;
+    for read in reads.iter().skip(start).take(listing.limit() as usize) {
+        let answered = file_lines(ctx, bounds, read);
+        let bytes: u64 = answered.as_ref().map_or(0, |file| {
+            file.lines.iter().map(|line| line.len() as u64).sum()
+        });
+        let page_full = !items.is_empty() && line_bytes.saturating_add(bytes) > bounds.blob_bytes;
+        if page_full {
+            break;
+        }
+        line_bytes = line_bytes.saturating_add(bytes);
+        items.push((read.clone(), answered));
+    }
+    let end = start + items.len();
+    let next = (end < reads.len()).then(|| (end as u64).to_be_bytes().to_vec());
+    Ok(Reply::Lines {
+        height,
+        page: listing.page(items, next),
+    })
+}
+
+fn file_lines(ctx: &QueryCtx, bounds: &Bounds, read: &LineRead) -> Option<FileLines> {
+    let counted_from_one = read.first >= 1 && read.first <= read.last;
+    if !counted_from_one {
+        return None;
+    }
+    crate::changes::check_path(&read.path, false).ok()?;
+    let r = reading(ctx, &read.repo, bounds, bounds.tree_walk).ok()?;
+    let root = r.tree_id(&read.at).ok()?;
+    let entry = r
+        .result(gitcore::walk::tree_at_path(&r.store, &root, &read.path))
+        .ok()??;
+    let is_file = matches!(entry.mode, Mode::Regular | Mode::Executable);
+    if !is_file {
+        return None;
+    }
+    let blob = r.blob(&entry.id, None).ok()?;
+    let text = String::from_utf8_lossy(&blob.bytes);
+    let every: Vec<&str> = text.lines().collect();
+    let skipped = usize::try_from(read.first - 1).unwrap_or(usize::MAX);
+    let taken = usize::try_from(read.last - read.first + 1).unwrap_or(usize::MAX);
+    Some(FileLines {
+        blob: blob.oid,
+        content: blob.content,
+        total: every.len() as u64,
+        first: read.first,
+        lines: every
+            .iter()
+            .skip(skipped)
+            .take(taken)
+            .map(|line| (*line).to_owned())
+            .collect(),
+    })
+}
+
 /// One blob, or the asked range of it.
 pub fn blob(
     ctx: &QueryCtx,
@@ -293,6 +362,19 @@ pub fn diff(
 ) -> Result<Reply, Error> {
     let r = reading(ctx, name, bounds, bounds.tree_walk)?;
     crate::diffs::query(&r, height, base, head, path, listing)
+}
+
+pub fn diff_stat(
+    ctx: &QueryCtx,
+    height: u64,
+    bounds: &Bounds,
+    name: &str,
+    base: &Option<String>,
+    head: &str,
+    listing: &Listing,
+) -> Result<Reply, Error> {
+    let r = reading(ctx, name, bounds, bounds.tree_walk)?;
+    crate::diffs::stat(&r, height, base, head, listing)
 }
 
 // The object reads one comparison takes.

@@ -1,10 +1,56 @@
 # harness
 
+Agent Sets and Publishes sent to the programs role, directly or as the validators' Vote{Role{programs, op}}, are checked before forwarding the write.
+A replacement's stamped repository must match live Sources, and Forge must establish that the live commit is an ancestor of the candidate commit (equality is allowed).
+network_call's `rollback` marks an explicit rollback: then a candidate built from an ancestor of the live commit passes too, while divergent or unprovable candidates are still refused; booked runs carry no rollback.
+A candidate with no stamp, live provenance that can't be read, or lineage Forge can't resolve refuses the replacement. A first Set has no live lineage to preserve, reusing the live code is unchanged, and unstamped live code (`Unstamped` in Sources) takes a stamped candidate, whose commit every later Set then descends from.
+This applies to ScheduleOver and ScheduleOverIn through network_call and schedule_run, including a fresh check when a booked call executes.
+The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
+
+`network_activity` explicitly sends the normal tool page size when `limit` is
+omitted; a node activity query treats an absent limit as all retained rows.
+Caller-selected `limit` and the returned `next` cursor are preserved for paging.
+The height/position refusal lookup remains a single-frame request.
+
+`chat_channels` filters one normal chat page at a time, including when `name`
+is supplied. `limit` selects how many channels that page examines. Keep `name`
+when following `next`; an empty filtered page can still have a continuation.
+Each row names the room's owner and `member`: whether the agent, or the `account`
+asked about, holds a member seat there, read with one chat `Seated` query per page;
+`member: true` or `false` filters the page to the rooms that account sits in or not.
+`chat_members` answers a room's owner and a page of its seated members, as chat's
+`Members` reads them for the agent: a direct room's two peers, readable only by them.
+
+Every model request's system prompt carries the network's program list after the
+resource manual: each program the programs role runs, what its code's `ducktape.tools`
+section says it is for (`tool_about`), and the names of its ops and queries from its
+schema, or why its declaration does not read. The text is kept with the roster (each
+program and its code) it was built from and built again when that roster differs, so
+a Set changes it with no hand edit (a conversation already open is told the changed
+lines, as its system prompt is kept until its next summary), and a Set that changes no
+declaration leaves the prompt, and its cache, as it was.
+
+`forge_change` retains change metadata and returns a page of reviews with `next`.
+`limit` chooses the review page size on the first call; the continuation keeps it.
+Default review history uses the existing 4096 serialized-JSON-byte text boundary,
+in addition to the unchanged change metadata. A large
+review body continues across calls: `body_offset` and `body_bytes` identify the
+returned UTF-8 byte slice; append it to the preceding partial review. Pass `next`
+as `cursor` with the same repo and number until null. Small review objects keep
+their original author/verdict/body fields without slice metadata. `whole: true`
+explicitly returns the requested review page without this byte boundary. Change metadata is not clipped or refused by the review-history boundary.
+
 `chat_post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
 source data into chat citation blocks on the first post and subsequent streamed edits.
 A native provider citation marker without recorded source metadata stays unavailable;
 the reader does not infer a URL from its provider reference ID.
+
+`chat_ask` posts an ask as the agent: `to` (account numbers), a one-line `question`, no
+`options` or 2 to 4 (`label`, optional `detail`), and an optional `default` counted from 0.
+It writes the blocks `chat::asking::blocks` writes, so chat lists the ask in each addressee's
+`Asks` until they reply in its thread; input `chat::asking::check` refuses is refused at the
+call's check and never posted. It answers the ask's `channel` and `seq`.
 
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
@@ -13,7 +59,27 @@ recorded, its actual reply model, usage, measured context and learned model wind
 attached to that call, even after later turns, model changes or conversation closure.
 A post made while its model is still streaming initially has no turn facts. The query
 returns no prompt, transcript, tool arguments or results, and does not guess origins for
-posts made before these facts were recorded. Debug chat renderers consume this projection.
+posts made before these facts were recorded. Each post also names the place its conversation
+is bound to (none for an unbound one, such as its agent's inbox), whether that conversation is
+its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
+they were at the post. Chat labels
+an agent's posts with this projection, and debug renderers show its turn facts.
+
+`ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
+chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
+each with its agent and what it spent itself (a branch's copied frames left out; null until
+tallied), a bounded page at a time; anyone may
+query it. Each binding adds a `by-channel/` row, and the rows stay after the conversation
+closes, so a finished job's room still lists everything spent in it. `IndexChannels { limit }`
+(anyone) adds the conversations bound before the rows were kept, at most `limit` conversations
+a block, booking itself for the next block until every conversation is read: a conversation
+opened bound (its title ends `, bound to <place>`) and each place it was bound to beside that.
+A branch keeps the tally of the frames it copied (`inherited-tally/`) as it is made; for one made
+before, the index counts its copied frames, at most `limit` a block (`inherited-tally-at`), and
+until then `ChannelTallies` answers its tally null.
+`ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
+it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
+The Releases view reads both for the tokens a release's job spent.
 
 `files_read` and `forge_read` text slices (lines, headings and Rust items) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
@@ -45,6 +111,12 @@ Code examples are literal, not citations. A link to an unrelated message does
 not cover a bare citation. This check covers chat tools, raw agent chat writes
 and booked writes; human chat posting never passes through it.
 
+The same writes cite code by a forge link to its lines,
+`duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last>`
+with the full commit id, rather than paste it: a fenced block over 10 lines is
+refused, naming that form (`pasted_code.rs`). A `spec` or `json-render` fence, which
+chat draws as a spec, and plain text pass at any length.
+
 Transcript frames, held inputs and pending tool outcomes keep their complete serialized
 payloads in blobs held by harness. Their state rows contain content identities; ordinary
 commitment maintenance never copies the transcript text. Transcript holds are independent
@@ -62,7 +134,9 @@ agents that consensus runs, nothing outside it driving. An agent is a program ac
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
 matter, between `+++` lines, names the model as its vendor names it and its `provider`
-(both required), `max_tokens`, an optional `wait` (the blocks egress waits) and an
+(both required), `max_tokens`, an optional `wait` (the blocks egress waits for a model
+call; absent, harness asks with 720 blocks, long enough for a whole turn that is silent
+before its first event or between events) and an
 optional `thinking` (`off`, `low`, `medium`, `high` or `max`; absent leaves the model's
 default, and the Anthropic wire sends `off` as thinking disabled and a level as adaptive
 thinking at that effort), and an optional `compact_at` (tokens: once a thread's measured
@@ -73,8 +147,10 @@ missing keeps the adapter's default; it is summary-only and refreshes for existi
 without changing their kept model; Codex appends it to the summary request and Claude
 sets it as native compaction.instructions on both supported wires),
 an optional `tool_continuation` (`async`, the default, or `sync`: before starting another
-model request, wait until all outstanding tool calls have terminal results; tools still run
-concurrently, and this setting refreshes for existing conversations),
+model request, wait until all outstanding tool calls have terminal results, except calls made
+with `detach: true` and nil tools; tools still run concurrently, and this setting refreshes
+for existing conversations),
+an optional `branches`, accepted and ignored (harness opens no per-thread conversations),
 an optional `service` (accepted as metadata but ignored for placement; harness reads `provider`
 beside `harness::Config`, as `harness::config::Pin`), and whose body is the system prompt (`harness::Config`). An
 optional `opens_with = [paths]` front-matter list (also in `Pin`) names files whose trimmed text
@@ -87,7 +163,11 @@ own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the conversation, and how writes, tool calls and chat replies work. Harness
 reads the file at the head at each model call, and each turn it records names the files
-snapshot it read; a conversation keeps the `model`, `max_tokens`, `thinking`,
+snapshot it read. A conversation keeps the system blocks (opening files, prompt, manual,
+program list, tool-file notes) its first call after each summary sent, so its cached context
+stays valid: when they read differently at a later call, harness adds a post from the network
+naming the changed lines (each such post replaces the one before it), and the call after the
+next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could route
 for it (read as it opened, or, for a conversation already open when new harness code
 first runs, as that run reads its agent's), so an edit to those reaches only
@@ -145,13 +225,33 @@ with the wire it speaks; the first account to set a provider's route owns it, an
 row of the kind `harness.route` whose ownership policy decides each later `SetRoute` and
 `RemoveRoute`; `Query::ProviderRoute { provider }` and `Query::ProviderRoutes` read
 them), with the context window harness learned from the vendor for each model a provider
-serves. A configuration that names no provider (`Configured::Unprovided`, its
+serves. `ListModels { provider }` asks the provider for its own list of models through the
+first service of its route that answers (model-adapter's `Models` ask: Anthropic's
+`/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the
+one `Query::ProviderModels { provider, page }` read before (`provider-model/`, beside the
+route), so a create form or a founding picks a model by its id. A configuration that names no provider (`Configured::Unprovided`, its
 configuration kept so its setup can name one) or a provider with no route asks no model.
+An egress service's owner may keep it for the agents they manage (`ServeManaged { service,
+managed_only }`, taken from the service's owner in egress only): whatever route names it, an
+agent another account manages asks it no model, neither listed in its route nor placed on it, and
+is told why, unless its owner shares the service with that agent or its manager
+(`ShareService { service, accounts }`, the owner's whole list each time, taken from the
+service's owner in egress only, one `shared-service/` row per account; `Query::ServiceKept {
+service, page }` reads whether it is kept and a page of whom it is shared with). A service nobody keeps serves every agent. A model reached on someone's own account
+(a relay on their computer) is kept so, or any agent naming a route to it spends that account.
 Before each model call harness places it with resources `Pick` on the kind `model.<provider>`,
 as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answered the
 conversation. Each offer is one account a model gateway holds, reached through an egress
 service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
 the gateway neither falls over nor hides that account's 429.
+A service of wire `adapted` reaches a provider model-adapter speaks, named by the route's provider
+(`anthropic` or `openai`, or the word before its first dot, so a route `anthropic.21` someone
+keeps for their own account speaks Anthropic): harness writes the harness wire as for wire `harness`, asks
+model-adapter in the frame for the provider's request line and headers (`Head`, from the header
+part) and through `$reads` for its body (`Body`, whose read blob is the egress body, let go once
+egress answers), and folds each streamed provider event back with `Translate` (a whole answer
+with `Read`, usage headers with `Budget`), so the node serving it relays bytes and speaks no
+provider's wire.
 harness ends the placement with the call: an answer passes it, a 429 reports it `Missed` so
 resources passes that account over until its gateway beats it ready, and any other failure
 fails it. A failed call is asked again at the next block, placed again: after a 429 on another
@@ -160,6 +260,11 @@ kind, or no admitted ready offer), the call goes unpinned to the first served se
 provider route and its service chooses the account; a 429 there waits for the reported reset,
 and an answer on any service of the route, for its provider, pulls a waiting conversation in
 at the next block. No service from front matter or a kept model pins a call.
+`Query::Placed { page }` lists the calls placed now, each with its conversation, agent, place,
+service and account (none for an unpinned call), and `model_spec(provider, preferred)` is the
+spec harness picks with: asked of resources `Choice` with no preferred offer, it names the account
+a new conversation's next call goes to, by the same choice `Pick` makes. A placement and its end
+write `placed/`, which `written` reads as a budget write.
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
 that allowance across account moves and ordinary Resume calls. The fourth failure stops model
 requests, keeps the last error in paged `FinalErrors` with its notice/frame provenance, and
@@ -189,20 +294,71 @@ resolves for an account: its configuration path, the configuration and its provi
 route, or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so a mention of the agent, a direct message to it, a chat notice that concerns
 it (which starts a turn at once, as a mention does), or a reply in a chat thread it
-started or replied in reaches harness and continues the agent's one current thread,
+started, replied in or was mentioned in reaches harness, and `hearing` decides from the
+message itself whether it wakes the agent: a message wakes one agent at most. Tagged, it
+wakes the first agent harness runs that it tags; a later tagged agent's copy is held
+(`held-tag/`) and comes with that agent's next wake in the same thread, and the first is told
+whom else it tagged, so it hands the message on by tagging them. Untagged, it wakes only when
+a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
+thread, the agent it answers, kept per thread (`floor/`) from the messages harness hears and
+the agent's own posts: whom the message before it tagged, else that message's author, else,
+when the same author writes again, whom that one answered. An agent's untagged message wakes
+no one, and a reaction only ends a message wait; neither is delivered otherwise. A wake
+continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@network`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place,
 and the model answers each where it came from), when identity says the agent hears its
 author (`identity::Query::Hears`: its manager always, anyone else as its `Answers`
 allows; a user of a linked network as its `Answers` allows `Party::Foreign` of them).
+A direct message from an author it doesn't hear reaches none of the agent's conversations:
+its canonical conversation gets a notice naming who wrote and where, and the message's
+text goes to the agent's manager in harness's manager report (`Report`, booked for the next
+block as turn reports are, so a block's dropped messages reach the manager as one):
+into the manager's current conversation when harness runs the manager, else as a chat
+notice in the manager's direct room with harness.
 With no current thread, the first input opens one. A conversation opened bound to a
 chat channel or thread (`OpenThread`) hears what reaches the agent there instead.
-`Renew { thread }` closes a bound conversation and opens its heir at the same place in
-one op (the agent, its manager, or whom its claimed conversations row's policy lists, as
+Each message reaches one conversation of the agent: one that ends a message wait reaches
+the waiting conversation alone, as its wake, and no other conversation is told it; else it
+goes to the conversation bound to its place (a thread's, then its channel's), else to the
+canonical one.
+A conversation bound to a place posts, reacts, listens and waits for messages there alone:
+a tool call of it that writes such a chat op (directly or booked with `Book`), or a message
+wait, for another channel is
+refused naming its places (a change room it opened counts as its own). It also posts, edits
+and deletes messages (no more) in each channel its agent's front matter lists in
+`also_posts_in = [channel ids]` (default empty), such as a network's release log. The
+canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
+thread reply, edit or delete into a place bound to another open conversation of the same
+agent (a thread's binding first, then its channel's, as inputs route) is refused naming that
+conversation, which posts there. A forge review of a change (`ReviewSubmit`, directly or booked)
+is held to the change's room the same way: only the conversation bound there reviews it, and
+any other is refused naming that one. An agent that keeps a single conversation is never
+refused so.
+`Renew { thread }` closes a bound conversation, or the current conversation of an agent
+that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and
 unanswered messages and starts its turn with a post naming the one it renews. A
-conversation bound to no place, or closed already, is refused and stays as it is, so a
-renew never leaves its place without a conversation. An
+conversation that is neither, or closed already, is refused and stays as it is, so a
+renew never leaves its place without a conversation.
+An agent whose front matter says `single_conversation = true` (default false) keeps one
+conversation, its canonical one: every input it hears goes there, whatever the place (a
+room another conversation is bound to, a Forge review request, a chat thread), and harness
+refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
+while it has a current conversation; `Renew` of that conversation starts it afresh. A
+conversation bound before the setting was turned on hears nothing more, and what it
+holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
+as the configuration's `single_conversation`.
+`Bind { thread, place }` binds an open conversation bound to a place to one more chat
+channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
+policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
+every place it is bound to, and it answers each input where
+it came from. It is refused
+for a conversation bound to no place (the canonical one already hears every place no
+other conversation is bound to) and while the agent has a conversation open there, and takes over the waits of the closed
+conversation last bound there, as an `OpenThread` there would. `Close` lets every place
+of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
+conversation once for each place it is bound to. An
 accepted Forge review request (`opened` or `requested`, from Forge's message namespace,
 concerning an account the change names as reviewer) opens or reuses that reviewer's
 conversation bound to the change's own room. Each change has its own conversation and
@@ -219,8 +375,8 @@ current thread's frames (its summary included) and leaves out a last turn whose 
 calls are not all back; either becomes current. Its manager may claim who starts its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
 as theirs (kind `harness.agent-conversation`), and its policy decides each later
-`ForkThread`, and each `NewThread`, `Close` and `Renew` but the agent's own; until it
-claims, only the manager does these for the agent. A `Close` or `Renew` of a conversation,
+`ForkThread`, and each `NewThread`, `Close`, `Renew` and `Bind` but the agent's own; until it
+claims, only the manager does these for the agent. A `Close`, `Renew` or `Bind` of a conversation,
 canonical or bound to a place, is so the agent's own, its manager's, that policy's or a
 system frame's, whether or not a program fills the access role; a list at
 `harness::conversation_key(agent)` or `harness::thread_key(thread)` in a bound access
@@ -246,11 +402,14 @@ parts on `const/close/` and `const/summarize/` lines named by their wire and tar
 lets a closed idle thread go of its sealed parts, one thread a block from harness's own
 scheduled run) and calls the program bound to the egress role (`env.roles.egress`) with
 an HTTP request to the model's service. A turn's request asks for a streamed reply
-(`Delivery::Events`, delivered as harness's `Streamed { thread, event }`): egress hands
-harness each event the elected node relays once and in `seq` order, in the block that
+(`Delivery::Batches`, delivered as harness's `StreamedBatch { thread, events }`):
+egress hands harness the ready events from each delivered frame the elected node relays once and in `seq` order, in the block that
 carries it or the one that fills the gap before it, and harness folds it, in the model's
 wire, into the thread's partial reply (`Query::Partial`), which harness-view shows
-growing. A repeated event is dropped, an event back at `seq` 0 starts the reply over,
+growing. Growth of the same forming block is folded and persisted together within
+the callback; completed tool calls, restarts and other state transitions remain
+separate boundaries. Existing per-event `Streamed` callbacks remain readable for
+in-flight requests. A repeated event is dropped, an event back at `seq` 0 starts the reply over,
 and a gap breaks it. When the stream ends, the partial becomes the model's turn, the
 same turn the whole reply would have given; a broken stream or an `error` event is told
 to the thread as a notice. A tool call starts as soon as its block of the streamed reply
@@ -324,22 +483,30 @@ provisional or final, is the call's failed result. A reply the service sends who
 refusal such as a 429) is read whole. Only the program bound to the egress role may send
 `Streamed`, and only for a thread waiting on its model. While no member node serves any
 service the call may go to, a thread tells itself so and does not ask the model. Each
-tool call other than native `files_write` is relayed through egress's `relay` service
-as it starts (a call of a reply read whole starts when the reply is recorded); when
-its relay comes back, in a later block, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
+tool call other than native `files_write` and the reads books harness's own `RunCall`
+with the scheduler for the block after the one it starts in (a call of a reply read
+whole starts when the reply is recorded); no egress request and no member node is
+involved, so egress carries only real external I/O (model calls and HTTP services). The
+run performs the call only while the call is still the one booked (in flight or voided,
+with the same `made` height), so a run a recovery's rerun left behind does nothing; a
+booking the scheduler refuses runs the call in the block that started it. When
+it runs, harness runs the call: a read of `files`, `chat`, `forge`, the identity role or
 `activity` as a query, a search or read of the thread's own transcript, a write to
 `files` or `chat` as a call made as the agent, or any program's own op or query through
 three tools that read the program's borsh schema (its `Op`, `Query` and `Reply`, and
 what each op returns, which founding packs as the `ducktape.schema` section of its code,
 found through the programs role): `network_schema` gives the program's shapes as JSON,
-`network_query` writes a query from JSON, asks it and reads the reply back to JSON, and
+`network_query` writes a query from JSON, asks it and reads the reply back to JSON (a
+program other than harness is asked through `$reads` itself, so harness is not on that
+query's stack and the program may ask harness in turn; harness's `Replied` then reads the
+held reply back off the block path), and
 `network_call` writes an op from JSON, sends it as the agent and reads what it returns
 back to JSON where the schema names its type. Each write, a named tool's or
 `network_call`'s, is a call made as the agent and sent by harness, which the program
 allows where it allows the agent's account or harness (in `files`, any path no write
 list in the access program covers, and a listed path whose list names the agent or
-harness; not its configuration file, which harness-view proposes in its manager's home,
-makes, and then gives the list `Owner`, its manager's account number alone).
+harness; not its configuration file, which harness-view proposes at
+`/shared/agents/<name>/agent.md`, makes, and then gives the list `Owner`, its manager's account number alone).
 `files_set_list { path, write }` sets a path's list in the access program
 (`access::Op::Set`, which the access program takes only from the path's owner; `write`:
 its owner alone, its owner and the accounts and programs listed, or anyone, and none
@@ -358,8 +525,15 @@ or a cursor that cannot fit yields a short refusal without advancing. These boun
 belong to the search tool, not to the underlying chat query. By default, once the turn is recorded, harness can
 ask the model again with call acknowledgements while results are still outstanding. With
 `tool_continuation = "sync"`, it waits for every outstanding call to finish, fail or be
-refused before another model request. Call acknowledgements remain in the transcript,
-and actual results follow as separate inputs. Input arriving during tool work never
+refused before another model request. A call whose result is in before the next model
+request is answered in place by that result, with no acknowledgement; a call still open is
+acknowledged and its result follows as a separate input. A result tool's schema offers
+`detach: true`, which acknowledges that call at once and leaves it out of the `sync` wait;
+under `async` every call is detached already. A nil tool (`chat_post`, `chat_react`,
+`thread_topic`, `files_remove`, `files_move`, `files_set_list`, `forge_change_comment`,
+`forge_change_close`, `schedule_cancel`, `wait_cancel`, or a tool file with
+`answer = "nil"`) is answered at once with a fixed text in both modes, never holds the wait,
+and says nothing more unless it fails; its failure arrives as an input. Input arriving during tool work never
 bypasses that wait. Recovery records real terminal outcomes before releasing it; a
 pending call is not silently marked completed. Input that arrives while the loop runs is
 held and follows the results; behind a turn the model paused (`pause_turn`, mid server
@@ -382,7 +556,18 @@ is not treated as a context overflow. A summary refused with HTTP 429/5xx or a
 retryable egress failure keeps the model-call retry path. Only an actual overflow
 retries a smaller settled prefix, and exhausting those prefixes reports a final error.
 A summary ends after an input, never between a tool call and its result, nor between a server tool's
-use and a result the API sends in a later turn; if the API finds the summary request
+use and a result the API sends in a later turn; a read tool's result answers its call as any
+result does. A thread due to compact with nothing settled since its last summary says so
+once in a notice and compacts at the next settled input. Anthropic caches every
+breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
+conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a
+watched stream, its place or being its agent's current conversation will wake, with a context
+of at least 100k tokens, books a check that paces itself toward 5 minutes before its
+provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
+minimum lifetime); if it is still idle then, it compacts, so
+the wake that ends its wait caches the summary instead of rewriting the whole context. Any
+input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A server tool use that a later turn or input
+leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
 itself too long, the next one covers less. When nothing the model already answered is
 left to summarize and the request is still too long, harness leaves the largest new
 input out of the model's view, one at a time, and puts a note in its place naming its
@@ -391,7 +576,8 @@ frame and size. The transcript keeps every frame whole, and the model reaches it
 line, its frame, line number and offsets) and `thread_read` (a frame, whole or a byte
 range), so neither a left-out input nor what a summary covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
-`Query::Wakes { thread }` lists what will wake a conversation again (an unseen input, a
+`Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
+will ask the model with, so not the results of a turn that ended on a wait until the wait ends, a
 turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
 a streamed tool call, a booked run); none means nothing will. A streamed tool call whose
 listening run a harness update cut off is still heard through its events; once egress no
@@ -416,7 +602,7 @@ retired, each tag kept and refused, so a network takes this harness only after t
 before it ran `MoveWaits` until it answered null. A conversation that takes a closed one's
 place is its heir: for a canonical one, the next canonical (`NewThread`, `ForkThread`, or the
 fresh one an input opens after a `Close`); for a bound one, the one `Renew` opens there, else
-the next `OpenThread` at its place.
+the next `OpenThread` or `Bind` at its place.
 A wait, a wake or a booked run's report for a conversation that has closed reaches its heir,
 whose `Armed` lists the waits it took over. `Wakes` lists a pending booked run under the
 open conversation its report will reach, following closed predecessors through their heirs,
@@ -435,9 +621,17 @@ next input, and a fork carries what its source held. A chat room's rules (its `r
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
-the room drops brings none. Beside its own tools, harness offers an agent each tool file
+the room drops brings none. The network's context (`SetContext { root }`: the validators' vote, or
+an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
+`context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
+entry per agent, `<account>.md`). Each new turn reads the folder's tree: a conversation not
+told yet (new, or summarized since) gets every section as one input, one told at another tree
+gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
+leaves the last context read, and an agent with no entry of its own is asked to write one.
+Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
-naming its input and the queries and ops it sends as the agent in their programs' own
+naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
+it sends as the agent in their programs' own
 shapes, checked against the live schemas before each model call; a file that fails is
 left out and the system prompt says why, and `Query::AgentTools { agent }` lists every
 tool an agent gets with its source
@@ -451,15 +645,19 @@ when more remain, otherwise null; continue from that cursor. Retirement makes no
 about the underlying work. Ordinary booked runs, event waits, note delivery, board state and
 per-agent summary directives are unchanged.
 
-Native `files_write` bypasses the empty Relay. It captures base, current mode and meta,
-then awaits pure chunk preparation through `$reads` as harness. The returned read blob
-contains ordered chunk entries; harness constructs `Content::Chunks` without hashing
-or putting those chunks again. A stopped, closed, voided or already-completed call
-cannot commit a late result. Commit still runs as the original agent, with captured
-base and metadata, followed by the optional write list. The continuation releases
-only its preparation ticket's reply hold after decoding or abandoning the reply,
-before any subsequent write awaits. A list refusal leaves the successful file write in place. This requires the node's reads worker to be activated;
-a source build alone does not activate it on a network.
+`RetireWaits { ids }` (anyone) removes each named wait whose stored row this code can no longer
+read, as one written with a wait event since dropped, with its agent's (`waits`), thread's (`armed`)
+and wake's index entries, and answers the ids it removed. A row that still reads stays as it is.
+Each table harness keeps is named in its `TABLES`, so schema-diff marks a variant dropped from any
+kept row's type `!` before code that drops it ships.
+
+Native `files_write` writes in place, without a booked run or any node's preparation. In the
+block that runs the call, harness cuts the content the call carries into `files::CHUNK_SIZE`
+chunks and puts each as a `chunk` blob (as `files_edit` does), then commits as the original
+agent with the base, mode and meta it read, followed by the optional write list. Every node
+applying the block makes the same chunks from the same bytes, so they need no delivery or
+custody wait; a refused commit leaves the file as it was. A list refusal leaves the successful
+file write in place. The chunk rule is the existing one, so this changes no consensus rule.
 
 ### Unresolved forge merges
 
@@ -490,3 +688,132 @@ null before a post succeeds. The identity is kept by the writing conversation,
 not inferred from the author or message text. It clears with that turn's activity,
 including a terminal wait, close and new-turn boundary. No tool input or result is
 published. Existing Activity, ActivityTools and CurrentWork replies are unchanged.
+
+## Interval usage evidence
+
+`Usage { agent, from, to, page }` reads canonical lightweight evidence in the half-open
+`[from,to)` interval of Unix milliseconds. It pages with the store's normal default limit and
+scoped cursor. An agent view uses the same query for Monday-based UTC weeks or custom UTC dates;
+conversation, reported model and call-kind grouping never allocate a response's tokens among
+its generated tools. Generation counts distinguish provider-side tools from harness executions. Refused attempts are separate from executions and do not rewrite a reused call’s real outcome. Records retain the conversation, optional transcript frame, source block,
+time, stable event and execution identity. Full request bodies, tool arguments, model reasoning
+and output text are not copied into this index.
+
+Model records carry the actual reported model and four token counts once per response. Tool
+records exist at acceptance and update at completion, even when gather children or held output
+never enter model input; later result frames attach evidence without another execution count.
+New tool records belong to the start interval; historical result-only records have their
+result-frame time and no invented start or elapsed time. Summary records preserve optional
+reported model and billed usage, never compacted-context size. Retry attempts and final model
+failures retain their own execution clock where recorded. Their classification comes from
+the actual retry/failure decision, never notice wording. Historical notices without typed
+outcome evidence cannot reconstruct those counts. Unknown token usage or outcomes are
+not zero usage or success. Execution durations may overlap; they are not wall time or prices.
+
+Actual HTTP egress requests are separate events at answer time, including execution that never
+posts a message. `UsageEgress { conversation, call, page }` follows the record's execution
+identity to the same canonical request evidence: service, method, target, start/answer time,
+optional status and outcome. A stream-registration response without an HTTP status has an
+unknown outcome. Its round trip does not measure completion of the streamed work. Egress
+round trips are not added again to execution durations, and never carry extra model tokens.
+Only requests that pass through harness's egress boundary are measured, not unseen downstream
+requests within a remote service.
+
+`IndexUsage { limit }` is open, nonzero-limit, resumable and idempotent maintenance. It indexes
+one bounded transcript page, schedules the next block when a cursor remains, and eventually
+sets `history_complete`. This flag means traversal completed, not that historical providers
+reported every cost. Conversation creation/copy persists its inherited sequence cutoff so
+forked history is not new usage, including same-block forks. Historical conversations without
+that provenance exclude earlier-block history; equal-opening-block records remain inspectable
+with `attribution_known: false` and are excluded from additive totals. New own opening-block
+work remains countable. Old request clocks, egress, cleared final errors and unreported summary
+usage cannot be reconstructed. The UI makes these gaps explicit and refreshes on command;
+it never presents lifetime or loaded-conversation tallies as an interval total.
+
+Every saved attributed model or summary record with reported tokens is also added to hourly sums, by the
+hour of its time: per agent and model (`usage-hour/`), and per agent's conversation
+(`usage-thread-hour/`), each with the summed tokens and the count of records. A model's provider
+is learned from a conversation's kept model (`ModelChange` state) whose model it is.
+`UsageHours { from, to, page }` answers the agent-and-model sums of the hours that meet
+`[from, to)` (milliseconds), oldest hour first, each with its provider when known;
+`UsageThreadHours { agent, from, to, page }` answers one agent's conversation sums the same way.
+Both are paged and open to anyone. The sums start at the first record saved by code that keeps
+them; `FillUsageHours { limit }` (open, nonzero limit, resumable) adds the records saved before
+that, at most `limit` a block, scheduling the next block until every record is walked, so each
+record is counted once. The per-conversation sums are the hourly meter's (below) kept agent first,
+so one agent's hours read as one range, and filled back to the first record.
+
+## Usage stats
+
+Every saved usage record is also added to usage stats (`usage-stat/`), per agent, per UTC hour and
+per UTC day, once overall and once under each facet it belongs to: its model (responses, or
+summaries apart), its tool, its egress service and method, each failure or retry reason with where
+it happened, and its conversation. A stat counts responses with their tokens and the tool calls they
+asked, summaries (those without a token count apart), tool runs with failed and unknown outcomes,
+refusals, retries, model failures and egress requests with their outcomes and statuses, and times
+responses, tool runs and requests as a count, a total and a spread of duration slots (exact under
+16 ms, then eight slots each doubling) from which percentiles read. An unattributed record counts
+only overall, as unattributed. A tool record that finishes or attaches its outcome later moves its
+counts: the old record is taken out and the new one added, once the record is counted.
+`UsageStats { agent, from, to, facets, step, page }` answers the stats of the hours that meet
+`[from, to)`: without `step`, one row per facet over the range (whole days read from the day rows,
+the edges from the hour rows), the most tokens then the most calls first; with `step` (a whole
+number of hours), one row per facet and bucket of `step` from the hour of `from`, oldest first, each
+bucket read as a range is and a page holding at most its limit of buckets, so its work follows the
+limit however long the range.
+`complete` says the records saved before the stats began are in them and the usage index is done.
+`UsageCalls { agent, from, to, facet, page }` answers the records of the range newest first, those
+of one facet or all; a page walks at most its limit of records, so it may hold fewer and still have
+`next`. The stats start at the first record saved by code that keeps them; `FillUsageStats { limit }`
+(open, nonzero limit, resumable) adds the records saved before that, at most `limit` a block,
+scheduling the next block until every record is walked. All three are open to anyone.
+
+## Hourly meter
+
+`Meter { hour, agent, page }` answers the tokens each conversation spent in one UTC hour
+(hours since the Unix epoch), as input, output, cache read and cache write, for every agent or
+one. Each row grows as harness saves a usage record: an attributed model answer, or a summary
+whose usage was reported. Records with `attribution_known: false` stay out, as they do of every
+additive total, and `IndexUsage` adds a historical record into its own hour once. One read of an
+hour covers every agent, so a monitor needs no `Usage` read per agent. Anyone may read it.
+
+## What fills a context
+
+`Context { thread, largest }` answers what a conversation's context holds now, in tokens, from
+its frames since its last summary. Each call's prompt grew over the call before by what was added
+between them: the turn before it, which takes its own output tokens, and the frames that arrived
+since, which share the rest by size. The conversation's own measure, the one it compacts on
+(`measured`), closes the last growth. A turn's usage sums every pass of its reply, so a reply that
+took several passes (server tools) is no measuring point and its frames join the next growth; a
+prompt that fell (a frame withheld or images turned to words after they were sent) starts the
+measuring again. `start` is the prompt measuring starts from less the frames it carried: the
+system prompt and the tool list. With no call since the summary, the measure is the summary's own
+size and goes to it. The frames before it and those after the last call (`unsent`)
+are estimated at the tokens per byte the other frames measured; `other` is what no frame accounts
+for. It answers the tokens by kind (summary, posts, light posts, replies, thinking,
+tool calls, results), by tool (calls and results), and the `largest` frames, each with its kind and
+tool. A withheld frame counts as the note that stands in for it. Anyone may read it; the Agents
+view shows it on a conversation.
+
+## Conversations kept outside harness
+
+An agent whose loop runs elsewhere (a Claude Code cloud session, Codex, another CLI) keeps its
+conversations in harness so a list of agents shows them beside the ones harness runs.
+`OpenExternal { agent, place, topic }` opens one for `agent`: the agent itself, which may be any
+account, or else its manager, or whom its claimed conversations row's policy lists, as for
+`NewThread`. `place` is where it happens, written as a thread's place (`chat/<channel>`), or
+empty; `topic` is its line, or empty. Nothing harness hears is routed to it: it is not the
+agent's current conversation, nor bound to its place, nor ever adopted as current.
+`Record { thread, from, bodies, forming }` appends frames in order (posts, light inputs, turns,
+refusals, results and notices; a summary, receipt, arrival or read names harness's own calls and
+blobs and refuses the whole op) while the conversation holds `from` frames, counts each turn's usage
+in its tally and usage records, and then shows `forming`: what it is forming now, as `Partial`
+shows harness's own streaming, marking it running, or with `null` nothing, marking it idle. A
+conversation holding other than `from` frames refuses the op and says how many it holds, so a
+record sent again after it landed is never counted twice. A recorded post's author is the agent's word, and so is a recorded turn's
+`config`: one asked with no configuration harness keeps names the zero sha256. `Record` takes the agent itself, its manager,
+or whom that row's policy lists, as for `Close`, and is refused for a conversation harness runs or
+one closed. `Close` closes one as any other and ends what it was forming. harness runs no model turn
+for one: `Resume` does nothing there, `Retry` is refused, and new harness code wakes none.
+`Agent` and `Cards` answer an account that keeps one with `Configured::External` and no current
+conversation.

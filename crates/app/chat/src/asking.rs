@@ -1,5 +1,5 @@
-//! An ask: a question put to accounts with two to four options, one of them the default its asker
-//! goes on with, as one message of ordinary blocks every reader shows as text. `blocks` writes it,
+//! An ask: a question put to accounts, open or with two to four options and perhaps a default its
+//! asker goes on with, as one message of ordinary blocks every reader shows as text. `blocks` writes it,
 //! `read` finds one in a message (typed by hand too), and `answer` reads a reply's words as an option.
 use std::ops::RangeInclusive;
 
@@ -15,7 +15,7 @@ pub struct Ask {
     pub to: Vec<AccountNumber>,
     pub question: String,
     pub options: Vec<Choice>,
-    pub default: usize,
+    pub default: Option<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,10 +34,11 @@ pub fn check(ask: &Ask) -> Result<(), String> {
         return Err("an ask's question is one line of words".into());
     }
     let offered = ask.options.len();
-    if !OPTIONS.contains(&offered) {
+    let well_offered = offered == 0 || OPTIONS.contains(&offered);
+    if !well_offered {
         let (least, most) = (OPTIONS.start(), OPTIONS.end());
         return Err(format!(
-            "an ask offers {least} to {most} options, not {offered}"
+            "an ask offers no options or {least} to {most}, not {offered}"
         ));
     }
     let mut labels = Vec::new();
@@ -61,11 +62,12 @@ pub fn check(ask: &Ask) -> Result<(), String> {
         }
         labels.push(folded);
     }
-    if ask.default >= offered {
+    let Some(default) = ask.default else {
+        return Ok(());
+    };
+    if default >= offered {
         return Err(format!(
-            "the default is one of the options: 0 to {}, not {}",
-            offered - 1,
-            ask.default
+            "the default is one of the options, counted from 0: {default} is past its {offered}"
         ));
     }
     Ok(())
@@ -87,7 +89,7 @@ pub fn blocks(ask: &Ask) -> Vec<Block> {
     head.push(Span::plain(format!(" #{TAG}")));
     let mut blocks = vec![Block::Paragraph(head)];
     for (at, choice) in ask.options.iter().enumerate() {
-        let marks = match at == ask.default {
+        let marks = match Some(at) == ask.default {
             true => vec![Mark::Bold],
             false => Vec::new(),
         };
@@ -104,10 +106,10 @@ pub fn blocks(ask: &Ask) -> Vec<Block> {
         }
         blocks.push(Block::Paragraph(spans));
     }
-    let default = ask
-        .options
-        .get(ask.default)
-        .map_or("", |choice| choice.label.trim());
+    let default = ask.default.and_then(|at| ask.options.get(at));
+    let Some(default) = default.map(|choice| choice.label.trim()) else {
+        return blocks;
+    };
     blocks.push(Block::Paragraph(vec![Span {
         text: format!(
             "Going with {default} unless you pick otherwise: reply with a number, an option or your own words."
@@ -139,14 +141,16 @@ pub fn read(blocks: &[Block]) -> Option<Ask> {
         }
         options.push(choice);
     }
-    let [default] = defaults.as_slice() else {
-        return None;
+    let default = match defaults.as_slice() {
+        [] => None,
+        [one] => Some(*one),
+        _ => return None,
     };
     let ask = Ask {
         to,
         question,
         options,
-        default: *default,
+        default,
     };
     check(&ask).ok().map(|()| ask)
 }

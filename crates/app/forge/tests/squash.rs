@@ -174,9 +174,9 @@ fn a_conflict_is_refused_and_writes_nothing() {
         diagnostic,
         serde_json::json!({ "conflicts": [{
         "path": "a", "kind": "both-changed",
-        "base": { "start": 1, "count": 1 },
-        "target": { "start": 1, "count": 1 },
-        "change": { "start": 1, "count": 1 }
+        "base": { "start": 1, "count": 1, "text": "1\n" },
+        "target": { "start": 1, "count": 1, "text": "2\n" },
+        "change": { "start": 1, "count": 1, "text": "3\n" }
     }] })
     );
     assert_eq!(sandbox.blob_count(), blobs);
@@ -386,9 +386,9 @@ fn a_stacked_change_still_conflicts_with_a_divergent_edit_on_the_target() {
         diagnostic,
         serde_json::json!({ "conflicts": [{
         "path": "a", "kind": "both-changed",
-        "base": { "start": 2, "count": 1 },
-        "target": { "start": 2, "count": 1 },
-        "change": { "start": 2, "count": 1 }
+        "base": { "start": 2, "count": 1, "text": "low\n" },
+        "target": { "start": 2, "count": 1, "text": "low main\n" },
+        "change": { "start": 2, "count": 1, "text": "low up\n" }
     }] })
     );
 }

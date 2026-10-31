@@ -1,4 +1,4 @@
-//! `Cards`: every agent harness runs as a list of agents draws it, in one read: its setup without
+//! `Cards`: every agent harness runs or keeps conversations for as a list of agents draws it, in one read: its setup without
 //! its system prompt, its conversations counted, its newest and each open one asking with their
 //! topics, and how many member nodes serve its model's service.
 use ::program::{Error, QueryCtx, not_found, unexpected_reply};
@@ -13,7 +13,7 @@ use crate::{AgentCard, Asking, Spoken, ThreadRow};
 // A page of the agents, in account order: the cursor is the last agent's number.
 pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<AgentCard>, Error> {
     let listing = page.listing(ctx, PageRequest::scope_of(&"cards"))?;
-    let agents = agents(ctx)?
+    let agents = harnessed_or_keeping_conversations_in_account_order(ctx)?
         .into_iter()
         .map(|number| (number.to_be_bytes().to_vec(), number));
     listing
@@ -21,8 +21,9 @@ pub(crate) fn cards(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<A
         .try_map(|number| agent_card(ctx, number))
 }
 
-// every account whose script calls harness, in account order
-fn agents(ctx: &QueryCtx) -> Result<Vec<AccountNumber>, Error> {
+fn harnessed_or_keeping_conversations_in_account_order(
+    ctx: &QueryCtx,
+) -> Result<Vec<AccountNumber>, Error> {
     let role = ctx.env().role(abi::role::IDENTITY)?.clone();
     let mut numbers = Vec::new();
     let mut after = None;
@@ -35,9 +36,10 @@ fn agents(ctx: &QueryCtx) -> Result<Vec<AccountNumber>, Error> {
             identity::Reply::Profiles { profiles, next } => (profiles, next),
             other => return Err(unexpected_reply(&role, "Profiles", &other)),
         };
-        let harnessing = profiles
-            .iter()
-            .filter(|profile| harnessed(profile, &ctx.env().program).is_some());
+        let harnessing = profiles.iter().filter(|profile| {
+            let runs_here = harnessed(profile, &ctx.env().program).is_some();
+            runs_here || crate::external::keeps_conversations(ctx, profile.number)
+        });
         numbers.extend(harnessing.map(|profile| profile.number));
         match next {
             Some(number) => after = Some(number),

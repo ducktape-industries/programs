@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use crate::message::Status;
 use crate::{
-    Block, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite, PostPolicy,
-    Principal, Query, Span,
+    Block, Foreign, Mark, Notice, Notices, Op, PageRequest, Peer, PeerMessage, PeerWrite,
+    PostPolicy, Principal, Query, Span,
 };
 use crate::{DeviceWrap, EpochWrap};
 
@@ -45,6 +45,16 @@ pub(crate) fn dm() -> Op {
     Op::CreateDmChannel {
         counterpart: 17,
         name: "chief".into(),
+    }
+}
+
+pub(crate) fn foreign_dm() -> Op {
+    Op::CreateForeignDm {
+        counterpart: Foreign {
+            network: [0x22; 32],
+            account: 22,
+        },
+        name: "chief@sealpond".into(),
     }
 }
 
@@ -166,6 +176,19 @@ pub(crate) fn index_text() -> Op {
     Op::IndexText {
         after: None,
         limit: 100,
+    }
+}
+
+pub(crate) fn fill_posted_in() -> Op {
+    Op::FillPostedIn {
+        after: None,
+        limit: 100,
+    }
+}
+
+pub(crate) fn set_room_names() -> Op {
+    Op::SetRoomNames {
+        patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],
     }
 }
 
@@ -395,6 +418,14 @@ pub(crate) fn watch_places() -> Op {
     Op::WatchPlaces { deliver: vec![0] }
 }
 
+pub(crate) fn migrate() -> Op {
+    Op::Migrate {
+        height: 300_000,
+        first: Some("ducktape-industries/wake".into()),
+        last: None,
+    }
+}
+
 pub(crate) fn busy() -> Query {
     Query::Busy {
         channel_id: room(),
@@ -589,9 +620,101 @@ pub(crate) fn prepare_live() -> Op {
     }
 }
 
+pub(crate) fn post_also_in_channel() -> Op {
+    Op::PostAlsoInChannel {
+        channel_id: room(),
+        message_id: "m-2".into(),
+        blocks: vec![Block::Paragraph(vec![Span::plain("see the thread")])],
+        thread: 1,
+    }
+}
+
+pub(crate) fn post_sealed_also_in_channel() -> Op {
+    Op::PostSealedAlsoInChannel {
+        channel_id: sealed_room(),
+        message_id: "hello-3".into(),
+        thread: 1,
+        epoch: 0,
+        nonce: [0; 24],
+        ct: vec![0; 40],
+    }
+}
+
+pub(crate) fn in_timeline() -> Query {
+    Query::InTimeline {
+        channel_id: room(),
+        seqs: vec![1, 2],
+    }
+}
+
+pub(crate) fn read_counts() -> Query {
+    Query::ReadCounts {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+    }
+}
+
 pub(crate) fn link_previews() -> Query {
     Query::LinkPreviews {
         paths: vec![vec![room(), "1".into()]],
+        page: twenty(),
+    }
+}
+
+pub(crate) fn add_emoji() -> Op {
+    Op::AddEmoji {
+        name: "partyduck".into(),
+        image: crate::BlobId::Sha256([0; 32]),
+    }
+}
+
+pub(crate) fn remove_emoji() -> Op {
+    Op::RemoveEmoji {
+        name: "partyduck".into(),
+    }
+}
+
+pub(crate) fn emojis() -> Query {
+    Query::Emojis { page: twenty() }
+}
+
+pub(crate) fn unreads() -> Query {
+    Query::Unreads {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+        rows: 3,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn attached() -> Query {
+    Query::Attached {
+        path: "/chat/general/m1/plan.txt".into(),
+        snapshot: [0; 32],
+    }
+}
+
+pub(crate) fn asks() -> Query {
+    Query::Asks {
+        account: 1,
+        rows: 3,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn for_me() -> Query {
+    Query::ForMe {
+        account: 1,
+        rooms: vec![("general".into(), crate::ReadPosition::at(0))],
+        rows: 3,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn concerned() -> Query {
+    Query::Concerned {
+        channel_id: "general".into(),
+        after: 41,
         page: twenty(),
     }
 }

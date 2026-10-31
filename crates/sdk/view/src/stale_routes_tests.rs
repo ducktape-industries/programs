@@ -159,12 +159,13 @@ fn mouse_down() -> gpui::MouseDownEvent {
     }
 }
 
-fn scroll() -> gpui::ScrollWheelEvent {
-    gpui::ScrollWheelEvent {
+fn scroll() -> gpui::ScrollEvent {
+    gpui::ScrollEvent {
         position: Default::default(),
         delta: gpui::ScrollDelta::Pixels(Default::default()),
         modifiers: Default::default(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     }
 }
 

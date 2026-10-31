@@ -1498,12 +1498,20 @@ fn a_link_opened_into_files_opens_what_is_at_its_path() {
     routes.send(tail.join("/"));
     cx.run_until_parked();
     assert!(cx.has_text(NOTES), "the file's page: {:?}", cx.texts());
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShowing>().last(),
+        Some(&tail.join("/"))
+    );
     routes.send("home/dev/docs".into());
     cx.run_until_parked();
     assert!(
         cx.has_text("plan.md"),
         "the folder's page: {:?}",
         cx.texts()
+    );
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShowing>().last(),
+        Some(&"home/dev/docs".to_owned())
     );
     routes.send("home/dev/gone.txt".into());
     cx.run_until_parked();
@@ -1643,31 +1651,6 @@ fn a_text_file_not_named_markdown_is_not_drawn_as_one() {
     assert!(cx.find("files-markdown").is_none());
 }
 
-// `FILES_SCREEN_EXPORT=<dir>` writes the guide's page as the desktop draws
-// it, for the app's node-less renderer.
-#[test]
-fn export_markdown_screen() {
-    let Some(dir) = ::view::testing::screens("FILES_SCREEN_EXPORT", "files-screens") else {
-        return;
-    };
-    let net = with_guide();
-    let mut cx = desktop_at(&net, 1100.);
-    open_home(&mut cx);
-    cx.simulate_click("files/entry/docs");
-    cx.run_until_parked();
-    cx.simulate_click("files/entry/guide.md");
-    cx.run_until_parked();
-    let out = std::path::Path::new(&dir).join("desktop.json");
-    std::fs::write(out, serde_json::to_vec(&cx.whole_frame()).unwrap()).unwrap();
-    let (width, height) = cx.viewport();
-    let listed = serde_json::json!([{ "name": "desktop", "width": width as u32, "height": height as u32, "theme": "light" }]);
-    std::fs::write(
-        dir.join("desktop-manifest.json"),
-        serde_json::to_vec_pretty(&listed).unwrap(),
-    )
-    .unwrap();
-}
-
 #[test]
 fn a_file_whose_snapshot_was_pruned_between_two_reads_is_read_again_at_the_head() {
     let net = seeded();
@@ -1741,4 +1724,43 @@ fn a_folder_whose_snapshot_was_pruned_between_two_pages_is_read_again_at_the_hea
     );
     assert!(cx.find("files-folder-refused").is_none());
     assert_eq!(lists.borrow()[..3], [false, true, false]);
+}
+
+// An .html file opens as its page, and Code shows what it is written as.
+#[test]
+fn an_html_file_opens_as_its_page_and_code_shows_its_source() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    commit(
+        &net,
+        net.me(),
+        "A board",
+        vec![put(&net, "/home/dev/board.html", b"<p>the board</p>")],
+    );
+    open_home(&mut cx);
+    cx.simulate_click("files/entry/board.html");
+    cx.run_until_parked();
+    let Some(wire::Node::Artifact { link, open, .. }) = cx.find("files-html") else {
+        panic!("the page: {:?}", cx.texts());
+    };
+    assert!(link.ends_with("/files/home/dev/board.html"), "{link}");
+    assert!(*open, "drawn at once, not behind a card");
+    assert!(!cx.has_text("<p>the board</p>"));
+    cx.simulate_click("files-code");
+    cx.run_until_parked();
+    assert!(cx.find("files-html").is_none());
+    assert!(cx.has_text("<p>the board</p>"), "{:?}", cx.texts());
+    cx.simulate_click("files-preview");
+    cx.run_until_parked();
+    assert!(cx.find("files-html").is_some());
+}
+
+// A file that is not a page keeps no Preview or Code.
+#[test]
+fn a_text_file_offers_no_preview() {
+    let net = seeded();
+    let mut cx = linked(&net);
+    open_notes(&mut cx);
+    assert!(cx.find("files-preview").is_none());
+    assert!(cx.find("files-html").is_none());
 }

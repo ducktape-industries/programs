@@ -30,7 +30,7 @@ fn the_retired_signed_tag_is_no_query_and_every_frame_stays_refused_at_its_tag()
     assert_eq!(refused.code, code::INVALID_INPUT, "{refused:?}");
     let undecoded = refused
         .message
-        .starts_with("activity: Query did not decode: ");
+        .starts_with(&format!("{PROGRAM}: Query did not decode: "));
     assert!(undecoded, "{refused:?}");
     let every = Query::Frames {
         page: PageRequest::default(),

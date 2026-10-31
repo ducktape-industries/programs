@@ -1,6 +1,7 @@
-//! What an agent sees: an image a message carries reaches the model as an image block beside its
-//! text and in every later request, another file stays its name, one past Anthropic's limits is a
-//! sentence, a request refused over its images is asked once more with them as words, and `image_view`.
+//! What an agent sees: an image a message carries reaches the model beside its text and in every
+//! later request, scaled to a JPEG when larger or heavier, another file stays its name, a request
+//! refused over its images is asked once more with them as words, and `image_view`.
+use ::image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use base64::Engine;
 
 use super::*;
@@ -8,13 +9,33 @@ use super::*;
 const SHOT: &str = "/shared/qa/shot.png";
 const NOTES: &str = "/shared/qa/notes.txt";
 
-fn png(width: u32, height: u32, len: usize) -> Vec<u8> {
-    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-    bytes.extend(width.to_be_bytes());
-    bytes.extend(height.to_be_bytes());
-    let len = len.max(bytes.len());
-    bytes.resize(len, 7);
+fn encoded_png(image: ::image::DynamicImage) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let encoder =
+        PngEncoder::new_with_quality(&mut bytes, CompressionType::Best, PngFilter::Adaptive);
+    image.write_with_encoder(encoder).unwrap();
     bytes
+}
+
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let plain = ::image::RgbImage::from_pixel(width, height, ::image::Rgb([40, 120, 200]));
+    encoded_png(plain.into())
+}
+
+fn speckled(width: u32, height: u32) -> Vec<u8> {
+    let mut state: u32 = 1;
+    let speckled = ::image::RgbaImage::from_fn(width, height, |x, y| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [red, green, blue, alpha] = state.to_be_bytes();
+        let shade = u8::try_from((x + y) % 192).unwrap();
+        ::image::Rgba([
+            shade + red % 32,
+            shade + green % 32,
+            shade + blue % 32,
+            192 + alpha % 32,
+        ])
+    });
+    encoded_png(speckled.into())
 }
 
 fn put(chain: &MockChain, path: &str, bytes: &[u8]) -> BlobId {
@@ -122,7 +143,7 @@ fn refused_over_images() -> Vec<u8> {
 fn a_png_a_message_carries_reaches_the_model_beside_its_text_and_another_file_stays_its_name() {
     let world = world();
     let chain = &world.chain;
-    let bytes = png(640, 480, 14 * 1024);
+    let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
     let notes = put(chain, NOTES, b"it works");
     let files = vec![
@@ -147,7 +168,10 @@ fn a_png_a_message_carries_reaches_the_model_beside_its_text_and_another_file_st
     let at = abi::hex(shot.digest());
     assert_eq!(
         words[1],
-        format!("shot.png (files {SHOT} at snapshot {at}): image/png, 14 KB, 640×480 px")
+        format!(
+            "shot.png (files {SHOT} at snapshot {at}): image/png, {}, 640×480 px",
+            crate::pictures::amount(bytes.len() as u64)
+        )
     );
     assert_eq!(content[2], *image, "the image follows the line naming it");
 
@@ -168,7 +192,7 @@ fn a_png_a_message_carries_reaches_the_model_beside_its_text_and_another_file_st
 fn an_image_whose_snapshot_a_later_commit_pruned_is_read_at_the_head() {
     let world = world();
     let chain = &world.chain;
-    let bytes = png(640, 480, 14 * 1024);
+    let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
     mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
     assert_eq!(images(&last_content(chain)).len(), 1);
@@ -203,7 +227,7 @@ fn an_image_whose_snapshot_a_later_commit_pruned_is_read_at_the_head() {
 fn an_image_gone_from_files_once_its_snapshot_is_pruned_is_a_line_saying_so() {
     let world = world();
     let chain = &world.chain;
-    let bytes = png(640, 480, 1024);
+    let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
     mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
     let head = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
@@ -235,16 +259,20 @@ fn an_image_gone_from_files_once_its_snapshot_is_pruned_is_a_line_saying_so() {
 }
 
 #[test]
-fn an_image_past_anthropics_limits_or_no_image_at_all_is_a_sentence_saying_why() {
+fn an_image_larger_than_the_model_looks_at_or_heavier_than_its_jpeg_is_shown_as_that_jpeg() {
     let world = world();
     let chain = &world.chain;
-    let large = png(640, 480, 4 * 1024 * 1024);
-    let wide = png(9000, 300, 1024);
+    let large = speckled(1600, 100);
+    let heavy = speckled(400, 200);
+    let wide = png(6000, 300);
+    let too_wide = png(9000, 300);
     let fake = b"not a picture".to_vec();
     let mut files = Vec::new();
     for (path, bytes) in [
         ("/shared/qa/large.png", &large),
+        ("/shared/qa/heavy.png", &heavy),
         ("/shared/qa/wide.png", &wide),
+        ("/shared/qa/too-wide.png", &too_wide),
         ("/shared/qa/fake.png", &fake),
     ] {
         let at = put(chain, path, bytes);
@@ -252,23 +280,57 @@ fn an_image_past_anthropics_limits_or_no_image_at_all_is_a_sentence_saying_why()
     }
     mentioned(&world, files);
     let content = last_content(chain);
-    assert!(images(&content).is_empty(), "{content:?}");
+    let shown = images(&content);
+    let sides: Vec<(u32, u32)> = shown
+        .iter()
+        .map(|image| {
+            assert_eq!(image["source"]["media_type"], "image/jpeg", "{image}");
+            let jpeg =
+                ::image::load_from_memory_with_format(&decoded(image), ::image::ImageFormat::Jpeg)
+                    .unwrap();
+            (jpeg.width(), jpeg.height())
+        })
+        .collect();
+    assert_eq!(sides, [(1568, 98), (400, 200), (1568, 78)]);
+    assert!(
+        decoded(shown[1]).len() < heavy.len(),
+        "the JPEG is fewer bytes than the file"
+    );
     let words = texts(&content);
     let said = |name: &str| {
         let line = words.iter().find(|line| line.starts_with(name));
         line.unwrap_or_else(|| panic!("no line for {name}: {words:?}"))
             .to_string()
     };
+    for (name, file, sent) in [
+        (
+            "large.png",
+            ": image/png, ",
+            ", 1568×98 px, its transparency shown on white",
+        ),
+        (
+            "heavy.png",
+            ", 400×200 px, shown as image/jpeg, ",
+            ", 400×200 px, its transparency shown on white",
+        ),
+        (
+            "wide.png",
+            ", 6000×300 px, shown as image/jpeg, ",
+            ", 1568×78 px",
+        ),
+    ] {
+        let line = said(name);
+        assert!(line.contains(file), "{line}");
+        assert!(line.ends_with(sent), "{line}");
+    }
     assert!(
-        said("large.png").ends_with(
-            ": not shown, 4.0 MB, too large to show: Anthropic takes at most 5 MB of base64 per image"
+        said("too-wide.png").ends_with(
+            ": not shown, 9000×300 px, too large to show: Anthropic takes at most 8000 px on a side"
         ),
         "{words:?}"
     );
     assert!(
-        said("wide.png").ends_with(
-            ": not shown, 9000×300 px, too large to show: Anthropic takes at most 8000 px on a side"
-        ),
+        said("large.png").contains(", 1600×100 px, shown as image/jpeg, "),
         "{words:?}"
     );
     assert!(
@@ -281,9 +343,9 @@ fn an_image_past_anthropics_limits_or_no_image_at_all_is_a_sentence_saying_why()
 fn a_request_refused_over_its_images_is_asked_once_more_with_them_as_words() {
     let world = world();
     let chain = &world.chain;
-    let bytes = png(3000, 2000, 2048);
+    let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
-    let thread = mentioned(&world, vec![attached(SHOT, shot, "image/png", 2048)]);
+    let thread = mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
     assert_eq!(images(&last_content(chain)).len(), 1);
     let (request, _) = open_request(chain);
     chain.at(3, 0);
@@ -322,7 +384,7 @@ fn a_request_refused_over_its_images_is_asked_once_more_with_them_as_words() {
 fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     let world = world();
     let chain = &world.chain;
-    let bytes = png(32, 16, 200);
+    let bytes = png(32, 16);
     put(chain, SHOT, &bytes);
     let head = put(chain, NOTES, b"plain text");
     let thread = world.opened("m1", "look at the shot", Some(WINDOW));
@@ -333,8 +395,8 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     ]);
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
-    relay_back(chain, "v1");
-    relay_back(chain, "v2");
+    let_call_run(chain, "v1");
+    let_call_run(chain, "v2");
 
     let (text, failed) = result_of(chain, thread, "v1");
     assert!(!failed, "{text}");
@@ -343,7 +405,7 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
     let expected = json!({
         "path": SHOT,
         "snapshot": at,
-        "size": 200,
+        "size": bytes.len(),
         "media_type": "image/png",
         "width": 32,
         "height": 16,
@@ -400,7 +462,7 @@ fn image_view_shows_an_image_file_in_its_result_and_refuses_another_kind() {
 fn gathered_images_stay_with_the_parent_result_held_behind_the_reply() {
     let world = world();
     let chain = &world.chain;
-    let bytes = png(32, 16, 200);
+    let bytes = png(32, 16);
     put(chain, SHOT, &bytes);
     let thread = world.opened("m1", "gather images", Some(WINDOW));
     let image = json!({"tool":"image_view","input":{"path":SHOT}});
@@ -411,10 +473,10 @@ fn gathered_images_stay_with_the_parent_result_held_behind_the_reply() {
         "tool_use",
     );
     chain.at(4, 0);
-    relay_back(chain, "g");
+    let_call_run(chain, "g");
     chain.at(5, 0);
-    relay_back(chain, "g-gather-0");
-    relay_back(chain, "g-gather-1");
+    let_call_run(chain, "g-gather-0");
+    let_call_run(chain, "g-gather-1");
     assert_eq!(thread_row(chain, thread).open_calls, 0);
     chain.at(6, 0);
     model_says(

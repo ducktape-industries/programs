@@ -4,7 +4,7 @@
 use super::*;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const ROOMS: usize = 30;
 
@@ -239,4 +239,289 @@ fn a_full_room_measured() {
     let mut out = Vec::new();
     regions(cx.root(), 0, &mut out);
     eprintln!("{}", out.join("\n"));
+}
+
+fn long_thread(replies: u64) -> (TestAppContext, Entity<Chat>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let reply = |seq: u64| {
+        let words = "a **bold** word, some `code` and a [link](https://x.example/). ".repeat(8);
+        let mut row = parsed_row(seq, 7 + seq % 2, &format!("reply {seq}: {words}"));
+        row.thread = (seq > 1).then_some(1);
+        row
+    };
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => {
+                    Reply::Channels(page(vec![channel("general", "General", replies + 1)]))
+                }
+                Query::Roots { channel_id, .. } if channel_id == "general" => {
+                    let mut root = reply(1);
+                    root.reply_count = replies;
+                    Reply::Roots(page(vec![root]))
+                }
+                Query::Thread { root_seq, .. } => Reply::Thread {
+                    root: Some(reply(root_seq)),
+                    replies: page((2..=replies + 1).map(reply).collect()),
+                },
+                query => chat_reply(query),
+            })
+        }));
+    cx.simulate_resize(1200., 800.);
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    thread(&mut cx, &view, 1);
+    (cx, view)
+}
+
+#[test]
+fn typing_beside_a_long_thread_folds_no_row_again_and_draws_a_screenful() {
+    let (mut cx, view) = long_thread(500);
+    let drawn = list_in(cx.node("chat-thread-messages"))
+        .expect("the thread's list")
+        .children()
+        .len();
+    assert!(drawn < 50, "a screenful of the 501 rows, not {drawn}");
+    let folded = view.read(|chat| chat.messages(Pane::Thread));
+    cx.simulate_input("draft-general/1/editor", "x");
+    let kept = view.read(|chat| Rc::ptr_eq(&folded, &chat.messages(Pane::Thread)));
+    assert!(kept, "typing folds no row again");
+    cx.update(&view, |chat, _, cx| {
+        let thread = chat.room.as_mut().and_then(|room| room.thread.as_mut());
+        let replies = thread.and_then(|thread| thread.replies.ready_mut());
+        replies.expect("the replies")[0].reply_count = 1;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let changed = view.read(|chat| !Rc::ptr_eq(&folded, &chat.messages(Pane::Thread)));
+    assert!(changed, "a reply reached mutably is folded again");
+}
+
+#[test]
+#[ignore = "measurement: prints what typing costs beside an open thread, asserts nothing of it"]
+fn a_long_thread_measured() {
+    const RUNS: u32 = 20;
+    let mut rows = vec![
+        "| input | ticks | renders | nodes in tree | nodes lowered | nodes changed | patches | bytes sent | render µs | lower µs | diff µs | encode µs |".to_owned(),
+        "|---|---|---|---|---|---|---|---|---|---|---|---|".to_owned(),
+    ];
+    let mut folds = Vec::new();
+    for replies in [50, 500, 2000] {
+        let (mut cx, view) = long_thread(replies);
+        cx.memo_checks(false);
+        let shown = view.read(|chat| chat.messages(Pane::Thread).len());
+        let cost = measure(&mut cx, RUNS, |cx, run| {
+            cx.simulate_input("draft-general/1/editor", &"x".repeat(run as usize + 1));
+        });
+        rows.push(cost.row(&format!("type in a thread of {replies} ({shown} shown)")));
+        let cost = measure(&mut cx, RUNS, |cx, run| {
+            cx.simulate_input("draft-general/editor", &"y".repeat(run as usize + 1));
+        });
+        rows.push(cost.row(&format!("type in the room beside it ({replies})")));
+        let (fold, project) = view.read(|chat| {
+            let start = Instant::now();
+            for _ in 0..RUNS {
+                chat.messages(Pane::Thread);
+            }
+            let fold = start.elapsed() / RUNS;
+            let start = Instant::now();
+            for _ in 0..RUNS {
+                chat.burst_projection(Pane::Thread);
+            }
+            (fold, start.elapsed() / RUNS)
+        });
+        folds.push(format!(
+            "thread of {replies}: messages() {} µs, burst_projection() {} µs (both unchanged rows)",
+            fold.as_micros(),
+            project.as_micros()
+        ));
+    }
+    eprintln!("{}\n{}", rows.join("\n"), folds.join("\n"));
+}
+
+fn room_among(rooms: usize) -> TestAppContext {
+    room_and_view(rooms).0
+}
+
+fn room_and_view(rooms: usize) -> (TestAppContext, Entity<Chat>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
+            Ok(match query {
+                Query::Channels { .. } => {
+                    let mut all = vec![channel("general", "General", ROOM_ROWS as u64)];
+                    let named = |n: usize| channel(&format!("room-{n}"), &format!("Room {n}"), 40);
+                    all.extend((0..rooms).map(named));
+                    Reply::Channels(page(all))
+                }
+                Query::Roots { channel_id, .. } if channel_id == "general" => {
+                    Reply::Roots(::chat::PageResponse {
+                        height: 1,
+                        items: (1..=ROOM_ROWS as u64).map(marked_row).collect(),
+                        next: Some(vec![1]),
+                    })
+                }
+                query => chat_reply(query),
+            })
+        }));
+    cx.simulate_resize(1200., 800.);
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    cx.simulate_range("chat-message-list", ROOM_ROWS - 20..ROOM_ROWS);
+    cx.simulate_focus("draft-general/editor");
+    cx.run_until_parked();
+    (cx, view)
+}
+
+// A name typed after `#` narrows the menu and leaves the room list kept.
+#[test]
+fn a_name_typed_keeps_the_room_list() {
+    let mut cx = room_among(30);
+    cx.memo_checks(false);
+    cx.simulate_input("draft-general/editor", "x #");
+    cx.simulate_input("draft-general/editor", "x #r");
+    assert!(drew(&cx), "the menu narrows");
+    let anew = cx.memos_lowered();
+    assert!(
+        !anew.iter().any(|memo| memo.starts_with("chat-sidebar")),
+        "{anew:?}"
+    );
+    let kept = cx.memos_kept();
+    assert!(
+        kept.iter().any(|memo| memo == "chat-sidebar-rooms-list"),
+        "the room list is kept whole: {kept:?}"
+    );
+}
+
+#[test]
+#[ignore = "measurement: prints what a name typed after # costs the view against the rooms listed"]
+fn a_name_typed_measured() {
+    for rooms in [30, 300, 900] {
+        let (mut cx, view) = room_and_view(rooms);
+        cx.simulate_input("draft-general/editor", "x");
+        let started = Instant::now();
+        for _ in 0..20 {
+            view.read(|chat| std::hint::black_box(chat.naming_choices('#').len()));
+        }
+        let choices = started.elapsed().as_secs_f64() * 1e6 / 20.;
+        let started = Instant::now();
+        for _ in 0..20 {
+            view.read(|chat| {
+                let list = chat.room_list();
+                std::hint::black_box(chat.lines(&list.channels).len())
+            });
+        }
+        let listed = started.elapsed().as_secs_f64() * 1e6 / 20.;
+        let started = Instant::now();
+        for _ in 0..20 {
+            view.read(|chat| {
+                let all = chat.naming_choices('#');
+                std::hint::black_box(crate::composer::matching_choices(&all, '#', "r").len())
+            });
+        }
+        let matched = started.elapsed().as_secs_f64() * 1e6 / 20. - choices;
+        let typed = [
+            "x #",
+            "x #r",
+            "x #ro",
+            "x #roo",
+            "x #room",
+            "x #room-",
+            "x #room-1",
+            "x #room-12",
+        ];
+        let (mut lowered, mut renders, mut whole, mut render, mut lower, mut diff) = (
+            0,
+            0,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+            Duration::ZERO,
+        );
+        for text in typed {
+            cx.simulate_input("draft-general/editor", text);
+            for tick in cx.reports() {
+                renders += usize::from(tick.rendered);
+                lowered += tick.lowered;
+                whole += tick.whole;
+                render += tick.render;
+                lower += tick.lower;
+                diff += tick.diff;
+            }
+        }
+        let keys = typed.len() as f64;
+        let each = |time: Duration| time.as_secs_f64() * 1e6 / keys;
+        eprintln!(
+            "{rooms} rooms, {} nodes: # choices {choices:.0} µs, matched {matched:.0} µs, room lines {listed:.0} µs; a # key {:.0} µs (render {:.0} lower {:.0} diff {:.0}), {:.0} nodes lowered, {renders} renders for {keys} keys",
+            cx.root().count(),
+            each(whole),
+            each(render),
+            each(lower),
+            each(diff),
+            lowered as f64 / keys,
+        );
+    }
+}
+
+fn drew(cx: &TestAppContext) -> bool {
+    cx.reports().iter().any(|tick| tick.rendered)
+}
+
+// A letter the host shows leaves the room undrawn: only what the composer draws of its draft
+// (Send, a mention's menu) draws the view again.
+#[test]
+fn a_letter_that_moves_nothing_drawn_draws_nothing() {
+    let mut cx = room_among(30);
+    cx.simulate_input("draft-general/editor", "h");
+    assert!(drew(&cx), "the first letter turns Send on");
+    for text in ["hi", "hi ", "hi t"] {
+        cx.simulate_key_down("draft-general/editor", "x");
+        assert!(
+            !drew(&cx),
+            "a key the composer does not claim drew the room"
+        );
+        cx.simulate_input("draft-general/editor", text);
+        assert!(!drew(&cx), "{text:?} drew the room again");
+    }
+    cx.simulate_input("draft-general/editor", "hi t @");
+    assert!(drew(&cx), "a mention's sigil opens its menu");
+    cx.simulate_input("draft-general/editor", "");
+    assert!(drew(&cx), "the last letter gone turns Send off");
+}
+
+#[test]
+#[ignore = "measurement: prints what a keystroke costs the view against the rooms it lists"]
+fn a_keystroke_measured_whole() {
+    const KEYS: u32 = 40;
+    for rooms in [30, 300, 900] {
+        let mut cx = room_among(rooms);
+        let (mut ticks, mut renders, mut whole, mut parts) = (0, 0, Duration::ZERO, Duration::ZERO);
+        let mut count = |cx: &TestAppContext| {
+            for tick in cx.reports() {
+                ticks += 1;
+                renders += usize::from(tick.rendered);
+                whole += tick.whole;
+                parts += tick.render + tick.lower + tick.diff + tick.encode;
+            }
+        };
+        for key in 0..KEYS {
+            cx.simulate_key_down("draft-general/editor", "x");
+            count(&cx);
+            cx.simulate_input("draft-general/editor", &"x".repeat(key as usize + 1));
+            count(&cx);
+        }
+        let each = |time: Duration| time.as_secs_f64() * 1e6 / f64::from(KEYS);
+        eprintln!(
+            "{rooms} rooms, {} nodes: {:.0} µs a key in the view, {:.0} of it render+lower+diff+encode; {ticks} ticks, {renders} renders for {KEYS} keys",
+            cx.root().count(),
+            each(whole),
+            each(parts),
+        );
+    }
 }

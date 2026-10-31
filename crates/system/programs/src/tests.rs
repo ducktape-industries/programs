@@ -2,8 +2,10 @@
 // Who may change the programs role is `tests/access.rs`.
 
 mod access;
+mod landed;
 mod over;
 mod renames;
+mod sections;
 mod sources;
 
 use ::program::{BlobId, Env, MockHost, Origin, Program, code};

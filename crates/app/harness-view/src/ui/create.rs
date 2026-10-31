@@ -1,6 +1,7 @@
 //! The create form: the ops a new agent takes, each with how far it got, the configuration
 //! file it writes (where, the model and its provider from harness's routes, thinking, max output, wait, the
 //! system prompt) and who it answers. Editing is the same form, filled from the agent's file.
+use view::design;
 use view::design::Ladder;
 use view::design::{size, space};
 use view::prelude::*;
@@ -87,17 +88,17 @@ pub(super) fn render(
                 .gap(px(40.))
                 .child(form)
                 .when(!draft.again, |page| {
-                    page.child(steps(draft, view.home(), theme).w(px(260.)))
+                    page.child(steps(draft, theme).w(px(260.)))
                 }),
         )
         .into_any_element()
 }
 
-fn steps(draft: &Draft, home: Option<&str>, theme: &Theme) -> view::Div {
+fn steps(draft: &Draft, theme: &Theme) -> view::Div {
     let created = draft
         .created
         .map(|agent| format!("Account {agent} created"));
-    let committed = draft.committed.then(|| draft.path(home)).flatten();
+    let committed = draft.committed.then(|| draft.path());
     div()
         .flex()
         .flex_col()
@@ -182,7 +183,7 @@ fn fields(
             Input::new("create-path", &draft.path, "Configuration file"),
             theme,
         )
-        .placeholder(proposed_path(view.home(), &draft.name.text()).unwrap_or_default()),
+        .placeholder(proposed_path(&draft.name.text())),
         theme,
     ))
     .when(!draft.again, |form| {
@@ -265,11 +266,12 @@ fn model(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let draft = &view.draft;
-    let set = |view: &mut Agents, provider: String, _: &mut Context<Agents>| {
-        view.draft.provider = Some(provider);
+    let set = |view: &mut Agents, provider: String, cx: &mut Context<Agents>| {
+        view.pick_provider(provider, cx);
     };
     let picked = draft.provider.as_deref();
     let providers = providers(view, picked, "create-provider", set, cx, theme, ladder);
+    let offered = offered(view, cx, theme, ladder);
     div()
         .flex()
         .flex_col()
@@ -277,11 +279,68 @@ fn model(
         .child(labelled(
             "Model",
             VENDOR_HINT,
-            input(Input::new("create-model", &draft.vendor, "Model"), theme)
-                .placeholder("claude-opus-5-5"),
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::XS)
+                .child(
+                    input(Input::new("create-model", &draft.vendor, "Model"), theme)
+                        .placeholder("claude-opus-5-5"),
+                )
+                .children(offered),
             theme,
         ))
         .child(labelled("Provider", PROVIDER_PICK_HINT, providers, theme))
+}
+
+pub(crate) fn offered(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let picked = view.draft.provider.as_deref()?;
+    let offered = view
+        .models
+        .ready()
+        .filter(|offered| offered.provider == picked)?;
+    if offered.models.is_empty() {
+        return None;
+    }
+    let typed = view.draft.vendor.text();
+    let rows: Vec<_> = offered
+        .models
+        .iter()
+        .map(|model| {
+            let id = model.id.clone();
+            let choose = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+                view.draft.vendor = TextField::new(id.clone());
+                cx.notify();
+            });
+            pickable(
+                format!("create-model-{}", model.id),
+                typed == model.id,
+                theme,
+            )
+            .on_click(choose)
+            .child(
+                design::mono(model.id.clone())
+                    .text_type(ladder.small)
+                    .font_weight(FontWeight::MEDIUM),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(model.name.clone()),
+            )
+        })
+        .collect();
+    let list = div().flex().flex_col().gap(space::XS).children(rows);
+    Some(list.into_any_element())
 }
 
 pub(super) fn pickable(id: String, picked: bool, theme: &Theme) -> Stateful<Div> {

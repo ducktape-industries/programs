@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
 use abi::role::identity::AccountNumber;
-use abi::role::reads;
 use files::{Change, Content, EntryInfo, Fold, Node, Ownership, Party, Query, Reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -548,6 +547,7 @@ fn committing(
     super::Write {
         target: files::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     }
 }
 
@@ -561,6 +561,7 @@ fn list_set(ctx: &ExecCtx, path: String, list: Option<WriteList>) -> Option<supe
     Some(super::Write {
         target: checker,
         payload: abi::encode(&set),
+        rollback: false,
     })
 }
 
@@ -621,6 +622,7 @@ fn owned(ctx: &ExecCtx, op: &ownership::Op) -> Result<super::Write, Error> {
     Ok(super::Write {
         target: ctx.env().role(abi::role::OWNERSHIP)?.clone(),
         payload: abi::encode(op),
+        rollback: false,
     })
 }
 
@@ -653,6 +655,7 @@ fn set_list(
     let files_op = |op: files::Op| super::Write {
         target: files::PROGRAM.into(),
         payload: abi::encode(&op),
+        rollback: false,
     };
     let Some(write) = write else {
         if guarded {
@@ -769,6 +772,7 @@ pub(crate) struct SetList;
 
 impl Tool for SetList {
     const NAME: &'static str = "files_set_list";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Set who may write a path of the network's filesystem and everything beneath it that keeps no guard of its own, or clear it with no `write`. Only the path's owner sets it: the account that made it, or for /home/<name> the account named so. It guards the path in files and links the guard to a policy of yours in the ownership program with those writers (one is made if you have none), and, while a program fills the network's access role, sets the same write list there, since that program gates files too.";
     const WRITES: bool = true;
     type Args = SetListArgs;
@@ -835,58 +839,26 @@ impl Tool for Write {
             }) => (args.executable.unwrap_or(exec), meta),
             _ => (args.executable.unwrap_or(false), BTreeMap::new()),
         };
-        let preparation = reads::Preparation {
-            body: args.content.into_bytes(),
-            hash: HashKind::Sha256,
-            kind: files::CHUNK.into(),
-            chunk_bytes: files::CHUNK_SIZE,
+        let content = chunked(ctx, args.content.as_bytes())?;
+        let path = args.path.clone();
+        let put = Change::Put {
+            path: args.path,
+            exec,
+            meta,
+            content,
+        };
+        let commit = committing(seat, base, args.message, vec![put]);
+        let Some(list) = args.write else {
+            return Ok(Run::Write(vec![commit]));
         };
         let agent = seat.agent;
-        let thread = seat.thread;
-        let call = seat.call.to_owned();
         let then = move |ctx: &ExecCtx, output: &[u8]| {
-            let read: reads::Read = ::program::decoded(reads::PROGRAM, "Read", output)?;
-            let reply = ctx
-                .blob_get(read.entry.id)
-                .ok_or_else(|| invalid("prepared reply is not held"))?;
-            if reply.kind != reads::KIND {
-                return Err(invalid("prepared reply has the wrong kind"));
-            }
-            let prepared: reads::Prepared =
-                ::program::decoded(reads::PROGRAM, "Prepared", &reply.body)?;
-            let content = Content::Chunks {
-                size: prepared.size,
-                chunks: prepared.chunks.into_iter().map(|entry| entry.id).collect(),
-            };
-            let path = args.path.clone();
-            let put = Change::Put {
-                path: args.path,
-                exec,
-                meta,
-                content,
-            };
-            let seat = Seat {
-                thread,
-                agent,
-                call: &call,
-                shown: None,
-            };
-            let commit = committing(&seat, base, args.message, vec![put]);
-            let Some(list) = args.write else {
-                return Ok(Run::Write(vec![commit]));
-            };
-            let then = move |ctx: &ExecCtx, output: &[u8]| {
-                let mut answer = committed(output)?;
-                answer["write"] = json!("set");
-                set_list(ctx, agent, path, Some(list), answer)
-            };
-            Ok(Run::Then {
-                writes: vec![commit],
-                then: Box::new(then),
-            })
+            let mut answer = committed(output)?;
+            answer["write"] = json!("set");
+            set_list(ctx, agent, path, Some(list), answer)
         };
-        Ok(Run::Prepare {
-            preparation,
+        Ok(Run::Then {
+            writes: vec![commit],
             then: Box::new(then),
         })
     }
@@ -907,6 +879,7 @@ pub(crate) struct Remove;
 
 impl Tool for Remove {
     const NAME: &'static str = "files_remove";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Remove a file or a whole directory from the network's filesystem, in one commit. Anyone removes a path that no write list covers; a write list on the path or a folder above it decides otherwise, the nearest list first.";
     const WRITES: bool = true;
     type Args = RemoveArgs;
@@ -945,6 +918,7 @@ pub(crate) struct Move;
 
 impl Tool for Move {
     const NAME: &'static str = "files_move";
+    const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
     const DESCRIPTION: &'static str = "Move or rename a file or directory of the network's filesystem, in one commit. The destination must not exist. Anyone writes a path that no write list covers; a write list on either path or a folder above it decides otherwise, the nearest list first. A moved path keeps its creator and its list.";
     const WRITES: bool = true;
     type Args = MoveArgs;

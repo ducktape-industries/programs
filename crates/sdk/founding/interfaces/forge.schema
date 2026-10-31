@@ -8,6 +8,28 @@
       }
     ],
     [
+      "(LineRead, Option<FileLines>)",
+      {
+        "tuple": {
+          "elements": [
+            "LineRead",
+            "Option<FileLines>"
+          ]
+        }
+      }
+    ],
+    [
+      "(String, Principal)",
+      {
+        "tuple": {
+          "elements": [
+            "String",
+            "Principal"
+          ]
+        }
+      }
+    ],
+    [
       "(String, u32)",
       {
         "tuple": {
@@ -467,6 +489,214 @@
       }
     ],
     [
+      "CollectPhase",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Roots",
+              "CollectPhase__Roots"
+            ],
+            [
+              1,
+              "Walking",
+              "CollectPhase__Walking"
+            ],
+            [
+              2,
+              "WalkingStaged",
+              "CollectPhase__WalkingStaged"
+            ],
+            [
+              3,
+              "Marked",
+              "CollectPhase__Marked"
+            ],
+            [
+              4,
+              "Clearing",
+              "CollectPhase__Clearing"
+            ],
+            [
+              5,
+              "Finished",
+              "CollectPhase__Finished"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CollectPhase__Clearing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__Finished",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__Marked",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__Roots",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "table",
+                "RootTable"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectPhase__Walking",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectPhase__WalkingStaged",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "CollectStep",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Mark",
+              "CollectStep__Mark"
+            ],
+            [
+              1,
+              "Release",
+              "CollectStep__Release"
+            ],
+            [
+              2,
+              "Finish",
+              "CollectStep__Finish"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "CollectStep__Finish",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectStep__Mark",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "CollectStep__Release",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "BlobId"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Collection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "generation",
+                "u64"
+              ],
+              [
+                "phase",
+                "CollectPhase"
+              ],
+              [
+                "kept",
+                "u64"
+              ],
+              [
+                "released",
+                "u64"
+              ],
+              [
+                "released_bytes",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CommitInfo",
       {
         "struct": {
@@ -721,8 +951,8 @@
                 "Option<u64>"
               ],
               [
-                "bytes",
-                "Vec<u8>"
+                "text",
+                "LineText"
               ]
             ]
           }
@@ -861,6 +1091,37 @@
               [
                 "hunks",
                 "Vec<DiffHunk>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "FileLines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "String"
+              ],
+              [
+                "content",
+                "Content"
+              ],
+              [
+                "total",
+                "u64"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "lines",
+                "Vec<String>"
               ]
             ]
           }
@@ -1194,6 +1455,108 @@
       }
     ],
     [
+      "LineRead",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "at",
+                "String"
+              ],
+              [
+                "path",
+                "Vec<u8>"
+              ],
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "last",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LineText",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Utf8",
+              "LineText__Utf8"
+            ],
+            [
+              1,
+              "Bytes",
+              "LineText__Bytes"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "LineText__Bytes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LineText__Utf8",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ListPage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "listed",
+                "u64"
+              ],
+              [
+                "unkept",
+                "u64"
+              ],
+              [
+                "unkept_bytes",
+                "u64"
+              ],
+              [
+                "next",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Listed",
       {
         "struct": {
@@ -1489,6 +1852,16 @@
               29,
               "RequireReview",
               "Op__RequireReview"
+            ],
+            [
+              30,
+              "Collect",
+              "Op__Collect"
+            ],
+            [
+              31,
+              "RequireStatus",
+              "Op__RequireStatus"
             ]
           ]
         }
@@ -1791,6 +2164,21 @@
       }
     ],
     [
+      "Op__Collect",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "step",
+                "CollectStep"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Configure",
       {
         "struct": {
@@ -2033,6 +2421,33 @@
       }
     ],
     [
+      "Op__RequireStatus",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "context",
+                "String"
+              ],
+              [
+                "reporter",
+                "Principal"
+              ],
+              [
+                "required",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__ReviewSubmit",
       {
         "struct": {
@@ -2243,6 +2658,26 @@
       }
     ],
     [
+      "Option<Collection>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Collection"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<EntryKind>",
       {
         "enum": {
@@ -2257,6 +2692,46 @@
               1,
               "Some",
               "EntryKind"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<FileLines>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "FileLines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<ListPage>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "ListPage"
             ]
           ]
         }
@@ -2455,6 +2930,52 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(LineRead, Option<FileLines>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(LineRead, Option<FileLines>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(String, Principal)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(String, Principal)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -2957,6 +3478,21 @@
               32,
               "Entries",
               "Query__Entries"
+            ],
+            [
+              33,
+              "Collection",
+              "Query__Collection"
+            ],
+            [
+              34,
+              "Lines",
+              "Query__Lines"
+            ],
+            [
+              35,
+              "StatusRequired",
+              "Query__StatusRequired"
             ]
           ]
         }
@@ -3108,6 +3644,29 @@
       }
     ],
     [
+      "Query__Collection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "list",
+                "Option<BlobId>"
+              ],
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Compare",
       {
         "struct": {
@@ -3247,6 +3806,25 @@
               [
                 "walk",
                 "Walk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reads",
+                "Vec<LineRead>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3437,6 +4015,25 @@
               [
                 "walk",
                 "DeepWalk"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__StatusRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -3698,6 +4295,21 @@
               29,
               "Entries",
               "Reply__Entries"
+            ],
+            [
+              30,
+              "Collection",
+              "Reply__Collection"
+            ],
+            [
+              31,
+              "Lines",
+              "Reply__Lines"
+            ],
+            [
+              32,
+              "StatusRequired",
+              "Reply__StatusRequired"
             ]
           ]
         }
@@ -3853,6 +4465,29 @@
       }
     ],
     [
+      "Reply__Collection",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "collection",
+                "Option<Collection>"
+              ],
+              [
+                "page",
+                "Option<ListPage>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Compare",
       {
         "struct": {
@@ -3969,6 +4604,25 @@
               [
                 "entries",
                 "Vec<ObjectEntry>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<(LineRead, Option<FileLines>)>"
               ]
             ]
           }
@@ -4179,6 +4833,25 @@
       }
     ],
     [
+      "Reply__StatusRequired",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<(String, Principal)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Statuses",
       {
         "struct": {
@@ -4311,6 +4984,10 @@
               [
                 "AdoptOwners",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "Collect",
+                "Collection"
               ]
             ]
           }
@@ -4447,6 +5124,81 @@
               "Vec<u8>"
             ]
           }
+        }
+      }
+    ],
+    [
+      "RootTable",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Refs",
+              "RootTable__Refs"
+            ],
+            [
+              1,
+              "Changes",
+              "RootTable__Changes"
+            ],
+            [
+              2,
+              "Reviews",
+              "RootTable__Reviews"
+            ],
+            [
+              3,
+              "Statuses",
+              "RootTable__Statuses"
+            ],
+            [
+              4,
+              "Staged",
+              "RootTable__Staged"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RootTable__Changes",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Refs",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Reviews",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Staged",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RootTable__Statuses",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -4708,6 +5460,32 @@
       }
     ],
     [
+      "Vec<(LineRead, Option<FileLines>)>",
+      {
+        "sequence": {
+          "elements": "(LineRead, Option<FileLines>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(String, Principal)>",
+      {
+        "sequence": {
+          "elements": "(String, Principal)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(String, u32)>",
       {
         "sequence": {
@@ -4842,6 +5620,19 @@
       {
         "sequence": {
           "elements": "LineComment",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LineRead>",
+      {
+        "sequence": {
+          "elements": "LineRead",
           "length_range": {
             "end": 4294967295,
             "start": 0

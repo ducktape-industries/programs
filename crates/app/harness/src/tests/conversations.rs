@@ -45,8 +45,8 @@ fn texts(messages: &[Value]) -> Vec<String> {
 }
 
 fn asked_for(chain: &MockChain, thread: u64) -> RequestRow {
-    let deliver = egress::Delivery::Events {
-        deliver: streamed_as(thread),
+    let deliver = egress::Delivery::Batches {
+        deliver: crate::streamed_batch_as(thread),
     };
     assigned(chain, SERVICE)
         .into_iter()
@@ -440,14 +440,11 @@ fn the_agent_says_in_one_line_what_its_conversation_is_about_and_the_manual_name
     model_says(chain, calls, "tool_use");
     chain.at(4, 0);
     for call in ["toolu_t", "toolu_two", "toolu_blank", "toolu_long"] {
-        relay_back(chain, call);
+        let_call_run(chain, call);
     }
     assert_eq!(
         result_of(chain, thread, "toolu_t"),
-        (
-            r#"{"topic":"Finding why payments is slow"}"#.to_owned(),
-            false
-        )
+        (crate::tools::NIL_ANSWER.to_owned(), false)
     );
     let (two, failed) = result_of(chain, thread, "toolu_two");
     assert!(failed && two.contains("a topic is one line"), "{two}");
@@ -541,7 +538,7 @@ fn two_bound_conversations_run_at_once_and_keep_their_inputs_calls_and_context_a
     assert_eq!((idle.asking, idle.closed), (Asking::Idle, false));
 
     chain.at(5, 0);
-    relay_back(chain, "toolu_a");
+    let_call_run(chain, "toolu_a");
     let again = asked_for(chain, a);
     let said = texts(provider_body(chain, &again)["messages"].as_array().unwrap());
     assert!(said[0].ends_with("list the root"), "{said:?}");
@@ -966,17 +963,16 @@ fn closing_a_conversation_closed_already_is_refused_as_closed_for_anyone() {
 }
 
 #[test]
-fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_or_the_canonical_one()
- {
+fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_one() {
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
-    let before = frames(chain, canonical);
     room(&world, "j-a");
     room(&world, "j-b");
     let a = bind(&world, ADA, in_room("j-a")).unwrap();
     let b = bind(&world, ADA, in_room("j-b")).unwrap();
-    say_in(&world, "j-a", "a1", "hand j-b a note");
+    say_in(&world, "j-a", "a1", "note it here");
+    world.mention("m2", "hand j-b a note");
     chain.at(4, 0);
     let note = tool_use(
         "toolu_h",
@@ -984,39 +980,19 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
         json!({ "channel": "j-b", "text": "note for b" }),
     );
     let handing = reply(json!([note]), "tool_use", 10);
-    answer(chain, asked_for(chain, a).id, Answer::Output(handing));
-    chain.at(5, 0);
-    relay_back(chain, "toolu_h");
-    assert!(!result_of(chain, a, "toolu_h").1);
-    let [heard] = &posts(chain, b)[..] else {
-        panic!("{:?}", posts(chain, b));
-    };
-    let own = format!(
-        "(account {}) wrote from another of your conversations in chat channel j-b",
-        world.agent
+    answer(
+        chain,
+        asked_for(chain, canonical).id,
+        Answer::Output(handing),
     );
-    assert!(heard.contains(&own), "{heard}");
-    assert!(heard.ends_with("note for b"), "{heard}");
-    asked_for(chain, b);
-    let Reply::Activity(activity) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "j-b".into(),
-                page: PageRequest::first(2),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    let receiving = activity
-        .items
-        .iter()
-        .find(|row| row.conversation == b)
-        .unwrap();
-    assert_eq!(receiving.state, ActivityState::Preparing);
+    chain.at(5, 0);
+    let_call_run(chain, "toolu_h");
+    let (words, refused) = result_of(chain, canonical, "toolu_h");
+    assert!(refused, "{words}");
+    let named = format!("chat channel j-b is bound to conversation {b} ");
+    assert!(words.contains(&named), "{words}");
+    assert!(posts(chain, b).is_empty(), "{:?}", posts(chain, b));
+    let before = frames(chain, canonical);
 
     chain.at(6, 0);
     let mine = tool_use(
@@ -1032,17 +1008,19 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     let both = reply(json!([mine, general]), "tool_use", 10);
     answer(chain, asked_for(chain, a).id, Answer::Output(both));
     chain.at(7, 0);
-    relay_back(chain, "toolu_m");
-    relay_back(chain, "toolu_g");
+    let_call_run(chain, "toolu_m");
+    let_call_run(chain, "toolu_g");
     assert!(!result_of(chain, a, "toolu_m").1);
-    assert!(!result_of(chain, a, "toolu_g").1);
+    let (outside, refused) = result_of(chain, a, "toolu_g");
+    assert!(refused, "a bound conversation posts in its own place alone");
+    assert!(outside.contains("bound to chat channel j-a"), "{outside}");
     assert_eq!(
         posts(chain, a).len(),
         1,
         "the writer never hears its own post"
     );
     assert_eq!(frames(chain, canonical), before, "nor the canonical one");
-    assert_eq!(posts(chain, b).len(), 1);
+    assert!(posts(chain, b).is_empty());
 }
 
 fn renew_of(world: &World, thread: u64) -> Result<u64, Error> {
@@ -1200,4 +1178,225 @@ fn a_renewed_conversation_is_no_longer_listed_as_open() {
         !open(a),
         "the renewed conversation keeps no open-by-agent key"
     );
+}
+
+#[test]
+fn a_conversation_bound_to_two_places_hears_both_and_its_renew_and_close_take_both() {
+    let world = world();
+    let chain = &world.chain;
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let also = Op::Bind {
+        thread: a,
+        place: in_room("j-b"),
+    };
+    let stranger = chain.submit(signed(BO), PROGRAM, &also).unwrap_err();
+    assert_eq!(stranger.code, code::UNAUTHORIZED, "{}", stranger.message);
+    chain.submit(signed(ADA), PROGRAM, &also).unwrap();
+    let again = chain.submit(signed(ADA), PROGRAM, &also).unwrap_err();
+    assert!(
+        again.message.contains("already has conversation"),
+        "{}",
+        again.message
+    );
+    assert!(
+        bind(&world, ADA, in_room("j-b")).is_err(),
+        "no second conversation opens where one is bound"
+    );
+
+    say_in(&world, "j-a", "a1", "from a");
+    say_in(&world, "j-b", "b1", "from b");
+    let heard = posts(chain, a);
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert!(heard[0].ends_with("from a"), "{heard:?}");
+    assert!(heard[1].ends_with("from b"), "{heard:?}");
+    assert_eq!(
+        current(chain, world.agent),
+        None,
+        "no canonical one heard either"
+    );
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(a));
+    chain.at(2, 0);
+    learn(chain, Some(WINDOW));
+    let told = manual(chain);
+    assert!(
+        told.contains(
+            "bound to chat channel j-a and chat channel j-b: only messages from these places"
+        ),
+        "{told}"
+    );
+
+    let heir = renew_of(&world, a).unwrap();
+    assert_eq!(thread_at(chain, world.agent, "chat/j-b"), Some(heir));
+    let mut listed = bound(chain, world.agent);
+    listed.sort();
+    assert_eq!(listed, [heir, heir], "both places move to the heir");
+    say_in(&world, "j-b", "b2", "after renew");
+    assert!(
+        posts(chain, heir)
+            .iter()
+            .any(|text| text.ends_with("after renew"))
+    );
+    assert_eq!(
+        posts(chain, a).len(),
+        2,
+        "the renewed one hears nothing more"
+    );
+
+    chain
+        .submit(signed(ADA), PROGRAM, &Op::Close { thread: heir })
+        .unwrap();
+    assert!(bound(chain, world.agent).is_empty());
+    say_in(&world, "j-b", "b3", "after close");
+    let canonical = current(chain, world.agent).expect("the place's input opens the canonical one");
+    assert!(
+        posts(chain, canonical)
+            .iter()
+            .any(|text| text.ends_with("after close"))
+    );
+    let closed = chain
+        .submit(
+            signed(ADA),
+            PROGRAM,
+            &Op::Bind {
+                thread: heir,
+                place: in_room("j-b"),
+            },
+        )
+        .unwrap_err();
+    assert!(closed.message.contains("is closed"), "{}", closed.message);
+}
+
+#[test]
+fn a_bind_of_the_canonical_conversation_is_refused_and_leaves_it_canonical() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello");
+    room(&world, "j-a");
+    for place in [in_room("general"), in_room("j-a")] {
+        let refused = chain
+            .submit(
+                signed(ADA),
+                PROGRAM,
+                &Op::Bind {
+                    thread: canonical,
+                    place,
+                },
+            )
+            .unwrap_err();
+        assert!(
+            refused.message.contains("bound to no place"),
+            "{}",
+            refused.message
+        );
+    }
+    assert!(bound(chain, world.agent).is_empty());
+    assert_eq!(current(chain, world.agent), Some(canonical));
+    assert!(renew_of(&world, canonical).is_err(), "still canonical");
+}
+
+#[test]
+fn each_channel_lists_the_conversations_bound_there_a_page_at_a_time() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello from general");
+    room(&world, "j-a");
+    room(&world, "j-b");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let b = bind(&world, ADA, in_room("j-b")).unwrap();
+    let page = |after| Query::ChannelTallies {
+        channels: vec!["j-b".into(), "j-a".into(), "j-b".into()],
+        page: crate::PageRequest {
+            after,
+            limit: Some(1),
+        },
+    };
+    let Reply::ChannelTallies(first) = chain.query(PROGRAM, &page(None)).unwrap() else {
+        panic!()
+    };
+    let listed: Vec<_> = first
+        .items
+        .iter()
+        .map(|row| (row.channel.as_str(), row.conversation, row.agent))
+        .collect();
+    assert_eq!(listed, [("j-a", a, world.agent)]);
+    let Reply::ChannelTallies(second) = chain.query(PROGRAM, &page(first.next)).unwrap() else {
+        panic!()
+    };
+    let listed: Vec<_> = second
+        .items
+        .iter()
+        .map(|row| (row.channel.as_str(), row.conversation))
+        .collect();
+    assert_eq!((listed, second.next), (vec![("j-b", b)], None));
+    let asked = Query::ThreadPlaces {
+        conversations: vec![a, canonical, 999_999],
+        page: crate::PageRequest::first(20),
+    };
+    let Reply::ThreadPlaces(places) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    let named: Vec<_> = places
+        .items
+        .iter()
+        .map(|row| (row.conversation, row.channel.clone()))
+        .collect();
+    assert_eq!(named, [(a, Some("j-a".to_owned())), (canonical, None)]);
+}
+
+#[test]
+fn only_a_row_opened_bound_names_its_channel() {
+    let world = world();
+    let chain = &world.chain;
+    let canonical = answered(&world, "m1", "hello from general");
+    room(&world, "j-a");
+    let a = bind(&world, ADA, in_room("j-a")).unwrap();
+    let bound = crate::channels::opened_bound(&thread_row(chain, a));
+    assert_eq!(bound, Some(in_room("j-a")));
+    assert_eq!(
+        crate::channels::opened_bound(&thread_row(chain, canonical)),
+        None
+    );
+    let mut in_a_thread = thread_row(chain, a);
+    let place = Place::Thread {
+        channel: "j-a".into(),
+        root: 7,
+    };
+    in_a_thread.place = place.key();
+    in_a_thread.title = crate::channels::bound_title(a, &place);
+    assert_eq!(
+        crate::channels::opened_bound(&in_a_thread),
+        Some(place.clone())
+    );
+    in_a_thread.title = format!(
+        "conversation {a}, a branch of conversation 12, bound to {}",
+        place.words()
+    );
+    assert_eq!(crate::channels::opened_bound(&in_a_thread), Some(place));
+    in_a_thread.title = format!("conversation {a}, forked from conversation 12");
+    assert_eq!(crate::channels::opened_bound(&in_a_thread), None);
+}
+
+#[test]
+fn a_branch_counts_only_what_it_spent_and_the_index_splits_one_made_before() {
+    let world = world();
+    let chain = &world.chain;
+    answered(&world, "m1", "hello");
+    let fork = renewed(chain, ADA, &Op::ForkThread { agent: world.agent }).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let copied = crate::state::TALLIES.get(&ctx, &fork).unwrap().unwrap();
+    let inherited = || crate::channels::INHERITED.get(&ctx, &fork).unwrap();
+    let spent = || crate::channels::spent(&ctx, fork).unwrap();
+    assert_eq!(inherited(), Some(copied));
+    assert_eq!(spent(), Some(crate::Tally::default()));
+    crate::channels::INHERITED.remove(&ctx, &fork);
+    assert_eq!(spent(), None, "a branch from before is not split yet");
+    let mut blocks = 0;
+    while crate::channels::index_page(&ctx, 1).unwrap() {
+        blocks += 1;
+    }
+    assert!(blocks > 1, "one frame a block");
+    assert_eq!(inherited(), Some(copied));
+    assert_eq!(spent(), Some(crate::Tally::default()));
 }

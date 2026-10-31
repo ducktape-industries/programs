@@ -463,13 +463,11 @@ fn a_first_post_to_a_dm_opens_it_and_a_listed_one_does_not() {
     });
 }
 
-/// What the composer of the draft `key` holds: the frame's text, which the
-/// host adopted or the view followed.
+/// What the composer of the draft `key` holds: the host's text, as the
+/// reader sees it.
 fn held(cx: &TestAppContext, key: &str) -> String {
-    let Some(wire::Node::Field { value, .. }) = cx.find(&format!("{key}/editor")) else {
-        panic!("no composer for {key}");
-    };
-    value.clone()
+    let held = cx.field_text(&format!("{key}/editor"));
+    held.unwrap_or_else(|| panic!("no composer for {key}"))
 }
 
 /// "a" then "b" as two keys, each at the end of what the field holds: what
@@ -778,6 +776,7 @@ fn an_edit_cancelled_leaves_no_draft_and_opens_from_the_message_again() {
         let failed_send = Some(crate::composer::Send {
             body: "x".into(),
             quote: None,
+            to_channel: false,
         });
         let parked = crate::composer::Draft {
             failed_send,
@@ -810,19 +809,21 @@ fn the_desktop_mention_menu_is_a_list_box_every_frame_passes() {
     assert!(cx.find("draft-general/mention/<@9>").is_none());
 }
 
-// `#` offers the rooms of the list, never a direct one, as options of the
-// same list box, every frame audited; picking General asks the field for a
-// link to it as one span.
 #[test]
 fn hash_offers_the_rooms_and_a_pick_is_a_link_to_one() {
     let (mut cx, _) = opened();
     cx.simulate_bounds("chat-pane", (260., 0.), (840., 760.));
     cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
     cx.simulate_input("draft-general/editor", "#");
+    assert!(
+        cx.find("draft-general/mentions").is_none(),
+        "a bare # opens no list"
+    );
+    cx.simulate_input("draft-general/editor", "#g");
     let Some(wire::Node::UniformList { count, .. }) = cx.find("draft-general/mentions") else {
         panic!("the rooms are a list: {:?}", cx.texts())
     };
-    assert_eq!(*count, 1, "General: a program's room waits for a letter");
+    assert_eq!(*count, 1, "General");
     let token = "[#General](duck://testnet-0a1b2c3d/chat/general)";
     let general = format!("draft-general/mention/{token}");
     let row = cx.interactivity(&general);
@@ -840,12 +841,8 @@ fn hash_offers_the_rooms_and_a_pick_is_a_link_to_one() {
     );
 }
 
-// A bare `#` offers the rooms the reader is in (owned, opened, listened
-// to), those a block posted in latest first, then A to Z. A work room and a
-// room the reader is not in wait for a letter typed after the `#`; an
-// archived room and a direct one are never offered.
 #[test]
-fn hash_offers_the_rooms_you_are_in_and_the_rest_when_typed() {
+fn a_letter_after_hash_offers_every_listed_room_it_starts_but_archived_and_direct_ones() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     let room = |id: &str, name: &str, owner: u64, archived: bool| {
@@ -892,10 +889,10 @@ fn hash_offers_the_rooms_you_are_in_and_the_rest_when_typed() {
     cx.simulate_bounds("draft-general", (276., 640.), (808., 104.));
     cx.simulate_input("draft-general/editor", "#");
     cx.run_until_parked();
-    let Some(wire::Node::UniformList { count, .. }) = cx.find("draft-general/mentions") else {
-        panic!("the rooms are a list: {:?}", cx.texts())
-    };
-    assert_eq!(*count, 3, "the three rooms eddy is in");
+    assert!(
+        cx.find("draft-general/mentions").is_none(),
+        "a bare # opens no list"
+    );
     let mut offered = |typed: &str| {
         cx.simulate_input("draft-general/editor", typed);
         view.read(|chat| {
@@ -905,7 +902,9 @@ fn hash_offers_the_rooms_you_are_in_and_the_rest_when_typed() {
             labels.collect::<Vec<_>>()
         })
     };
-    assert_eq!(offered("#"), ["Design", "General", "Random"]);
+    assert!(offered("#").is_empty(), "a bare #");
+    assert_eq!(offered("#d"), ["Design"]);
+    assert_eq!(offered("#r"), ["Random"]);
     let jobs = offered("#j-1");
     assert_eq!(jobs.len(), 50, "{jobs:?}");
     assert_eq!(offered("#j-12").len(), 10);

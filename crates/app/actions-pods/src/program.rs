@@ -3,8 +3,8 @@ use ::program::tools::Tools;
 use ::program::{Awaiting, Ctx, Error, ExecCtx, Program, QueryCtx, Reply as Wanted, decoded};
 
 use crate::rules::{
-    PODS, PROGRESS, RUNS, concurrent, heard, offered, resume, run, set_concurrent, still_waiting,
-    sweep,
+    PODS, PROGRESS, RUNS, concurrent, heard, offered, register, resume, run, set_concurrent,
+    still_waiting, sweep,
 };
 use crate::{Config, Op, PROGRAM, Query, Reply};
 
@@ -23,7 +23,7 @@ impl Program for ActionsPods {
     fn init(ctx: &ExecCtx, params: &[u8]) -> Result<(), Error> {
         let config: Config = decoded(PROGRAM, "Config", params)?;
         let register = actions::Op::Register {
-            labels: config.labels,
+            labels: config.registered(),
             deliver: crate::offered_as(),
         };
         ctx.emit(actions::PROGRAM, &register, Wanted::None);
@@ -50,6 +50,7 @@ impl Awaiting for ActionsPods {
             Op::Sweep => sweep(ctx).await,
             Op::Resume { check } => resume(ctx, check).await,
             Op::SetConcurrent { most } => set_concurrent(ctx, most).await,
+            Op::Register => register(ctx).await,
         }
     }
 }

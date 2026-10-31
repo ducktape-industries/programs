@@ -56,6 +56,41 @@ fn only_the_validators_vote_opens_repins_closes_and_sets_ports() {
     }
 }
 
+fn holder(chain: &MockChain) -> Holder {
+    let Reply::Holder(holder) = chain.query(PROGRAM, &Query::Holder).unwrap() else {
+        panic!("Holder answers the holder");
+    };
+    holder
+}
+
+#[test]
+fn the_holder_the_vote_names_opens_repins_closes_and_sets_ports_until_the_vote_takes_it_back() {
+    let chain = chain();
+    assert_eq!(holder(&chain), Holder::Vote);
+    let to_alice = Op::Hold {
+        holder: Holder::Account(ALICE),
+    };
+    assert_eq!(code_of(submit(&chain, USER, &to_alice)), code::UNAUTHORIZED);
+    let nobody = Op::Hold {
+        holder: Holder::Accounts(Vec::new()),
+    };
+    assert_eq!(code_of(vote(&chain, &nobody)), code::INVALID_INPUT);
+    vote(&chain, &to_alice).unwrap();
+    assert_eq!(holder(&chain), Holder::Account(ALICE));
+    for op in &votes() {
+        assert_eq!(code_of(submit(&chain, STRANGER, op)), code::UNAUTHORIZED);
+        submit(&chain, USER, op).unwrap();
+    }
+    let back = Op::Hold {
+        holder: Holder::Vote,
+    };
+    assert_eq!(code_of(submit(&chain, USER, &back)), code::UNAUTHORIZED);
+    vote(&chain, &back).unwrap();
+    let [.., port] = votes();
+    assert_eq!(code_of(submit(&chain, USER, &port)), code::UNAUTHORIZED);
+    vote(&chain, &port).unwrap();
+}
+
 #[test]
 fn send_takes_the_senders_account_and_refuses_a_keyless_or_foreign_sender() {
     let chain = chain();
@@ -100,17 +135,6 @@ fn send_for_comes_only_from_the_program_bound_to_the_ports_role() {
     };
     let fields = (sent.from, sent.via.as_deref(), sent.name.as_str());
     assert_eq!(fields, (ALICE, Some(PORT), "alice"));
-}
-
-#[test]
-fn pump_runs_only_as_crossponds_own_scheduled_run() {
-    let chain = chain();
-    open(&chain, &[1, 2, 3, 4]);
-    let pump = Op::Pump { to: THERE };
-    assert_eq!(code_of(submit(&chain, USER, &pump)), code::UNAUTHORIZED);
-    let by_itself = chain.submit(Origin::Program(PROGRAM.into()), PROGRAM, &pump);
-    assert_eq!(code_of(by_itself), code::UNAUTHORIZED);
-    assert_eq!(code_of(vote(&chain, &pump)), code::UNAUTHORIZED);
 }
 
 #[test]

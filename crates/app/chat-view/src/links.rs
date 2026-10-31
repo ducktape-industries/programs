@@ -15,6 +15,12 @@ pub fn channel_link(chain: &str, channel: &str, seq: Option<u64>) -> Option<Stri
     ducklink::mint(chain, ::chat::PROGRAM, &tail)
 }
 
+/// [`channel_link`] for many rooms of one chain: the chain read once.
+pub(crate) fn channel_links(chain: &str) -> Option<impl Fn(&str) -> Option<String>> {
+    let minted = ducklink::minter(chain, ::chat::PROGRAM)?;
+    Some(move |channel: &str| minted(&[channel]))
+}
+
 pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
     let tail: Vec<&str> = path
         .split('/')
@@ -23,12 +29,13 @@ pub(crate) fn file_link(chain: &str, path: &str) -> Option<String> {
     ducklink::mint(chain, ::files::PROGRAM, &tail)
 }
 
-/// Where a program's room (`forge:web:3`) is shown by its program:
-/// `duck://<chain>/forge/web/3`, the room id's own path
-/// ([`chat::namespace::program`]). None for a room people opened, or no chain yet.
-pub fn program_link(chain: &str, channel: &str) -> Option<String> {
-    let program = ::chat::namespace::program(channel)?;
-    let path: Vec<&str> = channel[program.len() + 1..].split(':').collect();
+pub fn program_link(chain: &str, program: &str, channel: &str) -> Option<String> {
+    let is_programs_room = ::chat::namespace::is_of(channel, program);
+    if !is_programs_room {
+        return None;
+    }
+    let (_, tail) = channel.split_once(':')?;
+    let path: Vec<&str> = tail.split(':').collect();
     ducklink::mint(chain, program, &path)
 }
 
@@ -86,6 +93,10 @@ impl Rooms {
         }
     }
 
+    pub(crate) fn name(&self, id: &str) -> Option<&str> {
+        self.names.get(id).map(String::as_str)
+    }
+
     pub(crate) fn with_quotes(mut self, quotes: BTreeMap<String, Vec<Span>>) -> Self {
         self.quotes = quotes;
         self
@@ -101,6 +112,10 @@ impl Rooms {
             .into_iter()
             .map(|block| match block {
                 Block::Paragraph(spans) => Block::Paragraph(self.spans(&spans)),
+                Block::Details { summary, blocks } => Block::Details {
+                    summary: self.spans(&summary),
+                    blocks: self.blocks(blocks),
+                },
                 Block::Quote(spans) => {
                     let shown = quoted_reference(&self.chain, &Block::Quote(spans.clone()))
                         .and_then(|(link, _)| self.quotes.get(&link))
@@ -236,10 +251,23 @@ mod tests {
         );
         assert_eq!(pressed_link("7".into(), ""), None);
         assert_eq!(
-            program_link("testnet#0a1b2c3d", "forge:web:3").as_deref(),
+            program_link("testnet#0a1b2c3d", "forge", "forge:web:3").as_deref(),
             Some("duck://testnet-0a1b2c3d/forge/web/3")
         );
-        assert_eq!(program_link("testnet#0a1b2c3d", "general"), None);
+        assert_eq!(
+            program_link(
+                "testnet#0a1b2c3d",
+                "ducktape-industries/forge",
+                "ducktape-industries-forge:web:3"
+            )
+            .as_deref(),
+            Some("duck://testnet-0a1b2c3d/@ducktape-industries/forge/web/3")
+        );
+        assert_eq!(program_link("testnet#0a1b2c3d", "forge", "general"), None);
+        assert_eq!(
+            program_link("testnet#0a1b2c3d", "chat", "forge:web:3"),
+            None
+        );
         assert_eq!(
             work_record("testnet#0a1b2c3d", "harness", 12, "general").as_deref(),
             Some("duck://testnet-0a1b2c3d/harness/12/chat/general")

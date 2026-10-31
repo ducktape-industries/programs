@@ -1,7 +1,7 @@
 use crate::{
     Telegram,
     auth::decode,
-    chats::{Dialog, Peer, message_date, message_peer, message_text},
+    chats::{Dialog, Peer, message_peer},
     history::Message,
     random,
     rpc::Rpc,
@@ -10,6 +10,41 @@ use grammers_tl_types::{self as tl, Serializable};
 use view::prelude::*;
 
 impl Telegram {
+    pub(crate) fn send_media(
+        &mut self,
+        peer: Peer,
+        topic: Option<i32>,
+        media: tl::enums::InputMedia,
+        upload: Option<i64>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let body = tl::functions::messages::SendMedia {
+            silent: false,
+            background: false,
+            clear_draft: false,
+            noforwards: false,
+            update_stickersets_order: false,
+            invert_media: false,
+            allow_paid_floodskip: false,
+            peer: self.input_peer(peer)?,
+            reply_to: crate::topics::reply_to(topic, self.is_forum(peer)),
+            media,
+            message: String::new(),
+            random_id: i64::from_le_bytes(random::bytes()),
+            reply_markup: None,
+            entities: None,
+            schedule_date: None,
+            schedule_repeat_period: None,
+            send_as: None,
+            quick_reply_shortcut: None,
+            effect: None,
+            allow_paid_stars: None,
+            suggested_post: None,
+        }
+        .to_bytes();
+        self.call(Rpc::SendMedia(peer, upload), body, cx);
+        Ok(())
+    }
     pub(crate) fn send_text(&mut self, cx: &mut Context<Self>) {
         let Some(history) = &self.history else {
             return;
@@ -23,7 +58,7 @@ impl Telegram {
         if text.trim().is_empty() {
             return;
         }
-        let peer = history.peer;
+        let (peer, topic) = (history.peer, history.topic);
         let input = match self.input_peer(peer) {
             Ok(input) => input,
             Err(why) => {
@@ -42,7 +77,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: input,
-            reply_to: None,
+            reply_to: crate::topics::reply_to(topic, self.is_forum(peer)),
             message: text.clone(),
             random_id: i64::from_le_bytes(random::bytes()),
             reply_markup: None,
@@ -69,28 +104,27 @@ impl Telegram {
         body: &[u8],
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
+        let detached = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == peer && history.newer);
+        if detached {
+            self.back_to_latest(cx);
+        }
         let updates = decode::<tl::enums::Updates>(body)?;
         if let tl::enums::Updates::UpdateShortSentMessage(sent) = &updates {
-            self.upsert_dialog(Dialog {
-                peer,
-                id: sent.id,
-                date: sent.date,
-                text: text.clone(),
-            });
+            let me = Peer::User(self.live.session.user.unwrap());
+            let mut row = Message::plain(sent.id, me, sent.date, text.clone(), true);
+            row.media = sent
+                .media
+                .as_ref()
+                .and_then(|media| crate::history::media(media, false));
+            self.list_dialog(Dialog::of(peer, row.clone()));
             if let Some(history) = &mut self.history {
                 let history_is_for_sent_peer = history.peer == peer;
                 if history_is_for_sent_peer {
-                    history.scroll.scroll_to_bottom();
-                    history.messages.insert(
-                        sent.id,
-                        Message {
-                            id: sent.id,
-                            sender: Peer::User(self.live.session.user.unwrap()),
-                            author: None,
-                            date: sent.date,
-                            text: text.clone(),
-                        },
-                    );
+                    history.to_end();
+                    history.messages.insert(sent.id, row);
                 }
             }
         }
@@ -98,22 +132,63 @@ impl Telegram {
         if let Some(history) = &self.history {
             let history_is_for_sent_peer = history.peer == peer;
             if history_is_for_sent_peer {
-                history.scroll.scroll_to_bottom();
+                history.to_end();
             }
         }
         cx.notify();
         Ok(())
     }
 
-    pub(crate) fn show_message(&mut self, message: tl::enums::Message) {
+    fn list_dialog(&mut self, dialog: Dialog) {
+        let unlisted_comments_group = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == dialog.peer && history.comments.is_some())
+            && !self.chats.dialogs.iter().any(|old| old.peer == dialog.peer);
+        if !unlisted_comments_group {
+            self.upsert_dialog(dialog);
+        }
+    }
+
+    pub(crate) fn show_message(
+        &mut self,
+        message: tl::enums::Message,
+        new: bool,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(peer) = message_peer(&message, self.live.session.user) {
-            self.upsert_dialog(Dialog {
-                peer,
-                id: message.id(),
-                date: message_date(&message),
-                text: message_text(&message),
-            });
-            self.cache_message(message);
+            let row = Message::parse(&message, self.live.session.user, peer);
+            self.topic_arrived(peer, &message, &row, new);
+            self.arrived(peer, row, new, cx);
+            self.cache_message(message, cx);
+        }
+    }
+
+    pub(crate) fn arrived(&mut self, peer: Peer, row: Message, new: bool, cx: &mut Context<Self>) {
+        self.stop_typing(peer, row.sender);
+        let id = row.id;
+        let incoming = new && !row.out;
+        self.list_dialog(Dialog::of(peer, row.clone()));
+        let unread_dialog = self
+            .chats
+            .dialogs
+            .iter_mut()
+            .find(|dialog| dialog.peer == peer)
+            .filter(|_| incoming);
+        if let Some(dialog) = unread_dialog {
+            dialog.state.unread += 1;
+        }
+        let open = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == peer && history.takes(&row));
+        if open {
+            if let Some(history) = &mut self.history {
+                history.messages.insert(id, row);
+            }
+            if incoming {
+                self.mark_read(peer, id, cx);
+            }
         }
     }
 }

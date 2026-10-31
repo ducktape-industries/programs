@@ -45,7 +45,7 @@ fn the_room_shows_its_rows_intro_and_actions() {
                 .is_some_and(|m| m.mode == Mode::Reactions)
         )
     });
-    cx.simulate_click("chat-reaction-🔥");
+    cx.simulate_click("chat-reaction-recent-🔥");
     cx.run_until_parked();
     assert!(
         cx.host()
@@ -182,7 +182,7 @@ fn unread_rooms_carry_a_dot_and_the_open_room_a_divider() {
         chat.reads.entering = true;
         chat.room = Some(Room {
             id: "general".into(),
-            messages: Loadable::Ready(vec![row(3, 7, "old"), row(9, 8, "new")]),
+            messages: super::ready(vec![row(3, 7, "old"), row(9, 8, "new")]),
             at_tail: true,
             ..Room::default()
         });
@@ -373,7 +373,7 @@ fn a_link_to_a_forge_room_lands_in_it() {
             ..chat::MsgRow::by(Principal::Account(9))
         };
         let room = chat.room.as_mut().unwrap();
-        room.messages = Loadable::Ready(vec![line]);
+        room.messages = super::ready(vec![line]);
         cx.notify();
     });
     cx.run_until_parked();
@@ -420,7 +420,7 @@ fn a_forge_line_in_a_job_room_names_its_change_and_opens_it_in_forge() {
             // forge's own account (9)
             ..chat::MsgRow::by(Principal::Account(9))
         };
-        room.messages = Loadable::Ready(vec![line]);
+        room.messages = super::ready(vec![line]);
         cx.notify();
     });
     cx.run_until_parked();
@@ -431,6 +431,42 @@ fn a_forge_line_in_a_job_room_names_its_change_and_opens_it_in_forge() {
     assert_eq!(
         opened.last().map(String::as_str),
         Some("duck://testnet-0a1b2c3d/forge/programs/213")
+    );
+}
+
+#[test]
+fn a_code_blocks_copy_button_puts_its_text_on_the_clipboard() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        let room = chat.room.as_mut().unwrap();
+        let line = chat::MsgRow {
+            channel_id: room.id.clone(),
+            seq: 1,
+            message_id: "snippet".into(),
+            height: 2,
+            blocks: vec![chat::Block::Code {
+                lang: Some("rust".into()),
+                text: "fn main() {}\nlet x = 1;".into(),
+            }],
+            ..chat::MsgRow::by(Principal::Account(7))
+        };
+        room.messages = super::ready(vec![line]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        cx.interactivity("chat-message-snippet-block-0-copy")
+            .aria
+            .label
+            .as_deref(),
+        Some("Copy code")
+    );
+    cx.simulate_click("chat-message-snippet-block-0-copy");
+    cx.run_until_parked();
+    let copied = cx.host().requests::<view::methods::ClipboardWrite>();
+    assert_eq!(
+        copied.last().map(String::as_str),
+        Some("fn main() {}\nlet x = 1;")
     );
 }
 
@@ -571,7 +607,7 @@ fn jump_to_latest_floats_over_the_list() {
     cx.update(&view, |chat, _, cx| {
         chat.room = Some(Room {
             id: "general".into(),
-            messages: Loadable::Ready(vec![row(1, 7, "old"), row(2, 8, "older")]),
+            messages: super::ready(vec![row(1, 7, "old"), row(2, 8, "older")]),
             at_tail: false,
             ..Room::default()
         });
@@ -646,7 +682,7 @@ fn an_arrow_in_the_thread_moves_in_the_thread_not_the_room() {
         room.messages.ready_mut().unwrap()[0].reply_count = 1;
         room.thread = Some(Thread {
             root: 1,
-            replies: Loadable::Ready(vec![MsgRow {
+            replies: super::ready(vec![MsgRow {
                 thread: Some(1),
                 ..row(3, 8, "a reply")
             }]),
@@ -722,7 +758,7 @@ fn every_message_row_says_its_place_in_its_set() {
         }
         room.thread = Some(Thread {
             root: 1,
-            replies: Loadable::Ready(vec![MsgRow {
+            replies: super::ready(vec![MsgRow {
                 thread: Some(1),
                 time: 1_000_000_000_002,
                 ..row(3, 8, "a reply")
@@ -827,4 +863,107 @@ fn the_window_is_named_for_the_open_room() {
         cx.host().requests::<HostTitle>(),
         ["", "#General", "", "reviewer"]
     );
+}
+
+#[test]
+fn opening_the_timeline_does_not_read_an_unopened_threads_reply() {
+    let (mut cx, view) = opened();
+    cx.update(&view, |chat, _, cx| {
+        chat.reads.cursors.insert("general".into(), 3);
+        let mut root = row(3, 7, "a topic");
+        root.reply_count = 1;
+        root.last_reply_seq = Some(4);
+        chat.room = Some(Room {
+            id: "general".into(),
+            messages: super::ready(vec![root]),
+            at_tail: true,
+            ..Room::default()
+        });
+        chat.channels_arrived(vec![channel("general", "General", 4)], cx);
+        assert!(chat.unread(&channel("general", "General", 4)));
+        cx.notify();
+    });
+}
+
+#[test]
+fn a_loaded_timeline_compacts_only_a_contiguous_read_prefix() {
+    let first = row(1, 8, "root");
+    let mut reply = row(2, 8, "reply");
+    reply.thread = Some(1);
+    let last = row(3, 8, "next root");
+    let mut position = chat::ReadPosition::at(0);
+    position.advance(None, 3);
+    position.advance_through([&first, &last].into_iter());
+    assert_eq!(position.since, 1);
+    position.advance_through([&first, &reply, &last].into_iter());
+    assert_eq!(position.since, 1);
+    position.advance(Some(1), 2);
+    position.advance_through([&first, &reply, &last].into_iter());
+    assert_eq!(position.since, 3);
+    assert_eq!(position.cursor(Some(1)), 3);
+    assert!(position.threads.is_empty());
+}
+
+#[test]
+fn pending_counts_do_not_clear_an_unopened_threads_unread() {
+    let (mut cx, view) = opened();
+    cx.host().never::<Ask<::chat::Chat>>();
+    cx.update(&view, |chat, _, cx| {
+        let mut root = row(1, 7, "a topic");
+        root.reply_count = 1;
+        root.last_reply_seq = Some(3);
+        chat.reads.cursors.insert("general".into(), 1);
+        chat.reads
+            .places
+            .positions
+            .insert("general".into(), chat::ReadPosition::at(1));
+        chat.room = Some(Room {
+            id: "general".into(),
+            messages: super::ready(vec![root, row(4, 8, "new topic")]),
+            at_tail: true,
+            ..Room::default()
+        });
+        chat.channels_landed(vec![channel("general", "General", 4)], cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read(|chat| {
+        let position = &chat.reads.places.positions["general"];
+        assert_eq!((position.timeline, position.cursor(Some(1))), (4, 1));
+        assert!(!chat.unread(&channel("general", "General", 4)));
+    });
+}
+
+#[test]
+fn thread_width_follows_the_drag_and_available_viewport_without_a_fixed_maximum() {
+    let (mut cx, view) = opened();
+    cx.simulate_resize(1920., 800.);
+    message::hover(&mut cx, &view, 1);
+    cx.simulate_click("chat-message-m1-thread");
+    cx.run_until_parked();
+    let width = |cx: &TestAppContext| {
+        let Some(wire::Node::Container(node)) = cx.find("chat-thread-pane") else {
+            panic!("the thread pane must be visible");
+        };
+        cx.styles()[node.style].size.width
+    };
+    let expected = |width| StyleRefinement::default().w(view::px(width)).size.width;
+    assert_eq!(width(&cx), expected(330.));
+    cx.simulate_drag("chat-thread-resize", -600., 0.);
+    if let Some(out) = view::testing::screens("CHAT_SCREEN_EXPORT", "chat/fixtures") {
+        std::fs::write(
+            out.join("thread-wide.json"),
+            serde_json::to_vec(&cx.whole_frame()).unwrap(),
+        )
+        .unwrap();
+    }
+    assert_eq!(width(&cx), expected(930.));
+    view.read(|chat| assert_eq!(chat.layout.thread, 930.));
+    cx.simulate_resize(1280., 800.);
+    assert_eq!(width(&cx), expected(704.));
+    view.read(|chat| assert_eq!(chat.layout.thread, 930.));
+    cx.simulate_resize(1920., 800.);
+    assert_eq!(width(&cx), expected(930.));
+    cx.simulate_drag("chat-thread-resize", 1000., 0.);
+    assert_eq!(width(&cx), expected(280.));
 }

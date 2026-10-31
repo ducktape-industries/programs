@@ -1,8 +1,9 @@
 //! A working value of each resources op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
 use crate::{
-    Class, Counter, Group, Isolation, KindSpec, Meter, Needs, Notify, Offer, OfferId, OnLoss, Op,
-    Outcome, PageRequest, Pin, Policy, Query, Reach, Selector, Share, Spec, Terms,
+    BlobId, Class, Counter, Group, Isolation, Keeping, KindSpec, Meter, Needs, Notify, Offer,
+    OfferId, OnLoss, Op, Outcome, PageRequest, Pin, Policy, Query, Reach, Selector, Share, Spec,
+    Terms,
 };
 
 fn page() -> PageRequest {
@@ -172,6 +173,17 @@ pub(crate) fn pick() -> Op {
     }
 }
 
+pub(crate) fn took() -> Op {
+    Op::Took {
+        name: "lat1".into(),
+        by: 21,
+        spec: Spec {
+            notify: None,
+            ..spec()
+        },
+    }
+}
+
 pub(crate) fn cancel() -> Op {
     Op::Cancel { request: 7 }
 }
@@ -302,6 +314,43 @@ pub(crate) fn runs() -> Query {
     }
 }
 
+pub(crate) fn describe() -> Op {
+    Op::Describe {
+        request: 7,
+        attempt: 1,
+        card: BlobId::Sha256([0x2a; 32]),
+    }
+}
+
+pub(crate) fn card() -> Query {
+    Query::Card {
+        request: 7,
+        attempt: 1,
+    }
+}
+
+pub(crate) fn keep_beats() -> Op {
+    Op::KeepBeats {
+        kind: "compute".into(),
+        keeping: Some(Keeping {
+            every: 60,
+            span: 604_800,
+        }),
+    }
+}
+
+pub(crate) fn beats() -> Query {
+    Query::Beats {
+        offer: OfferId {
+            provider: 23,
+            name: "lat1".into(),
+        },
+        from: 1_000_000,
+        to: 1_086_400,
+        points: 120,
+    }
+}
+
 pub(crate) fn usage() -> Query {
     Query::Usage {
         request: 7,
@@ -353,4 +402,27 @@ pub(crate) fn passed_over() -> Query {
 
 pub(crate) fn tagged() -> Query {
     Query::Tagged { tag: "k7q2".into() }
+}
+
+pub(crate) fn choice() -> Query {
+    Query::Choice {
+        spec: Spec {
+            notify: None,
+            ..spec()
+        },
+        by: 21,
+    }
+}
+
+pub(crate) fn set_open() -> Op {
+    Op::SetOpen {
+        kind: "compute".into(),
+        open: true,
+    }
+}
+
+pub(crate) fn open() -> Query {
+    Query::Open {
+        kind: "compute".into(),
+    }
 }
