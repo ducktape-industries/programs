@@ -470,12 +470,15 @@ pub enum Node {
         open: bool,
     },
     /// A screen of the person's device, shared: drawn as a camera's picture is, published into `publish`.
+    /// With `audio`, the sound the device plays, none of the host's own, goes into that track as a microphone's would, where the system lets a host capture it.
     Screen {
         id: ElementIdWire,
         style: StyleId,
         object_fit: ImageObjectFit,
         on_state: Option<u32>,
         publish: Option<crate::methods::LiveTrack>,
+        #[serde(default)]
+        audio: Option<crate::methods::LiveTrack>,
     },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know

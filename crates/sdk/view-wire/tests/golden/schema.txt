@@ -968,6 +968,7 @@ MediaState struct
   opens_settings: Bool
   monitor_stopped: Bool
   track: TypeName("TrackState")
+  audio: TypeName("TrackState")
 MediaStatus enum
   0 Starting: Unit
   1 Live: Unit
@@ -1250,6 +1251,7 @@ Node enum
     object_fit: TypeName("ImageObjectFit")
     on_state: Option(U32)
     publish: Option(TypeName("LiveTrack"))
+    audio: Option(TypeName("LiveTrack"))
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit

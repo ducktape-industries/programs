@@ -403,6 +403,7 @@ fn first_nodes() -> Vec<Node> {
             object_fit: ImageObjectFit::Contain,
             on_state: Some(22),
             publish: Some(live_track("screen/3")),
+            audio: Some(live_track("sound/3")),
         },
         text("plain"),
         Node::Text(TextNode {
