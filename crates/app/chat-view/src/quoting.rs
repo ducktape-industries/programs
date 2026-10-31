@@ -2,9 +2,9 @@
 use std::collections::BTreeMap;
 
 use chat::{Block, Mark, MsgRow, Span, ask};
+use view::FontWeight;
 use view::methods::Change;
 use view::prelude::*;
-use view::FontWeight;
 
 use crate::{Chat, Pane, composer::Target, links};
 
