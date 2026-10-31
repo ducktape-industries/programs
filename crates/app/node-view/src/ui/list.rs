@@ -90,7 +90,7 @@ fn summary(view: &Nodes, ladder: &Ladder, theme: &Theme) -> Option<Stateful<Div>
             .py(design::space::MD)
             .border_b_1()
             .border_color(theme.border)
-            .child(parts::figures(cells, ladder)),
+            .child(design::figures(cells, ladder)),
     )
 }
 

@@ -184,7 +184,7 @@ fn pane(
             node::render(view, &member, ladder, theme, cx).into_any_element()
         }
         Some(member) => peer::render(view, &member, ladder, theme, cx).into_any_element(),
-        None => parts::block(theme)
+        None => design::section(theme)
             .id("nodes-gone")
             .child(design::quiet(words::NOT_A_MEMBER, theme))
             .into_any_element(),

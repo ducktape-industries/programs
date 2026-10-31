@@ -1,6 +1,6 @@
 //! A provider's runs, newest first and filtered: a table a page of 25 rows at a time on a desktop,
 //! rows on a phone, each page read at the cursor the one before answered. Pressing one opens it.
-use view::design::Ladder;
+use view::design::{Column, Ladder};
 use view::prelude::*;
 use view::{Div, ElementId, Stateful};
 
@@ -118,43 +118,34 @@ pub(super) fn pager(
     row
 }
 
-fn cell(width: f64, child: impl IntoElement) -> Div {
-    div()
-        .w(design::rem(width))
-        .flex_none()
-        .min_w(px(0.))
-        .truncate()
-        .child(child)
-}
+const REQUEST: Column = Column::Fixed(design::widths::NUMBER);
+const STATE: Column = Column::Share(1.3);
+const WORD: Column = Column::Share(1.);
+const ASKED: Column = Column::Share(1.5);
+const SHORT: Column = Column::Share(0.7);
+const AGE: Column = Column::Share(1.);
 
-fn grow(child: impl IntoElement) -> Div {
-    div().flex_1().min_w(px(0.)).truncate().child(child)
+fn cell(column: Column, child: impl IntoElement) -> Div {
+    design::cell(column, child)
 }
 
 pub(super) fn head(narrow: bool, ladder: &Ladder, theme: &Theme) -> Div {
-    let mut row = div()
-        .flex()
-        .gap(design::space::MD)
+    let mut row = design::table_head(ladder, theme)
         .px(design::space::BLOCK)
-        .py(design::space::XS)
-        .border_b_1()
-        .border_color(theme.border)
-        .text_type(ladder.caption)
-        .text_color(theme.muted)
-        .child(cell(64., "Request"))
-        .child(cell(96., "State"))
-        .child(cell(96., "Requester"))
-        .child(grow("Asked from"));
+        .child(cell(REQUEST, "Request"))
+        .child(cell(STATE, "State"))
+        .child(cell(WORD, "Requester"))
+        .child(cell(ASKED, "Asked from"));
     if !narrow {
         row = row
-            .child(cell(96., "Node"))
-            .child(cell(96., "CPU"))
-            .child(cell(80., "Memory"))
-            .child(cell(80., "Storage"))
-            .child(cell(72., "Wall"))
-            .child(cell(56., "Cache"));
+            .child(cell(WORD, "Node"))
+            .child(cell(WORD, "CPU"))
+            .child(cell(WORD, "Memory"))
+            .child(cell(WORD, "Storage"))
+            .child(cell(SHORT, "Wall"))
+            .child(cell(SHORT, "Cache"));
     }
-    row.child(cell(120., "Age"))
+    row.child(cell(AGE, "Age"))
 }
 
 pub(super) fn row(
@@ -174,20 +165,11 @@ pub(super) fn row(
     let id = format!("run-{}-{}", run.request, run.attempt);
     let pressed =
         cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(Some(key), cx));
-    let mut line = div()
-        .id(SharedString::from(id.clone()))
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(design::space::MD)
+    let mut line = design::table_row(SharedString::from(id.clone()), ladder, theme)
         .px(design::space::BLOCK)
-        .min_h(ladder.row)
-        .border_b_1()
-        .border_color(theme.border)
-        .text_type(ladder.secondary)
-        .child(cell(64., format!("#{}", run.request)))
+        .child(cell(REQUEST, format!("#{}", run.request)))
         .child(cell(
-            96.,
+            STATE,
             design::status(
                 format!("{id}-state"),
                 run_word(run),
@@ -195,21 +177,22 @@ pub(super) fn row(
                 theme,
             ),
         ))
-        .child(cell(96., view.who(crate::asker(run, carded.as_ref()), cx)))
-        .child(grow(design::mono(
-            asked.unwrap_or_else(|| "no notice".to_owned()),
-        )));
+        .child(cell(WORD, view.who(crate::asker(run, carded.as_ref()), cx)))
+        .child(cell(
+            ASKED,
+            design::mono(asked.unwrap_or_else(|| "no notice".to_owned())),
+        ));
     if !narrow {
         let [cpu, memory, disk, wall, cache] = measures(run);
         line = line
-            .child(cell(96., run.node.clone().unwrap_or_default()))
-            .child(cell(96., cpu))
-            .child(cell(80., memory))
-            .child(cell(80., disk))
-            .child(cell(72., wall))
-            .child(cell(56., cache));
+            .child(cell(WORD, run.node.clone().unwrap_or_default()))
+            .child(cell(WORD, cpu))
+            .child(cell(WORD, memory))
+            .child(cell(WORD, disk))
+            .child(cell(SHORT, wall))
+            .child(cell(SHORT, cache));
     }
-    let line = line.child(cell(120., age));
+    let line = line.child(cell(AGE, age));
     let line = match picked {
         true => line.bg(theme.accent_soft),
         false => line,

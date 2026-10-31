@@ -77,10 +77,10 @@ pub(super) fn render(
         side("nodes-peer-out", words::OUT, counts.map(|(out, _)| out)),
         side("nodes-peer-in", words::IN, counts.map(|(_, into)| into)),
     ];
-    parts::block(theme)
+    design::section(theme)
         .id("nodes-peer")
         .child(head(view, node, ladder, theme))
-        .child(parts::figures(cells, ladder))
+        .child(design::figures(cells, ladder))
         .child(design::quiet(words::ELSEWHERE, theme).id("nodes-peer-elsewhere"))
         .children(motions(view, node, ladder, theme, cx))
 }
@@ -119,11 +119,13 @@ pub(super) fn head(view: &Nodes, node: &Node, ladder: &Ladder, theme: &Theme) ->
     if let Some(operator) = &node.operator {
         caption.push(operator.clone());
     }
-    parts::head(
+    design::status_line(
         design::row_title(design::short_hex(&abi::hex(&node.key)), ladder, theme)
             .font_family(design::fonts::FAMILY_MONO),
         Some(status.into_any_element()),
-        caption.join(" · "),
+        None,
+        Some(caption.join(" · ").into()),
+        ladder,
         theme,
     )
 }

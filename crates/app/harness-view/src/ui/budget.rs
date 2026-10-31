@@ -507,7 +507,7 @@ fn account(
             .gap(space::LG)
             .children(ordered(row).into_iter().map(|window| {
                 let held = stop.filter(|_| held_to_the_stop(&window.name));
-                bar(&key, window, held, now, theme)
+                bar(&key, window, held, now, ladder, theme)
             }));
     let marks = div()
         .flex()
@@ -580,71 +580,33 @@ fn badge(key: &str, state: AccountState, theme: &Theme, ladder: &Ladder) -> Stat
     )
 }
 
-fn grown(part: Div, share: f32) -> Div {
-    let mut part = part;
-    part.style().flex_grow = Some(share);
-    part
-}
-
-fn bar(key: &str, window: &WindowOutlook, stop: Option<u64>, now: u64, theme: &Theme) -> Div {
+fn bar(
+    key: &str,
+    window: &WindowOutlook,
+    stop: Option<u64>,
+    now: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let used = shown_used(window, now);
-    let colour = match level(used) {
-        Level::Calm => theme.accent,
-        Level::Amber => theme.warning,
-        Level::Red => theme.danger,
-    };
     let full = used.min(WHOLE_WINDOW) as f32 / WHOLE_WINDOW as f32;
-    let fill = grown(div().h_full().rounded_full().bg(colour), full)
-        .id(SharedString::from(format!("{key}-{}-fill", window.name)));
-    let mark = stop.map(|stop| {
-        let at = stop.min(100) as f32 / 100.;
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
-            .flex()
-            .child(grown(div(), at))
-            .child(
-                div()
-                    .id(SharedString::from(format!("{key}-{}-stop", window.name)))
-                    .flex_none()
-                    .w(px(2.))
-                    .h_full()
-                    .bg(theme.foreground),
-            )
-            .child(grown(div(), 1. - at))
-    });
-    let track = div()
-        .relative()
-        .w_full()
-        .h(px(4.))
-        .flex()
-        .rounded_full()
-        .bg(theme.border)
-        .child(fill)
-        .child(grown(div(), 1. - full))
-        .children(mark);
-    let named = div()
-        .flex()
-        .justify_between()
-        .gap(space::XS)
-        .text_size(text::CAPTION)
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .child(budget_stop_label(&window.name, stop)),
-        )
-        .child(div().flex_none().child(budget_percent(window, now)));
-    let below = caption(budget_resets(window, now), theme);
-    div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(space::HAIR)
-        .child(named)
-        .child(track)
-        .child(below)
+    let meter = design::meter(
+        format!("{key}-{}", window.name),
+        budget_stop_label(&window.name, stop),
+        budget_percent(window, now),
+        full,
+        ladder,
+        theme,
+    )
+    .note(budget_resets(window, now));
+    let meter = match level(used) {
+        Level::Calm => meter.tone(design::Tone::Good),
+        Level::Amber => meter.tone(design::Tone::Warning),
+        Level::Red => meter.tone(design::Tone::Danger),
+    };
+    let meter = match stop {
+        Some(stop) => meter.stop(stop.min(100) as f32 / 100.),
+        None => meter,
+    };
+    div().flex_1().min_w_0().child(meter)
 }
