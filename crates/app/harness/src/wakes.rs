@@ -10,7 +10,8 @@ use crate::{Asking, Wake};
 pub(crate) fn wakes(ctx: &QueryCtx, id: u64) -> Result<Vec<Wake>, Error> {
     let row = thread(ctx, id)?;
     let mut wakes = Vec::new();
-    if row.due() {
+    let asks_the_model = row.due() && !crate::calls::awaiting_turn_end(ctx, &row)?;
+    if asks_the_model {
         wakes.push(Wake::Unseen);
     }
     if row.asking != Asking::Idle {

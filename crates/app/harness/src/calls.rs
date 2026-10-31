@@ -1286,7 +1286,7 @@ pub(crate) fn input(ctx: &QueryCtx, thread: u64, body: &Body) -> bool {
     }
 }
 
-fn source_turn(ctx: &ExecCtx, id: u64, body: &Body) -> Result<Option<u64>, Error> {
+fn source_turn(ctx: &QueryCtx, id: u64, body: &Body) -> Result<Option<u64>, Error> {
     let call = match body {
         Body::Read { call, .. }
         | Body::Arrived { call, .. }
@@ -1300,7 +1300,7 @@ fn source_turn(ctx: &ExecCtx, id: u64, body: &Body) -> Result<Option<u64>, Error
         .map(|position| position.0))
 }
 
-pub(crate) fn awaiting_turn_end(ctx: &ExecCtx, owner: &ThreadRow) -> Result<bool, Error> {
+pub(crate) fn awaiting_turn_end(ctx: &QueryCtx, owner: &ThreadRow) -> Result<bool, Error> {
     let Some(latest) = FRAMES.get(ctx, &(owner.id, owner.last_input))? else {
         return Ok(false);
     };

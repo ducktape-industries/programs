@@ -557,7 +557,8 @@ frame and size. The transcript keeps every frame whole, and the model reaches it
 line, its frame, line number and offsets) and `thread_read` (a frame, whole or a byte
 range), so neither a left-out input nor what a summary covers is lost to it. A failed
 model call is told to the thread as a notice and not repeated until new input arrives.
-`Query::Wakes { thread }` lists what will wake a conversation again (an unseen input, a
+`Query::Wakes { thread }` lists what will wake a conversation again (an unseen input harness
+will ask the model with, so not the results of a turn that ended on a wait until the wait ends, a
 turn, open tool calls, a model call in flight, a retry, an explicit gather, an armed wait,
 a streamed tool call, a booked run); none means nothing will. A streamed tool call whose
 listening run a harness update cut off is still heard through its events; once egress no

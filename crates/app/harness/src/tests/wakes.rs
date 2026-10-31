@@ -42,6 +42,34 @@ fn a_conversation_wakes_for_its_turn_and_its_wait_and_for_nothing_once_both_are_
 }
 
 #[test]
+fn a_turn_that_ended_on_a_wait_wakes_for_the_wait_alone_while_its_own_result_is_unseen() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Hi." }]);
+    model_says(chain, said, "end_turn");
+    chain.at(5, 0);
+    world.mention("m2", "read the config, then wake me at block 20");
+    let read = json!({ "path": CONFIG });
+    let wanted = json!({ "event": { "height": 20 } });
+    turn(
+        &world,
+        6,
+        &[("r1", "files_read", read), ("w1", "wait_for", wanted)],
+    );
+    let wait = answered(chain, thread, "w1")["wait"].as_u64().unwrap();
+    let Reply::Thread(Some(row)) = chain.query(PROGRAM, &Query::Thread { thread }).unwrap() else {
+        panic!("harness holds the conversation")
+    };
+    assert!(
+        row.due(),
+        "the read's result arrived after the turn: {row:?}"
+    );
+    assert_eq!(wakes_of(chain, thread), [Wake::Wait { wait }]);
+}
+
+#[test]
 fn wakes_for_no_conversation_is_not_found() {
     let world = schemed();
     let error = world
