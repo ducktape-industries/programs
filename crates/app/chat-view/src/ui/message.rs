@@ -587,10 +587,10 @@ fn content(
     };
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
     let blocks = match message.system.is_some() {
-        true => blocks,
+        true => blocks.into_iter().map(|(_, block)| block).collect(),
         false => {
-            let column = div().flex().flex_col().gap_1().children(blocks);
-            vec![crate::folds::body(chat, pane, &message, column, cx)]
+            let column = || div().flex().flex_col().gap_1();
+            vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
         }
     };
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
@@ -705,16 +705,16 @@ fn blocks(
     cells: &mut Cells,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     if let Some(post) = &message.system {
-        return vec![program_post(chat, message, post, cells, cx, theme)];
+        return vec![(false, program_post(chat, message, post, cells, cx, theme))];
     }
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .cursor_text()
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
     let found = Found::of(chat, message, theme);
@@ -751,6 +751,9 @@ pub(crate) fn drawn(
         holder: None,
     };
     found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
 }
 
 fn found_drawn(
@@ -761,13 +764,28 @@ fn found_drawn(
     found: &Found,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
-        .map(|(index, piece)| match piece {
+        .map(|(index, piece)| (piece.folds(chat), piece_view(chat, key, index, piece, &whose, found, cx, theme)))
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn piece_view(
+    chat: &Chat,
+    key: &str,
+    index: usize,
+    piece: Piece<'_>,
+    whose: &Whose<'_>,
+    found: &Found,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> AnyElement {
+    match piece {
             Piece::Chat(block) => {
                 let key = format!("{key}-block-{index}");
                 block_view(chat, key, block, found, whose.holder, cx, theme)
@@ -813,8 +831,7 @@ fn found_drawn(
                     .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
                     .into_any_element()
             }
-        })
-        .collect()
+    }
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
