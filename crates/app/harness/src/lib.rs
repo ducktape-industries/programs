@@ -22,6 +22,7 @@ mod external;
 mod failures;
 mod gate;
 mod gather;
+mod hearing;
 mod idle_compaction;
 mod kept;
 mod kept_system;
@@ -30,6 +31,7 @@ mod meter;
 pub use meter::MeterRow;
 mod model_change;
 mod models;
+mod network_context;
 mod network_list;
 mod pairing;
 mod pasted_code;
@@ -242,6 +244,8 @@ pub enum Op {
         description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
     )]
     IndexChannels { limit: u64 },
+    #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
+    SetContext { root: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1877,6 +1881,10 @@ pub fn describe(op: &Op) -> describe::Description {
             "Index conversations by the channels they are bound to".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::SetContext { root } => (
+            format!("Read the network's context from {root}"),
+            vec![field("root", Value::text(root))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1945,6 +1953,7 @@ fn op_variants_only_append() {
             "ShareService",
             "ListModels",
             "IndexChannels",
+            "SetContext",
         ]
     );
 }

@@ -139,7 +139,7 @@ fn each_choice_delivers_what_it_names_and_nothing_else_reaches_the_model() {
 }
 
 #[test]
-fn a_reply_in_its_own_thread_rides_the_agents_next_turn_and_starts_none() {
+fn a_persons_reply_in_the_agents_own_thread_wakes_it_as_a_post() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m0", "start a thread", Some(WINDOW));
@@ -169,19 +169,11 @@ fn a_reply_in_its_own_thread_rides_the_agents_next_turn_and_starts_none() {
         thread: Some(root.seq),
     };
     chain.submit(signed(BO), chat::PROGRAM, &reply).unwrap();
-    let light = bodies(&world)
-        .into_iter()
-        .filter(|body| matches!(body, Body::Light { text, .. } if text.ends_with(THREADED)))
-        .count();
-    assert_eq!(light, 1, "it rides the next turn as a light input");
     let as_a_post = bodies(&world)
         .into_iter()
         .any(|body| matches!(body, Body::Post { text, .. } if text.ends_with(THREADED)));
-    assert!(!as_a_post, "it never arrives as a post");
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a thread reply starts no turn"
-    );
+    assert!(as_a_post, "it arrives as a post");
+    assert_eq!(assigned(chain, SERVICE).len(), 1, "and starts a turn");
 }
 
 #[test]

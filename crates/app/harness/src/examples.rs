@@ -267,6 +267,12 @@ pub(crate) fn thread_places() -> Query {
     }
 }
 
+pub(crate) fn set_context() -> Op {
+    Op::SetContext {
+        root: "/shared/network".into(),
+    }
+}
+
 pub(crate) fn service_kept() -> Query {
     Query::ServiceKept {
         service: "relay-eddy".into(),

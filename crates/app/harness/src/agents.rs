@@ -11,6 +11,7 @@ use chat::ForeignName;
 
 use crate::config::Pin;
 use crate::conversations::{binding, conversation, current, route};
+use crate::hearing::{Heard, Wake};
 use crate::listening::chosen;
 use crate::pictures::{self, Picture};
 use crate::resume;
@@ -464,12 +465,14 @@ pub(crate) fn manual(agent: &Agent, title: &str, bound: Option<&Place>, also: &[
          refused.\n\
          - Hearing: what reaches you from each chat room is what you chose there, in chat as \
          yourself: Listen (every top-level message), SetNotices with no notices (mentions, the \
-         default), Mentions (mentions only) or Off (nothing). Under Listen or the default, a \
-         reply in a thread you started, replied in or were mentioned in reaches you as a light \
-         input; a reply in any other thread reaches you only when it mentions you. Direct messages \
-         always reach you, and a message wait still ends with its message. A reaction on one of your messages reaches you as \
-         a light input: it never starts a turn by itself and rides your next one, unless it \
-         ends a message wait (from its reactor, or mentions_me).\n\
+         default), Mentions (mentions only) or Off (nothing). A message wakes one agent at \
+         most: the first agent it tags. Untagged, a person's message wakes you where you listen \
+         (top level) and in a thread you started, replied in or were mentioned in when it answers \
+         you (it follows a message that tagged you or that you wrote); an agent's untagged \
+         message wakes no one, so tag whoever should answer next. A message that tags you after \
+         another agent waits until that agent tags you, then comes with the handoff. Direct \
+         messages always reach you, and a message wait still ends with its message; a reaction \
+         only ends a message wait (from its reactor, or mentions_me).\n\
          - Rules: a chat room's rules (its rules meta) reach you ahead of the first message you \
          hear from it, and again when they change; follow them there.\n\
          - Forge: forge_commit commits files to a git repository and pushes them as account \
@@ -539,38 +542,6 @@ fn from_whom(ctx: &QueryCtx, actor: &Principal) -> String {
     match actor {
         Principal::Account(number) => format!("account {number}"),
         Principal::Foreign(_) | Principal::Root => name_of(ctx, actor),
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Heard {
-    Mention,
-    Direct,
-    Thread,
-    Listen,
-    // a message chat relates to the agent only for its wait: it never reaches a conversation
-    Watch,
-    // a message a wait listened for, quoted as the wake
-    Waited,
-    Notice,
-    Reaction,
-}
-
-impl Heard {
-    fn light(self) -> bool {
-        matches!(self, Heard::Thread | Heard::Reaction)
-    }
-
-    fn addressed(self) -> bool {
-        match self {
-            Heard::Mention | Heard::Direct => true,
-            Heard::Thread
-            | Heard::Listen
-            | Heard::Watch
-            | Heard::Waited
-            | Heard::Notice
-            | Heard::Reaction => false,
-        }
     }
 }
 
@@ -649,6 +620,41 @@ fn designation(
         });
     };
     said_in(ctx, row, change.recipient, actor, heard)
+}
+
+fn tagged_agent_is_told(
+    ctx: &QueryCtx,
+    account: AccountNumber,
+    row: &chat::MsgRow,
+    actor: &Principal,
+) -> Result<bool, Error> {
+    let Some(agent) = running(ctx, account)? else {
+        return Ok(false);
+    };
+    let direct = chat::is_direct(&row.channel_id);
+    let turned_off = matches!(
+        chosen(ctx, account, &row.channel_id)?,
+        (false, Some(chat::Notices::Off))
+    );
+    let silenced = turned_off && !direct;
+    if silenced {
+        return Ok(false);
+    }
+    answers(ctx, &agent, actor)
+}
+
+fn with_also_tagged(ctx: &QueryCtx, text: String, also_tagged: &[AccountNumber]) -> String {
+    if also_tagged.is_empty() {
+        return text;
+    }
+    let names: Vec<String> = also_tagged
+        .iter()
+        .map(|account| name_of(ctx, &Principal::Account(*account)))
+        .collect();
+    format!(
+        "{text}\n(Also tagged in this message, not woken: {}. Tag whoever should take it next: they get this message with your tag.)",
+        names.join(", ")
+    )
 }
 
 fn reacted_on(ctx: &QueryCtx, change: &Change) -> Result<Option<(chat::MsgRow, String)>, Error> {
@@ -760,12 +766,9 @@ pub(crate) async fn attributed(ctx: Ctx, change: Change) -> Result<(), Error> {
     if let Some(thread) = woke {
         converse(&ctx, thread).await;
     }
-    let Some((thread, heard)) = told else {
+    let Some((thread, _)) = told else {
         return Ok(());
     };
-    if heard.light() {
-        return Ok(());
-    }
     converse(&ctx, thread).await;
     Ok(())
 }
@@ -781,7 +784,11 @@ pub(crate) fn posts_in(writes: &[crate::tools::Write]) -> Vec<String> {
     let to_chat = writes.iter().filter(|write| write.target == chat::PROGRAM);
     to_chat
         .filter_map(|write| match abi::decode::<chat::Op>(&write.payload) {
-            Ok(chat::Op::PostMessage { message_id, .. }) => Some(message_id),
+            Ok(
+                chat::Op::PostMessage { message_id, .. }
+                | chat::Op::Post { message_id, .. }
+                | chat::Op::PostAlsoInChannel { message_id, .. },
+            ) => Some(message_id),
             _ => None,
         })
         .collect()
@@ -804,6 +811,7 @@ pub(crate) fn own_posts(
         };
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         crate::public_activity::posted(ctx, writer, &row);
+        let _ = crate::hearing::said_to_by(ctx, &row, Some(agent));
         let _ = crate::unanswered::answered(ctx, agent, &row.channel_id, row.thread);
     }
 }
@@ -843,6 +851,19 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
         return Ok(Hearing::default());
     };
     let posted = posted(ctx, &change)?;
+    let hearing = match &posted {
+        Some(row) => {
+            let takes_tag = |tagged| tagged_agent_is_told(ctx, tagged, row, &actor);
+            let chose_to_hear = chooses(ctx, &agent, &change, why)?.is_some();
+            let will_be_told = chose_to_hear && answers(ctx, &agent, &actor)?;
+            let hearer = crate::hearing::Hearer {
+                agent: agent.number,
+                will_be_told,
+            };
+            Some(crate::hearing::hear(ctx, row, why, hearer, takes_tag)?)
+        }
+        None => None,
+    };
     let woke = waited(ctx, &agent, &change, &actor, why)?;
     let seen = (change.source.clone(), change.revision);
     // what the agent chose not to hear is never delivered: nothing of it is written, so another
@@ -889,6 +910,16 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
             ..Hearing::default()
         });
     }
+    match hearing.as_ref().map_or(Wake::Now, |hearing| hearing.wake) {
+        Wake::Now => {}
+        Wake::Held => {
+            if let Some(row) = &posted {
+                crate::hearing::hold(ctx, agent.number, row, text)?;
+            }
+            return Ok(Hearing::default());
+        }
+        Wake::Not => return Ok(Hearing::default()),
+    }
     let review = match &posted {
         Some(row) => crate::conversations::review_requested(ctx, &agent, row)?,
         None => None,
@@ -904,16 +935,26 @@ fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
     if let Some(room) = &room {
         crate::room_rules::tell(ctx, &mut thread, room)?;
     }
-    let author = actor;
-    let body = match why.light() {
-        true => Body::Light { author, text },
-        false => Body::Post { author, text },
+    if let Some(row) = &posted {
+        for tag in crate::hearing::take_held(ctx, agent.number, row)? {
+            let held = Body::Post {
+                author: tag.author,
+                text: tag.text,
+            };
+            say(ctx, &mut thread, held)?;
+        }
+    }
+    let also_tagged = hearing
+        .map(|hearing| hearing.also_tagged)
+        .unwrap_or_default();
+    let text = with_also_tagged(ctx, text, &also_tagged);
+    let body = Body::Post {
+        author: actor,
+        text,
     };
     crate::turns::say_from_activity(ctx, &mut thread, body, pictures, places.first().cloned())?;
     THREADS.put(ctx, &thread.id, &thread);
-    if !why.light() {
-        resume::heard(ctx, thread.id)?;
-    }
+    resume::heard(ctx, thread.id)?;
     crate::unanswered::deliver(ctx, agent.number)?;
     Ok(Hearing {
         told: Some((thread.id, why)),

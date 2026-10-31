@@ -33,6 +33,7 @@ mod forge_symbols;
 mod forge_tools;
 mod gather;
 mod gather_measure;
+mod handoff;
 mod held;
 mod idle_compaction;
 mod kept;
@@ -42,6 +43,7 @@ mod manager_reports;
 mod model_change;
 mod models;
 mod network;
+mod network_context;
 mod node_activity;
 mod notices;
 mod opens_with;
@@ -954,8 +956,7 @@ fn a_direct_message_reaches_the_agent_and_only_those_it_answers_are_heard() {
 }
 
 #[test]
-fn a_reply_in_a_thread_the_agent_took_part_in_rides_its_next_turn_and_a_mention_there_is_answered()
-{
+fn a_persons_untagged_reply_in_a_thread_the_agent_answered_wakes_it_and_it_answers_there() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "start a thread", Some(WINDOW));
@@ -998,25 +999,6 @@ fn a_reply_in_a_thread_the_agent_took_part_in_rides_its_next_turn_and_a_mention_
         .submit(signed(ADA), chat::PROGRAM, &unmentioned)
         .unwrap();
     assert_eq!(
-        posts().len(),
-        1,
-        "a reply that does not mention it is no post"
-    );
-    let light = frames(chain, thread)
-        .into_iter()
-        .chain(held(chain, thread))
-        .filter(|body| matches!(body, Body::Light { text, .. } if text.ends_with("anyone else?")))
-        .count();
-    assert_eq!(light, 1, "it rides the next turn as a light input");
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "a thread reply starts no turn"
-    );
-    let mentioned = in_adas_thread("a4", format!("<@{}> and the second part?", world.agent));
-    chain
-        .submit(signed(ADA), chat::PROGRAM, &mentioned)
-        .unwrap();
-    assert_eq!(
         world.threads().len(),
         1,
         "the agent's one conversation continues"
@@ -1027,13 +1009,13 @@ fn a_reply_in_a_thread_the_agent_took_part_in_rides_its_next_turn_and_a_mention_
     };
     assert!(
         heard.starts_with(&format!(
-            "Ada (account {}) mentioned you in chat channel general, message 4, \
+            "Ada (account {}) continued a thread with you in chat channel general, message 3, \
              in the thread of message 1 (reply_to 1):",
             world.ada
         )),
         "{heard}"
     );
-    assert!(heard.ends_with("and the second part?"), "{heard}");
+    assert!(heard.ends_with("anyone else?"), "{heard}");
     chain.at(8, 0);
     model_says(
         chain,

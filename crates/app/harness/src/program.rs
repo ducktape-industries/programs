@@ -317,6 +317,7 @@ impl Awaiting for Harness {
             Op::ShareService { service, accounts } => {
                 crate::providers::share_service(&ctx, service, accounts)
             }
+            Op::SetContext { root } => crate::network_context::set(&ctx, root),
         }
     }
 }

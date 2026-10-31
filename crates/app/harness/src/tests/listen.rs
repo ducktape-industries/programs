@@ -204,7 +204,7 @@ impl Program for Heard {
 }
 
 #[test]
-fn a_post_from_another_network_wakes_an_agent_that_listens_there_and_names_its_author() {
+fn a_post_from_another_network_wakes_a_listening_agent_only_when_it_tags_it_and_names_its_author() {
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
@@ -222,18 +222,35 @@ fn a_post_from_another_network_wakes_an_agent_that_listens_there_and_names_its_a
     let from_there = chat::Op::FromPeer {
         channel_id: "general".into(),
         write: chat::PeerWrite::Post {
-            message_id: "b1".into(),
-            blocks: chat::parse_message("anyone here?"),
+            message_id: "b0".into(),
+            blocks: chat::parse_message("is this on?"),
             thread: None,
         },
     };
     chain
         .submit_foreign(CHIEF, chat::PROGRAM, &from_there)
         .unwrap();
+    assert_eq!(
+        assigned(chain, SERVICE).len(),
+        0,
+        "an untagged post from there wakes no one"
+    );
+    let tagged = chat::Op::FromPeer {
+        channel_id: "general".into(),
+        write: chat::PeerWrite::Post {
+            message_id: "b1".into(),
+            blocks: chat::parse_message(&format!("<@{}> anyone here?", world.agent)),
+            thread: None,
+        },
+    };
+    chain.submit_foreign(CHIEF, chat::PROGRAM, &tagged).unwrap();
     assert_eq!(assigned(chain, SERVICE).len(), 1, "the post woke the agent");
-    let heard = "chief@there (18@there) wrote in chat channel general, which you listen to, \
-                 message 2 (reply_to 2 to answer in its thread):\nanyone here?";
-    assert!(last_said(chain).ends_with(heard), "{}", last_said(chain));
+    let heard = format!(
+        "chief@there (18@there) mentioned you in chat channel general, message 3 (reply_to 3 \
+         to answer in its thread):\n<@{}> anyone here?",
+        world.agent
+    );
+    assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));
     let authors: Vec<Principal> = (frames(chain, thread).into_iter())
         .filter_map(|body| match body {
             Body::Post { author, .. } => Some(author),
@@ -267,7 +284,7 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
         channel_id: "general".into(),
         write: chat::PeerWrite::Post {
             message_id: "b1".into(),
-            blocks: chat::parse_message("hello from someone"),
+            blocks: chat::parse_message(&format!("<@{}> hello from someone", world.agent)),
             thread: None,
         },
     };
@@ -275,9 +292,12 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
         .submit_foreign(unheard, chat::PROGRAM, &from_there)
         .unwrap();
     assert_eq!(assigned(chain, SERVICE).len(), 1, "the post woke the agent");
-    let heard = "19@there wrote in chat channel general, which you listen to, \
-                 message 2 (reply_to 2 to answer in its thread):\nhello from someone";
-    assert!(last_said(chain).ends_with(heard), "{}", last_said(chain));
+    let heard = format!(
+        "19@there mentioned you in chat channel general, message 2 (reply_to 2 to answer in \
+         its thread):\n<@{}> hello from someone",
+        world.agent
+    );
+    assert!(last_said(chain).ends_with(&heard), "{}", last_said(chain));
     let authors: Vec<Principal> = (frames(chain, thread).into_iter())
         .filter_map(|body| match body {
             Body::Post { author, .. } => Some(author),
@@ -288,7 +308,7 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
 }
 
 #[test]
-fn a_thread_reply_starts_no_turn_and_reaches_only_an_agent_in_the_thread() {
+fn a_thread_reply_reaches_only_an_agent_in_the_thread_and_a_follow_up_wakes_whom_it_tagged() {
     let world = world();
     let chain = &world.chain;
     let thread = listening(&world);
@@ -334,11 +354,15 @@ fn a_thread_reply_starts_no_turn_and_reaches_only_an_agent_in_the_thread() {
     model_says(chain, says("Mine."), "end_turn");
     block(chain, 8);
     reply("r3", "thanks");
-    assert!(assigned(chain, SERVICE).is_empty(), "nor does one after it");
-    let light = matches!(told("thanks"), Some(Body::Light { .. }));
+    assert_eq!(
+        assigned(chain, SERVICE).len(),
+        1,
+        "the follow-up answers the agent the message before it tagged"
+    );
+    let posted = matches!(told("thanks"), Some(Body::Post { .. }));
     assert!(
-        light,
-        "the mention put the agent in the thread: {:?}",
+        posted,
+        "it reaches the agent as a post: {:?}",
         told("thanks")
     );
     assert_eq!(world.threads().len(), 1, "no other conversation opens");

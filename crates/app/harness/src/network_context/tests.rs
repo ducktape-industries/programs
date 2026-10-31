@@ -1,0 +1,79 @@
+use ::program::BlobId;
+
+use super::render::{changes, whole};
+use super::{ContextPiece as Piece, ContextTold as Told};
+
+fn piece(section: &str, key: &str, text: &str) -> Piece {
+    Piece {
+        section: section.into(),
+        key: key.into(),
+        text: text.into(),
+    }
+}
+
+fn told(tree: u8, pieces: Vec<Piece>) -> Told {
+    Told {
+        root: "/shared/network".into(),
+        tree: BlobId::Sha256([tree; 32]),
+        pieces,
+        entry_folders: vec![("Agents".into(), "/shared/network/agents".into())],
+    }
+}
+
+#[test]
+fn the_whole_context_lists_each_section_and_asks_an_agent_without_an_entry_to_write_one() {
+    let now = told(
+        1,
+        vec![
+            piece("Network", "", "What this network is."),
+            piece("Agents", "17", "chief (account 17): runs the board."),
+        ],
+    );
+    let said = whole(&now, 17);
+    assert!(said.contains("## Network\nWhat this network is."), "{said}");
+    assert!(
+        said.contains("## Agents\n- chief (account 17): runs the board."),
+        "{said}"
+    );
+    assert!(!said.contains("missing"), "{said}");
+    let unlisted = whole(&now, 21);
+    assert!(
+        unlisted.contains("write /shared/network/agents/21.md"),
+        "{unlisted}"
+    );
+}
+
+#[test]
+fn a_changed_context_tells_only_what_changed_and_nothing_when_its_words_are_the_same() {
+    let before = told(
+        1,
+        vec![
+            piece("Network", "", "What this network is."),
+            piece("Agents", "17", "chief (account 17): runs the board."),
+            piece("Agents", "21", "tech (account 21): builds."),
+        ],
+    );
+    let after = told(
+        2,
+        vec![
+            piece("Network", "", "What this network is."),
+            piece(
+                "Agents",
+                "17",
+                "chief (account 17): runs the board and routes jobs.",
+            ),
+        ],
+    );
+    let said = changes(&before, &after).expect("something changed");
+    assert!(!said.contains("What this network is."), "{said}");
+    assert!(
+        said.contains("- Agents: chief (account 17): runs the board and routes jobs."),
+        "{said}"
+    );
+    assert!(
+        said.contains("- removed from Agents: tech (account 21): builds."),
+        "{said}"
+    );
+    let same_words = told(3, before.pieces.clone());
+    assert_eq!(changes(&before, &same_words), None);
+}
