@@ -505,6 +505,13 @@ fn a_check_is_claimed_once_reported_once_and_rerun_as_its_next_attempt() {
     assert_eq!(world.offers(), [1, 3]);
     let queued = world.act(&Op::Rerun { check: 3 }).unwrap_err();
     assert_eq!(queued.code, code::WRONG_STATE);
+    world.act(&Op::Rerun { check: 1 }).unwrap();
+    let after_newest = world.check(4);
+    assert_eq!(
+        (after_newest.job.id.as_str(), after_newest.attempt),
+        ("gates", 3)
+    );
+    assert_eq!(after_newest.run, passed.run);
 }
 
 #[test]

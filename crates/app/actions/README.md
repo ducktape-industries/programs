@@ -79,7 +79,8 @@ offer ends the check errored, saying why; an account registers as a runner too: 
 no offer, finds its checks in `Queued`, and claims and reports them with its own key, as
 eddy-claude does for `claude`); a runner claims it, and the account that claimed it
 reports it and records its outputs while it runs (one whose claim was refused reports it
-errored), anyone reruns it (a rerun waits again on the newest attempt of each job it
+errored), anyone reruns it (a rerun is numbered one past the newest attempt of its job in the run,
+so two reruns of one check never share an attempt; it waits again on the newest attempt of each job it
 needs, and an attempt that passes brings back, as its next attempt, each job of the run
 its failure had skipped); a runner records what a running check produced with `Outputs`
 (files by blob id, read back with `Query::Outputs`), and `Query::Needs` names, for each
