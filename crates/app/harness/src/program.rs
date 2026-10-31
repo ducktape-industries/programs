@@ -116,6 +116,17 @@ impl Program for Harness {
             Query::ServiceKept { service, page } => Ok(Reply::ServiceKept(crate::providers::kept(
                 ctx, service, &page,
             )?)),
+            Query::ChannelTallies { channels, page } => Ok(Reply::ChannelTallies(
+                crate::channels::tallies(ctx, channels, &page)?,
+            )),
+            Query::ThreadPlaces {
+                conversations,
+                page,
+            } => Ok(Reply::ThreadPlaces(crate::channels::places(
+                ctx,
+                conversations,
+                &page,
+            )?)),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),
@@ -233,6 +244,7 @@ impl Awaiting for Harness {
             Op::IndexUsage { limit } => crate::usage::index(&ctx, limit).await,
             Op::FillUsageHours { limit } => crate::usage::hours::fill(&ctx, limit).await,
             Op::FillUsageStats { limit } => crate::usage::stats::fill(&ctx, limit).await,
+            Op::IndexChannels { limit } => crate::channels::index(&ctx, limit).await,
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
             }

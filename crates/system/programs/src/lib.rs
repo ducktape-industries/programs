@@ -29,6 +29,26 @@ pub struct Pending {
     pub by: Option<AccountNumber>,
 }
 
+// The block a change was scheduled in, and that block's time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Asked {
+    pub height: u64,
+    pub time: u64,
+}
+
+// A change that landed under the name program: time is the time of the block whose fold took it in.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Landed {
+    pub height: u64,
+    pub time: u64,
+    pub program: ProgramId,
+    pub change: Change,
+    pub before: Option<abi::BlobId>,
+    pub by: Option<AccountNumber>,
+    pub asked: Option<Asked>,
+    pub source: Option<Provenance>,
+}
+
 // Who holds a name, the program's or the view's under it: who, beside the vote, changes it.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Holder {
@@ -143,7 +163,7 @@ pub enum Op {
     Cancel { height: u64, program: ProgramId } = 1,
     #[tool_op(description = "Hand a name on: to an account, to several accounts any of which acts as its holder, or to the validators' vote. Its holder or the vote.", example = crate::examples::own)]
     Own { program: ProgramId, holder: Holder },
-    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); a program that fills a role changes only by the vote. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
+    #[tool_op(description = "Schedule a change for a later height, refused unless expected names what is under its name both just before its height and once every change already waiting for that name has landed: a code, or null for nothing. The change: Set or Remove a program (a Set's code a held blob of kind program), SetView or RemoveView a view with no program behind it, Rename a program or view to a new owner/name id with its state, account, roles, hook and holder; SetHook, RemoveHook and a Publish that declares roles are the validators' vote's. An account's change lands at least 60 blocks after the block that carries it, only for a name it holds or a free one, which it then holds (a new id is owner/name, never under the kernel's owner kernel/, and no two ids write the same with / as -); of a program that fills a role an account only Sets the code, and only the vote removes, renames or publishes it. A deploy's rollback code is its expected, so two deploys of one program never both land.", example = crate::examples::schedule_over)]
     ScheduleOver {
         scheduled: Scheduled,
         expected: Option<abi::BlobId>,
@@ -154,6 +174,8 @@ pub enum Op {
         change: Change,
         expected: Option<abi::BlobId>,
     },
+    #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
+    Fold,
 }
 
 #[derive(
@@ -223,6 +245,9 @@ pub enum Query {
     #[ask(Reply::Sections(PageResponse<Sectioned>))]
     #[tool_query(description = "A bounded, resumable page of running programs and where each custom section lies in their code: its name, and the offset and length of its payload in the code blob's body, so a reader asks for the sections it needs (a view, a notifier) and none of the rest. Module with its sections, NoModule for code that is no module or does not parse, or Unread with why.", example = crate::examples::sections)]
     Sections { page: PageRequest },
+    #[ask(Reply::Landed(PageResponse<Landed>))]
+    #[tool_query(description = "The changes that have landed, newest first, a page at a time: each one's height, the time of the block that took it in, what it did to which name, the code it put and the code it replaced, who scheduled it (null for the vote) and in which block, and what its code says it was built from. A change is listed once a fold takes it in, in the block it lands.", example = crate::examples::landed)]
+    Landed { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -251,6 +276,7 @@ pub enum Reply {
     },
     Renames(Vec<(ProgramId, ProgramId)>),
     Sections(PageResponse<Sectioned>),
+    Landed(PageResponse<Landed>),
 }
 
 // A program that runs, its code, and what that code says it was built from.
@@ -370,6 +396,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 height(at),
             ],
         ),
+        Op::Fold => ("Take in the changes that landed".to_owned(), Vec::new()),
         Op::Own { program, holder } => {
             let holder = match holder {
                 Holder::Vote => Value::text("the validators' vote"),
@@ -396,7 +423,14 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["-", "Cancel", "Own", "ScheduleOver", "ScheduleOverIn"]
+        [
+            "-",
+            "Cancel",
+            "Own",
+            "ScheduleOver",
+            "ScheduleOverIn",
+            "Fold"
+        ]
     );
 }
 

@@ -253,6 +253,20 @@ pub(crate) fn share_service() -> Op {
     }
 }
 
+pub(crate) fn channel_tallies() -> Query {
+    Query::ChannelTallies {
+        channels: vec!["j-803".into()],
+        page: page(),
+    }
+}
+
+pub(crate) fn thread_places() -> Query {
+    Query::ThreadPlaces {
+        conversations: vec![2585],
+        page: page(),
+    }
+}
+
 pub(crate) fn set_context() -> Op {
     Op::SetContext {
         root: "/shared/network".into(),
