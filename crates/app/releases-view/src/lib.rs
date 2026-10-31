@@ -260,7 +260,18 @@ fn page(after: Option<Vec<u8>>, limit: u64) -> programs::PageRequest {
 
 async fn read_board(host: Host, range: Range) -> Result<Board, Error> {
     let status = host.ask::<ChainStatus>(()).await?;
-    let now = model::millis(status.time);
+    let tip = FactsAsk {
+        before: Some(status.height + 1),
+        limit: 1,
+    };
+    let facts = host.ask::<ChainFacts>(tip).await?;
+    let Some(tip) = facts.blocks.first() else {
+        return Err(view::host::malformed(format!(
+            "the node keeps no block at or below {}",
+            status.height
+        )));
+    };
+    let now = model::millis(tip.time);
     let first_day = model::day_of(now).saturating_sub(range.days() - 1);
     let local_midnight = first_day * model::DAY_MS;
     let from = now.saturating_sub(view::design::local(now).saturating_sub(local_midnight));
