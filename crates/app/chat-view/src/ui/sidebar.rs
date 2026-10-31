@@ -32,7 +32,12 @@ pub fn render(
                 .gap_1()
                 .p_2()
                 .child(search(chat, cx, theme, ladder))
-                .child(crate::folds::gear("chat-sidebar-settings", ladder, theme, cx)),
+                .child(crate::folds::gear(
+                    "chat-sidebar-settings",
+                    ladder,
+                    theme,
+                    cx,
+                )),
         )
         .children(crate::folds::settings(chat, ladder, theme, cx))
         .child(rooms(chat, cx, theme, ladder))

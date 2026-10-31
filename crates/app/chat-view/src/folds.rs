@@ -134,7 +134,14 @@ pub(crate) fn body(
             continue;
         }
         let at = (run, runs);
-        drawn.push(clip(pane, message, &fold, at, column().children(pieces), cx));
+        drawn.push(clip(
+            pane,
+            message,
+            &fold,
+            at,
+            column().children(pieces),
+            cx,
+        ));
         run += 1;
     }
     column().children(drawn).into_any_element()

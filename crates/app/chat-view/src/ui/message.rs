@@ -772,7 +772,10 @@ fn found_drawn(
         .into_iter()
         .map(|(index, piece)| {
             let folds = piece.folds(chat);
-            (folds, piece_view(chat, (key, index), piece, whose, found, cx, theme))
+            (
+                folds,
+                piece_view(chat, (key, index), piece, whose, found, cx, theme),
+            )
         })
         .collect()
 }
@@ -787,51 +790,51 @@ fn piece_view(
     theme: &Theme,
 ) -> AnyElement {
     match piece {
-            Piece::Chat(block) => {
-                let key = format!("{key}-block-{index}");
-                block_view(chat, key, block, found, whose.holder, cx, theme)
-            }
-            Piece::Gallery(files) => crate::ui::attachment::gallery::view(
-                chat,
-                format!("{key}-gallery"),
-                &files,
-                whose.holder,
-                cx,
-                theme,
-                &design::POINTER,
-            ),
-            Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Code(url, link, n) => crate::code_cards::card(
-                chat,
-                &format!("{key}-block-{index}-code-{n}"),
-                (url.as_str(), &link),
-                false,
-                cx,
-                (theme, &design::POINTER),
-            ),
-            Piece::Spec(source) => crate::specs::draw(
-                chat,
-                &format!("{key}-block-{index}"),
-                source,
-                &design::POINTER,
-                theme,
-                cx,
-            ),
-            Piece::Markdown(block) => {
-                let key = format!("{key}-block-{index}");
-                div()
-                    .cursor_text()
-                    .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
-                    .into_any_element()
-            }
+        Piece::Chat(block) => {
+            let key = format!("{key}-block-{index}");
+            block_view(chat, key, block, found, whose.holder, cx, theme)
+        }
+        Piece::Gallery(files) => crate::ui::attachment::gallery::view(
+            chat,
+            format!("{key}-gallery"),
+            &files,
+            whose.holder,
+            cx,
+            theme,
+            &design::POINTER,
+        ),
+        Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Code(url, link, n) => crate::code_cards::card(
+            chat,
+            &format!("{key}-block-{index}-code-{n}"),
+            (url.as_str(), &link),
+            false,
+            cx,
+            (theme, &design::POINTER),
+        ),
+        Piece::Spec(source) => crate::specs::draw(
+            chat,
+            &format!("{key}-block-{index}"),
+            source,
+            &design::POINTER,
+            theme,
+            cx,
+        ),
+        Piece::Markdown(block) => {
+            let key = format!("{key}-block-{index}");
+            div()
+                .cursor_text()
+                .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
+                .into_any_element()
+        }
     }
 }
 
