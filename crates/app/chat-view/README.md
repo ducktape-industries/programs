@@ -222,6 +222,19 @@ a message drawn before layout is already shut so nothing jumps when the toggle c
 kept for the session. The current Find match draws whole while it is current. Program posts
 never fold.
 
+## Folded detail and snippets
+
+A `Details` block (chat's README, Folded detail) draws its summary, or Details when it has none,
+as a button with a chevron (`ui/folded.rs`); pressing it shows the blocks it folds under it, inset,
+and pressing it again shuts them. Shut is how every one starts, and which ones a reader opened is
+kept per element for the session (`folds.rs`). A Details block, like a file, counts no line of a
+long message's fold. A file a message carries whose type is `text/*` (but not `text/html`, which
+draws as a page) or `application/json` draws as a snippet (`snippets.rs`, `ui/snippet.rs`): its
+name, its line count and size, Copy and Save over its first six lines in the code panel, coloured
+by the name's extension, and Show all for the rest of its first files chunk read as UTF-8 (a file
+longer than that says to Save it whole); one whose chunk isn't text keeps the file row. The
+composer names common code files by a `text/*` type, so they attach as snippets.
+
 ## Message quotes
 
 Both message menus offer **Quote message**, separately from **Reply in thread**. The quote

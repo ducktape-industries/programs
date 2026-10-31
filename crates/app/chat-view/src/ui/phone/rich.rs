@@ -12,7 +12,6 @@ use view::{FontStyle, FontWeight, HighlightStyle, UnderlineStyle};
 use super::parts::HAIRLINE;
 use crate::Chat;
 use crate::Pane;
-use crate::copy_picture::Holder;
 use crate::custom::Custom;
 use crate::markup::{Piece, opens, pieces};
 use crate::message::{ChatMessage, ChatSpan, Line, Run, SpanStyle, drawn_line};
@@ -84,7 +83,7 @@ fn whose_drawn(
             let id = format!("{key}-block-{index}");
             let folds = piece.folds(chat);
             let drawn = match piece {
-                Piece::Chat(block) => block_view(chat, id, block, whose.holder, cx, theme, ladder),
+                Piece::Chat(block) => block_view(chat, id, block, whose, cx, theme, ladder),
                 Piece::Gallery(files) => crate::ui::attachment::gallery::view(
                     chat,
                     format!("{key}-gallery"),
@@ -123,7 +122,7 @@ fn block_view(
     chat: &Chat,
     id: String,
     block: &Block,
-    holder: Option<Holder>,
+    whose: Whose<'_>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -161,6 +160,22 @@ fn block_view(
                 .children(rows)
                 .into_any_element()
         }
+        Block::Details { summary, blocks } => {
+            let said = match summary.is_empty() {
+                true => vec![Span::plain(crate::words::DETAILS)],
+                false => summary.clone(),
+            };
+            let label: String = said.iter().map(|span| span.text.as_str()).collect();
+            let said_id = ElementId::from(format!("{id}-said"));
+            let summary = runs(said_id, &said, names, &chat.custom, cx, theme);
+            let folded = chat.opened(&id).then(|| {
+                let folded_id = format!("{id}-folded");
+                let drawn = whose_drawn(chat, &folded_id, blocks, whose, cx, theme, ladder);
+                drawn.into_iter().map(|(_, block)| block).collect()
+            });
+            let summary = div().child(summary).into_any_element();
+            crate::ui::folded::view(id, label, summary, folded, cx, theme, ladder)
+        }
         Block::Divider => div()
             .id(id)
             .h(HAIRLINE)
@@ -194,7 +209,7 @@ fn block_view(
                 .into_any_element(),
         },
         Block::Attachment(file) => {
-            crate::ui::attachment::view(chat, id, file, holder, cx, theme, ladder)
+            crate::ui::attachment::view(chat, id, file, whose.holder, cx, theme, ladder)
         }
         Block::Notice(notice) => div()
             .id(format!("{id}-notice"))

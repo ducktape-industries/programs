@@ -9,6 +9,7 @@ pub mod dialogs;
 pub(crate) mod emoji_add;
 pub(crate) mod filters;
 pub(crate) mod find;
+pub(crate) mod folded;
 pub mod menu;
 pub mod message;
 pub(crate) mod notices;
@@ -19,6 +20,7 @@ pub mod room_menu;
 pub(crate) mod rules;
 pub mod side;
 pub mod sidebar;
+pub(crate) mod snippet;
 pub(crate) mod timeline;
 pub(crate) mod widget;
 

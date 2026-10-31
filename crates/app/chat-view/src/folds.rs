@@ -1,6 +1,6 @@
 //! A long message drawn shut to ten lines of its text until the reader opens it with Show more,
-//! while the reader's Fold long messages setting is on (off until they turn it on); its pictures,
-//! files, quoted messages and page cards draw whole and count no line.
+//! while the reader's Fold long messages setting is on; its pictures, files, quoted messages, page
+//! cards and Details blocks draw whole and count no line; and the folds and snippets opened.
 use std::collections::{BTreeMap, BTreeSet};
 
 use view::design::Ladder;
@@ -20,6 +20,7 @@ pub(crate) struct Folds {
     gear_at: Option<(f32, f32)>,
     heights: BTreeMap<String, Vec<u32>>,
     open: BTreeSet<String>,
+    opened: BTreeSet<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -96,6 +97,24 @@ impl Chat {
         let key = key(pane, id);
         if !self.folds.open.remove(&key) {
             self.folds.open.insert(key);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn opened(&self, key: &str) -> bool {
+        self.folds.opened.contains(key)
+    }
+
+    pub(crate) fn opened_under(&self, prefix: &str) -> Vec<String> {
+        (self.folds.opened.range(prefix.to_owned()..))
+            .take_while(|key| key.starts_with(prefix))
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn toggle_opened(&mut self, key: &str, cx: &mut Context<Self>) {
+        if !self.folds.opened.remove(key) {
+            self.folds.opened.insert(key.to_owned());
         }
         cx.notify();
     }

@@ -99,6 +99,9 @@ pub(crate) fn view(
             None => button.into_any_element(),
         };
     }
+    if let Some(text) = shown.and_then(|shown| shown.text.as_deref()) {
+        return crate::ui::snippet::view(chat, id, file, text, cx, theme, ladder);
+    }
     let saves = shown.is_some_and(|shown| shown.chunks.is_some());
     let save = {
         let file = file.clone();

@@ -28,7 +28,7 @@ pub(crate) enum Piece<'a> {
 impl Piece<'_> {
     pub(crate) fn folds(&self, chat: &Chat) -> bool {
         match self {
-            Piece::Chat(Block::Attachment(_)) => false,
+            Piece::Chat(Block::Attachment(_) | Block::Details { .. }) => false,
             Piece::Chat(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
             Piece::Chat(_) | Piece::Markdown(_) => true,
             Piece::Gallery(_)

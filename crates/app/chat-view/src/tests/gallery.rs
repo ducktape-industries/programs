@@ -25,6 +25,7 @@ pub(super) fn gallery_room(touch: bool, count: usize) -> (TestAppContext, Entity
                 chunks: Some(vec![[9; 32]]),
                 picture: Some(Picture { blobs: vec!["sha256:0909090909090909090909090909090909090909090909090909090909090909".into()], size: (1206, 2622) }),
                 site: false,
+                text: None,
             });
         }
         cx.notify();
@@ -305,6 +306,7 @@ fn mobile_gallery_metadata_loading_keeps_a_valid_inert_tile_then_enables_native_
                 chunks: Some(vec![[10; 32]]),
                 picture: None,
                 site: false,
+                text: None,
             },
         );
         cx.notify();
