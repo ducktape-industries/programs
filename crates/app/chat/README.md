@@ -54,6 +54,17 @@ seat in, in the order asked, so a reader that lists its rooms learns its seats i
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
 what `Seated` says.
 
+## Room names
+
+A network may name the rooms it keeps. `SetRoomNames { patterns }` sets the list: each pattern
+is an exact name, or one where `*` stands for any run of characters (`draft/*`, `jobs/j-*`).
+While the list holds a pattern, `CreateChannel`, `CreateChannelWithMeta` and `RenameChannel`
+refuse `invalid_input` a name no pattern matches, and the refusal names the patterns. A direct
+room, and a room whose id is a program's own (a `:` id such as `forge:<repo>:<n>`, which only
+that program opens), is named by what opens it and never checked. The empty list, where every
+network starts, takes any name, and a room already open keeps its name until it is renamed.
+Only the validators' vote or an account holding chat's name (programs `Owner`) sets it.
+
 ## Message quotes
 
 A linked quote is a Markdown quote containing only `[Quoted message](duck://<chain>/chat/<channel>/<seq>)`.
@@ -74,8 +85,8 @@ A direct room (`dm-<a>-<b>`) reads only for its two peers:
 and `TextSearch` and `TagSearch` leave out every room their reader can't read (naming one is
 refused). Every other room reads for anyone, a members-only one included: its post policy says
 who posts, not who reads. Chat judges the query's origin, never a field the caller
-fills: a signed key reads as the account the identity role says it acts as (a key on no account
-reads no direct room), a program as its own account, and the kernel every room. `viewer`
+fills: a signed key reads as the account the identity role says it acts as, or, for a reader key,
+reads as (`identity::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
 only marks `reacted_by_me`.
 
 `Query::As { reader, query }` asks one chat query, as its borsh bytes, for `reader`. Chat honours
@@ -250,6 +261,13 @@ mentioned there before it), or is in the timeline of a room they are in (`Query:
 they chose for the room goes over it: listening is every message, `SetNotices` mentions only (and
 direct rooms) or nothing. chat-view's notifier tells by it.
 
+`Query::Concerned { channel_id, after, page }` names, a page at a time, the accounts the messages
+after `after` in a room may concern: a direct room's two peers; else each new message's mentions
+and the accounts its notices concern, each replied thread's root author, mentions and
+participants, the room's listeners, and for timeline posts the room's posters, its owner and a
+members-only room's members. It holds every account `notice::why` could say yes for, so a
+notifier that tells many accounts at once reads each room once and asks `why` only for those.
+
 `Query::Unread { account, rooms }` counts by it: for each `(channel_id, since)`, the messages after
 `since` meant for `account`, answered as `UnreadCount { channel_id, to, meant }` in the order asked,
 `to` being the room's head it counted to (a room no channel has counts nothing). The cursors are the
@@ -283,7 +301,7 @@ leave it out.
 `Query::ForMe { account, rooms, rows, page }` is `Unreads` with only the messages `meant` counts:
 the same walk and places, but a page holds at most `page.limit` meant messages, and each place's
 `unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
-call the reader fills no page. chat-view's Follow up reads it.
+call the reader fills no page. No view reads it now: desk-view reads `Asks`.
 
 ## Who hears a room
 

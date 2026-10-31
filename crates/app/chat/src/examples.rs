@@ -186,6 +186,12 @@ pub(crate) fn fill_posted_in() -> Op {
     }
 }
 
+pub(crate) fn set_room_names() -> Op {
+    Op::SetRoomNames {
+        patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],
+    }
+}
+
 pub(crate) fn watch() -> Op {
     Op::Watch {
         channel_id: room(),
@@ -701,6 +707,14 @@ pub(crate) fn for_me() -> Query {
         account: 1,
         rooms: vec![("general".into(), crate::ReadPosition::at(0))],
         rows: 3,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn concerned() -> Query {
+    Query::Concerned {
+        channel_id: "general".into(),
+        after: 41,
         page: twenty(),
     }
 }

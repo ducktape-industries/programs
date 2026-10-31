@@ -16,11 +16,14 @@ use crate::{ChannelInfo, ChannelRow, MsgRow, Principal, ReactedBy, Reply, plain_
 
 pub(crate) fn seen_by(
     ctx: &QueryCtx,
+    reader: &Reader,
     mut reply: Reply,
     viewer: Vec<Principal>,
 ) -> Result<Reply, Error> {
+    let mut quoting = crate::quoted::Quoting::new(ctx, reader);
     for row in rows_in(&mut reply) {
         mark_reacted(ctx, &viewer, row);
+        quoting.fill(row)?;
     }
     Ok(reply)
 }
@@ -408,6 +411,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::LinkPreviews(_)
         | Reply::InTimeline(_)
         | Reply::Emojis(_)
+        | Reply::Concerned(_)
         | Reply::Attached(_) => vec![],
     }
 }

@@ -215,6 +215,7 @@ impl Program for Chat {
                 last,
             } => crate::leases::migrate(ctx, height, first, last),
             Op::FillPostedIn { after, limit } => crate::order::fill_posted_in(ctx, after, limit),
+            Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
@@ -485,6 +486,14 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let places = crate::read::places(ctx, account, &readable, rows, &page, true)?;
             (Reply::ForMe(places), vec![])
         }
+        Query::Concerned {
+            channel_id,
+            after,
+            page,
+        } => (
+            Reply::Concerned(crate::concerned::concerned(ctx, channel_id, after, &page)?),
+            vec![],
+        ),
         Query::Asks {
             account,
             rows,
@@ -499,7 +508,7 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             ));
         }
     };
-    seen_by(ctx, reply, viewer)
+    seen_by(ctx, reader, reply, viewer)
 }
 
 #[cfg(feature = "program")]
