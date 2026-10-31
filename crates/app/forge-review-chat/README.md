@@ -8,7 +8,7 @@ Runs as `ducktape-industries/forge-review-chat` (`PROGRAM`). Posts forge's chang
 The room is decided once, as the change opens: the change is mirrored only while chat holds the room unarchived and open to post (not members-only), and its later events go to the same room. A room archived after that refuses the notice; the refusal is absorbed and never retried.
 
 ## Notices
-Each notice is a chat `Notify` in the room, at top level, with the kind `change` (`forge::NOTICE`), the subject `<repo> #<n>: <title>`, the link `forge/<repo>/<n>` (`forge::notice_link`, a path on the reader's chain), and no account told (`concerns` empty): forge's own notice in the change's room already tells the accounts the event concerns.
+Each notice is a chat `Notify` in the room, at top level, with the kind `change` (`forge::NOTICE`), the subject `<repo> #<n>: <title>`, the link `forge/<repo>/<n>` (`forge::notice_link`, a path on the reader's chain), and no account told (`concerns` empty): forge's own notice in the change's room already tells the accounts the event concerns. A check's end is the one exception: nothing else tells anyone, so it is told to the change's author, and links the status's url when it has one.
 
 | forge event (`Watched`) | group | status | detail |
 |---|---|---|---|
@@ -16,22 +16,27 @@ Each notice is a chat `Notify` in the room, at top level, with the kind `change`
 | `Reviewed` | `review <id> <repo> <n>` | Passed (approve), Failed (request changes), Note (comment) | `review <id>: approved`, `changes requested` or `commented`, then `by account <a>` |
 | `Merged` | `merged <repo> <n>` | Passed | `merged into <branch> by account <a>` |
 | `Closed` | `closed <repo> <n>` | Note | `closed by account <a>` |
+| `Status` that passed, failed or errored on a commit the change opened at, was pushed to or merged as, from a reporter `SetReporters` names | `check <context> <repo> <n>` | Passed, Failed (failed or errored) | `<context> <passed, failed or errored> at <12 hex digits>, reported by account <a>` |
 
-`Moved` and `Dispatched` post nothing. A review's body stays in forge.
+`Moved`, `Dispatched`, a pending `Status` and a status from anyone the reporters don't name post nothing (forge takes a status from anyone, so the network names whose it trusts, such as its CI's account); a `Moved` of a mirrored change's source branch records its new head. A review's body stays in forge.
 
 ## Rows
 | key | what |
 |---|---|
 | `rules` | the rules, an owned row (kind `forge-review-chat.rules`): its first writer's, so the ownership policy it is linked to decides every later `SetRules` |
 | `room/` (repo, n) | the room an open change is mirrored into; removed when it merges or closes |
+| `source/` (repo, ref) | the open mirrored change a source branch belongs to, so a push to it records the new head; removed when it merges or closes |
+| `commit/` (repo, oid) | the change and room of each head a mirrored change opened at or was pushed to, and of the commit it merged as, so a status on one is told there (a change opened before these rows were kept has none) |
+| `reporters` | whose statuses are told, an owned row of the rules' kind (empty by default: none is told) |
 | `posted` | how many notices it posted, which names each one's message id (`<its id's slug>:<n as 16 hex digits>`, `chat::namespace::id`) |
 
 ## Ops
 - `SetRules { rules }`: any account. The first write claims the rules row for its writer, and the ownership role links it to the writer's policy for the kind `forge-review-chat.rules` (their default, which lets anyone write until they set one), which decides every later write. A rule with an empty branch or room, a second `{}` in its branch, or a `{}` in its room that its branch lacks is refused `invalid_input`.
+- `SetReporters { reporters }`: the reporters whose passed, failed or errored statuses are told. It writes the rules row again as it stands, so only whom the rules' policy admits sets them (on a network with no rules yet, the first writer claims both).
 - `Watched(event)`: forge only (its watch deliveries, `sent_by`). The program sends forge `Watch { deliver: [0] }` from `init`, so it hears every event from its admission on.
 
 ## Queries
-`Rules`: the rules, in the order they are tried. `Room { repo, n }`: the room change `n` is mirrored into, or null. `Mirrored { page }`: a page of every open mirrored change (`Mirror { repo, n, room }`), by repository then number: the `room/` rows, so it costs what is open, never what has ended. A reader that wants a room's changes (a board telling two rooms their changes touch one path) reads them here.
+`Rules`: the rules, in the order they are tried. `Room { repo, n }`: the room change `n` is mirrored into, or null. `Reporters`: whose statuses are told. `Mirrored { page }`: a page of every open mirrored change (`Mirror { repo, n, room }`), by repository then number: the `room/` rows, so it costs what is open, never what has ended. A reader that wants a room's changes (a board telling two rooms their changes touch one path) reads them here.
 
 ## Interface
 `Op`, `Query` and `Reply` only grow at their end. `Op::Watched` stays tag 0: it is the prefix forge delivers under.

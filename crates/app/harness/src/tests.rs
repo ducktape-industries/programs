@@ -4,7 +4,6 @@
 mod accounts;
 mod adapted;
 mod blob_put;
-mod branches;
 mod budget;
 mod cached;
 mod chat_channels;
@@ -152,14 +151,9 @@ fn one_conversation(config: &Config, pin: crate::config::Pin) -> String {
         pin,
         compaction_instruction: None,
         tool_continuation: crate::config::ToolContinuation::default(),
-        branches: false,
         also_posts_in: Vec::new(),
     };
     prompt.write()
-}
-
-fn branching(config: &Config) -> String {
-    config.write(&pin_of(PROVIDER))
 }
 
 fn set_route(services: &[(&str, Wire)]) -> Op {

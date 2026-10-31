@@ -565,6 +565,7 @@ watchers `first..=last`) has run over it; a watch set under the new id already i
 | `Closed { n, by }` | `ChangeClose` |
 | `Merged { n, oid, by }` | a merge naming the change |
 | `Reviewed { n, id, verdict, by }` | `ReviewSubmit` |
+| `Status { commit, status }` | `Status`: a reporter set `status` (its `CommitStatus` row) on `commit` |
 
 ### A change in another room
 
@@ -657,7 +658,7 @@ of a pack forge holds or the blob whose id is its oid. It links `gitcore` for gi
 natively over `MemorySandbox` (forge and chat seated on a `MockChain`), which is where
 `fixtures/` comes from; `forge-view` links `forge` with `program` off. A program that
 sends `Watch { deliver }` hears every ref forge moves (push, merge, squash), every
-change it opens and every `Dispatch { repo, event_type, payload,
+change it opens, every status a reporter sets and every `Dispatch { repo, event_type, payload,
 at }` a writer sends (held to the gate a push answers to, heard as `Watched::Dispatched`
 at the commit `at` resolves to: a branch's head or a full commit id forge holds), each
 as `deliver ++ borsh(Watched)`; its refusal never fails forge's write.

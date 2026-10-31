@@ -36,7 +36,6 @@ pub struct PromptConfig {
     pub pin: Pin,
     pub compaction_instruction: Option<String>,
     pub tool_continuation: ToolContinuation,
-    pub branches: bool,
     pub also_posts_in: Vec<String>,
 }
 
@@ -171,16 +170,12 @@ struct FrontMatter {
     tool_continuation: ToolContinuation,
     #[serde(default)]
     opens_with: Vec<String>,
-    #[serde(default = "branching")]
-    branches: bool,
+    #[serde(default, rename = "branches")]
+    _branches: Option<bool>,
     #[serde(default)]
     single_conversation: bool,
     #[serde(default)]
     also_posts_in: Vec<String>,
-}
-
-fn branching() -> bool {
-    true
 }
 
 fn fence(line: &str) -> bool {
@@ -249,7 +244,6 @@ impl PromptConfig {
             pin,
             compaction_instruction: matter.compaction_instruction,
             tool_continuation: matter.tool_continuation,
-            branches: matter.branches,
             also_posts_in: matter.also_posts_in,
         })
     }
@@ -258,9 +252,6 @@ impl PromptConfig {
         let mut front = self.config.front(&self.pin);
         if self.tool_continuation == ToolContinuation::Sync {
             front.push_str("tool_continuation = \"sync\"\n");
-        }
-        if !self.branches {
-            front.push_str("branches = false\n");
         }
         if !self.also_posts_in.is_empty() {
             let rooms = self.also_posts_in.iter().cloned().map(toml::Value::String);
@@ -381,7 +372,6 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
         pin,
         compaction_instruction: parsed.compaction_instruction,
         tool_continuation: parsed.tool_continuation,
-        branches: parsed.branches,
         also_posts_in: parsed.also_posts_in,
     };
     Ok(format!("{open}{}{close}{body}", parsed.front()))

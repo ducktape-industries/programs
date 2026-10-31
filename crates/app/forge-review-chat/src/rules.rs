@@ -1,13 +1,14 @@
 //! What each op checks and writes: the network's rules, and each change event forge tells, posted
-//! as one notice in the room its change was mirrored into when it opened.
+//! as one notice in the room its change was mirrored into when it opened, a check that ends on one
+//! of its commits included.
 use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Reply as Wanted, code, invalid, unexpected_reply,
 };
 use chat::message::Status;
-use forge::{Change, Revision, Verdict, Watched};
+use forge::{Change, CheckState, CommitStatus, Revision, Verdict, Watched};
 use store::{PageRequest, PageResponse};
 
-use crate::state::{POSTED, ROOMS, RULES};
+use crate::state::{COMMITS, POSTED, REPORTERS, ROOMS, RULES, SOURCES};
 use crate::{Mirror, Rule};
 
 const CAPTURE: &str = "{}";
@@ -16,6 +17,8 @@ struct Line {
     word: String,
     status: Status,
     detail: String,
+    concerns: Vec<u64>,
+    link: Option<String>,
 }
 
 pub(crate) fn set_rules(ctx: &ExecCtx, rules: Vec<Rule>) -> Result<(), Error> {
@@ -25,6 +28,18 @@ pub(crate) fn set_rules(ctx: &ExecCtx, rules: Vec<Rule>) -> Result<(), Error> {
     }
     RULES.put(ctx, &rules);
     Ok(())
+}
+
+pub(crate) fn set_reporters(ctx: &ExecCtx, reporters: Vec<Principal>) -> Result<(), Error> {
+    ctx.sender()?;
+    let rules = RULES.get(ctx)?.unwrap_or_default();
+    RULES.put(ctx, &rules);
+    REPORTERS.put(ctx, &reporters);
+    Ok(())
+}
+
+pub(crate) fn reporters_of(ctx: &QueryCtx) -> Result<Vec<Principal>, Error> {
+    Ok(REPORTERS.get(ctx)?.unwrap_or_default())
 }
 
 fn check(rule: &Rule) -> Result<(), Error> {
@@ -63,8 +78,13 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
     ctx.env().sent_by(forge::PROGRAM)?;
     match event {
         Watched::Opened {
-            repo, n, from, by, ..
-        } => opened(ctx, &repo, n, &from, &by),
+            repo,
+            n,
+            from,
+            head,
+            by,
+            ..
+        } => opened(ctx, &repo, n, &from, &head, &by),
         Watched::Reviewed {
             repo,
             n,
@@ -81,35 +101,111 @@ pub(crate) fn watched(ctx: &ExecCtx, event: Watched) -> Result<(), Error> {
                 word: format!("review {id}"),
                 status,
                 detail: format!("review {id}: {said} by {}", who(&by)),
+                concerns: Vec::new(),
+                link: None,
             })
         }
-        Watched::Merged { repo, n, by, .. } => {
+        Watched::Merged { repo, n, oid, by } => {
             tell(ctx, &repo, n, |change| Line {
                 word: "merged".into(),
                 status: Status::Passed,
                 detail: format!("merged into {} by {}", branch(&change.into), who(&by)),
+                concerns: Vec::new(),
+                link: None,
             })?;
-            ROOMS.remove(ctx, &(repo, n));
-            Ok(())
+            if let Some(room) = ROOMS.get(ctx, &(repo.clone(), n))? {
+                COMMITS.put(ctx, &(repo.clone(), oid), &(n, room));
+            }
+            forget(ctx, &repo, n)
         }
         Watched::Closed { repo, n, by } => {
             tell(ctx, &repo, n, |_| Line {
                 word: "closed".into(),
                 status: Status::Note,
                 detail: format!("closed by {}", who(&by)),
+                concerns: Vec::new(),
+                link: None,
             })?;
-            ROOMS.remove(ctx, &(repo, n));
-            Ok(())
+            forget(ctx, &repo, n)
         }
+        Watched::Moved {
+            repo,
+            reference,
+            new: Some(oid),
+            ..
+        } => moved(ctx, &repo, &reference, &oid),
+        Watched::Status {
+            repo,
+            commit,
+            status,
+        } => checked(ctx, &repo, &commit, &status),
         Watched::Moved { .. } | Watched::Dispatched { .. } => Ok(()),
     }
 }
 
-fn opened(ctx: &ExecCtx, repo: &str, n: u64, from: &Revision, by: &Principal) -> Result<(), Error> {
-    let Revision::Ref(name) = from else {
+fn forget(ctx: &ExecCtx, repo: &str, n: u64) -> Result<(), Error> {
+    let key = (repo.to_owned(), n);
+    if ROOMS.get(ctx, &key)?.is_none() {
+        return Ok(());
+    }
+    if let Revision::Ref(reference) = change(ctx, repo, n)?.from {
+        SOURCES.remove(ctx, &(repo.to_owned(), reference));
+    }
+    ROOMS.remove(ctx, &key);
+    Ok(())
+}
+
+fn moved(ctx: &ExecCtx, repo: &str, reference: &[u8], oid: &str) -> Result<(), Error> {
+    let Some(n) = SOURCES.get(ctx, &(repo.to_owned(), reference.to_vec()))? else {
         return Ok(());
     };
-    let Some(name) = name
+    let Some(room) = ROOMS.get(ctx, &(repo.to_owned(), n))? else {
+        return Ok(());
+    };
+    COMMITS.put(ctx, &(repo.to_owned(), oid.to_owned()), &(n, room));
+    Ok(())
+}
+
+fn checked(ctx: &ExecCtx, repo: &str, commit: &str, status: &CommitStatus) -> Result<(), Error> {
+    let (word, state) = match status.state {
+        CheckState::Pending => return Ok(()),
+        CheckState::Passed => ("passed", Status::Passed),
+        CheckState::Failed => ("failed", Status::Failed),
+        CheckState::Errored => ("errored", Status::Failed),
+    };
+    let Some((n, room)) = COMMITS.get(ctx, &(repo.to_owned(), commit.to_owned()))? else {
+        return Ok(());
+    };
+    if !reporters_of(ctx)?.contains(&status.reporter) {
+        return Ok(());
+    }
+    let change = change(ctx, repo, n)?;
+    let short = commit.get(..12).unwrap_or(commit);
+    let context = &status.context;
+    post(ctx, &room, repo, &change, |change| Line {
+        word: format!("check {context}"),
+        status: state,
+        detail: format!(
+            "{context} {word} at {short}, reported by {}",
+            who(&status.reporter)
+        ),
+        concerns: change.author.account().into_iter().collect(),
+        link: status.url.clone(),
+    })
+}
+
+fn opened(
+    ctx: &ExecCtx,
+    repo: &str,
+    n: u64,
+    from: &Revision,
+    head: &str,
+    by: &Principal,
+) -> Result<(), Error> {
+    let Revision::Ref(reference) = from else {
+        return Ok(());
+    };
+    let Some(name) = reference
         .strip_prefix(b"refs/heads/")
         .and_then(|name| std::str::from_utf8(name).ok())
     else {
@@ -123,6 +219,8 @@ fn opened(ctx: &ExecCtx, repo: &str, n: u64, from: &Revision, by: &Principal) ->
         return Ok(());
     }
     ROOMS.put(ctx, &(repo.to_owned(), n), &room);
+    SOURCES.put(ctx, &(repo.to_owned(), reference.clone()), &n);
+    COMMITS.put(ctx, &(repo.to_owned(), head.to_owned()), &(n, room.clone()));
     let change = change(ctx, repo, n)?;
     post(ctx, &room, repo, &change, |change| Line {
         word: "opened".into(),
@@ -132,6 +230,8 @@ fn opened(ctx: &ExecCtx, repo: &str, n: u64, from: &Revision, by: &Principal) ->
             who(by),
             change.channel
         ),
+        concerns: Vec::new(),
+        link: None,
     })
 }
 
@@ -170,10 +270,10 @@ fn post(
             kind: forge::NOTICE.into(),
             group: format!("{} {repo} {}", line.word, change.n),
             subject: format!("{repo} #{}: {}", change.n, change.title),
-            link: forge::notice_link(repo, change.n),
+            link: line.link.or_else(|| forge::notice_link(repo, change.n)),
             status: line.status,
             detail: line.detail,
-            concerns: Vec::new(),
+            concerns: line.concerns,
         },
     };
     ctx.emit(chat::PROGRAM, &notify, Wanted::Wanted);

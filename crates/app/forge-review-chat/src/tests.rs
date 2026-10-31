@@ -438,3 +438,129 @@ fn a_dispatch_tells_no_room_and_leaves_the_change_it_mirrors_where_it_was() {
     assert_eq!(notices(&chain, "j-7").len(), 1, "only the opening");
     assert_eq!(room(&chain, 1).as_deref(), Some("j-7"));
 }
+
+#[test]
+fn a_check_that_ends_on_a_mirrored_changes_commit_is_told_in_its_room_to_its_author() {
+    let chain = world();
+    tell(&chain, opened(1, branch("j-7/teach"))).unwrap();
+    let pushed = Watched::Moved {
+        repo: "project".into(),
+        reference: b"refs/heads/j-7/teach".to_vec(),
+        old: Some("1".repeat(40)),
+        new: Some("3".repeat(40)),
+        by: Some(Principal::Account(ADA_ACCOUNT)),
+    };
+    tell(&chain, pushed).unwrap();
+    let reporters = Op::SetReporters {
+        reporters: vec![Principal::Account(BO_ACCOUNT)],
+    };
+    chain
+        .submit(Origin::Signed(ADA.to_vec()), PROGRAM, &reporters)
+        .unwrap();
+    let forged = Watched::Status {
+        repo: "project".into(),
+        commit: "3".repeat(40),
+        status: forge::CommitStatus {
+            reporter: Principal::Account(ADA_ACCOUNT),
+            context: "gates/live".into(),
+            state: forge::CheckState::Passed,
+            url: Some("https://example.com/forged".into()),
+            height: 1,
+        },
+    };
+    tell(&chain, forged).unwrap();
+    let status = |commit: char, state| Watched::Status {
+        repo: "project".into(),
+        commit: commit.to_string().repeat(40),
+        status: forge::CommitStatus {
+            reporter: Principal::Account(BO_ACCOUNT),
+            context: "gates/live".into(),
+            state,
+            url: None,
+            height: 1,
+        },
+    };
+    tell(&chain, status('3', forge::CheckState::Pending)).unwrap();
+    tell(&chain, status('3', forge::CheckState::Failed)).unwrap();
+    tell(&chain, status('1', forge::CheckState::Passed)).unwrap();
+    tell(&chain, status('4', forge::CheckState::Passed)).unwrap();
+    let merged = Watched::Merged {
+        repo: "project".into(),
+        n: 1,
+        oid: "2".repeat(40),
+        by: Principal::Account(ADA_ACCOUNT),
+    };
+    tell(&chain, merged).unwrap();
+    tell(&chain, status('2', forge::CheckState::Errored)).unwrap();
+    let checks: Vec<(Status, String, Vec<u64>)> = notices(&chain, "j-7")
+        .into_iter()
+        .filter(|notice| notice.group.starts_with("check "))
+        .map(|notice| (notice.status, notice.detail, notice.concerns))
+        .collect();
+    let told = |state: Status, word: &str, commit: char| {
+        let at = commit.to_string().repeat(12);
+        let detail = format!("gates/live {word} at {at}, reported by account {BO_ACCOUNT}");
+        (state, detail, vec![ADA_ACCOUNT])
+    };
+    assert_eq!(
+        checks,
+        [
+            told(Status::Failed, "failed", '3'),
+            told(Status::Passed, "passed", '1'),
+            told(Status::Failed, "errored", '2'),
+        ]
+    );
+}
+
+#[test]
+fn no_status_is_told_until_the_reporters_name_its_reporter() {
+    let chain = world();
+    tell(&chain, opened(1, branch("j-7/teach"))).unwrap();
+    let passed = Watched::Status {
+        repo: "project".into(),
+        commit: "1".repeat(40),
+        status: forge::CommitStatus {
+            reporter: Principal::Account(BO_ACCOUNT),
+            context: "gates/live".into(),
+            state: forge::CheckState::Passed,
+            url: None,
+            height: 1,
+        },
+    };
+    tell(&chain, passed).unwrap();
+    let told = notices(&chain, "j-7")
+        .into_iter()
+        .any(|notice| notice.group.starts_with("check "));
+    assert!(!told, "no reporter is named by default");
+    let Reply::Reporters(named) = chain.query(PROGRAM, &Query::Reporters).unwrap() else {
+        panic!("Reporters answers its list");
+    };
+    assert!(named.is_empty());
+}
+
+#[test]
+fn only_whom_the_rules_policy_admits_names_the_reporters() {
+    let chain = world();
+    let squat = Op::SetReporters {
+        reporters: vec![Principal::Account(BO_ACCOUNT)],
+    };
+    let refused = chain
+        .submit(Origin::Signed(BO.to_vec()), PROGRAM, &squat)
+        .unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    let Reply::Reporters(named) = chain.query(PROGRAM, &Query::Reporters).unwrap() else {
+        panic!("Reporters answers its list");
+    };
+    assert!(named.is_empty(), "{named:?}");
+    let Reply::Rules(rules) = chain.query(PROGRAM, &Query::Rules).unwrap() else {
+        panic!("Rules answers the rules");
+    };
+    assert_eq!(rules, [rule("j-{}/", "j-{}")]);
+    chain
+        .submit(Origin::Signed(ADA.to_vec()), PROGRAM, &squat)
+        .unwrap();
+    let Reply::Reporters(named) = chain.query(PROGRAM, &Query::Reporters).unwrap() else {
+        panic!("Reporters answers its list");
+    };
+    assert_eq!(named, [Principal::Account(BO_ACCOUNT)]);
+}

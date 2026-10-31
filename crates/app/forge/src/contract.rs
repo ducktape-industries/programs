@@ -1087,6 +1087,11 @@ pub enum Watched {
         commit: String,
         by: Principal,
     } = 7,
+    Status {
+        repo: String,
+        commit: String,
+        status: CommitStatus,
+    },
 }
 
 // A commit's status in one context, as its reporter sees it; Errored means the checker or what

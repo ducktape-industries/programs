@@ -473,8 +473,9 @@ followed by letters, digits, `-`, `_` and `.`, less any trailing `.`, so `@chief
 A name that no account or several hold stays text, and a name with any other character
 (a space) is picked, not typed. Chat tells attribution (`chat::attributed`) each
 message's mentions, a direct message's counterpart (`DIRECT`), and for a thread reply
-each account that took part in the thread before it (`THREAD`): the root's author and
-every account whose first reply there came earlier. chat-view also draws widgets: TOML
+each account that took part in the thread before it (`THREAD`): the root's author, every
+account the root mentions, and every account whose first reply or first mention there came
+earlier. chat-view also draws widgets: TOML
 files in files that a channel's meta names (`widget.header`, `widget.pinned`,
 `widget.side`), each one program's query read by that program's schema and drawn as a
 list, columns, a table, a stat or a checklist ([widgets.md](../../../docs/widgets.md)).

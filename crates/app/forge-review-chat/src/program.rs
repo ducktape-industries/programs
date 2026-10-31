@@ -4,7 +4,7 @@ use ::program::schema::Return;
 use ::program::tools::{Described, Tools};
 use ::program::{Error, ExecCtx, MessageId, Outcome, Program, QueryCtx, Reply as Wanted};
 
-use crate::rules::{mirrored, room_of, rules_of, set_rules, watched};
+use crate::rules::{mirrored, reporters_of, room_of, rules_of, set_reporters, set_rules, watched};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct ForgeReviewChat;
@@ -32,6 +32,7 @@ impl Program for ForgeReviewChat {
         match op {
             Op::Watched(event) => watched(ctx, event),
             Op::SetRules { rules } => set_rules(ctx, rules),
+            Op::SetReporters { reporters } => set_reporters(ctx, reporters),
         }
     }
 
@@ -44,6 +45,7 @@ impl Program for ForgeReviewChat {
             Query::Rules => Reply::Rules(rules_of(ctx)?),
             Query::Room { repo, n } => Reply::Room(room_of(ctx, repo, n)?),
             Query::Mirrored { page } => Reply::Mirrored(mirrored(ctx, &page)?),
+            Query::Reporters => Reply::Reporters(reporters_of(ctx)?),
         })
     }
 }

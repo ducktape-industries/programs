@@ -1,6 +1,6 @@
-//! An agent's conversations: a canonical thread, threads anyone binds to a place (`OpenThread`),
-//! and branches of the canonical one that a new chat thread opens. The agent or its manager renews
-//! the canonical one, its manager forks it, and it closes once idle and no longer current.
+//! An agent's conversations: a canonical thread and threads anyone binds to a place
+//! (`OpenThread`). The agent or its manager renews the canonical one, its manager forks it, and it
+//! closes once idle and no longer current.
 use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, not_found, unauthorized,
     unexpected_reply, wrong_state,
@@ -12,10 +12,10 @@ use store::PageRequest;
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::state::{
     ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
-    OPENERS, PLACES, TALLIES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
+    OPENERS, PLACES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
 };
 use crate::state::{ANSWERED, LANES};
-use crate::{Asking, Body, Context, Frame, Place, Said, Tally, ThreadRow};
+use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
 
 pub(crate) fn current(ctx: &QueryCtx, agent: AccountNumber) -> Result<Option<ThreadRow>, Error> {
     let Some(id) = CURRENT.get(ctx, &agent)? else {
@@ -65,7 +65,6 @@ pub(crate) fn route(
     agent: &Agent,
     places: &[String],
     place: String,
-    branch_at: Option<Place>,
 ) -> Result<(ThreadRow, String), Error> {
     if crate::agents::keeps_one(ctx, &agent.path) {
         let row = conversation(ctx, agent, &place)?;
@@ -80,42 +79,8 @@ pub(crate) fn route(
     if let Some((row, _)) = bound_at(ctx, agent.number, &mirrored(ctx, &place)?)? {
         return Ok((row, place));
     }
-    let branched = match branch_at {
-        Some(at) => branch(ctx, agent, at)?,
-        None => None,
-    };
-    if let Some(found) = branched {
-        return Ok(found);
-    }
     let row = conversation(ctx, agent, &place)?;
     Ok((row, place))
-}
-
-fn branch(
-    ctx: &ExecCtx,
-    agent: &Agent,
-    place: Place,
-) -> Result<Option<(ThreadRow, String)>, Error> {
-    if !crate::agents::opens_branches(ctx, &agent.path) {
-        return Ok(None);
-    }
-    let Some(main) = current(ctx, agent.number)? else {
-        return Ok(None);
-    };
-    let key = place.key();
-    let opening = Opening::Branch {
-        from: main.id,
-        place: place.clone(),
-    };
-    let mut row = open(ctx, agent, key.clone(), &opening)?;
-    let from_summary = main.summary.map_or(1, |_| main.base);
-    copied(ctx, &main, &mut row, from_summary)?;
-    crate::routes::inherited(ctx, main.id, row.id)?;
-    crate::branches::begun(ctx, &mut row, main.id, &place)?;
-    TALLIES.put(ctx, &row.id, &Tally::default());
-    crate::branches::opened(ctx, row.id, main.id);
-    THREADS.put(ctx, &row.id, &row);
-    Ok(Some((row, key)))
 }
 
 pub(crate) fn review_requested(
@@ -229,7 +194,6 @@ pub(crate) enum Opening {
     Fresh,
     Fork { from: u64 },
     Bound(Place),
-    Branch { from: u64, place: Place },
     External,
 }
 
@@ -245,10 +209,6 @@ pub(crate) fn open(
         Opening::Fresh => format!("conversation {id}"),
         Opening::Fork { from } => format!("conversation {id}, forked from conversation {from}"),
         Opening::Bound(bound) => format!("conversation {id}, bound to {}", bound.words()),
-        Opening::Branch { from, place } => format!(
-            "conversation {id}, a branch of conversation {from}, bound to {}",
-            place.words()
-        ),
         Opening::External => format!("conversation {id}, kept outside harness by its agent"),
     };
     let row = ThreadRow {
@@ -288,7 +248,7 @@ pub(crate) fn open(
             CURRENT.put(ctx, &agent.number, &id);
             replaced
         }
-        Opening::Bound(bound) | Opening::Branch { place: bound, .. } => {
+        Opening::Bound(bound) => {
             let binding = Binding {
                 thread: id,
                 place: bound.clone(),
@@ -502,11 +462,6 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         )));
     }
     ALSO.put(ctx, &(id, key.1.clone()), &place);
-    if crate::branches::canonical_of(ctx, id)?.is_some() {
-        let mut row = row;
-        crate::branches::also_bound(ctx, &mut row, &place)?;
-        THREADS.put(ctx, &id, &row);
-    }
     let binding = Binding { thread: id, place };
     BOUND.put(ctx, &key, &binding);
     PLACES.put(ctx, &key, &id);
@@ -545,11 +500,15 @@ pub(crate) fn in_place(
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
     for write in writes {
+        if let Some(room) = reviewed_in(ctx, write) {
+            held_elsewhere(ctx, row, &room, None, "review that change")?;
+            continue;
+        }
         let Some((channel, thread, posting)) = written_in(ctx, write) else {
             continue;
         };
         if posting {
-            held_elsewhere(ctx, row, &channel, thread)?;
+            held_elsewhere(ctx, row, &channel, thread, "post there")?;
         }
         if places.is_empty() || places.iter().any(|place| place.channel() == channel) {
             continue;
@@ -587,6 +546,7 @@ fn held_elsewhere(
     row: &ThreadRow,
     channel: &str,
     thread: Option<u64>,
+    what: &str,
 ) -> Result<(), Error> {
     let whole = Place::Channel {
         channel: channel.to_owned(),
@@ -618,7 +578,7 @@ fn held_elsewhere(
         .find(|place| place.key() == key)
         .map_or(key, Place::words);
     Err(wrong_state(format!(
-        "{place} is bound to conversation {} of agent {}: post there from that conversation, not from conversation {}",
+        "{place} is bound to conversation {} of agent {}: {what} from that conversation, not from conversation {}",
         bound.id, row.agent, row.id
     )))
 }
@@ -635,6 +595,28 @@ fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> u64
         _ => None,
     };
     opened.and_then(|row| row.thread).unwrap_or(seq)
+}
+
+fn reviewed_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<String> {
+    if write.target == forge::PROGRAM {
+        return review_room(&write.payload);
+    }
+    if write.target != ctx.env().program {
+        return None;
+    }
+    match abi::decode(&write.payload).ok()? {
+        crate::Op::Book {
+            target, payload, ..
+        } if target == forge::PROGRAM => review_room(&payload),
+        _ => None,
+    }
+}
+
+fn review_room(payload: &[u8]) -> Option<String> {
+    match abi::decode(payload).ok()? {
+        forge::Op::ReviewSubmit { repo, n, .. } => Some(forge::room_of(&repo, n)),
+        _ => None,
+    }
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {

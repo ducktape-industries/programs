@@ -1253,3 +1253,16 @@ fn unread_replies_under_a_deleted_root_stay_unread_whoever_wrote_the_roots() {
     };
     assert_eq!(counts[0].unread, 2);
 }
+
+#[test]
+fn an_account_the_root_or_an_earlier_reply_mentions_takes_part_in_the_thread() {
+    let chain = chain();
+    open_general(&chain);
+    post(&chain, ADA, "general", "root", "a question for <@2>");
+    post_in(&chain, ADA, "general", "r1", "and <@3> too", Some(1));
+    post_in(&chain, ADA, "general", "r2", "anyone?", Some(1));
+    assert_eq!(
+        held(&chain, chat_source("r2")),
+        [(2, in_thread()), (3, in_thread())]
+    );
+}

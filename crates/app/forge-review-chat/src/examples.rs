@@ -21,6 +21,16 @@ pub(crate) fn set_rules() -> Op {
     }
 }
 
+pub(crate) fn set_reporters() -> Op {
+    Op::SetReporters {
+        reporters: vec![Principal::Account(37)],
+    }
+}
+
+pub(crate) fn reporters() -> Query {
+    Query::Reporters
+}
+
 pub(crate) fn rules() -> Query {
     Query::Rules
 }

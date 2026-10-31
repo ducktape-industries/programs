@@ -10,7 +10,6 @@ fn prompt(instruction: Option<&str>) -> PromptConfig {
         },
         compaction_instruction: instruction.map(str::to_owned),
         tool_continuation: crate::config::ToolContinuation::default(),
-        branches: true,
         also_posts_in: Vec::new(),
     }
 }

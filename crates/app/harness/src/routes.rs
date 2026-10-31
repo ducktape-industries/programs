@@ -329,13 +329,6 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: u64, limited: bool) -> Result<bool, 
     settle(ctx, thread, end)
 }
 
-pub(crate) fn inherited(ctx: &ExecCtx, from: u64, to: u64) -> Result<(), Error> {
-    if let Some(offer) = PREFERRED.get(ctx, &from)? {
-        PREFERRED.put(ctx, &to, &offer);
-    }
-    Ok(())
-}
-
 pub(crate) fn released(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     PREFERRED.remove(ctx, &thread);
     settle(ctx, thread, Ended::Released).map(|_| ())

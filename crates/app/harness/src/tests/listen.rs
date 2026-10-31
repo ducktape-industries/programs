@@ -286,3 +286,60 @@ fn a_post_by_a_user_of_another_network_crosspond_has_no_name_for_reads_as_their_
         .collect();
     assert_eq!(authors.last(), Some(&Principal::Foreign(unheard)));
 }
+
+#[test]
+fn a_thread_reply_starts_no_turn_and_reaches_only_an_agent_in_the_thread() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = listening(&world);
+    block(chain, 4);
+    world.post(ADA, "general", "g1", "a new topic");
+    block(chain, 5);
+    model_says(chain, says("Noted."), "end_turn");
+    let asked = chat::Query::MessageById {
+        message_id: "g1".into(),
+    };
+    let chat::Reply::Message(Some(root)) = chain.query(chat::PROGRAM, &asked).unwrap() else {
+        panic!("chat answers the root")
+    };
+    let reply = |id: &str, text: &str| {
+        let op = chat::Op::PostMessage {
+            channel_id: "general".into(),
+            message_id: id.into(),
+            blocks: chat::parse_message(text),
+            thread: Some(root.seq),
+        };
+        chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+    };
+    let told = |text: &str| {
+        frames(chain, thread)
+            .into_iter()
+            .chain(held(chain, thread))
+            .find(|body| body.text().contains(text))
+    };
+    block(chain, 6);
+    reply("r1", "an aside");
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "an untagged reply starts no turn"
+    );
+    assert_eq!(
+        told("an aside"),
+        None,
+        "a listener outside the thread hears nothing"
+    );
+    reply("r2", &format!("<@{}> your view?", world.agent));
+    assert_eq!(assigned(chain, SERVICE).len(), 1, "a mention starts one");
+    block(chain, 7);
+    model_says(chain, says("Mine."), "end_turn");
+    block(chain, 8);
+    reply("r3", "thanks");
+    assert!(assigned(chain, SERVICE).is_empty(), "nor does one after it");
+    let light = matches!(told("thanks"), Some(Body::Light { .. }));
+    assert!(
+        light,
+        "the mention put the agent in the thread: {:?}",
+        told("thanks")
+    );
+    assert_eq!(world.threads().len(), 1, "no other conversation opens");
+}
