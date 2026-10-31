@@ -847,6 +847,16 @@ pub(crate) fn compacts_line(threshold: Option<u64>) -> String {
     }
 }
 
+pub(crate) const BUDGET_ORDER: &str = "Used top to bottom. Each account rests once a window reaches its stop, and comes back after it resets.";
+pub(crate) const BUDGET_BACKUP: &str = "backup: used once the accounts above rest or refuse";
+
+pub(crate) fn budget_stop_label(name: &str, stop: Option<u64>) -> String {
+    match stop {
+        Some(stop) => format!("{} · stop {stop}%", budget_window_label(name)),
+        None => budget_window_label(name),
+    }
+}
+
 pub(crate) fn budget_window_label(name: &str) -> String {
     match name {
         "5h" => "session".into(),
