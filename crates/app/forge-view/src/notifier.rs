@@ -1,7 +1,7 @@
 //! Forge's notifier: what forge hands the host's notification centre, from
 //! the reviews forge says each reader is asked for (`Query::ReviewRequests`),
 //! asked again only when a forge block can have moved them.
-// One notice, "Your review is requested", for a change that asks the reader's
+// One notice, "<author> asks for your review", for a change that asks the reader's
 // review at its head. Its body is the change, `<repo> #<n>: <title>`; its tag
 // the change, `<repo>#<n>`; its link the change. No badge: the Changes tab's
 // "Needs my judgment" is where the reader looks. Replies are chat's to tell.
@@ -14,8 +14,9 @@
 // What it announced it keeps under `asked/<signer>`: the changes that asked.
 // A run that starts posts, once, what moved while nothing ran; the very first
 // run on a device has nothing kept, and what the reader is asked for then is
-// history, not news. A change that stops asking (reviewed, closed) drops out,
-// so a push that asks again is announced again.
+// history, not news. A change that stops asking (reviewed, merged, closed) drops
+// out and its notice is taken down (`notify.seen`), so a push that asks again is
+// announced again. Until then the notice waits on the reader (`attention`).
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -26,6 +27,7 @@ use view::prelude::*;
 use view::{Entity, Notifier, store};
 
 type Ask = view::methods::Query<forge::Forge>;
+type Who = view::methods::Query<identity::Identity>;
 
 fn asked_key(signer: &str) -> String {
     format!("asked/{signer}")
@@ -261,7 +263,7 @@ impl Reader {
         .detach();
     }
 
-    fn settle(&mut self, _: &mut Context<Self>) {
+    fn settle(&mut self, cx: &mut Context<Self>) {
         let (Some(asked), Some(kept)) = (&self.asked, &self.announced) else {
             return;
         };
@@ -275,13 +277,26 @@ impl Reader {
             let shown = self.screen.contains(&(change.repo.clone(), change.n));
             let quiet = first || shown || was;
             if !quiet {
-                posts.push(self.notice(change));
+                let author = match change.author {
+                    Principal::Account(number) => Some(number),
+                    _ => None,
+                };
+                posts.push((self.notice(change), author));
             }
         }
+        let settled: Vec<String> = kept
+            .iter()
+            .flatten()
+            .filter(|key| !announced.contains(*key))
+            .cloned()
+            .collect();
         let moved = Some(&announced) != kept.as_ref();
         self.announced = Some(Some(announced));
-        for post in posts {
-            self.host.notify::<NotifyPost>(post);
+        for (post, author) in posts {
+            self.post(post, author, cx);
+        }
+        for key in settled {
+            self.host.notify::<view::methods::NotifySeen>(key);
         }
         if moved && let Some(Some(announced)) = &self.announced {
             store::set(
@@ -292,6 +307,30 @@ impl Reader {
         }
     }
 
+    fn post(&self, post: Notification, author: Option<u64>, cx: &mut Context<Self>) {
+        let Some(number) = author else {
+            self.host.notify::<NotifyPost>(post);
+            return;
+        };
+        let asked = self.host.ask::<Who>(identity::Query::Profile { number });
+        let (run, tag) = (self.run, post.tag.clone());
+        cx.land(asked, move |reader, profile, _| {
+            let standing = matches!(&reader.announced, Some(Some(asked)) if asked.contains(&tag));
+            if reader.run != run || !standing {
+                return;
+            }
+            let who = match profile {
+                Ok(identity::Reply::Profile(Some(profile))) => profile.name,
+                _ => format!("account {number}"),
+            };
+            reader.host.notify::<NotifyPost>(Notification {
+                title: format!("{who} asks for your review"),
+                ..post
+            });
+        })
+        .detach();
+    }
+
     fn notice(&self, change: &ChangeSummary) -> Notification {
         let n = change.n.to_string();
         Notification {
@@ -300,6 +339,7 @@ impl Reader {
             tag: tag(&change.repo, change.n),
             link: ducklink::mint(&self.session.chain_id, forge::PROGRAM, &[&change.repo, &n])
                 .unwrap_or_default(),
+            attention: true,
             ..Notification::default()
         }
     }
