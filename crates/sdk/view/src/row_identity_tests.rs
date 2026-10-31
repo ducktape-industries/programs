@@ -407,3 +407,11 @@ fn a_new_instance_files_its_list_rows_under_the_same_paths() {
     assert_eq!(first, [edit("timeline"), edit("thread")]);
     assert_eq!(fields(), first);
 }
+
+#[test]
+#[should_panic(expected = "duplicate typed element identity among siblings: x twice")]
+fn a_piece_lowered_on_its_own_fails_a_duplicate_with_the_hosts_refusal() {
+    crate::testing::lower(|_: &mut Context<()>| {
+        div().id("page").child(div().id("x")).child(div().id("x"))
+    });
+}

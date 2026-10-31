@@ -517,7 +517,9 @@ impl Render for Town {
         // Feet order gives peers consistent overlap. Account is the stable tie.
         let mut poses = self.runtime.poses.clone();
         poses.sort_by_key(|(a, p)| (p.position.y, *a));
-        for (account, pose) in poses {
+        for (player, (account, pose)) in
+            keyed(poses, |(account, _)| format!("town-player-{account}"))
+        {
             let mine = Some(account) == local;
             let label = if mine {
                 format!("You · #{account}")
@@ -531,7 +533,7 @@ impl Render for Town {
             };
             ground = ground.child(
                 div()
-                    .id(format!("town-player-{account}"))
+                    .id(player)
                     .absolute()
                     .left(px((pixels(pose.position.x) - HERO_SIZE / 2.).round()))
                     .top(px((pixels(pose.position.y) - HERO_SIZE * FOOT_LINE).round()))
