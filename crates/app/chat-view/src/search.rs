@@ -87,7 +87,8 @@ impl Chat {
             return Vec::new();
         }
         let rooms = self.channels.ready().into_iter().flatten();
-        rooms
+        view::keyed(rooms, |info| info.channel.id.clone())
+            .map(|(_, info)| info)
             .filter(|info| !info.channel.archived && !chat::is_direct(&info.channel.id))
             .filter(|info| info.channel.name.to_lowercase().contains(&query))
             .collect()

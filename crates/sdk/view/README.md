@@ -219,8 +219,10 @@ existing access checks, and the view must declare `Capability::Artifact`.
   focus), so a list's id is what brings the state in its rows back when the
   view is instantiated again, and what a widget target is named through
   (`focus_path(["thread", "rows", key, "edit"])`). Children are not scopes:
-  a row of data built with `children(..)` carries its own id (its item's
-  key). Two rows named by one key, two lists given one id, or any id written
+  a row of data built with `children(..)` carries its own id from
+  `keyed(items, id_of)`, which hands each item the id its key gives and
+  leaves out an item whose id an earlier one took, so a row's id and what
+  makes it unique are one value. Two rows named by one key, two lists given one id, or any id written
   twice in a scope are refused by the host, naming the id and its scope; a
   view's test fails in the same words, since `TestAppContext` holds every
   frame to the host's sanitizer.
@@ -857,8 +859,9 @@ pieces ask as the app asks for them: a publishing camera or microphone is a
 when it changes; no object crosses. A piece its frame drops ends its track
 `track_ended` for its subscribers.
 `testing::lower(build)` is the one path that is not: it lowers a single
-element with no host, sanitizer or audit, for a test of what that element
-carries (`testing::assert_accessible(&tree)` audits it when the test wants).
+element with no host or audit, for a test of what that element carries
+(`testing::assert_accessible(&tree)` audits it when the test wants), and
+holds it to the host's sanitizer, so an id written twice in it fails there.
 It holds the view to its `View::CAPABILITIES` as the app
 does: a method whose capability the manifest leaves out, or a web, camera,
 microphone, remote or artifact piece from a view that does not declare `web`,
