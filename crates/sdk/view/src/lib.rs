@@ -143,6 +143,7 @@ pub struct Manifested {
     pub tint: Tint,
     pub width: Option<Rems>,
     pub hosts: &'static [&'static str],
+    pub group: &'static str,
 }
 
 impl Manifested {
@@ -156,6 +157,7 @@ impl Manifested {
             tint: V::TINT,
             width: V::WINDOW_WIDTH,
             hosts: V::HOSTS,
+            group: V::GROUP,
         }
     }
 
@@ -169,6 +171,7 @@ impl Manifested {
             tint: Tint::None,
             width: None,
             hosts: &[],
+            group: "",
         }
     }
 
@@ -199,14 +202,15 @@ impl Manifested {
             len += self.hosts[i].len() + 1;
             i += 1;
         }
-        len + 1 + digits(crate::design::ROOT as u32)
+        len + 1 + digits(crate::design::ROOT as u32) + 1 + self.group.len()
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width), at compile time: a window width under the min width,
-    // or an icon that is not an asset path ([`wire::manifest::is_icon`]),
-    // fails the build.
+    // tint, width, hosts, root, group), at compile time: a window width
+    // under the min width, an icon that is not an asset path
+    // ([`wire::manifest::is_icon`]) or a group on more than one line fails
+    // the build.
     pub const fn bytes<const N: usize>(&self) -> [u8; N] {
         let min_width = px_at_root(self.min_width);
         assert!(
@@ -259,6 +263,12 @@ impl Manifested {
         }
         at = put(&mut out, at, b"\n");
         at = put_number(&mut out, at, crate::design::ROOT as u32);
+        assert!(
+            wire::manifest::is_group(self.group),
+            "GROUP is one line of text (Monitor), or empty for none"
+        );
+        at = put(&mut out, at, b"\n");
+        at = put(&mut out, at, self.group.as_bytes());
         assert!(at == N);
         out
     }
@@ -269,12 +279,13 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 12);
+const _: () = assert!(wire::manifest::LINES.len() == 13);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
-// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`].
+// [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
+// [`View::GROUP`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }
