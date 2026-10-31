@@ -232,6 +232,10 @@ pub(crate) fn repos() -> Query {
     Query::Repos { page: page() }
 }
 
+pub(crate) fn repo_cards() -> Query {
+    Query::RepoCards { page: page() }
+}
+
 pub(crate) fn one_repo() -> Query {
     Query::Repo { repo: repo() }
 }

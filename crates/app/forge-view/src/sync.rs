@@ -308,7 +308,7 @@ impl Forge {
     }
 
     fn needed(&self) -> Vec<Query> {
-        let mut wanted = vec![Query::Repos { page: PAGE }];
+        let mut wanted = vec![Query::RepoCards { page: PAGE }];
         wanted.extend(self.judgment_query());
         let Some(repo) = self.nav.repo.clone() else {
             return wanted;

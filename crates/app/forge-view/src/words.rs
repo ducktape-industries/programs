@@ -91,6 +91,40 @@ pub(crate) fn repo_facts(owner: &str, refs: u64, active: u64) -> String {
         design::plural(refs, "ref", "refs")
     )
 }
+
+pub(crate) fn card_facts(head: &str, branches: u64, open: u64, owner: &str) -> String {
+    format!(
+        "{head} · {} · {} · {owner}",
+        design::plural(branches, "branch", "branches"),
+        open_changes(open)
+    )
+}
+
+pub(crate) fn open_changes(open: u64) -> String {
+    format!("{open} open")
+}
+
+pub(crate) fn commit_line(summary: &str, author: &str) -> String {
+    format!("{summary} · {author}")
+}
+
+pub(crate) fn checks(checks: forge::Checks) -> Option<(String, design::Tone)> {
+    if checks.failed > 0 {
+        return Some((format!("{} failing", checks.failed), design::Tone::Danger));
+    }
+    if checks.pending > 0 {
+        return Some((format!("{} pending", checks.pending), design::Tone::Quiet));
+    }
+    (checks.passed > 0).then(|| ("Passing".to_owned(), design::Tone::Good))
+}
+
+pub(crate) fn passing(passing: usize, checked: usize) -> String {
+    format!("{passing} of {checked} passing")
+}
+
+pub(crate) fn failing(names: &[&str]) -> String {
+    format!("{} failing", names.join(", "))
+}
 pub(crate) const REPOSITORY_NAME: &str = "Repository name";
 pub(crate) const NAME_RULE: &str = "letters, digits, dot, dash, underscore";
 pub(crate) const OBJECT_FORMAT: &str = "Object format";

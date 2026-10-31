@@ -18,6 +18,31 @@ pub struct GitSignature {
     pub offset_minutes: i16,
 }
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RepoCard {
+    pub name: String,
+    pub repo: crate::contract::Repo,
+    pub branches: u64,
+    pub tags: u64,
+    pub open_changes: u64,
+    pub head: Option<HeadCommit>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct HeadCommit {
+    pub oid: String,
+    pub summary: String,
+    pub author: GitSignature,
+    pub checks: Checks,
+    pub about: Option<String>,
+}
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct Checks {
+    pub passed: u64,
+    pub failed: u64,
+    pub pending: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct CommitInfo {
     pub oid: String,
     pub tree: String,

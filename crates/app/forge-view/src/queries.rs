@@ -67,6 +67,7 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
     match reply {
         Reply::LinkPreviews(page) => page.next.as_ref(),
         Reply::Repos { page, .. } => page.next.as_ref(),
+        Reply::RepoCards { page, .. } => page.next.as_ref(),
         Reply::Refs { page, .. } => page.next.as_ref(),
         Reply::Tree { page, .. } => page.next.as_ref(),
         Reply::Diff { page, .. } => page.next.as_ref(),
@@ -112,6 +113,7 @@ fn extend(into: &mut Reply, more: Reply) {
     match (into, more) {
         (Reply::LinkPreviews(page), Reply::LinkPreviews(more)) => absorb(page, more),
         (Reply::Repos { page, .. }, Reply::Repos { page: more, .. }) => absorb(page, more),
+        (Reply::RepoCards { page, .. }, Reply::RepoCards { page: more, .. }) => absorb(page, more),
         (Reply::Refs { page, .. }, Reply::Refs { page: more, .. }) => absorb(page, more),
         (Reply::Tree { page, .. }, Reply::Tree { page: more, .. }) => absorb(page, more),
         (Reply::Diff { page, .. }, Reply::Diff { page: more, .. }) => {
