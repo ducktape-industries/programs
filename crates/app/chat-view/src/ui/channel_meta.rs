@@ -63,11 +63,14 @@ fn section(
             .child(empty)
             .into_any_element()
     });
-    let mut body = div()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
-        .p(design::space::BLOCK)
+    let mut body = design::section(theme)
+        .child(
+            div()
+                .id(SharedString::from(format!("chat-details-{id}-head")))
+                .role(Role::Heading)
+                .aria_level(2)
+                .child(design::row_title(label, ladder, theme)),
+        )
         .child(said);
     if matches!(text, Text::Instructions) {
         body = body.child(
@@ -111,17 +114,5 @@ fn section(
             );
         }
     }
-    Some(
-        div()
-            .flex()
-            .flex_col()
-            .child(design::section_head(
-                format!("chat-details-{id}-head"),
-                label,
-                ladder,
-                theme,
-            ))
-            .child(body)
-            .into_any_element(),
-    )
+    Some(body.into_any_element())
 }

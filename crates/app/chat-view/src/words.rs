@@ -118,6 +118,15 @@ pub(crate) fn unread_rooms(count: usize) -> String {
     }
 }
 
+pub(crate) fn folder_described(members_only: bool, unread: usize) -> Option<String> {
+    match (members_only, unread) {
+        (false, 0) => None,
+        (false, unread) => Some(unread_rooms(unread)),
+        (true, 0) => Some(MEMBERS_ONLY.to_owned()),
+        (true, unread) => Some(format!("{MEMBERS_ONLY}, {}", unread_rooms(unread))),
+    }
+}
+
 pub(crate) fn account(number: u64) -> String {
     format!("account {number}")
 }

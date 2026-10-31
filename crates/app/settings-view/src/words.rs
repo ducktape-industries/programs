@@ -257,3 +257,7 @@ pub(crate) fn network(session: &Session) -> Option<&str> {
         .next()
         .filter(|name| !name.is_empty())
 }
+pub(crate) const YOUR_AGENTS: &str = "Your agents";
+pub(crate) const STANDING: &str = "Standing";
+pub(crate) const STANDING_WHY: &str =
+    "Suspend stops it acting until you resume it. Revoke stops it for good.";
