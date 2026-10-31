@@ -60,6 +60,26 @@ fn a_question_put_first_to_a_person_goes_up_as_their_ask() {
 }
 
 #[test]
+fn a_mention_line_then_a_question_line_goes_up_as_their_ask() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!(
+        "<@{}>\nDo we keep the redis cache?\nIt is what runs now.",
+        world.bo
+    );
+    let post = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_m", post)], &["toolu_m"]);
+    let (said, failed) = result_of(chain, thread, "toolu_m");
+    assert!(!failed, "{said}");
+    assert!(said.contains("as an ask"), "{said}");
+    let row = posted(chain, thread, "toolu_m").expect("the post went up");
+    let ask = chat::asking::read(&row.blocks).expect("the post reads as an ask");
+    assert_eq!(ask.to, vec![world.bo]);
+    assert_eq!(ask.question, "Do we keep the redis cache?");
+    assert_eq!(open_asks(chain, world.bo), vec![row.seq]);
+}
+
+#[test]
 fn a_question_to_a_person_after_the_first_line_goes_up_plain_with_a_hint() {
     let world = world();
     let chain = &world.chain;

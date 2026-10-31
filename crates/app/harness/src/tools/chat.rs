@@ -514,15 +514,30 @@ fn people_named(ctx: &QueryCtx, blocks: &[chat::Block]) -> Result<BTreeSet<Accou
     Ok(people)
 }
 
+fn mentions_end(head: &[chat::Span]) -> usize {
+    (head.iter())
+        .position(|span| mentioned(span).is_none() && !span.text.trim().is_empty())
+        .unwrap_or(head.len())
+}
+
 fn tagged_as_ask(said: &[chat::Block], people: &BTreeSet<AccountNumber>) -> Head {
-    let Some((chat::Block::Paragraph(head), rest)) = said.split_first() else {
+    let Some((chat::Block::Paragraph(first), rest)) = said.split_first() else {
         return Head::NoQuestionToAPerson;
     };
-    let mentions_end = (head.iter())
-        .position(|span| mentioned(span).is_none() && !span.text.trim().is_empty())
-        .unwrap_or(head.len());
-    let to: Vec<AccountNumber> = head[..mentions_end].iter().filter_map(mentioned).collect();
-    let words: String = head[mentions_end..]
+    let (head, rest) = match (mentions_end(first) == first.len(), rest.split_first()) {
+        (true, Some((chat::Block::Paragraph(question), after))) => {
+            let joined = [
+                first.as_slice(),
+                &[chat::Span::plain(" ")],
+                question.as_slice(),
+            ];
+            (joined.concat(), after)
+        }
+        _ => (first.clone(), rest),
+    };
+    let words_at = mentions_end(&head);
+    let to: Vec<AccountNumber> = head[..words_at].iter().filter_map(mentioned).collect();
+    let words: String = head[words_at..]
         .iter()
         .map(|span| span.text.as_str())
         .collect();
@@ -531,7 +546,7 @@ fn tagged_as_ask(said: &[chat::Block], people: &BTreeSet<AccountNumber>) -> Head
     if !asks_a_person {
         return Head::NoQuestionToAPerson;
     }
-    let mut tagged_head = head.clone();
+    let mut tagged_head = head;
     tagged_head.push(chat::Span::plain(format!(" #{}", chat::asking::TAG)));
     let tagged = [vec![chat::Block::Paragraph(tagged_head)], rest.to_vec()].concat();
     match chat::asking::read(&tagged) {
