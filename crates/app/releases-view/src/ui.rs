@@ -366,16 +366,13 @@ fn tokens_cell(board: &Board, release: &Release, most: u64, theme: &Theme) -> Di
         .h(design::space::XXS)
         .child(design::share_part(share).bg(theme.foreground))
         .child(design::share_part(1. - share));
-    div()
-        .flex()
-        .flex_col()
-        .gap(design::space::HAIR)
-        .items_end()
-        .child(match board.took(release) {
-            Some(_) => model::tokens(total),
-            None => "—".to_owned(),
-        })
-        .child(div().flex().w_full().child(track))
+    let cell = div().flex().flex_col().gap(design::space::HAIR).items_end();
+    match board.took(release) {
+        Some(_) => cell
+            .child(model::tokens(total))
+            .child(div().flex().w_full().child(track)),
+        None => cell.text_color(theme.muted).child("—"),
+    }
 }
 
 fn table(
@@ -500,7 +497,10 @@ fn table(
                     design::row_words(design::row_title(release.title().to_owned(), ladder, theme))
                         .child(design::row_caption(release.live.clone(), ladder, theme)),
                 ))
-                .child(design::cell(KIND, badge(release, ladder, theme)))
+                .child(design::cell(
+                    KIND,
+                    div().flex().child(badge(release, ladder, theme)),
+                ))
                 .child(design::cell(
                     TOKENS,
                     tokens_cell(board, release, most, theme),
