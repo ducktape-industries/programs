@@ -174,6 +174,14 @@ pub(crate) struct Budgeted {
     pub offers: Vec<resources::OfferView>,
     pub next: Vec<Next>,
     pub placed: Vec<harness::PlacedTurn>,
+    pub tiers: Vec<Ranked>,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Ranked {
+    pub kind: String,
+    pub provider: u64,
+    pub tier: u32,
 }
 
 #[derive(PartialEq)]
@@ -224,6 +232,7 @@ pub(crate) async fn budget(
     };
     let mut offers = Vec::new();
     let mut next = Vec::new();
+    let mut tiers = Vec::new();
     for route in &routes {
         let spec = harness::model_spec(&route.provider, None);
         let kind = spec.kind.clone();
@@ -233,6 +242,21 @@ pub(crate) async fn budget(
                 page: page(after),
             })
             .await?;
+        let mut providers: Vec<u64> = offered.iter().map(|view| view.offer.provider).collect();
+        providers.sort_unstable();
+        providers.dedup();
+        for provider in providers {
+            let asked = resources::ask::Admission {
+                kind: kind.clone(),
+                provider,
+            };
+            let admission = host.query(asked).await?;
+            tiers.push(Ranked {
+                kind: kind.clone(),
+                provider,
+                tier: admission.map_or(0, |admission| admission.tier),
+            });
+        }
         offers.extend(offered);
         let asker = askers
             .iter()
@@ -255,6 +279,7 @@ pub(crate) async fn budget(
         offers,
         next,
         placed,
+        tiers,
     })
 }
 

@@ -1,6 +1,6 @@
 //! The model budget atop the agents: one row per model account from its freshest read, grouped by
-//! its provider, marking the account resources would place a new conversation's next ask on (Pick's
-//! own choice) and why, whether each account is offered, the calls placed on it, its windows and limit.
+//! its provider in the order resources places calls (tier, then name), each with Pick's next choice,
+//! whether it is offered or resting at its stop, the calls placed on it, its windows and that stop.
 use harness::{
     AccountBudget, BudgetFact, PlacedTurn, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook,
 };
@@ -11,12 +11,14 @@ use view::{Div, FontWeight, Stateful};
 
 use super::caption;
 use crate::Agents;
-use crate::read::{Budgeted, Next};
+use crate::read::{Budgeted, Next, Ranked};
 use crate::words::{
-    BUDGET_STAYS, budget_calls, budget_name, budget_next, budget_percent, budget_provider,
-    budget_resets, budget_swapped, budget_turns, budget_via, budget_window_label,
+    BUDGET_BACKUP, BUDGET_ORDER, BUDGET_STAYS, budget_calls, budget_name, budget_next,
+    budget_percent, budget_provider, budget_resets, budget_stop_label, budget_swapped,
+    budget_turns, budget_via,
 };
 
+const PLACE: f32 = 24.;
 const NAME: f32 = 200.;
 const STATE: f32 = 96.;
 const BAR: f32 = 240.;
@@ -41,6 +43,7 @@ pub(crate) fn level(used: u64) -> Level {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AccountState {
     Next,
+    Resting,
     Ready,
     Unoffered,
     Spent,
@@ -91,6 +94,72 @@ pub(crate) fn offer_of<'a>(offers: &'a [OfferView], row: &AccountBudget) -> Opti
     })
 }
 
+pub(crate) fn resting(offer: Option<&OfferView>) -> bool {
+    offer.is_some_and(|view| matches!(view.offer.state, OfferState::Gone | OfferState::Draining))
+}
+
+pub(crate) fn tier_of(tiers: &[Ranked], offer: &OfferView) -> u32 {
+    let ranked = tiers.iter().find(|ranked| {
+        let provider = ranked.provider == offer.offer.provider;
+        provider && ranked.kind == offer.offer.offer.kind
+    });
+    ranked.map_or(0, |ranked| ranked.tier)
+}
+
+pub(crate) fn admitted_tier(tiers: &[Ranked], offer: Option<&OfferView>) -> Option<u32> {
+    let admitted = offer.filter(|view| view.admitted);
+    admitted.map(|offer| tier_of(tiers, offer))
+}
+
+fn taken_first(state: AccountState) -> u8 {
+    match state {
+        AccountState::Next => 0,
+        AccountState::Ready => 1,
+        AccountState::Resting => 2,
+        AccountState::Spent => 3,
+        AccountState::Unoffered => 4,
+    }
+}
+
+pub(crate) fn in_order(
+    members: &mut [&AccountBudget],
+    offers: &[OfferView],
+    tiers: &[Ranked],
+    next: &[Next],
+    now: u64,
+) {
+    members.sort_by_key(|row| {
+        let offer = offer_of(offers, row);
+        let tier = admitted_tier(tiers, offer);
+        let state = account_state(row, offer, picked(next, offer), now);
+        (
+            tier.is_none(),
+            tier,
+            taken_first(state),
+            row.account.clone(),
+        )
+    });
+}
+
+pub(crate) fn stop_of(offers: &[OfferView], offer: &OfferView) -> Option<u64> {
+    let same = offers.iter().filter(|view| {
+        let provider = view.offer.provider == offer.offer.provider;
+        provider && view.offer.offer.kind == offer.offer.offer.kind
+    });
+    let stops = same.filter_map(|view| {
+        let beat = view.beat.as_ref()?;
+        let (_, stop) = beat.readings.iter().find(|(name, _)| name == "stop")?;
+        Some((beat.height, *stop))
+    });
+    stops
+        .max_by_key(|(height, _)| *height)
+        .map(|(_, stop)| stop)
+}
+
+fn held_to_the_stop(window: &str) -> bool {
+    matches!(window, "5h" | "7d")
+}
+
 pub(crate) fn taking(offer: Option<&OfferView>) -> bool {
     offer.is_some_and(|view| view.admitted && view.offer.state == OfferState::Ready)
 }
@@ -113,11 +182,12 @@ pub(crate) fn account_state(
     next: bool,
     now: u64,
 ) -> AccountState {
-    match (next, spent(row, now), taking(offer)) {
-        (true, _, _) => AccountState::Next,
-        (false, true, _) => AccountState::Spent,
-        (false, false, true) => AccountState::Ready,
-        (false, false, false) => AccountState::Unoffered,
+    match (next, resting(offer), spent(row, now), taking(offer)) {
+        (true, ..) => AccountState::Next,
+        (false, true, ..) => AccountState::Resting,
+        (false, false, true, _) => AccountState::Spent,
+        (false, false, false, true) => AccountState::Ready,
+        (false, false, false, false) => AccountState::Unoffered,
     }
 }
 
@@ -234,7 +304,7 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
 fn across(bar: f32, windows: f32, rem: f32) -> Pixels {
     let gap = space::LG.to_pixels(px(rem));
     let bars = px(bar) * windows + gap * (windows - 1.);
-    px(NAME + STATE) + gap * 2. + bars
+    px(PLACE + NAME + STATE) + gap * 3. + bars
 }
 
 pub(crate) fn full(windows: f32, rem: f32) -> Pixels {
@@ -262,7 +332,12 @@ fn groups(
     let facts = &read.report.facts;
     let widest = widest(rows, rem);
     let found = grouped(rows, facts, &read.routes);
-    let shown = found.into_iter().map(|(provider, members)| {
+    let shown = found.into_iter().map(|(provider, mut members)| {
+        in_order(&mut members, &read.offers, &read.tiers, &read.next, now);
+        let ranked = members
+            .iter()
+            .any(|row| offer_of(&read.offers, row).is_some());
+        let order = ranked.then(|| caption(BUDGET_ORDER, theme));
         let named = provider.as_deref().unwrap_or("other");
         let next = read
             .next
@@ -292,15 +367,19 @@ fn groups(
         });
         let stays = why.is_some().then(|| caption(BUDGET_STAYS, theme));
         let away = budget_turns(&floating, "unpinned", name).map(|words| caption(words, theme));
-        let rows = members.into_iter().map(|row| {
+        let rows = members.into_iter().enumerate().map(|(above, row)| {
             let offer = offer_of(&read.offers, row);
             let state = account_state(row, offer, picked(&read.next, offer), now);
             let turns = budget_turns(&placed_on(&read.placed, row), "in flight", name);
+            let tier = admitted_tier(&read.tiers, offer);
             let shown = Shown {
                 fact: fact(facts, row),
                 state,
                 near: near_limit(row, now),
                 turns,
+                place: above + 1,
+                backup: tier.is_some_and(|tier| tier > 0),
+                stop: offer.and_then(|offer| stop_of(&read.offers, offer)),
             };
             account(row, shown, now, theme, ladder)
         });
@@ -310,6 +389,7 @@ fn groups(
             .when(!ladder.touch, |group| group.w_full().max_w(widest));
         group
             .child(head)
+            .children(order)
             .children(why)
             .children(stays)
             .children(away)
@@ -331,6 +411,9 @@ struct Shown<'a> {
     state: AccountState,
     near: bool,
     turns: Option<String>,
+    place: usize,
+    backup: bool,
+    stop: Option<u64>,
 }
 
 fn account(
@@ -362,12 +445,26 @@ fn account(
             shown
                 .turns
                 .map(|words| caption(words, theme).text_color(theme.foreground)),
-        );
-    let windows = div().flex_1().min_w_0().flex().gap(space::LG).children(
-        ordered(row)
-            .into_iter()
-            .map(|window| bar(&key, window, now, theme)),
-    );
+        )
+        .when(shown.backup, |who| who.child(caption(BUDGET_BACKUP, theme)));
+    let place = div()
+        .id(SharedString::from(format!("{key}-place")))
+        .flex_none()
+        .w(px(PLACE))
+        .text_size(text::CAPTION)
+        .text_color(theme.muted)
+        .child(shown.place.to_string());
+    let stop = shown.stop;
+    let windows =
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .gap(space::LG)
+            .children(ordered(row).into_iter().map(|window| {
+                let held = stop.filter(|_| held_to_the_stop(&window.name));
+                bar(&key, window, held, now, theme)
+            }));
     let marks = div()
         .flex()
         .flex_col()
@@ -393,6 +490,7 @@ fn account(
             .flex()
             .items_center()
             .gap(space::LG)
+            .child(place)
             .child(who.flex_none().w(px(NAME)))
             .child(windows)
             .child(
@@ -413,6 +511,7 @@ fn account(
                     .items_start()
                     .justify_between()
                     .gap(space::SM)
+                    .child(place)
                     .child(who.flex_1())
                     .child(marks),
             )
@@ -423,6 +522,7 @@ fn account(
 fn badge(key: &str, state: AccountState, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let (label, foreground, background) = match state {
         AccountState::Next => ("Next new", theme.primary_foreground, theme.primary),
+        AccountState::Resting => ("Resting", theme.warning, theme.warning_soft),
         AccountState::Ready => ("Ready", theme.success, theme.success_soft),
         AccountState::Unoffered => ("Not offered", theme.muted, theme.surface_raised),
         AccountState::Spent => ("Spent", theme.danger, theme.danger_soft),
@@ -442,7 +542,7 @@ fn grown(part: Div, share: f32) -> Div {
     part
 }
 
-fn bar(key: &str, window: &WindowOutlook, now: u64, theme: &Theme) -> Div {
+fn bar(key: &str, window: &WindowOutlook, stop: Option<u64>, now: u64, theme: &Theme) -> Div {
     let used = shown_used(window, now);
     let colour = match level(used) {
         Level::Calm => theme.accent,
@@ -452,14 +552,35 @@ fn bar(key: &str, window: &WindowOutlook, now: u64, theme: &Theme) -> Div {
     let full = used.min(WHOLE_WINDOW) as f32 / WHOLE_WINDOW as f32;
     let fill = grown(div().h_full().rounded_full().bg(colour), full)
         .id(SharedString::from(format!("{key}-{}-fill", window.name)));
+    let mark = stop.map(|stop| {
+        let at = stop.min(100) as f32 / 100.;
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .child(grown(div(), at))
+            .child(
+                div()
+                    .id(SharedString::from(format!("{key}-{}-stop", window.name)))
+                    .flex_none()
+                    .w(px(2.))
+                    .h_full()
+                    .bg(theme.foreground),
+            )
+            .child(grown(div(), 1. - at))
+    });
     let track = div()
+        .relative()
         .w_full()
         .h(px(4.))
         .flex()
         .rounded_full()
         .bg(theme.border)
         .child(fill)
-        .child(grown(div(), 1. - full));
+        .child(grown(div(), 1. - full))
+        .children(mark);
     let named = div()
         .flex()
         .justify_between()
@@ -469,7 +590,7 @@ fn bar(key: &str, window: &WindowOutlook, now: u64, theme: &Theme) -> Div {
             div()
                 .min_w_0()
                 .truncate()
-                .child(budget_window_label(&window.name)),
+                .child(budget_stop_label(&window.name, stop)),
         )
         .child(div().flex_none().child(budget_percent(window, now)));
     let below = caption(budget_resets(window, now), theme);
