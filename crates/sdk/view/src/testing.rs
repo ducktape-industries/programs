@@ -82,9 +82,6 @@ pub(crate) fn assert_frame_accessible(root: Option<&Node>, tooltips: &[TooltipRe
 /// host behind it: the tree, the table its nodes' styles are in, and the
 /// presses [`design::dense`](crate::design::dense) marked in it (what
 /// [`assert_fits`] takes beside the two).
-/// Nothing holds the tree to the host's rules here, as [`TestAppContext`]
-/// holds every frame of a view: this is for a test of what one element
-/// carries, [`assert_accessible`] its audit when the test wants one.
 pub fn lower<V, E: crate::IntoElement>(
     build: impl FnOnce(&mut crate::Context<V>) -> E,
 ) -> (
@@ -101,7 +98,9 @@ pub fn lower<V, E: crate::IntoElement>(
     });
     let tree = crate::Lowering::new(&mut window, &mut app).lower(element);
     let dense = app.inner.dense.take();
-    (tree, app.styles(), dense)
+    let styles = app.styles();
+    assert_taken_whole(crate::wire::sanitize_tree(&mut tree.clone(), &styles));
+    (tree, styles, dense)
 }
 
 /// Panics listing each node assistive technology cannot name, place or

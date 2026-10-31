@@ -221,87 +221,87 @@ fn threads(
     let current = detail.setup.as_ref().and_then(|setup| setup.current);
     let toggle = sessions_toggle(detail, cx, theme, ladder);
     let more = sessions_more(detail, cx, theme, ladder);
-    let rows: Vec<Stateful<view::Div>> = detail
-        .threads
-        .iter()
-        .map(|(thread, _)| {
-            let id = thread.id;
-            let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
-                view.go(Screen::Thread(id), cx)
-            });
-            let lead = match chat::dm_peers(thread.place.strip_prefix("chat/").unwrap_or("")) {
-                Some(_) => "message-square",
-                None => "hash",
-            };
-            let title = div()
-                .flex()
-                .items_center()
-                .gap(space::SM)
-                .min_w_0()
-                .child(design::row_title(
-                    conversation_label(thread, Some(roster)),
-                    ladder,
-                    theme,
-                ))
-                .when(current == Some(id), |title| {
-                    title.child(current_badge(format!("thread-{id}-current"), theme, ladder))
-                })
-                .when(detail.bound.contains(&id), |title| {
-                    title.child(bound_badge(format!("thread-{id}-bound"), theme, ladder))
-                })
-                .children(crate::ui::failing_badge(
-                    format!("thread-{id}-failing"),
-                    detail.failing.get(&id),
-                    thread.closed,
-                    theme,
-                    ladder,
-                ));
-            let frames = design::plural(thread.frames, "frame", "frames");
-            let topic = detail.topics.get(&id).map(|topic| quoted(topic));
-            let model = detail.model(thread).map(|model| {
-                design::row_caption(model.to_owned(), ladder, theme)
-                    .id(SharedString::from(format!("thread-{id}-model")))
-                    .min_w_0()
-            });
-            let (badge, words) = match thread.closed {
-                true => (
-                    closed_badge(format!("thread-{id}-state"), theme, ladder),
-                    frames,
-                ),
-                false => (
-                    state_badge(
-                        format!("thread-{id}-state"),
-                        thread_state(thread),
-                        theme,
-                        ladder,
-                    ),
-                    match thread_words(thread) {
-                        Some(words) => format!("{words} · {frames}"),
-                        None => frames,
-                    },
-                ),
-            };
-            opening_row(
-                format!("thread-{id}"),
-                glyph(lead, theme, ladder),
-                badged(
-                    title,
-                    Some(badge),
-                    Some(topic.unwrap_or(words)),
-                    theme,
-                    ladder,
-                )
-                .children(model),
-                Some(design::ago(roster.now, thread.last_time)),
+    let rows: Vec<Stateful<view::Div>> = view::keyed(&detail.threads, |(thread, _)| {
+        format!("thread-{}", thread.id)
+    })
+    .map(|(row_id, (thread, _))| {
+        let id = thread.id;
+        let open = cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
+            view.go(Screen::Thread(id), cx)
+        });
+        let lead = match chat::dm_peers(thread.place.strip_prefix("chat/").unwrap_or("")) {
+            Some(_) => "message-square",
+            None => "hash",
+        };
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(space::SM)
+            .min_w_0()
+            .child(design::row_title(
+                conversation_label(thread, Some(roster)),
+                ladder,
+                theme,
+            ))
+            .when(current == Some(id), |title| {
+                title.child(current_badge(format!("thread-{id}-current"), theme, ladder))
+            })
+            .when(detail.bound.contains(&id), |title| {
+                title.child(bound_badge(format!("thread-{id}-bound"), theme, ladder))
+            })
+            .children(crate::ui::failing_badge(
+                format!("thread-{id}-failing"),
+                detail.failing.get(&id),
+                thread.closed,
                 theme,
                 ladder,
-                open,
+            ));
+        let frames = design::plural(thread.frames, "frame", "frames");
+        let topic = detail.topics.get(&id).map(|topic| quoted(topic));
+        let model = detail.model(thread).map(|model| {
+            design::row_caption(model.to_owned(), ladder, theme)
+                .id(SharedString::from(format!("thread-{id}-model")))
+                .min_w_0()
+        });
+        let (badge, words) = match thread.closed {
+            true => (
+                closed_badge(format!("thread-{id}-state"), theme, ladder),
+                frames,
+            ),
+            false => (
+                state_badge(
+                    format!("thread-{id}-state"),
+                    thread_state(thread),
+                    theme,
+                    ladder,
+                ),
+                match thread_words(thread) {
+                    Some(words) => format!("{words} · {frames}"),
+                    None => frames,
+                },
+            ),
+        };
+        opening_row(
+            row_id,
+            glyph(lead, theme, ladder),
+            badged(
+                title,
+                Some(badge),
+                Some(topic.unwrap_or(words)),
+                theme,
+                ladder,
             )
-            .when(detail.bound.contains(&id), |row| {
-                row.aria_description(BOUND_WORDS)
-            })
+            .children(model),
+            Some(design::ago(roster.now, thread.last_time)),
+            theme,
+            ladder,
+            open,
+        )
+        .when(detail.bound.contains(&id), |row| {
+            row.aria_description(BOUND_WORDS)
         })
-        .collect();
+    })
+    .collect();
     let empty = detail.threads.is_empty().then(|| {
         design::quiet(no_sessions(detail.closed), theme)
             .text_type(ladder.secondary)
@@ -531,23 +531,25 @@ fn model_part(
             theme,
             ladder,
         ))
-        .children(detail.tools.iter().map(|tool| {
-            design::row(format!("tool-{}", tool.name), ladder, theme)
-                .child(
-                    design::mono(tool.name.clone())
-                        .text_type(ladder.code)
-                        .flex_1()
-                        .min_w_0(),
-                )
-                .when(tool.writes, |row| {
-                    row.child(
-                        div()
-                            .text_type(ladder.caption)
-                            .text_color(theme.muted)
-                            .child(format!("writes as {name}")),
+        .children(
+            view::keyed(&detail.tools, |tool| format!("tool-{}", tool.name)).map(|(id, tool)| {
+                design::row(id, ladder, theme)
+                    .child(
+                        design::mono(tool.name.clone())
+                            .text_type(ladder.code)
+                            .flex_1()
+                            .min_w_0(),
                     )
-                })
-        }))
+                    .when(tool.writes, |row| {
+                        row.child(
+                            div()
+                                .text_type(ladder.caption)
+                                .text_color(theme.muted)
+                                .child(format!("writes as {name}")),
+                        )
+                    })
+            }),
+        )
         .children(edit)
         .into_any_element()
 }

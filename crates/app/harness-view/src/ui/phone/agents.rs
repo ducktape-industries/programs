@@ -167,7 +167,7 @@ fn row(
     );
     let moved = last_moved(card).map(|time| design::ago(roster.now, time));
     opening_row(
-        format!("agent-{agent}"),
+        crate::ui::agent_row_id(card),
         agent_face(&card.name, picture, ladder.avatar, theme),
         words,
         moved,
