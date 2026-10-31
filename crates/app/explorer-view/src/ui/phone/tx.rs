@@ -19,7 +19,6 @@ use super::parts::{
     time_and_age, title_of,
 };
 
-const OP_KEY_W: Pixels = px(88.);
 const NEST_STEP: Pixels = px(16.);
 
 pub(super) fn tx(view: &Explorer, height: u64, position: u32, cx: Cx, k: &Look) -> AnyElement {
@@ -257,7 +256,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, k: &Look) -> Stateful<Div> {
                 .gap(space::LG)
                 .child(
                     data(field.label.clone())
-                        .w(OP_KEY_W)
+                        .w(design::widths::LABEL)
                         .flex_none()
                         .text_color(k.theme.muted),
                 )

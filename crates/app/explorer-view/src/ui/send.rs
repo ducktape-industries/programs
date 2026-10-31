@@ -120,7 +120,7 @@ fn described(view: &Explorer, said: &Description, cx: Cx, theme: &Theme) -> AnyE
             .gap_4()
             .child(
                 mono(field.label.clone())
-                    .w(OP_LABEL_W)
+                    .w(design::widths::LABEL)
                     .flex_shrink_0()
                     .text_color(theme.muted),
             )

@@ -26,11 +26,8 @@ const HEIGHT_W: Pixels = px(72.);
 const AGE_W: Pixels = px(36.);
 const MARK: Pixels = px(6.);
 const NEST_W: Pixels = px(20.);
-const LABEL_W: Pixels = px(110.);
-const OP_LABEL_W: Pixels = px(90.);
 const DEVICES_W: Pixels = px(90.);
 const COUNT_W: Pixels = px(60.);
-const SIDE_W: Pixels = px(380.);
 const LATEST_BLOCKS_W: Pixels = px(420.);
 const PAGE_AVATAR: Pixels = px(40.);
 
@@ -212,17 +209,12 @@ fn failed(sentence: &str, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement 
 }
 
 fn heading(id: &str, title: &str, right: Option<AnyElement>, theme: &Theme) -> Stateful<Div> {
-    div()
+    design::section(theme)
         .id(SharedString::from(id.to_string()))
-        .flex()
-        .items_center()
-        .gap_3()
-        .h(BAR_H)
-        .px_5()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(design::heading(format!("{id}-title"), title.to_owned(), 2, theme).flex_1())
-        .children(right)
+        .child(design::section_bar(
+            design::heading(format!("{id}-title"), title.to_owned(), 2, theme),
+            div().flex().items_center().gap_3().children(right),
+        ))
 }
 
 fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
@@ -755,21 +747,7 @@ fn verdict(applied: bool, theme: &Theme) -> (&'static str, Hsla, Hsla) {
 }
 
 fn field(label: &str, value: impl IntoElement, theme: &Theme) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .min_h(ROW_H)
-        .px_5()
-        .gap_4()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            mono(label.to_string())
-                .w(LABEL_W)
-                .flex_shrink_0()
-                .text_color(theme.muted),
-        )
-        .child(value)
+    design::fact(label.to_owned(), value, &design::POINTER, theme)
 }
 
 fn titled(kind: &str, title: String, theme: &Theme) -> impl IntoElement {

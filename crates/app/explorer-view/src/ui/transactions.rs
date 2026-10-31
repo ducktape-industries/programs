@@ -104,45 +104,49 @@ pub(super) fn tx(
                 .child(div().flex_1().child(titled("Transaction", title, theme)))
                 .children(copy.map(|copy| div().px_5().child(copy))),
         )
-        .child(field(
-            "Block",
-            link(
-                "explorer-tx-block".into(),
-                words::in_block(tx.height),
-                Route::Block(tx.height),
-                cx,
-                theme,
-            ),
-            theme,
-        ))
-        .children(
-            tx.receipt
-                .as_ref()
-                .map(|run| field("Status", status(run, "explorer-tx", theme, ladder), theme)),
+        .child(
+            design::section(theme)
+                .gap(design::space::XXS)
+                .child(field(
+                    "Block",
+                    link(
+                        "explorer-tx-block".into(),
+                        words::in_block(tx.height),
+                        Route::Block(tx.height),
+                        cx,
+                        theme,
+                    ),
+                    theme,
+                ))
+                .children(
+                    tx.receipt.as_ref().map(|run| {
+                        field("Status", status(run, "explorer-tx", theme, ladder), theme)
+                    }),
+                )
+                .child(field("Hash", mono(abi::hex(&tx.hash)), theme))
+                .child(field("From", from(view, tx, cx, theme), theme))
+                .child(field("Program", program, theme))
+                .child(field(
+                    "Anchor",
+                    link(
+                        "explorer-tx-anchor".into(),
+                        words::block(tx.anchor),
+                        Route::Block(tx.anchor),
+                        cx,
+                        theme,
+                    ),
+                    theme,
+                ))
+                .child(field(
+                    "Time",
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(date(tx.time))
+                        .child(mono(words::age(now, tx.time)).text_color(theme.faint)),
+                    theme,
+                )),
         )
-        .child(field("Hash", mono(abi::hex(&tx.hash)), theme))
-        .child(field("From", from(view, tx, cx, theme), theme))
-        .child(field("Program", program, theme))
-        .child(field(
-            "Anchor",
-            link(
-                "explorer-tx-anchor".into(),
-                words::block(tx.anchor),
-                Route::Block(tx.anchor),
-                cx,
-                theme,
-            ),
-            theme,
-        ))
-        .child(field(
-            "Time",
-            div()
-                .flex()
-                .gap_2()
-                .child(date(tx.time))
-                .child(mono(words::age(now, tx.time)).text_color(theme.faint)),
-            theme,
-        ))
         .child(div().h(design::space::LG))
         .child(
             div()
@@ -282,7 +286,7 @@ fn operation(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> impl IntoEle
                 .gap_4()
                 .child(
                     mono(field.label.clone())
-                        .w(OP_LABEL_W)
+                        .w(design::widths::LABEL)
                         .flex_shrink_0()
                         .text_color(theme.muted),
                 )
