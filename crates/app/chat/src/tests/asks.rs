@@ -202,6 +202,40 @@ fn a_notice_by_someone_asked_hides_none_of_their_answer() {
 }
 
 #[test]
+fn a_notice_whose_text_is_an_ask_waits_on_its_addressee_until_answered_or_deleted() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let notice = crate::Notice {
+        kind: "board".into(),
+        group: "J-779".into(),
+        subject: "J-779 waits on you".into(),
+        link: None,
+        status: crate::message::Status::Note,
+        detail: String::new(),
+        concerns: vec![2],
+    };
+    let waits = |message_id: &str| Op::NotifyWith {
+        channel_id: "general".into(),
+        message_id: message_id.into(),
+        thread: None,
+        notice: notice.clone(),
+        by: None,
+        text: Some("<@2> J-779 waits on you: update the Mac #ask".into()),
+    };
+    chat.ok(&ADA, waits("waits"));
+    assert_eq!(waiting(&chat, 2), [(1, 1, 1)]);
+    chat.post(&BO, "done", "updated", Some(1));
+    assert_eq!(waiting(&chat, 2), NONE);
+    chat.ok(&ADA, waits("again"));
+    assert_eq!(waiting(&chat, 2), [(3, 3, 1)]);
+    let delete = Op::DeleteMessage {
+        channel_id: "general".into(),
+        seq: 3,
+    };
+    chat.ok(&ADA, delete);
+    assert_eq!(waiting(&chat, 2), NONE);
+}
+
+#[test]
 fn an_open_ask_and_one_with_no_default_read_back() {
     let open = Ask {
         to: vec![2],
