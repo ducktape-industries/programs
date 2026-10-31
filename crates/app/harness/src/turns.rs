@@ -1755,10 +1755,15 @@ fn acknowledge(
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
+            let noted = (input.as_ref()).and_then(|input| crate::tools::noted(ctx, tool, input));
+            let text = match noted {
+                Some(note) => format!("{} {note}", crate::tools::NIL_ANSWER),
+                None => crate::tools::NIL_ANSWER.to_owned(),
+            };
             Body::Result {
                 call: call.to_owned(),
                 tool: tool.to_owned(),
-                text: crate::tools::NIL_ANSWER.to_owned(),
+                text,
                 failed: false,
             }
         }
