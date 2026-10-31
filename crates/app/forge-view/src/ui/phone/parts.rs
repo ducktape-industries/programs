@@ -35,7 +35,6 @@ const SMALL_ICON: Rems = design::rem(16.);
 /// A filter chip's height (`theme.ts` `size.chip`).
 pub(crate) const CHIP: Rems = design::rem(32.);
 /// The label column of a key/value row (`Facts.tsx` `KeyValue`).
-const KEY_W: Pixels = px(96.);
 /// A change row's state dot (`parts.tsx` `StateDot`).
 const DOT: Pixels = px(8.);
 /// A checkbox's or a radio's box, its edge, and what it draws when on
@@ -313,34 +312,15 @@ pub(crate) fn virtual_list(
     list::list(list_id, label, count, Some(scroll), forge, cx, open).child(rows)
 }
 
-/// A key/value row (`Facts.tsx` `KeyValue`): at least a control tall, the
-/// label `small` muted in its column, the value `small` beside it.
-// SDK gap: the kit's `KeyValue`; the SDK builds it later
 pub(crate) fn key_value(
     label: &str,
     value: impl IntoElement,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Div {
-    div()
+    design::section(theme)
         .w_full()
-        .min_h(ladder.control)
-        .flex()
-        .items_start()
-        .gap(design::space::LG)
-        .py(design::space::MD)
-        .px(design::space::BLOCK)
-        .border_b_1()
-        .border_color(theme.border)
-        .text_type(ladder.small)
-        .child(
-            div()
-                .w(KEY_W)
-                .flex_none()
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(div().flex_1().min_w(px(0.)).child(value))
+        .child(design::fact(label.to_owned(), value, ladder, theme))
 }
 
 /// A value in the data face: a hash, a ref, a number. The caller sizes it

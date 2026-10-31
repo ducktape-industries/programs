@@ -625,7 +625,10 @@ fn threads(
         .setup
         .as_ref()
         .and_then(|setup| setup.configured.compact_at());
-    let rows = detail.threads.iter().map(|(thread, _)| {
+    let threads = view::keyed(&detail.threads, |(thread, _)| {
+        format!("thread-{}", thread.id)
+    });
+    let rows = threads.map(|(row_id, (thread, _))| {
         let id = thread.id;
         let kept = detail.models.get(&id).and_then(|row| {
             let kept = row.kept.as_ref()?;
@@ -665,7 +668,7 @@ fn threads(
                 .id(SharedString::from(format!("thread-{id}-topic")))
                 .truncate()
         });
-        pressable(format!("thread-{id}"), &theme)
+        pressable(row_id, &theme)
             .when(thread.closed, |row| row.text_color(theme.muted))
             .when(detail.bound.contains(&id), |row| {
                 row.aria_description(BOUND_WORDS)

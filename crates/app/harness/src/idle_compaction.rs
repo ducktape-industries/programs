@@ -1,5 +1,5 @@
-//! A conversation left idle with a large Anthropic context compacts shortly before its prompt
-//! cache expires, so the wake that ends its wait caches a summary instead of the whole context.
+//! A conversation left idle with a large context compacts shortly before its provider's prompt
+//! cache expires, so the input that wakes it caches a summary instead of the whole context.
 use ::program::{Cause, Ctx, EntryId, Error, ExecCtx, QueryCtx};
 use abi::role::egress::DEFAULT_WAIT;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -7,11 +7,12 @@ use store::{Map, Set};
 
 use crate::agents::thread;
 use crate::resume::wake;
-use crate::state::{ARMED, ASKED, STREAMING};
+use crate::state::{ARMED, ASKED, CURRENT, STREAMING};
 use crate::usage::STARTS;
 use crate::{Asking, Context, ThreadRow};
 
-const CACHE_LIFETIME_MS: u64 = 60 * 60 * 1000;
+const ANTHROPIC_CACHE_LIFETIME_MS: u64 = 60 * 60 * 1000;
+const OPENAI_CACHE_LIFETIME_MS: u64 = 30 * 60 * 1000;
 const AHEAD_OF_EXPIRY_MS: u64 = 5 * 60 * 1000;
 pub(crate) const IDLE_COMPACTION_TOKENS: u64 = 100_000;
 
@@ -37,13 +38,13 @@ pub(crate) async fn arm(ctx: &Ctx, id: u64) -> Result<(), Error> {
     if CHECKS.get(ctx, &id)?.is_some() {
         return Ok(());
     }
-    if !idle(ctx, &thread(ctx, id)?)? {
+    let Some(lifetime) = idle_for(ctx, &thread(ctx, id)?)? else {
         return Ok(());
-    }
+    };
     let Some(started) = last_model_call(ctx, id)? else {
         return Ok(());
     };
-    let window_passed = ctx.env().time >= compact_from(started);
+    let window_passed = ctx.env().time >= compact_from(started, lifetime);
     if window_passed {
         return Ok(());
     }
@@ -52,8 +53,8 @@ pub(crate) async fn arm(ctx: &Ctx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn compact_from(started: u64) -> u64 {
-    started.saturating_add(CACHE_LIFETIME_MS - AHEAD_OF_EXPIRY_MS)
+fn compact_from(started: u64, lifetime: u64) -> u64 {
+    started.saturating_add(lifetime - AHEAD_OF_EXPIRY_MS)
 }
 
 pub(crate) async fn checked(ctx: &Ctx, id: u64) -> Result<(), Error> {
@@ -65,13 +66,13 @@ pub(crate) async fn checked(ctx: &Ctx, id: u64) -> Result<(), Error> {
         return Ok(());
     }
     CHECKS.remove(ctx, &id);
-    if !idle(ctx, &thread(ctx, id)?)? {
+    let Some(lifetime) = idle_for(ctx, &thread(ctx, id)?)? else {
         return Ok(());
-    }
+    };
     let Some(started) = last_model_call(ctx, id)? else {
         return Ok(());
     };
-    let compact_from = compact_from(started);
+    let compact_from = compact_from(started, lifetime);
     let (height, now) = (ctx.env().height, ctx.env().time);
     if now >= compact_from {
         DUE.insert(ctx, &id);
@@ -107,7 +108,15 @@ fn last_model_call(ctx: &QueryCtx, id: u64) -> Result<Option<u64>, Error> {
     Ok(turn.max(summary))
 }
 
-fn idle(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
+fn cache_lifetime(provider: &str) -> Option<u64> {
+    match crate::providers::spoken(provider) {
+        model_wire::anthropic::PROVIDER => Some(ANTHROPIC_CACHE_LIFETIME_MS),
+        model_wire::codex::PROVIDER => Some(OPENAI_CACHE_LIFETIME_MS),
+        _ => None,
+    }
+}
+
+fn idle_for(ctx: &QueryCtx, row: &ThreadRow) -> Result<Option<u64>, Error> {
     let open = !row.closed;
     let at_rest = row.asking == Asking::Idle;
     let no_call_running = row.open_calls == 0;
@@ -115,15 +124,19 @@ fn idle(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     let nothing_held = row.held == 0;
     let large =
         matches!(row.context, Context::Measured(tokens) if tokens >= IDLE_COMPACTION_TOKENS);
-    let cached_by_anthropic = ASKED.get(ctx, &row.id)?.is_some_and(|lane| {
-        crate::providers::spoken(&lane.provider) == model_wire::anthropic::PROVIDER
-    });
+    let lifetime = ASKED
+        .get(ctx, &row.id)?
+        .and_then(|lane| cache_lifetime(&lane.provider));
     let a_wait_is_armed = !ARMED.scan(ctx, ARMED.prefix_of(&row.id))?.is_empty();
     let a_stream_is_watched = !STREAMING
         .scan(ctx, STREAMING.prefix_of(&row.id))?
         .is_empty();
+    let bound_to_a_place = !row.place.is_empty();
+    let the_agents_current = CURRENT.get(ctx, &row.agent)? == Some(row.id);
     let changing_model = crate::model_change::active(ctx, row.id)?;
     let quiet = open && at_rest && no_call_running && nothing_unseen && nothing_held;
-    let woken_later = a_wait_is_armed || a_stream_is_watched;
-    Ok(quiet && large && cached_by_anthropic && woken_later && !changing_model)
+    let woken_later =
+        a_wait_is_armed || a_stream_is_watched || bound_to_a_place || the_agents_current;
+    let compacts = quiet && large && woken_later && !changing_model;
+    Ok(lifetime.filter(|_| compacts))
 }

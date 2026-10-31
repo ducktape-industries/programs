@@ -762,6 +762,41 @@ fn pick_takes_the_offer_with_the_most_room_then_the_one_free_longest() {
 }
 
 #[test]
+fn pick_takes_the_lowest_tier_first_even_over_the_offer_it_prefers() {
+    let world = world();
+    world.build(10, 1);
+    world.admit(KIND, Q_ACCOUNT);
+    world.offer(Q, offer_of("q", KIND, 3));
+    let rank = Op::Rank {
+        kind: KIND.into(),
+        provider: Q_ACCOUNT,
+        tier: 1,
+    };
+    world.act(OWNER, &rank).unwrap();
+    world.settle();
+    let (p, q) = (id(P_ACCOUNT, "p"), id(Q_ACCOUNT, "q"));
+    let mut preferring_q = spec();
+    preferring_q.needs.pin = Some(Pin::Prefer(q.clone()));
+    let made = world.act(ADA, &Op::Pick { spec: preferring_q }).unwrap();
+    let placement: Placement = abi::decode(&made).unwrap();
+    assert_eq!(
+        placement.offer, p,
+        "a lower tier comes before the preferred offer"
+    );
+    assert_eq!(
+        picked(&world, BO).offer,
+        p,
+        "a full lower tier still takes it"
+    );
+    world.act(P, &Op::Withdraw { name: "p".into() }).unwrap();
+    assert_eq!(
+        picked(&world, CY).offer,
+        q,
+        "the higher tier takes it once the lower is gone"
+    );
+}
+
+#[test]
 fn choice_names_the_offer_pick_takes_next_and_places_nothing() {
     let world = world();
     world.build(10, 1);
@@ -1350,10 +1385,24 @@ fn a_draining_offer_gone_silent_loses_its_work_and_stays_gone() {
     );
     let beat = Op::Beat {
         name: "p".into(),
-        free: 2,
-        readings: Vec::new(),
+        free: 0,
+        readings: vec![("weekly".into(), 97)],
     };
-    assert!(world.act(P, &beat).is_err());
+    world.act(P, &beat).unwrap();
+    let view = world.offer_view(id(P_ACCOUNT, "p"));
+    assert_eq!(
+        view.offer.state,
+        OfferState::Gone,
+        "a beat brings nothing back"
+    );
+    let readings = view.beat.map(|beat| beat.readings);
+    assert_eq!(
+        readings,
+        Some(vec![("weekly".into(), 97)]),
+        "its readings kept"
+    );
+    let after = world.request(BO, spec());
+    assert_eq!(world.state(after), RequestState::Queued, "it takes nothing");
 }
 
 #[test]

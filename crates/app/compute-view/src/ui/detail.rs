@@ -8,19 +8,7 @@ use super::runs::asked_from;
 use crate::{Card, Carded, Node, Offer, Run, running};
 
 fn line(label: &str, value: impl IntoElement, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .gap(design::space::MD)
-        .py(design::space::XXS)
-        .text_type(ladder.secondary)
-        .child(
-            div()
-                .w(design::rem(120.))
-                .flex_none()
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(div().flex_1().min_w(px(0.)).child(value))
+    design::fact(label.to_owned(), value, ladder, theme)
 }
 
 fn wrapped(text: impl Into<SharedString>) -> Div {
@@ -28,20 +16,12 @@ fn wrapped(text: impl Into<SharedString>) -> Div {
 }
 
 fn section(title: &str, ladder: &Ladder, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .pb(design::space::XS)
-                .text_type(ladder.caption)
-                .text_color(theme.muted)
-                .child(title.to_owned()),
-        )
+    design::section(theme).gap(design::space::XXS).child(
+        div()
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(title.to_owned()),
+    )
 }
 
 fn using_now(

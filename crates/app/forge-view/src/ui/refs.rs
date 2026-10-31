@@ -122,8 +122,8 @@ pub(crate) fn render(
     column.child(list.child(rows)).into_any_element()
 }
 
-const NAME_W: Pixels = px(200.);
-const TARGET_W: Pixels = px(100.);
+const NAME_W: view::Rems = design::widths::COLUMN;
+const TARGET_W: view::Rems = design::widths::LABEL;
 
 struct Marks {
     default: Vec<u8>,

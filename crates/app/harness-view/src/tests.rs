@@ -317,6 +317,7 @@ struct Net {
     budget: harness::BudgetReport,
     facts: Vec<harness::BudgetFact>,
     offers: Vec<resources::OfferView>,
+    ranks: Vec<(u64, u32)>,
     choice: resources::Choice,
     placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
@@ -473,6 +474,7 @@ impl Default for Net {
             budget: harness::BudgetReport::default(),
             facts: Vec::new(),
             offers: Vec::new(),
+            ranks: Vec::new(),
             choice: resources::Choice::Refused {
                 waiting: Vec::new(),
             },
@@ -959,6 +961,19 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     resources::Reply::Offers(page(net.offers.clone()))
                 }
                 resources::Query::Choice { .. } => resources::Reply::Choice(net.choice.clone()),
+                resources::Query::Admission { provider, .. } => {
+                    let ranked = net.ranks.iter().find(|(held, _)| held == &provider);
+                    resources::Reply::Admission(ranked.map(|(provider, tier)| {
+                        resources::Admission {
+                            admitted: resources::AdmittedRow {
+                                provider: *provider,
+                                by: 21,
+                                height: 1,
+                            },
+                            tier: *tier,
+                        }
+                    }))
+                }
                 other => panic!("unexpected resources query: {other:?}"),
             })
         });

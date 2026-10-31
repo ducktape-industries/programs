@@ -3,7 +3,10 @@
 use crate::contract::*;
 use crate::objects::{ObjectStore, object_not_held};
 use crate::ops::{cap, refusal_of};
-use crate::state::{load_repo, parse_oid, repo_hash, resolve};
+use crate::state::{
+    ACTIVITY, CHANGES, OPEN_CHANGES_BY_SOURCE, REFS, REPOS_WITH_OPEN_CHANGES_INDEXED,
+    STATUS_REQUIRED, STATUSES, load_repo, parse_oid, repo_hash, resolve, storage,
+};
 use ::program::Error;
 use ::program::{QueryCtx, invalid, not_found};
 use gitcore::{Commit, Hash, Kind, Mode, Objects, Oid, Signature, Tag, Tree};
@@ -472,4 +475,154 @@ fn counted(
         behind,
         mergeability,
     })
+}
+
+pub fn repo_cards(
+    ctx: &QueryCtx,
+    bounds: &Bounds,
+    listing: &Listing,
+) -> Result<PageResponse<RepoCard>, Error> {
+    ACTIVITY
+        .page_of(ctx, &(), listing)?
+        .try_map(|(_, name)| repo_card(ctx, bounds, name))
+}
+
+fn repo_card(ctx: &QueryCtx, bounds: &Bounds, name: String) -> Result<RepoCard, Error> {
+    let repo = load_repo(ctx, &name)?;
+    let refs = REFS.scan(ctx, REFS.prefix_of(&name))?;
+    let named = |kind: &[u8]| {
+        refs.iter()
+            .filter(|((_, reference), _)| reference.starts_with(kind))
+            .count() as u64
+    };
+    let head = refs
+        .iter()
+        .find(|((_, reference), _)| *reference == repo.settings.head)
+        .and_then(|(_, target)| head_commit(ctx, bounds, &name, target).ok());
+    Ok(RepoCard {
+        branches: named(b"refs/heads/"),
+        tags: named(b"refs/tags/"),
+        open_changes: open_changes(ctx, &name)?,
+        head,
+        name,
+        repo,
+    })
+}
+
+fn head_commit(
+    ctx: &QueryCtx,
+    bounds: &Bounds,
+    name: &str,
+    target: &[u8],
+) -> Result<HeadCommit, Error> {
+    let r = reading(ctx, name, bounds, bounds.tree_walk)?;
+    let mut id = Oid::from_bytes(r.hash, target).map_err(|e| storage(e.to_string()))?;
+    let commit = loop {
+        let object = r
+            .result(r.store.get(&id))?
+            .ok_or_else(|| object_not_held(id))?;
+        match object.kind {
+            Kind::Tag => id = r.result(Tag::parse(&object.body, r.hash))?.object,
+            Kind::Commit => break r.result(Commit::parse(&object.body, r.hash))?,
+            _ => return Err(invalid("expected a commit or a tag pointing to a commit")),
+        }
+    };
+    let oid = id.to_hex();
+    let summary = String::from_utf8_lossy(&commit.message)
+        .lines()
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    Ok(HeadCommit {
+        about: about(&r, &commit.tree).ok().flatten(),
+        summary: one_line(&summary),
+        author: signature(commit.author),
+        checks: required_checks(ctx, name, &oid)?,
+        oid,
+    })
+}
+
+fn open_changes(ctx: &QueryCtx, name: &str) -> Result<u64, Error> {
+    let name = name.to_owned();
+    if REPOS_WITH_OPEN_CHANGES_INDEXED.has(ctx, &name) {
+        let open = OPEN_CHANGES_BY_SOURCE.scan(ctx, OPEN_CHANGES_BY_SOURCE.prefix_of(&name))?;
+        return Ok(open.len() as u64);
+    }
+    Ok(CHANGES
+        .scan(ctx, CHANGES.prefix_of(&name))?
+        .into_iter()
+        .filter(|(_, change)| change.state == ChangeState::Open)
+        .count() as u64)
+}
+
+fn required_checks(ctx: &QueryCtx, name: &str, oid: &str) -> Result<Checks, Error> {
+    let mut checks = Checks::default();
+    let required = STATUS_REQUIRED.scan(ctx, STATUS_REQUIRED.prefix_of(&name.to_owned()))?;
+    for ((_, context), reporter) in required {
+        let row = (name.to_owned(), oid.to_owned(), reporter, context);
+        match STATUSES.get(ctx, &row)?.map(|status| status.state) {
+            Some(CheckState::Passed) => checks.passed += 1,
+            Some(CheckState::Failed | CheckState::Errored) => checks.failed += 1,
+            Some(CheckState::Pending) | None => checks.pending += 1,
+        }
+    }
+    Ok(checks)
+}
+
+const ONE_LINE: usize = 350;
+
+fn one_line(text: &str) -> String {
+    text.chars().take(ONE_LINE).collect()
+}
+
+fn about(r: &Reading, tree: &Oid) -> Result<Option<String>, Error> {
+    let readme = r.tree(tree)?.entries.into_iter().find(|entry| {
+        entry.mode == Mode::Regular && entry.name.to_ascii_lowercase().starts_with(b"readme")
+    });
+    let Some(readme) = readme else {
+        return Ok(None);
+    };
+    if r.result(r.store.header(&readme.id))?.len > r.bounds.blob_bytes {
+        return Ok(None);
+    }
+    let Some(object) = r.result(r.store.get(&readme.id))? else {
+        return Ok(None);
+    };
+    Ok(first_paragraph(&String::from_utf8_lossy(&object.body)).map(|about| one_line(&about)))
+}
+
+fn first_paragraph(text: &str) -> Option<String> {
+    let blocks = [
+        "#", "![", "[![", "<", "|", "```", "- ", "* ", "> ", "---", "===",
+    ];
+    let mut words = Vec::new();
+    for line in text.lines().map(str::trim) {
+        let prose = !line.is_empty() && !blocks.iter().any(|block| line.starts_with(block));
+        match (prose, words.is_empty()) {
+            (true, _) => words.push(line),
+            (false, true) => continue,
+            (false, false) => break,
+        }
+    }
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_paragraph;
+
+    #[test]
+    fn the_first_paragraph_skips_headings_badges_and_blocks_and_joins_its_lines() {
+        let readme = "# forge\n\n[![ci](x)](y)\n\nGit repositories on the network:\n**refs**, commits and changes.\n\nMore below.\n";
+        assert_eq!(
+            first_paragraph(readme).as_deref(),
+            Some("Git repositories on the network: **refs**, commits and changes.")
+        );
+        assert_eq!(first_paragraph("# Project\n"), None);
+        assert_eq!(
+            first_paragraph("- a list\n\nThen prose.").as_deref(),
+            Some("Then prose.")
+        );
+    }
 }

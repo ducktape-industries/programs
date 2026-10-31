@@ -1,46 +1,41 @@
-//! The node-less screen dumps: one tree per screen of the plan, light and
-//! dark, for the app's renderer (`ducktape-app --render-tree <json>`).
+//! The node-less screen export for the design canvas: each desktop and phone screen of the plan,
+//! light and dark, for the app's renderer (`FORGE_SCREEN_EXPORT=<dir>`).
 use super::{booted, change_screen, opened, refusal, roster_answer};
 use crate::Forge;
 use crate::api::Ask;
 use crate::state::ChangeTab;
-use view::Theme;
 use view::methods::Query;
-use view::testing::TestAppContext;
+use view::testing::{Screen, TestAppContext, export_screens};
 
 #[test]
 fn export_forge_screens() {
-    let Some(out) = ::view::testing::screens("FORGE_SCREEN_EXPORT", "forge-screens") else {
-        return;
-    };
-    let mut manifest = Vec::new();
-    for (index, state) in SCREENS.iter().enumerate() {
-        for dark in [false, true] {
-            let mut cx = screen(state);
-            if dark {
-                cx.set_global(Theme::dark());
-            }
-            let theme = if dark { "dark" } else { "light" };
-            let name = format!("{:02}-{state}-{theme}", index + 1);
-            std::fs::write(
-                out.join(format!("{name}.json")),
-                serde_json::to_vec(&cx.whole_frame()).unwrap(),
-            )
-            .unwrap();
-            manifest.push(serde_json::json!({
-                "name": name,
-                "theme": theme,
-                "width": 1180,
-                "height": 760,
-                "how": "TestAppContext + FakeHost over forge fixtures",
-            }));
-        }
+    export_screens(
+        "FORGE_SCREEN_EXPORT",
+        "forge-screens",
+        &SCREENS,
+        |state| screen(state.strip_prefix("phone-").unwrap_or(state)),
+        |frame| serde_json::to_vec(frame).unwrap(),
+    );
+}
+
+const fn desktop(name: &'static str, state: &'static str) -> Screen {
+    Screen {
+        name,
+        state,
+        width: 1180,
+        height: 760,
+        touch: false,
     }
-    std::fs::write(
-        out.join("manifest.json"),
-        serde_json::to_vec_pretty(&manifest).unwrap(),
-    )
-    .unwrap();
+}
+
+const fn phone(name: &'static str, state: &'static str) -> Screen {
+    Screen {
+        name,
+        state,
+        width: 390,
+        height: 844,
+        touch: true,
+    }
 }
 
 #[test]
@@ -50,25 +45,31 @@ fn the_blob_screen_opens_readme_from_the_code_tab() {
     assert!(cx.find("forge-blob-markdown").is_some(), "{:?}", cx.texts());
 }
 
-const SCREENS: [&str; 18] = [
-    "repos",
-    "repos-empty",
-    "repos-refused",
-    "code",
-    "blob",
-    "commits",
-    "commit",
-    "refs",
-    "settings",
-    "changes",
-    "change-conversation",
-    "change-files",
-    "editor",
-    "editor-definition",
-    "editor-choices",
-    "editor-find",
-    "editor-edit",
-    "editor-commit",
+const SCREENS: [Screen; 24] = [
+    desktop("01-repos", "repos"),
+    desktop("02-repos-empty", "repos-empty"),
+    desktop("03-repos-refused", "repos-refused"),
+    desktop("04-code", "code"),
+    desktop("05-blob", "blob"),
+    desktop("06-commits", "commits"),
+    desktop("07-commit", "commit"),
+    desktop("08-refs", "refs"),
+    desktop("09-settings", "settings"),
+    desktop("10-changes", "changes"),
+    desktop("11-change-conversation", "change-conversation"),
+    desktop("12-change-files", "change-files"),
+    desktop("13-editor", "editor"),
+    desktop("14-editor-definition", "editor-definition"),
+    desktop("15-editor-choices", "editor-choices"),
+    desktop("16-editor-find", "editor-find"),
+    desktop("17-editor-edit", "editor-edit"),
+    desktop("18-editor-commit", "editor-commit"),
+    phone("phone-repos", "phone-repos"),
+    phone("phone-code", "phone-code"),
+    phone("phone-commits", "phone-commits"),
+    phone("phone-commit", "phone-commit"),
+    phone("phone-changes", "phone-changes"),
+    phone("phone-change", "phone-change-conversation"),
 ];
 
 pub(super) const RUST_OID: &str = "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0de";
@@ -242,7 +243,7 @@ fn editor(state: &str) -> TestAppContext {
 
 fn screen(state: &str) -> TestAppContext {
     match state {
-        "repos" => booted("default").0,
+        "repos" => booted("many").0,
         "repos-empty" => booted("empty").0,
         "repos-refused" => {
             let mut cx = TestAppContext::new();

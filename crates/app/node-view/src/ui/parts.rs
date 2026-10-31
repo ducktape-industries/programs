@@ -1,72 +1,10 @@
-//! What every Nodes pane is built from: a ruled block and its title bar, a row of figures, a
-//! table's rows, a split bar and the tone a member's state reads in.
-use view::design::{Ladder, Tone};
+//! What the Nodes panes add to the kit: a table row that keeps its first columns on a phone, a
+//! split bar of two shares and the tone a member's state reads in.
+use view::design::{Column, Ladder, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::row::Status;
-
-pub(super) fn block(theme: &Theme) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
-        .py(design::space::MD)
-        .border_b_1()
-        .border_color(theme.border)
-}
-
-pub(super) fn bar(title: impl IntoElement, aside: impl IntoElement) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(design::space::MD)
-        .child(title)
-        .child(aside)
-}
-
-pub(super) fn head(
-    title: impl IntoElement,
-    status: Option<AnyElement>,
-    caption: String,
-    theme: &Theme,
-) -> Div {
-    bar(
-        div()
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .min_w_0()
-            .child(title)
-            .children(status),
-        design::quiet(caption, theme),
-    )
-}
-
-pub(super) fn figures(cells: Vec<AnyElement>, ladder: &Ladder) -> Div {
-    let columns = if ladder.touch { 2 } else { 4 };
-    let mut grid = div()
-        .flex()
-        .flex_col()
-        .gap(design::space::LG)
-        .pt(design::space::XS);
-    let mut cells = cells.into_iter().peekable();
-    while cells.peek().is_some() {
-        let mut line = div().flex().gap(design::space::LG);
-        for _ in 0..columns {
-            let cell = div().flex_1().min_w_0();
-            line = line.child(match cells.next() {
-                Some(figure) => cell.child(figure),
-                None => cell,
-            });
-        }
-        grid = grid.child(line);
-    }
-    grid
-}
 
 pub(super) fn table_row(
     id: impl Into<ElementId>,
@@ -80,18 +18,9 @@ pub(super) fn table_row(
         true => cells.len().min(wide),
         false => cells.len(),
     };
-    let line = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(design::space::MD)
-        .min_h(ladder.row)
-        .border_b_1()
-        .border_color(theme.border)
-        .text_type(ladder.secondary);
     let line = match header {
-        true => line.text_type(ladder.caption).text_color(theme.muted),
-        false => line,
+        true => design::table_head(ladder, theme).id(id).min_h(ladder.row),
+        false => design::table_row(id, ladder, theme),
     };
     line.children(
         cells
@@ -99,21 +28,13 @@ pub(super) fn table_row(
             .take(shown)
             .enumerate()
             .map(|(index, cell)| {
-                let weight = if index == 0 { FIRST } else { 1. };
-                grown(div().truncate().child(cell), weight)
+                let share = if index == 0 { FIRST } else { 1. };
+                design::cell(Column::Share(share), cell)
             }),
     )
 }
 
 const FIRST: f32 = 1.4;
-
-fn grown(element: Div, weight: f32) -> Div {
-    let mut element = element.min_w(px(0.));
-    element.style().flex_grow = Some(weight);
-    element.style().flex_shrink = Some(1.);
-    element.style().flex_basis = Some(px(0.).into());
-    element
-}
 
 pub(super) fn split(
     id: impl Into<ElementId>,
@@ -122,45 +43,14 @@ pub(super) fn split(
     reading: String,
     ladder: &Ladder,
     theme: &Theme,
-) -> Stateful<Div> {
+) -> Div {
     let [first, second] = parts.map(|part| part.clamp(0., 1.));
     let free = (1. - first - second).max(0.);
-    let track = div()
-        .flex()
-        .flex_1()
-        .min_w_0()
-        .h(design::space::LG)
-        .bg(theme.border)
-        .child(grown(div().h_full().bg(theme.foreground), first))
-        .child(grown(div().h_full().bg(theme.muted), second))
-        .child(grown(div().h_full(), free));
-    let reading = div()
-        .flex_none()
-        .text_color(theme.foreground)
-        .child(reading);
-    let line = div()
-        .id(id)
-        .flex()
-        .items_center()
-        .gap(design::space::MD)
-        .text_type(ladder.secondary);
-    match ladder.touch {
-        true => line
-            .flex_wrap()
-            .child(div().w_full().text_color(theme.muted).child(label))
-            .child(track)
-            .child(reading),
-        false => line
-            .child(
-                div()
-                    .w(design::rem(96.))
-                    .flex_none()
-                    .text_color(theme.muted)
-                    .child(label),
-            )
-            .child(track)
-            .child(reading),
-    }
+    let track = design::share_track(id, theme)
+        .child(design::share_part(first).bg(theme.foreground))
+        .child(design::share_part(second).bg(theme.muted))
+        .child(design::share_part(free));
+    design::share_row(label, track, reading, ladder, theme)
 }
 
 pub(super) fn share(part: u64, whole: u64) -> f32 {

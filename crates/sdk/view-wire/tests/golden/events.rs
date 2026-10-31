@@ -383,6 +383,7 @@ pub fn every_event() -> Vec<Event> {
                 opens_settings: true,
                 monitor_stopped: true,
                 track: TrackState::Up { subscribers: 2 },
+                audio: TrackState::Waiting,
             },
         },
         Event::Media {

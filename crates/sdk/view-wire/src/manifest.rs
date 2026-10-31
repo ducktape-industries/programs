@@ -10,7 +10,7 @@ pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 12] = [
+pub const LINES: [&str; 13] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -23,6 +23,7 @@ pub const LINES: [&str; 12] = [
     "width",
     "hosts",
     "root",
+    "group",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -163,6 +164,15 @@ pub fn sizes_root(text: &str) -> Option<u32> {
     text.split('\n').nth(11).and_then(canonical_positive_pixels)
 }
 
+pub fn group(text: &str) -> Option<String> {
+    let named = text.split('\n').nth(12).filter(|group| !group.is_empty());
+    named.filter(|group| is_group(group)).map(str::to_owned)
+}
+
+pub const fn is_group(group: &str) -> bool {
+    !has_control(group)
+}
+
 pub const fn is_icon(icon: &str) -> bool {
     icon.is_empty() || (crate::safe_asset_path(icon) && !has_control(icon))
 }
@@ -203,6 +213,11 @@ pub fn read_hosts(bytes: &[u8]) -> Vec<String> {
 #[cfg(feature = "manifest")]
 pub fn read_sizes_root(bytes: &[u8]) -> Option<u32> {
     manifest_section_text(bytes).and_then(sizes_root)
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_group(bytes: &[u8]) -> Option<String> {
+    manifest_section_text(bytes).and_then(group)
 }
 
 #[cfg(feature = "manifest")]
@@ -567,6 +582,24 @@ mod tests {
         }
         let manifest = Manifest::parse(&format!("{base}\n16")).unwrap();
         assert_eq!((manifest.min_width, manifest.width), (480, Some(1200)));
+    }
+
+    #[test]
+    fn a_manifest_names_its_group_and_one_built_before_it_names_none() {
+        let base = "ducktape.view.manifest\nApp\n\n\n480\n20\n\n\nnone\n\n\n13";
+        assert_eq!(
+            group(&format!("{base}\nMonitor")).as_deref(),
+            Some("Monitor")
+        );
+        assert_eq!(group(&format!("{base}\n")), None);
+        assert_eq!(group(base), None);
+        assert_eq!(
+            group(&format!("{base}\nMonitor\nlater")).as_deref(),
+            Some("Monitor")
+        );
+        assert_eq!(group(&format!("{base}\nMon\u{7}itor")), None);
+        assert!(Manifest::parse(&format!("{base}\nMonitor")).is_some());
+        assert!(!is_group("two\nlines"));
     }
 
     #[test]

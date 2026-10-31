@@ -236,8 +236,9 @@ PerfAsk = Struct { fields: NamedFields([("after", "Option<Seat>"), ("limit", "u3
 PerfPage = Struct { fields: NamedFields([("recording", "bool"), ("app_memory", "Option<u64>"), ("views", "Vec<ViewCost>"), ("next", "Option<Seat>")]) }
 Pick = Struct { fields: NamedFields([("multiple", "bool")]) }
 Picked = Struct { fields: NamedFields([("name", "String"), ("size", "u64"), ("file", "u64")]) }
-Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings")] }
+Place = Enum { tag_width: 1, variants: [(0, "Account", "Place__Account"), (1, "CameraSettings", "Place__CameraSettings"), (2, "MicrophoneSettings", "Place__MicrophoneSettings"), (3, "AddDevice", "Place__AddDevice")] }
 Place__Account = Struct { fields: Empty }
+Place__AddDevice = Struct { fields: Empty }
 Place__CameraSettings = Struct { fields: Empty }
 Place__MicrophoneSettings = Struct { fields: Empty }
 Placement = Struct { fields: NamedFields([("floating", "bool"), ("on_top", "bool")]) }
@@ -967,6 +968,7 @@ MediaState struct
   opens_settings: Bool
   monitor_stopped: Bool
   track: TypeName("TrackState")
+  audio: TypeName("TrackState")
 MediaStatus enum
   0 Starting: Unit
   1 Live: Unit
@@ -1249,6 +1251,7 @@ Node enum
     object_fit: TypeName("ImageObjectFit")
     on_state: Option(U32)
     publish: Option(TypeName("LiveTrack"))
+    audio: Option(TypeName("LiveTrack"))
 NodeId NewTypeStruct(U64)
 Orientation enum
   0 horizontal: Unit
@@ -1951,3 +1954,4 @@ tint
 width
 hosts
 root
+group

@@ -1,0 +1,133 @@
+//! Reading a network context's folder: its tree, its context.toml's sections and their texts.
+use ::program::{BlobId, Error, QueryCtx, code, unexpected_reply};
+use abi::role::identity::AccountNumber;
+
+use super::{ContextPiece as Piece, ContextTold as Told};
+
+pub(super) fn tree(ctx: &QueryCtx, root: &str) -> Result<Option<BlobId>, Error> {
+    let asked = files::Query::Stat {
+        path: root.to_owned(),
+        at: None,
+    };
+    let entry = match ctx.query(files::PROGRAM, &asked)? {
+        files::Reply::Stat { entry, .. } => entry,
+        other => return Err(unexpected_reply(files::PROGRAM, "Stat", &other)),
+    };
+    Ok(entry.and_then(|entry| match entry.node {
+        files::Node::Dir { tree, .. } => Some(tree),
+        files::Node::File { .. } | files::Node::Symlink { .. } => None,
+    }))
+}
+
+pub(super) fn context(ctx: &QueryCtx, root: &str, tree: BlobId) -> Result<Told, Error> {
+    let mut told = Told {
+        root: root.to_owned(),
+        tree,
+        pieces: Vec::new(),
+        entry_folders: Vec::new(),
+    };
+    let manifest = format!("{root}/context.toml");
+    let parsed = text(ctx, &manifest)?.map(|text| text.parse::<toml::Table>());
+    let table = match parsed {
+        Some(Ok(table)) => table,
+        Some(Err(error)) => {
+            told.pieces.push(problem(&manifest, &error.to_string()));
+            return Ok(told);
+        }
+        None => {
+            told.pieces.push(problem(&manifest, "is not there"));
+            return Ok(told);
+        }
+    };
+    let sections = table
+        .get("section")
+        .and_then(toml::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    for section in sections {
+        let field = |name: &str| {
+            section
+                .get(name)
+                .and_then(toml::Value::as_str)
+                .map(str::to_owned)
+        };
+        let name = field("name").unwrap_or_else(|| "context".to_owned());
+        if let Some(file) = field("file") {
+            let path = format!("{root}/{file}");
+            let said = text(ctx, &path)?.unwrap_or_else(|| format!("({path} is not there)"));
+            told.pieces.push(Piece {
+                section: name.clone(),
+                key: String::new(),
+                text: said,
+            });
+        }
+        if let Some(folder) = field("folder") {
+            let path = format!("{root}/{folder}");
+            told.entry_folders.push((name.clone(), path.clone()));
+            for (key, said) in entries(ctx, &path)? {
+                told.pieces.push(Piece {
+                    section: name.clone(),
+                    key,
+                    text: said,
+                });
+            }
+        }
+    }
+    Ok(told)
+}
+
+fn problem(path: &str, why: &str) -> Piece {
+    Piece {
+        section: "context".to_owned(),
+        key: String::new(),
+        text: format!("{path} {why}: the context's sections can't be read."),
+    }
+}
+
+fn text(ctx: &QueryCtx, path: &str) -> Result<Option<String>, Error> {
+    match crate::agents::read(ctx, path, None) {
+        Ok((_, bytes)) => Ok(Some(String::from_utf8_lossy(&bytes).trim().to_owned())),
+        Err(error) if error.code == code::NOT_FOUND => Ok(None),
+        Err(error) => Ok(Some(format!(
+            "({path} does not read: {})",
+            crate::calls::refusal(&error)
+        ))),
+    }
+}
+
+fn entries(ctx: &QueryCtx, folder: &str) -> Result<Vec<(String, String)>, Error> {
+    let asked = files::Query::List {
+        path: folder.to_owned(),
+        at: None,
+        page: store::PageRequest::every(),
+    };
+    let listing = match ctx.query(files::PROGRAM, &asked) {
+        Ok(files::Reply::Listing { entries, .. }) => entries,
+        Ok(other) => return Err(unexpected_reply(files::PROGRAM, "List", &other)),
+        Err(refused) if refused.code == code::NOT_FOUND => return Ok(Vec::new()),
+        Err(refused) => return Err(refused),
+    };
+    let mut entries = Vec::new();
+    for entry in listing.items {
+        let files::Node::File { .. } = entry.node else {
+            continue;
+        };
+        let name = entry.path.rsplit('/').next().unwrap_or_default();
+        let key = name.strip_suffix(".md").unwrap_or(name).to_owned();
+        let said = text(ctx, &entry.path)?.unwrap_or_default();
+        let who = match key.parse::<AccountNumber>() {
+            Ok(number) => agent_name(ctx, number)?,
+            Err(_) => key.clone(),
+        };
+        entries.push((key, format!("{who}: {said}")));
+    }
+    Ok(entries)
+}
+
+fn agent_name(ctx: &QueryCtx, number: AccountNumber) -> Result<String, Error> {
+    let profile = crate::agents::profile(ctx, number)?;
+    Ok(match profile {
+        Some(profile) => format!("{} (account {number})", profile.name),
+        None => format!("account {number}"),
+    })
+}

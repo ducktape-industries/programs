@@ -57,8 +57,13 @@ fn each_model_call_reads_the_configuration_at_the_head_and_its_turn_names_that_s
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request);
     assert_eq!(
-        sent["system"][0]["text"], "Answer in French.",
-        "the edit holds from the next call"
+        sent["system"][0]["text"], "Keep notes in /shared.",
+        "the conversation keeps the system prompt its cache holds"
+    );
+    let told = sent["messages"].to_string();
+    assert!(
+        told.contains("it now says:\\nAnswer in French."),
+        "the edit holds from the next call, told as a change: {told}"
     );
     chain.at(4, 0);
     model_says(
@@ -237,4 +242,22 @@ fn cards_hold_each_agents_card_and_its_conversations() {
         .collect();
     assert_eq!(asking, [thread]);
     assert!(listed.serving.is_some_and(|nodes| nodes > 0), "{listed:?}");
+}
+
+#[test]
+fn a_changed_system_prompt_is_told_as_the_lines_that_changed() {
+    let sent = vec!["One.\nTwo.".to_owned(), "Three.".to_owned()];
+    let fresh = vec![
+        "One.\nTwo, edited.".to_owned(),
+        "Three.".to_owned(),
+        "Four.".to_owned(),
+    ];
+    let told = crate::kept_system::changes(&sent, &fresh);
+    let expected = format!(
+        "{}\n\nWhere it said:\nTwo.\nit now says:\nTwo, edited.\n\nAfter the line:\nThree.\nit now also says:\nFour.",
+        crate::kept_system::CHANGED
+    );
+    assert_eq!(told, expected);
+    let back = crate::kept_system::changes(&sent, &sent);
+    assert_eq!(back, crate::kept_system::UNCHANGED);
 }

@@ -261,7 +261,8 @@ fn change_row(
     }
     let line = line.child(verdicts(&summary.verdicts, n, theme)).child(
         div()
-            .w(px(90.))
+            .w(design::widths::LABEL)
+            .flex_none()
             .flex()
             .justify_end()
             .child(quiet(words::comments(summary.comment_count), theme)),

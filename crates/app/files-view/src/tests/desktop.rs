@@ -1651,31 +1651,6 @@ fn a_text_file_not_named_markdown_is_not_drawn_as_one() {
     assert!(cx.find("files-markdown").is_none());
 }
 
-// `FILES_SCREEN_EXPORT=<dir>` writes the guide's page as the desktop draws
-// it, for the app's node-less renderer.
-#[test]
-fn export_markdown_screen() {
-    let Some(dir) = ::view::testing::screens("FILES_SCREEN_EXPORT", "files-screens") else {
-        return;
-    };
-    let net = with_guide();
-    let mut cx = desktop_at(&net, 1100.);
-    open_home(&mut cx);
-    cx.simulate_click("files/entry/docs");
-    cx.run_until_parked();
-    cx.simulate_click("files/entry/guide.md");
-    cx.run_until_parked();
-    let out = std::path::Path::new(&dir).join("desktop.json");
-    std::fs::write(out, serde_json::to_vec(&cx.whole_frame()).unwrap()).unwrap();
-    let (width, height) = cx.viewport();
-    let listed = serde_json::json!([{ "name": "desktop", "width": width as u32, "height": height as u32, "theme": "light" }]);
-    std::fs::write(
-        dir.join("desktop-manifest.json"),
-        serde_json::to_vec_pretty(&listed).unwrap(),
-    )
-    .unwrap();
-}
-
 #[test]
 fn a_file_whose_snapshot_was_pruned_between_two_reads_is_read_again_at_the_head() {
     let net = seeded();

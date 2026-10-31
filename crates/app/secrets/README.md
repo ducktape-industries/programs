@@ -17,7 +17,7 @@ The program reads none. A network names its vault gateway's public URL there, as
 
 - `read`: the value itself, over a direct connection to the gateway only.
 - `sign`: a signature by a `Key` secret; the key never leaves the vault.
-- `inject`: a value put into one run by an executor (the pods service). Both the executor and the account that asked for the run must be admitted.
+- `inject`: a value put into one run by an executor. Both the executor and the account that asked for the run must be admitted.
 
 Sharing is ownership: list an account on the policy (`ownership edit`), or link a policy that already lists the people meant. `Offer` only tells accounts, so the secret lists in their `Offered`; it grants nothing.
 

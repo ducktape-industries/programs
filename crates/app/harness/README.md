@@ -26,8 +26,9 @@ resource manual: each program the programs role runs, what its code's `ducktape.
 section says it is for (`tool_about`), and the names of its ops and queries from its
 schema, or why its declaration does not read. The text is kept with the roster (each
 program and its code) it was built from and built again when that roster differs, so
-a Set changes it with no hand edit, and a Set that changes no declaration leaves the
-prompt, and its cache, as it was.
+a Set changes it with no hand edit (a conversation already open is told the changed
+lines, as its system prompt is kept until its next summary), and a Set that changes no
+declaration leaves the prompt, and its cache, as it was.
 
 `forge_change` retains change metadata and returns a page of reviews with `next`.
 `limit` chooses the review page size on the first call; the continuation keeps it.
@@ -45,11 +46,15 @@ source data into chat citation blocks on the first post and subsequent streamed 
 A native provider citation marker without recorded source metadata stays unavailable;
 the reader does not infer a URL from its provider reference ID.
 
-`chat_ask` posts an ask as the agent: `to` (account numbers), a one-line `question`, no
-`options` or 2 to 4 (`label`, optional `detail`), and an optional `default` counted from 0.
-It writes the blocks `chat::asking::blocks` writes, so chat lists the ask in each addressee's
-`Asks` until they reply in its thread; input `chat::asking::check` refuses is refused at the
-call's check and never posted. It answers the ask's `channel` and `seq`.
+`chat_post` puts an agent's question to people as a chat ask, so chat lists it in each
+addressee's `Asks` until they reply in its thread. A post whose first line is `<@N>` mentions,
+one of them a user (not a program account), and then one line of question ending in `?` goes
+up with chat's `#ask` tag added. The optional `ask` field (`to`, a one-line `question`, no
+`options` or 2 to 4 with `label` and optional `detail`, an optional `default` counted from 0)
+writes the blocks `chat::asking::blocks` writes, ahead of any `text`; an ask
+`chat::asking::check` refuses is refused at the call's check and never posted. A post that
+names a user and asks something after its first line goes up plain, and the call's
+acknowledgement says to put the question first; one that goes up as an ask says so.
 
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
@@ -63,6 +68,22 @@ is bound to (none for an unbound one, such as its agent's inbox), whether that c
 its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
 they were at the post. Chat labels
 an agent's posts with this projection, and debug renderers show its turn facts.
+
+`ChannelTallies { channels, page }` lists every conversation, of any agent, bound to each
+chat channel named (`OpenThread`, `Bind`, and a `Renew` heir), by channel then conversation,
+each with its agent and what it spent itself (a branch's copied frames left out; null until
+tallied), a bounded page at a time; anyone may
+query it. Each binding adds a `by-channel/` row, and the rows stay after the conversation
+closes, so a finished job's room still lists everything spent in it. `IndexChannels { limit }`
+(anyone) adds the conversations bound before the rows were kept, at most `limit` conversations
+a block, booking itself for the next block until every conversation is read: a conversation
+opened bound (its title ends `, bound to <place>`) and each place it was bound to beside that.
+A branch keeps the tally of the frames it copied (`inherited-tally/`) as it is made; for one made
+before, the index counts its copied frames, at most `limit` a block (`inherited-tally-at`), and
+until then `ChannelTallies` answers its tally null.
+`ThreadPlaces { conversations, page }` names, for each conversation, its agent and the channel
+it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
+The Releases view reads both for the tokens a release's job spent.
 
 `files_read` and `forge_read` text slices (lines, headings and Rust items) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
@@ -146,7 +167,11 @@ own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the conversation, and how writes, tool calls and chat replies work. Harness
 reads the file at the head at each model call, and each turn it records names the files
-snapshot it read; a conversation keeps the `model`, `max_tokens`, `thinking`,
+snapshot it read. A conversation keeps the system blocks (opening files, prompt, manual,
+program list, tool-file notes) its first call after each summary sent, so its cached context
+stays valid: when they read differently at a later call, harness adds a post from the network
+naming the changed lines (each such post replaces the one before it), and the call after the
+next summary sends them as they read then; a conversation keeps the `model`, `max_tokens`, `thinking`,
 `compact_at` and `provider` of the first configuration harness could route
 for it (read as it opened, or, for a conversation already open when new harness code
 first runs, as that run reads its agent's), so an edit to those reaches only
@@ -273,9 +298,17 @@ resolves for an account: its configuration path, the configuration and its provi
 route, or what is wrong, and its current thread. Harness registers with `attribution` at
 its init, so a mention of the agent, a direct message to it, a chat notice that concerns
 it (which starts a turn at once, as a mention does), or a reply in a chat thread it
-started, replied in or was mentioned in (a light input where it listens or keeps the default
-notices, which rides its next turn and starts none, as a reaction does; a reply in a thread it
-has no part in reaches it only when it mentions it, even where it listens) reaches harness and continues the agent's one current thread,
+started, replied in or was mentioned in reaches harness, and `hearing` decides from the
+message itself whether it wakes the agent: a message wakes one agent at most. Tagged, it
+wakes the first agent harness runs that it tags; a later tagged agent's copy is held
+(`held-tag/`) and comes with that agent's next wake in the same thread, and the first is told
+whom else it tagged, so it hands the message on by tagging them. Untagged, it wakes only when
+a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
+thread, the agent it answers, kept per thread (`floor/`) from the messages harness hears and
+the agent's own posts: whom the message before it tagged, else that message's author, else,
+when the same author writes again, whom that one answered. An agent's untagged message wakes
+no one, and a reaction only ends a message wait; neither is delivered otherwise. A wake
+continues the agent's one current thread,
 whoever wrote it (a user of a linked network too, named `name@network`) and wherever
 (any channel, direct message or chat thread; the input names its author and its place,
 and the model answers each where it came from), when identity says the agent hears its
@@ -531,9 +564,11 @@ use and a result the API sends in a later turn; a read tool's result answers its
 result does. A thread due to compact with nothing settled since its last summary says so
 once in a notice and compacts at the next settled input. Anthropic caches every
 breakpoint for an hour (`ttl: 1h`), so a wait shorter than that wakes on a warm cache. A
-conversation that ends a pass idle (no turn, open call, unseen or held input) with a wait armed
-or a stream watched and an Anthropic context of at least 100k tokens books a check that paces
-itself toward 55 minutes after its last model call; if it is still idle then, it compacts, so
+conversation that ends a pass idle (no turn, open call, unseen or held input) that a wait, a
+watched stream, its place or being its agent's current conversation will wake, with a context
+of at least 100k tokens, books a check that paces itself toward 5 minutes before its
+provider's cache expires after its last model call (Anthropic's `ttl: 1h`; OpenAI's 30-minute
+minimum lifetime); if it is still idle then, it compacts, so
 the wake that ends its wait caches the summary instead of rewriting the whole context. Any
 input first runs a turn, which refreshes the cache, and the check moves to the new expiry. A server tool use that a later turn or input
 leaves unanswered is left out of requests and no longer holds a summary back; if the API finds the summary request
@@ -590,7 +625,14 @@ next input, and a fork carries what its source held. A chat room's rules (its `r
 meta: the text, or the content of the file a files path names) reach a conversation as
 one input ahead of the first message it hears from the room, and again once they or the
 file change, or once the conversation is summarized; a message the agent's choice for
-the room drops brings none. Beside its own tools, harness offers an agent each tool file
+the room drops brings none. The network's context (`SetContext { root }`: the validators' vote, or
+an account holding harness's name in programs, `programs::Query::Owner`) is the files folder whose
+`context.toml` lists `[[section]]`s, each a `name` with a `file` (its text) or a `folder` (an
+entry per agent, `<account>.md`). Each new turn reads the folder's tree: a conversation not
+told yet (new, or summarized since) gets every section as one input, one told at another tree
+gets only the pieces that changed or went, and nothing wakes for it; a folder gone missing
+leaves the last context read, and an agent with no entry of its own is asked to write one.
+Beside its own tools, harness offers an agent each tool file
 in `/shared/tools/` and in its `/home/<agent>/tools/` (`docs/tool-files.md`): TOML
 naming its input, scoped boolean branches, finite-list iteration, and the queries and ops
 it sends as the agent in their programs' own

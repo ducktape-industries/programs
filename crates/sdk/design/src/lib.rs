@@ -145,6 +145,11 @@ pub const ROOT: f64 = type_scale::BODY;
 pub mod width {
     pub const COMPACT_BELOW: f64 = 480.;
     pub const WIDE_FROM: f64 = 960.;
+    pub const NUMBER: f64 = 64.;
+    pub const LABEL: f64 = 120.;
+    pub const COLUMN: f64 = 140.;
+    pub const SIDE: f64 = 300.;
+    pub const DETAIL: f64 = 460.;
 }
 
 /// Corner radii, in pixels. The shell's canvas is square: a control, a

@@ -24,14 +24,7 @@ fn running_count(board: &Board) -> u64 {
 
 fn figures(offer: &Offer, ladder: &Ladder, theme: &Theme) -> Div {
     let used = use_of(&offer.nodes);
-    let mut row = div()
-        .flex()
-        .flex_wrap()
-        .gap(design::space::XL)
-        .px(design::space::BLOCK)
-        .py(design::space::LG)
-        .border_b_1()
-        .border_color(theme.border);
+    let mut cells: Vec<AnyElement> = Vec::new();
     for (id, label, part, whole, value, of) in measures(&used) {
         let fraction = share(part, whole);
         let note = match level(fraction) {
@@ -54,13 +47,7 @@ fn figures(offer: &Offer, ladder: &Ladder, theme: &Theme) -> Div {
             theme,
         )
         .note(note);
-        row = row.child(
-            div()
-                .flex_1()
-                .min_w(design::rem(140.))
-                .child(figure)
-                .child(meter),
-        );
+        cells.push(div().child(figure).child(meter).into_any_element());
     }
     let runs = design::figure(
         "figure-runs",
@@ -74,7 +61,8 @@ fn figures(offer: &Offer, ladder: &Ladder, theme: &Theme) -> Div {
         design::grouped(offer.assigned),
         design::grouped(offer.unrun)
     ));
-    row.child(div().flex_1().min_w(design::rem(140.)).child(runs))
+    cells.push(runs.into_any_element());
+    design::section(theme).child(design::figures(cells, ladder))
 }
 
 fn offer_head(offer: &Offer, height: u64, ladder: &Ladder, theme: &Theme) -> Div {
@@ -87,22 +75,20 @@ fn offer_head(offer: &Offer, height: u64, ladder: &Ladder, theme: &Theme) -> Div
         caption.push(names.join(", "));
     }
     caption.push(beat);
-    div()
-        .flex()
-        .items_center()
-        .gap(design::space::MD)
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(design::row_title(offer.name.clone(), ladder, theme))
-        .child(design::status(
-            "offer-state",
-            parts::said(&offer.state),
-            parts::offer_tone(&offer.state),
-            theme,
-        ))
-        .child(design::row_caption(caption.join(" · "), ladder, theme))
+    let state = design::status(
+        "offer-state",
+        parts::said(&offer.state),
+        parts::offer_tone(&offer.state),
+        theme,
+    );
+    design::section(theme).child(design::status_line(
+        design::row_title(offer.name.clone(), ladder, theme),
+        Some(state.into_any_element()),
+        Some(caption.join(" · ").into()),
+        None,
+        ladder,
+        theme,
+    ))
 }
 
 fn node_section(
@@ -113,13 +99,7 @@ fn node_section(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Div {
-    let mut shown = div()
-        .flex()
-        .flex_col()
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border);
+    let mut shown = design::section(theme);
     let asked: Vec<((u64, u32), nodes::Asked)> = offer
         .held
         .iter()
@@ -145,18 +125,12 @@ fn node_section(
         true => "Tap a run in a bar to open it.",
         false => "Each run's share of the node. Hover a run to see it, click to open it.",
     };
-    shown = shown.child(
-        div()
-            .flex()
-            .justify_between()
-            .gap(design::space::MD)
-            .child(design::row_title("Nodes", ladder, theme).flex_none())
-            .child(
-                design::row_caption(hint, ladder, theme)
-                    .min_w(px(0.))
-                    .truncate(),
-            ),
-    );
+    shown = shown.child(design::section_bar(
+        design::row_title("Nodes", ladder, theme).flex_none(),
+        design::row_caption(hint, ladder, theme)
+            .min_w(px(0.))
+            .truncate(),
+    ));
     if offer.nodes.is_empty() {
         return shown.child(design::quiet(
             "No load readings: its beat sends none yet.",
@@ -311,7 +285,7 @@ fn desktop(
     let height = board.height;
     let chosen = picked(view, board).cloned();
     let left = providers(board, chosen.as_ref(), None, ladder, theme, cx)
-        .w(design::rem(300.))
+        .w(design::widths::SIDE)
         .flex_none()
         .border_r_1()
         .border_color(theme.border);
@@ -369,7 +343,7 @@ fn desktop(
         body = body.child(
             div()
                 .id("compute-run")
-                .w(design::rem(460.))
+                .w(design::widths::DETAIL)
                 .flex_none()
                 .flex()
                 .flex_col()

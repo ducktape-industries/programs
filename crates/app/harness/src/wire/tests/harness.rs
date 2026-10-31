@@ -5,6 +5,7 @@ use ::program::{BlobId, Principal};
 use model_wire::anthropic::{self as adapter, Ask, Fold};
 
 use super::*;
+use crate::pictures::Look;
 use crate::{Body, Frame, ServerTool, Thinking};
 
 const MODEL: &str = "claude-sonnet-4-5";
@@ -202,13 +203,55 @@ fn conversation() -> Vec<(Role, Vec<Frame>)> {
     ]
 }
 
+fn failed_with_a_picture() -> (Vec<(Role, Vec<Frame>)>, Looks) {
+    let call = |id: &str, name: &str| Said::ToolUse {
+        id: id.into(),
+        name: name.into(),
+        input: "{}".into(),
+    };
+    let turn = Body::Turn {
+        model: MODEL.into(),
+        config: BlobId::Sha256([0; 32]),
+        said: vec![call("toolu_1", "gather"), call("toolu_2", "files_read")],
+        stop: Stop::ToolUse,
+        usage: Usage::default(),
+    };
+    let result = |call: &str, tool: &str, text: &str, failed: bool| Body::Result {
+        call: call.into(),
+        tool: tool.into(),
+        text: text.into(),
+        failed,
+    };
+    let looked = result("toolu_1", "gather", "one of its calls failed", true);
+    let read = result("toolu_2", "files_read", "read", false);
+    let groups = vec![
+        (Role::User, vec![post(1, "hi")]),
+        (Role::Assistant, vec![frame(2, turn)]),
+        (Role::User, vec![frame(3, looked), frame(4, read)]),
+    ];
+    let picture = Look::Image {
+        label: "/shared/shot.png".into(),
+        media: "image/png".into(),
+        part: BlobId::Sha256([1; 32]),
+    };
+    (groups, Looks::from([(3, vec![picture])]))
+}
+
 fn request(wire: Wire, header: &Header) -> String {
-    let groups = conversation();
+    request_of(wire, header, conversation(), &Looks::new())
+}
+
+fn request_of(
+    wire: Wire,
+    header: &Header,
+    groups: Vec<(Role, Vec<Frame>)>,
+    looks: &Looks,
+) -> String {
     let mut text = super::header(wire, header);
     let count = groups.len();
     for (at, (role, frames)) in groups.into_iter().enumerate() {
         let (first, last) = (at == 0, at + 1 == count);
-        let shown = (&Looks::new(), &Foreign::new());
+        let shown = (looks, &Foreign::new());
         text.push_str(&message(
             wire,
             role,
@@ -239,5 +282,34 @@ fn a_turn_reaches_anthropic_through_the_adapter_as_anthropics_own_wire_writes_it
         serde_json::from_str(&request(Wire::AnthropicMessages, &header)).unwrap();
     let asked: model_wire::Request =
         serde_json::from_str(&request(Wire::Harness, &header)).unwrap();
+    assert_eq!(adapter::body(&asked, Ask::Turn), own);
+}
+
+#[test]
+fn a_failed_result_with_a_picture_answers_in_words_and_shows_the_picture_after_the_results() {
+    let system = ["You keep notes.".to_owned()];
+    let header = Header {
+        name: MODEL,
+        max_tokens: 1024,
+        thinking: None,
+        server_tools: &[],
+        system: &system,
+        file_tools: &[],
+        cache_key: "7",
+    };
+    let (groups, looks) = failed_with_a_picture();
+    let own = request_of(Wire::AnthropicMessages, &header, groups.clone(), &looks);
+    let own: serde_json::Value = serde_json::from_str(&own).unwrap();
+    let content = own["messages"][2]["content"].as_array().unwrap();
+    let kinds: Vec<&str> = content
+        .iter()
+        .map(|block| block["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["tool_result", "tool_result", "text", "image"]);
+    assert_eq!(content[0]["is_error"], true);
+    assert_eq!(content[0]["content"], "one of its calls failed");
+    assert_eq!(content[2]["text"], "/shared/shot.png");
+    let asked = request_of(Wire::Harness, &header, groups, &looks);
+    let asked: model_wire::Request = serde_json::from_str(&asked).unwrap();
     assert_eq!(adapter::body(&asked, Ask::Turn), own);
 }

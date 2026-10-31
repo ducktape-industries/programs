@@ -489,6 +489,29 @@
       }
     ],
     [
+      "Checks",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "passed",
+                "u64"
+              ],
+              [
+                "failed",
+                "u64"
+              ],
+              [
+                "pending",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CollectPhase",
       {
         "enum": {
@@ -1329,6 +1352,37 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HeadCommit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "oid",
+                "String"
+              ],
+              [
+                "summary",
+                "String"
+              ],
+              [
+                "author",
+                "GitSignature"
+              ],
+              [
+                "checks",
+                "Checks"
+              ],
+              [
+                "about",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -2718,6 +2772,26 @@
       }
     ],
     [
+      "Option<HeadCommit>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "HeadCommit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ListPage>",
       {
         "enum": {
@@ -3167,6 +3241,29 @@
       }
     ],
     [
+      "PageResponse<RepoCard>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<RepoCard>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<RepoInfo>",
       {
         "struct": {
@@ -3493,6 +3590,11 @@
               35,
               "StatusRequired",
               "Query__StatusRequired"
+            ],
+            [
+              36,
+              "RepoCards",
+              "Query__RepoCards"
             ]
           ]
         }
@@ -3954,6 +4056,21 @@
       }
     ],
     [
+      "Query__RepoCards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Repos",
       {
         "struct": {
@@ -4310,6 +4427,11 @@
               32,
               "StatusRequired",
               "Reply__StatusRequired"
+            ],
+            [
+              33,
+              "RepoCards",
+              "Reply__RepoCards"
             ]
           ]
         }
@@ -4745,6 +4867,25 @@
       }
     ],
     [
+      "Reply__RepoCards",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "page",
+                "PageResponse<RepoCard>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Repos",
       {
         "struct": {
@@ -4918,6 +5059,41 @@
               [
                 "last_activity",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RepoCard",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "repo",
+                "Repo"
+              ],
+              [
+                "branches",
+                "u64"
+              ],
+              [
+                "tags",
+                "u64"
+              ],
+              [
+                "open_changes",
+                "u64"
+              ],
+              [
+                "head",
+                "Option<HeadCommit>"
               ]
             ]
           }
@@ -5724,6 +5900,19 @@
       {
         "sequence": {
           "elements": "RefName",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RepoCard>",
+      {
+        "sequence": {
+          "elements": "RepoCard",
           "length_range": {
             "end": 4294967295,
             "start": 0

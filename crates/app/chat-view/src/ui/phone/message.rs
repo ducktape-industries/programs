@@ -350,14 +350,28 @@ fn body(
                 .into_any_element(),
         ],
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
-        (None, false) => rich::blocks(chat, message, pane, cx, theme, ladder),
+        (None, false) => {
+            let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
+            let column = || div().flex().flex_col().gap(design::space::XXS);
+            vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
+        }
     };
+    let fold = crate::folds::toggle(chat, pane, message).map(|said| {
+        let control = Control::Fold(message.id.clone());
+        let click = crate::ui::message::acts(pane, message.seq, message.rev, control, cx);
+        let id = format!("chat-message-{}-fold-toggle", message.id);
+        let button = design::button(id, said, ladder, theme, click)
+            .kind(design::Kind::Quiet)
+            .small();
+        div().flex().child(button)
+    });
     div()
         .flex()
         .flex_col()
         .gap(design::space::XXS)
         .when(message.pending, |body| body.opacity(FADED))
         .children(said)
+        .children(fold)
         .children((message.edited && !message.deleted).then(|| {
             div()
                 .text_type(ladder.caption)

@@ -4,7 +4,7 @@ use view::design::{Ladder, Series, Span};
 use view::prelude::*;
 use view::{Div, Stateful};
 
-use super::{parts, processing};
+use super::processing;
 use crate::health::{Range, Sample, Series as Window};
 use crate::row::Status;
 use crate::words::{self, EpochPlace};
@@ -18,7 +18,9 @@ pub(super) fn render(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Cont
         Some(status) => pane
             .child(summary(view, &status, ladder, theme))
             .child(history(view, &status, ladder, theme, cx)),
-        None => pane.child(parts::block(theme).child(design::quiet(words::READING_STATUS, theme))),
+        None => {
+            pane.child(design::section(theme).child(design::quiet(words::READING_STATUS, theme)))
+        }
     };
     div().child(pane.children(motions::sections(view, cx, theme, ladder)))
 }
@@ -87,13 +89,15 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         true => design::Tone::Good,
         false => design::Tone::Danger,
     };
-    let head = parts::head(
+    let head = design::status_line(
         design::row_title(status.chain_id.clone(), ladder, theme),
         Some(
             design::status("nodes-pane-pulse", words::pulse(answering), tone, theme)
                 .into_any_element(),
         ),
-        caption.join(" · "),
+        None,
+        Some(caption.join(" · ").into()),
+        ladder,
         theme,
     );
     let height = design::figure(
@@ -172,10 +176,10 @@ fn summary(view: &Nodes, status: &NodeStatus, ladder: &Ladder, theme: &Theme) ->
         .into_any_element(),
         validators.into_any_element(),
     ];
-    parts::block(theme)
+    design::section(theme)
         .id("nodes-status")
         .child(head)
-        .child(parts::figures(cells, ladder))
+        .child(design::figures(cells, ladder))
 }
 
 fn throughput(view: &Nodes) -> (String, String) {
@@ -273,10 +277,12 @@ fn history(
             .kind(design::Kind::Quiet)
             .small(),
         );
-    let block = parts::block(theme).id("nodes-health").child(parts::bar(
-        design::row_title(words::HISTORY, ladder, theme),
-        controls,
-    ));
+    let block = design::section(theme)
+        .id("nodes-health")
+        .child(design::section_bar(
+            design::row_title(words::HISTORY, ladder, theme),
+            controls,
+        ));
     match &view.health.data {
         Loadable::Ready(window) | Loadable::Reloading(window, _) => {
             charts(view, window, status, block, ladder, theme, cx)

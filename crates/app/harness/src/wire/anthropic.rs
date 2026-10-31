@@ -170,6 +170,21 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
             "content": problem,
         })],
         Body::Result {
+            call,
+            text,
+            failed: true,
+            ..
+        } if looks.iter().any(|look| matches!(look, Look::Image { .. })) => {
+            let mut blocks = vec![json!({
+                "type": "tool_result",
+                "tool_use_id": call,
+                "is_error": true,
+                "content": text,
+            })];
+            blocks.extend(looks.iter().flat_map(seen));
+            blocks
+        }
+        Body::Result {
             call, text, failed, ..
         } => vec![json!({
             "type": "tool_result",
@@ -209,9 +224,9 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
 
 fn seen(look: &Look) -> Vec<Value> {
     match look {
-        Look::Image { label, media, data } => vec![
+        Look::Image { label, media, part } => vec![
             json!({ "type": "text", "text": label }),
-            json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": data } }),
+            json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } }),
         ],
         Look::Words(text) => vec![json!({ "type": "text", "text": text })],
     }
@@ -313,13 +328,14 @@ pub(crate) fn message(
     last: bool,
 ) -> String {
     let none: Vec<Look> = Vec::new();
-    let mut content: Vec<Value> = frames
+    let (mut content, beside): (Vec<Value>, Vec<Value>) = frames
         .iter()
         .flat_map(|frame| {
             let shown = looks.get(&frame.seq).unwrap_or(&none);
             blocks(&frame.body, shown, foreign.contains(&frame.seq))
         })
-        .collect();
+        .partition(|block| block["type"] == "tool_result");
+    content.extend(beside);
     if content.is_empty() {
         content.push(json!({ "type": "text", "text": "(nothing)" }));
     }

@@ -197,7 +197,7 @@ fn header(
     });
     let direct = chat::is_direct(&room.id);
     let peer = chat.dm_peer();
-    let mut title = div().flex().items_center().gap_2();
+    let mut title = div().flex().items_center().gap(design::space::SM);
     let picture = chat.dm_peer_picture(cx);
     if direct {
         let (name, agent) = peer.clone().unwrap_or((name.clone(), false));
@@ -213,8 +213,8 @@ fn header(
     title = title.child(
         div()
             .id("chat-room-title")
-            .text_size(design::text::SECTION)
-            .font_weight(view::FontWeight::SEMIBOLD)
+            .text_type(ladder.body)
+            .font_weight(view::FontWeight::MEDIUM)
             .role(Role::Heading)
             .aria_level(2)
             .child(match (direct, peer) {
@@ -264,25 +264,20 @@ fn header(
             .text_color(theme.muted)
             .child(line)
     });
-    div()
-        .id("chat-room-header")
+    let named = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(design::space::XXS)
+        .child(title)
+        .children(unanswered)
+        .children(seal_line)
+        .children(super::widget::line(chat, theme, ladder));
+    let buttons = div()
         .flex()
         .items_center()
-        .gap_2()
-        .p_3()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .child(title)
-                .children(unanswered)
-                .children(seal_line)
-                .children(super::widget::line(chat, theme, ladder)),
-        )
+        .gap(design::space::SM)
         .children(super::widget::side_button(chat, cx, theme, ladder))
         .child(button(
             "chat-room-details",
@@ -294,7 +289,10 @@ fn header(
             ladder,
             theme,
             details,
-        ))
+        ));
+    design::section(theme)
+        .id("chat-room-header")
+        .child(design::section_bar(named, buttons))
 }
 
 fn no_room(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> AnyElement {

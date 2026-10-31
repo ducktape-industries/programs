@@ -97,6 +97,7 @@ impl View for Nodes {
     const DESCRIPTION: &'static str = "The network this app talks to: its height and history, every member, with how far each validator's signature is from the tip, this node's storage and traffic, and the validators' vote.";
     const ICON: &'static str = "icons/server.svg";
     const TINT: Tint = Tint::Blue;
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -354,7 +355,6 @@ impl Nodes {
     }
 }
 
-#[cfg(feature = "export")]
 export_view!(Nodes);
 
 #[cfg(test)]

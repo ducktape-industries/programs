@@ -28,16 +28,8 @@ pub struct Reacted {
 }
 
 pub(crate) fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber> + '_ {
-    blocks
-        .iter()
-        .flat_map(|block| match block {
-            Block::Paragraph(spans) | Block::Quote(spans) => spans.as_slice(),
-            Block::Code { .. }
-            | Block::Divider
-            | Block::Attachment(_)
-            | Block::Notice(_)
-            | Block::Citations(_) => &[],
-        })
+    crate::every_block(blocks)
+        .flat_map(Block::spans)
         .flat_map(|span| &span.marks)
         .filter_map(|mark| match mark {
             Mark::Mention(Principal::Account(number)) => Some(*number),

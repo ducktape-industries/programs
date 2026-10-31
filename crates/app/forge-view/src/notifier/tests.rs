@@ -19,7 +19,7 @@ fn summary(n: u64) -> ChangeSummary {
         from: Revision::Ref(b"refs/heads/feature".to_vec()),
         into: b"refs/heads/main".to_vec(),
         title: "Faster builds".into(),
-        author: Principal::Account(3),
+        author: Principal::Account(if n == 9 { 9 } else { 3 }),
         state: ChangeState::Open,
         updated_height: 1,
         review_count: 0,
@@ -73,6 +73,17 @@ impl World {
             }
         });
         let kept = self.kept.clone();
+        host.handle::<view::methods::Query<identity::Identity>>(|query| match query {
+            identity::Query::Profile { number: 3 } => {
+                Ok(identity::Reply::Profile(Some(identity::Profile {
+                    number: 3,
+                    name: "Rae".into(),
+                    kind: identity::Kind::User,
+                })))
+            }
+            identity::Query::Profile { .. } => Ok(identity::Reply::Profile(None)),
+            query => panic!("unexpected identity query: {query:?}"),
+        });
         host.handle::<StoreGet>(move |key| Ok(kept.borrow().get(&key).cloned()));
         let kept = self.kept.clone();
         host.handle::<StoreSet>(move |(key, value)| {
@@ -105,7 +116,7 @@ fn posts(notifier: &TestNotifier<ForgeNotices>) -> Vec<(String, String)> {
         .collect()
 }
 
-const REQUESTED: &str = "Your review is requested";
+const REQUESTED: &str = "Rae asks for your review";
 
 #[test]
 fn a_review_request_is_one_notice_announced_once() {
@@ -172,4 +183,33 @@ fn the_notifier_follows_forge_and_never_chat() {
     assert!(host.stream::<Changes<forge::Forge>>().subscribed());
     let chat = host.stream::<Changes<chat::Chat>>().subscribed();
     assert!(!chat, "replies are chat's to tell");
+}
+
+#[test]
+fn a_request_waits_until_its_review_is_settled() {
+    let world = World::default();
+    let mut notifier = world.start();
+    world.block(&mut notifier, vec![(3, true, 0)]);
+    let seen = |notifier: &TestNotifier<ForgeNotices>| {
+        notifier.host().requests::<view::methods::NotifySeen>()
+    };
+    assert!(notifier.host().requests::<NotifyPost>()[0].attention);
+    assert!(seen(&notifier).is_empty());
+
+    world.block(&mut notifier, vec![(3, false, 0)]);
+    assert_eq!(seen(&notifier), ["web#3"]);
+    world.block(&mut notifier, Vec::new());
+    assert_eq!(seen(&notifier).len(), 1, "settled once");
+}
+
+#[test]
+fn an_author_with_no_profile_is_named_by_number() {
+    let world = World::default();
+    let mut notifier = world.start();
+    world.block(&mut notifier, vec![(9, true, 0)]);
+    let titles: Vec<String> = posts(&notifier)
+        .into_iter()
+        .map(|(title, _)| title)
+        .collect();
+    assert_eq!(titles, ["account 9 asks for your review"]);
 }

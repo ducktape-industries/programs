@@ -31,7 +31,13 @@ pub fn render(
                 .items_center()
                 .gap_1()
                 .p_2()
-                .child(search(chat, cx, theme, ladder)),
+                .child(search(chat, cx, theme, ladder))
+                .child(crate::folds::gear(
+                    "chat-sidebar-settings",
+                    ladder,
+                    theme,
+                    cx,
+                )),
         )
         .child(rooms(chat, cx, theme, ladder))
 }
@@ -478,9 +484,6 @@ fn line_row(
 // A folder's chevron, the smallest box a pointer presses (the door's AX-017).
 const FOLD: Pixels = px(24.);
 
-// A folder's row: its `/` in the lead column, where a room's `#` goes, and its name, flush with the
-// rooms beside it; while it is closed how many rooms inside are unread, and its chevron at the row's end. A folder named as a channel is that channel's row too: a press
-// opens the channel, and the chevron opens or closes it.
 #[allow(clippy::too_many_arguments)]
 fn folder_row(
     chat: &Chat,
@@ -527,10 +530,7 @@ fn folder_row(
         .hover(|s| s.bg(theme.sidebar_raised))
         .when(active && !selected, |row| row.bg(theme.sidebar_raised))
         .aria_selected(selected)
-        .when_some(landing, |row, after| lands(row, after, theme))
-        .when(folder.unread > 0, |row| {
-            row.aria_description(words::unread_rooms(folder.unread))
-        });
+        .when_some(landing, |row, after| lands(row, after, theme));
     let (row, glyph) = match own {
         // the chevron is a press of its own, which the row's leaves alone
         Some(own) => {
@@ -563,13 +563,12 @@ fn folder_row(
     };
     let mut row = row
         .children((0..folder.depth).map(|_| design::lead(div())))
-        .child(design::lead(
-            div().text_color(theme.sidebar_muted).child("/"),
-        ))
         .child(
             div()
                 .flex_1()
                 .truncate()
+                .text_size(design::text::CAPTION)
+                .font_weight(view::FontWeight::MEDIUM)
                 .text_color(if unread || folder.unread > 0 {
                     theme.sidebar_foreground
                 } else {
@@ -577,13 +576,12 @@ fn folder_row(
                 })
                 .child(folder.name.to_owned()),
         );
-    if own.is_some_and(|own| own.channel.members_only()) {
-        row = row.child(
-            div()
-                .text_size(design::text::CAPTION)
-                .text_color(theme.sidebar_muted)
-                .child(words::MEMBERS_ONLY),
-        );
+    let members_only = own.is_some_and(|own| own.channel.members_only());
+    if let Some(described) = words::folder_described(members_only, folder.unread) {
+        row = row.aria_description(described);
+    }
+    if members_only {
+        row = row.child(design::icon("lock", ladder.icon_row).text_color(theme.sidebar_muted));
     }
     if folder.unread > 0 {
         row = row.child(super::badge(
@@ -639,8 +637,6 @@ fn channel_row(
     .into_any_element()
 }
 
-// A channel's row: an empty lead column for each folder it sits in, then its `#`, its name,
-// Members only and the unread dot; an accent edge where a held row lands on it.
 #[allow(clippy::too_many_arguments)]
 fn channel_button(
     chat: &Chat,
@@ -658,6 +654,21 @@ fn channel_button(
         chat.choose(id.clone(), cx)
     });
     let unread = chat.unread(info) && !selected;
+    let shown = label(&info.channel.name);
+    let (name, about) = shown.split_once(" · ").unwrap_or((shown, ""));
+    let named = div()
+        .flex()
+        .flex_col()
+        .child(div().truncate().child(name.to_owned()))
+        .when(!about.is_empty(), |named| {
+            named.child(
+                div()
+                    .truncate()
+                    .text_size(design::text::CAPTION)
+                    .text_color(theme.sidebar_muted)
+                    .child(about.to_owned()),
+            )
+        });
     let mut row = div()
         .id(format!("chat-sidebar-channel-{}", info.channel.id))
         .flex()
@@ -691,15 +702,12 @@ fn channel_button(
                 } else {
                     theme.sidebar_muted
                 })
-                .child(label(&info.channel.name).to_owned()),
+                .child(named),
         );
     if info.channel.members_only() {
-        row = row.child(
-            div()
-                .text_size(design::text::CAPTION)
-                .text_color(theme.sidebar_muted)
-                .child(words::MEMBERS_ONLY),
-        );
+        row = row
+            .aria_description(words::MEMBERS_ONLY)
+            .child(design::icon("lock", design::POINTER.icon_row).text_color(theme.sidebar_muted));
     }
     if unread {
         row = row.child(

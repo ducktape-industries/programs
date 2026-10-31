@@ -2591,6 +2591,7 @@ dependencies = [
  "forge",
  "ownership",
  "program",
+ "scheduler",
  "store",
 ]
 
@@ -2925,7 +2926,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.10"
-source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=f15789e9324135448adc6e59e69ea12e91edb29a#f15789e9324135448adc6e59e69ea12e91edb29a"
+source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=e6e76cf07eabda8c24049dc416d051d2af961b3c#e6e76cf07eabda8c24049dc416d051d2af961b3c"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3051,7 +3052,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-scheduler"
 version = "0.3.10"
-source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=f15789e9324135448adc6e59e69ea12e91edb29a#f15789e9324135448adc6e59e69ea12e91edb29a"
+source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=e6e76cf07eabda8c24049dc416d051d2af961b3c#e6e76cf07eabda8c24049dc416d051d2af961b3c"
 dependencies = [
  "async-task",
  "backtrace",
@@ -5474,6 +5475,24 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "releases-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "actions",
+ "chat",
+ "ducklink",
+ "forge",
+ "forge-review-chat",
+ "harness",
+ "identity",
+ "programs",
+ "serde",
+ "serde_json",
+ "view",
+]
 
 [[package]]
 name = "reqwest"

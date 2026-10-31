@@ -547,6 +547,7 @@ fn axis_words(at: u64, step: u64) -> String {
 }
 
 fn chart(
+    id: ElementId,
     plot: Plot,
     step: u64,
     cx: &mut Context<Agents>,
@@ -616,7 +617,7 @@ fn chart(
         .flatten()
         .map(|at| div().child(axis_words(at, step)));
     div()
-        .id(SharedString::from(format!("usage-chart-{}", plot.key)))
+        .id(id)
         .flex()
         .flex_col()
         .gap(space::XS)
@@ -1110,10 +1111,11 @@ pub(crate) fn metrics(
             .child(note)
     });
     let step = data.step;
-    let charts: Vec<_> = plots(data, theme)
-        .into_iter()
-        .map(|plot| chart(plot, step, cx, theme, ladder).into_any_element())
-        .collect();
+    let charts: Vec<_> = view::keyed(plots(data, theme), |plot| {
+        format!("usage-chart-{}", plot.key)
+    })
+    .map(|(id, plot)| chart(id, plot, step, cx, theme, ladder).into_any_element())
+    .collect();
     let mut tables = Vec::new();
     for each in Table::ALL {
         let ranked = data.table(each).cloned().unwrap_or_default();
@@ -1196,6 +1198,7 @@ fn kind_words(record: &UsageRecord) -> (String, String, bool) {
 
 fn call_row(
     view: &Agents,
+    id: ElementId,
     record: &UsageRecord,
     cx: &mut Context<Agents>,
     theme: &Theme,
@@ -1211,7 +1214,7 @@ fn call_row(
         cx.notify();
     });
     let line = div()
-        .id(SharedString::from(format!("usage-call-{event}")))
+        .id(id)
         .flex()
         .flex_wrap()
         .items_center()
@@ -1341,11 +1344,11 @@ pub(crate) fn calls(
             .child(caption("Reading the calls…", theme))
             .into_any_element();
     };
-    let rows: Vec<_> = calls
-        .records
-        .iter()
-        .map(|record| call_row(view, record, cx, theme, ladder))
-        .collect();
+    let rows: Vec<_> = view::keyed(&calls.records, |record| {
+        format!("usage-call-{}", record.event)
+    })
+    .map(|(id, record)| call_row(view, id, record, cx, theme, ladder))
+    .collect();
     let none = match (rows.is_empty(), calls.next.is_some()) {
         (true, true) => Some("None among these calls; older ones may hold some."),
         (true, false) => Some("No calls."),

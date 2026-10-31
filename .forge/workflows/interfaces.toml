@@ -12,8 +12,9 @@ runs-on = ["pods"]
 timeout-minutes = 15
 image = "rust-1.96.1"
 steps = ["""
-base=$(git merge-base HEAD origin/dev)
-changed=$(git diff --name-only "$base" HEAD | grep -v '[.]md$' | grep -E '^(crates/|Cargo[.](toml|lock)$)' || true)
-if [ -z "$changed" ]; then echo "no program code changed since $base"; exit 0; fi
+if base=$(git merge-base HEAD origin/dev 2>/dev/null); then
+  changed=$(git diff --name-only "$base" HEAD | grep -v '[.]md$' | grep -E '^(crates/|Cargo[.](toml|lock)$)' || true)
+  if [ -z "$changed" ]; then echo "no program code changed since $base"; exit 0; fi
+fi
 cargo test --locked -p founding --test schema
 """]

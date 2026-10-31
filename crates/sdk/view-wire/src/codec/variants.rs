@@ -109,6 +109,6 @@ by_variant! {
         },
         Remote { id, style, track, media, on_state },
         Artifact { id, link, style, open },
-        Screen { id, style, object_fit, on_state, publish },
+        Screen { id, style, object_fit, on_state, publish, audio },
     ],
 }

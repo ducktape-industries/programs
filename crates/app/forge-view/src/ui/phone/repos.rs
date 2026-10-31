@@ -3,7 +3,7 @@
 //! filter, the changes that need my judgment across every repository,
 //! then every repository; and the New repository sheet.
 //!
-//! Reads `Query::Repos`, `Query::ReviewRequests` (for me) and the filter box;
+//! Reads `Query::RepoCards`, `Query::ReviewRequests` (for me) and the filter box;
 //! writes a new repository (`create_repo`).
 use view::design::{Kind, Ladder, Nav, TextType};
 use view::prelude::*;
@@ -16,7 +16,7 @@ use crate::queries::PAGE;
 use crate::state::{Filter, NewRepo};
 use crate::words;
 use crate::{Forge, Stage};
-use forge::{ChangeSummary, Query, Reply, RepoInfo};
+use forge::{ChangeSummary, Query, Reply, RepoCard};
 
 pub(super) fn render(
     forge: &Forge,
@@ -151,7 +151,7 @@ fn repositories(
     ladder: &Ladder,
     theme: &Theme,
 ) -> Vec<AnyElement> {
-    let query = Query::Repos { page: PAGE };
+    let query = Query::RepoCards { page: PAGE };
     let all = match parts::stage(
         forge,
         &query,
@@ -160,12 +160,12 @@ fn repositories(
         cx,
         (ladder, theme),
     ) {
-        Ok(Reply::Repos { page, .. }) => &page.items,
+        Ok(Reply::RepoCards { page, .. }) => &page.items,
         Ok(_) => return Vec::new(),
         Err(state) => return vec![section(0, ladder, theme), state],
     };
     let needle = forge.search.text().trim().to_lowercase();
-    let shown: Vec<&RepoInfo> = all
+    let shown: Vec<&RepoCard> = all
         .iter()
         .filter(|info| needle.is_empty() || info.name.to_lowercase().contains(&needle))
         .collect();
@@ -200,7 +200,7 @@ fn section(count: usize, ladder: &Ladder, theme: &Theme) -> AnyElement {
 }
 
 fn repo_list(
-    shown: &[&RepoInfo],
+    shown: &[&RepoCard],
     forge: &Forge,
     cx: &mut Context<Forge>,
     ladder: &Ladder,
@@ -229,15 +229,43 @@ fn repo_list(
     )
 }
 
-fn repo_row(info: &RepoInfo, forge: &Forge, ladder: &Ladder, theme: &Theme) -> Row {
-    let facts = words::repo_facts(
-        &forge.principal_name(&info.repo.owner),
-        info.repo.refs_count,
-        info.repo.last_activity,
+fn repo_row(card: &RepoCard, forge: &Forge, ladder: &Ladder, theme: &Theme) -> Row {
+    let facts = words::card_facts(
+        &words::ref_label(&card.repo.settings.head),
+        card.branches,
+        card.open_changes,
+        &forge.principal_name(&card.repo.owner),
     );
-    Row::titled(id(format!("forge-repo-{}", info.name)), info.name.clone())
+    let about = match &card.head {
+        Some(head) => head.about.clone().unwrap_or_else(|| head.summary.clone()),
+        None => words::NO_COMMITS_YET.to_owned(),
+    };
+    let checks = card
+        .head
+        .as_ref()
+        .and_then(|head| words::checks(head.checks))
+        .map(|(word, tone)| {
+            let key = id(format!("forge-repo-{}-checks", card.name));
+            design::status(key, word, tone, theme).text_type(ladder.caption)
+        });
+    Row::titled(id(format!("forge-repo-{}", card.name)), card.name.clone())
         .lead(parts::lead_icon("folder", ladder, theme))
-        .caption(parts::caption(facts, ladder, theme))
+        .caption(
+            div()
+                .flex()
+                .flex_col()
+                .min_w(px(0.))
+                .child(parts::caption(about, ladder, theme))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(design::space::SM)
+                        .min_w(px(0.))
+                        .children(checks)
+                        .child(parts::caption(facts, ladder, theme).min_w(px(0.))),
+                ),
+        )
         .chevron()
 }
 

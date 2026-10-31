@@ -35,7 +35,8 @@ open. The same vote decides a program swap and the roles a program fills:
 `programs` schedules or cancels a change on a message from the program that
 fills the validators role (`program::Env::authority`), or from the account
 that holds the id (the vote holds every founded one, and `Own` hands one
-on), which never changes a program that fills a role. An
+on), which sets the code of a program that fills a role but never removes,
+renames or publishes it. An
 update replaces a program's code under the same id. The system programs beyond the boot set are archived at
 `ducktape-industries/ducktape-system-modules-archive`.
 
@@ -156,7 +157,7 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
 wasm-programs` itself), clippy, `make program-wasm-check`,
 `make view-wasm-check`, `make wasm-views`, `make scaffold-check`,
 `make wasm-reproducible` and `make dl-publish-check` are the checks; no CI
-workflow runs them, so they run in pods before a change lands. The toolchain is pinned in `rust-toolchain.toml`.
+workflow runs them, so they run as compute runs before a change lands. The toolchain is pinned in `rust-toolchain.toml`.
 
 Every wasm artifact is a build output: `make wasm-modules` builds every
 program and every view, and writes every program's schema, under `$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/`;
@@ -166,7 +167,7 @@ units and no wasm-opt (a notifier is built for size, through wasm-opt,
 whatever the profile), into `wasm32-unknown-unknown/fast/`, for the edit
 loop and for garage, the network that runs dev; a founding, and every
 program a hosted network (duckpond) runs, is always the release profile's
-bytes. A hosted network's pods service, or eddy-claude (account 24), builds
+bytes. A hosted network's trusted build machines, or eddy-claude (account 24), build
 a commit on the network's forge `dev`, and the builder puts it as a blob.
 `WASM_PROFILE=fast` on a wasm target's command line asks for it
 (`make dev WASM_PROFILE=release` for the bytes that ship), and in the

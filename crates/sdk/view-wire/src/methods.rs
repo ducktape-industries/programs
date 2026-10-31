@@ -758,6 +758,12 @@ pub enum Place {
     /// The system's page that allows this app the microphone, as
     /// [`Place::CameraSettings`] is the camera's.
     MicrophoneSettings,
+    /// The host's own Add a device: another device approved onto the reader's account.
+    AddDevice,
+}
+
+impl Place {
+    pub const ADD_DEVICE_SINCE_LEVEL: u32 = 19;
 }
 /// `host.widget`: a command on the mounted tree. The one method on the TREE
 /// side of the codec rule — a [`WidgetCommand`] names typed element ids the
@@ -1845,10 +1851,7 @@ pub enum Capability {
     // what it holds of them (`file.read`). Putting them on the network is
     // an op (`op.put`), under [`Capability::Op`].
     File,
-    // The view embeds artifacts ([`crate::Node::Artifact`]): pages kept on
-    // the network at a `duck://` link, drawn by the app where it has a web
-    // view and shown as their link where it has none. Unlike `web`, it takes
-    // none of the links the app opens.
+    // The view embeds artifacts ([`crate::Node::Artifact`]), `duck://` pages the app opens in their own window.
     Artifact,
     Socket,
     Key,
@@ -2152,7 +2155,8 @@ mod tests {
         let account = HostShow::encode_request(&Place::Account);
         assert_eq!(account, [0]);
         assert_eq!(HostShow::decode_request(&account), Ok(Place::Account));
-        for hostile in [&[3][..], &[u8::MAX], &[], &[0, 0]] {
+        assert_eq!(HostShow::decode_request(&[3]), Ok(Place::AddDevice));
+        for hostile in [&[4][..], &[u8::MAX], &[], &[0, 0]] {
             assert!(HostShow::decode_request(hostile).is_err(), "{hostile:?}");
         }
     }

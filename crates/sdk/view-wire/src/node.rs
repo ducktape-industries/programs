@@ -446,22 +446,7 @@ pub enum Node {
         media: RemoteMedia,
         on_state: Option<u32>,
     },
-    // An artifact: a page kept on the network at a `duck://` link, a files
-    // path (`duck://<chain>/files/<path>`, followed: the host reloads the
-    // page when a commit changes the file) or a blob
-    // (`duck://<chain>/blobs/<sha256 hex>`, frozen). A host with a web view
-    // draws the page across the node's box, as tall as the page's content
-    // (the host measures it, whatever height the style asks), and serves
-    // the page and every `duck://` address it reads from the network,
-    // read-only; it may first draw a card the reader presses to show the
-    // page, unless `open` says the page is what the view shows there (a
-    // file opened, not a link mentioned), which it then draws at once. A
-    // host without one, or one that cannot open the link,
-    // draws the link alone: one line, which a press opens as `link.open`
-    // does. The host loads and reloads it, so the node carries no
-    // listeners and no commands. Only a view whose manifest declares the
-    // `artifact` capability may send one; a host refuses the frame of any
-    // other ([`Frame::undeclared`]).
+    // An artifact at a `duck://` files path or blob: a card a press opens in its own window, or with `open` its page in place.
     Artifact {
         id: ElementIdWire,
         link: String,
@@ -470,12 +455,15 @@ pub enum Node {
         open: bool,
     },
     /// A screen of the person's device, shared: drawn as a camera's picture is, published into `publish`.
+    /// With `audio`, the sound the device plays, none of the host's own, goes into that track as a microphone's would, where the system lets a host capture it.
     Screen {
         id: ElementIdWire,
         style: StyleId,
         object_fit: ImageObjectFit,
         on_state: Option<u32>,
         publish: Option<crate::methods::LiveTrack>,
+        #[serde(default)]
+        audio: Option<crate::methods::LiveTrack>,
     },
     // A node this build cannot read, in a frame a later build wrote: its
     // kind, or a value in it, is a variant this build does not know

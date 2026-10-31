@@ -28,6 +28,8 @@ pub struct Settings {
     #[serde(default)]
     pub(crate) remove_key: BTreeMap<Vec<u8>, Form>,
     pub(crate) agent_standing: Form,
+    #[serde(default)]
+    pub(crate) agent: AgentPick,
     pub(crate) answering: BTreeMap<u64, Answering>,
     pub(crate) holdings: Loadable<policy_view::Holdings>,
     pub(crate) policy_sheet: Option<PolicySheet>,
@@ -43,6 +45,17 @@ pub struct Settings {
     pub(crate) pictures: Option<Entity<view::pictures::Pictures>>,
     #[serde(skip)]
     pub(crate) reads_files: bool,
+    #[serde(skip)]
+    pub(crate) shows_add_device: bool,
+}
+
+/// The agent the desk's Agents pane shows: the first, one by number, or the form that connects one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum AgentPick {
+    #[default]
+    First,
+    Agent(u64),
+    Connect,
 }
 
 impl Settings {

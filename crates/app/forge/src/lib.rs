@@ -123,6 +123,7 @@ fn watched_variants_only_append() {
             "Reviewed",
             "-",
             "Dispatched",
+            "Status",
         ]
     );
 }

@@ -129,13 +129,14 @@ fn part_row(
 }
 
 fn tool_row(
+    id: ElementId,
     tool: &harness::ToolShare,
     total: u64,
     ladder: &Ladder,
     theme: &Theme,
 ) -> Stateful<Div> {
     div()
-        .id(SharedString::from(format!("context-tool-{}", tool.tool)))
+        .id(id)
         .flex()
         .items_center()
         .gap(space::SM)
@@ -151,6 +152,7 @@ fn tool_row(
 }
 
 fn frame_row(
+    id: ElementId,
     frame: &FrameShare,
     total: u64,
     cx: &mut Context<Agents>,
@@ -165,7 +167,7 @@ fn frame_row(
     let open = cx
         .listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.open_context_frame(seq, cx));
     div()
-        .id(SharedString::from(format!("payload-context-{seq}")))
+        .id(id)
         .role(Role::Button)
         .aria_label(format!("Open frame {seq}"))
         .focusable()
@@ -243,12 +245,15 @@ pub(crate) fn panel(
         ));
     }
     let mut tools = div().flex().flex_col().gap(space::XS);
-    for tool in report.tools.iter().filter(|tool| tool.tokens > 0) {
-        tools = tools.child(tool_row(tool, total, ladder, theme));
+    let shared = report.tools.iter().filter(|tool| tool.tokens > 0);
+    for (id, tool) in view::keyed(shared, |tool| format!("context-tool-{}", tool.tool)) {
+        tools = tools.child(tool_row(id, tool, total, ladder, theme));
     }
     let mut largest = div().flex().flex_col();
-    for frame in &report.largest {
-        largest = largest.child(frame_row(frame, total, cx, ladder, theme));
+    for (id, frame) in view::keyed(&report.largest, |frame| {
+        format!("payload-context-{}", frame.seq)
+    }) {
+        largest = largest.child(frame_row(id, frame, total, cx, ladder, theme));
     }
     block
         .child(

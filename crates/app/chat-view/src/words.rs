@@ -26,6 +26,9 @@ pub(crate) const TODAY: &str = "Today";
 pub(crate) const YESTERDAY: &str = "Yesterday";
 pub(crate) const NOTICE_MARK: &str = "●";
 pub(crate) const COPY_CODE: &str = "Copy code";
+pub(crate) const CHAT_SETTINGS: &str = "Chat settings";
+pub(crate) const FOLD_LONG_MESSAGES: &str = "Fold long messages";
+pub(crate) const FOLD_LONG_MESSAGES_ABOUT: &str = "Messages over ten lines of text show ten, with Show more. Pictures, files and quotes always show whole.";
 pub(crate) const NOTICE_FOR: &str = "for";
 
 pub(crate) const CHAT: &str = "Chat";
@@ -112,6 +115,15 @@ pub(crate) fn unread_rooms(count: usize) -> String {
     match count {
         1 => "1 unread room".to_owned(),
         count => format!("{count} unread rooms"),
+    }
+}
+
+pub(crate) fn folder_described(members_only: bool, unread: usize) -> Option<String> {
+    match (members_only, unread) {
+        (false, 0) => None,
+        (false, unread) => Some(unread_rooms(unread)),
+        (true, 0) => Some(MEMBERS_ONLY.to_owned()),
+        (true, unread) => Some(format!("{MEMBERS_ONLY}, {}", unread_rooms(unread))),
     }
 }
 
@@ -291,6 +303,32 @@ pub(crate) fn managed_notices(name: &str) -> String {
 
 pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const SAVE: &str = "Save";
+pub(crate) const DETAILS: &str = "Details";
+pub(crate) const SHOW_LESS: &str = "Show less";
+
+fn lines(count: usize) -> String {
+    match count {
+        1 => "1 line".to_owned(),
+        count => format!("{count} lines"),
+    }
+}
+
+pub(crate) fn show_all_lines(count: usize) -> String {
+    format!("Show all {}", lines(count))
+}
+
+pub(crate) fn snippet(count: usize, bytes: u64) -> String {
+    format!("{} · {}", lines(count), size(bytes))
+}
+
+pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
+    format!(
+        "The first {} of {}: Save for the whole file",
+        lines(count),
+        size(bytes)
+    )
+}
+
 pub(crate) const PLAY: &str = "Play";
 pub(crate) const STOP: &str = "Stop";
 pub(crate) const PLAYING: &str = "Playing…";

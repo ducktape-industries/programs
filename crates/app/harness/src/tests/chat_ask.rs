@@ -24,50 +24,171 @@ fn posted(chain: &MockChain, thread: u64, call: &str) -> Option<chat::MsgRow> {
     row
 }
 
-#[test]
-fn chat_ask_posts_an_ask_its_addressee_finds_in_asks_and_refuses_a_malformed_one() {
-    let world = world();
+fn agent_posts(world: &World, posts: &[(&str, Value)], running: &[&str]) -> u64 {
     let chain = &world.chain;
     let thread = world.opened("m1", "ask bo", Some(WINDOW));
     chain.at(3, 0);
+    let calls: Vec<Value> = (posts.iter())
+        .map(|(call, input)| tool_use(call, "chat_post", input.clone()))
+        .collect();
+    model_says(chain, Value::Array(calls), "tool_use");
+    chain.at(4, 0);
+    for call in running {
+        let_call_run(chain, call);
+    }
+    thread
+}
+
+#[test]
+fn a_question_put_first_to_a_person_goes_up_as_their_ask() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!(
+        "<@{}> Do we keep the redis cache?\nIt is what runs now.",
+        world.bo
+    );
+    let post = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_q", post)], &["toolu_q"]);
+    let (said, failed) = result_of(chain, thread, "toolu_q");
+    assert!(!failed, "{said}");
+    assert!(said.contains("as an ask"), "{said}");
+    let row = posted(chain, thread, "toolu_q").expect("the post went up");
+    let ask = chat::asking::read(&row.blocks).expect("the post reads as an ask");
+    assert_eq!(ask.to, vec![world.bo]);
+    assert_eq!(ask.question, "Do we keep the redis cache?");
+    assert_eq!(open_asks(chain, world.bo), vec![row.seq]);
+}
+
+#[test]
+fn a_mention_line_then_a_question_line_goes_up_as_their_ask() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!(
+        "<@{}>\nDo we keep the redis cache?\nIt is what runs now.",
+        world.bo
+    );
+    let post = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_m", post)], &["toolu_m"]);
+    let (said, failed) = result_of(chain, thread, "toolu_m");
+    assert!(!failed, "{said}");
+    assert!(said.contains("as an ask"), "{said}");
+    let row = posted(chain, thread, "toolu_m").expect("the post went up");
+    let ask = chat::asking::read(&row.blocks).expect("the post reads as an ask");
+    assert_eq!(ask.to, vec![world.bo]);
+    assert_eq!(ask.question, "Do we keep the redis cache?");
+    assert_eq!(open_asks(chain, world.bo), vec![row.seq]);
+}
+
+#[test]
+fn a_question_to_a_person_after_the_first_line_goes_up_plain_with_a_hint() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!(
+        "The cache misses climb on dev.\n<@{}> do we keep redis?",
+        world.bo
+    );
+    let post = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_l", post)], &["toolu_l"]);
+    let (said, failed) = result_of(chain, thread, "toolu_l");
+    assert!(!failed, "{said}");
+    assert!(said.contains("put the question first"), "{said}");
+    let row = posted(chain, thread, "toolu_l").expect("the post went up");
+    assert_eq!(chat::asking::read(&row.blocks), None);
+    assert!(open_asks(chain, world.bo).is_empty());
+}
+
+#[test]
+fn a_question_to_an_agent_goes_up_plain_without_a_hint() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!("<@{}> Do we keep the redis cache?", world.agent);
+    let post = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_a", post)], &["toolu_a"]);
+    let (said, failed) = result_of(chain, thread, "toolu_a");
+    assert_eq!((said.as_str(), failed), (crate::tools::NIL_ANSWER, false));
+    let row = posted(chain, thread, "toolu_a").expect("the post went up");
+    assert_eq!(chat::asking::read(&row.blocks), None);
+    assert!(open_asks(chain, world.agent).is_empty());
+}
+
+#[test]
+fn an_ask_field_posts_its_options_ahead_of_the_text_and_a_malformed_one_is_refused() {
+    let world = world();
+    let chain = &world.chain;
     let ask = json!({
         "channel": "general",
-        "to": [world.bo],
-        "question": "Which cache do we keep?",
-        "options": [{ "label": "redis", "detail": "what runs now" }, { "label": "none" }],
-        "default": 0
+        "text": "Both were measured on dev.",
+        "ask": {
+            "to": [world.bo],
+            "question": "Which cache do we keep?",
+            "options": [{ "label": "redis", "detail": "what runs now" }, { "label": "none" }],
+            "default": 0
+        }
     });
     let lone = json!({
         "channel": "general",
-        "to": [world.bo],
-        "question": "Which cache?",
-        "options": [{ "label": "redis" }]
+        "ask": { "to": [world.bo], "question": "Which cache?", "options": [{ "label": "redis" }] }
     });
-    let calls = json!([
-        tool_use("toolu_a", "chat_ask", ask),
-        tool_use("toolu_l", "chat_ask", lone)
-    ]);
-    model_says(chain, calls, "tool_use");
-    chain.at(4, 0);
-    let_call_run(chain, "toolu_a");
-    let (answer, failed) = result_of(chain, thread, "toolu_a");
-    assert!(!failed, "{answer}");
-    let answer: Value = serde_json::from_str(&answer).unwrap();
-    let seq = answer["seq"].as_u64().unwrap();
-    assert_eq!(answer["channel"], "general");
-    let refused = frames(chain, thread)
-        .into_iter()
-        .find_map(|body| match body {
-            Body::Refused { call, problem, .. } if call == "toolu_l" => Some(problem),
-            _ => None,
-        });
+    let posts = [("toolu_o", ask), ("toolu_lone", lone)];
+    let thread = agent_posts(&world, &posts, &["toolu_o"]);
+    let refused = (frames(chain, thread).into_iter()).find_map(|body| match body {
+        Body::Refused { call, problem, .. } if call == "toolu_lone" => Some(problem),
+        _ => None,
+    });
     let refused = refused.expect("the lone option is refused");
     assert!(refused.contains("2 to 4"), "{refused}");
-    assert!(posted(chain, thread, "toolu_l").is_none());
-    assert_eq!(open_asks(chain, world.bo), vec![seq]);
-    let row = posted(chain, thread, "toolu_a").unwrap();
+    assert!(posted(chain, thread, "toolu_lone").is_none());
+    let row = posted(chain, thread, "toolu_o").expect("the ask went up");
     assert_eq!(row.author, Principal::Account(world.agent));
-    let read = chat::asking::read(&row.blocks).unwrap();
+    assert!(
+        row.text.ends_with("Both were measured on dev."),
+        "{}",
+        row.text
+    );
+    let read = chat::asking::read(&row.blocks).expect("the post reads as an ask");
     assert_eq!((read.to.clone(), read.default), (vec![world.bo], Some(0)));
     assert_eq!(chat::asking::answer(&read, "2"), Some(1));
+    assert_eq!(open_asks(chain, world.bo), vec![row.seq]);
+}
+
+#[test]
+fn an_ask_field_keeps_its_options_whole_when_its_text_opens_with_a_numbered_list() {
+    let world = world();
+    let chain = &world.chain;
+    let ask = json!({
+        "channel": "general",
+        "text": "1. measured on dev\n2. measured on lat1",
+        "ask": {
+            "to": [world.bo],
+            "question": "Which cache do we keep?",
+            "options": [{ "label": "redis" }, { "label": "none" }]
+        }
+    });
+    let thread = agent_posts(&world, &[("toolu_n", ask)], &["toolu_n"]);
+    let row = posted(chain, thread, "toolu_n").expect("the ask went up");
+    let read = chat::asking::read(&row.blocks).expect("the post reads as an ask");
+    let labels: Vec<&str> = read
+        .options
+        .iter()
+        .map(|choice| choice.label.as_str())
+        .collect();
+    assert_eq!(labels, ["redis", "none"]);
+    assert!(row.text.ends_with("measured on lat1"), "{}", row.text);
+    assert_eq!(open_asks(chain, world.bo), vec![row.seq]);
+}
+
+#[test]
+fn a_question_first_whose_numbered_lines_are_not_options_says_so() {
+    let world = world();
+    let chain = &world.chain;
+    let text = format!("<@{}> Which cache do we keep?\n1. redis", world.bo);
+    let post = json!({ "channel": "general", "text": text });
+    let thread = agent_posts(&world, &[("toolu_u", post)], &["toolu_u"]);
+    let (said, failed) = result_of(chain, thread, "toolu_u");
+    assert!(!failed, "{said}");
+    assert!(said.contains("read as its options"), "{said}");
+    assert!(!said.contains("put the question first"), "{said}");
+    let row = posted(chain, thread, "toolu_u").expect("the post went up");
+    assert_eq!(chat::asking::read(&row.blocks), None);
+    assert!(open_asks(chain, world.bo).is_empty());
 }

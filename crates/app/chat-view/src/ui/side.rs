@@ -28,30 +28,17 @@ pub fn thread(
         .flex_col()
         .bg(theme.background)
         .child(
-            div()
+            design::section(theme)
                 .id("chat-thread-header")
-                .flex()
-                .items_center()
-                .gap_2()
-                .p_3()
-                .border_b_1()
-                .border_color(theme.border)
-                .child(
+                .child(design::section_bar(
                     div()
                         .id("chat-thread-title")
-                        .flex_1()
-                        .text_size(design::text::SECTION)
-                        .font_weight(view::FontWeight::SEMIBOLD)
+                        .text_type(ladder.body)
+                        .font_weight(view::FontWeight::MEDIUM)
                         .role(Role::Heading)
                         .aria_level(2)
                         .child(words::THREAD),
-                )
-                .child(button(
-                    "chat-thread-close",
-                    "Close thread",
-                    ladder,
-                    theme,
-                    close,
+                    button("chat-thread-close", "Close thread", ladder, theme, close),
                 )),
         );
     if let Some(room) = &chat.room
@@ -61,7 +48,8 @@ pub fn thread(
         if thread_state.replies.is_loading() {
             pane = pane.child(
                 div()
-                    .p_2()
+                    .px(design::space::BLOCK)
+                    .py(design::space::SM)
                     .text_size(design::text::SECONDARY)
                     .text_color(theme.muted)
                     .child("Loading replies…"),
@@ -72,7 +60,7 @@ pub fn thread(
                 channel: room.id.clone(),
                 thread: Some(thread_state.root),
             };
-            pane = pane.child(div().p_3().child(room::composer(
+            pane = pane.child(div().p(design::space::BLOCK).child(room::composer(
                 chat,
                 target,
                 words::REPLY_IN_THREAD,
@@ -106,6 +94,10 @@ pub fn details(
         return div().id("chat-details-pane");
     };
     let dm = chat::is_direct(&info.channel.id);
+    let title = match dm {
+        true => words::CONVERSATION_DETAILS,
+        false => words::CHANNEL_DETAILS,
+    };
     let pane = div()
         .id("chat-details-pane")
         .w(px(chat.layout.clamped().details))
@@ -113,56 +105,43 @@ pub fn details(
         .overflow_y_scroll()
         .flex()
         .flex_col()
-        .gap_3()
-        .p_3()
-        .bg(theme.surface);
-    let notices = |pane: Stateful<Div>, cx: &mut Context<Chat>| {
-        pane.child(section(words::NOTIFICATIONS, theme))
-            .child(notices::choices(
-                chat,
-                &info.channel.id,
-                dm,
-                cx,
-                theme,
-                ladder,
-            ))
-            .children(agents_section(chat, dm, cx, theme, ladder))
-            .child(rule(theme))
-    };
-    let pane = match dm {
-        true => {
-            let pane = pane
-                .child(details_header(
-                    words::CONVERSATION_DETAILS,
-                    cx,
-                    theme,
-                    ladder,
-                ))
-                .child(rule(theme));
-            notices(pane, cx).child(section(words::PEOPLE, theme))
-        }
-        false => {
-            let pane = pane
-                .child(details_header(words::CHANNEL_DETAILS, cx, theme, ladder))
-                .child(rule(theme))
-                .children(crate::policies::room_row(chat, cx, ladder, theme));
-            notices(
-                pane.children(crate::ui::channel_meta::sections(chat, cx, theme, ladder)),
-                cx,
-            )
-            .children(name_section(
+        .bg(theme.background)
+        .child(design::section(theme).child(details_header(title, cx, theme, ladder)));
+    let notices = design::section(theme)
+        .child(section(words::NOTIFICATIONS, theme))
+        .child(notices::choices(
+            chat,
+            &info.channel.id,
+            dm,
+            cx,
+            theme,
+            ladder,
+        ))
+        .children(agents_section(chat, dm, cx, theme, ladder));
+    match dm {
+        true => pane.child(notices).child(
+            design::section(theme)
+                .child(section(words::PEOPLE, theme))
+                .children(members(chat, false, cx, theme)),
+        ),
+        false => pane
+            .children(crate::policies::room_row(chat, cx, ladder, theme))
+            .children(crate::ui::channel_meta::sections(chat, cx, theme, ladder))
+            .child(notices)
+            .child(design::section(theme).children(name_section(
                 &details.name_draft,
                 info.channel.archived,
                 cx,
                 theme,
                 ladder,
-            ))
-            .child(rule(theme))
-            .child(section(words::MEMBERS, theme))
-            .children(member_adder(&details.member_draft, cx, theme, ladder))
-        }
-    };
-    pane.children(members(chat, !dm, cx, theme))
+            )))
+            .child(
+                design::section(theme)
+                    .child(section(words::MEMBERS, theme))
+                    .children(member_adder(&details.member_draft, cx, theme, ladder))
+                    .children(members(chat, true, cx, theme)),
+            ),
+    }
 }
 
 fn agents_section(
@@ -200,8 +179,8 @@ fn details_header(
             div()
                 .id("chat-details-title")
                 .flex_1()
-                .text_size(design::text::SECTION)
-                .font_weight(view::FontWeight::SEMIBOLD)
+                .text_type(ladder.body)
+                .font_weight(view::FontWeight::MEDIUM)
                 .role(Role::Heading)
                 .aria_level(2)
                 .child(title),
@@ -278,22 +257,14 @@ fn member_adder(
     ]
 }
 
-fn rule(theme: &Theme) -> impl IntoElement {
-    div().h(px(1.)).w_full().bg(theme.border)
-}
-
 fn section(name: &'static str, theme: &Theme) -> impl IntoElement {
-    div()
-        .text_size(design::text::SECONDARY)
-        .text_color(theme.muted)
-        .child(name)
+    design::row_title(name, &design::POINTER, theme)
 }
 
 fn field(id: &'static str, value: &TextField, label: &'static str, theme: &Theme) -> Input {
     Input::new(id, value, label)
         .h(design::size::CONTROL)
-        .px_2()
-        .py_1()
+        .px(design::space::SM)
         .border_1()
         .border_color(theme.border_strong)
         .bg(theme.background)
@@ -318,8 +289,8 @@ fn members(chat: &Chat, removable: bool, cx: &mut Context<Chat>, theme: &Theme) 
         });
         let remove = div()
             .id(ElementId::named_usize("chat-details-remove", index))
-            .px_2()
-            .py_1()
+            .px(design::space::SM)
+            .py(design::space::XXS)
             .bg(theme.surface)
             .cursor_pointer()
             .hover(|s| s.bg(theme.surface_raised))
@@ -328,18 +299,13 @@ fn members(chat: &Chat, removable: bool, cx: &mut Context<Chat>, theme: &Theme) 
             .focusable()
             .child("Remove")
             .on_click(remove);
-        let row = div()
-            .id(ElementId::named_usize("chat-details-member", index))
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(design::text::SECONDARY)
-                    .child(label),
-            )
-            .when(removable, |row| row.child(remove));
+        let row = design::table_row(
+            ElementId::named_usize("chat-details-member", index),
+            &design::POINTER,
+            theme,
+        )
+        .child(design::cell(design::Column::Share(1.), label))
+        .when(removable, |row| row.child(remove));
         rows.push(row.into_any_element());
     }
     rows

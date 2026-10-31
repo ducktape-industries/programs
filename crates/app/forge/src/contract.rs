@@ -498,6 +498,19 @@ pub enum Query {
     #[ask(Reply::StatusRequired { height: u64, page: PageResponse<(String, Principal)> })]
     #[tool_query(description = "The statuses both merge APIs require at the source head in this repository: each context and whose status it must be, a page at a time.", example = crate::examples::status_required)]
     StatusRequired { repo: String, page: PageRequest },
+    #[reads(
+        ACTIVITY,
+        REPOS,
+        REFS,
+        CHANGES,
+        crate::state::OPEN_CHANGES_BY_SOURCE,
+        crate::state::REPOS_WITH_OPEN_CHANGES_INDEXED,
+        crate::state::STATUS_REQUIRED,
+        STATUSES
+    )]
+    #[ask(Reply::RepoCards { height: u64, page: PageResponse<RepoCard> })]
+    #[tool_query(description = "Every repository but the archived ones, by latest activity, as a listing shows it: its record, how many branches and tags it has, its open changes from a branch, and the commit its head branch points at (oid, summary, author, the statuses the repository requires counted on it, a required one not reported yet as pending, and the first paragraph of the README there, each one line of at most 350 characters), or no commit for an unborn head or one this node cannot read. Limits run 1 to the founded page size.", example = crate::examples::repo_cards)]
+    RepoCards { page: PageRequest },
 }
 
 impl Query {
@@ -515,6 +528,7 @@ impl Query {
     pub fn page(&self) -> Option<&PageRequest> {
         match self {
             Query::StatusRequired { page, .. }
+            | Query::RepoCards { page }
             | Query::Repos { page }
             | Query::Refs { page, .. }
             | Query::Log { page, .. }
@@ -551,6 +565,7 @@ impl Query {
     pub fn page_mut(&mut self) -> Option<&mut PageRequest> {
         match self {
             Query::StatusRequired { page, .. }
+            | Query::RepoCards { page }
             | Query::Repos { page }
             | Query::Refs { page, .. }
             | Query::Log { page, .. }
@@ -748,6 +763,10 @@ pub enum Reply {
     StatusRequired {
         height: u64,
         page: PageResponse<(String, Principal)>,
+    },
+    RepoCards {
+        height: u64,
+        page: PageResponse<RepoCard>,
     },
 }
 

@@ -21,6 +21,17 @@ a provider turn ID never becomes a guessed URL. Fenced and inline code remain li
 Edits retain recorded sources for surviving reference identities and discard removed ones.
 This uses the existing posting/editing permissions, without a source lookup or history rewrite.
 
+## Folded detail
+
+`Details { summary, blocks }` is a summary line drawn first and blocks folded under it until
+the reader opens them: a report's result above it, its explanation folded. `parse_message` reads
+it from a `<details>` line and a `</details>` line, the fold's label on a `<summary>…</summary>`
+line right after the opening one (or on it); the lines between parse as a message's do, folds
+nest, and an unclosed fold runs to the message's end. A fold without a summary is labelled
+Details where it is drawn. Mentions, tags, links, quoted messages, citations and plain text read
+the blocks a fold holds as they read the rest (`every_block`), and a message's citation sources
+stay its last block. It is optional: a message without one reads as before.
+
 ## Threads
 
 A reply's `thread` is its thread's root. Every op that names a thread (`PostMessage`, `Post`,

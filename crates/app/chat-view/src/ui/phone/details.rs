@@ -203,9 +203,8 @@ fn members(
     }
     let changes = chat.may_change_room();
     rows.extend(
-        roster
-            .into_iter()
-            .map(|member| member_row(chat, info, member, changes, cx, theme, ladder)),
+        view::keyed(roster, |(principal, _)| member_id(principal))
+            .map(|(_, member)| member_row(chat, info, member, changes, cx, theme, ladder)),
     );
     if changes {
         let add = cx.listener(|chat, _: &ClickEvent, _window, cx| {
@@ -226,6 +225,13 @@ fn members(
         );
     }
     rows
+}
+
+fn member_id(principal: &Principal) -> String {
+    format!(
+        "chat-details-member-{}",
+        crate::names::mention_token(principal)
+    )
 }
 
 fn member_row(
@@ -254,10 +260,7 @@ fn member_row(
         Principal::Account(account) if changes => Some(*account),
         _ => None,
     };
-    let id = format!(
-        "chat-details-member-{}",
-        crate::names::mention_token(&principal)
-    );
+    let id = member_id(&principal);
     let picture = principal
         .account()
         .and_then(|account| chat.faces.of(account, cx));

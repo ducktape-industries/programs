@@ -56,6 +56,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) quotes: crate::quoting::Quotes,
     #[serde(skip)]
+    pub(crate) folds: crate::folds::Folds,
+    #[serde(skip)]
     pub(crate) code_cards: crate::code_cards::CodeCards,
     #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
@@ -346,6 +348,9 @@ impl Chat {
         if self.adding.take().is_some() {
             return;
         }
+        if std::mem::take(&mut self.folds.settings) {
+            return;
+        }
         if self.menu.take().is_some()
             || self.create.take().is_some()
             || self.dm_pick.take().is_some()
@@ -418,6 +423,8 @@ pub(crate) struct RowStamps {
 
 pub struct Folded {
     pub(crate) stamps: RowStamps,
+    // older rows than the oldest held remain: that row only says how the first drawn one opens
+    pub(crate) held_above: bool,
     pub(crate) rows: Vec<MsgRow>,
     pub(crate) names: Names,
     pub(crate) rooms: crate::links::Rooms,
@@ -893,6 +900,8 @@ pub enum Control {
     Pick(usize),
     /// an ask's Other: its thread, the reply field taking the keys
     Other,
+    /// a long message's Show more or Show less, by the message's id
+    Fold(String),
 }
 
 impl Chat {

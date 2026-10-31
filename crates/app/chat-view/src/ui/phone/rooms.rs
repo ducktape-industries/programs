@@ -57,7 +57,8 @@ pub(super) fn screen(
         ladder,
         theme,
         create,
-    ));
+    ))
+    .trailing(crate::folds::gear("chat-rooms-settings", ladder, theme, cx));
     if !chat.session.connected && chat.session_heard {
         return page
             .child(quiet(

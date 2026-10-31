@@ -28,6 +28,68 @@ fn reply(name: &str) -> Reply {
     borsh::from_slice(&bytes(name)).unwrap_or_else(|error| panic!("decode {name}: {error}"))
 }
 
+fn many_cards() -> Reply {
+    let mut many = reply("repo-cards");
+    if let Reply::RepoCards { page, .. } = &mut many {
+        let first = page.items[0].clone();
+        let card = |name: &str, owner: u64, branches: u64, open: u64, active: u64| {
+            let mut card = first.clone();
+            card.name = name.to_owned();
+            card.repo.owner = forge::Principal::Account(owner);
+            card.repo.refs_count = branches;
+            card.repo.last_activity = active;
+            card.branches = branches;
+            card.tags = 0;
+            card.open_changes = open;
+            card
+        };
+        let headed = |mut card: forge::RepoCard, summary: &str, about: &str, checks| {
+            if let Some(head) = card.head.as_mut() {
+                head.summary = summary.to_owned();
+                head.about = (!about.is_empty()).then(|| about.to_owned());
+                head.checks = checks;
+            }
+            card
+        };
+        let checks = |passed, failed, pending| forge::Checks {
+            passed,
+            failed,
+            pending,
+        };
+        let mut unborn = card("design", 2, 0, 0, 1_088_406);
+        unborn.head = None;
+        page.items = vec![
+            headed(
+                card("programs", 1, 42, 5, 1_173_388),
+                "view: Files and Forge on the system v2 kit",
+                "The network's programs, their SDK and the app's views.",
+                checks(4, 0, 1),
+            ),
+            headed(
+                card("app", 2, 17, 2, 1_172_940),
+                "phone: keep the capsule over the keyboard",
+                "The desktop and phone app: host, renderer and shell.",
+                checks(3, 0, 0),
+            ),
+            headed(
+                card("core", 1, 9, 1, 1_170_512),
+                "kernel: resume a parked frame on its answer",
+                "The node: consensus, state, blobs and the kernel.",
+                checks(2, 1, 0),
+            ),
+            unborn,
+            headed(
+                card("services", 9, 3, 0, 990_215),
+                "Bump the node image",
+                "",
+                checks(0, 0, 0),
+            ),
+            first.clone(),
+        ];
+    }
+    many
+}
+
 fn refusal(name: &str) -> view::host::Error {
     let refusal: abi::Refusal =
         borsh::from_slice(&bytes(name)).unwrap_or_else(|error| panic!("decode {name}: {error}"));
@@ -46,8 +108,9 @@ fn change_fixture(mode: &str) -> &'static str {
 
 fn answer(query: &Query, mode: &str) -> Reply {
     match query {
-        Query::Repos { .. } if mode == "empty" => reply("repos-empty"),
-        Query::Repos { .. } => reply("repos"),
+        Query::RepoCards { .. } if mode == "empty" => reply("repo-cards-empty"),
+        Query::RepoCards { .. } if mode == "many" => many_cards(),
+        Query::RepoCards { .. } => reply("repo-cards"),
         Query::Repo { .. } => reply("repo"),
         Query::Archived { .. } if mode == "archived" => reply("archived"),
         Query::Archived { .. } => reply("unarchived"),
@@ -860,19 +923,32 @@ fn the_repositories_list_shows_every_column_of_the_plan() {
     assert!(cx.has_text("project"), "{:?}", cx.texts());
     assert!(cx.has_text("main"), "the default head is a badge");
     assert!(cx.has_text("Ada"), "the owner key resolves to a name");
-    assert!(cx.has_text("6"), "the refs column");
-    for column in ["Name", "Owner", "Default", "Refs", "Last active"] {
+    let Reply::RepoCards { page, .. } = reply("repo-cards") else {
+        panic!("the repo cards fixture")
+    };
+    let card = &page.items[0];
+    let head = card.head.as_ref().expect("the story's head commit");
+    assert!(
+        cx.has_text(&card.branches.to_string()),
+        "the branches column"
+    );
+    assert!(cx.has_text("Passing"), "the checks on its head");
+    for column in ["Name", "Owner", "Branches", "Changes", "Last active"] {
         assert!(cx.has_text(column), "{column}: {:?}", cx.texts());
     }
-    assert!(cx.has_text("block 2"));
+    let active = card.repo.last_activity;
+    assert!(cx.has_text(&format!("block {active}")));
     assert!(
-        cx.has_text("duck://testnet-0a1b2c3d/forge/project"),
-        "the row shows where it clones from"
+        cx.texts()
+            .iter()
+            .any(|text| text.contains(head.summary.as_str())),
+        "the row shows its last commit: {:?}",
+        cx.texts()
     );
     cx.simulate_click("forge-repo-project-activity");
     assert_eq!(
         cx.host().requests::<view::methods::LinkOpen>(),
-        ["duck://explorer/block/2"]
+        [format!("duck://explorer/block/{active}")]
     );
 }
 
@@ -927,7 +1003,7 @@ fn a_refused_read_keeps_its_reason_and_offers_one_retry() {
         let asked = cx.host().requests::<Ask>();
         asked
             .iter()
-            .filter(|query| matches!(query, Query::Repos { .. }))
+            .filter(|query| matches!(query, Query::RepoCards { .. }))
             .count()
     };
     let asked = lists(&cx);
@@ -1781,19 +1857,19 @@ fn the_repositories_keep_their_table_at_the_width_a_window_opens() {
         assert!(column(&cx).is_some(), "activity column at {width}");
         assert!(cx.find("forge-narrow-bar").is_none(), "bar at {width}");
     }
-    cx.simulate_resize(600., 600.);
+    cx.simulate_resize(560., 600.);
     cx.run_until_parked();
     assert!(cx.find("forge-repos-columns").is_none());
     assert!(
         column(&cx).is_none(),
         "a wrapped fact is as wide as it reads"
     );
-    let Reply::Repos { page, .. } = reply("repos") else {
-        panic!("the repos fixture")
+    let Reply::RepoCards { page, .. } = reply("repo-cards") else {
+        panic!("the repo cards fixture")
     };
-    for info in &page.items {
-        let refs = view::design::plural(info.repo.refs_count, "ref", "refs");
-        assert!(cx.has_text(&refs), "{refs}: {:?}", cx.texts());
+    for card in &page.items {
+        let branches = view::design::plural(card.branches, "branch", "branches");
+        assert!(cx.has_text(&branches), "{branches}: {:?}", cx.texts());
     }
 }
 
@@ -2790,7 +2866,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     });
     assert_eq!(
         real_review.keys().collect::<Vec<_>>(),
-        ["Changes", "Repo", "Repos", "ReviewRequests"],
+        ["Changes", "Repo", "RepoCards", "ReviewRequests"],
         "{real_review:?}"
     );
     let pushed = costs(&mut costed, "Readme tab, a ref moved", |c| {
@@ -2798,7 +2874,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     });
     assert_eq!(
         pushed.keys().collect::<Vec<_>>(),
-        ["Blob", "Refs", "ReviewRequests", "Tree"],
+        ["Blob", "Refs", "RepoCards", "ReviewRequests", "Tree"],
         "{pushed:?}"
     );
     let repo = forge::tables::REPOS.key(&"project".to_owned());
@@ -2807,7 +2883,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     });
     assert_eq!(
         configured.keys().collect::<Vec<_>>(),
-        ["Repo", "Repos", "ReviewRequests"],
+        ["Repo", "RepoCards", "ReviewRequests"],
         "{configured:?}"
     );
     let chat = costs(&mut costed, "Readme tab, one Changes<chat> item", |c| {
@@ -2843,7 +2919,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
             "Changes",
             "Refs",
             "Repo",
-            "Repos",
+            "RepoCards",
             "ReviewRequests",
             "Tree"
         ],
@@ -2870,7 +2946,7 @@ fn a_block_costs_the_reads_of_the_tables_it_wrote_to() {
     );
     assert_eq!(
         judged.keys().collect::<Vec<_>>(),
-        ["Changes", "Repo", "Repos", "ReviewRequests"],
+        ["Changes", "Repo", "RepoCards", "ReviewRequests"],
         "{judged:?}"
     );
     let posted = costs(

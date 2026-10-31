@@ -29,7 +29,7 @@ view = { path = "../programs/crates/sdk/view" }
 serde = { version = "1", features = ["derive"] }
 
 [patch.crates-io]
-gpui-pre-scheduler = { git = "https://github.com/ducktape-industries/gpui-pre", rev = "eef11e96c9fcf7e0389d31f125013370a1b02d92" }
+gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "e6e76cf07eabda8c24049dc416d051d2af961b3c" }
 ```
 
 The `[patch.crates-io]` line is this workspace's own, at the rev its
@@ -85,7 +85,7 @@ with these; the rest of this page is reference.
 | `cx.follow::<D>(request, \|view, item, cx\| ..).detach()` | 6/6 | A host stream: the session, a program's blocks, the clock. One call a stream, in `attach`. |
 | `cx.log_refused(what, &refusal)` | 6/6 | A refusal nothing on screen waits for, to the host's log under the view's `NAME`. It asks `host.log`, so the view declares `Capability::Host`. |
 | `Loadable<T>`; `cx.load(self, work, \|view\| &mut view.slot)` | 6/6; 5/6 | An answer and its states, and the read that fills it. |
-| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it. |
+| `Reread<T>`; `cx.reread(self, \|view\| &mut view.slot, \|view, cx\| work, Self::read)` | 1/6 | A `Loadable` read again on every change heard: a read out lands, and one more follows it; a failure stays shown while it is read again. |
 | `Live<T>`; `cx.live(self, \|view\| &mut view.slot, ask, land, Self::read)` | 0/6 | A `Reread` the node keeps current: the question stands (`program.watch`) and each answer a block moves lands, with no read; `Self::read` runs when the node can't answer or stands nothing. |
 | `cx.land(work, \|view, answer, cx\| ..)` | 6/6 | The answer to your own closure: a write, or a read that does more than fill a slot. |
 | `host.query(ask)`, `host.query_all(\|after\| ask)` | 5/6 | A typed question to a program: one page, or the listing whole. |
@@ -188,11 +188,12 @@ Ours, defined in this crate:
 
 `artifact(id, link)` delegates presentation and activation to the host. The
 host shows a document card with the filename and actual source program;
-opening it uses the fenced artifact viewer (an inline page on desktop, a
-full-screen sheet on iOS). A host without an artifact viewer can open its
-link instead. `.open()` says the page is what the view shows there (a
-file opened, not a link mentioned): a host with a web view then draws the
-page at once, with no card to press first. The element takes no
+pressing it opens the page in the fenced artifact viewer, a window of its
+own (the desktop's and the browser's Artifact window, a full-screen sheet on
+iOS and in a phone's browser). A host without an artifact viewer can open its
+link instead. A card never plays its page inline. `.open()` says the page is
+what the view shows there (a file opened, not a link mentioned): a host with a
+web view then draws the page in place, with no card to press first. The element takes no
 listeners: reading, reloading and opening belong to the host. Files, blobs and zip members retain their
 existing access checks, and the view must declare `Capability::Artifact`.
 - `sensor(id, child).on_bounds(listener)` tells a view where layout put
@@ -639,9 +640,7 @@ A child is not a `View`: it logs with `cx.host().log(..)`. A child's root
 `on_back` is the view's Back while the child is drawn: the frame carries the
 deepest drawn one at its root, over its parents', so a child with somewhere
 to go back to takes the phone's Back and one at its own root leaves it to
-its parent (`tests/child_back.rs`). A view built as another's child (node,
-explorer, compute and harness views) is a dependency with
-`default-features = false`, which leaves out its wasm exports.
+its parent (`tests/child_back.rs`).
 `tests/gpui_entities.rs` is the whole of it.
 
 ## Keeping a subtree
@@ -683,7 +682,10 @@ the hosts `socket.open` may reach; lowercase DNS names, no address, port or
 wildcard, or the build fails), and `13`, the root those two widths were
 written at (`manifest::sizes_root`, since level 11): a host scales them by
 its own root over it, and reads a manifest without it, a view's before level
-11, as fixed px; the line list is
+11, as fixed px; then `GROUP`, the group the app lists the view in beside
+the others of the same name (a desktop's sidebar row that opens to them, a
+phone's Home tile that opens a page of them), or empty for none
+(`manifest::group`, since level 20; one line, or the build fails); the line list is
 `manifest::LINES`, part of `schema.txt` and so of `WIRE_ID`).
 
 **Deploy order (J-054).** A view built from this SDK that declares `op` or

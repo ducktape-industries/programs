@@ -455,10 +455,6 @@ pub(crate) fn beat(
     readings: Vec<(String, u64)>,
 ) -> Result<(), Error> {
     let (at, mut row) = own_offer(ctx, &name)?;
-    let gone = row.state == OfferState::Gone;
-    if gone {
-        return Err(wrong_state(format!("offer {name} is withdrawn")));
-    }
     let beat = BeatRow {
         height: now(ctx),
         free,
@@ -468,6 +464,9 @@ pub(crate) fn beat(
     let kind = kind_row(ctx, &row.offer.kind)?;
     let keeping = KEEPING.get(ctx, &kind.name)?;
     keep_beat(ctx, &kind.name, &at, &beat, keeping)?;
+    if row.state == OfferState::Gone {
+        return Ok(());
+    }
     let back = matches!(row.state, OfferState::Missed | OfferState::Lapsed);
     if back {
         row.state = OfferState::Ready;
@@ -815,7 +814,14 @@ fn choose(
         }
     }
     let mut no_notary = false;
+    let mut tiered = Vec::with_capacity(candidates.len());
     for (candidate, rule) in candidates {
+        let ranked_at = (kind.name.clone(), candidate.provider);
+        let tier = RANKS.get(ctx, &ranked_at)?.unwrap_or(0);
+        tiered.push((tier, candidate, rule));
+    }
+    tiered.sort_by_key(|(tier, _, _)| *tier);
+    for (_, candidate, rule) in tiered {
         let Some(row) = OFFERS.get(ctx, &key(&candidate))? else {
             continue;
         };

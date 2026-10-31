@@ -239,76 +239,75 @@ pub(super) fn usage(
     if let Some(shown) = shown {
         page = page.caption(conversation_label(&shown.thread, roster));
     }
-    let body = match (
-        waiting("thread", &view.transcript, cx, theme, ladder),
-        shown,
-    ) {
-        (Some(waiting), _) => waiting,
-        (None, None) => thread_gone(id, theme, ladder).into_any_element(),
-        (None, Some(shown)) => {
-            let row = &shown.thread;
-            let window = shown.reach().and_then(|reached| reached.window.tokens());
-            let threshold = shown.threshold();
-            let summaries = shown.tally.summaries;
-            let turns = shown.frames.iter().filter_map(|frame| match &frame.body {
-                Body::Turn { usage, .. } => Some((frame, usage)),
-                _ => None,
-            });
-            div()
-                .flex()
-                .flex_col()
-                .child(fact(
-                    "thread-context",
-                    "Context",
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(space::XS)
-                        .child(context_words(row.context, window))
-                        .children(meter(row.context, window, threshold, METER * 2., theme)),
-                    theme,
-                    ladder,
-                ))
-                .child(fact(
-                    "thread-usage",
-                    "Tokens",
-                    usage_words(&shown.tally.usage),
-                    theme,
-                    ladder,
-                ))
-                .child(fact(
-                    "thread-summaries",
-                    "Summaries",
-                    design::plural(summaries, "summary", "summaries"),
-                    theme,
-                    ladder,
-                ))
-                .child(
-                    div()
-                        .px(space::BLOCK)
-                        .py(space::LG)
-                        .child(crate::ui::context::panel(view, cx, theme, ladder)),
-                )
-                .child(design::section_head("usage-turns", "Turns", ladder, theme))
-                .children(turns.map(|(frame, usage)| {
-                    design::row(format!("turn-{}", frame.seq), ladder, theme)
-                        .min_h(ladder.row_tall)
-                        .child(
-                            design::row_words(design::row_title(
-                                format!("#{} · {}", frame.seq, design::clock(frame.time)),
-                                ladder,
-                                theme,
-                            ))
-                            .child(design::row_caption(
-                                usage_words(usage),
-                                ladder,
-                                theme,
-                            )),
-                        )
-                }))
-                .into_any_element()
-        }
-    };
+    let body =
+        match (
+            waiting("thread", &view.transcript, cx, theme, ladder),
+            shown,
+        ) {
+            (Some(waiting), _) => waiting,
+            (None, None) => thread_gone(id, theme, ladder).into_any_element(),
+            (None, Some(shown)) => {
+                let row = &shown.thread;
+                let window = shown.reach().and_then(|reached| reached.window.tokens());
+                let threshold = shown.threshold();
+                let summaries = shown.tally.summaries;
+                let turns = shown.frames.iter().filter_map(|frame| match &frame.body {
+                    Body::Turn { usage, .. } => Some((frame, usage)),
+                    _ => None,
+                });
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(fact(
+                        "thread-context",
+                        "Context",
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(space::XS)
+                            .child(context_words(row.context, window))
+                            .children(meter(row.context, window, threshold, METER * 2., theme)),
+                        theme,
+                        ladder,
+                    ))
+                    .child(fact(
+                        "thread-usage",
+                        "Tokens",
+                        usage_words(&shown.tally.usage),
+                        theme,
+                        ladder,
+                    ))
+                    .child(fact(
+                        "thread-summaries",
+                        "Summaries",
+                        design::plural(summaries, "summary", "summaries"),
+                        theme,
+                        ladder,
+                    ))
+                    .child(
+                        div()
+                            .px(space::BLOCK)
+                            .py(space::LG)
+                            .child(crate::ui::context::panel(view, cx, theme, ladder)),
+                    )
+                    .child(design::section_head("usage-turns", "Turns", ladder, theme))
+                    .children(
+                        view::keyed(turns, |(frame, _)| format!("turn-{}", frame.seq)).map(
+                            |(id, (frame, usage))| {
+                                design::row(id, ladder, theme).min_h(ladder.row_tall).child(
+                                    design::row_words(design::row_title(
+                                        format!("#{} · {}", frame.seq, design::clock(frame.time)),
+                                        ladder,
+                                        theme,
+                                    ))
+                                    .child(design::row_caption(usage_words(usage), ladder, theme)),
+                                )
+                            },
+                        ),
+                    )
+                    .into_any_element()
+            }
+        };
     page.child(scroller("usage-scroll").child(body))
         .into_any_element()
 }

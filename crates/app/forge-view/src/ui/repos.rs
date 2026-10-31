@@ -5,18 +5,21 @@ use view::{Div, Stateful, wire};
 
 use crate::Forge;
 use crate::queries::PAGE;
-use crate::ui::components::{PRESS_TARGET, button, empty_state, heading, id, ref_label};
+use crate::ui::components::{
+    PRESS_TARGET, badge, button, empty_state, heading, id, ref_label, short_hex,
+};
 use crate::ui::{pending, staged};
 use crate::words;
-use forge::{Query, Reply, RepoInfo};
-use view::design::Ladder;
+use forge::{Checks, Query, Reply, RepoCard};
+use view::Rems;
+use view::design::{Ladder, widths};
 
 fn query() -> Query {
-    Query::Repos { page: PAGE }
+    Query::RepoCards { page: PAGE }
 }
 
-fn listed<'a>(forge: &'a Forge, reply: &'a Reply) -> Vec<&'a RepoInfo> {
-    let Reply::Repos { page, .. } = reply else {
+fn listed<'a>(forge: &'a Forge, reply: &'a Reply) -> Vec<&'a RepoCard> {
+    let Reply::RepoCards { page, .. } = reply else {
         return Vec::new();
     };
     let needle = forge.search.text().trim().to_lowercase();
@@ -26,47 +29,55 @@ fn listed<'a>(forge: &'a Forge, reply: &'a Reply) -> Vec<&'a RepoInfo> {
         .collect()
 }
 
-const OWNER_W: Pixels = px(150.);
-const HEAD_W: Pixels = px(120.);
-const REFS_W: Pixels = px(64.);
-const ACTIVITY_W: Pixels = px(130.);
 const SEARCH_W: Pixels = px(260.);
-const NAME_MIN_W: Pixels = px(120.);
-const ROW_H: Pixels = px(48.);
-const HEADER_H: Pixels = px(30.);
-const CELL_X: Pixels = px(12.);
+const NAME_MIN_W: Rems = widths::LABEL;
+const OWNER_W: Rems = widths::LABEL;
+const BRANCHES_W: Rems = widths::NUMBER;
+const CHANGES_W: Rems = widths::NUMBER;
+const ACTIVITY_W: Rems = widths::LABEL;
 
 fn table_fits(layout: &crate::state::Layout) -> bool {
-    let columns = NAME_MIN_W + OWNER_W + HEAD_W + REFS_W + ACTIVITY_W;
-    let gutters = layout.pixels(design::space::SM * 2.);
+    let columns = [NAME_MIN_W, OWNER_W, BRANCHES_W, CHANGES_W, ACTIVITY_W]
+        .into_iter()
+        .fold(px(0.), |sum, width| sum + layout.pixels(width));
+    let gutters = layout.pixels(design::space::BLOCK * 2.) + layout.pixels(design::space::MD * 4.);
     layout.width >= f32::from(columns + gutters + design::size::SCROLLBAR)
 }
 
-fn table_header(theme: &Theme) -> Stateful<Div> {
+fn table_header(theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let cell = |label: &'static str| {
         div()
             .id(id(format!("forge-repos-column-{label}")))
-            .px(CELL_X)
-            .font_family(design::fonts::FAMILY_MONO)
-            .text_size(design::text::CAPTION)
-            .text_color(theme.muted)
             .role(Role::ColumnHeader)
             .child(label)
     };
-    div()
+    design::table_head(ladder, theme)
         .id(id("forge-repos-columns"))
-        .mx(design::space::SM)
-        .h(HEADER_H)
-        .flex()
-        .items_center()
-        .border_b_1()
-        .border_color(theme.border)
+        .mx(design::space::BLOCK)
         .role(Role::Row)
         .child(cell("Name").flex_1().min_w(NAME_MIN_W))
-        .child(cell("Owner").w(OWNER_W))
-        .child(cell("Default").w(HEAD_W))
-        .child(cell("Refs").w(REFS_W).flex().justify_end())
-        .child(cell("Last active").w(ACTIVITY_W).flex().justify_end())
+        .child(cell("Owner").flex_none().w(OWNER_W))
+        .child(
+            cell("Branches")
+                .flex_none()
+                .w(BRANCHES_W)
+                .flex()
+                .justify_end(),
+        )
+        .child(
+            cell("Changes")
+                .flex_none()
+                .w(CHANGES_W)
+                .flex()
+                .justify_end(),
+        )
+        .child(
+            cell("Last active")
+                .flex_none()
+                .w(ACTIVITY_W)
+                .flex()
+                .justify_end(),
+        )
 }
 
 const CELLS: usize = 3;
@@ -77,7 +88,7 @@ const CELLS: usize = 3;
 )]
 fn repo_row(
     forge: &Forge,
-    info: &RepoInfo,
+    info: &RepoCard,
     owner: String,
     table: bool,
     active: Option<usize>,
@@ -103,18 +114,12 @@ fn repo_row(
         .inset_0()
         .role(Role::GridCell)
         .child(design::item(press, Role::Button, active == Some(0)));
-    div()
-        .id(id(format!("forge-repo-{name}")))
+    design::table_row(id(format!("forge-repo-{name}")), ladder, theme)
         .group(group.clone())
         .relative()
-        .mx(design::space::SM)
-        .min_h(ROW_H)
-        .flex_none()
-        .flex()
+        .mx(design::space::BLOCK)
+        .min_h(ladder.row_tall)
         .flex_wrap()
-        .items_center()
-        .border_b_1()
-        .border_color(theme.border)
         .hover(|style| style.bg(theme.surface))
         .when(active.is_some() && forge.repos_cursor.is_some(), |row| {
             row.bg(theme.surface)
@@ -123,11 +128,12 @@ fn repo_row(
         .child(press)
         .child(repo_title(
             forge,
-            &name,
+            info,
             &group,
             active == Some(1),
             cx,
             theme,
+            ladder,
         ))
         .child(repo_facts(
             info,
@@ -143,26 +149,53 @@ fn repo_row(
 
 fn repo_title(
     forge: &Forge,
-    name: &str,
+    card: &RepoCard,
     group: &str,
     active: bool,
     cx: &mut Context<Forge>,
     theme: &Theme,
+    ladder: &Ladder,
 ) -> Div {
+    let name = card.name.as_str();
     let url = forge.repo_link(name);
+    let quiet = || {
+        div()
+            .min_w(px(0.))
+            .truncate()
+            .text_size(design::text::SECONDARY)
+            .text_color(theme.muted)
+    };
+    let about = card.head.as_ref().and_then(|head| head.about.clone());
+    let commit = match &card.head {
+        Some(head) => div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .min_w(px(0.))
+            .children(words::checks(head.checks).map(|(word, tone)| {
+                design::status(id(format!("forge-repo-{name}-checks")), word, tone, theme)
+                    .text_size(design::text::SECONDARY)
+            }))
+            .child(quiet().child(words::commit_line(
+                &head.summary,
+                &String::from_utf8_lossy(&head.author.name),
+            )))
+            .child(
+                div()
+                    .flex_none()
+                    .font_family(design::fonts::FAMILY_MONO)
+                    .text_size(design::text::CAPTION)
+                    .text_color(theme.faint)
+                    .child(short_hex(&head.oid)),
+            ),
+        None => quiet().child(words::NO_COMMITS_YET),
+    };
     div()
         .flex_1()
         .min_w(NAME_MIN_W)
-        .px(CELL_X)
         .py(design::space::XS)
         .flex()
         .flex_col()
-        .child(
-            div()
-                .font_weight(view::FontWeight::SEMIBOLD)
-                .truncate()
-                .child(name.to_owned()),
-        )
         .child(
             div()
                 .flex()
@@ -172,11 +205,16 @@ fn repo_title(
                     div()
                         .min_w(px(0.))
                         .truncate()
-                        .font_family(design::fonts::FAMILY_MONO)
-                        .text_size(design::text::CAPTION)
-                        .text_color(theme.faint)
-                        .child(url.clone()),
+                        .font_weight(view::FontWeight::SEMIBOLD)
+                        .child(name.to_owned()),
                 )
+                .child(badge(
+                    id(format!("forge-repo-{name}-head")),
+                    ref_label(&card.repo.settings.head),
+                    ladder,
+                    theme.muted,
+                    theme.surface_raised,
+                ))
                 .child(
                     div()
                         .id(id(format!("forge-repo-{name}-copy-cell")))
@@ -184,6 +222,8 @@ fn repo_title(
                         .child(copy_button(forge, name, url, group, active, cx, theme)),
                 ),
         )
+        .children(about.map(|about| quiet().child(about)))
+        .child(commit)
 }
 
 fn copy_button(
@@ -232,7 +272,7 @@ fn copy_button(
 }
 
 fn repo_facts(
-    info: &RepoInfo,
+    info: &RepoCard,
     owner: String,
     picture: crate::select::Picture,
     table: bool,
@@ -240,17 +280,16 @@ fn repo_facts(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Div {
-    let column = |cell: Div, width: Pixels| cell.when(table, |cell| cell.w(width));
-    let refs = info.repo.refs_count;
+    let column = |cell: Div, width: Rems| cell.when(table, |cell| cell.flex_none().w(width));
     div()
         .flex()
         .items_center()
+        .gap(design::space::MD)
         .when(!table, |facts| {
             facts.w_full().flex_wrap().pb(design::space::XS)
         })
         .child(
             column(div(), OWNER_W)
-                .px(CELL_X)
                 .flex()
                 .items_center()
                 .gap_1p5()
@@ -263,27 +302,26 @@ fn repo_facts(
                 .child(div().min_w(px(0.)).truncate().child(owner)),
         )
         .child(
-            column(div(), HEAD_W)
-                .px(CELL_X)
-                .truncate()
-                .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::CAPTION)
-                .child(ref_label(&info.repo.settings.head)),
-        )
-        .child(
-            column(div(), REFS_W)
-                .px(CELL_X)
+            column(div(), BRANCHES_W)
                 .flex()
                 .justify_end()
                 .child(match table {
-                    true => refs.to_string(),
-                    false => design::plural(refs, "ref", "refs"),
+                    true => info.branches.to_string(),
+                    false => design::plural(info.branches, "branch", "branches"),
+                }),
+        )
+        .child(
+            column(div(), CHANGES_W)
+                .flex()
+                .justify_end()
+                .child(match table {
+                    true => info.open_changes.to_string(),
+                    false => words::open_changes(info.open_changes),
                 }),
         )
         .child(
             column(div(), ACTIVITY_W)
                 .id(id(format!("forge-repo-{}-activity-cell", info.name)))
-                .px(CELL_X)
                 .flex()
                 .justify_end()
                 .role(Role::GridCell)
@@ -359,6 +397,7 @@ pub(crate) fn overview(
             ))
             .into_any_element();
     }
+    column = column.child(summary(&rows, theme, ladder));
     let names: Vec<String> = rows.iter().map(|info| info.name.clone()).collect();
     let heights: Vec<u64> = rows.iter().map(|info| info.repo.last_activity).collect();
     let (at, cell) = forge
@@ -403,7 +442,7 @@ pub(crate) fn overview(
         .flex_col();
     let table = table_fits(&forge.layout);
     if table {
-        list = list.child(table_header(theme));
+        list = list.child(table_header(theme, ladder));
     }
     for (index, info) in rows.into_iter().enumerate() {
         let owner = forge.principal_name(&info.repo.owner);
@@ -413,6 +452,61 @@ pub(crate) fn overview(
         ));
     }
     column.child(list).into_any_element()
+}
+
+fn summary(rows: &[&RepoCard], theme: &Theme, ladder: &Ladder) -> Div {
+    let open: u64 = rows.iter().map(|card| card.open_changes).sum();
+    let branches: u64 = rows.iter().map(|card| card.branches).sum();
+    let tags: u64 = rows.iter().map(|card| card.tags).sum();
+    let checked: Vec<(&str, Checks)> = rows
+        .iter()
+        .filter_map(|card| Some((card.name.as_str(), card.head.as_ref()?.checks)))
+        .filter(|(_, checks)| *checks != Checks::default())
+        .collect();
+    let failing: Vec<&str> = checked
+        .iter()
+        .filter(|(_, checks)| checks.failed > 0)
+        .map(|(name, _)| *name)
+        .collect();
+    let passing = checked
+        .iter()
+        .filter(|(_, checks)| checks.failed == 0 && checks.pending == 0)
+        .count();
+    let figure = |key: &str, label: &'static str, value: String| {
+        design::figure(
+            id(format!("forge-repos-{key}")),
+            label,
+            value,
+            ladder,
+            theme,
+        )
+    };
+    let mut cells = vec![figure("open", "Open changes", design::grouped(open)).into_any_element()];
+    if !checked.is_empty() {
+        let mut checks = figure(
+            "checks",
+            "Checks on default branches",
+            words::passing(passing, checked.len()),
+        );
+        if !failing.is_empty() {
+            checks = checks.note(words::failing(&failing));
+        }
+        cells.push(checks.into_any_element());
+    }
+    cells.push(
+        figure("branches", "Branches", design::grouped(branches))
+            .note(design::plural(tags, "tag", "tags"))
+            .into_any_element(),
+    );
+    if let Some(newest) = rows.iter().max_by_key(|info| info.repo.last_activity) {
+        let at = format!("block {}", design::grouped(newest.repo.last_activity));
+        cells.push(
+            figure("newest", "Last active", newest.name.clone())
+                .note(at)
+                .into_any_element(),
+        );
+    }
+    design::section(theme).child(design::figures(cells, ladder))
 }
 
 pub(crate) fn rail(

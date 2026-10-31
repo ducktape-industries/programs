@@ -65,7 +65,7 @@ fn reacted(world: &World, seq: u64) -> String {
 }
 
 #[test]
-fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
+fn a_reaction_on_the_agents_message_reaches_no_conversation_that_waits_for_none() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "ask Ada", Some(WINDOW));
@@ -82,7 +82,10 @@ fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
     chain.at(6, 0);
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
-    assert_eq!(light(chain, thread), [reacted(&world, seq)]);
+    assert!(
+        light(chain, thread).is_empty(),
+        "a reaction is not delivered"
+    );
     assert!(
         assigned(chain, SERVICE).is_empty(),
         "a reaction starts no turn"
@@ -105,9 +108,8 @@ fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
 
     chain.at(7, 0);
     react(&world, ADA, seq, false);
-    assert_eq!(
-        light(chain, thread).len(),
-        1,
+    assert!(
+        light(chain, thread).is_empty(),
         "taking it back tells nothing"
     );
     assert!(assigned(chain, SERVICE).is_empty());
@@ -115,11 +117,11 @@ fn a_reaction_on_the_agents_message_rides_its_next_turn_and_starts_none() {
     world.mention("m3", "well?");
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request)["messages"].to_string();
-    assert!(sent.contains("reacted 👍 to your message"), "{sent}");
+    assert!(!sent.contains("reacted 👍 to your message"), "{sent}");
 }
 
 #[test]
-fn a_reaction_heard_while_a_turn_runs_rides_the_next_turn_and_asks_nothing_after() {
+fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "ask Ada", Some(WINDOW));
@@ -133,20 +135,23 @@ fn a_reaction_heard_while_a_turn_runs_rides_the_next_turn_and_asks_nothing_after
     let_call_run(chain, "toolu_a");
     assert_eq!(assigned(chain, SERVICE).len(), 1, "the turn goes on");
     react(&world, ADA, own_post(&world), true);
-    assert_eq!(light(chain, thread).len(), 1, "held behind the turn");
+    assert!(
+        light(chain, thread).is_empty(),
+        "nothing is held behind the turn"
+    );
     chain.at(5, 0);
     model_says(chain, says("Asked."), "end_turn");
     assert!(
         assigned(chain, SERVICE).is_empty(),
-        "the held reaction asks nothing after the turn"
+        "the reaction asks nothing after the turn"
     );
     assert!(!thread_row(chain, thread).due());
-    assert_eq!(light(chain, thread).len(), 1);
+    assert!(light(chain, thread).is_empty());
     chain.at(6, 0);
     world.mention("m3", "well?");
     let (request, _) = open_request(chain);
     let sent = provider_body(chain, &request)["messages"].to_string();
-    assert!(sent.contains("reacted 👍 to your message"), "{sent}");
+    assert!(!sent.contains("reacted 👍 to your message"), "{sent}");
 }
 
 #[test]

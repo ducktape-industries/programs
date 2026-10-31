@@ -45,7 +45,7 @@ fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
     let side = match view.screen {
         Screen::Agent(agent) => agent::body(view, agent, cx, theme, ladder),
         _ => {
-            let budget = budget::strip(view, theme, ladder)
+            let budget = budget::strip(view, cx, theme, ladder)
                 .map(|strip| strip.into_any_element())
                 .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
                 .unwrap_or_else(|| div().into_any_element());
@@ -80,6 +80,7 @@ fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
                 .flex_1()
                 .min_w_0()
                 .overflow_y_scroll()
+                .mr(-space::BLOCK)
                 .child(side),
         )
         .into_any_element()
@@ -415,11 +416,15 @@ pub(crate) struct Groups<'a> {
     pub revoked: Vec<&'a Card>,
 }
 
+pub(crate) fn agent_row_id(card: &Card) -> String {
+    format!("agent-{}", card.setup.agent)
+}
+
 pub(crate) fn groups(roster: &Roster, me: Option<u64>) -> Groups<'_> {
-    let (revoked, standing): (Vec<&Card>, Vec<&Card>) = roster
-        .agents
-        .iter()
-        .partition(|card| !identity::view::standing_listed(card.setup.standing));
+    let (revoked, standing): (Vec<&Card>, Vec<&Card>) =
+        view::keyed(&roster.agents, |card| agent_row_id(card))
+            .map(|(_, card)| card)
+            .partition(|card| !identity::view::standing_listed(card.setup.standing));
     let (mine, others) = standing
         .into_iter()
         .partition(|card| Some(card.setup.manager) == me);
@@ -486,9 +491,14 @@ pub(crate) fn fold(
         }))
 }
 
-pub(crate) fn pick(id: String, picked: bool, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+pub(crate) fn pick(
+    id: impl Into<ElementId>,
+    picked: bool,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let row = div()
-        .id(SharedString::from(id))
+        .id(id)
         .flex()
         .items_center()
         .gap(space::LG)

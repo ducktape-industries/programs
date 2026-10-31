@@ -3,25 +3,34 @@ use crate::{Block, Citation, Mark, Span};
 
 pub fn normalize(blocks: &[Block], supplied: &[Citation]) -> Vec<Block> {
     let mut known = Vec::new();
-    for block in blocks {
+    for block in crate::every_block(blocks) {
         if let Block::Citations(citations) = block {
             known.extend(citations.iter().cloned());
         }
     }
     known.extend_from_slice(supplied);
     let mut used = Vec::new();
+    let mut result = referenced(blocks, &known, &mut used);
+    if !used.is_empty() {
+        result.push(Block::Citations(used));
+    }
+    result
+}
+
+fn referenced(blocks: &[Block], known: &[Citation], used: &mut Vec<Citation>) -> Vec<Block> {
     let mut result = Vec::new();
     for block in blocks {
         let block = match block {
-            Block::Paragraph(spans) => Block::Paragraph(references(spans, &known, &mut used)),
-            Block::Quote(spans) => Block::Quote(references(spans, &known, &mut used)),
+            Block::Paragraph(spans) => Block::Paragraph(references(spans, known, used)),
+            Block::Quote(spans) => Block::Quote(references(spans, known, used)),
+            Block::Details { summary, blocks } => Block::Details {
+                summary: references(summary, known, used),
+                blocks: referenced(blocks, known, used),
+            },
             Block::Citations(_) => continue,
             block => block.clone(),
         };
         result.push(block);
-    }
-    if !used.is_empty() {
-        result.push(Block::Citations(used));
     }
     result
 }

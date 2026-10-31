@@ -28,24 +28,10 @@ pub(super) fn section(
         .gap(design::space::SM)
         .children(nodes(view, offer, ladder, theme, cx))
         .child(ranges(view, ladder, theme, cx));
-    let block = div()
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
-        .py(design::space::SM)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap(design::space::MD)
-                .child(design::row_title("History", ladder, theme).flex_none())
-                .child(controls),
-        );
+    let block = design::section(theme).child(design::section_bar(
+        design::row_title("History", ladder, theme).flex_none(),
+        controls,
+    ));
     let board = view.board.ready();
     let unread = board.and_then(|board| board.unread.clone());
     let current = board

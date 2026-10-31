@@ -37,12 +37,12 @@ fn summary(
     theme: &Theme,
     cx: &mut Context<Nodes>,
 ) -> Stateful<Div> {
-    let block = parts::block(theme)
+    let block = design::section(theme)
         .id("nodes-this")
         .child(peer::head(view, node, ladder, theme));
     let block = match &view.storage.latest {
         Loadable::Ready(page) | Loadable::Reloading(page, _) => {
-            block.child(parts::figures(figures(view, page, ladder, theme), ladder))
+            block.child(design::figures(figures(view, page, ladder, theme), ladder))
         }
         Loadable::Failed(refusal) => block.child(unreported(refusal, theme)),
         _ => block.child(design::quiet(words::READING_STORAGE, theme)),
@@ -191,10 +191,12 @@ fn figures(view: &Nodes, page: &StoragePage, ladder: &Ladder, theme: &Theme) -> 
 }
 
 fn storage(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>) -> Stateful<Div> {
-    let block = parts::block(theme).id("nodes-storage").child(parts::bar(
-        design::row_title(words::STORAGE, ladder, theme),
-        design::quiet("physical bytes on this node's disk", theme),
-    ));
+    let block = design::section(theme)
+        .id("nodes-storage")
+        .child(design::section_bar(
+            design::row_title(words::STORAGE, ladder, theme),
+            design::quiet("physical bytes on this node's disk", theme),
+        ));
     let Some(page) = view.storage.latest.ready() else {
         return block;
     };
@@ -383,18 +385,20 @@ fn network(view: &Nodes, ladder: &Ladder, theme: &Theme, cx: &mut Context<Nodes>
             cx.notify();
         }
     });
-    let block = parts::block(theme).id("nodes-traffic").child(parts::bar(
-        design::row_title(words::NETWORK, ladder, theme),
-        design::segmented(
-            "nodes-traffic-shown",
-            "Network table",
-            ladder,
-            theme,
-            picked,
-            choices,
-            pick,
-        ),
-    ));
+    let block = design::section(theme)
+        .id("nodes-traffic")
+        .child(design::section_bar(
+            design::row_title(words::NETWORK, ladder, theme),
+            design::segmented(
+                "nodes-traffic-shown",
+                "Network table",
+                ladder,
+                theme,
+                picked,
+                choices,
+                pick,
+            ),
+        ));
     match &view.traffic.page {
         Loadable::Ready(page) | Loadable::Reloading(page, _) => {
             observed(view, page, block, ladder, theme, cx)

@@ -31,6 +31,7 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> AnyElement {
         .or_else(|| actions::reactors(chat, cx, &theme, ladder))
         .or_else(|| picker::sheet(chat, cx, &theme, ladder))
         .or_else(|| details::sheet(chat, cx, &theme, ladder))
+        .or_else(|| crate::folds::sheet(chat, cx, &theme, ladder))
         .or_else(|| crate::policies::sheet(chat, cx, ladder, &theme));
     let confirm = actions::confirm(chat, cx, &theme, ladder);
     let back = (page != Page::Rooms || sheet.is_some() || confirm.is_some()).then(|| {

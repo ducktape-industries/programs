@@ -564,3 +564,97 @@ fn only_whom_the_rules_policy_admits_names_the_reporters() {
     };
     assert_eq!(named, [Principal::Account(BO_ACCOUNT)]);
 }
+
+fn room_changes(chain: &MockChain, rooms: &[&str], limit: Option<u64>) -> Vec<Mirror> {
+    let mut kept = Vec::new();
+    let mut after = None;
+    loop {
+        let asked = Query::RoomChanges {
+            rooms: rooms.iter().map(|room| room.to_string()).collect(),
+            page: PageRequest { after, limit },
+        };
+        let Reply::RoomChanges(page) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("RoomChanges answers a page of mirrored changes");
+        };
+        kept.extend(page.items);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    kept.sort_by_key(|mirror| (mirror.room.clone(), mirror.n));
+    kept
+}
+
+fn mirror(n: u64, room: &str) -> Mirror {
+    Mirror {
+        repo: "project".into(),
+        n,
+        room: room.into(),
+    }
+}
+
+fn merged(n: u64, oid: char) -> Watched {
+    Watched::Merged {
+        repo: "project".into(),
+        n,
+        oid: oid.to_string().repeat(40),
+        by: Principal::Account(ADA_ACCOUNT),
+    }
+}
+
+#[test]
+fn a_room_keeps_every_change_mirrored_into_it_after_it_merges_or_closes() {
+    let chain = world();
+    create(&chain, "j-11");
+    tell(&chain, opened(1, branch("j-7/teach"))).unwrap();
+    tell(&chain, opened(2, branch("feature/teach"))).unwrap();
+    tell(&chain, opened(3, branch("j-11/learn"))).unwrap();
+    tell(&chain, opened(4, branch("j-7/again"))).unwrap();
+    tell(&chain, merged(1, '2')).unwrap();
+    let closed = Watched::Closed {
+        repo: "project".into(),
+        n: 3,
+        by: Principal::Account(ADA_ACCOUNT),
+    };
+    tell(&chain, closed).unwrap();
+    let every = [mirror(3, "j-11"), mirror(1, "j-7"), mirror(4, "j-7")];
+    assert_eq!(room_changes(&chain, &["j-7", "j-11", "j-7"], None), every);
+    assert_eq!(room_changes(&chain, &["j-7", "j-11"], Some(1)), every);
+    assert_eq!(
+        room_changes(&chain, &["j-7"], None),
+        [mirror(1, "j-7"), mirror(4, "j-7")]
+    );
+    assert!(room_changes(&chain, &["j-1"], None).is_empty());
+}
+
+#[test]
+fn indexing_rooms_fills_in_changes_mirrored_before_they_were_kept_a_page_a_block() {
+    let mut chain = world();
+    chain.seat::<::scheduler::Scheduler>(::scheduler::PROGRAM);
+    chain.register(::scheduler::PROGRAM, 950);
+    create(&chain, "j-11");
+    tell(&chain, opened(1, branch("j-7/teach"))).unwrap();
+    tell(&chain, opened(2, branch("j-11/learn"))).unwrap();
+    tell(&chain, merged(1, '2')).unwrap();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for kept in crate::state::ROOM_CHANGES.all(&ctx).unwrap() {
+        crate::state::ROOM_CHANGES.remove(&ctx, &kept);
+    }
+    assert!(room_changes(&chain, &["j-7", "j-11"], None).is_empty());
+    let index = Op::IndexRooms { limit: 1 };
+    chain
+        .submit(Origin::Signed(BO.to_vec()), PROGRAM, &index)
+        .unwrap();
+    assert_eq!(room_changes(&chain, &["j-7", "j-11"], None).len(), 1);
+    chain.at(5, 0);
+    assert_eq!(
+        room_changes(&chain, &["j-7", "j-11"], None),
+        [mirror(2, "j-11"), mirror(1, "j-7")]
+    );
+    let zero = Op::IndexRooms { limit: 0 };
+    let refused = chain
+        .submit(Origin::Signed(BO.to_vec()), PROGRAM, &zero)
+        .unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+}

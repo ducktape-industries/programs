@@ -21,6 +21,8 @@ fixtures`; without the variable the test must reproduce the committed bytes.
 | `changes-empty` | `Query` → `Reply` | Empty list before any change exists. |
 | `review-requests-empty` | `Query` → `Reply` | No change asks the account's review. |
 | `repos` | `Query` → `Reply` | Repository list with activity/ref count. |
+| `repo-cards-empty` | `Query` → `Reply` | `RepoCards` of the empty founded program. |
+| `repo-cards` | `Query` → `Reply` | `RepoCards` with one open change and main's head passing its one required status. |
 | `repo` | `Query` → `Reply` | Settings, owner, bounds, counts and granted writer page. |
 | `refs` | `Query` → `Reply` | First two refs with continuation. |
 | `refs-next` | `Query` → `Reply` | The rest after `refs`' cursor (feature, the default head main, unrelated, the tag v1), no continuation. |

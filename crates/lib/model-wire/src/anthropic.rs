@@ -164,7 +164,7 @@ pub fn body(request: &Request, ask: Ask) -> Value {
 
 fn message_json(message: &Message) -> Value {
     let (role, mut content) = match message {
-        Message::User { blocks } => ("user", blocks.iter().map(user_block).collect()),
+        Message::User { blocks } => ("user", user_content(blocks)),
         Message::Assistant { blocks, .. } => {
             let content: Vec<Value> = blocks.iter().filter_map(block_json).collect();
             ("assistant", content)
@@ -187,10 +187,44 @@ fn shown(shown: &Shown) -> Value {
     }
 }
 
-fn user_block(block: &UserBlock) -> Value {
+fn user_content(blocks: &[UserBlock]) -> Vec<Value> {
+    let (mut content, beside): (Vec<Value>, Vec<Value>) = blocks
+        .iter()
+        .flat_map(user_block)
+        .partition(|block| block["type"] == "tool_result");
+    content.extend(beside);
+    content
+}
+
+fn tool_result(call: &str, failed: bool, content: Value) -> Value {
+    json!({
+        "type": "tool_result",
+        "tool_use_id": call,
+        "is_error": failed,
+        "content": content,
+    })
+}
+
+fn user_block(block: &UserBlock) -> Vec<Value> {
     match block {
-        UserBlock::Text { text } => json!({ "type": "text", "text": text }),
-        UserBlock::Image { media, data } => image(media, data),
+        UserBlock::Text { text } => vec![json!({ "type": "text", "text": text })],
+        UserBlock::Image { media, data } => vec![image(media, data)],
+        UserBlock::Result {
+            call,
+            failed: true,
+            content,
+        } if content
+            .iter()
+            .any(|shown| matches!(shown, Shown::Image { .. })) =>
+        {
+            let (words, beside) = match &content[..] {
+                [Shown::Text { text }, beside @ ..] => (text.as_str(), beside),
+                beside => ("", beside),
+            };
+            let mut blocks = vec![tool_result(call, true, json!(words))];
+            blocks.extend(beside.iter().map(shown));
+            blocks
+        }
         UserBlock::Result {
             call,
             failed,
@@ -200,12 +234,7 @@ fn user_block(block: &UserBlock) -> Value {
                 [Shown::Text { text }] => json!(text),
                 _ => Value::Array(content.iter().map(shown).collect()),
             };
-            json!({
-                "type": "tool_result",
-                "tool_use_id": call,
-                "is_error": failed,
-                "content": content,
-            })
+            vec![tool_result(call, *failed, content)]
         }
     }
 }

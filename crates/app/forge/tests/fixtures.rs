@@ -112,6 +112,12 @@ fn replay(tape: &mut Tape) {
     let bytes = Forge::answer(&empty.reads(0), q.clone()).unwrap();
     let _: Reply = abi::decode(&bytes).unwrap();
     tape.save("repos-empty", abi::encode(&q), bytes);
+    let q = Query::RepoCards {
+        page: PageRequest::first(2),
+    };
+    let bytes = Forge::answer(&empty.reads(0), q.clone()).unwrap();
+    let _: Reply = abi::decode(&bytes).unwrap();
+    tape.save("repo-cards-empty", abi::encode(&q), bytes);
     tape.capture(
         &rig,
         "refs-empty",
@@ -608,6 +614,52 @@ fn replay(tape: &mut Tape) {
             commit: story.feature.clone(),
             page: PageRequest::first(128),
         },
+    );
+    checked.actor = TESTER.to_vec();
+    let tester = checked.principal(TESTER);
+    checked
+        .execute(&Op::RequireStatus {
+            repo: REPO.into(),
+            context: "build.sh#lane".into(),
+            reporter: tester,
+            required: true,
+        })
+        .unwrap();
+    for actor in [reviewer, TESTER] {
+        checked.actor = actor.to_vec();
+        checked
+            .execute(&Op::Status {
+                repo: REPO.into(),
+                commit: story.root.clone(),
+                context: "build.sh#lane".into(),
+                state: match actor == reviewer {
+                    true => CheckState::Failed,
+                    false => CheckState::Passed,
+                },
+                url: None,
+            })
+            .unwrap();
+    }
+    checked.advance();
+    let Reply::RepoCards { page, .. } = tape.capture(
+        &checked,
+        "repo-cards",
+        Query::RepoCards {
+            page: PageRequest::first(2),
+        },
+    ) else {
+        panic!("repo-cards answers RepoCards");
+    };
+    let card = &page.items[0];
+    let head = card.head.as_ref().expect("main is born");
+    assert_eq!(
+        (card.open_changes, head.oid.as_str()),
+        (1, story.root.as_str())
+    );
+    assert_eq!(
+        (head.checks.passed, head.checks.failed, head.checks.pending),
+        (1, 0, 0),
+        "only the required reporter's status counts"
     );
 }
 

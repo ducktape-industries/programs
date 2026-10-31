@@ -8,6 +8,8 @@ mod bookings;
 mod budget;
 mod calls;
 mod cards;
+mod channels;
+pub use channels::{InChannel, ThreadPlace};
 mod citations;
 mod codec;
 pub mod config;
@@ -20,13 +22,16 @@ mod external;
 mod failures;
 mod gate;
 mod gather;
+mod hearing;
 mod idle_compaction;
 mod kept;
+mod kept_system;
 mod listening;
 mod meter;
 pub use meter::MeterRow;
 mod model_change;
 mod models;
+mod network_context;
 mod network_list;
 mod pairing;
 mod pasted_code;
@@ -235,6 +240,12 @@ pub enum Op {
         service: String,
         accounts: Vec<AccountNumber>,
     },
+    #[tool_op(
+        description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
+    )]
+    IndexChannels { limit: u64 },
+    #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
+    SetContext { root: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1528,6 +1539,26 @@ pub enum Query {
     #[reads(state::MANAGED_SERVICES, state::SHARED_SERVICES)]
     #[tool_query(description = "Whether a service's owner keeps it for the agents they manage (ServeManaged), and a page of the accounts it names beside them (ShareService), by account number.", example = examples::service_kept)]
     ServiceKept { service: String, page: PageRequest },
+    #[ask(Reply::ChannelTallies(PageResponse<InChannel>))]
+    #[reads(
+        channels::BY_CHANNEL,
+        state::THREADS,
+        state::TALLIES,
+        state::INHERITED_THROUGH,
+        channels::INHERITED
+    )]
+    #[tool_query(description = "Every conversation, of any agent, bound to each of the chat channels named, by channel then conversation, each with its agent and its token and cost tally: what it spent itself, the frames a branch copied left out (null for one not tallied yet, or a branch IndexChannels has not split yet), a page at a time. Anyone may.", example = examples::channel_tallies)]
+    ChannelTallies {
+        channels: Vec<String>,
+        page: PageRequest,
+    },
+    #[ask(Reply::ThreadPlaces(PageResponse<ThreadPlace>))]
+    #[reads(state::THREADS)]
+    #[tool_query(description = "For each conversation named, its agent and the chat channel it was opened bound to (null for one opened unbound, such as an agent's canonical conversation), a page at a time; a conversation that does not exist is left out. Anyone may.", example = examples::thread_places)]
+    ThreadPlaces {
+        conversations: Vec<u64>,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1580,6 +1611,8 @@ pub enum Reply {
     UsageCalls(UsagePage),
     Context(Option<ContextReport>),
     ServiceKept(ServiceKept),
+    ChannelTallies(PageResponse<InChannel>),
+    ThreadPlaces(PageResponse<ThreadPlace>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1844,6 +1877,14 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("accounts", Value::count(accounts.len() as u64)),
             ],
         ),
+        Op::SetContext { root } => (
+            format!("Read the network's context from {root}"),
+            vec![field("root", Value::text(root))],
+        ),
+        Op::IndexChannels { limit } => (
+            "Index conversations by the channels they are bound to".to_owned(),
+            vec![field("limit", Value::count(*limit))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1911,6 +1952,8 @@ fn op_variants_only_append() {
             "FillUsageStats",
             "ServeManaged",
             "ShareService",
+            "IndexChannels",
+            "SetContext",
         ]
     );
 }
@@ -1985,6 +2028,8 @@ fn query_variants_only_append() {
             "Context",
             "Replied",
             "ServiceKept",
+            "ChannelTallies",
+            "ThreadPlaces",
         ]
     );
 }

@@ -5,7 +5,7 @@
 //! on screen; writes Back.
 use files::{BlobId, DiffEntry, SnapshotRow};
 use view::FontWeight;
-use view::design::{date, grouped, space};
+use view::design::{date, grouped};
 
 use super::*;
 
@@ -35,25 +35,27 @@ fn found(view: &Files, row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> Any
         .flex()
         .flex_col()
         .child(
-            div()
-                .id("files-snapshot-message")
-                .p(space::BLOCK)
-                .text_type(k.ladder.heading)
-                .font_weight(FontWeight::MEDIUM)
-                .child(words::message_or_none(&row.message).to_owned()),
+            design::section(&k.theme)
+                .child(
+                    div()
+                        .id("files-snapshot-message")
+                        .text_type(k.ladder.heading)
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(words::message_or_none(&row.message).to_owned()),
+                )
+                .child(key_value(
+                    words::AUTHOR,
+                    words::author(&row.author, view.names.ready()),
+                    k,
+                ))
+                .child(key_value(words::TIME, date(row.time), k))
+                .child(key_value(words::BLOCK, data(grouped(row.height), k), k))
+                .child(key_value(
+                    words::SNAPSHOT,
+                    data(abi::hex(row.id.digest()), k),
+                    k,
+                )),
         )
-        .child(key_value(
-            words::AUTHOR,
-            words::author(&row.author, view.names.ready()),
-            k,
-        ))
-        .child(key_value(words::TIME, date(row.time), k))
-        .child(key_value(words::BLOCK, data(grouped(row.height), k), k))
-        .child(key_value(
-            words::SNAPSHOT,
-            data(abi::hex(row.id.digest()), k),
-            k,
-        ))
         .child(design::section_head(
             "files/changes-head",
             words::CHANGES,
@@ -72,18 +74,22 @@ fn changed(row: &SnapshotRow, changes: &[DiffEntry], k: &Kit) -> AnyElement {
         .id("files-changes")
         .flex()
         .flex_col()
-        .children(changes.iter().map(|entry| {
-            design::row(
-                ElementId::Name(format!("files/change:{}", entry.path).into()),
-                &k.ladder,
-                &k.theme,
-            )
-            .min_h(k.ladder.row_tall)
-            .child(
-                design::row_words(data(entry.path.clone(), k).truncate()).child(
-                    design::row_caption(words::diff_kind(entry.kind), &k.ladder, &k.theme),
-                ),
-            )
-        }))
+        .children(
+            view::keyed(changes, |entry| format!("files/change:{}", entry.path)).map(
+                |(id, entry)| {
+                    design::row(id, &k.ladder, &k.theme)
+                        .min_h(k.ladder.row_tall)
+                        .child(
+                            design::row_words(data(entry.path.clone(), k).truncate()).child(
+                                design::row_caption(
+                                    words::diff_kind(entry.kind),
+                                    &k.ladder,
+                                    &k.theme,
+                                ),
+                            ),
+                        )
+                },
+            ),
+        )
         .into_any_element()
 }

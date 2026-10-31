@@ -476,6 +476,7 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<HostShow>(Place::Account, ()),
         exchange::<HostShow>(Place::CameraSettings, ()),
         exchange::<HostShow>(Place::MicrophoneSettings, ()),
+        exchange::<HostShow>(Place::AddDevice, ()),
         exchange::<CameraDevices>(
             (),
             vec![

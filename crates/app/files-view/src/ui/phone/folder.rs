@@ -43,17 +43,22 @@ fn entries(entries: &[EntryInfo], writable: bool, cx: Cx, k: &Kit) -> AnyElement
         .id("files-entries")
         .flex()
         .flex_col()
-        .children(entries.iter().map(|entry| entry_row(entry, cx, k)))
+        .children(
+            view::keyed(entries, |entry| {
+                format!("files/entry/{}", name_of(&entry.path))
+            })
+            .map(|(id, entry)| entry_row(id, entry, cx, k)),
+        )
         .into_any_element()
 }
 
-fn entry_row(entry: &EntryInfo, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn entry_row(id: ElementId, entry: &EntryInfo, cx: Cx, k: &Kit) -> Stateful<Div> {
     let route = Route::of(entry);
     let open =
         cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.open(route.clone(), cx));
     let name = name_of(&entry.path).to_owned();
     opening_row(
-        ElementId::Name(format!("files/entry/{name}").into()),
+        id,
         entry_glyph(entry),
         name,
         words::entry_caption(&entry.node),
