@@ -8,9 +8,6 @@ use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
 pub(super) const RAIL_WIDTH: f32 = 72.;
-const ROW_HEIGHT: f32 = 64.;
-const PHONE_ROW_HEIGHT: f32 = 72.;
-const ICON: f32 = 40.;
 
 pub(super) fn tone_colors(tone: Tone, theme: &Theme) -> (Hsla, Hsla) {
     match tone {
@@ -109,13 +106,23 @@ pub(super) fn pane(
     let rest: Vec<&Topic> = topics.list.iter().filter(|topic| !topic.pinned).collect();
     let mut rows = div().flex().flex_col().pb(px(8.));
     if !pinned.is_empty() {
-        rows = rows.child(section(words::PINNED, Some("pin"), theme));
+        rows = rows.child(design::section_head(
+            words::PINNED,
+            words::PINNED,
+            ladder,
+            theme,
+        ));
         rows = rows.children(
             pinned
                 .iter()
                 .map(|topic| row(view, topic, open, touch, theme, cx)),
         );
-        rows = rows.child(section(words::TOPICS, None, theme));
+        rows = rows.child(design::section_head(
+            words::TOPICS,
+            words::TOPICS,
+            ladder,
+            theme,
+        ));
     }
     rows = rows.children(
         rest.iter()
@@ -233,21 +240,6 @@ fn head(
     }
 }
 
-fn section(label: &'static str, icon: Option<&str>, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(6.))
-        .px(px(20.))
-        .pt(px(10.))
-        .pb(px(6.))
-        .text_size(px(12.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.muted)
-        .children(icon.map(|icon| design::icon(icon, design::rem(12.))))
-        .child(label)
-}
-
 fn row(
     view: &Telegram,
     topic: &Topic,
@@ -261,20 +253,23 @@ fn row(
     let ladder = design::ladder(touch);
     let (ground, ink, quiet) = (row_ground(selected, theme), theme.foreground, theme.muted);
     let muted = topic.muted_until > super::now(view);
-    let mut name_line = div().flex().items_center().gap(px(6.));
+    let mut name_line = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(design::space::XXS);
     if topic.closed {
-        name_line = name_line.child(design::icon("lock", design::rem(13.)).text_color(quiet));
+        name_line = name_line.child(design::icon("lock", ladder.icon_row).text_color(theme.faint));
     }
     name_line = name_line.child(
-        div()
+        design::row_title(topic.title.clone(), &ladder, theme)
             .min_w_0()
-            .truncate()
-            .text_size(px(14.5))
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(topic.title.clone()),
+            .font_weight(FontWeight::MEDIUM),
     );
     if muted {
-        name_line = name_line.child(design::icon("bell-off", design::rem(13.)).text_color(quiet));
+        name_line =
+            name_line.child(design::icon("bell-off", ladder.icon_row).text_color(theme.faint));
     }
     let preview = topic.last.as_ref().map(|last| {
         let (_, gist) = super::list::gist(view, last);
@@ -284,9 +279,16 @@ fn row(
         };
         div()
             .flex()
+            .items_start()
             .gap(px(5.))
             .children(speaker.map(|speaker| div().text_color(ink).child(words::speaker(&speaker))))
-            .child(div().min_w_0().truncate().child(gist))
+            .child(
+                div()
+                    .min_w_0()
+                    .line_clamp(super::list::PREVIEW_LINES)
+                    .text_ellipsis()
+                    .child(gist),
+            )
     });
     let badges = unread_badges(
         &format!("topic-{id}"),
@@ -296,20 +298,11 @@ fn row(
         &ladder,
         theme,
     );
-    let height = match touch {
-        true => PHONE_ROW_HEIGHT,
-        false => ROW_HEIGHT,
-    };
-    let row = div()
-        .id(format!("topic-{id}"))
-        .h(px(height))
+    let row = design::row(format!("topic-{id}"), &ladder, theme)
+        .min_h(ladder.row_tall)
         .flex_none()
-        .px(design::space::BLOCK)
         .bg(ground)
         .text_color(ink)
-        .flex()
-        .items_center()
-        .gap(px(12.))
         .cursor_pointer()
         .role(Role::Button)
         .focusable()
@@ -321,52 +314,47 @@ fn row(
             row.hover(move |style| style.bg(hover))
         }
     };
+    let side = ladder.avatar_sheet.side.0 * design::ROOT as f32;
     row.child(icon(
         view,
         id,
         &topic.title,
         topic.color,
         topic.emoji,
-        ICON,
+        side,
         theme,
     ))
     .child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap(px(3.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(div().flex_1().min_w_0().child(name_line))
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(design::fonts::FAMILY_MONO)
-                            .text_size(design::text::MONO)
-                            .text_color(quiet)
-                            .child(when(view, topic.date)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(13.5))
-                            .text_color(quiet)
-                            .children(preview),
-                    )
-                    .child(badges),
-            ),
+        design::row_words(
+            div()
+                .flex()
+                .items_center()
+                .gap(design::space::SM)
+                .child(name_line)
+                .child(
+                    div()
+                        .flex_none()
+                        .font_family(design::fonts::FAMILY_MONO)
+                        .text_size(design::text::MONO)
+                        .text_color(quiet)
+                        .child(when(view, topic.date)),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .gap(design::space::SM)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_type(ladder.caption)
+                        .text_color(quiet)
+                        .children(preview),
+                )
+                .child(badges),
+        ),
     )
 }
 

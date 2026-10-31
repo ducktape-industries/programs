@@ -444,28 +444,6 @@ pub(crate) fn checked(item: &str, done: bool) -> String {
 }
 
 pub(crate) const ALL: &str = "All";
-pub(crate) const FOLLOW_UP: &str = "Follow up";
-pub(crate) const PLACE_THREAD: &str = "Thread";
-pub(crate) const PLACE_TIMELINE: &str = "Timeline";
-pub(crate) const PLACE_DIRECT: &str = "Direct message";
-pub(crate) const MARK_READ: &str = "Mark read";
-pub(crate) const MARK_ALL_READ: &str = "Mark all read";
-pub(crate) const SHOW_MORE: &str = "Show more";
-pub(crate) const ALL_CAUGHT_UP: &str = "All caught up";
-pub(crate) const NOTHING_FOR_ME: &str = "Nothing unread is for you.";
-pub(crate) const LOADING_UNREADS: &str = "Loading what is unread…";
-
-pub(crate) fn unread_caption(meant: u64) -> String {
-    format!("{meant} for you")
-}
-
-pub(crate) fn place_caption(kind: &str, unread: u64) -> String {
-    format!("{kind} · {unread} new")
-}
-
-pub(crate) fn earlier_unread(earlier: u64) -> String {
-    format!("{earlier} earlier unread")
-}
 pub(crate) const ROOM_FILTER: &str = "Room filter";
 
 pub(crate) fn no_tagged(tag: &str) -> String {
@@ -509,79 +487,3 @@ pub(crate) const SEALED_NO_EDIT: &str = "Sealed messages can't be edited";
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
 pub(crate) const JUST_SEALED: &str =
     "This conversation was just sealed: send again to send it sealed";
-
-pub(crate) const WAITING_ON_YOU: &str = "Waiting on you";
-pub(crate) const UNREAD_SECTION: &str = "Unread";
-pub(crate) const OPEN_THREAD: &str = "Open the thread";
-pub(crate) const BLOCKED: &str = "Blocked";
-pub(crate) const RECOMMENDED: &str = "Recommended";
-pub(crate) const ASKED_BACK: &str = "Asked back";
-pub(crate) const ASK_BACK: &str = "Ask back";
-pub(crate) const ANSWER_WITH_THIS: &str = "Answer with this";
-pub(crate) const ANSWER_FIELD: &str = "Answer in your own words, or ask back";
-pub(crate) const ANSWER: &str = "Answer";
-pub(crate) const ANSWER_OR_ASK: &str = "Answer or ask";
-pub(crate) const LATER: &str = "Later";
-pub(crate) const NEXT: &str = "Next";
-pub(crate) const PREVIOUS_ASK: &str = "Previous ask";
-pub(crate) const NEXT_ASK: &str = "Next ask";
-pub(crate) const ALL_ASKS: &str = "All asks";
-pub(crate) const OPEN_ASK: &str = "No options: answer in your own words, or ask back.";
-
-pub(crate) fn waiting_count(threads: usize, asks: usize) -> String {
-    format!(
-        "{} · {} · blocked first, then oldest",
-        plural_of(threads, "thread", "threads"),
-        plural_of(asks, "ask", "asks")
-    )
-}
-
-pub(crate) fn follow_up_label(asks: usize) -> String {
-    match asks {
-        0 => FOLLOW_UP.into(),
-        n => format!("{FOLLOW_UP}, {n} waiting on you"),
-    }
-}
-
-pub(crate) fn plural_of(count: usize, one: &str, many: &str) -> String {
-    match count {
-        1 => format!("1 {one}"),
-        n => format!("{n} {many}"),
-    }
-}
-
-pub(crate) fn ask_of(at: usize, asks: usize) -> String {
-    format!("Ask {} of {asks}", at + 1)
-}
-
-pub(crate) fn waiting_on(name: &str) -> String {
-    format!("Waiting on {name}")
-}
-
-pub(crate) fn waiting_card(name: &str) -> String {
-    format!("You asked {name} back. This ask stays open until you answer it with the rest.")
-}
-
-pub(crate) fn earlier_replies(count: usize) -> String {
-    plural_of(count, "earlier reply", "earlier replies")
-}
-
-pub(crate) fn answered_of(picked: usize, asks: usize) -> String {
-    format!("{picked} of {asks} answered")
-}
-
-pub(crate) fn send_answers(picked: usize, asks: usize) -> String {
-    match picked {
-        0 => "Send answers".into(),
-        all if all == asks => format!("Send {}", plural_of(asks, "answer", "answers")),
-        some => format!("Send {some} of {asks} answers"),
-    }
-}
-
-pub(crate) fn your_answer(words: &str) -> String {
-    format!("Your answer: {words}")
-}
-
-pub(crate) fn waited(ago: &str) -> String {
-    format!("{ago} waiting")
-}

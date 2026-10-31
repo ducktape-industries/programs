@@ -317,7 +317,8 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Clipboard => "reads and writes the clipboard",
         Capability::Notify => "posts notifications",
         Capability::Store => "keeps its own data on this device",
-        Capability::Web => "shows web pages, and takes the web links the app opens",
+        Capability::Web => "shows web pages",
+        Capability::Browse => "takes the web links the app opens",
         Capability::Live => {
             "sends and hears live streams in its program's rooms, as the program grants"
         }
@@ -349,6 +350,9 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         }
         Capability::Screen => {
             "shares your screen when you ask it to: the app captures and sends it, the view never sees it"
+        }
+        Capability::Recipient => {
+            "on a server that carries many people's notices, tells each their own, reading only as each"
         }
     }
 }

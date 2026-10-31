@@ -45,6 +45,10 @@ pub struct Compute {
     #[serde(skip)]
     reading: HashMap<(u64, u32), Task<()>>,
     #[serde(skip)]
+    uses: HashMap<(u64, u32), Result<Option<Used>, String>>,
+    #[serde(skip)]
+    using: HashMap<(u64, u32), Task<()>>,
+    #[serde(skip)]
     names: HashMap<u64, Option<String>>,
     #[serde(skip)]
     naming: HashMap<u64, Task<()>>,
@@ -62,7 +66,7 @@ pub struct Compute {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Carded {
-    Held(Card),
+    Held(Box<Card>),
     Missing,
     Unread(String),
 }
@@ -77,6 +81,8 @@ pub struct Card {
     pub inputs: Vec<serde_json::Value>,
     pub containers: Vec<Container>,
     pub created: Option<String>,
+    pub label: Option<String>,
+    pub kept: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -110,6 +116,8 @@ impl Default for Compute {
             opened: false,
             cards: HashMap::new(),
             reading: HashMap::new(),
+            uses: HashMap::new(),
+            using: HashMap::new(),
             names: HashMap::new(),
             naming: HashMap::new(),
             unnamed: false,
@@ -236,6 +244,42 @@ pub struct Run {
     pub started_ms: Option<u64>,
     #[serde(default)]
     pub now_ms: Option<u64>,
+    #[serde(skip)]
+    pub used: Option<Used>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Used {
+    pub wall_ms: Option<u64>,
+    pub cpu_ms: Option<u64>,
+    pub memory_peak: Option<u64>,
+    pub disk_written: Option<u64>,
+    pub cache_compiled: Option<u64>,
+}
+
+pub fn used_of(readings: &[(String, u64)]) -> Option<Used> {
+    let read = |name: &str| {
+        readings
+            .iter()
+            .find(|(named, _)| named == name)
+            .map(|(_, value)| *value)
+    };
+    let used = Used {
+        wall_ms: read("wall_ms"),
+        cpu_ms: read("cpu_ms"),
+        memory_peak: read("memory_peak"),
+        disk_written: read("disk_written"),
+        cache_compiled: read("cache_compiled"),
+    };
+    (used != Used::default()).then_some(used)
+}
+
+pub fn asker(run: &Run, carded: Option<&Carded>) -> u64 {
+    let vouched = match carded {
+        Some(Carded::Held(card)) => card.requester.as_deref().and_then(|said| said.parse().ok()),
+        _ => None,
+    };
+    vouched.unwrap_or(run.by)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -306,6 +350,7 @@ impl Compute {
         let cards = self.cards.len();
         self.cards
             .retain(|key, carded| matches!(carded, Carded::Held(_)) || !live.contains(key));
+        self.uses.retain(|_, read| read.is_ok());
         if self.cards.len() < cards || std::mem::take(&mut self.unnamed) {
             cx.notify();
         }
@@ -412,6 +457,38 @@ impl Compute {
         None
     }
 
+    fn with_used(&mut self, mut run: Run, cx: &mut Context<Self>) -> Run {
+        let key = (run.request, run.attempt);
+        if running(&run) {
+            return run;
+        }
+        match self.uses.get(&key) {
+            Some(Ok(used)) => run.used = *used,
+            Some(Err(_)) => {}
+            None if self.using.contains_key(&key) => {}
+            None => {
+                let host = cx.host();
+                let task = cx.spawn(async move |this, cx| {
+                    let asked = resources::ask::Usage {
+                        request: key.0,
+                        attempt: key.1,
+                    };
+                    let read = host.query(asked).await;
+                    let read = read
+                        .map(|usage| usage.and_then(|usage| used_of(&usage.provider)))
+                        .map_err(|error| error.to_string());
+                    let _ = this.update(cx, |view, cx| {
+                        view.using.remove(&key);
+                        view.uses.insert(key, read);
+                        cx.notify();
+                    });
+                });
+                self.using.insert(key, task);
+            }
+        }
+        run
+    }
+
     fn who(&mut self, account: u64, cx: &mut Context<Self>) -> String {
         let number = format!("account {account}");
         match self.names.get(&account) {
@@ -493,7 +570,7 @@ async fn read_card(host: Host, (request, attempt): (u64, u32)) -> Carded {
     };
     match host.ask::<BlobGet>(blob_get_id(&blob)).await {
         Ok(Some(body)) => match serde_json::from_slice::<Card>(&body) {
-            Ok(card) => Carded::Held(card),
+            Ok(card) => Carded::Held(Box::new(card)),
             Err(error) => Carded::Unread(error.to_string()),
         },
         Ok(None) => Carded::Unread("its card's blob is not held".to_owned()),

@@ -710,3 +710,11 @@ pub(crate) fn for_me() -> Query {
         page: twenty(),
     }
 }
+
+pub(crate) fn concerned() -> Query {
+    Query::Concerned {
+        channel_id: "general".into(),
+        after: 41,
+        page: twenty(),
+    }
+}

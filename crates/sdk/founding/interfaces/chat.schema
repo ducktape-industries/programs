@@ -2987,6 +2987,29 @@
       }
     ],
     [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Peer",
       {
         "struct": {
@@ -3522,6 +3545,11 @@
               45,
               "ForMe",
               "Query__ForMe"
+            ],
+            [
+              46,
+              "Concerned",
+              "Query__Concerned"
             ]
           ]
         }
@@ -3707,6 +3735,29 @@
               [
                 "seqs",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Concerned",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "after",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4659,6 +4710,11 @@
               44,
               "ForMe",
               "Reply__ForMe"
+            ],
+            [
+              45,
+              "Concerned",
+              "Reply__Concerned"
             ]
           ]
         }
@@ -4786,6 +4842,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<(u64, Option<String>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Concerned",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
             ]
           }
         }

@@ -34,6 +34,7 @@ struct Upload {
     parts: i32,
     hash: Md5,
     phase: Phase,
+    photo: bool,
 }
 
 enum Phase {
@@ -76,7 +77,7 @@ impl Telegram {
                 match result {
                     Ok(files) => {
                         for file in files {
-                            view.start_upload(peer, topic, file, cx);
+                            view.start_upload(peer, topic, file, false, cx);
                         }
                     }
                     Err(error) => view.failed = Some(design::sentence(&error)),
@@ -86,11 +87,67 @@ impl Telegram {
         ));
     }
 
+    pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
+        let can_send = self.live.ready && self.live.session.user.is_some();
+        let Some((peer, topic)) = self
+            .history
+            .as_ref()
+            .filter(|_| can_send)
+            .map(|history| (history.peer, history.topic))
+        else {
+            return;
+        };
+        let host = cx.host();
+        let asked = host.ask::<methods::ClipboardFiles>(());
+        cx.spawn(async move |this, cx| {
+            let pasted = asked.await;
+            let _ = this.update_in(cx, move |view, window, cx| {
+                view.pasted(peer, topic, pasted, host, window, cx)
+            });
+        })
+        .detach();
+    }
+
+    fn pasted(
+        &mut self,
+        peer: Peer,
+        topic: Option<i32>,
+        pasted: Result<methods::Pasted, view::host::Error>,
+        host: Host,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let pasted = match pasted {
+            Ok(pasted) => pasted,
+            Err(error) => {
+                self.failed = Some(design::sentence(&error));
+                cx.notify();
+                return;
+            }
+        };
+        let text = pasted.text.replace("\r\n", "\n").replace('\r', "\n");
+        if pasted.files.is_empty() && !text.is_empty() {
+            let range = self.compose.selection();
+            let caret = range.start + text.len();
+            window.dispatch(self.compose.replace("compose", range, text, None, caret));
+        }
+        for picked in pasted.files {
+            let photo = is_picture(&picked);
+            let file = OwnedFile {
+                picked,
+                host: host.clone(),
+            };
+            self.start_upload(peer, topic, file, photo, cx);
+        }
+        cx.notify();
+    }
+
     fn start_upload(
         &mut self,
         peer: Peer,
         topic: Option<i32>,
         source: OwnedFile,
+        photo: bool,
         cx: &mut Context<Self>,
     ) {
         if source.picked.size == 0 {
@@ -113,6 +170,7 @@ impl Telegram {
                 parts,
                 hash: Md5::new(),
                 phase: Phase::Queued,
+                photo,
             },
         );
         self.read_upload_part(id, cx);
@@ -255,30 +313,49 @@ impl Telegram {
             }
             .into()
         };
-        let media = tl::types::InputMediaUploadedDocument {
-            nosound_video: false,
-            force_file: true,
-            spoiler: false,
-            file,
-            thumb: None,
-            mime_type: "application/octet-stream".into(),
-            attributes: vec![
-                tl::types::DocumentAttributeFilename {
-                    file_name: upload.source.picked.name.clone(),
-                }
-                .into(),
-            ],
-            stickers: None,
-            video_cover: None,
-            video_timestamp: None,
-            ttl_seconds: None,
-        }
-        .into();
+        let media = match upload.photo {
+            true => tl::types::InputMediaUploadedPhoto {
+                spoiler: false,
+                live_photo: false,
+                file,
+                stickers: None,
+                ttl_seconds: None,
+                video: None,
+            }
+            .into(),
+            false => tl::types::InputMediaUploadedDocument {
+                nosound_video: false,
+                force_file: true,
+                spoiler: false,
+                file,
+                thumb: None,
+                mime_type: "application/octet-stream".into(),
+                attributes: vec![
+                    tl::types::DocumentAttributeFilename {
+                        file_name: upload.source.picked.name.clone(),
+                    }
+                    .into(),
+                ],
+                stickers: None,
+                video_cover: None,
+                video_timestamp: None,
+                ttl_seconds: None,
+            }
+            .into(),
+        };
         let (peer, topic) = (upload.peer, upload.topic);
         upload.phase = Phase::Sending;
         self.send_media(peer, topic, media, Some(id), cx)
             .inspect_err(|_| self.abandon_upload(id))
     }
+}
+
+fn is_picture(picked: &methods::Picked) -> bool {
+    let name = picked.name.to_ascii_lowercase();
+    let picture = [".png", ".jpg", ".jpeg", ".webp"]
+        .iter()
+        .any(|kind| name.ends_with(kind));
+    picture && picked.size <= BIG_FILE
 }
 
 pub(crate) struct Progress<'a> {

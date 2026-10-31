@@ -6,7 +6,10 @@ use grammers_tl_types::{self as tl, Deserializable, Identifiable, Serializable};
 use num_bigint::BigUint;
 use sha1::{Digest as _, Sha1};
 use sha2::{Digest as _, Sha256};
-use view::{methods::*, testing::TestAppContext};
+use view::{
+    methods::*,
+    testing::{FakeHost, TestAppContext, TestNotifier},
+};
 
 pub(super) const UNIX: i64 = 1_800_000_000;
 
@@ -128,7 +131,7 @@ impl Server {
         entity
     }
 
-    pub(super) fn opened(&mut self, cx: &mut TestAppContext) {
+    pub(super) fn opened(&mut self, cx: &mut impl Driven) {
         self.cipher = None;
         let previous_socket_frames_queued_before_opened =
             cx.host().requests::<SocketSendMessage>().len();
@@ -142,7 +145,7 @@ impl Server {
         self.pump(cx);
     }
 
-    pub(super) fn pump(&mut self, cx: &mut TestAppContext) {
+    pub(super) fn pump(&mut self, cx: &mut impl Driven) {
         loop {
             cx.run_until_parked();
             let sent = cx.host().requests::<SocketSendMessage>();
@@ -183,7 +186,7 @@ impl Server {
         }
     }
 
-    fn auth(&mut self, cx: &mut TestAppContext, body: &[u8]) {
+    fn auth(&mut self, cx: &mut impl Driven, body: &[u8]) {
         let constructor = u32::from_le_bytes(body[..4].try_into().unwrap());
         let reply = match constructor {
             tl::functions::ReqPqMulti::CONSTRUCTOR_ID => {
@@ -320,7 +323,7 @@ impl Server {
         self.frame(cx, packet);
     }
 
-    fn encrypted(&mut self, cx: &mut TestAppContext, mut packet: Vec<u8>) {
+    fn encrypted(&mut self, cx: &mut impl Driven, mut packet: Vec<u8>) {
         let auth = self.key.unwrap();
         assert_eq!(packet[..8], Sha1::digest(auth)[12..20]);
         let msg: [u8; 16] = packet[8..24].try_into().unwrap();
@@ -382,7 +385,7 @@ impl Server {
         }
     }
 
-    pub(super) fn send(&mut self, cx: &mut TestAppContext, body: Vec<u8>) {
+    pub(super) fn send(&mut self, cx: &mut impl Driven, body: Vec<u8>) {
         let packet = self.envelope(body);
         self.frame(cx, packet);
     }
@@ -423,7 +426,7 @@ impl Server {
         framed
     }
 
-    pub(super) fn frame(&mut self, cx: &mut TestAppContext, packet: Vec<u8>) {
+    pub(super) fn frame(&mut self, cx: &mut impl Driven, packet: Vec<u8>) {
         let framed = self.framed(packet);
         cx.host()
             .stream::<SocketConnect>()
@@ -443,7 +446,7 @@ impl Server {
         Some((call.id, decode(&call.body[4..]).unwrap()))
     }
 
-    pub(super) fn container(&mut self, cx: &mut TestAppContext, bodies: Vec<Vec<u8>>) {
+    pub(super) fn container(&mut self, cx: &mut impl Driven, bodies: Vec<Vec<u8>>) {
         let mut container = 0x73f1f8dcu32.to_le_bytes().to_vec();
         (bodies.len() as i32).serialize(&mut container);
         for body in bodies {
@@ -457,7 +460,7 @@ impl Server {
         cx.run_until_parked();
     }
 
-    pub(super) fn reply(&mut self, cx: &mut TestAppContext, id: i64, body: Vec<u8>) {
+    pub(super) fn reply(&mut self, cx: &mut impl Driven, id: i64, body: Vec<u8>) {
         let mut reply = 0xf35c6d01u32.to_le_bytes().to_vec();
         id.serialize(&mut reply);
         reply.extend(body);
@@ -474,3 +477,29 @@ pub(super) trait Boxed: Serializable + Identifiable {
     }
 }
 impl<T: Serializable + Identifiable> Boxed for T {}
+
+/// What the server drives: a view's test context or a notifier's.
+pub(super) trait Driven {
+    fn host(&self) -> FakeHost;
+    fn run_until_parked(&mut self);
+}
+
+impl Driven for TestAppContext {
+    fn host(&self) -> FakeHost {
+        TestAppContext::host(self)
+    }
+
+    fn run_until_parked(&mut self) {
+        TestAppContext::run_until_parked(self)
+    }
+}
+
+impl<N: view::Notifier> Driven for TestNotifier<N> {
+    fn host(&self) -> FakeHost {
+        TestNotifier::host(self)
+    }
+
+    fn run_until_parked(&mut self) {
+        TestNotifier::run_until_parked(self)
+    }
+}

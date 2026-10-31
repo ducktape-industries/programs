@@ -12,8 +12,8 @@ use store::PageRequest;
 
 use super::prefix::prefix;
 use super::{
-    LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object, page,
-    principal, unexpected,
+    Following, LISTED, ReadTool, Run, Seat, Show, Tool, Undo, Write, cursor_schema, next, object,
+    page, principal, unexpected,
 };
 
 fn ask(ctx: &QueryCtx, seat: &Seat, query: Query) -> Result<Reply, Error> {
@@ -428,19 +428,10 @@ pub(crate) struct PostArgs {
     citations: Vec<chat::Citation>,
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
-struct Posted {
+struct Placed {
     channel: String,
     reply_to: Option<u64>,
-    text: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    citations: Vec<chat::Citation>,
-}
-
-impl Posted {
-    fn blocks(&self) -> Vec<chat::Block> {
-        chat::citations::normalize(&chat::parse_message(&self.text), &self.citations)
-    }
+    blocks: Vec<chat::Block>,
 }
 
 pub(crate) fn message_id(thread: u64, call: &str) -> String {
@@ -463,12 +454,12 @@ fn moved_id(own: &str) -> String {
     format!("{own}-moved")
 }
 
-fn post(message_id: String, posted: &Posted) -> Write {
+fn post(message_id: String, placed: &Placed) -> Write {
     let op = chat::Op::PostMessage {
-        channel_id: posted.channel.clone(),
+        channel_id: placed.channel.clone(),
         message_id,
-        blocks: posted.blocks(),
-        thread: posted.reply_to,
+        blocks: placed.blocks.clone(),
+        thread: placed.reply_to,
     };
     Write {
         target: chat::PROGRAM.into(),
@@ -477,11 +468,11 @@ fn post(message_id: String, posted: &Posted) -> Write {
     }
 }
 
-fn edit(row: &MsgRow, posted: &Posted) -> Write {
+fn edit(row: &MsgRow, placed: &Placed) -> Write {
     let op = chat::Op::EditMessage {
         channel_id: row.channel_id.clone(),
         seq: row.seq,
-        blocks: posted.blocks(),
+        blocks: placed.blocks.clone(),
         base_rev: None,
     };
     Write {
@@ -501,6 +492,36 @@ fn delete(row: &MsgRow) -> Write {
         payload: abi::encode(&op),
         rollback: false,
     }
+}
+
+// the message id a call's message stands under and the writes that make it say what placed says,
+// none when it already does
+fn placing(ctx: &ExecCtx, seat: &Seat, placed: &Placed) -> Result<(String, Vec<Write>), Error> {
+    let own = message_id(seat.thread, seat.call);
+    let Some(row) = standing(ctx, seat, own.clone())? else {
+        return Ok((own.clone(), vec![post(own, placed)]));
+    };
+    let same_place = row.channel_id == placed.channel && row.thread == placed.reply_to;
+    let same_blocks = row.blocks == placed.blocks;
+    match (same_place, same_blocks) {
+        (true, true) => Ok((own, Vec::new())),
+        (true, false) => Ok((own, vec![edit(&row, placed)])),
+        (false, _) => {
+            let moved = moved_id(&own);
+            Ok((moved.clone(), vec![delete(&row), post(moved, placed)]))
+        }
+    }
+}
+
+fn unpost(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
+    let own = message_id(seat.thread, seat.call);
+    let mut writes = Vec::new();
+    for id in [moved_id(&own), own] {
+        if let Some(row) = standing(ctx, seat, id)? {
+            writes.push(delete(&row));
+        }
+    }
+    Ok(Undo::Writes(writes))
 }
 
 // where a chat_post call's input says it posts, once it says so, and its text so far: under its
@@ -558,37 +579,133 @@ impl Tool for Post {
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
-        let posted = Posted {
+        let blocks = chat::parse_message(&args.text);
+        let placed = Placed {
             channel: args.channel,
             reply_to: args.reply_to,
-            text: args.text,
-            citations: args.citations,
+            blocks: chat::citations::normalize(&blocks, &args.citations),
         };
-        let own = message_id(seat.thread, seat.call);
-        let Some(row) = standing(ctx, seat, own.clone())? else {
-            return Ok(Run::Write(vec![post(own, &posted)]));
-        };
-        let same_place = row.channel_id == posted.channel && row.thread == posted.reply_to;
-        let same_text = row.blocks == posted.blocks();
-        match (same_place, same_text) {
-            (true, true) => Ok(Run::Done(json!({ "ok": true }))),
-            (true, false) => Ok(Run::Write(vec![edit(&row, &posted)])),
-            (false, _) => Ok(Run::Write(vec![
-                delete(&row),
-                post(moved_id(&own), &posted),
-            ])),
+        let (_, writes) = placing(ctx, seat, &placed)?;
+        match writes.is_empty() {
+            true => Ok(Run::Done(json!({ "ok": true }))),
+            false => Ok(Run::Write(writes)),
         }
     }
 
     fn void(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
-        let own = message_id(seat.thread, seat.call);
-        let mut writes = Vec::new();
-        for id in [moved_id(&own), own] {
-            if let Some(row) = standing(ctx, seat, id)? {
-                writes.push(delete(&row));
-            }
+        unpost(ctx, seat)
+    }
+}
+
+#[derive(Deserialize)]
+struct ChoiceInput {
+    label: String,
+    detail: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AskInput {
+    channel: String,
+    reply_to: Option<u64>,
+    to: Vec<AccountNumber>,
+    question: String,
+    options: Option<Vec<ChoiceInput>>,
+    default: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "AskInput")]
+pub(crate) struct AskArgs {
+    channel: String,
+    reply_to: Option<u64>,
+    ask: chat::asking::Ask,
+}
+
+impl TryFrom<AskInput> for AskArgs {
+    type Error = String;
+
+    fn try_from(input: AskInput) -> Result<Self, String> {
+        let options = (input.options.unwrap_or_default().into_iter())
+            .map(|choice| chat::asking::Choice {
+                label: choice.label,
+                detail: choice.detail.unwrap_or_default(),
+            })
+            .collect();
+        let ask = chat::asking::Ask {
+            to: input.to,
+            question: input.question,
+            options,
+            default: input.default,
+        };
+        chat::asking::check(&ask)?;
+        Ok(AskArgs {
+            channel: input.channel,
+            reply_to: input.reply_to,
+            ask,
+        })
+    }
+}
+
+fn asked(ctx: &QueryCtx, agent: AccountNumber, message_id: String) -> Result<Run, Error> {
+    match crate::reading::chat_for(ctx, agent, &Query::MessageById { message_id })? {
+        Reply::Message(Some(row)) => Ok(Run::Done(
+            json!({ "channel": row.channel_id, "seq": row.seq }),
+        )),
+        other => Err(unexpected(chat::PROGRAM, "Message", &other)),
+    }
+}
+
+pub(crate) struct Ask;
+
+impl Tool for Ask {
+    const NAME: &'static str = "chat_ask";
+    const DESCRIPTION: &'static str = "Put a question to people as an ask: one message chat lists in each addressee's asks until they reply in its thread. Whenever you need a person's decision, ask it this way, not in prose. to names the accounts asked; question is one line; options are none (an open question) or 2 to 4, each a one-line label with an optional one-line detail; default, counted from 0, is the option you go on with unless they pick another. A malformed ask is refused, never posted. It answers the ask's channel and seq. They answer in its thread: a reply that is an option's number or its label picks that option, and other words are theirs to read.";
+    const WRITES: bool = true;
+    type Args = AskArgs;
+
+    fn schema() -> Value {
+        object(
+            json!({
+                "channel": channel_schema(),
+                "reply_to": { "type": "integer", "description": "the seq of the message whose thread the ask goes in" },
+                "to": { "type": "array", "items": { "type": "integer" }, "description": "the account numbers asked, at least one" },
+                "question": { "type": "string", "description": "the question, one line" },
+                "options": {
+                    "type": "array",
+                    "description": "none for an open question, else 2 to 4 answers to pick from, each label told apart from the others",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "label": { "type": "string", "description": "the answer, one line" },
+                            "detail": { "type": "string", "description": "what picking it means, one line" }
+                        },
+                        "required": ["label"],
+                        "additionalProperties": false
+                    }
+                },
+                "default": { "type": "integer", "description": "the option you go on with unless they pick another, counted from 0" },
+            }),
+            &["channel", "to", "question"],
+        )
+    }
+
+    fn run(ctx: &ExecCtx, seat: &Seat, args: AskArgs) -> Result<Run, Error> {
+        let placed = Placed {
+            channel: args.channel,
+            reply_to: args.reply_to,
+            blocks: chat::asking::blocks(&args.ask),
+        };
+        let (id, writes) = placing(ctx, seat, &placed)?;
+        let agent = seat.agent;
+        if writes.is_empty() {
+            return asked(ctx, agent, id);
         }
-        Ok(Undo::Writes(writes))
+        let then: Following = Box::new(move |ctx, _| asked(ctx, agent, id));
+        Ok(Run::Then { writes, then })
+    }
+
+    fn void(ctx: &ExecCtx, seat: &Seat) -> Result<Undo, Error> {
+        unpost(ctx, seat)
     }
 }
 

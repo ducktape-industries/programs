@@ -125,8 +125,12 @@ fn node_section(
         .iter()
         .map(|run| {
             let key = (run.request, run.attempt);
-            let from = runs::asked_from(view.card(key, cx).as_ref());
-            (key, (from, view.who(run.by, cx)))
+            let carded = view.card(key, cx);
+            let from = runs::asked_from(carded.as_ref());
+            (
+                key,
+                (from, view.who(crate::asker(run, carded.as_ref()), cx)),
+            )
         })
         .collect();
     let asked_of = |run: &Run| {
@@ -314,7 +318,9 @@ fn desktop(
     let Some(offer) = chosen else {
         return div().flex().flex_1().min_h(px(0.)).child(left);
     };
-    let run = picked_run(view, &offer).cloned();
+    let run = picked_run(view, &offer)
+        .cloned()
+        .map(|run| view.with_used(run, cx));
     let mut right = div()
         .id("compute-offer")
         .flex()
@@ -335,7 +341,7 @@ fn desktop(
     if let Some(run) = run {
         let key = (run.request, run.attempt);
         let carded = view.card(key, cx);
-        let who = view.who(run.by, cx);
+        let who = view.who(crate::asker(&run, carded.as_ref()), cx);
         let close =
             cx.listener(|view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(None, cx));
         let head = div()
@@ -446,7 +452,8 @@ fn phone_offer(
         let carded = view.card((run.request, run.attempt), cx);
         let asked = runs::asked_from(carded.as_ref());
         let age = parts::age(run, carded.as_ref());
-        let who = view.who(run.by, cx);
+        let who = view.who(crate::asker(run, carded.as_ref()), cx);
+        let run = &view.with_used(run.clone(), cx);
         list = list.child(runs::phone_row(run, asked, who, age, ladder, theme, cx));
     }
     if view.filter != Filter::Running {
@@ -483,10 +490,13 @@ impl Render for Compute {
             Some(board) if touch => {
                 let chosen = picked(self, board).cloned();
                 match (chosen, self.opened) {
-                    (Some(offer), true) => match picked_run(self, &offer).cloned() {
+                    (Some(offer), true) => match picked_run(self, &offer)
+                        .cloned()
+                        .map(|run| self.with_used(run, cx))
+                    {
                         Some(run) => {
                             let carded = self.card((run.request, run.attempt), cx);
-                            let who = self.who(run.by, cx);
+                            let who = self.who(crate::asker(&run, carded.as_ref()), cx);
                             let on = run
                                 .node
                                 .as_ref()

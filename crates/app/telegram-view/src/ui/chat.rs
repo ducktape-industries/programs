@@ -9,8 +9,11 @@ use crate::chats::Peer;
 use crate::history::{History, Message};
 use crate::words;
 use view::prelude::*;
-use view::{Div, FontWeight, Stateful};
+use view::wire::keyboard::{Key, Named};
+use view::{Div, FontWeight, Modifiers, Stateful, wire};
 
+const COMPOSER_TALLEST: f32 = 200.;
+const COMPOSER_LINES: f32 = 2.;
 const SIDE_PADDING: f32 = design::spacing::XL as f32;
 const PHONE_SIDE_PADDING: f32 = design::spacing::SM as f32;
 const RUN_GAP: f32 = design::spacing::LG as f32;
@@ -69,12 +72,18 @@ fn head(
             .find(|dialog| dialog.peer == peer)
             .is_some_and(|dialog| dialog.state.muted_until > super::now(view)),
     };
-    let title = topic.map_or_else(|| view.peer_name(peer), |topic| topic.title.clone());
-    let status = match topic {
-        Some(_) => Some(view.peer_name(peer)),
-        None => status_line(view, peer),
+    let post = view.history.as_ref().and_then(|history| history.comments);
+    let title = match (post, topic) {
+        (Some(_), _) => words::COMMENTS.to_owned(),
+        (None, Some(topic)) => topic.title.clone(),
+        (None, None) => view.peer_name(peer),
     };
-    let online_now = topic.is_none() && status.as_deref() == Some(words::ONLINE);
+    let status = match (post, topic) {
+        (Some(post), _) => Some(view.peer_name(post.channel)),
+        (None, Some(_)) => Some(view.peer_name(peer)),
+        (None, None) => status_line(view, peer),
+    };
+    let online_now = post.is_none() && topic.is_none() && status.as_deref() == Some(words::ONLINE);
     let quiet = theme.muted;
     let head = div()
         .h(HEAD_HEIGHT)
@@ -109,7 +118,13 @@ fn head(
                 photo.side.0 * design::ROOT as f32,
                 theme,
             ),
-            None => face(view, peer, photo, theme.background, theme),
+            None => face(
+                view,
+                post.map_or(peer, |post| post.channel),
+                photo,
+                theme.background,
+                theme,
+            ),
         })
         .child(
             div()
@@ -229,6 +244,12 @@ fn messages(
     let state = history.drawn(lines.iter().map(|line| line.id).collect());
     let first = history.messages.keys().next().copied();
     let first = first.filter(|_| history.more);
+    let newest = history
+        .messages
+        .keys()
+        .next_back()
+        .copied()
+        .filter(|_| history.newer);
     let last = lines.len() - 1;
     let theme = *theme;
     let ladder = *ladder;
@@ -261,6 +282,17 @@ fn messages(
                         .into_any_element()
                 }
                 _ => drawn,
+            };
+            let drawn = match newest.filter(|_| index == last) {
+                Some(newest) => {
+                    let reached = cx.listener(|view, _: &Bounds<Pixels>, _window, cx| {
+                        view.read_newer(cx);
+                    });
+                    sensor(format!("history-last-{newest}"), drawn)
+                        .on_bounds(reached)
+                        .into_any_element()
+                }
+                None => drawn,
             };
             let edge = design::spacing::BLOCK as f32;
             let top = if index == 0 { edge } else { 0. };
@@ -366,6 +398,12 @@ fn unread_divider(side: f32, ladder: &design::Ladder, theme: &Theme) -> Div {
         .child(design::eyebrow(words::UNREAD_MESSAGES, ladder, theme))
 }
 
+fn resting_height(ladder: &design::Ladder) -> f32 {
+    let line = ladder.body.line.map_or(ladder.body.size.0, |line| line.0) * design::ROOT as f32;
+    let padding = 2. * design::spacing::SM as f32;
+    (COMPOSER_LINES * line + padding).max(ladder.control.0 * design::ROOT as f32)
+}
+
 fn composer(
     view: &Telegram,
     peer: Peer,
@@ -454,17 +492,37 @@ fn composer(
                 .kind(design::Kind::Primary),
             ),
         );
-    let field = Input::new("compose", &view.compose, words::MESSAGE)
+    let enter = wire::KeyClaim {
+        key: Key::Named(Named::Enter),
+        modifiers: Modifiers::default(),
+        command: false,
+    };
+    let paste = wire::KeyClaim {
+        key: Key::Character("v".into()),
+        modifiers: Modifiers::default(),
+        command: true,
+    };
+    let field = Textarea::new("compose", &view.compose, words::MESSAGE)
+        .quiet()
         .placeholder(words::MESSAGE)
-        .disabled(!can_send)
+        .read_only(!can_send)
+        .claims([enter, paste])
+        .on_key(
+            cx.listener(|view: &mut Telegram, key: &KeyDownEvent, _, cx| {
+                match key.keystroke.key.as_str() {
+                    "v" => view.paste(cx),
+                    _ => view.send_text(cx),
+                }
+            }),
+        )
         .w_full()
-        .min_h(ladder.control)
+        .whitespace_normal()
+        .min_h(px(resting_height(ladder)))
+        .max_h(px(COMPOSER_TALLEST))
         .px(design::space::LG)
-        .border_1()
-        .border_color(theme.background)
+        .py(design::space::SM)
         .bg(theme.background)
-        .text_type(ladder.body)
-        .on_submit(cx.listener(|view: &mut Telegram, _, _, cx| view.send_text(cx)));
+        .text_type(ladder.body);
     div().flex_none().flex().flex_col().children(pending).child(
         div()
             .mx(side)

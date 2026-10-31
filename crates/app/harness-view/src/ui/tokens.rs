@@ -10,7 +10,7 @@ use crate::tokens::{By, HOUR, Range, Row};
 
 const LAYERS: usize = 5;
 
-fn short(tokens: u64) -> String {
+pub(crate) fn short(tokens: u64) -> String {
     match tokens {
         0..1_000 => tokens.to_string(),
         1_000..1_000_000 => format!("{:.1}k", tokens as f64 / 1e3),
@@ -157,6 +157,9 @@ pub(crate) fn render(
     let picked = state
         .picked
         .and_then(|hour| sums.iter().find(|(start, _)| *start == hour));
+    let tip = picked.map_or_else(String::new, |(hour, sum)| {
+        format!("{} at {}", short(*sum as u64), when(state.range, *hour))
+    });
     let aside = match picked {
         Some((hour, sum)) => format!("{} at {}", short(*sum as u64), when(state.range, *hour)),
         None => sums
@@ -194,6 +197,7 @@ pub(crate) fn render(
         format!("{} in {}", short(total), state.range.label()),
         aside,
     )
+    .tip(tip)
     .grid(grid)
     .plotted(state.plotted)
     .on_bounds(

@@ -38,6 +38,7 @@ fn listen_writes_and_parses_back() {
         server_tools: Vec::new(),
         listen: Vec::new(),
         compact_at: None,
+        single_conversation: false,
         system: "Hear.".into(),
     };
     let written = plain.write(&Pin::default());

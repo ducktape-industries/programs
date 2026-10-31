@@ -27,7 +27,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: self.input_peer(peer)?,
-            reply_to: crate::topics::reply_to(topic),
+            reply_to: crate::topics::reply_to(topic, self.is_forum(peer)),
             media,
             message: String::new(),
             random_id: i64::from_le_bytes(random::bytes()),
@@ -77,7 +77,7 @@ impl Telegram {
             invert_media: false,
             allow_paid_floodskip: false,
             peer: input,
-            reply_to: crate::topics::reply_to(topic),
+            reply_to: crate::topics::reply_to(topic, self.is_forum(peer)),
             message: text.clone(),
             random_id: i64::from_le_bytes(random::bytes()),
             reply_markup: None,
@@ -104,6 +104,13 @@ impl Telegram {
         body: &[u8],
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
+        let detached = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == peer && history.newer);
+        if detached {
+            self.back_to_latest(cx);
+        }
         let updates = decode::<tl::enums::Updates>(body)?;
         if let tl::enums::Updates::UpdateShortSentMessage(sent) = &updates {
             let me = Peer::User(self.live.session.user.unwrap());
@@ -112,7 +119,7 @@ impl Telegram {
                 .media
                 .as_ref()
                 .and_then(|media| crate::history::media(media, false));
-            self.upsert_dialog(Dialog::of(peer, row.clone()));
+            self.list_dialog(Dialog::of(peer, row.clone()));
             if let Some(history) = &mut self.history {
                 let history_is_for_sent_peer = history.peer == peer;
                 if history_is_for_sent_peer {
@@ -130,6 +137,17 @@ impl Telegram {
         }
         cx.notify();
         Ok(())
+    }
+
+    fn list_dialog(&mut self, dialog: Dialog) {
+        let unlisted_comments_group = self
+            .history
+            .as_ref()
+            .is_some_and(|history| history.peer == dialog.peer && history.comments.is_some())
+            && !self.chats.dialogs.iter().any(|old| old.peer == dialog.peer);
+        if !unlisted_comments_group {
+            self.upsert_dialog(dialog);
+        }
     }
 
     pub(crate) fn show_message(
@@ -150,7 +168,7 @@ impl Telegram {
         self.stop_typing(peer, row.sender);
         let id = row.id;
         let incoming = new && !row.out;
-        self.upsert_dialog(Dialog::of(peer, row.clone()));
+        self.list_dialog(Dialog::of(peer, row.clone()));
         let unread_dialog = self
             .chats
             .dialogs
@@ -163,7 +181,7 @@ impl Telegram {
         let open = self
             .history
             .as_ref()
-            .is_some_and(|history| history.peer == peer && history.shows(&row));
+            .is_some_and(|history| history.peer == peer && history.takes(&row));
         if open {
             if let Some(history) = &mut self.history {
                 history.messages.insert(id, row);

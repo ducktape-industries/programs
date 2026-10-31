@@ -496,7 +496,7 @@ fn an_older_read_state_reported_between_two_pending_mark_reads_settles_in_any_re
     }
 }
 
-fn history_commands(cx: &view::testing::TestAppContext) -> Vec<view::wire::ListCommand> {
+pub(super) fn history_commands(cx: &view::testing::TestAppContext) -> Vec<view::wire::ListCommand> {
     fn named<'a>(node: &'a view::wire::Node, name: &str) -> Option<&'a view::wire::Node> {
         if let view::wire::Node::List {
             id: view::wire::ElementIdWire::Name(id),

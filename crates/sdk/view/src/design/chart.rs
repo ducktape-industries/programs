@@ -268,6 +268,7 @@ pub fn chart(
         plotted: None,
         on_bounds: None,
         on_pick: None,
+        tip: SharedString::default(),
         ladder: *ladder,
         theme: *theme,
     }
@@ -294,6 +295,7 @@ pub struct Chart {
     plotted: Option<Bounds<Pixels>>,
     on_bounds: Option<Bounded>,
     on_pick: Option<Picked>,
+    tip: SharedString,
     ladder: Ladder,
     theme: Theme,
 }
@@ -337,6 +339,11 @@ impl Chart {
 
     pub fn plotted(mut self, plotted: Option<Bounds<Pixels>>) -> Self {
         self.plotted = plotted;
+        self
+    }
+
+    pub fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = tip.into();
         self
     }
 
@@ -461,6 +468,30 @@ impl IntoElement for Chart {
                     .top_0()
                     .left_0()
             });
+        let tip = self
+            .plotted
+            .filter(|_| !self.tip.is_empty())
+            .zip(span.picked)
+            .map(|(_, picked)| {
+                let length = span.to.saturating_sub(span.from).max(1);
+                let at = (picked.saturating_sub(span.from) as f32 / length as f32).clamp(0., 1.);
+                let tip = div()
+                    .absolute()
+                    .top_0()
+                    .px(space::SM)
+                    .py(space::XXS)
+                    .border_1()
+                    .border_color(theme.border_strong)
+                    .bg(theme.background)
+                    .whitespace_nowrap()
+                    .text_type(ladder.caption)
+                    .text_color(theme.foreground)
+                    .child(self.tip.clone());
+                match at <= 0.5 {
+                    true => tip.left(relative(at)).ml(space::XS),
+                    false => tip.right(relative(1. - at)).mr(space::XS),
+                }
+            });
         let shaded = self
             .plotted
             .filter(|_| !self.gaps.is_empty())
@@ -480,7 +511,8 @@ impl IntoElement for Chart {
             .children(shaded)
             .children(drawn)
             .children(marked)
-            .children(limit_label);
+            .children(limit_label)
+            .children(tip);
         if let Some(pick) = self.on_pick {
             let plotted = self.plotted;
             let (moved, pressed) = (pick.clone(), pick.clone());

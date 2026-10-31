@@ -47,11 +47,30 @@ of source and shared build logs or caches.
 
 Connections use `/apiws` and Telegram's production RSA key, matching the
 [official desktop client's key](https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/SourceFiles/mtproto/mtproto_dc_options.cpp)
-and grammers-mtproto 0.11.0. QR login, sign-up, secret chats, media downloads,
-mirroring and a notifier are outside this build. It connects from an app release
+and grammers-mtproto 0.11.0. QR login, sign-up, secret chats, media downloads
+and mirroring are outside this build. It connects from an app release
 that carries the socket host (app #104).
 
+Its notifier (`notifier.rs`, the crate built with `--features notifier`) runs
+while the app is connected, whether or not a Telegram pane is open. It reads
+the view's `account`, `peers` and `keys` and never writes them, opens a
+session of its own on the home DC's auth key, and keeps its own checkpoint
+under `worker/updates`, which it drops when no account is signed in. A new
+message someone else sends in a chat that is not muted is one
+notice tagged `<chat>/<id>`, its link `duck://<network>/telegram/<chat>`, which
+opens that chat (`host.route`); a read update takes it down (`notify.seen`).
+A chat with no mute setting of its own follows its kind's (private chats,
+groups, channels), each read with `account.getNotifySettings` and kept fresh
+by `updateNotifySettings`. A gap is caught up with `updates.getDifference`, or
+a channel's with `updates.getChannelDifference`, and what was read meanwhile
+is left out.
+It reaches only the hosts the person allowed in the view, and a sign-in kept
+only in memory has no notices. The view writes `account` once the key store
+answered its write of `keys`, and the notifier reads both again on that change.
+
 Build the deployable module with `make wasm-telegram-view CARGO='cargo --locked'`.
+It builds the notifier too and embeds it in the view module as its
+`ducktape.notify` section (founding's `embed-notify`).
 It uses the same release profile, path remapping, optimization and ABI gate as
 `wasm-views`. The crate stays outside `VIEWS` and genesis; it deploys by SetView.
 `view-wasm-check` checks its normal dependency graph and builds the deployable

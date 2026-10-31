@@ -1291,6 +1291,72 @@ fn a_silent_offer_lapses_and_its_requests_go_by_on_loss() {
 }
 
 #[test]
+fn a_withdrawn_offer_beats_while_it_drains_and_is_gone_once_its_work_ends() {
+    let world = world();
+    world.register(KIND, kind_spec(10, 5, Vec::new()));
+    world.admit(KIND, P_ACCOUNT);
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    let held = world.request(ADA, spec());
+    world.claim(P, held);
+    world.act(P, &Op::Withdraw { name: "p".into() }).unwrap();
+    let beat = Op::Beat {
+        name: "p".into(),
+        free: 1,
+        readings: Vec::new(),
+    };
+    world.act(P, &beat).unwrap();
+    let start = world.now();
+    for step in 1..=3 {
+        world.to(start + 3 * step);
+        world.act(P, &beat).unwrap();
+    }
+    assert_eq!(
+        world.offer_view(id(P_ACCOUNT, "p")).offer.state,
+        OfferState::Draining
+    );
+    assert_eq!(world.state(held), RequestState::Placed);
+    let after = world.request(BO, spec());
+    assert_eq!(world.state(after), RequestState::Queued);
+    world.end(P, held);
+    assert_eq!(world.state(held), RequestState::Ended);
+    assert_eq!(
+        world.offer_view(id(P_ACCOUNT, "p")).offer.state,
+        OfferState::Gone
+    );
+}
+
+#[test]
+fn a_draining_offer_gone_silent_loses_its_work_and_stays_gone() {
+    let world = world();
+    world.register(KIND, kind_spec(10, 5, Vec::new()));
+    world.admit(KIND, P_ACCOUNT);
+    world.offer(P, offer_of("p", KIND, 2));
+    world.settle();
+    let parked = world.request(
+        BO,
+        Spec {
+            on_loss: OnLoss::Park,
+            ..spec()
+        },
+    );
+    world.claim(P, parked);
+    world.act(P, &Op::Withdraw { name: "p".into() }).unwrap();
+    world.to(world.now() + 6);
+    assert_eq!(world.state(parked), RequestState::Lost);
+    assert_eq!(
+        world.offer_view(id(P_ACCOUNT, "p")).offer.state,
+        OfferState::Gone
+    );
+    let beat = Op::Beat {
+        name: "p".into(),
+        free: 2,
+        readings: Vec::new(),
+    };
+    assert!(world.act(P, &beat).is_err());
+}
+
+#[test]
 fn an_evicted_provider_takes_nothing_and_loses_what_it_held() {
     let world = world();
     world.register(KIND, kind_spec(10, LONG, Vec::new()));

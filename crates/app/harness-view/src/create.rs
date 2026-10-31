@@ -295,6 +295,7 @@ impl Draft {
             listen: Vec::new(),
             compact_at: None,
             system,
+            single_conversation: false,
         })
     }
 

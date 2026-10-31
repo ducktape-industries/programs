@@ -1,4 +1,5 @@
 //! A personal Telegram connection from this device, deployed later by SetView.
+#![cfg_attr(feature = "notifier", allow(dead_code))]
 mod auth;
 mod chats;
 mod config;
@@ -6,6 +7,7 @@ mod countries;
 mod files;
 mod history;
 mod login;
+mod notifier;
 mod protocol;
 mod random;
 mod rpc;
@@ -23,8 +25,8 @@ use protocol::{Connection, DcKey, Event};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use view::methods::{
-    ChainHeads, ChainStatus, ClockTicks, HostRandom, HostSession, SocketConnect, SocketItem,
-    SocketOpen, SocketSend, SocketSendMessage,
+    ChainHeads, ChainStatus, ClockTicks, HostRandom, HostRoute, HostSession, SocketConnect,
+    SocketItem, SocketOpen, SocketSend, SocketSendMessage,
 };
 use view::prelude::*;
 
@@ -35,6 +37,8 @@ const HOSTS: &[&str] = &[
     "vesta.web.telegram.org",
     "flora.web.telegram.org",
 ];
+
+const PROGRAM: &str = "telegram";
 
 #[derive(BorshDeserialize, BorshSerialize)]
 struct Session {
@@ -146,6 +150,8 @@ pub struct Telegram {
     failed: Option<String>,
     #[serde(skip)]
     notice: Option<String>,
+    #[serde(skip)]
+    route: Option<chats::Peer>,
 }
 
 impl View for Telegram {
@@ -158,6 +164,7 @@ impl View for Telegram {
         Capability::Store,
         Capability::Socket,
         Capability::File,
+        Capability::Clipboard,
     ];
     const HOSTS: &'static [&'static str] = HOSTS;
     const MIN_WINDOW_WIDTH: view::Rems = {
@@ -202,7 +209,22 @@ impl View for Telegram {
             }
         })
         .detach();
+        cx.follow::<HostRoute>((), |view, route, cx| {
+            let peer = route.ok().and_then(|route| chats::Peer::from_key(&route));
+            if let Some(peer) = peer {
+                view.open_route(peer, cx);
+            }
+            cx.notify();
+        })
+        .detach();
     }
+}
+
+fn retry_delay_after(previous: u32) -> u32 {
+    let doubled_retry_delay_for_transport_flood_without_retry_after_or_host_fault_until_successful_rpc =
+        previous.saturating_mul(2);
+    doubled_retry_delay_for_transport_flood_without_retry_after_or_host_fault_until_successful_rpc
+        .clamp(5, 300)
 }
 
 const TRANSPORT_AUTH_KEY_NOT_FOUND: i32 = -404;
@@ -281,6 +303,9 @@ impl Telegram {
                             view.screen = login::Screen::Chats;
                         }
                         view.connect(cx);
+                        if let Some(peer) = view.route.take() {
+                            view.open_route(peer, cx);
+                        }
                     }
                     Err(error) => view.failed = Some(design::sentence(&error)),
                 }
@@ -291,6 +316,14 @@ impl Telegram {
     }
 
     fn persist(&mut self, cx: &mut Context<Self>) {
+        if self.live.keys_in_memory {
+            return self.keep_account(cx);
+        }
+        let written = cx.store().secret_set("keys", Some(&self.live.session.keys));
+        cx.land(written, Self::keys_written).detach();
+    }
+
+    fn keep_account(&self, cx: &mut Context<Self>) {
         cx.store().set(
             "account",
             &Account {
@@ -298,14 +331,19 @@ impl Telegram {
                 user: self.live.session.user,
             },
         );
-        if self.live.keys_in_memory {
+    }
+
+    fn open_route(&mut self, peer: chats::Peer, cx: &mut Context<Self>) {
+        if self.live.session.user.is_none() {
+            self.route = Some(peer);
             return;
         }
-        let written = cx.store().secret_set("keys", Some(&self.live.session.keys));
-        cx.land(written, Self::keys_written).detach();
+        self.screen = login::Screen::Chats;
+        self.open_chat(peer, cx);
     }
 
     fn keys_written(&mut self, result: Result<(), Error>, cx: &mut Context<Self>) {
+        self.keep_account(cx);
         match result {
             Ok(()) => self.live.unconfirmed_keys_removal = None,
             Err(error) if error.code == "no_secret_store" => {
@@ -482,9 +520,7 @@ impl Telegram {
         self.live.connection = None;
         self.live.ready = false;
         self.live.subscription = None;
-        let doubled_retry_delay_for_transport_flood_without_retry_after_or_host_fault_until_successful_rpc =
-            self.live.retry_delay.saturating_mul(2);
-        self.live.retry_delay = doubled_retry_delay_for_transport_flood_without_retry_after_or_host_fault_until_successful_rpc.clamp(5, 300);
+        self.live.retry_delay = retry_delay_after(self.live.retry_delay);
         self.live.reconnect = Some(self.live.retry_delay);
         self.status = words::RECONNECTING.into();
         cx.notify();
@@ -557,7 +593,10 @@ impl Render for Telegram {
         ui::render(self, window, cx)
     }
 }
+#[cfg(not(feature = "notifier"))]
 export_view!(Telegram);
+#[cfg(feature = "notifier")]
+view::export_notifier!(notifier::TelegramNotices);
 
 #[cfg(test)]
 mod tests;

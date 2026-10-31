@@ -1,17 +1,28 @@
-//! Voice's notifier: each ring that rings the reader, posted as a call notice whose link opens the
-//! call in its room answering the ring, and withdrawn once voice says the ring ended.
-use std::collections::BTreeSet;
+//! Voice's notifier: each ring that rings a reader (the session's account, or each account
+//! `recipient.list` names), posted as a call notice whose link opens the call in its room
+//! answering the ring, and withdrawn once voice says the ring ended.
+use std::collections::{BTreeMap, BTreeSet};
 
-use view::Notifier;
-use view::methods::{HostSession, NoticeKind, Notification, NotifyPost, NotifySeen, Session};
+use view::methods::{
+    HostSession, NoticeKind, Notification, NotifyPost, NotifySeen, RecipientList, Session, refusal,
+};
 use view::prelude::*;
+use view::{Entity, Notifier};
 use voice::{Listed, Voice};
 
 pub const RINGS_PAGE: u64 = 16;
 
-/// Voice's notifier.
+/// Voice's notifier: a reader for each account it tells.
 #[derive(Default)]
 pub struct VoiceNotices {
+    fanned: bool,
+    readers: BTreeMap<(String, Option<u64>), Entity<Reader>>,
+}
+
+/// One account's rings and what was posted of them.
+#[derive(Default)]
+pub struct Reader {
+    host: Host,
     session: Session,
     posted: BTreeSet<String>,
     settled_at: u64,
@@ -19,20 +30,46 @@ pub struct VoiceNotices {
 
 impl Notifier for VoiceNotices {
     const NAME: &'static str = "Voice";
-    const CAPABILITIES: &'static [Capability] =
-        &[Capability::Program, Capability::Host, Capability::Notify];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Program,
+        Capability::Host,
+        Capability::Notify,
+        Capability::Recipient,
+    ];
 
     fn new(cx: &mut Context<Self>) -> Self {
         cx.follow::<HostSession>((), |notices, session, cx| match session {
-            Ok(session) => {
-                notices.session = session;
-                notices.read(cx);
-            }
+            Ok(session) if !notices.fanned => notices.seat(vec![session], cx),
+            Ok(_) => {}
             Err(refusal) => log_refused(cx, "the session", &refusal),
         })
         .detach();
+        cx.follow::<RecipientList>((), |notices, recipients, cx| match recipients {
+            Ok(recipients) => {
+                if !notices.fanned {
+                    notices.fanned = true;
+                    notices.readers.clear();
+                }
+                let recipients = (recipients.into_iter())
+                    .filter(|recipient| recipient.account.is_some())
+                    .collect();
+                notices.seat(recipients, cx);
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => log_refused(cx, "the recipients", &refused),
+        })
+        .detach();
         cx.follow::<Changes<Voice>>((), |notices, change, cx| match change {
-            Ok(_) => notices.read(cx),
+            Ok(change) => {
+                let change = change.as_ref();
+                for reader in notices.readers.values() {
+                    reader.update(cx, |reader, cx| {
+                        if reader.rung(change) {
+                            reader.read(cx);
+                        }
+                    });
+                }
+            }
             Err(refusal) => log_refused(cx, "voice's changes", &refusal),
         })
         .detach();
@@ -40,7 +77,7 @@ impl Notifier for VoiceNotices {
     }
 }
 
-fn log_refused(cx: &mut Context<VoiceNotices>, what: &str, refusal: &Error) {
+fn log_refused<T>(cx: &mut Context<T>, what: &str, refusal: &Error) {
     cx.host()
         .log(format!("{}: {what} refused: {refusal}", VoiceNotices::NAME));
 }
@@ -64,11 +101,53 @@ pub fn notice(listed: &Listed, chain: &str) -> Notification {
 }
 
 impl VoiceNotices {
+    fn seat(&mut self, sessions: Vec<Session>, cx: &mut Context<Self>) {
+        let wanted: BTreeMap<(String, Option<u64>), Session> = sessions
+            .into_iter()
+            .map(|session| ((session.signer.clone(), session.account), session))
+            .collect();
+        self.readers.retain(|seat, _| wanted.contains_key(seat));
+        for (seat, session) in wanted {
+            let reader = match self.readers.get(&seat) {
+                Some(reader) => reader.clone(),
+                None => {
+                    let host = match (self.fanned, session.account) {
+                        (true, Some(account)) => cx.host().for_recipient(account),
+                        _ => cx.host(),
+                    };
+                    let reader = cx.new(|_| Reader {
+                        host,
+                        ..Reader::default()
+                    });
+                    self.readers.insert(seat, reader.clone());
+                    reader
+                }
+            };
+            reader.update(cx, |reader, cx| {
+                reader.session = session;
+                reader.read(cx);
+            });
+        }
+    }
+}
+
+impl Reader {
+    fn rung(&self, change: Option<&Change>) -> bool {
+        let Some(account) = self.session.account else {
+            return false;
+        };
+        let asked = voice::ask::Ringing {
+            account,
+            page: voice::PageRequest::first(RINGS_PAGE),
+        };
+        change.is_none_or(|change| change.touches::<Voice, _>(&asked))
+    }
+
     fn read(&mut self, cx: &mut Context<Self>) {
         let Some(account) = self.session.account else {
             return;
         };
-        let host = cx.host();
+        let host = self.host.clone();
         let reading = async move {
             let mut rings = Vec::new();
             let mut height = None;
@@ -89,11 +168,11 @@ impl VoiceNotices {
         };
         cx.land(
             reading,
-            |notices, rings: Result<(u64, Vec<Listed>), Error>, cx| match rings {
-                Ok((at, _)) if at < notices.settled_at => {}
+            |reader, rings: Result<(u64, Vec<Listed>), Error>, cx| match rings {
+                Ok((at, _)) if at < reader.settled_at => {}
                 Ok((at, rings)) => {
-                    notices.settled_at = at;
-                    notices.settle(rings, cx);
+                    reader.settled_at = at;
+                    reader.settle(rings);
                 }
                 Err(refusal) => log_refused(cx, "the rings", &refusal),
             },
@@ -101,19 +180,19 @@ impl VoiceNotices {
         .detach();
     }
 
-    fn settle(&mut self, rings: Vec<Listed>, cx: &mut Context<Self>) {
+    fn settle(&mut self, rings: Vec<Listed>) {
         let ringing: BTreeSet<String> = rings.iter().map(|listed| listed.id.clone()).collect();
         for listed in &rings {
             let fresh = self.posted.insert(listed.id.clone());
             if fresh {
                 let posted = notice(listed, &self.session.chain_id);
-                cx.host().notify::<NotifyPost>(posted);
+                self.host.notify::<NotifyPost>(posted);
             }
         }
         let ended: Vec<String> = self.posted.difference(&ringing).cloned().collect();
         for id in ended {
             self.posted.remove(&id);
-            cx.host().notify::<NotifySeen>(tag(&id));
+            self.host.notify::<NotifySeen>(tag(&id));
         }
     }
 }

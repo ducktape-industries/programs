@@ -350,6 +350,7 @@ fn first_nodes() -> Vec<Node> {
             on_state: Some(17),
             serves: vec!["wss://example.com/room/".into()],
             on_socket: Some(18),
+            on_open: Some(19),
         },
         Node::Camera {
             id: id("camera"),

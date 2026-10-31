@@ -49,6 +49,15 @@ pub struct ChatMessage {
     // a program's own post ([`chat::program_post`]): shown as that program's event, not as a
     // code block
     pub system: Option<SystemLine>,
+    pub origin: Option<Origin>,
+}
+
+/// The conversation an agent's post came from, as the label after its author's name says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Origin {
+    pub conversation: u64,
+    pub label: String,
+    pub tooltip: String,
 }
 
 // A program's own post as the frame draws it: the program, what the line says, and the
@@ -87,6 +96,10 @@ pub fn system_line(program: &str, code: &str, channel: &str) -> SystemLine {
 }
 
 impl ChatMessage {
+    fn conversation(&self) -> Option<u64> {
+        self.origin.as_ref().map(|origin| origin.conversation)
+    }
+
     pub(crate) fn reacted(&self, emoji: &str) -> bool {
         self.reactions
             .iter()
@@ -154,6 +167,7 @@ pub fn chat_message(row: MsgRow, names: &Names, rooms: &crate::links::Rooms) -> 
         time: row.time,
         reactions: row.reactions,
         system,
+        origin: None,
     }
 }
 
@@ -255,8 +269,8 @@ pub fn day_label(time: u64, today: Option<u64>) -> String {
 }
 
 /// Slack-style grouping: a message shows its author header only when it
-/// opens a run. Deleted messages, the unread divider, and a quiet longer
-/// than [`GROUP_GAP_MS`] always break a run.
+/// opens a run. Deleted messages, the unread divider, another of an agent's
+/// conversations, and a quiet longer than [`GROUP_GAP_MS`] always break a run.
 pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) {
     let unread = unread_seq(messages, boundary);
     for index in 0..messages.len() {
@@ -266,6 +280,7 @@ pub fn mark_message_groups(messages: &mut [ChatMessage], boundary: Option<u64>) 
             this.deleted
                 || above.deleted
                 || above.from != this.from
+                || above.conversation() != this.conversation()
                 || unread == Some(this.seq)
                 || this.time.saturating_sub(above.time) > GROUP_GAP_MS
                 || (above.time > 0

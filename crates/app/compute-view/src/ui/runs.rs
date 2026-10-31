@@ -15,7 +15,37 @@ pub(super) fn asked_from(carded: Option<&Carded>) -> Option<String> {
     match (&card.notify.channel, &card.notify.thread) {
         (Some(channel), Some(thread)) => Some(format!("{channel} · thread {thread}")),
         (Some(channel), None) => Some(channel.clone()),
-        _ => None,
+        _ => card.label.clone().or_else(|| card.kept.clone()),
+    }
+}
+
+pub(super) fn measures(run: &Run) -> [String; 5] {
+    if let (false, Some(used)) = (running(run), run.used) {
+        let shown =
+            |value: Option<u64>, said: &dyn Fn(u64) -> String| value.map(said).unwrap_or_default();
+        return [
+            shown(used.cpu_ms, &|ms| {
+                format!("{} CPU-s", design::grouped(ms / 1000))
+            }),
+            shown(used.memory_peak, &|bytes| {
+                format!("{} GiB peak", gib(bytes))
+            }),
+            shown(used.disk_written, &|bytes| {
+                format!("{} GiB written", gib(bytes))
+            }),
+            shown(used.wall_ms, &crate::elapsed),
+            shown(used.cache_compiled, &|units| format!("{units} built")),
+        ];
+    }
+    match run.load {
+        Some(load) => [
+            format!("{} cores", cores(load.cpu_used_m)),
+            format!("{} GiB", gib(load.memory_used)),
+            format!("{} GiB", gib(load.disk_used)),
+            String::new(),
+            String::new(),
+        ],
+        None => Default::default(),
     }
 }
 
@@ -120,7 +150,9 @@ pub(super) fn head(narrow: bool, ladder: &Ladder, theme: &Theme) -> Div {
             .child(cell(96., "Node"))
             .child(cell(96., "CPU"))
             .child(cell(80., "Memory"))
-            .child(cell(80., "Storage"));
+            .child(cell(80., "Storage"))
+            .child(cell(72., "Wall"))
+            .child(cell(56., "Cache"));
     }
     row.child(cell(120., "Age"))
 }
@@ -133,6 +165,7 @@ pub(super) fn row(
     theme: &Theme,
     cx: &mut Context<Compute>,
 ) -> Stateful<Div> {
+    let run = &view.with_used(run.clone(), cx);
     let key = (run.request, run.attempt);
     let carded = view.card(key, cx);
     let asked = asked_from(carded.as_ref());
@@ -162,24 +195,19 @@ pub(super) fn row(
                 theme,
             ),
         ))
-        .child(cell(96., view.who(run.by, cx)))
+        .child(cell(96., view.who(crate::asker(run, carded.as_ref()), cx)))
         .child(grow(design::mono(
             asked.unwrap_or_else(|| "no notice".to_owned()),
         )));
     if !narrow {
-        let (cpu, memory, disk) = match run.load {
-            Some(load) => (
-                format!("{} cores", cores(load.cpu_used_m)),
-                format!("{} GiB", gib(load.memory_used)),
-                format!("{} GiB", gib(load.disk_used)),
-            ),
-            None => (String::new(), String::new(), String::new()),
-        };
+        let [cpu, memory, disk, wall, cache] = measures(run);
         line = line
             .child(cell(96., run.node.clone().unwrap_or_default()))
             .child(cell(96., cpu))
             .child(cell(80., memory))
-            .child(cell(80., disk));
+            .child(cell(80., disk))
+            .child(cell(72., wall))
+            .child(cell(56., cache));
     }
     let line = line.child(cell(120., age));
     let line = match picked {
@@ -213,6 +241,11 @@ pub(super) fn phone_row(
     }));
     if running(run) && run.load.is_some() {
         caption.push(using(run));
+    }
+    if !running(run) {
+        let [cpu, memory, _, wall, cache] = measures(run);
+        let said = [cpu, memory, wall, cache].into_iter();
+        caption.extend(said.filter(|said| !said.is_empty()));
     }
     let row = design::row(SharedString::from(id.clone()), ladder, theme)
         .flex_none()

@@ -17,6 +17,7 @@ fn a_new_front_matter_keeps_the_pins_and_the_body_byte_for_byte() {
     let thinks = Config {
         thinking: Some(Thinking::High),
         compact_at: Some(650_000),
+        single_conversation: false,
         system: "not written: the body is the file's".into(),
         ..config
     };

@@ -18,6 +18,7 @@ pub struct Config {
     pub listen: Vec<String>,
     pub compact_at: Option<u64>,
     pub system: String,
+    pub single_conversation: bool,
 }
 
 // the service an agent's front matter pins its model calls to (J-090); harness reads it beside
@@ -36,7 +37,6 @@ pub struct PromptConfig {
     pub compaction_instruction: Option<String>,
     pub tool_continuation: ToolContinuation,
     pub branches: bool,
-    pub single_conversation: bool,
     pub also_posts_in: Vec<String>,
 }
 
@@ -242,6 +242,7 @@ impl PromptConfig {
             listen: matter.listen,
             compact_at: matter.compact_at,
             system: body.trim().to_owned(),
+            single_conversation: matter.single_conversation,
         };
         Ok(Self {
             config,
@@ -249,7 +250,6 @@ impl PromptConfig {
             compaction_instruction: matter.compaction_instruction,
             tool_continuation: matter.tool_continuation,
             branches: matter.branches,
-            single_conversation: matter.single_conversation,
             also_posts_in: matter.also_posts_in,
         })
     }
@@ -261,9 +261,6 @@ impl PromptConfig {
         }
         if !self.branches {
             front.push_str("branches = false\n");
-        }
-        if self.single_conversation {
-            front.push_str("single_conversation = true\n");
         }
         if !self.also_posts_in.is_empty() {
             let rooms = self.also_posts_in.iter().cloned().map(toml::Value::String);
@@ -327,6 +324,9 @@ impl Config {
         if let Some(compact_at) = self.compact_at {
             front.push_str(&format!("compact_at = {compact_at}\n"));
         }
+        if self.single_conversation {
+            front.push_str("single_conversation = true\n");
+        }
         if let Some(service) = &pin.service {
             let service = toml::Value::String(service.clone());
             front.push_str(&format!("service = {service}\n"));
@@ -361,7 +361,8 @@ fn front_matter_parts(text: &str) -> Result<[&str; 4], Malformed> {
 
 // `file` with the front matter `config` names and the provider given, its body kept byte for
 // byte; the service the file pins stays only while the provider does, as another provider's route
-// lists other services; `config.system` is not read
+// lists other services; `config.system` is not read, and single_conversation, which no editor
+// sets, stays as the file says
 pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String, Malformed> {
     let parsed = PromptConfig::parse(file)?;
     let kept = parsed.pin.provider.as_deref() == Some(provider);
@@ -373,12 +374,14 @@ pub fn with_front(file: &[u8], config: &Config, provider: &str) -> Result<String
     let text = std::str::from_utf8(file).map_err(|_| Malformed::NotText)?;
     let [open, _, close, body] = front_matter_parts(text)?;
     let parsed = PromptConfig {
-        config: config.clone(),
+        config: Config {
+            single_conversation: parsed.config.single_conversation,
+            ..config.clone()
+        },
         pin,
         compaction_instruction: parsed.compaction_instruction,
         tool_continuation: parsed.tool_continuation,
         branches: parsed.branches,
-        single_conversation: parsed.single_conversation,
         also_posts_in: parsed.also_posts_in,
     };
     Ok(format!("{open}{}{close}{body}", parsed.front()))

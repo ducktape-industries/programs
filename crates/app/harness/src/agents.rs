@@ -170,7 +170,6 @@ pub(crate) fn configured_file(
         compaction_instruction,
         tool_continuation,
         branches: _,
-        single_conversation: _,
         also_posts_in: _,
     } = parsed;
     let configured = match &pin.provider {
@@ -182,14 +181,14 @@ pub(crate) fn configured_file(
 
 pub(crate) fn opens_branches(ctx: &QueryCtx, path: &str) -> bool {
     match prompt(ctx, path) {
-        Some(parsed) => parsed.branches && !parsed.single_conversation,
+        Some(parsed) => parsed.branches && !parsed.config.single_conversation,
         None => false,
     }
 }
 
 pub(crate) fn keeps_one(ctx: &QueryCtx, path: &str) -> bool {
     match prompt(ctx, path) {
-        Some(parsed) => parsed.single_conversation,
+        Some(parsed) => parsed.config.single_conversation,
         None => false,
     }
 }

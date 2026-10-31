@@ -847,7 +847,16 @@ fn run_body(ctx: &QueryCtx, check: &CheckRow, needed: Vec<Value>) -> Value {
         "inputs": inputs,
         "keep": {"to": kept_at(ctx, check), "outputs": "blobs"},
         "hold": true,
+        "label": label(check),
     })
+}
+
+fn label(check: &CheckRow) -> String {
+    let workflow = check.workflow.trim_end_matches(".toml");
+    format!(
+        "check {} {}/{workflow}/{}",
+        check.id, check.repo, check.job.id
+    )
 }
 
 fn script(repo: &str, steps: &[String]) -> String {

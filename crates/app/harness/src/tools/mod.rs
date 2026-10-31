@@ -240,6 +240,7 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<chat::Thread>(),
     read_entry::<chat::Search>(),
     entry::<chat::Post>(),
+    entry::<chat::Ask>(),
     entry::<gather::Gather>(),
     entry::<chat::React>(),
     entry::<forge::Repos>(),

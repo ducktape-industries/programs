@@ -622,6 +622,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "browser-view"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "serde",
+ "view",
+]
+
+[[package]]
 name = "built"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1941,6 +1950,19 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "desk-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "chat",
+ "ducklink",
+ "identity",
+ "serde",
+ "serde_json",
+ "view",
 ]
 
 [[package]]
@@ -6335,6 +6357,7 @@ name = "telegram-view"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "ducklink",
  "flate2",
  "getrandom 0.4.3",
  "grammers-crypto",

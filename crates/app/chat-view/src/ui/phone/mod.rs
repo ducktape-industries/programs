@@ -9,7 +9,6 @@ use view::design::Ladder;
 
 mod actions;
 mod composer;
-mod desk;
 mod details;
 mod dm_pick;
 mod message;
@@ -99,10 +98,6 @@ fn screen(
         (Page::New, _) => new::screen(chat, back, cx, theme, ladder),
         (Page::NewMessage, _) => dm_pick::screen(chat, back, cx, theme, ladder),
         (Page::Search, _) => search::screen(chat, back, cx, theme, ladder),
-        (Page::DeskCard, _) => desk::card_screen(chat, back, cx, theme, ladder),
-        (Page::Unreads, _) => {
-            crate::ui::unreads::page(chat, design::Nav::back(1, back), cx, theme, ladder)
-        }
         _ => rooms::screen(chat, cx, theme, ladder),
     }
 }

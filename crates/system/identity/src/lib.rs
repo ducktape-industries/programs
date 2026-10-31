@@ -77,6 +77,17 @@ pub struct RemovalAgreement {
     pub agreeing: Vec<u8>,
 }
 
+/// A key that reads as its account and signs nothing: identity refuses every frame it signs.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ReaderKey {
+    pub account: AccountNumber,
+    pub scheme: Scheme,
+    pub key: Vec<u8>,
+    pub label: Option<String>,
+    pub added_at: u64,
+    pub added_by: Vec<u8>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum Control {
     /// A user: their own keys, which they add and remove; none once the validators' vote revoked it.
@@ -267,6 +278,13 @@ pub enum Op {
     },
     #[tool_op(description = "Revoke each of accounts as Revoke does, all or none: one validators' vote revokes a whole list.", example = examples::revoke_many)]
     RevokeMany { accounts: Vec<AccountNumber> },
+    #[tool_op(description = "Add a reader key to an account: a query it signs reads as the account, and every frame it signs is refused. What a device hands a server that reads the account's notices for it. The account itself, or a program account's manager; never a system account's or a revoked one's, nor an empty key or one that already belongs to an account. It keeps the key that signed this op (added_by) and goes when that key leaves its account. RemoveKey takes it away, and revoking the account drops it.", example = examples::add_reader_key)]
+    AddReaderKey {
+        account: AccountNumber,
+        scheme: Scheme,
+        key: Vec<u8>,
+        label: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -293,7 +311,7 @@ pub enum Query {
     /// not act), a program's account, one account's profile and every
     /// account's.
     #[ask(Reply::Number(Option<AccountNumber>))]
-    #[tool_query(description = "The account a key acts as, or null; refused while that account does not act.", example = examples::of_key)]
+    #[tool_query(description = "The account a key acts as, or null; refused while that account does not act, and for a reader key, which signs nothing.", example = examples::of_key)]
     OfKey { key: Vec<u8> },
     #[ask(Reply::Number(Option<AccountNumber>))]
     #[tool_query(description = "A program's own account number, or null.", example = examples::of_program)]
@@ -349,6 +367,15 @@ pub enum Query {
     #[ask(Reply::RemovalAgreements(Vec<RemovalAgreement>))]
     #[tool_query(description = "The removals of a senior key an account's keys have agreed to and that have not happened yet: each the key to remove and the key that agreed.", example = examples::removal_agreements)]
     RemovalAgreements { account: AccountNumber },
+    #[ask(Reply::Number(Option<AccountNumber>))]
+    #[tool_query(description = "The account a query signed by this key reads as: the account a key acts as (as OfKey), or a reader key's account; null for neither, refused while that account does not act.", example = examples::reads_as)]
+    ReadsAs { key: Vec<u8> },
+    #[ask(Reply::ReaderKeys(PageResponse<ReaderKey>))]
+    #[tool_query(description = "An account's reader keys, a page at a time.", example = examples::reader_keys)]
+    ReaderKeys {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -370,6 +397,7 @@ pub enum Reply {
     Narrowed(PageResponse<(AccountNumber, Ownership)>),
     Status(Option<Status>),
     RemovalAgreements(Vec<RemovalAgreement>),
+    ReaderKeys(PageResponse<ReaderKey>),
 }
 
 /// An op as a person reads it: a title and its fields. The source of the
@@ -532,6 +560,20 @@ pub fn describe(op: &Op) -> describe::Description {
             "Set manager".into(),
             vec![account(number), field("manager", Value::Account(*manager))],
         ),
+        Op::AddReaderKey {
+            account: number,
+            scheme: s,
+            key,
+            label,
+        } => (
+            "Add reader key".into(),
+            vec![
+                account(number),
+                scheme(s),
+                field("key", Value::Key(key.clone())),
+                field("label", optional(label)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -560,6 +602,7 @@ fn op_variants_only_append() {
             "SetManager",
             "SetStatus",
             "RevokeMany",
+            "AddReaderKey",
         ]
     );
 }
@@ -584,6 +627,8 @@ fn query_and_reply_variants_only_append() {
             "Narrowed",
             "Status",
             "RemovalAgreements",
+            "ReadsAs",
+            "ReaderKeys",
         ]
     );
     assert_eq!(
@@ -601,6 +646,7 @@ fn query_and_reply_variants_only_append() {
             "Narrowed",
             "Status",
             "RemovalAgreements",
+            "ReaderKeys",
         ]
     );
 }

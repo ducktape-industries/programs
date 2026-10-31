@@ -5,7 +5,6 @@ pub(crate) mod answering;
 pub(crate) mod attachment;
 pub(crate) mod bursts;
 pub(crate) mod channel_meta;
-pub(crate) mod desk;
 pub mod dialogs;
 pub(crate) mod emoji_add;
 pub(crate) mod filters;
@@ -21,7 +20,6 @@ pub(crate) mod rules;
 pub mod side;
 pub mod sidebar;
 pub(crate) mod timeline;
-pub(crate) mod unreads;
 pub(crate) mod widget;
 
 pub(crate) use view::design::{badge, button, empty_state, quiet};

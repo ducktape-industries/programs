@@ -45,6 +45,12 @@ source data into chat citation blocks on the first post and subsequent streamed 
 A native provider citation marker without recorded source metadata stays unavailable;
 the reader does not infer a URL from its provider reference ID.
 
+`chat_ask` posts an ask as the agent: `to` (account numbers), a one-line `question`, no
+`options` or 2 to 4 (`label`, optional `detail`), and an optional `default` counted from 0.
+It writes the blocks `chat::asking::blocks` writes, so chat lists the ask in each addressee's
+`Asks` until they reply in its thread; input `chat::asking::check` refuses is refused at the
+call's check and never posted. It answers the ask's `channel` and `seq`.
+
 `PostFacts { messages, page }` reads public diagnostics for the requested chat message IDs,
 a bounded page at a time; anyone may query it. Unknown IDs are omitted. A successful chat
 write records its originating conversation and tool call. Once that call's model turn is
@@ -52,7 +58,11 @@ recorded, its actual reply model, usage, measured context and learned model wind
 attached to that call, even after later turns, model changes or conversation closure.
 A post made while its model is still streaming initially has no turn facts. The query
 returns no prompt, transcript, tool arguments or results, and does not guess origins for
-posts made before these facts were recorded. Debug chat renderers consume this projection.
+posts made before these facts were recorded. Each post also names the place its conversation
+is bound to (none for an unbound one, such as its agent's inbox), whether that conversation is
+its agent's current one (as `Agent` answers it), and its topic: read as they stand, not as
+they were at the post. Chat labels
+an agent's posts with this projection, and debug renderers show its turn facts.
 
 `files_read` and `forge_read` text slices (lines, headings and Rust items) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
@@ -312,7 +322,8 @@ room another conversation is bound to, a Forge review request, a chat thread), n
 opens, and harness refuses `ForkThread`, `OpenThread` and `Bind` for it, and `NewThread`
 while it has a current conversation; `Renew` of that conversation starts it afresh. A
 conversation bound before the setting was turned on hears nothing more, and what it
-holds unanswered moves on when it closes.
+holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
+as the configuration's `single_conversation`.
 `Bind { thread, place }` binds an open conversation bound to a place to one more chat
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
@@ -728,6 +739,24 @@ one. Each row grows as harness saves a usage record: an attributed model answer,
 whose usage was reported. Records with `attribution_known: false` stay out, as they do of every
 additive total, and `IndexUsage` adds a historical record into its own hour once. One read of an
 hour covers every agent, so a monitor needs no `Usage` read per agent. Anyone may read it.
+
+## What fills a context
+
+`Context { thread, largest }` answers what a conversation's context holds now, in tokens, from
+its frames since its last summary. Each call's prompt grew over the call before by what was added
+between them: the turn before it, which takes its own output tokens, and the frames that arrived
+since, which share the rest by size. The conversation's own measure, the one it compacts on
+(`measured`), closes the last growth. A turn's usage sums every pass of its reply, so a reply that
+took several passes (server tools) is no measuring point and its frames join the next growth; a
+prompt that fell (a frame withheld or images turned to words after they were sent) starts the
+measuring again. `start` is the prompt measuring starts from less the frames it carried: the
+system prompt and the tool list. With no call since the summary, the measure is the summary's own
+size and goes to it. The frames before it and those after the last call (`unsent`)
+are estimated at the tokens per byte the other frames measured; `other` is what no frame accounts
+for. It answers the tokens by kind (summary, posts, light posts, replies, thinking,
+tool calls, results), by tool (calls and results), and the `largest` frames, each with its kind and
+tool. A withheld frame counts as the note that stands in for it. Anyone may read it; the Agents
+view shows it on a conversation.
 
 ## Conversations kept outside harness
 

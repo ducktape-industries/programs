@@ -562,7 +562,8 @@
               "serves": [
                 "wss://example.com/room/"
               ],
-              "on_socket": 18
+              "on_socket": 18,
+              "on_open": 19
             }
           },
           {
@@ -2792,6 +2793,12 @@
         "elapsed_micros": 16667,
         "requests_through": 7,
         "at_micros": 18667
+      }
+    },
+    {
+      "WebOpen": {
+        "handler": 23,
+        "url": "https://example.org/new"
       }
     }
   ],

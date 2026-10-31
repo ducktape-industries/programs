@@ -1,28 +1,13 @@
-//! Follow up's Waiting on you: the asks still open for the reader, read from chat's `Asks` as rooms'
-//! heads move, one stack per asking thread, blocked stacks first, then the oldest, and stacks
-//! waiting on their asker last; a stack's cards are answered one at a time and sent as one reply.
-use std::collections::BTreeMap;
+//! The asks still open for the reader, read from `Asks` as its rooms move, one stack per asking
+//! thread, blocked stacks first, then the oldest, and stacks waiting on their asker last; a
+//! stack's cards are answered one at a time and sent as one reply.
+use std::collections::{BTreeMap, BTreeSet};
 
 use chat::asking::{self, Choice};
 use chat::{AskPlace, MsgRow, Principal};
 use view::prelude::*;
 
-use crate::Chat;
-
-#[derive(Default)]
-pub(crate) struct Desk {
-    pub(crate) places: Loadable<Vec<AskPlace>>,
-    pub(crate) now: u64,
-    pub(crate) stacks: Vec<Stack>,
-    pub(crate) selected: usize,
-    pub(crate) card: usize,
-    pub(crate) card_open: bool,
-    pub(crate) draft: TextField,
-    picks: BTreeMap<(String, u64), usize>,
-    worded: BTreeMap<(String, u64), String>,
-    later: Vec<String>,
-    asked: Option<(Vec<(String, u64)>, u32)>,
-}
+use crate::Desk;
 
 /// The asks one thread puts to the reader, in the order its asker sent them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +21,13 @@ pub(crate) struct Stack {
     pub(crate) agent: bool,
     pub(crate) cards: Vec<Card>,
     pub(crate) last: u64,
+    pub(crate) sealed: bool,
+}
+
+/// A post in an ask's thread on its way: the stack it answers, or the words it asks back.
+pub(crate) enum Sent {
+    Answers(Stack),
+    AskBack { stack: String, words: String },
 }
 
 /// One ask of a stack, with the thread hung under it.
@@ -156,17 +148,16 @@ impl Desk {
     }
 }
 
-fn stack_of(chat: &Chat, me: u64, place: &AskPlace) -> Option<Stack> {
+fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
     let root = place.thread;
     let first = place.asks.first()?;
-    let names = chat.names.ready();
-    let name = |who: &Principal| {
-        names.map_or_else(|| crate::names::unnamed(who), |names| names.member(who))
-    };
-    let agent = |who: &Principal| names.is_some_and(|names| crate::message::agent(names, who));
+    let names = desk.names.ready();
+    let name =
+        |who: &Principal| names.map_or_else(|| crate::unnamed(who), |names| names.member(who));
+    let agent = |who: &Principal| names.is_some_and(|names| crate::agent(names, who));
     let held = (place.asks.iter().chain(&place.rows)).map(|row| (row.seq, row));
     let thread: BTreeMap<u64, &MsgRow> = held.filter(|(_, row)| !row.deleted).collect();
-    let place_name = chat.room_name(&place.channel_id);
+    let place_name = desk.room_name(&place.channel_id);
     let asked_in_a_reply = first.seq != root;
     let thread_name = (place.root.as_ref())
         .filter(|_| asked_in_a_reply)
@@ -195,8 +186,8 @@ fn stack_of(chat: &Chat, me: u64, place: &AskPlace) -> Option<Stack> {
             options: ask.options,
             default: ask.default,
             asked_at: row.time,
-            picked: chat.desk.picks.get(&key).copied(),
-            worded: chat.desk.worded.get(&key).cloned(),
+            picked: desk.picks.get(&key).copied(),
+            worded: desk.worded.get(&key).cloned(),
             replies,
         });
     }
@@ -212,31 +203,23 @@ fn stack_of(chat: &Chat, me: u64, place: &AskPlace) -> Option<Stack> {
         agent: agent(asker),
         cards,
         last,
+        sealed: desk.sealed.contains(&place.channel_id),
     })
 }
 
-#[cfg(not(feature = "notifier"))]
-impl Chat {
-    pub(crate) fn desk_now(&self) -> u64 {
-        let block = self.widgets.now.unwrap_or_default();
-        block.max(self.desk.now)
+impl Desk {
+    pub(crate) fn shown_now(&self) -> u64 {
+        let chain = self.chain_now.unwrap_or_default();
+        chain.max(self.now)
     }
 
-    pub(crate) fn settle_asks(&mut self, touch: bool, cx: &mut Context<Self>) {
-        let (Some(account), Some(rooms)) = (self.my_account(), self.channels.ready()) else {
+    pub(crate) fn reread(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.me else {
             return;
         };
-        let heads: Vec<(String, u64)> = (rooms.iter())
-            .map(|info| (info.channel.id.clone(), info.head_seq))
-            .collect();
-        let rows = crate::unreads::rows_shown(touch);
-        let asked = Some((heads, rows));
-        if self.desk.asked == asked {
-            return;
-        }
-        self.desk.asked = asked;
+        let rows = crate::rows_shown(self.touch);
         let task = self.read_asks(account, rows, None, Vec::new(), cx);
-        self.desk.places = match self.desk.places.take() {
+        self.places = match self.places.take() {
             Loadable::Ready(places) | Loadable::Reloading(places, _) => {
                 Loadable::Reloading(places, task)
             }
@@ -257,23 +240,23 @@ impl Chat {
             rows,
             page: chat::PageRequest {
                 after,
-                limit: Some(crate::unreads::PAGE),
+                limit: Some(crate::PAGE),
             },
         };
-        cx.land(cx.host().query(ask), move |chat, answer, cx| {
+        cx.land(cx.host().query(ask), move |desk, answer, cx| {
             let page = match answer {
                 Ok(page) => page,
                 Err(refusal) => {
                     cx.log_refused("the asks waiting on the reader", &refusal);
-                    chat.desk.places = Loadable::Failed(refusal);
+                    desk.places = Loadable::Failed(refusal);
                     cx.notify();
                     return;
                 }
             };
             gathered.extend(page.items);
             if let Some(next) = page.next {
-                let task = chat.read_asks(account, rows, Some(next), gathered, cx);
-                chat.desk.places = match chat.desk.places.take() {
+                let task = desk.read_asks(account, rows, Some(next), gathered, cx);
+                desk.places = match desk.places.take() {
                     Loadable::Ready(places) | Loadable::Reloading(places, _) => {
                         Loadable::Reloading(places, task)
                     }
@@ -281,83 +264,113 @@ impl Chat {
                 };
                 return;
             }
-            let before = chat.desk.stacks.clone();
-            chat.desk.places = Loadable::Ready(gathered);
-            chat.restack(account);
-            if chat.desk.stacks != before {
+            let before = desk.stacks.clone();
+            desk.places = Loadable::Ready(gathered);
+            desk.restack(account);
+            desk.read_sealed(cx);
+            if desk.stacks != before {
                 cx.notify();
             }
         })
     }
 
-    fn restack(&mut self, me: u64) {
-        let places = self.desk.places.ready().cloned().unwrap_or_default();
+    pub(crate) fn read_sealed(&mut self, cx: &mut Context<Self>) {
+        let rooms: BTreeSet<String> = (self.places.ready().into_iter().flatten())
+            .map(|place| place.channel_id.clone())
+            .collect();
+        if rooms.is_empty() {
+            return;
+        }
+        let ask = chat::ask::Sealing {
+            channel_ids: rooms.into_iter().collect(),
+        };
+        cx.land(cx.host().query(ask), |desk, sealed, cx| match sealed {
+            Ok(sealed) => {
+                let sealed: BTreeSet<String> = sealed.into_iter().map(|(room, _)| room).collect();
+                if desk.sealed != sealed {
+                    desk.sealed = sealed;
+                    if let Some(me) = desk.me {
+                        desk.restack(me);
+                    }
+                    cx.notify();
+                }
+            }
+            Err(refusal) => cx.log_refused("which rooms are sealed", &refusal),
+        })
+        .detach();
+    }
+
+    pub(crate) fn restack(&mut self, me: u64) {
+        let places = self.places.ready().cloned().unwrap_or_default();
         let stacks = (places.iter())
             .filter_map(|place| stack_of(self, me, place))
             .collect();
         let held = places
             .iter()
             .flat_map(|place| place.asks.iter().chain(&place.rows));
-        self.desk.now = held.map(|row| row.time).max().unwrap_or_default();
-        self.desk.stacks = stacks;
-        let last = self.desk.stacks.len().saturating_sub(1);
-        self.desk.selected = self.desk.selected.min(last);
+        self.now = held.map(|row| row.time).max().unwrap_or_default();
+        self.stacks = stacks;
+        let last = self.stacks.len().saturating_sub(1);
+        self.selected = self.selected.min(last);
     }
 }
 
-#[cfg(not(feature = "notifier"))]
-impl Chat {
+impl Desk {
     pub(crate) fn point_desk_stack(&mut self, shown_at: usize) {
-        let last = self.desk.stacks.len().saturating_sub(1);
-        self.desk.selected = shown_at.min(last);
-        self.desk.card = 0;
-        self.desk.draft = TextField::default();
+        let last = self.stacks.len().saturating_sub(1);
+        self.selected = shown_at.min(last);
+        self.card = 0;
+        self.draft = TextField::default();
     }
 
     pub(crate) fn select_desk_stack(&mut self, shown_at: usize) {
         self.point_desk_stack(shown_at);
-        self.desk.card_open = true;
+        self.card_open = true;
     }
 
     pub(crate) fn close_desk_card(&mut self) {
-        self.desk.card_open = false;
+        self.card_open = false;
     }
 
     pub(crate) fn turn_desk_card(&mut self, card: usize) {
-        let cards = (self.desk.selected_stack()).map_or(0, |stack| stack.cards.len());
-        self.desk.card = card.min(cards.saturating_sub(1));
-        self.desk.draft = TextField::default();
+        let cards = (self.selected_stack()).map_or(0, |stack| stack.cards.len());
+        self.card = card.min(cards.saturating_sub(1));
+        self.draft = TextField::default();
     }
 
     pub(crate) fn pick_desk_option(&mut self, option: usize) {
-        let order = self.desk.blocked_first_then_oldest_waiting_last();
-        let Some(&at) = order.get(self.desk.selected) else {
+        let order = self.blocked_first_then_oldest_waiting_last();
+        let Some(&at) = order.get(self.selected) else {
             return;
         };
-        let stack = &mut self.desk.stacks[at];
-        if let Some(card) = stack.cards.get_mut(self.desk.card) {
+        let stack = &mut self.stacks[at];
+        if let Some(card) = stack.cards.get_mut(self.card) {
             card.picked = Some(option);
             card.worded = None;
             let picked = (stack.room.clone(), card.seq);
-            self.desk.worded.remove(&picked);
-            self.desk.picks.insert(picked, option);
+            self.worded.remove(&picked);
+            self.picks.insert(picked, option);
         }
     }
 
     pub(crate) fn later_desk_stack(&mut self) {
-        if let Some(stack) = self.desk.selected_stack() {
+        if let Some(stack) = self.selected_stack() {
             let key = stack.key();
-            self.desk.later.retain(|later| *later != key);
-            self.desk.later.push(key);
+            self.later.retain(|later| *later != key);
+            self.later.push(key);
         }
-        self.desk.card_open = false;
-        self.desk.card = 0;
+        self.card_open = false;
+        self.card = 0;
     }
 
     pub(crate) fn send_desk_answers(&mut self, cx: &mut Context<Self>) {
-        let Some(stack) = self.desk.selected_stack().cloned() else {
+        let Some(stack) = self.selected_stack().cloned() else {
             return;
         };
+        let unsendable = stack.sealed || self.sending.contains(&stack.key());
+        if unsendable {
+            return;
+        }
         let answers: Option<Vec<(&Card, String)>> = (stack.cards.iter())
             .map(|card| Some((card, card.answer()?)))
             .collect();
@@ -373,42 +386,41 @@ impl Chat {
     }
 
     pub(crate) fn answer_desk_in_words(&mut self, cx: &mut Context<Self>) {
-        let words = self.desk.draft.text().trim().to_owned();
-        let order = self.desk.blocked_first_then_oldest_waiting_last();
-        let at = order.get(self.desk.selected).copied();
+        let words = self.draft.text().trim().to_owned();
+        let order = self.blocked_first_then_oldest_waiting_last();
+        let at = order.get(self.selected).copied();
         let (Some(at), false) = (at, words.is_empty()) else {
             return;
         };
-        let stack = &mut self.desk.stacks[at];
-        let Some(card) = stack.cards.get_mut(self.desk.card) else {
+        let stack = &mut self.stacks[at];
+        let Some(card) = stack.cards.get_mut(self.card) else {
             return;
         };
         card.picked = None;
         card.worded = Some(words.clone());
         let key = (stack.room.clone(), card.seq);
-        self.desk.picks.remove(&key);
-        self.desk.worded.insert(key, words);
-        self.desk.draft = TextField::default();
+        self.picks.remove(&key);
+        self.worded.insert(key, words);
+        self.draft = TextField::default();
         let unanswered = (stack.cards.iter()).position(|card| card.answer().is_none());
         match unanswered {
-            Some(next) => self.desk.card = next,
+            Some(next) => self.card = next,
             None => self.send_desk_answers(cx),
         }
     }
 
     pub(crate) fn ask_desk_back(&mut self, cx: &mut Context<Self>) {
         let words = self
-            .desk
             .draft
             .text()
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let stack = self.desk.selected_stack().cloned();
+        let stack = self.selected_stack().cloned();
         let (Some(stack), false) = (stack, words.is_empty()) else {
             return;
         };
-        let Some(open) = stack.cards.get(self.desk.card) else {
+        let Some(open) = stack.cards.get(self.card) else {
             return;
         };
         let mut askers = vec![open.from];
@@ -418,30 +430,71 @@ impl Chat {
             }
         }
         let mentions: Vec<String> = (askers.into_iter())
-            .map(|asker| crate::names::mention_token(&Principal::Account(asker)))
+            .map(|asker| crate::mention_token(&Principal::Account(asker)))
             .collect();
         let body = format!("{} **{words}** #{}", mentions.join(" "), chat::asking::TAG);
-        self.desk.draft = TextField::default();
-        self.post_in_thread(stack.room.clone(), stack.root, body, cx);
+        let key = stack.key();
+        let unsendable = stack.sealed || self.sending.contains(&key);
+        if unsendable {
+            return;
+        }
+        self.sending.insert(key.clone());
+        self.refused.remove(&key);
+        self.draft = TextField::default();
+        let sent = Sent::AskBack { stack: key, words };
+        self.post_in_thread(stack.room.clone(), stack.root, body, sent, cx);
     }
 
     fn answer_desk_stack(&mut self, stack: &Stack, body: String, cx: &mut Context<Self>) {
         let key = stack.key();
-        self.desk.stacks.retain(|held| held.key() != key);
-        self.desk.later.retain(|later| *later != key);
+        self.sending.insert(key.clone());
+        self.refused.remove(&key);
+        let sent = Sent::Answers(stack.clone());
+        self.post_in_thread(stack.room.clone(), stack.root, body, sent, cx);
+    }
+
+    pub(crate) fn landed(&mut self, sent: Sent, failure: Option<String>, cx: &mut Context<Self>) {
+        match (sent, failure) {
+            (Sent::Answers(stack), None) => {
+                self.sending.remove(&stack.key());
+                self.answered(&stack);
+            }
+            (Sent::Answers(stack), Some(said)) => {
+                let key = stack.key();
+                self.sending.remove(&key);
+                self.refused.insert(key, said);
+            }
+            (Sent::AskBack { stack, .. }, None) => {
+                self.sending.remove(&stack);
+            }
+            (Sent::AskBack { stack, words }, Some(said)) => {
+                self.sending.remove(&stack);
+                self.refused.insert(stack, said);
+                if self.draft.text().is_empty() {
+                    self.draft = TextField::new(words);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn answered(&mut self, stack: &Stack) {
+        let key = stack.key();
+        let showing = (self.selected_stack()).is_some_and(|shown| shown.key() == key);
+        self.stacks.retain(|held| held.key() != key);
+        self.later.retain(|later| *later != key);
         let answered = |(room, seq): &(String, u64)| {
             let in_stack = stack.cards.iter().any(|card| card.seq == *seq);
             *room == stack.room && in_stack
         };
-        self.desk.picks.retain(|key, _| !answered(key));
-        self.desk.worded.retain(|key, _| !answered(key));
-        self.desk.draft = TextField::default();
-        self.desk.card_open = false;
-        self.desk.card = 0;
-        let last = self.desk.stacks.len().saturating_sub(1);
-        self.desk.selected = self.desk.selected.min(last);
-        self.post_in_thread(stack.room.clone(), stack.root, body, cx);
-        let read = vec![(stack.room.clone(), Some(stack.root), stack.last)];
-        self.mark_unread_places(read, cx);
+        self.picks.retain(|key, _| !answered(key));
+        self.worded.retain(|key, _| !answered(key));
+        if showing {
+            self.draft = TextField::default();
+            self.card_open = false;
+            self.card = 0;
+        }
+        let last = self.stacks.len().saturating_sub(1);
+        self.selected = self.selected.min(last);
     }
 }

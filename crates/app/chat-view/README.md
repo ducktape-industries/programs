@@ -234,6 +234,18 @@ until Show all. The view reads every card on screen in one forge `Lines` batch, 
 `next` is null. A commit's lines never change, so a card is read once while it stays shown. A
 file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
 
+## Which conversation wrote an agent's post
+An agent answers from several conversations at once, so each agent post on desktop and phone
+wears a muted label after its author's name (`origins.rs`): `inbox` for the agent's current
+conversation, the one that hears what no bound conversation does; else the room its
+conversation is bound to, by the part of the room's name before ` · ` (`j-763`), with `thread`
+for a conversation bound to a thread, or `DM <peer>`; else `conversation <n>`. Its tooltip
+is the conversation's topic and number. The labels come from harness `PostFacts`: every
+agent post the panes show, in one bounded question, refreshed by harness events. A post
+harness has no origin for (a script's, or one older than its records) has no label, and
+people's posts are unchanged. A run of one agent's posts breaks where the conversation
+changes, so every label shows.
+
 ## Debug message diagnostics
 Debug mode adds a muted line inside each agent message on desktop and phone:
 `C<conversation> · <actual model> · In <tokens> / Out <tokens> · Cached <tokens> · Context <percent>%`.
@@ -244,9 +256,8 @@ recorded cache-read subset already included in In, not an additional token amoun
 writes remain part of In but are not cache hits. Context is that
 turn's measured context divided by its learned model window. Unknown posts have no line;
 a streamed post awaiting its recorded turn shows its conversation alone. Unknown windows
-or unmeasured context leave the percentage out. Turning Debug off hides and drops the
-question immediately; ordinary mode asks for no diagnostics. Loaded messages are read
-in one bounded question, refreshed by harness events, not timers or per-message requests.
+or unmeasured context leave the percentage out. Turning Debug off hides the line. The line
+reads the same `PostFacts` answer the conversation labels do; no further question is asked.
 
 ## Sealed DMs (J-389)
 A direct room between two people can be sealed: chat keeps only ciphertext, and plaintext exists only on the members' devices, in memory (`sealing.rs`, on the `seal` crate).
@@ -394,12 +405,20 @@ every server that runs the notifier tells the same: each read of a room's new me
 (`Query::Followed`) for the room and the threads those messages reply in. What the reader chose
 for a room in its details goes over all of that: every message there, mentions only, or nothing.
 
+A host that carries notices for many accounts (`crates/pushd`) runs it ONCE for all of them: the
+manifest declares `recipient`, `recipient.list` streams the accounts, and each one is a reader of
+its own (`Reader`) whose queries, store and notices go through `recipient.call` in its name, signed
+with that account's reader key (identity's `AddReaderKey`). A room that grew is read once:
+`Query::Concerned` names whom its new messages may concern, only those readers ask and tell, and
+every other reader only moves past the room's new head. With no `recipient.list` (the app, for the
+person at the screen) it is one reader, as before.
+
 A notice's title is the sender and why (`<sender> mentioned you`), its body the message,
 its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
 `/thread/<root>`, so reading one place withdraws only that place's notices.
 
 An ask put to the reader is told off Desk (`notifier/asks.rs`): the notifier reads `Query::Asks` as
-chat's heads move, as Waiting on you does, tells each open ask once (`<asker> asks you in #room`,
+chat's heads move, as Desk (`desk-view`) does, tells each open ask once (`<asker> asks you in #room`,
 its question, tag `ask/<room>/<seq>`, its link the ask) and takes it down (`notify.seen`) once
 chat closes it; reading its thread leaves it up. A room cut to Off tells no ask, an ask whose
 place is on screen is not bannered, and both still count on the badge; nothing is told before
@@ -414,8 +433,8 @@ answer's key names what it posts and in which thread (`pick/<root>/<label>`, `wo
 `notify.answered`: the pane posts the option's label, the words, or the words asked back of the
 asker (`<@asker> **words** #ask`) in the ask's thread, as the Desk does.
 
-The tab badge counts the asks waiting on the reader, not those it asked back on, as Follow up's
-row does; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
+The tab badge counts the asks waiting on the reader, not those it asked back on, as Desk
+counts them; unread messages count none. `Query::ReadCounts` batches the supplied room positions and
 returns summaries, not message bodies, which say which rooms hold news to read for a notice. The panes keep
 independent timeline and thread positions under `read-places/<signer>`. Existing `reads/<signer>`
 cursors seed that state only when the new store is absent. Only the new positions are written.
@@ -425,8 +444,7 @@ advances only through a contiguous prefix of loaded, read messages; a missing or
 reply stops it. Pending or refused counts do not clear an uncertain unread mark.
 A room's sidebar dot counts only what is unread past the head it was last on screen at
 (`read-seen/<signer>`): opening a room puts its dot out at once, an older unread thread reply
-never brings it back, and only a message that arrives after it does. The Unreads page and its
-count still keep that reply until its thread is read.
+never brings it back, and only a message that arrives after it does.
 The host tells the notifier and every other pane when positions change (`store.changes`): a pane
 joins what is kept into its own positions, the furthest of each cursor (`ReadPosition::join`),
 and keeps the join, so every pane counts from the same positions and no pane's save takes back
@@ -436,35 +454,8 @@ route grammar: a room names the timeline, a thread root names that thread. A sim
 visible desktop timeline also publishes its own read receipt. Screen suppression never treats
 an open channel as visibility of all its threads.
 
-Follow up gathers what waits on the reader in one page: a row at the top of the desktop sidebar
-and of the phone's rooms, shown while an ask waits on the reader or a message is meant for them, opens it
-(the desktop's centre pane, the phone's page over the rooms). The row's count is the asks waiting
-on the reader alone, unread messages count none.
-
-Its first section, Waiting on you (`desk.rs`, `ui/desk.rs`, `ui/phone/desk.rs`), holds the asks
-chat's `Query::Asks` keeps open for the reader, asked again whenever a room's head moves: one row per
-asking thread, blocked asks (no default) first, then the oldest, threads whose every ask the reader
-asked back last. A row opens the thread's asks as cards (the desktop's centre pane, the phone's page
-over Follow up), turned one at a time, each with its options, its thread's replies and a field.
-One reply in a thread answers every ask of the reader's there, so a thread's cards are sent
-together: Send waits until every card is answered, by an option or by the field's words (Answer with
-this, which sends once it answers the last card), then posts them as one reply in the ask's thread
-(one answer alone as itself) and reads that thread; Ask back posts the field's words as an open ask
-to the open card's asker, naming every other asker of the thread too, which leaves each of the
-reader's asks there open; Later moves the thread to the back. Reading an ask
-does not answer it.
-
-Its second section, Unread, is every place holding an unread message meant for the reader (a
-mention, a reply in a thread they follow, a notice that concerns them, a direct message, a post in
-a room they listen to or follow) in one list; there is no list of everything unread. It asks
-`Query::ForMe` with the same positions, only while it is
-on screen, and again when a position or a room's head moves, 200 such messages a page (Show
-more reads the next; a re-ask reads as many pages as were shown). A place a page cuts joins its
-parts into one card: their counts added, its oldest unread first. Each place is a card with its newest
-unread messages; Open lands on its first unread (a reply opens its thread), and reading there is
-the ordinary rule above. Looking at the list reads nothing: Mark read advances that place's
-position to its newest message and withdraws its notices, and Mark all read does every place
-shown. The page's caption counts the messages meant for the reader.
+The asks waiting on the reader are answered in Desk, a view of its own (`desk-view`); chat has no
+list of them. The notifier still tells each ask once and badges the app with how many wait.
 
 What it announced it keeps under `notified/<signer>`: the seq announced up to in each room. That
 seq moves only once the read of those messages, their rows and where the reader is

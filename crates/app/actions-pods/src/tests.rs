@@ -606,6 +606,8 @@ fn ran_to_its_end(end: Value) -> Node {
     assert_eq!(body["env"], json!({"FEATURE_SETS": "forge:program"}));
     let keep = format!("/home/actions-pods/checks/programs/{COMMIT}/gates/gates-1");
     assert_eq!(body["keep"], json!({"to": keep, "outputs": "blobs"}));
+    let label = body["label"].as_str().unwrap_or_default();
+    assert!(label.starts_with("check ") && label.ends_with(" programs/gates/gates"));
     assert_eq!(
         body["hold"], true,
         "the run stays until this runner lets it go"
