@@ -218,6 +218,10 @@ fn a_quoted_message_draws_its_own_blocks_shut_and_opens_on_a_press() {
             "a quote has no fold of its own"
         );
         assert!(
+            cx.find("chat-message-m2-fold-0").is_none(),
+            "a quoted message is no text for its message to fold"
+        );
+        assert!(
             cx.style(&format!("{key}-quoted")).max_size.height.is_none(),
             "a quote draws whole inside its message"
         );
