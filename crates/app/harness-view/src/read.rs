@@ -308,6 +308,7 @@ pub(crate) fn offered_rows(
         let beat = view.beat.as_ref();
         let windows = beat.map(beaten).unwrap_or_default();
         let height = beat.map_or(0, |beat| beat.height);
+        let resets_read = !windows.is_empty() && windows.iter().all(|window| window.reset != 0);
         let row = match newest {
             None => harness::AccountBudget {
                 service: service.clone(),
@@ -321,7 +322,7 @@ pub(crate) fn offered_rows(
                 time: 0,
                 windows,
             },
-            Some(row) if row.service == *service && height > row.height && !windows.is_empty() => {
+            Some(row) if row.service == *service && height > row.height && resets_read => {
                 harness::AccountBudget {
                     status: None,
                     fallback: None,
@@ -346,7 +347,7 @@ fn beaten(beat: &resources::BeatRow) -> Vec<harness::WindowOutlook> {
     let windows = [("five_hour", "5h"), ("weekly", "7d")];
     let shown = windows.into_iter().filter_map(|(read, name)| {
         let percent = reading(read)?.min(100);
-        let reset = reading(&format!("{read}_resets"))?;
+        let reset = reading(&format!("{read}_resets")).unwrap_or(0);
         Some(harness::WindowOutlook {
             name: name.to_owned(),
             utilization: format!("{}", percent as f64 / 100.),
