@@ -183,6 +183,7 @@ pub(crate) const REPLY_IN_THREAD: &str = "Reply in thread";
 pub(crate) const ALSO_TO_CHANNEL: &str = "Also send to channel";
 pub(crate) const IN_A_THREAD: &str = "Replied in a thread";
 pub(crate) const COPY_LINK: &str = "Copy link";
+pub(crate) const OPEN_IN_NEW_PANE: &str = "Open in new pane";
 pub(crate) const MOVE_UP: &str = "Move up";
 pub(crate) const MOVE_DOWN: &str = "Move down";
 pub(crate) const EDIT_MESSAGE: &str = "Edit message";

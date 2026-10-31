@@ -1,6 +1,6 @@
-//! What a pressed message offers (Expo `src/chat/Actions.tsx`, design §4.4, boards 40/41/43): who
-//! wrote it, quick reactions, Reply in thread, Copy text and link, Who can edit, and Edit or Delete
-//! where the reader may; the kit `Dialog` a delete asks first; and who chose a reaction.
+//! What a pressed message offers (Expo `Actions.tsx`, design §4.4): who wrote it, quick reactions,
+//! Reply in thread, Copy text and link, each link in a new pane, Who can edit, Edit or Delete where
+//! the reader may; the `Dialog` a delete asks first; and who chose a reaction.
 use view::Rems;
 use view::prelude::*;
 use view::{Div, Stateful};
@@ -281,6 +281,21 @@ fn rows(
             false,
             Box::new(copy),
         ));
+    }
+    if chat.opens_panes {
+        for (at, (label, link)) in chat.message_links(message).into_iter().enumerate() {
+            let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+                cx.notify();
+                chat.open_in_pane(link.clone(), cx);
+            });
+            let id = format!("chat-actions-open-pane-{at}");
+            rows.push(
+                design::sheet_row(id, words::OPEN_IN_NEW_PANE, ladder, theme, open)
+                    .icon("panel-right")
+                    .hint(label)
+                    .into_any_element(),
+            );
+        }
     }
     if let Some(file) = chat.picture_to_copy(pane, seq) {
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {

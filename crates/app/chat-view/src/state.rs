@@ -151,6 +151,8 @@ pub struct Chat {
     /// epoch, in the reader's zone): a phone's separator says "Today"
     #[serde(skip)]
     pub(crate) today: Option<u64>,
+    #[serde(skip)]
+    pub(crate) opens_panes: bool,
     /// The room the arrows are on in the sidebar's list; the open room
     /// until they move.
     #[serde(skip)]

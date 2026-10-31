@@ -140,7 +140,9 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
         )
         .unwrap();
         assert_eq!((room, seq), ("general".into(), 1));
-        cx.update(&view, |chat, _window, cx| chat.open_pressed(link, cx));
+        cx.host()
+            .stream::<view::methods::HostRoute>()
+            .send(ducklink::Link::parse(&link).unwrap().tail.join("/"));
         cx.run_until_parked();
         assert_eq!(view.read(|chat| chat.room_id()), "general");
         cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {

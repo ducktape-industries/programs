@@ -886,7 +886,7 @@ fn rich_text_draws_its_quote_code_list_and_divider() {
 }
 
 #[test]
-fn a_room_link_opens_the_room_in_place() {
+fn a_room_link_is_the_apps_to_open_and_lands_in_this_view() {
     let (mut cx, view) = in_general();
     let text = "see [#old](duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3)";
     rows_are(&mut cx, &view, vec![parsed_row(1, 7, text)]);
@@ -897,8 +897,71 @@ fn a_room_link_opens_the_room_in_place() {
     assert_eq!(text, "see #Review web#3");
     cx.simulate_rich_click(key, 0);
     cx.run_until_parked();
+    let link = "duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3";
+    let opened = cx.host().requests::<view::methods::LinkOpen>();
+    assert_eq!(opened.last().map(String::as_str), Some(link));
+    cx.host()
+        .stream::<view::methods::HostRoute>()
+        .send(ducklink::Link::parse(link).unwrap().tail.join("/"));
+    cx.run_until_parked();
     view.read(|chat| assert_eq!(chat.room.as_ref().unwrap().id, "forge:web:3"));
+}
+
+#[test]
+fn the_actions_open_each_link_of_the_message_in_a_new_pane() {
+    let (mut cx, view) = in_general();
+    let text =
+        "see [#old](duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3) and [one](https://one.example)";
+    rows_are(&mut cx, &view, vec![parsed_row(1, 7, text)]);
+    long_press(&mut cx, "chat-message-m1-row");
+    assert!(cx.has_text("Open in new pane"), "{:?}", cx.texts());
+    assert!(cx.has_text("#Review web#3"), "{:?}", cx.texts());
+    cx.simulate_click("chat-actions-open-pane-1");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPane>(),
+        vec!["https://one.example".to_string()]
+    );
     assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+    assert!(cx.find("chat-actions-sheet").is_none());
+}
+
+#[test]
+fn the_actions_open_a_notices_link_and_a_citations_source_in_a_new_pane() {
+    let (mut cx, view) = in_general();
+    let mut message = row(1, 7, "Answer [^a].");
+    let citation = chat::Citation {
+        reference: "a".into(),
+        source: Some(chat::CitationSource {
+            title: "Source".into(),
+            url: "https://source.example".into(),
+        }),
+    };
+    let cited = chat::citations::normalize(&chat::parse_message(&message.text), &[citation]);
+    message.blocks = vec![chat::Block::Notice(chat::Notice {
+        kind: "change".into(),
+        group: "forge".into(),
+        subject: "programs #1".into(),
+        link: Some("duck://testnet-0a1b2c3d/forge/programs/1".into()),
+        status: chat::message::Status::Note,
+        detail: String::new(),
+        concerns: Vec::new(),
+    })];
+    message.blocks.extend(cited);
+    rows_are(&mut cx, &view, vec![message]);
+    long_press(&mut cx, "chat-message-m1-row");
+    cx.simulate_click("chat-actions-open-pane-0");
+    cx.run_until_parked();
+    long_press(&mut cx, "chat-message-m1-row");
+    cx.simulate_click("chat-actions-open-pane-1");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPane>(),
+        vec![
+            "duck://testnet-0a1b2c3d/forge/programs/1".to_string(),
+            "https://source.example".to_string()
+        ]
+    );
 }
 
 #[test]

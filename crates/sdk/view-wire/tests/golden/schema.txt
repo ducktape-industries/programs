@@ -43,6 +43,7 @@ host.widget None TypeName("WidgetCommand") -> Unit tree
 invite.create None CreateInvite -> Invite
 key.sign None Signing -> Vec<u8>
 link.open None String -> ()
+link.pane None String -> ()
 link.window None String -> ()
 live.publish None LivePublish -> Publishing
 live.send None LiveSend -> ()

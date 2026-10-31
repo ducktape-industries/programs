@@ -1970,6 +1970,11 @@
     "reply": null
   },
   {
+    "kind": "link.pane",
+    "request": "duck://chat/room",
+    "reply": null
+  },
+  {
     "kind": "host.route",
     "request": null,
     "reply": "tx/00ff"

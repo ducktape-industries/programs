@@ -321,6 +321,9 @@ impl Host {
     pub fn open_link(&self, link: &str) {
         self.notify::<methods::LinkOpen>(link.to_owned());
     }
+    pub fn open_link_pane(&self, link: &str) {
+        self.notify::<methods::LinkPane>(link.to_owned());
+    }
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {
         self.0.borrow().diagnostics.get(&id).cloned()
     }

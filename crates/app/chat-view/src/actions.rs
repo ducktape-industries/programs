@@ -713,24 +713,54 @@ impl Chat {
             .with_previews(self.preview_labels())
     }
 
-    // A link pressed in a message: a room of this chain opens here, at the
-    // message it names; any other link as `open_link` opens it.
-    pub(crate) fn open_pressed(&mut self, link: String, cx: &mut Context<Self>) {
-        match links::room_route(&self.session.chain_id, &link) {
-            Some((room, seq)) => {
-                self.search_clear();
-                self.open_at(room, seq, cx);
-            }
-            None => self.open_link(link, cx),
-        }
-    }
-
     pub(crate) fn open_link(&mut self, link: String, cx: &mut Context<Self>) {
         self.create = None;
         match links::pressed_link(link, &self.session.chain_id) {
             Some(url) => cx.host().open_link(&url),
             None => cx.host().log("no link to open: the session names no chain"),
         }
+    }
+
+    pub(crate) fn open_in_pane(&mut self, link: String, cx: &mut Context<Self>) {
+        self.close_menu();
+        match links::pressed_link(link, &self.session.chain_id) {
+            Some(url) => cx.host().open_link_pane(&url),
+            None => cx.host().log("no link to open: the session names no chain"),
+        }
+    }
+
+    pub(crate) fn message_links(
+        &self,
+        message: &crate::message::ChatMessage,
+    ) -> Vec<(String, String)> {
+        let chain = &self.session.chain_id;
+        let mut found: Vec<(String, String)> = Vec::new();
+        for block in self.rooms().blocks(message.blocks.clone()) {
+            let spans = match block {
+                chat::Block::Paragraph(spans) | chat::Block::Quote(spans) => spans,
+                chat::Block::Notice(notice) => crate::message::notice_spans(&notice, chain),
+                chat::Block::Citations(citations) => citations
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(at, citation)| crate::message::citation_spans(citation, at))
+                    .collect(),
+                _ => continue,
+            };
+            for span in spans {
+                let link = span.marks.iter().find_map(|mark| match mark {
+                    chat::Mark::Link(url) => Some(url.clone()),
+                    _ => None,
+                });
+                let Some(link) = link else {
+                    continue;
+                };
+                let listed = found.iter().any(|(_, seen)| *seen == link);
+                if !listed {
+                    found.push((span.text, link));
+                }
+            }
+        }
+        found
     }
 
     // ---------- submitting ----------

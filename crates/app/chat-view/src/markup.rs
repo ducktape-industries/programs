@@ -95,7 +95,7 @@ pub(crate) fn pieces<'a>(
 pub(crate) fn opens(cx: &mut Context<Chat>) -> OnLink {
     Rc::new(cx.listener(|chat, target: &String, _, cx| {
         cx.notify();
-        chat.open_pressed(target.clone(), cx);
+        chat.open_link(target.clone(), cx);
     }))
 }
 

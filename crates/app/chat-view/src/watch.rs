@@ -68,12 +68,19 @@ impl Chat {
         .detach();
         let hosted = cx.host().hosted();
         cx.spawn(async move |this, cx| {
-            let answers_hosted = (hosted.await).is_some_and(|hosted| {
-                hosted.has(<view::methods::NotifyAnswered as view::methods::Method>::KIND)
+            let Some(hosted) = hosted.await else {
+                return;
+            };
+            let answers_hosted =
+                hosted.has(<view::methods::NotifyAnswered as view::methods::Method>::KIND);
+            let opens_panes = hosted.has(<view::methods::LinkPane as view::methods::Method>::KIND);
+            let _ = this.update(cx, |chat, cx| {
+                chat.opens_panes = opens_panes;
+                if answers_hosted {
+                    chat.follow_answers(cx);
+                }
+                cx.notify();
             });
-            if answers_hosted {
-                let _ = this.update(cx, |chat, cx| chat.follow_answers(cx));
-            }
         })
         .detach();
         cx.follow::<ChainHeads>((), |chat, head, cx| match head {
