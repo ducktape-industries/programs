@@ -64,7 +64,7 @@ pub(crate) fn text(ctx: &QueryCtx, body: &Body) -> String {
     }
 }
 
-fn placeholder(blob: &BlobId) -> String {
+pub(crate) fn placeholder(blob: &BlobId) -> String {
     format!("\u{1}{}\u{1}", abi::hex(blob.digest()))
 }
 

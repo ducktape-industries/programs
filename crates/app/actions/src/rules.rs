@@ -798,13 +798,23 @@ pub(crate) fn rerun(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     let run = RUNS
         .get(ctx, &check.run)?
         .ok_or_else(|| corrupt("r/", &check.run.to_be_bytes(), "a check's run is missing"))?;
-    queue_again(ctx, &run, &check)
+    let checks = of_run(ctx, check.run)?;
+    queue_again(ctx, &run, &checks, &check)
 }
 
 // The check's job queued as its next attempt, asking, needing and naming what the check did.
-fn queue_again(ctx: &ExecCtx, run: &RunRow, check: &CheckRow) -> Result<(), Error> {
-    let attempt = check
-        .attempt
+fn queue_again(
+    ctx: &ExecCtx,
+    run: &RunRow,
+    checks: &[CheckRow],
+    check: &CheckRow,
+) -> Result<(), Error> {
+    let newest_attempt_of_job = checks
+        .iter()
+        .filter(|other| other.job.id == check.job.id)
+        .map(|other| other.attempt)
+        .fold(check.attempt, u32::max);
+    let attempt = newest_attempt_of_job
         .checked_add(1)
         .ok_or_else(|| Error::new(code::EXHAUSTED, "attempts exhausted"))?;
     let planned = Planned {
@@ -840,7 +850,7 @@ fn bring_back_skipped(ctx: &ExecCtx, passed: &CheckRow) -> Result<(), Error> {
         .get(ctx, &passed.run)?
         .ok_or_else(|| corrupt("r/", &passed.run.to_be_bytes(), "a check's run is missing"))?;
     for check in skipped {
-        queue_again(ctx, &run, check)?;
+        queue_again(ctx, &run, &checks, check)?;
     }
     Ok(())
 }

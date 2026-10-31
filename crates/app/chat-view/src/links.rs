@@ -112,6 +112,10 @@ impl Rooms {
             .into_iter()
             .map(|block| match block {
                 Block::Paragraph(spans) => Block::Paragraph(self.spans(&spans)),
+                Block::Details { summary, blocks } => Block::Details {
+                    summary: self.spans(&summary),
+                    blocks: self.blocks(blocks),
+                },
                 Block::Quote(spans) => {
                     let shown = quoted_reference(&self.chain, &Block::Quote(spans.clone()))
                         .and_then(|(link, _)| self.quotes.get(&link))

@@ -304,7 +304,7 @@ impl Draw {
     ) -> Vec<AnyElement> {
         let mut out = Vec::new();
         let Some(repeat) = &element.repeat else {
-            for child in &element.children {
+            for (_, child) in keyed(&element.children, |child| child.to_string()) {
                 out.extend(self.element(child, scope, trail));
             }
             return out;
@@ -334,7 +334,7 @@ impl Draw {
             if !shown {
                 continue;
             }
-            for child in &element.children {
+            for (_, child) in keyed(&element.children, |child| child.to_string()) {
                 out.extend(self.element(child, &inner, trail));
             }
         }

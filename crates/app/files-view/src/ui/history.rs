@@ -62,15 +62,29 @@ fn snapshots(
         .flex()
         .flex_col()
         .child(heading("files/snapshots-head", words::HISTORY, None, k))
-        .children(history.snapshots.iter().map(|snapshot| {
-            let row = snapshot_row(view, snapshot, cx, k);
+        .children(snapshot_ids(&history.snapshots).map(|(id, snapshot)| {
+            let row = snapshot_row(view, id, snapshot, cx, k);
             mark(row, marked == Some(snapshot.id), k)
         }))
         .children(older)
         .into_any_element()
 }
 
-pub(super) fn snapshot_row(view: &Files, snapshot: &SnapshotRow, cx: Cx, k: &Kit) -> Stateful<Div> {
+pub(super) fn snapshot_ids(
+    snapshots: &[SnapshotRow],
+) -> impl Iterator<Item = (ElementId, &SnapshotRow)> {
+    view::keyed(snapshots, |snapshot| {
+        format!("files/snapshot/{}", snapshot.seq)
+    })
+}
+
+pub(super) fn snapshot_row(
+    view: &Files,
+    row_id: ElementId,
+    snapshot: &SnapshotRow,
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
     let id = snapshot.id;
     let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
         view.open(Route::Snapshot(id), cx)
@@ -78,7 +92,7 @@ pub(super) fn snapshot_row(view: &Files, snapshot: &SnapshotRow, cx: Cx, k: &Kit
     let author = words::author(&snapshot.author, view.names.ready());
     let aside = words::byline(author, snapshot.time);
     row(
-        format!("files/snapshot/{}", snapshot.seq),
+        row_id,
         SNAPSHOT_GLYPH,
         words::message_or_none(&snapshot.message).to_owned(),
         aside,
@@ -95,31 +109,32 @@ fn pins(view: &Files, history: &History, marked: Option<BlobId>, cx: Cx, k: &Kit
             .py_3()
             .into_any_element();
     }
-    let rows = history.pins.iter().map(|pin| {
-        mark(
-            pin_row(view, history, pin, cx, k),
-            marked == Some(pin.snapshot),
-            k,
-        )
-    });
+    let rows =
+        view::keyed(&history.pins, |pin| format!("files/pin/{}", pin.name)).map(|(id, pin)| {
+            mark(
+                pin_row(view, history, id, pin, cx, k),
+                marked == Some(pin.snapshot),
+                k,
+            )
+        });
     div().flex().flex_col().children(rows).into_any_element()
 }
 
-fn pin_row(view: &Files, history: &History, pin: &PinRow, cx: Cx, k: &Kit) -> Stateful<Div> {
+fn pin_row(
+    view: &Files,
+    history: &History,
+    id: ElementId,
+    pin: &PinRow,
+    cx: Cx,
+    k: &Kit,
+) -> Stateful<Div> {
     let seq = history.named(pin).map(|named| named.seq);
     let aside = words::pin_caption(seq, words::author(&pin.owner, view.names.ready()));
     let snapshot = pin.snapshot;
     let open = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
         view.open(Route::Snapshot(snapshot), cx)
     });
-    row(
-        format!("files/pin/{}", pin.name),
-        PIN_GLYPH,
-        pin.name.clone(),
-        aside,
-        k,
-        open,
-    )
+    row(id, PIN_GLYPH, pin.name.clone(), aside, k, open)
 }
 
 pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement {
@@ -147,14 +162,17 @@ pub(super) fn snapshot(view: &Files, id: BlobId, cx: Cx, k: &Kit) -> AnyElement 
         Some(words::snapshot(row.seq)),
         k,
     ))
-    .child(line(
-        words::AUTHOR,
-        words::author(&row.author, view.names.ready()),
-        k,
-    ))
-    .child(line(words::TIME, date(row.time), k))
-    .child(line(words::BLOCK, data(grouped(row.height)), k))
-    .child(line(words::SNAPSHOT, data(abi::hex(row.id.digest())), k))
+    .child(
+        design::section(&k.theme)
+            .child(line(
+                words::AUTHOR,
+                words::author(&row.author, view.names.ready()),
+                k,
+            ))
+            .child(line(words::TIME, date(row.time), k))
+            .child(line(words::BLOCK, data(grouped(row.height)), k))
+            .child(line(words::SNAPSHOT, data(abi::hex(row.id.digest())), k)),
+    )
     .child(heading("files/changes-head", words::CHANGES, None, k))
     .child(changes(row, snapshot, k))
     .into_any_element()
@@ -168,10 +186,23 @@ fn changes(row: &SnapshotRow, snapshot: &Snapshot, k: &Kit) -> AnyElement {
             .py_3()
             .into_any_element();
     }
-    let lines = snapshot.changes.iter().map(|entry| {
-        line(words::diff_kind(entry.kind), data(entry.path.clone()), k).id(ElementId::Name(
-            format!("files/change:{}", entry.path).into(),
-        ))
+    let lines = view::keyed(&snapshot.changes, |entry| {
+        format!("files/change:{}", entry.path)
+    })
+    .map(|(id, entry)| {
+        design::table_row(id, &k.ladder, &k.theme)
+            .px(space::BLOCK)
+            .child(
+                design::cell(
+                    design::Column::Fixed(design::widths::LABEL),
+                    words::diff_kind(entry.kind),
+                )
+                .text_color(k.theme.muted),
+            )
+            .child(design::cell(
+                design::Column::Share(1.),
+                data(entry.path.clone()),
+            ))
     });
     div()
         .id("files-changes")

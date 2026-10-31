@@ -366,6 +366,7 @@ pub struct Screen {
     id: ElementId,
     object_fit: ObjectFit,
     publish: Option<LiveTrack>,
+    audio: Option<LiveTrack>,
     on_state: Option<EventListener<MediaState>>,
     style: Box<StyleRefinement>,
 }
@@ -375,6 +376,7 @@ pub fn screen(id: impl Into<ElementId>) -> Screen {
         id: id.into(),
         object_fit: ObjectFit::Contain,
         publish: None,
+        audio: None,
         on_state: None,
         style: Box::default(),
     }
@@ -388,6 +390,11 @@ impl Screen {
 
     pub fn publish(mut self, track: LiveTrack) -> Self {
         self.publish = Some(track);
+        self
+    }
+
+    pub fn audio(mut self, track: LiveTrack) -> Self {
+        self.audio = Some(track);
         self
     }
 
@@ -414,6 +421,7 @@ impl Element for Screen {
                 .on_state
                 .map(|listener| lowering.route(crate::slots::Kind::MediaState, listener)),
             publish: self.publish,
+            audio: self.audio,
         }
     }
 }
@@ -605,10 +613,13 @@ impl crate::testing::TestAppContext {
                     } | wire::Node::Remote {
                         on_state: Some(_),
                         ..
+                    } | wire::Node::Screen {
+                        on_state: Some(_),
+                        ..
                     }
                 )
             ),
-            "{id:?} is no camera, microphone or remote piece with a state route"
+            "{id:?} is no camera, microphone, screen or remote piece with a state route"
         );
         let path = crate::testing::authored_path(&chain);
         self.host().media(&path, |held| {

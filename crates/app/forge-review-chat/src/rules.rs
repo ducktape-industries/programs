@@ -219,6 +219,7 @@ fn opened(
         return Ok(());
     }
     ROOMS.put(ctx, &(repo.to_owned(), n), &room);
+    crate::rooms::kept(ctx, &room, repo, n);
     SOURCES.put(ctx, &(repo.to_owned(), reference.clone()), &n);
     COMMITS.put(ctx, &(repo.to_owned(), head.to_owned()), &(n, room.clone()));
     let change = change(ctx, repo, n)?;

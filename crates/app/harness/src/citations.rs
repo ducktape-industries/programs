@@ -1,6 +1,6 @@
 //! Agent message citations are navigable chat links, validated before relaying writes.
 use ::program::{Error, QueryCtx, invalid, unexpected_reply};
-use chat::{Block, Mark, Query, Reply};
+use chat::{Mark, Query, Reply};
 use store::PageRequest;
 
 pub(crate) fn validate(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
@@ -10,11 +10,11 @@ pub(crate) fn validate(ctx: &QueryCtx, payload: &[u8]) -> Result<(), Error> {
     };
     let mut text = String::new();
     let mut linked = Vec::new();
-    for block in blocks {
-        let spans = match block {
-            Block::Paragraph(spans) | Block::Quote(spans) => spans,
-            _ => continue,
-        };
+    for block in chat::every_block(&blocks) {
+        let spans = block.spans();
+        if spans.is_empty() {
+            continue;
+        }
         text.push('\n');
         for span in spans {
             for mark in &span.marks {

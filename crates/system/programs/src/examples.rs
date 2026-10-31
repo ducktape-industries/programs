@@ -106,3 +106,16 @@ pub(crate) fn hooks_at() -> Query {
 pub(crate) fn renames() -> Query {
     Query::Renames(AT)
 }
+
+pub(crate) fn fold() -> Op {
+    Op::Fold
+}
+
+pub(crate) fn landed() -> Query {
+    Query::Landed {
+        page: PageRequest {
+            after: None,
+            limit: Some(20),
+        },
+    }
+}

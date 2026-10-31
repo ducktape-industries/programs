@@ -160,6 +160,11 @@ fn export(cx: &mut TestAppContext, name: &str) {
     let Some(out) = view::testing::screens("DESK_SCREEN_EXPORT", "desk/fixtures") else {
         return;
     };
+    let (width, height) = match name.contains("phone") {
+        true => (390., 844.),
+        false => (1100., 760.),
+    };
+    cx.simulate_resize(width, height);
     for (theme, look) in [(Theme::dark(), "dark"), (Theme::light(), "light")] {
         cx.set_global(theme);
         cx.run_until_parked();

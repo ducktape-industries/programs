@@ -17,6 +17,7 @@ pub(crate) struct Shown {
     pub(crate) chunks: Option<Vec<[u8; 32]>>,
     pub(crate) picture: Option<Picture>,
     pub(crate) site: bool,
+    pub(crate) text: Option<String>,
 }
 
 const END_RECORD: [u8; 4] = [0x50, 0x4b, 0x05, 0x06];
@@ -492,9 +493,7 @@ impl Chat {
         let Some(message) = messages.iter().find(|message| message.seq == seq) else {
             return Vec::new();
         };
-        message
-            .blocks
-            .iter()
+        chat::every_block(&message.blocks)
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file.clone()),
                 _ => None,
@@ -519,7 +518,10 @@ impl Chat {
             .chain(replies)
             .chain(&room.pending);
         let mut unread: Vec<Attachment> = Vec::new();
-        for block in rows.filter(|row| !row.deleted).flat_map(|row| &row.blocks) {
+        for block in rows
+            .filter(|row| !row.deleted)
+            .flat_map(|row| chat::every_block(&row.blocks))
+        {
             let Block::Attachment(file) = block else {
                 continue;
             };
@@ -925,6 +927,11 @@ async fn read_attachment(
         true => picture(&host, &object.chunks).await?,
         false => None,
     };
+    let snippet = crate::snippets::is_snippet(file);
+    let text = match (snippet, object.chunks.first()) {
+        (true, Some(first)) => crate::snippets::text(&blob(&host, first).await?),
+        _ => None,
+    };
     let zipped = file.name.to_ascii_lowercase().ends_with(".zip");
     let site = match zipped {
         true => holds_a_site(&host, file, at).await.unwrap_or(false),
@@ -934,6 +941,7 @@ async fn read_attachment(
         chunks: Some(chunks),
         picture,
         site,
+        text,
     }))
 }
 

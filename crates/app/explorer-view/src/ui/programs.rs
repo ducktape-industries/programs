@@ -361,26 +361,30 @@ pub(super) fn program(
         ))
         .children(capabilities(view, listed, cx, theme, ladder))
         .child(heading("explorer-about-header", "About", None, theme))
-        .child(field("Code", code_field, theme))
-        .children(built.map(|built| field("Built from", built, theme)))
-        .children(sizes.map(|sizes| field("Size", muted(&sizes, theme), theme)))
-        .children(params.map(|params| field("Params", params, theme)))
-        .child(field("Changed by", about, theme))
-        .children(declares.map(|words| field("Declares", muted(&words, theme), theme)))
-        .children(manifest.map(|manifest| {
-            field(
-                "Min width",
-                muted(&words::min_width(manifest.min_width), theme),
-                theme,
-            )
-        }))
-        .children(manifest.map(|manifest| {
-            field(
-                "Wire",
-                mono(manifest.wire_id.clone()).text_color(theme.muted),
-                theme,
-            )
-        }))
+        .child(
+            design::section(theme)
+                .gap(design::space::XXS)
+                .child(field("Code", code_field, theme))
+                .children(built.map(|built| field("Built from", built, theme)))
+                .children(sizes.map(|sizes| field("Size", muted(&sizes, theme), theme)))
+                .children(params.map(|params| field("Params", params, theme)))
+                .child(field("Changed by", about, theme))
+                .children(declares.map(|words| field("Declares", muted(&words, theme), theme)))
+                .children(manifest.map(|manifest| {
+                    field(
+                        "Min width",
+                        muted(&words::min_width(manifest.min_width), theme),
+                        theme,
+                    )
+                }))
+                .children(manifest.map(|manifest| {
+                    field(
+                        "Wire",
+                        mono(manifest.wire_id.clone()).text_color(theme.muted),
+                        theme,
+                    )
+                })),
+        )
         .child(heading(
             "explorer-program-scheduled-header",
             "Scheduled",
@@ -432,7 +436,7 @@ fn capabilities(
             )
             .child(
                 mono(capability.as_str().to_owned())
-                    .w(LABEL_W)
+                    .w(design::widths::LABEL)
                     .flex_shrink_0(),
             )
             .child(div().child(words::allows(*capability)))

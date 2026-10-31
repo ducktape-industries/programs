@@ -28,6 +28,7 @@ impl View for Explorer {
         "The chain as this node keeps it: blocks, transactions, accounts and programs.";
     const ICON: &'static str = "icons/compass.svg";
     const TINT: Tint = Tint::Lime;
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
         Capability::Program,
@@ -69,7 +70,6 @@ impl Render for Explorer {
     }
 }
 
-#[cfg(feature = "export")]
 export_view!(Explorer);
 
 #[cfg(test)]

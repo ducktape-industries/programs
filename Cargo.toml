@@ -169,6 +169,32 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.gpui-pre]
 opt-level = 3
+# A picture harness shows a model is decoded, scaled and encoded in a block:
+# the image codecs it links are built for speed.
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package.gif]
+opt-level = 3
+[profile.release.package.weezl]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.crc32fast]
+opt-level = 3
+[profile.release.package.simd-adler32]
+opt-level = 3
+[profile.release.package.adler2]
+opt-level = 3
 
 # `WASM_PROFILE=fast` (`make dev`, a view's `--example live`): the release
 # profile without what makes a release slow to build, one fat-LTO link of

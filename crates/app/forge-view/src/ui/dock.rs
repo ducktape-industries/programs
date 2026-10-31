@@ -11,10 +11,7 @@ use crate::words;
 use forge::{Mergeability, Verdict};
 use view::design::Ladder;
 
-/// The sidebar's width.
-const SIDEBAR_W: Pixels = px(280.);
-/// A fact's label column in Merge status.
-const LABEL_W: Pixels = px(92.);
+const SIDEBAR_W: view::Rems = design::widths::SIDE;
 
 pub(crate) fn sidebar(
     forge: &Forge,
@@ -200,19 +197,7 @@ fn merge_status(forge: &Forge, theme: &Theme) -> Stateful<Div> {
 }
 
 fn fact(label: &str, value: impl IntoElement, theme: &Theme) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .min_h(px(24.))
-        .child(
-            div()
-                .w(LABEL_W)
-                .flex_none()
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(div().min_w(px(0.)).child(value))
+    design::fact(label.to_owned(), value, &design::POINTER, theme)
 }
 
 /// Every line comment of this change, mine pending first, each opening

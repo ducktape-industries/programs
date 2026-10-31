@@ -323,6 +323,7 @@ impl View for Compute {
     const DESCRIPTION: &'static str = "Each compute offer still offered: its nodes' load split by the runs on them, and its runs with what each runs and who asked.";
     const ICON: &'static str = "icons/cpu.svg";
     const TINT: Tint = Tint::Green;
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Host,
         Capability::Program,
@@ -924,5 +925,4 @@ pub fn elapsed(ms: u64) -> String {
     }
 }
 
-#[cfg(feature = "export")]
 export_view!(Compute);

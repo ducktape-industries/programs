@@ -170,15 +170,19 @@ impl Render for Agents {
                 .id("agents")
                 .flex_1()
                 .overflow_y_scroll()
-                .children(agents.iter().map(|agent| {
-                    div()
-                        .id(format!("agent-{}", agent.number))
-                        .flex()
-                        .justify_between()
-                        .py(design::space::SM)
-                        .child(agent.name.clone())
-                        .children(design::note(&agent.kind).map(|note| design::quiet(note, &theme)))
-                }))
+                .children(
+                    keyed(agents, |agent| format!("agent-{}", agent.number)).map(|(id, agent)| {
+                        div()
+                            .id(id)
+                            .flex()
+                            .justify_between()
+                            .py(design::space::SM)
+                            .child(agent.name.clone())
+                            .children(
+                                design::note(&agent.kind).map(|note| design::quiet(note, &theme)),
+                            )
+                    }),
+                )
                 .into_any_element(),
         };
         div()

@@ -117,8 +117,6 @@ pub struct Agents {
     results: Option<Entity<results::Results>>,
     #[serde(skip)]
     showing: Option<String>,
-    #[serde(skip)]
-    embedded: bool,
 }
 
 pub(crate) type Picture = Option<std::sync::Arc<view::Image>>;
@@ -303,6 +301,7 @@ impl View for Agents {
         "The agents harness runs, and how each one worked: threads, tool calls and usage.";
     const ICON: &'static str = "icons/bot.svg";
     const TINT: Tint = Tint::Violet;
+    const GROUP: &'static str = "Monitor";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Program,
         Capability::Op,
@@ -811,17 +810,6 @@ impl Agents {
         .detach();
     }
 
-    pub fn embedded() -> Self {
-        Self {
-            embedded: true,
-            ..Self::default()
-        }
-    }
-
-    pub fn open_link(&mut self, route: &str, cx: &mut Context<Self>) {
-        self.open_route(route, cx);
-    }
-
     pub fn route(&self) -> String {
         match self.screen {
             Screen::Agent(agent) => {
@@ -837,9 +825,6 @@ impl Agents {
     }
 
     fn settle_showing(&mut self, cx: &mut Context<Self>) {
-        if self.embedded {
-            return;
-        }
         let showing = self.route();
         if self.showing.as_ref() != Some(&showing) {
             self.showing = Some(showing.clone());
@@ -1161,7 +1146,6 @@ impl Agents {
     }
 }
 
-#[cfg(feature = "export")]
 export_view!(Agents);
 
 #[cfg(test)]

@@ -26,11 +26,8 @@ const HEIGHT_W: Pixels = px(72.);
 const AGE_W: Pixels = px(36.);
 const MARK: Pixels = px(6.);
 const NEST_W: Pixels = px(20.);
-const LABEL_W: Pixels = px(110.);
-const OP_LABEL_W: Pixels = px(90.);
 const DEVICES_W: Pixels = px(90.);
 const COUNT_W: Pixels = px(60.);
-const SIDE_W: Pixels = px(380.);
 const LATEST_BLOCKS_W: Pixels = px(420.);
 const PAGE_AVATAR: Pixels = px(40.);
 
@@ -212,17 +209,12 @@ fn failed(sentence: &str, cx: Cx, theme: &Theme, ladder: &Ladder) -> AnyElement 
 }
 
 fn heading(id: &str, title: &str, right: Option<AnyElement>, theme: &Theme) -> Stateful<Div> {
-    div()
+    design::section(theme)
         .id(SharedString::from(id.to_string()))
-        .flex()
-        .items_center()
-        .gap_3()
-        .h(BAR_H)
-        .px_5()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(design::heading(format!("{id}-title"), title.to_owned(), 2, theme).flex_1())
-        .children(right)
+        .child(design::section_bar(
+            design::heading(format!("{id}-title"), title.to_owned(), 2, theme),
+            div().flex().items_center().gap_3().children(right),
+        ))
 }
 
 fn caption(text: impl Into<SharedString>, theme: &Theme) -> AnyElement {
@@ -525,18 +517,37 @@ fn tx_rows(
     view: &Explorer,
     select: impl Fn(&Explorer) -> Vec<&TxRow> + 'static,
 ) -> Rows {
-    let routes = select(view).iter().map(|tx| tx_route(tx)).collect();
+    let routes = txs_once(select(view))
+        .iter()
+        .map(|tx| tx_route(tx))
+        .collect();
     list.shown(routes, move |view, range, cx, theme| {
-        let txs = select(view);
+        let txs = txs_once(select(view));
         range
             .map(|index| tx_row(view, txs[index], cx, theme))
             .collect()
     })
 }
 
+fn tx_id(height: impl std::fmt::Display, position: impl std::fmt::Display) -> SharedString {
+    SharedString::from(format!("explorer-tx-{height}-{position}"))
+}
+
+fn txs_once(txs: Vec<&TxRow>) -> Vec<&TxRow> {
+    view::keyed(txs, |tx| tx_id(tx.height, tx.index))
+        .map(|(_, tx)| tx)
+        .collect()
+}
+
+fn frames_once(frames: Vec<&activity::Frame>) -> Vec<&activity::Frame> {
+    view::keyed(frames, |frame| tx_id(frame.height, frame.position))
+        .map(|(_, frame)| frame)
+        .collect()
+}
+
 fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (tx.height, tx.index);
-    let id = SharedString::from(format!("explorer-tx-{height}-{position}"));
+    let id = tx_id(height, position);
     let place = format!("{} · {position}", grouped(height));
     let applied = tx.applied;
     let label = match applied {
@@ -633,13 +644,13 @@ fn frame_rows(
     select: impl Fn(&[activity::Frame]) -> Vec<&activity::Frame> + 'static,
 ) -> Rows {
     let routes = listing.read(|listing| {
-        let picked = select(listing.rows());
+        let picked = frames_once(select(listing.rows()));
         picked.into_iter().map(frame_route).collect()
     });
     let listing = listing.clone();
     list.shown(routes, move |view, range, cx, theme| {
         let (rows, picked) = listing.read(|listing| {
-            let picked = select(listing.rows());
+            let picked = frames_once(select(listing.rows()));
             let rows = picked.get(range.start..range.end.min(picked.len()));
             let rows = rows.unwrap_or_default().iter();
             let rows = rows
@@ -691,7 +702,7 @@ fn frame_route(frame: &activity::Frame) -> Route {
 
 fn frame_row(view: &Explorer, frame: &activity::Frame, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (frame.height, frame.position);
-    let id = SharedString::from(format!("explorer-tx-{height}-{position}"));
+    let id = tx_id(height, position);
     let now = view.chain.now();
     let (_, color, _) = verdict(frame.applied, theme);
     let label = activity::view::label(&frame.target, frame.applied, &grouped(height), position);
@@ -736,21 +747,7 @@ fn verdict(applied: bool, theme: &Theme) -> (&'static str, Hsla, Hsla) {
 }
 
 fn field(label: &str, value: impl IntoElement, theme: &Theme) -> impl IntoElement {
-    div()
-        .flex()
-        .items_center()
-        .min_h(ROW_H)
-        .px_5()
-        .gap_4()
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
-            mono(label.to_string())
-                .w(LABEL_W)
-                .flex_shrink_0()
-                .text_color(theme.muted),
-        )
-        .child(value)
+    design::fact(label.to_owned(), value, &design::POINTER, theme)
 }
 
 fn titled(kind: &str, title: String, theme: &Theme) -> impl IntoElement {

@@ -34,9 +34,7 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element();
     };
-    let facts = div()
-        .flex()
-        .flex_col()
+    let facts = design::section(&k.theme)
         .child(key_value(
             words::KIND,
             words::kind(&entry.node, file.holds()),
@@ -45,9 +43,9 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
         .child(key_value(words::SIZE, words::size(file.size()), k));
     let page = view.page_link(&file.path);
     let shown = match (&entry.node, file.holds(), file.text(), page) {
-        (Node::Symlink { target }, _, _, _) => {
-            key_value(words::TARGET, data(target.clone(), k), k).into_any_element()
-        }
+        (Node::Symlink { target }, _, _, _) => design::section(&k.theme)
+            .child(key_value(words::TARGET, data(target.clone(), k), k))
+            .into_any_element(),
         (_, _, _, Some(link)) => artifact("files-html", link)
             .open()
             .w_full()

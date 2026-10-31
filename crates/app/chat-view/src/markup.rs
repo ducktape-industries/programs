@@ -25,6 +25,22 @@ pub(crate) enum Piece<'a> {
     Spec(&'a str),
 }
 
+impl Piece<'_> {
+    pub(crate) fn folds(&self, chat: &Chat) -> bool {
+        match self {
+            Piece::Chat(Block::Attachment(_) | Block::Details { .. }) => false,
+            Piece::Chat(Block::Quote(spans)) => chat.quoted("", spans).is_none(),
+            Piece::Chat(_) | Piece::Markdown(_) => true,
+            Piece::Gallery(_)
+            | Piece::Artifact(_)
+            | Piece::Site(_)
+            | Piece::Linked(..)
+            | Piece::Code(..)
+            | Piece::Spec(_) => false,
+        }
+    }
+}
+
 pub(crate) fn pieces<'a>(
     blocks: &'a [Block],
     names: &Names,

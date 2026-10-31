@@ -68,6 +68,14 @@ impl Secret {
     fn id(&self) -> String {
         format!("{}-{}", self.owner, self.name)
     }
+
+    fn found(&self, query: &str) -> bool {
+        let query = query.trim().to_lowercase();
+        let named = [&self.label, &self.name]
+            .iter()
+            .any(|said| said.to_lowercase().contains(&query));
+        query.is_empty() || named || self.owner.to_string() == query
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,6 +120,8 @@ pub struct Secrets {
     label: TextField,
     value: TextField,
     account: TextField,
+    #[serde(skip)]
+    query: TextField,
     sharing: Vec<Permission>,
     failed: Option<String>,
     #[serde(skip)]

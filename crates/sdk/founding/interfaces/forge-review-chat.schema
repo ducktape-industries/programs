@@ -189,8 +189,28 @@
               2,
               "SetReporters",
               "Op__SetReporters"
+            ],
+            [
+              3,
+              "IndexRooms",
+              "Op__IndexRooms"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__IndexRooms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -440,6 +460,11 @@
               3,
               "Reporters",
               "Query__Reporters"
+            ],
+            [
+              4,
+              "RoomChanges",
+              "Query__RoomChanges"
             ]
           ]
         }
@@ -488,6 +513,25 @@
       }
     ],
     [
+      "Query__RoomChanges",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rooms",
+                "Vec<String>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Rules",
       {
         "struct": {
@@ -520,6 +564,11 @@
               3,
               "Reporters",
               "Reply__Reporters"
+            ],
+            [
+              4,
+              "RoomChanges",
+              "Reply__RoomChanges"
             ]
           ]
         }
@@ -556,6 +605,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__RoomChanges",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Mirror>"
             ]
           }
         }
@@ -690,6 +751,19 @@
       {
         "sequence": {
           "elements": "Rule",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
           "length_range": {
             "end": 4294967295,
             "start": 0

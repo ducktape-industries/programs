@@ -140,7 +140,7 @@ impl Render for Desk {
         }
         match self.touch {
             true => ui::phone::render(self, cx).into_any_element(),
-            false => ui::render(self, cx).into_any_element(),
+            false => ui::render(self, window, cx).into_any_element(),
         }
     }
 }

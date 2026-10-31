@@ -160,16 +160,17 @@ impl Node {
         }
     }
 
-    /// The live track the piece publishes into (a camera's or a
-    /// microphone's `publish`) or plays ([`Node::Remote`]); `None` for
-    /// every other node.
-    pub fn live_track(&self) -> Option<&crate::methods::LiveTrack> {
+    /// Every live track the piece publishes into (a camera's or a
+    /// microphone's `publish`, a screen's `publish` and `audio`) or plays
+    /// ([`Node::Remote`]); none for every other node.
+    pub fn live_tracks(&self) -> Vec<&crate::methods::LiveTrack> {
         match self {
-            Self::Camera { publish, .. }
-            | Self::Microphone { publish, .. }
-            | Self::Screen { publish, .. } => publish.as_ref(),
-            Self::Remote { track, .. } => Some(track),
-            _ => None,
+            Self::Camera { publish, .. } | Self::Microphone { publish, .. } => {
+                publish.iter().collect()
+            }
+            Self::Screen { publish, audio, .. } => publish.iter().chain(audio).collect(),
+            Self::Remote { track, .. } => vec![track],
+            _ => Vec::new(),
         }
     }
 
@@ -192,10 +193,12 @@ impl Node {
             } => &[Capability::Microphone, Capability::Live],
             Self::Remote { .. } => &[Capability::Live],
             Self::Artifact { .. } => &[Capability::Artifact],
-            Self::Screen { publish: None, .. } => &[Capability::Screen],
             Self::Screen {
-                publish: Some(_), ..
-            } => &[Capability::Screen, Capability::Live],
+                publish: None,
+                audio: None,
+                ..
+            } => &[Capability::Screen],
+            Self::Screen { .. } => &[Capability::Screen, Capability::Live],
             Self::RichText { .. }
             | Self::Anchored { .. }
             | Self::UniformList { .. }

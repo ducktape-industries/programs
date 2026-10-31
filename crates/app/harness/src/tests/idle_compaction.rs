@@ -104,3 +104,32 @@ fn a_due_compaction_its_suspended_agent_cannot_run_books_nothing_more() {
     let check = crate::idle_compaction::CHECKS.get(&exec, &thread).unwrap();
     assert_eq!(check, None, "past the window nothing is booked again");
 }
+
+#[test]
+fn an_idle_current_conversation_with_no_wait_compacts_then_sends_the_prompt_as_it_reads_now() {
+    let world = schemed();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 3 * BLOCK_MS);
+    let said = json!([{ "type": "text", "text": "Hi." }]);
+    model_says_after(chain, said, "end_turn", 150_000);
+    let edited = Config {
+        system: "Answer in French.".into(),
+        ..scout()
+    };
+    commit(chain, ADA, CONFIG, &md(&edited));
+    let asked = first_ask(chain, 4, 200).expect("it compacts within the hour");
+    assert!(
+        asked * BLOCK_MS >= 55 * MINUTE,
+        "not before 55 minutes: {asked}"
+    );
+    summarized(chain, "Said hi.");
+    assert!(compacted(chain, thread));
+    world.mention("m2", "again");
+    let (request, _) = open_request(chain);
+    let sent = provider_body(chain, &request);
+    assert_eq!(
+        sent["system"][0]["text"], "Answer in French.",
+        "after its summary the conversation is sent the prompt as it reads now"
+    );
+}

@@ -259,7 +259,7 @@ fn side(view: &Explorer, account: &Account, theme: &Theme) -> impl IntoElement {
     });
     div()
         .id("explorer-account-side")
-        .w(SIDE_W)
+        .w(design::widths::SIDE)
         .flex_shrink_0()
         .child(heading(
             "explorer-devices-heading",

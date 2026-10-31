@@ -80,19 +80,23 @@ pub(super) fn block(
         .flex()
         .flex_col()
         .child(title(view, height, cx, theme))
-        .child(field("Hash", mono(abi::hex(&block.id)), theme))
-        .child(field("Parent", parent(&block, cx, theme), theme))
-        .child(field(
-            "Time",
-            div()
-                .flex()
-                .gap_2()
-                .child(date(block.time))
-                .child(mono(words::age(now, block.time)).text_color(theme.faint)),
-            theme,
-        ))
-        .children(proposer(view, &block, theme))
-        .child(field("Epoch", mono(grouped(block.epoch)), theme))
+        .child(
+            design::section(theme)
+                .gap(design::space::XXS)
+                .child(field("Hash", mono(abi::hex(&block.id)), theme))
+                .child(field("Parent", parent(&block, cx, theme), theme))
+                .child(field(
+                    "Time",
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(date(block.time))
+                        .child(mono(words::age(now, block.time)).text_color(theme.faint)),
+                    theme,
+                ))
+                .children(proposer(view, &block, theme))
+                .child(field("Epoch", mono(grouped(block.epoch)), theme)),
+        )
         .child(heading(
             "explorer-block-txs-heading",
             "Transactions",

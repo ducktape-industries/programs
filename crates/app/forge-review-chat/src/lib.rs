@@ -2,6 +2,7 @@
 //! as one notice in the chat room the network's rules map the change's source branch to.
 mod examples;
 mod program;
+mod rooms;
 mod rules;
 mod state;
 #[cfg(test)]
@@ -50,6 +51,11 @@ pub enum Op {
     SetReporters {
         reporters: Vec<::program::Principal>,
     },
+    #[tool_op(
+        description = "Any account: fill in the changes each room was mirrored before RoomChanges kept them, from the commits a status on which is told there, limit of them a block, booking the next page with the scheduler until every one is read. Once done it does nothing.",
+        example = crate::examples::index_rooms
+    )]
+    IndexRooms { limit: u64 },
 }
 
 #[derive(
@@ -79,7 +85,7 @@ pub enum Query {
     Room { repo: String, n: u64 },
     #[ask(Reply::Mirrored(store::PageResponse<Mirror>))]
     #[tool_query(
-        description = "A page of every open change mirrored into a room, by repository then number, each with its room: what a room's changes are read from.",
+        description = "A page of every open change mirrored into a room, by repository then number, each with its room.",
         example = crate::examples::mirrored
     )]
     Mirrored { page: store::PageRequest },
@@ -89,6 +95,15 @@ pub enum Query {
         example = crate::examples::reporters
     )]
     Reporters,
+    #[ask(Reply::RoomChanges(store::PageResponse<Mirror>))]
+    #[tool_query(
+        description = "A page of every change mirrored into any of rooms, open, merged or closed, by room then repository then number: what a room's changes are read from.",
+        example = crate::examples::room_changes
+    )]
+    RoomChanges {
+        rooms: Vec<String>,
+        page: store::PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -97,6 +112,7 @@ pub enum Reply {
     Room(Option<String>),
     Mirrored(store::PageResponse<Mirror>),
     Reporters(Vec<::program::Principal>),
+    RoomChanges(store::PageResponse<Mirror>),
 }
 
 pub fn watching() -> Vec<u8> {
@@ -137,6 +153,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ),
             )],
         ),
+        Op::IndexRooms { limit } => (
+            "Fill in the changes each room was mirrored".to_owned(),
+            vec![field("a block", Value::text(limit.to_string()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -147,7 +167,7 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Watched", "SetRules", "SetReporters"]
+        ["Watched", "SetRules", "SetReporters", "IndexRooms"]
     );
 }
 
@@ -155,6 +175,6 @@ fn op_variants_only_append() {
 fn query_variants_only_append() {
     assert_eq!(
         describe::variants::<Query>(),
-        ["Rules", "Room", "Mirrored", "Reporters"]
+        ["Rules", "Room", "Mirrored", "Reporters", "RoomChanges"]
     );
 }

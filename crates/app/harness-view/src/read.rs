@@ -174,6 +174,15 @@ pub(crate) struct Budgeted {
     pub offers: Vec<resources::OfferView>,
     pub next: Vec<Next>,
     pub placed: Vec<harness::PlacedTurn>,
+    pub tiers: Vec<Ranked>,
+    pub offered: Vec<harness::AccountBudget>,
+}
+
+#[derive(PartialEq)]
+pub(crate) struct Ranked {
+    pub kind: String,
+    pub provider: u64,
+    pub tier: u32,
 }
 
 #[derive(PartialEq)]
@@ -224,6 +233,7 @@ pub(crate) async fn budget(
     };
     let mut offers = Vec::new();
     let mut next = Vec::new();
+    let mut tiers = Vec::new();
     for route in &routes {
         let spec = harness::model_spec(&route.provider, None);
         let kind = spec.kind.clone();
@@ -233,6 +243,21 @@ pub(crate) async fn budget(
                 page: page(after),
             })
             .await?;
+        let mut providers: Vec<u64> = offered.iter().map(|view| view.offer.provider).collect();
+        providers.sort_unstable();
+        providers.dedup();
+        for provider in providers {
+            let asked = resources::ask::Admission {
+                kind: kind.clone(),
+                provider,
+            };
+            let admission = host.query(asked).await?;
+            tiers.push(Ranked {
+                kind: kind.clone(),
+                provider,
+                tier: admission.map_or(0, |admission| admission.tier),
+            });
+        }
         offers.extend(offered);
         let asker = askers
             .iter()
@@ -250,12 +275,90 @@ pub(crate) async fn budget(
         });
     }
     Ok(Budgeted {
+        offered: offered_rows(&report.budget.accounts, &offers),
         report,
         routes,
         offers,
         next,
         placed,
+        tiers,
     })
+}
+
+pub(crate) fn offered_rows(
+    read: &[harness::AccountBudget],
+    offers: &[resources::OfferView],
+) -> Vec<harness::AccountBudget> {
+    let mut rows: Vec<harness::AccountBudget> = Vec::new();
+    let mut taking_first: Vec<&resources::OfferView> = offers.iter().collect();
+    taking_first
+        .sort_by_key(|view| !(view.admitted && view.offer.state == resources::OfferState::Ready));
+    for view in taking_first {
+        let offered = &view.offer.offer;
+        let resources::Reach::Egress { service, .. } = &offered.reach else {
+            continue;
+        };
+        if rows.iter().any(|row| row.account == offered.name) {
+            continue;
+        }
+        let newest = read
+            .iter()
+            .filter(|row| row.account == offered.name)
+            .max_by_key(|row| row.time);
+        let beat = view.beat.as_ref();
+        let windows = beat.map(beaten).unwrap_or_default();
+        let height = beat.map_or(0, |beat| beat.height);
+        let resets_read = !windows.is_empty() && windows.iter().all(|window| window.reset != 0);
+        let row = match newest {
+            None => harness::AccountBudget {
+                service: service.clone(),
+                account: offered.name.clone(),
+                label: Some(offered.name.clone()),
+                organization: None,
+                status: None,
+                fallback: None,
+                error: None,
+                height,
+                time: 0,
+                windows,
+            },
+            Some(row) if row.service == *service && height > row.height && resets_read => {
+                harness::AccountBudget {
+                    status: None,
+                    fallback: None,
+                    error: None,
+                    height,
+                    windows,
+                    ..row.clone()
+                }
+            }
+            Some(_) => continue,
+        };
+        rows.push(row);
+    }
+    rows
+}
+
+fn beaten(beat: &resources::BeatRow) -> Vec<harness::WindowOutlook> {
+    let reading = |name: &str| {
+        let found = beat.readings.iter().find(|(read, _)| read == name);
+        found.map(|(_, value)| *value)
+    };
+    let windows = [("five_hour", "5h"), ("weekly", "7d")];
+    let shown = windows.into_iter().filter_map(|(read, name)| {
+        let percent = reading(read)?.min(100);
+        let reset = reading(&format!("{read}_resets")).unwrap_or(0);
+        Some(harness::WindowOutlook {
+            name: name.to_owned(),
+            utilization: format!("{}", percent as f64 / 100.),
+            used: percent * (harness::WHOLE_WINDOW / 100),
+            reset,
+            status: None,
+            since: 0,
+            runs_out: None,
+        })
+    });
+    shown.collect()
 }
 
 /// How many member nodes the chain would elect for `service` now.

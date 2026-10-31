@@ -43,6 +43,8 @@ mod filters;
 #[cfg(not(feature = "notifier"))]
 mod find;
 #[cfg(not(feature = "notifier"))]
+mod folds;
+#[cfg(not(feature = "notifier"))]
 mod kept;
 mod links;
 #[cfg(not(feature = "notifier"))]
@@ -87,6 +89,8 @@ mod search;
 mod session;
 #[cfg(not(feature = "notifier"))]
 mod shortcuts;
+#[cfg(not(feature = "notifier"))]
+mod snippets;
 #[cfg(not(feature = "notifier"))]
 mod specs;
 #[cfg(not(feature = "notifier"))]

@@ -1385,10 +1385,24 @@ fn a_draining_offer_gone_silent_loses_its_work_and_stays_gone() {
     );
     let beat = Op::Beat {
         name: "p".into(),
-        free: 2,
-        readings: Vec::new(),
+        free: 0,
+        readings: vec![("weekly".into(), 97)],
     };
-    assert!(world.act(P, &beat).is_err());
+    world.act(P, &beat).unwrap();
+    let view = world.offer_view(id(P_ACCOUNT, "p"));
+    assert_eq!(
+        view.offer.state,
+        OfferState::Gone,
+        "a beat brings nothing back"
+    );
+    let readings = view.beat.map(|beat| beat.readings);
+    assert_eq!(
+        readings,
+        Some(vec![("weekly".into(), 97)]),
+        "its readings kept"
+    );
+    let after = world.request(BO, spec());
+    assert_eq!(world.state(after), RequestState::Queued, "it takes nothing");
 }
 
 #[test]

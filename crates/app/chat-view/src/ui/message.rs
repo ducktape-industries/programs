@@ -49,13 +49,15 @@ pub(crate) struct Seen {
     diagnostics: Option<String>,
     focused: bool,
     specs: u64,
-    quotes: (Vec<Option<chat::MsgRow>>, Vec<String>),
+    quotes: Vec<Option<chat::MsgRow>>,
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
+    fold: crate::folds::Fold,
+    opened: Vec<String>,
 }
 
 #[derive(PartialEq)]
 struct FileSeen {
-    shown: Option<(Option<crate::attach::Picture>, bool)>,
+    shown: Option<(Option<crate::attach::Picture>, bool, bool)>,
     unread: Option<crate::attach::Unread>,
     opening: bool,
     playing: bool,
@@ -77,19 +79,17 @@ impl Seen {
                 .as_ref()
                 .and_then(|room| room.reactors.get(&seq))
                 .cloned(),
-            files: message
-                .blocks
-                .iter()
+            files: chat::every_block(&message.blocks)
                 .filter_map(|block| match block {
                     Block::Attachment(file) => Some(file),
                     _ => None,
                 })
                 .map(|file| {
                     let key = (file.path.clone(), file.snapshot);
-                    let shown = chat
-                        .shown_files
-                        .get(&key)
-                        .map(|shown| (shown.picture.clone(), shown.chunks.is_some()));
+                    let shown = chat.shown_files.get(&key).map(|shown| {
+                        let text = shown.text.is_some();
+                        (shown.picture.clone(), shown.chunks.is_some(), text)
+                    });
                     let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
                     let opening = chat
                         .opening
@@ -120,8 +120,10 @@ impl Seen {
             current_find: chat.find_current() == Some(seq),
             focused: chat.message_focused(pane, seq),
             specs: crate::specs::revision(chat, &message.id),
-            quotes: chat.quotes_seen(&message.id, &message.blocks),
+            quotes: chat.quotes_seen(&message.blocks),
             code_cards: chat.code_cards_seen(&message.id, &message.blocks),
+            fold: chat.fold_of(pane, message),
+            opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
         }
     }
 }
@@ -584,6 +586,14 @@ fn content(
         false => None,
     };
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
+    let blocks = match message.system.is_some() {
+        true => blocks.into_iter().map(|(_, block)| block).collect(),
+        false => {
+            let column = || div().flex().flex_col().gap_1();
+            vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
+        }
+    };
+    let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
     let reactions = match message.reactions.is_empty() {
@@ -602,6 +612,7 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
+        .children(fold)
         .children(edited_mark(&message, theme))
         .children(ask)
         .children(working)
@@ -661,6 +672,32 @@ fn ask_controls(
     Some(row.into_any_element())
 }
 
+fn fold_control(
+    chat: &Chat,
+    message: &ChatMessage,
+    pane: Pane,
+    cells: &mut Cells,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    let said = crate::folds::toggle(chat, pane, message)?;
+    let id = format!("chat-message-{}-fold-toggle", message.id);
+    let control = Control::Fold(message.id.clone());
+    let active = cells.push(control.clone());
+    let click = acts(pane, message.seq, message.rev, control, cx);
+    let button = design::button(id.clone(), said, ladder, theme, click)
+        .kind(design::Kind::Quiet)
+        .small()
+        .item(active);
+    Some(
+        div()
+            .flex()
+            .child(cell(&id, true, button))
+            .into_any_element(),
+    )
+}
+
 fn blocks(
     chat: &Chat,
     message: &ChatMessage,
@@ -668,16 +705,16 @@ fn blocks(
     cells: &mut Cells,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     if let Some(post) = &message.system {
-        return vec![program_post(chat, message, post, cells, cx, theme)];
+        return vec![(false, program_post(chat, message, post, cells, cx, theme))];
     }
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .cursor_text()
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
     let found = Found::of(chat, message, theme);
@@ -714,6 +751,9 @@ pub(crate) fn drawn(
         holder: None,
     };
     found_drawn(chat, key, blocks, whose, &Found::default(), cx, theme)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
 }
 
 fn found_drawn(
@@ -724,60 +764,78 @@ fn found_drawn(
     found: &Found,
     cx: &mut Context<Chat>,
     theme: &Theme,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
     pieces(blocks, names, &chat.session.chain_id, whose.author, &sites)
         .into_iter()
-        .map(|(index, piece)| match piece {
-            Piece::Chat(block) => {
-                let key = format!("{key}-block-{index}");
-                block_view(chat, key, block, found, whose.holder, cx, theme)
-            }
-            Piece::Gallery(files) => crate::ui::attachment::gallery::view(
-                chat,
-                format!("{key}-gallery"),
-                &files,
-                whose.holder,
-                cx,
-                theme,
-                &design::POINTER,
-            ),
-            Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
-                .w_full()
-                .into_any_element(),
-            Piece::Code(url, link, n) => crate::code_cards::card(
-                chat,
-                &format!("{key}-block-{index}-code-{n}"),
-                (url.as_str(), &link),
-                false,
-                cx,
-                (theme, &design::POINTER),
-            ),
-            Piece::Spec(source) => crate::specs::draw(
-                chat,
-                &format!("{key}-block-{index}"),
-                source,
-                &design::POINTER,
-                theme,
-                cx,
-            ),
-            Piece::Markdown(block) => {
-                let key = format!("{key}-block-{index}");
-                div()
-                    .cursor_text()
-                    .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
-                    .into_any_element()
-            }
+        .map(|(index, piece)| {
+            let folds = piece.folds(chat);
+            (
+                folds,
+                piece_view(chat, (key, index), piece, whose, found, cx, theme),
+            )
         })
         .collect()
+}
+
+fn piece_view(
+    chat: &Chat,
+    (key, index): (&str, usize),
+    piece: Piece<'_>,
+    whose: Whose<'_>,
+    found: &Found,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+) -> AnyElement {
+    match piece {
+        Piece::Chat(block) => {
+            let key = format!("{key}-block-{index}");
+            block_view(chat, key, block, found, whose, cx, theme)
+        }
+        Piece::Gallery(files) => crate::ui::attachment::gallery::view(
+            chat,
+            format!("{key}-gallery"),
+            &files,
+            whose.holder,
+            cx,
+            theme,
+            &design::POINTER,
+        ),
+        Piece::Artifact(link) => artifact(format!("{key}-block-{index}"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Site(link) => artifact(format!("{key}-block-{index}-page"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Linked(link, n) => artifact(format!("{key}-block-{index}-link-{n}"), link)
+            .w_full()
+            .into_any_element(),
+        Piece::Code(url, link, n) => crate::code_cards::card(
+            chat,
+            &format!("{key}-block-{index}-code-{n}"),
+            (url.as_str(), &link),
+            false,
+            cx,
+            (theme, &design::POINTER),
+        ),
+        Piece::Spec(source) => crate::specs::draw(
+            chat,
+            &format!("{key}-block-{index}"),
+            source,
+            &design::POINTER,
+            theme,
+            cx,
+        ),
+        Piece::Markdown(block) => {
+            let key = format!("{key}-block-{index}");
+            div()
+                .cursor_text()
+                .child(markdown::desktop::block(&key, &block, theme, &opens(cx)))
+                .into_any_element()
+        }
+    }
 }
 
 fn edited_mark(message: &ChatMessage, theme: &Theme) -> Option<AnyElement> {
@@ -1020,7 +1078,7 @@ fn block_view(
     key: String,
     block: &Block,
     found: &Found,
-    holder: Option<Holder>,
+    whose: Whose<'_>,
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> AnyElement {
@@ -1058,6 +1116,22 @@ fn block_view(
                 .child("Sources")
                 .children(rows)
                 .into_any_element()
+        }
+        Block::Details { summary, blocks } => {
+            let said = match summary.is_empty() {
+                true => vec![Span::plain(words::DETAILS)],
+                false => summary.clone(),
+            };
+            let label: String = said.iter().map(|span| span.text.as_str()).collect();
+            let said_id = ElementId::from(format!("{key}-said"));
+            let summary = rich_line(said_id, &said, names, &chat.custom, found, cx, theme);
+            let folded = chat.opened(&key).then(|| {
+                let folded_key = format!("{key}-folded");
+                let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
+                drawn.into_iter().map(|(_, block)| block).collect()
+            });
+            let summary = summary.into_any_element();
+            crate::ui::folded::view(key, label, summary, folded, cx, theme, &design::POINTER)
         }
         Block::Divider => div()
             .id(id)
@@ -1109,7 +1183,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &key, (link, row), body, cx, theme, &design::POINTER)
+                crate::quoting::card(chat, &key, (link, row), body, cx, theme)
             }
             None => div()
                 .border_l_2()
@@ -1121,7 +1195,7 @@ fn block_view(
                 .into_any_element(),
         },
         Block::Attachment(file) => {
-            crate::ui::attachment::view(chat, key, file, holder, cx, theme, &design::POINTER)
+            crate::ui::attachment::view(chat, key, file, whose.holder, cx, theme, &design::POINTER)
         }
         Block::Notice(notice) => div()
             .id(format!("{key}-notice"))

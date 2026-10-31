@@ -147,14 +147,7 @@ pub(crate) fn heard(ctx: &ExecCtx, principal: &Principal) {
 }
 
 fn mentions(blocks: &[Block]) -> impl Iterator<Item = &Principal> {
-    let spans = blocks.iter().flat_map(|block| match block {
-        Block::Paragraph(spans) | Block::Quote(spans) => spans.as_slice(),
-        Block::Code { .. }
-        | Block::Divider
-        | Block::Attachment(_)
-        | Block::Notice(_)
-        | Block::Citations(_) => &[],
-    });
+    let spans = crate::every_block(blocks).flat_map(Block::spans);
     (spans.flat_map(|span| &span.marks)).filter_map(|mark| match mark {
         Mark::Mention(principal) => Some(principal),
         _ => None,
@@ -297,17 +290,10 @@ impl Sending {
     }
 
     fn blocks(&self, blocks: &[Block]) -> Vec<Block> {
-        let spans = |spans: &[Span]| spans.iter().map(|span| self.span(span)).collect();
+        let mut spans =
+            |held: Vec<Span>| -> Vec<Span> { held.iter().map(|span| self.span(span)).collect() };
         (blocks.iter())
-            .map(|block| match block {
-                Block::Paragraph(held) => Block::Paragraph(spans(held)),
-                Block::Quote(held) => Block::Quote(spans(held)),
-                Block::Code { .. }
-                | Block::Divider
-                | Block::Attachment(_)
-                | Block::Notice(_)
-                | Block::Citations(_) => block.clone(),
-            })
+            .map(|block| block.clone().respanned(&mut spans))
             .collect()
     }
 

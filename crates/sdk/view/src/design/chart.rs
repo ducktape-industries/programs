@@ -268,6 +268,7 @@ pub fn chart(
         plotted: None,
         on_bounds: None,
         on_pick: None,
+        on_press: None,
         tip: SharedString::default(),
         ladder: *ladder,
         theme: *theme,
@@ -295,6 +296,7 @@ pub struct Chart {
     plotted: Option<Bounds<Pixels>>,
     on_bounds: Option<Bounded>,
     on_pick: Option<Picked>,
+    on_press: Option<Picked>,
     tip: SharedString,
     ladder: Ladder,
     theme: Theme,
@@ -360,6 +362,14 @@ impl Chart {
         listener: impl Fn(&Option<u64>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_pick = Some(Rc::new(listener));
+        self
+    }
+
+    pub fn on_press(
+        mut self,
+        listener: impl Fn(&Option<u64>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_press = Some(Rc::new(listener));
         self
     }
 }
@@ -513,23 +523,29 @@ impl IntoElement for Chart {
             .children(marked)
             .children(limit_label)
             .children(tip);
+        let plotted = self.plotted;
+        let presses: Vec<Picked> = (self.on_pick.iter().chain(&self.on_press))
+            .cloned()
+            .collect();
         if let Some(pick) = self.on_pick {
-            let plotted = self.plotted;
-            let (moved, pressed) = (pick.clone(), pick.clone());
+            let moved = pick.clone();
             area = area
                 .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
                     let picked = plotted.map(|plotted| time_at(plotted, span, event.position.x));
                     moved(&picked, window, cx);
                 })
-                .on_mouse_down(
-                    MouseButton::Left,
-                    move |event: &MouseDownEvent, window, cx| {
-                        let picked =
-                            plotted.map(|plotted| time_at(plotted, span, event.position.x));
-                        pressed(&picked, window, cx);
-                    },
-                )
                 .on_mouse_exit(move |_, window, cx| pick(&None, window, cx));
+        }
+        if !presses.is_empty() {
+            area = area.on_mouse_down(
+                MouseButton::Left,
+                move |event: &MouseDownEvent, window, cx| {
+                    let picked = plotted.map(|plotted| time_at(plotted, span, event.position.x));
+                    for press in &presses {
+                        press(&picked, window, cx);
+                    }
+                },
+            );
         }
         let mut sensed = sensor(SharedString::from(format!("{}-sensor", self.id)), area).w_full();
         if let Some(listener) = self.on_bounds {

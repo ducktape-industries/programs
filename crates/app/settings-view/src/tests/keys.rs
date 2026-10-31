@@ -153,3 +153,26 @@ fn this_devices_own_key_is_marked_and_its_remove_says_it_signs_out() {
         assert!(cx.find("settings/key/0/this").is_none(), "touch {touch}");
     }
 }
+
+#[test]
+fn add_a_device_on_the_account_pane_asks_the_host_for_its_add_a_device() {
+    let mut cx = fixture("ready", false);
+    assert!(cx.has_text("Add a device…"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Add a device from the account menu."));
+    cx.simulate_click("settings/keys/add-device");
+    assert_eq!(
+        cx.host().requests::<view::methods::HostShow>(),
+        [view::methods::Place::AddDevice]
+    );
+}
+
+#[test]
+fn a_host_before_add_device_keeps_the_account_menu_sentence() {
+    let cx = fixture("before-add-device", false);
+    assert!(cx.find("settings/keys/add-device").is_none());
+    assert!(
+        cx.has_text("Add a device from the account menu."),
+        "{:?}",
+        cx.texts()
+    );
+}

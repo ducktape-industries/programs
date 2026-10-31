@@ -31,7 +31,6 @@ use view::design::Ladder;
 const DOCK_W: Pixels = px(300.);
 pub(crate) const PAGE_X: Rems = design::rem(20.);
 pub(crate) const TAB_BAR_H: Pixels = px(38.);
-const FACT_LABEL_W: Pixels = px(120.);
 
 pub(crate) fn render(forge: &mut Forge, cx: &mut Context<Forge>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
@@ -479,18 +478,7 @@ fn about(forge: &Forge, theme: &Theme) -> AnyElement {
 }
 
 pub(crate) fn fact(label: &str, value: impl Into<String>, theme: &Theme) -> AnyElement {
-    div()
-        .flex()
-        .gap_2()
-        .text_size(design::text::SECONDARY)
-        .child(
-            div()
-                .w(FACT_LABEL_W)
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(div().flex_1().child(value.into()))
-        .into_any_element()
+    design::fact(label.to_owned(), value.into(), &design::POINTER, theme).into_any_element()
 }
 
 pub(crate) fn pending(forge: &Forge, scope: &str, theme: &Theme) -> AnyElement {

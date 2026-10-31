@@ -25,6 +25,11 @@ pub(crate) fn posting(tool: &str, input: &str) -> Option<(String, Option<u64>, S
     posts.then(|| chat::posting_at(input)).flatten()
 }
 
+pub(crate) fn noted(ctx: &QueryCtx, tool: &str, input: &Value) -> Option<String> {
+    let posts = tool == <chat::Post as Tool>::NAME;
+    posts.then(|| chat::noted(ctx, input)).flatten()
+}
+
 use ::program::{
     BlobId, Error, ExecCtx, Principal, ProgramId, QueryCtx, invalid, unexpected_reply,
 };
@@ -240,7 +245,6 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<chat::Thread>(),
     read_entry::<chat::Search>(),
     entry::<chat::Post>(),
-    entry::<chat::Ask>(),
     entry::<gather::Gather>(),
     entry::<chat::React>(),
     entry::<forge::Repos>(),

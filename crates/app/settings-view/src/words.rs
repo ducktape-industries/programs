@@ -92,6 +92,8 @@ pub(crate) const REVOKE: &str = "Revoke";
 pub(crate) const REMOVE: &str = "Remove";
 pub(crate) const AGREE_TO_REMOVE: &str = "Agree to remove";
 pub(crate) const THIS_DEVICE: &str = "This device";
+pub(crate) const ADD_DEVICE: &str = "Add a device…";
+pub(crate) const ADD_DEVICE_FROM_THE_ACCOUNT_MENU: &str = "Add a device from the account menu.";
 pub(crate) const REMOVE_AND_SIGN_OUT: &str = "Remove and sign out";
 pub(crate) const SIGNS_THIS_DEVICE_OUT: &str =
     "This device signs with this key. Removing it signs this device out of your account.";

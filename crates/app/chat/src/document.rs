@@ -50,6 +50,16 @@ pub fn read(blocks: &[Block], names: &Names, mentions: Mentions) -> Vec<markdown
             Block::Attachment(file) => plain(&file.name),
             Block::Notice(notice) => plain(&crate::notice_text(notice)),
             Block::Citations(citations) => plain(&crate::citations::text(citations)),
+            Block::Details {
+                summary,
+                blocks: folded,
+            } => {
+                if !summary.is_empty() {
+                    document.push(markdown::Block::Paragraph(text(summary, names, mentions)));
+                }
+                document.extend(read(folded, names, mentions));
+                continue;
+            }
         };
         document.push(drawn);
     }

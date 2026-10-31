@@ -74,22 +74,26 @@ pub(super) fn picker(
             .flex()
             .flex_wrap()
             .gap(design::space::XXS)
-            .children(stickers.iter().map(|sticker| {
-                let send = {
-                    let sticker = sticker.clone();
-                    cx.listener(move |view: &mut Telegram, _: &ClickEvent, _, cx| {
-                        view.send_sticker(sticker.clone(), cx)
-                    })
-                };
-                div()
-                    .id(format!("sticker-{}", sticker.id))
-                    .cursor_pointer()
-                    .role(Role::Button)
-                    .aria_label(format!("{} {}", sticker.alt, words::STICKER))
-                    .focusable()
-                    .on_click(send)
-                    .child(drawn(view, sticker, sticker.small(), CELL))
-            }))
+            .children(
+                view::keyed(stickers, |sticker| format!("sticker-{}", sticker.id)).map(
+                    |(id, sticker)| {
+                        let send = {
+                            let sticker = sticker.clone();
+                            cx.listener(move |view: &mut Telegram, _: &ClickEvent, _, cx| {
+                                view.send_sticker(sticker.clone(), cx)
+                            })
+                        };
+                        div()
+                            .id(id)
+                            .cursor_pointer()
+                            .role(Role::Button)
+                            .aria_label(format!("{} {}", sticker.alt, words::STICKER))
+                            .focusable()
+                            .on_click(send)
+                            .child(drawn(view, sticker, sticker.small(), CELL))
+                    },
+                ),
+            )
             .into_any_element(),
     };
     let dismiss = cx.listener(|view: &mut Telegram, _: &(), _, cx| view.close_stickers(cx));

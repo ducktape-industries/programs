@@ -305,6 +305,11 @@
               6,
               "Citations",
               "Block__Citations"
+            ],
+            [
+              7,
+              "Details",
+              "Block__Details"
             ]
           ]
         }
@@ -347,6 +352,25 @@
               [
                 "text",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Block__Details",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Vec<Span>"
+              ],
+              [
+                "blocks",
+                "Vec<Block>"
               ]
             ]
           }

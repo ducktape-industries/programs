@@ -758,6 +758,12 @@ pub enum Place {
     /// The system's page that allows this app the microphone, as
     /// [`Place::CameraSettings`] is the camera's.
     MicrophoneSettings,
+    /// The host's own Add a device: another device approved onto the reader's account.
+    AddDevice,
+}
+
+impl Place {
+    pub const ADD_DEVICE_SINCE_LEVEL: u32 = 19;
 }
 /// `host.widget`: a command on the mounted tree. The one method on the TREE
 /// side of the codec rule — a [`WidgetCommand`] names typed element ids the
@@ -2152,7 +2158,8 @@ mod tests {
         let account = HostShow::encode_request(&Place::Account);
         assert_eq!(account, [0]);
         assert_eq!(HostShow::decode_request(&account), Ok(Place::Account));
-        for hostile in [&[3][..], &[u8::MAX], &[], &[0, 0]] {
+        assert_eq!(HostShow::decode_request(&[3]), Ok(Place::AddDevice));
+        for hostile in [&[4][..], &[u8::MAX], &[], &[0, 0]] {
             assert!(HostShow::decode_request(hostile).is_err(), "{hostile:?}");
         }
     }

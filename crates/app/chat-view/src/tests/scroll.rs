@@ -100,8 +100,8 @@ fn a_post_above_a_reader_scrolled_up_adds_its_row_alone() {
     assert_eq!(
         commands(&cx),
         [wire::ListCommand::Splice {
-            start: ROOM_ROWS,
-            end: ROOM_ROWS,
+            start: ROOM_ROWS - 1,
+            end: ROOM_ROWS - 1,
             count: 1,
         },]
     );
@@ -379,7 +379,7 @@ fn a_landed_room_opens_on_its_message_and_pages_both_ways() {
             .1
             .logical_scroll_top()
     });
-    assert_eq!(offset.item_ix, 500 - 436);
+    assert_eq!(offset.item_ix, 500 - 437);
     assert_eq!(offset.offset_in_item, view::px(0.));
     assert!(
         !cx.has_text("Load older messages"),
@@ -788,7 +788,7 @@ fn a_link_to_a_reply_opens_its_thread_on_it_and_the_room_on_its_root() {
         assert_eq!(room.thread.as_ref().map(|thread| thread.root), Some(100));
     });
     assert!(cx.find("chat-thread-pane").is_some());
-    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(14));
+    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(13));
     assert_eq!(scrolled_to(&view, Pane::Thread), Some(50));
 }
 
@@ -822,7 +822,7 @@ fn a_link_to_a_root_closes_the_thread_beside_the_room() {
         assert_eq!(room.target, 250);
     });
     assert!(cx.find("chat-thread-pane").is_none());
-    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(49));
+    assert_eq!(scrolled_to(&view, Pane::Timeline), Some(48));
 }
 
 #[test]

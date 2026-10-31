@@ -4,8 +4,9 @@
 use super::*;
 use harness::{AccountBudget, BudgetFact, BudgetReport, ServicePace, WindowOutlook};
 
+use crate::read::{Next, Ranked, offered_rows};
 use crate::ui::budget::{
-    AccountState, Level, account_state, freshest, grouped, level, provider_of,
+    AccountState, Level, account_state, freshest, grouped, in_order, level, provider_of, stop_of,
 };
 use crate::words::budget_resets;
 
@@ -306,13 +307,22 @@ fn the_next_mark_is_the_account_resources_would_pick_and_a_near_limit_account_st
         ],
         ..Net::default()
     };
-    let (cx, _) = seated(net, EDDY);
+    let (mut cx, _) = seated(net, EDDY);
+    let folded = cx.texts();
+    let count = |shown: &[String], word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count(&folded, "Not offered"), 1, "one fold: {folded:?}");
+    assert!(!cx.has_text("zk-dev-3"), "folded: {folded:?}");
+    cx.simulate_click("budget-unoffered-zk-dev-3");
+    cx.run_until_parked();
     let shown = cx.texts();
-    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
-    assert_eq!(count("Next new"), 1, "{shown:?}");
-    assert_eq!(count("Ready"), 1, "{shown:?}");
-    assert_eq!(count("Not offered"), 2, "{shown:?}");
-    assert_eq!(count("Near limit"), 1, "{shown:?}");
+    assert_eq!(count(&shown, "Next new"), 1, "{shown:?}");
+    assert_eq!(count(&shown, "Ready"), 1, "{shown:?}");
+    assert_eq!(
+        count(&shown, "Not offered"),
+        3,
+        "the fold and two badges: {shown:?}"
+    );
+    assert_eq!(count(&shown, "Near limit"), 1, "{shown:?}");
     let why = "A new conversation's next ask goes to zk-dev-1 · the most free slots, then free the longest";
     assert!(cx.has_text(why), "{shown:?}");
     assert!(cx.has_text(crate::words::BUDGET_STAYS), "{shown:?}");
@@ -633,4 +643,310 @@ fn the_model_budget_control_restores_the_account_windows() {
     for text in ["work", "53%", "resets 12:35 PM"] {
         assert!(cx.has_text(&kept(text)), "{text}: {:?}", cx.texts());
     }
+}
+
+fn beaten(mut view: resources::OfferView, readings: &[(&str, u64)]) -> resources::OfferView {
+    view.beat = Some(resources::BeatRow {
+        free: 1,
+        height: 9000,
+        readings: readings
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), *value))
+            .collect(),
+    });
+    view
+}
+
+fn of_models(name: &str, state: resources::OfferState) -> resources::OfferView {
+    let mut view = offered("models", name, 0);
+    view.offer.provider = 133;
+    view.offer.state = state;
+    view
+}
+
+#[test]
+fn accounts_read_in_their_tier_order_with_the_providers_stop_and_a_withdrawn_one_rests() {
+    let home = beaten(
+        of_models("home", resources::OfferState::Ready),
+        &[("weekly", 20), ("stop", 90)],
+    );
+    let away = of_models("away", resources::OfferState::Gone);
+    let mut backup = offered("zk-claude", "zk-dev-1", 0);
+    backup.offer.state = resources::OfferState::Draining;
+    let mut outsider = offered("zk-claude", "outsider", 0);
+    outsider.admitted = false;
+    outsider.offer.provider = 77;
+    let offers = [home.clone(), away.clone(), backup.clone(), outsider];
+    let tiers = [
+        Ranked {
+            kind: "model.anthropic".into(),
+            provider: 39,
+            tier: 1,
+        },
+        Ranked {
+            kind: "model.anthropic".into(),
+            provider: 133,
+            tier: 0,
+        },
+    ];
+    let window = || vec![outlook("7d", 100_000, at(60), None)];
+    let rows = [
+        row("zk-claude", "zk-dev-1", NOW, window()),
+        row("models", "stray", NOW, window()),
+        row("models", "home", NOW, window()),
+        row("models", "away", NOW, window()),
+        row("zk-claude", "outsider", NOW, window()),
+        row("models", "aside", NOW, window()),
+    ];
+    let mut members: Vec<&AccountBudget> = rows.iter().collect();
+    in_order(&mut members, &offers, &tiers, &[], NOW);
+    let names: Vec<&str> = members.iter().map(|row| row.account.as_str()).collect();
+    let ranked = ["home", "away", "aside", "stray", "zk-dev-1", "outsider"];
+    assert_eq!(
+        names, ranked,
+        "an unoffered account takes its service's tier; an unadmitted offer has none"
+    );
+    let aside = of_models("aside", resources::OfferState::Ready);
+    let offers = [home.clone(), away.clone(), backup.clone(), aside];
+    let picked_aside = [Next {
+        provider: ANTHROPIC.into(),
+        choice: Some(resources::Choice::Takes {
+            offer: resources::OfferId {
+                provider: 133,
+                name: "aside".into(),
+            },
+            rule: resources::OfferRule::MostRoom,
+        }),
+    }];
+    let mut members: Vec<&AccountBudget> = rows.iter().collect();
+    in_order(&mut members, &offers, &tiers, &picked_aside, NOW);
+    let names: Vec<&str> = members.iter().map(|row| row.account.as_str()).collect();
+    let next_first = ["aside", "home", "away", "stray", "zk-dev-1", "outsider"];
+    assert_eq!(names, next_first, "the account Pick takes leads its tier");
+    assert_eq!(stop_of(&offers, &away), Some(90), "the provider's stop");
+    assert_eq!(stop_of(&offers, &backup), None, "another provider's");
+    let resting = account_state(&rows[3], Some(&away), false, NOW);
+    assert_eq!(resting, AccountState::Resting);
+    let draining = account_state(&rows[0], Some(&backup), false, NOW);
+    assert_eq!(draining, AccountState::Resting);
+    let picked = account_state(&rows[2], Some(&home), true, NOW);
+    assert_eq!(picked, AccountState::Next);
+}
+
+#[test]
+fn the_strip_numbers_each_account_marks_its_stop_and_names_the_backup() {
+    let window = |used| vec![outlook("7d", used, at(60), None)];
+    let budget = report(vec![
+        row("zk-claude", "zk-dev-1", NOW, window(400_000)),
+        row("models", "home", NOW, window(200_000)),
+        row("models", "away", NOW, window(910_000)),
+    ]);
+    let facts = vec![
+        fact("zk-claude", "zk-dev-1", Some(ANTHROPIC)),
+        fact("models", "home", Some(ANTHROPIC)),
+        fact("models", "away", Some(ANTHROPIC)),
+    ];
+    let net = Net {
+        budget,
+        facts,
+        offers: vec![
+            beaten(
+                of_models("home", resources::OfferState::Ready),
+                &[("weekly", 20), ("stop", 90)],
+            ),
+            of_models("away", resources::OfferState::Gone),
+            offered("zk-claude", "zk-dev-1", 0),
+        ],
+        ranks: vec![(39, 1)],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
+    assert!(cx.has_text(crate::words::BUDGET_ORDER), "{shown:?}");
+    assert_eq!(count("Resting"), 1, "{shown:?}");
+    assert_eq!(count("weekly · stop 90%"), 2, "{shown:?}");
+    assert_eq!(count("weekly"), 1, "{shown:?}");
+    assert_eq!(count(crate::words::BUDGET_BACKUP), 1, "{shown:?}");
+    let at = |name: &str| shown.iter().position(|text| text == name);
+    let order = [at("home"), at("away"), at("zk-dev-1")];
+    assert!(order.iter().all(Option::is_some), "{shown:?}");
+    assert!(order.is_sorted(), "ranked order: {shown:?}");
+    let asked = cx.host().requests::<Query<resources::Resources>>();
+    let tiers_read = asked
+        .iter()
+        .filter(|query| matches!(query, resources::Query::Admission { .. }))
+        .count();
+    assert_eq!(tiers_read, 2, "one Admission per provider offering");
+}
+
+#[test]
+fn an_offered_account_harness_never_read_shows_as_a_resting_backup_below_every_main_account() {
+    let week = |used| vec![outlook("7d", used, at(60), None)];
+    let budget = report(vec![
+        row("models", "home", NOW, week(200_000)),
+        row("models", "anthropic1-eph", NOW, week(990_000)),
+    ]);
+    let resting = |name: &str| {
+        let mut view = offered("zk-claude", name, 0);
+        view.offer.state = resources::OfferState::Gone;
+        view
+    };
+    let net = Net {
+        budget,
+        facts: vec![
+            fact("models", "home", Some(ANTHROPIC)),
+            fact("models", "anthropic1-eph", Some(ANTHROPIC)),
+        ],
+        offers: vec![
+            of_models("home", resources::OfferState::Ready),
+            resting("zk-dev-2"),
+            resting("zk-dev-1"),
+        ],
+        ranks: vec![(39, 1)],
+        routes: vec![routed(ANTHROPIC, &["models", "zk-claude"])],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    assert!(!cx.has_text("anthropic1-eph"), "{:?}", cx.texts());
+    cx.simulate_click("budget-unoffered-anthropic1-eph");
+    cx.run_until_parked();
+    let shown = cx.texts();
+    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count("Resting"), 2, "{shown:?}");
+    assert_eq!(count(crate::words::BUDGET_BACKUP), 2, "{shown:?}");
+    assert!(cx.has_text("via zk-claude"), "{shown:?}");
+    let at = |name: &str| shown.iter().position(|text| text == name);
+    let order = [
+        at("home"),
+        at("anthropic1-eph"),
+        at("zk-dev-1"),
+        at("zk-dev-2"),
+    ];
+    assert!(order.iter().all(Option::is_some), "{shown:?}");
+    assert!(order.is_sorted(), "backups last: {shown:?}");
+}
+
+#[test]
+fn an_account_offered_on_two_services_shows_once() {
+    let budget = report(vec![row(
+        "zk-codex",
+        "zk-dev-codex",
+        NOW,
+        vec![outlook("7d", 520_000, at(60), None)],
+    )]);
+    let lapsed = |service: &str, name: &str| {
+        let mut view = offered(service, name, 0);
+        view.offer.provider = 88;
+        view.offer.state = resources::OfferState::Lapsed;
+        view
+    };
+    let offers = vec![
+        lapsed("codex", "zk-dev-codex"),
+        offered("zk-codex", "zk-dev-codex", 0),
+        lapsed("codex", "zk-dev-codex-2"),
+        offered("zk-codex", "zk-dev-codex-2", 0),
+    ];
+    let added = offered_rows(&budget.accounts, &offers);
+    let kept: Vec<(&str, &str)> = added
+        .iter()
+        .map(|row| (row.account.as_str(), row.service.as_str()))
+        .collect();
+    assert_eq!(
+        kept,
+        [("zk-dev-codex-2", "zk-codex")],
+        "one row per account, from the offer that is taking"
+    );
+    let net = Net {
+        budget,
+        offers,
+        routes: vec![routed(ANTHROPIC, &["codex", "zk-codex"])],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count("zk-dev-codex"), 1, "{shown:?}");
+    assert_eq!(count("zk-dev-codex-2"), 1, "{shown:?}");
+    assert!(!cx.has_text("via codex"), "{shown:?}");
+}
+
+#[test]
+fn an_account_no_call_reaches_shows_its_offers_newest_readings() {
+    let week = |used| vec![outlook("7d", used, at(60), None)];
+    let budget = report(vec![
+        row("models", "home", NOW, week(200_000)),
+        row("zk-codex", "zk-dev-codex", NOW, week(520_000)),
+    ]);
+    let reset = at(60);
+    let beaten = |mut view: resources::OfferView, readings: &[(&str, u64)]| {
+        view.beat = Some(resources::BeatRow {
+            free: 0,
+            height: 9500,
+            readings: readings
+                .iter()
+                .map(|(name, value)| ((*name).to_owned(), *value))
+                .collect(),
+        });
+        view
+    };
+    let mut resting = offered("zk-claude", "zk-dev-1", 0);
+    resting.offer.state = resources::OfferState::Gone;
+    let claude = [
+        ("five_hour", 37),
+        ("five_hour_resets", reset),
+        ("weekly", 98),
+        ("weekly_resets", reset),
+        ("stop", 90),
+    ];
+    let codex = [("weekly", 61), ("weekly_resets", reset)];
+    let offers = vec![
+        of_models("home", resources::OfferState::Ready),
+        beaten(resting, &claude),
+        beaten(offered("zk-codex", "zk-dev-codex", 0), &codex),
+        beaten(offered("zk-claude", "zk-dev-4", 0), &[("five_hour", 7)]),
+    ];
+    let added = offered_rows(&budget.accounts, &offers);
+    let used: Vec<(&str, Vec<u64>)> = added
+        .iter()
+        .map(|row| {
+            let used = row.windows.iter().map(|window| window.used).collect();
+            (row.account.as_str(), used)
+        })
+        .collect();
+    let expected = [
+        ("zk-dev-codex", vec![610_000]),
+        ("zk-dev-4", vec![70_000]),
+        ("zk-dev-1", vec![370_000, 980_000]),
+    ];
+    assert_eq!(
+        used, expected,
+        "a newer beat stands for the read, and no read at all"
+    );
+    let net_budget = budget.accounts.clone();
+    let net = Net {
+        budget,
+        facts: vec![fact("models", "home", Some(ANTHROPIC))],
+        offers,
+        ranks: vec![(39, 1)],
+        routes: vec![routed(ANTHROPIC, &["models", "zk-claude"])],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    assert!(cx.has_text("37%"), "{shown:?}");
+    assert!(cx.has_text("61%"), "{shown:?}");
+    assert!(
+        cx.has_text("7%"),
+        "a window ccs names no reset for: {shown:?}"
+    );
+    assert!(cx.has_text("reset not read"), "{shown:?}");
+    let no_resets = beaten(offered("zk-codex", "zk-dev-codex", 0), &[("weekly", 61)]);
+    let kept = offered_rows(&net_budget, &[no_resets]);
+    assert!(
+        kept.is_empty(),
+        "a beat with no resets leaves harness's read standing"
+    );
+    assert!(!cx.has_text("52%"), "the older read gives way: {shown:?}");
+    assert!(cx.has_text("Resting"), "{shown:?}");
 }

@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use resources::OfferId;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
-use crate::pictures::{Hidden, Picture};
+use crate::pictures::{Hidden, Picture, PicturePart};
 use crate::{
     Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderModel, ProviderRouteRow,
     Sealed, Tally, ThreadRow, WaitRow, Window,
@@ -73,6 +73,7 @@ pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 pub const PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("picture/");
 pub const HELD_PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("held-picture/");
 pub const CALL_PICTURES: Map<(u64, String), Vec<Picture>> = Map::new("call-picture/");
+pub const PICTURE_PARTS: Map<(u64, u64), Vec<PicturePart>> = Map::new("picture-part/");
 pub const HIDDEN: Map<u64, Hidden> = Map::new("hidden/");
 /// a thread's topic: the one line its agent last set with `thread_topic`
 pub const TOPICS: Map<u64, String> = Map::new("topic/");
@@ -511,6 +512,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PICTURES.table(),
     HELD_PICTURES.table(),
     CALL_PICTURES.table(),
+    PICTURE_PARTS.table(),
     HIDDEN.table(),
     TOPICS.table(),
     LAST_TURNS.table(),
@@ -553,11 +555,17 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MODEL_KEPT.table(),
     SECTIONS.table(),
     crate::network_list::LIST.table(),
+    crate::hearing::FLOORS.table(),
+    crate::hearing::HELD_TAGS.table(),
+    crate::network_context::NETWORK_CONTEXT.table(),
+    crate::network_context::CONTEXT_KEPT.table(),
+    crate::network_context::CONTEXT_TOLD.table(),
     INHERITED_THROUGH.table(),
     crate::gather::GROUPS_TABLE,
     crate::gather::PARENTS_TABLE,
     crate::model_change::CHANGES.table(),
     crate::idle_compaction::CHECKS.table(),
+    crate::kept_system::KEPT.table(),
     crate::promises::PROMISES.table(),
     crate::promises::ENTRIES.table(),
     crate::promises::COUNT.table(),
@@ -588,4 +596,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::usage::stats::SINCE.table(),
     crate::usage::stats::FILLED.table(),
     crate::usage::stats::FILL_DONE.table(),
+    crate::channels::INDEXED.table(),
+    crate::channels::INDEX_DONE.table(),
+    crate::channels::INHERITED.table(),
+    crate::channels::INHERITING.table(),
 ];

@@ -33,7 +33,7 @@ impl Render for Tip {
                 .gap(design::space::MD)
                 .child(
                     div()
-                        .w(design::rem(84.))
+                        .w(design::widths::NUMBER)
                         .flex_none()
                         .text_color(theme.muted)
                         .child(label.clone()),
@@ -87,7 +87,7 @@ pub(super) fn using(run: &Run) -> String {
 
 fn segment(
     run: &Run,
-    id: String,
+    id: ElementId,
     weight: f32,
     (asked, who): Asked,
     height: u64,
@@ -112,7 +112,7 @@ fn segment(
     let word = SharedString::from(run_word(run));
     let pressed =
         cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(Some(key), cx));
-    design::dense(grown(div().id(SharedString::from(id)), weight))
+    design::dense(grown(div().id(id), weight))
         .role(Role::Button)
         .aria_label(format!("Open request {}", run.request))
         .focusable()
@@ -153,17 +153,12 @@ fn bar(
     cx: &mut Context<Compute>,
 ) -> Div {
     let id = format!("{key}-{measure}");
-    let mut drawn = div()
-        .id(SharedString::from(id.clone()))
-        .flex_1()
-        .min_w(px(0.))
-        .h(design::rem(14.))
-        .flex()
-        .gap(px(2.))
-        .bg(theme.surface_raised);
+    let mut drawn = design::share_track(SharedString::from(id.clone()), theme);
     let claimed: u64 = runs.iter().map(|(_, part, _)| *part).sum();
-    for (run, part, asked) in runs {
-        let seg = format!("{id}-run-{}-{}", run.request, run.attempt);
+    let segments = view::keyed(runs, |(run, _, _)| {
+        SharedString::from(format!("{id}-run-{}-{}", run.request, run.attempt))
+    });
+    for (seg, (run, part, asked)) in segments {
         drawn = drawn.child(segment(
             run,
             seg,
@@ -191,27 +186,7 @@ fn bar(
             free as f32,
         ));
     }
-    div()
-        .flex()
-        .items_center()
-        .gap(design::space::SM)
-        .text_type(ladder.caption)
-        .child(
-            div()
-                .w(design::rem(64.))
-                .flex_none()
-                .text_color(theme.muted)
-                .child(label.to_owned()),
-        )
-        .child(drawn)
-        .child(
-            div()
-                .w(design::rem(120.))
-                .flex_none()
-                .flex()
-                .justify_end()
-                .child(reading),
-        )
+    design::share_row(label.to_owned(), drawn, reading, ladder, theme)
 }
 
 pub(super) fn node(
@@ -296,22 +271,13 @@ pub(super) fn node(
 }
 
 pub(super) fn legend(ladder: &Ladder, theme: &Theme) -> Div {
-    let swatch = |colour: Hsla| div().size(design::rem(10.)).flex_none().bg(colour);
-    let item = |colour: Hsla, words: &'static str| {
-        div()
-            .flex()
-            .items_center()
-            .gap(design::space::XS)
-            .child(swatch(colour))
-            .child(words)
-    };
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(design::space::LG)
-        .text_type(ladder.caption)
-        .text_color(theme.muted)
-        .child(item(theme.border_strong, "a run"))
-        .child(item(theme.border, "the node itself and what no run claims"))
-        .child(item(theme.surface_raised, "free"))
+    design::legend(
+        &[
+            (theme.border_strong, "a run"),
+            (theme.border, "the node itself and what no run claims"),
+            (theme.surface_raised, "free"),
+        ],
+        ladder,
+        theme,
+    )
 }

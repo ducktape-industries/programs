@@ -474,15 +474,20 @@ impl Render for Town {
             self.cancel_frame(window);
             let theme = *cx.global::<Theme>();
             return div()
-                .id("town-desktop-only")
                 .size_full()
                 .flex()
-                .items_center()
+                .flex_col()
                 .justify_center()
-                .p(design::space::XL)
                 .bg(theme.background)
                 .text_color(theme.foreground)
-                .child("Desktop only · 데스크톱 전용")
+                .child(design::empty_state(
+                    "town-desktop-only",
+                    "monitor",
+                    "Desktop only · 데스크톱 전용",
+                    "Town walks with the arrow keys or WASD, so it opens on a computer.",
+                    &design::ladder(true),
+                    &theme,
+                ))
                 .into_any_element();
         }
         self.frames(window, cx);
@@ -575,28 +580,32 @@ impl Render for Town {
             .on_modifiers_changed(cx.listener(Self::modifiers_changed))
             .on_click(|_, window, _| window.focus("town-scene"))
             .child(ground);
-        let mut status = div()
+        let theme = *cx.global::<Theme>();
+        let ladder = design::ladder(false);
+        let retry = cx.listener(|this: &mut Town, _: &ClickEvent, _, cx| this.retry(cx));
+        let status = div()
             .id("town-status")
             .absolute()
-            .top(px(12.))
-            .left(px(12.))
-            .p(px(8.))
-            .bg(rgb(0x172219))
-            .text_color(rgb(0xffffff))
-            .text_size(px(13.))
-            .child(self.runtime.status.clone());
-        if self.runtime.failed {
-            status = status.child(
-                div()
-                    .id("town-retry")
-                    .role(Role::Button)
-                    .focusable()
-                    .tab_stop(true)
-                    .p(px(8.))
-                    .child("Reconnect")
-                    .on_click(cx.listener(|this, _, _, cx| this.retry(cx))),
-            );
-        }
+            .top(design::space::MD)
+            .left(design::space::MD)
+            .flex()
+            .items_center()
+            .gap(design::space::SM)
+            .px(design::space::MD)
+            .py(design::space::SM)
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.border)
+            .text_color(theme.foreground)
+            .text_type(ladder.caption)
+            .child(self.runtime.status.clone())
+            .when(self.runtime.failed, |status| {
+                status.child(
+                    design::button("town-retry", "Reconnect", &ladder, &theme, retry)
+                        .kind(design::Kind::Outline)
+                        .small(),
+                )
+            });
         div()
             .id("town")
             .relative()

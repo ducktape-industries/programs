@@ -204,6 +204,37 @@ Desktop and phone threads offer Latest when scrolled away from the last reply.
 It returns only that thread to its newest reply, following remaining reply pages;
 the room's position and navigation stay unchanged.
 
+## Long messages
+
+Folding is the reader's setting, **Fold long messages**, off until they turn it on: the Chat
+settings gear (beside the search field on the desktop, in the rooms page's title row on the
+phone) opens a small Chat settings popover under it (a sheet on the phone) holding the switch,
+with nothing around it moving, and the choice is kept on the device (`kept.rs`,
+`fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
+shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
+only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
+sources. Pictures, galleries, files, quoted messages, page and code cards and specs
+(`Piece::folds`) always draw whole, and count no line. Each run of text between them is its own
+clip with a sensor under it measuring its natural height; the ten lines are shared down the runs
+in order, so a run past them shuts to nothing while the whole pieces around it still draw. A
+message whose text is measured taller than ten lines gets the toggle, one that fits has none, and
+a message drawn before layout is already shut so nothing jumps when the toggle comes. Open and measured are per pane and per message,
+kept for the session. The current Find match draws whole while it is current. Program posts
+never fold.
+
+## Folded detail and snippets
+
+A `Details` block (chat's README, Folded detail) draws its summary, or Details when it has none,
+as a button with a chevron (`ui/folded.rs`); pressing it shows the blocks it folds under it, inset,
+and pressing it again shuts them. Shut is how every one starts, and which ones a reader opened is
+kept per element for the session (`folds.rs`). A Details block, like a file, counts no line of a
+long message's fold. A file a message carries whose type is `text/*` (but not `text/html`, which
+draws as a page) or `application/json` draws as a snippet (`snippets.rs`, `ui/snippet.rs`): its
+name, its line count and size, Copy and Save over its first six lines in the code panel, coloured
+by the name's extension, and Show all for the rest of its first files chunk read as UTF-8 (a file
+longer than that says to Save it whole); one whose chunk isn't text keeps the file row. The
+composer names common code files by a `text/*` type, so they attach as snippets.
+
 ## Message quotes
 
 Both message menus offer **Quote message**, separately from **Reply in thread**. The quote
@@ -220,7 +251,7 @@ through chat's paginated `Quotes` batch query. Author/excerpt data is reader-sco
 never draft persistence or destination storage. Missing, deleted and unreadable sources say
 unavailable; they never substitute nearby text. A resolved quote draws as a card
 (`quoting::card`): its author, the link to the source, over the source's own blocks drawn as
-any message's are, shut to three lines until Show all opens it (Show less shuts it). Source changes reread previews without hiding the previous result while the query is pending;
+any message's are, whole: the message's own fold is the only one it has. Source changes reread previews without hiding the previous result while the query is pending;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 

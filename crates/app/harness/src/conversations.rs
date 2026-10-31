@@ -208,7 +208,7 @@ pub(crate) fn open(
     let title = match opening {
         Opening::Fresh => format!("conversation {id}"),
         Opening::Fork { from } => format!("conversation {id}, forked from conversation {from}"),
-        Opening::Bound(bound) => format!("conversation {id}, bound to {}", bound.words()),
+        Opening::Bound(bound) => crate::channels::bound_title(id, bound),
         Opening::External => format!("conversation {id}, kept outside harness by its agent"),
     };
     let row = ThreadRow {
@@ -255,6 +255,7 @@ pub(crate) fn open(
             };
             let key = (agent.number, bound.key());
             BOUND.put(ctx, &key, &binding);
+            crate::channels::bound(ctx, bound, id);
             let vacated = VACATED.get(ctx, &key)?;
             VACATED.remove(ctx, &key);
             vacated
@@ -405,6 +406,7 @@ pub(crate) fn rebound(ctx: &ExecCtx, old: &ThreadRow, place: Place) -> Result<Th
     for ((_, at), place) in ALSO.scan(ctx, ALSO.prefix_of(&old.id))? {
         ALSO.remove(ctx, &(old.id, at.clone()));
         ALSO.put(ctx, &(row.id, at.clone()), &place);
+        crate::channels::bound(ctx, &place, row.id);
         let at = (old.agent, at);
         let binding = Binding {
             thread: row.id,
@@ -462,6 +464,7 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         )));
     }
     ALSO.put(ctx, &(id, key.1.clone()), &place);
+    crate::channels::bound(ctx, &place, id);
     let binding = Binding { thread: id, place };
     BOUND.put(ctx, &key, &binding);
     PLACES.put(ctx, &key, &id);
@@ -778,6 +781,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     frames.truncate(answered(&frames));
     let cut = frames.last().map_or(0, |frame| frame.seq);
     crate::state::INHERITED_THROUGH.put(ctx, &row.id, &cut);
+    crate::channels::inherited(ctx, row.id, &frames);
     for frame in &frames {
         FRAMES.put(ctx, &(row.id, frame.seq), frame)?;
         if WITHHELD.has(ctx, &(from.id, frame.seq)) {

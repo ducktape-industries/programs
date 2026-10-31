@@ -141,8 +141,8 @@ fn history_draws_senders_times_and_media_and_reads_older_messages_above_the_read
         "the page lands above every row being read, its day label with it"
     );
     assert!(
-        !cx.has_text("An older message"),
-        "the window keeps the rows being read"
+        cx.has_text("An older message"),
+        "the page lands drawn: the window takes in the rows the overdraw above shows"
     );
     cx.simulate_range("history", 0..3);
     assert!(cx.has_text("An older message"));

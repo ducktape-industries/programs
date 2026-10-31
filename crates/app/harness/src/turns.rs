@@ -58,6 +58,7 @@ struct Turn {
     max_tokens: u32,
     header: BlobId,
     compaction_instruction: Option<String>,
+    system: crate::kept_system::Planned,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -628,7 +629,9 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
         let shown = (&looks, &foreign);
         let message = wire::message(wire, role, &frames, shown, &lanes, opens(thread), false);
         let line = [b"sealed/".as_slice(), &thread.sealed.to_be_bytes()].concat();
-        let parts = spliced(ctx, thread.id, &line, message, &reads)?;
+        let mut marks = reads.clone();
+        marks.extend(pictures::marks(&looks));
+        let parts = spliced(ctx, thread.id, &line, message, &marks)?;
         let sealed = Sealed {
             end,
             role,
@@ -770,6 +773,7 @@ pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
+    crate::kept_system::let_go(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
@@ -809,8 +813,10 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     let sealed = sealed_parts(ctx, thread.id)?;
     parts.extend(sealed_blobs(ctx, thread.id, &sealed)?);
     let mut last = String::new();
+    let mut marks = Vec::new();
     for (index, (role, frames)) in held.iter().enumerate() {
         let looks = pictures::looks(ctx, thread.id, wire, frames)?;
+        marks.extend(pictures::marks(&looks));
         let foreign = foreign(ctx, thread.id, frames, &turn.asked)?;
         let lanes = lanes(ctx, thread.id, wire, frames)?;
         let shown = (&looks, &foreign);
@@ -821,8 +827,8 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
         ));
     }
     ctx.blob_release_lines(held_on(thread.id, b"last/"));
-    let reads = read_marks(&tail(ctx, thread)?);
-    parts.extend(spliced(ctx, thread.id, b"last", last, &reads)?);
+    marks.extend(read_marks(&tail(ctx, thread)?));
+    parts.extend(spliced(ctx, thread.id, b"last", last, &marks)?);
     let target = turn.asked.target();
     let close = wire::close(wire, &target);
     parts.push(put_constant(ctx, b"close", wire, &target, close)?);
@@ -1080,6 +1086,7 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
     if new_turn {
         crate::public_activity::begin(ctx, &thread)?;
         crate::public_activity::clear_tools(ctx, id)?;
+        crate::network_context::tell(ctx, &mut thread)?;
     }
     let step = plan(ctx, &mut thread, &agent)?;
     THREADS.put(ctx, &id, &thread);
@@ -1176,13 +1183,14 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     system.push(crate::network_list::text(ctx));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
+    let system = crate::kept_system::planned(ctx, thread, system)?;
     let cache_key = thread.id.to_string();
     let header = Header {
         name: &model.name,
         max_tokens: config.max_tokens,
         thinking: config.thinking,
         server_tools: &config.server_tools,
-        system: &system,
+        system: &system.sent,
         file_tools: &files.tools,
         cache_key: &cache_key,
     };
@@ -1198,6 +1206,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         max_tokens: config.max_tokens,
         header,
         compaction_instruction,
+        system,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
@@ -1211,6 +1220,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
 }
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
+    crate::kept_system::delivered(ctx, thread, &turn.system)?;
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };
@@ -1496,12 +1506,14 @@ fn summarize(
     routes::answered(ctx, thread.id, thread.frames)?;
     tallies::summarized(ctx, thread.id)?;
     crate::room_rules::forget(ctx, thread.id)?;
+    crate::network_context::forget(ctx, thread.id);
     thread.summary = Some(thread.frames);
     thread.context = Context::Measured(summary.tokens);
     thread.base = through + 1;
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
+    pictures::let_go_through(ctx, thread.id, through)?;
     unseal(ctx, thread)
 }
 
@@ -1748,10 +1760,15 @@ fn acknowledge(
     let body = match quiet {
         true => {
             crate::calls::QUIET.insert(ctx, &key);
+            let noted = (input.as_ref()).and_then(|input| crate::tools::noted(ctx, tool, input));
+            let text = match noted {
+                Some(note) => format!("{} {note}", crate::tools::NIL_ANSWER),
+                None => crate::tools::NIL_ANSWER.to_owned(),
+            };
             Body::Result {
                 call: call.to_owned(),
                 tool: tool.to_owned(),
-                text: crate::tools::NIL_ANSWER.to_owned(),
+                text,
                 failed: false,
             }
         }

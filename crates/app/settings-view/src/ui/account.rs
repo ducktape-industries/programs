@@ -76,14 +76,7 @@ pub(super) fn account(
                     theme,
                 ))
                 .children(keys)
-                .child(
-                    secondary(
-                        "settings/keys/help",
-                        "Add a device from the account menu.",
-                        theme,
-                    )
-                    .pt(design::space::MD),
-                )
+                .child(add_device(view, theme))
                 .into_any_element()
         }
         Loadable::Ready(None) | Loadable::Reloading(None, _) => design::empty_state(
@@ -111,6 +104,26 @@ pub(super) fn account(
             secondary("settings/account/loading", words::READING, theme).into_any_element()
         }
     }
+}
+
+fn add_device(view: &Settings, theme: &Theme) -> Stateful<Div> {
+    if !view.shows_add_device {
+        return secondary(
+            "settings/keys/help",
+            words::ADD_DEVICE_FROM_THE_ACCOUNT_MENU,
+            theme,
+        )
+        .pt(design::space::MD);
+    }
+    let open = |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+        cx.host()
+            .notify::<view::methods::HostShow>(view::methods::Place::AddDevice)
+    };
+    div()
+        .id("settings/keys/add")
+        .flex()
+        .pt(design::space::MD)
+        .child(button("settings/keys/add-device", words::ADD_DEVICE, theme).on_click(open))
 }
 
 fn who(
@@ -313,11 +326,11 @@ fn agents(
 ) -> AnyElement {
     let create = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_create_agent(cx));
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
-    let rows: Vec<AnyElement> = account
-        .agents
-        .iter()
-        .map(|agent| self::agent(view, agent, cx, theme, ladder))
-        .collect();
+    let rows: Vec<AnyElement> = view::keyed(&account.agents, |agent| {
+        format!("settings/agents/{}", agent.number)
+    })
+    .map(|(id, agent)| self::agent(view, id, agent, cx, theme, ladder))
+    .collect();
     let create_control = div()
         .flex()
         .gap(design::space::SM)
@@ -398,6 +411,7 @@ fn agents(
 
 fn agent(
     view: &Settings,
+    row_id: ElementId,
     agent: &Agent,
     cx: &mut Context<Settings>,
     theme: &Theme,
@@ -480,7 +494,7 @@ fn agent(
         theme,
     );
     let row = div()
-        .id(format!("settings/agents/{number}"))
+        .id(row_id)
         .flex()
         .flex_wrap()
         .items_center()
@@ -591,44 +605,48 @@ fn people(
 ) -> Stateful<Div> {
     let number = agent.number;
     let listed = agent.ownership.listed();
-    let rows: Vec<Stateful<Div>> = listed
-        .iter()
-        .map(|party| {
-            let name = agent.party_name(party);
-            let id = words::party_id(party);
-            let removed = party.clone();
-            let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-                v.remove_listed_person(number, &removed, cx)
-            });
-            div()
-                .id(format!("settings/agents/{number}/answers/{id}"))
-                .flex()
-                .items_center()
-                .gap(design::space::LG)
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .items_baseline()
-                        .gap(design::space::SM)
-                        .child(div().child(name))
-                        .child(
-                            design::mono(words::party(party))
-                                .text_size(design::text::CAPTION)
-                                .text_color(theme.muted),
-                        ),
-                )
-                .child(submit(
-                    &format!("settings/agents/{number}/answers/{id}/remove"),
-                    words::REMOVE,
-                    words::WORKING,
-                    busy,
-                    false,
-                    theme,
-                    remove,
-                ))
-        })
-        .collect();
+    let rows: Vec<Stateful<Div>> = view::keyed(listed.iter(), |party| {
+        format!(
+            "settings/agents/{number}/answers/{}",
+            words::party_id(party)
+        )
+    })
+    .map(|(row_id, party)| {
+        let name = agent.party_name(party);
+        let id = words::party_id(party);
+        let removed = party.clone();
+        let remove = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.remove_listed_person(number, &removed, cx)
+        });
+        div()
+            .id(row_id)
+            .flex()
+            .items_center()
+            .gap(design::space::LG)
+            .child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .items_baseline()
+                    .gap(design::space::SM)
+                    .child(div().child(name))
+                    .child(
+                        design::mono(words::party(party))
+                            .text_size(design::text::CAPTION)
+                            .text_color(theme.muted),
+                    ),
+            )
+            .child(submit(
+                &format!("settings/agents/{number}/answers/{id}/remove"),
+                words::REMOVE,
+                words::WORKING,
+                busy,
+                false,
+                theme,
+                remove,
+            ))
+    })
+    .collect();
     let empty = listed.is_empty().then(|| {
         secondary(
             format!("settings/agents/{number}/answers/none"),
