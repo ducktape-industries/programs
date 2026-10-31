@@ -100,13 +100,13 @@ pub(crate) fn header(header: &Header) -> String {
 
 fn shown(look: &Look) -> Vec<Shown> {
     match look {
-        Look::Image { label, media, data } => vec![
+        Look::Image { label, media, part } => vec![
             Shown::Text {
                 text: label.clone(),
             },
             Shown::Image {
-                media: (*media).to_owned(),
-                data: data.clone(),
+                media: media.clone(),
+                data: crate::reading::placeholder(part),
             },
         ],
         Look::Words(text) => vec![Shown::Text { text: text.clone() }],

@@ -1,20 +1,21 @@
 //! What an agent sees: each image a message it hears carries, or `image_view` opens, kept as where
-//! files holds it by the frame it came with (never its bytes), read when a request is built, and
-//! shown to the model as the image or, where the model can't take it, as a sentence saying why.
+//! files holds it by the frame it came with, read and scaled once, when a request first shows it,
+//! into a part blob later requests splice; or, where the model can't take it, a sentence saying why.
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use ::image::{DynamicImage, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
-use ::program::{BlobId, Error, ExecCtx, code};
+use ::program::{BlobId, Error, ExecCtx, HashKind, code};
 use base64::Engine;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files::{EntryInfo, Node};
 
 use crate::calls::refusal;
-use crate::state::{CALL_PICTURES, HELD_PICTURES, HIDDEN, PICTURES, WITHHELD};
+use crate::state::{CALL_PICTURES, HELD_PICTURES, HIDDEN, PICTURE_PARTS, PICTURES, WITHHELD};
 use crate::tools::files::{read_all, resolved, stat};
-use crate::{Frame, Wire, wire};
+use crate::turns::held_on;
+use crate::{Frame, PART, Wire, wire};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Picture {
@@ -37,11 +38,20 @@ pub struct Hidden {
     pub why: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PicturePart {
+    pub wire: Wire,
+    pub index: u64,
+    pub label: String,
+    pub media: String,
+    pub part: BlobId,
+}
+
 pub(crate) enum Look {
     Image {
         label: String,
-        media: &'static str,
-        data: String,
+        media: String,
+        part: BlobId,
     },
     Words(String),
 }
@@ -249,6 +259,7 @@ pub(crate) fn hide(ctx: &ExecCtx, thread: u64, why: &str) -> Result<bool, Error>
     };
     let why = why.to_owned();
     HIDDEN.put(ctx, &thread, &Hidden { through, why });
+    let_go_through(ctx, thread, through)?;
     Ok(true)
 }
 
@@ -268,20 +279,137 @@ pub(crate) fn looks(
             continue;
         };
         let refused = hidden.as_ref().filter(|hidden| frame.seq <= hidden.through);
-        let shown = pictures
-            .iter()
-            .map(|picture| look(ctx, wire, picture, refused))
-            .collect();
+        let key = (thread, frame.seq);
+        let (mut kept, other_wires): (Vec<PicturePart>, Vec<PicturePart>) = PICTURE_PARTS
+            .get(ctx, &key)?
+            .unwrap_or_default()
+            .into_iter()
+            .partition(|part| part.wire == wire);
+        for part in &other_wires {
+            ctx.blob_release_lines(part_line(thread, frame.seq, part.index, part.wire));
+        }
+        let kept_before = kept.len();
+        let mut shown = Vec::new();
+        for (index, picture) in (0u64..).zip(&pictures) {
+            let at = PictureAt {
+                thread,
+                seq: frame.seq,
+                index,
+                wire,
+            };
+            shown.push(kept_look(ctx, at, picture, refused, &mut kept)?);
+        }
+        let kept_more = kept.len() > kept_before;
+        let dropped_wires = !other_wires.is_empty();
+        let keeps_none = kept.is_empty();
+        if kept_more {
+            PICTURE_PARTS.put(ctx, &key, &kept);
+        } else if dropped_wires {
+            if keeps_none {
+                PICTURE_PARTS.remove(ctx, &key);
+            } else {
+                PICTURE_PARTS.put(ctx, &key, &kept);
+            }
+        }
         looks.insert(frame.seq, shown);
     }
     Ok(looks)
 }
 
-fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -> Look {
+pub(crate) fn marks(looks: &Looks) -> Vec<(String, BlobId)> {
+    looks
+        .values()
+        .flatten()
+        .filter_map(|look| match look {
+            Look::Image { part, .. } => Some((crate::reading::mark(part), *part)),
+            Look::Words(_) => None,
+        })
+        .collect()
+}
+
+fn part_line(thread: u64, seq: u64, index: u64, wire: Wire) -> Vec<u8> {
+    let line = [
+        b"picture/".as_slice(),
+        &seq.to_be_bytes(),
+        &index.to_be_bytes(),
+        &abi::encode(&wire),
+    ]
+    .concat();
+    held_on(thread, &line)
+}
+
+pub(crate) fn let_go_through(ctx: &ExecCtx, thread: u64, through: u64) -> Result<(), Error> {
+    for ((_, seq), parts) in PICTURE_PARTS.scan(ctx, PICTURE_PARTS.prefix_of(&thread))? {
+        if seq > through {
+            continue;
+        }
+        for part in &parts {
+            ctx.blob_release_lines(part_line(thread, seq, part.index, part.wire));
+        }
+        PICTURE_PARTS.remove(ctx, &(thread, seq));
+    }
+    Ok(())
+}
+
+struct PictureAt {
+    thread: u64,
+    seq: u64,
+    index: u64,
+    wire: Wire,
+}
+
+enum Seen {
+    Image {
+        label: String,
+        media: &'static str,
+        data: String,
+    },
+    Words(String),
+}
+
+fn kept_look(
+    ctx: &ExecCtx,
+    at: PictureAt,
+    picture: &Picture,
+    hidden: Option<&Hidden>,
+    kept: &mut Vec<PicturePart>,
+) -> Result<Look, Error> {
+    let shown_before = kept
+        .iter()
+        .find(|part| part.wire == at.wire && part.index == at.index)
+        .filter(|_| hidden.is_none());
+    if let Some(part) = shown_before {
+        return Ok(Look::Image {
+            label: part.label.clone(),
+            media: part.media.clone(),
+            part: part.part,
+        });
+    }
+    let (label, media, data) = match look(ctx, at.wire, picture, hidden) {
+        Seen::Image { label, media, data } => (label, media, data),
+        Seen::Words(text) => return Ok(Look::Words(text)),
+    };
+    let line = part_line(at.thread, at.seq, at.index, at.wire);
+    let part = ctx.blob_put_on(HashKind::Sha256, PART, data.into_bytes(), line)?;
+    kept.push(PicturePart {
+        wire: at.wire,
+        index: at.index,
+        label: label.clone(),
+        media: media.to_owned(),
+        part,
+    });
+    Ok(Look::Image {
+        label,
+        media: media.to_owned(),
+        part,
+    })
+}
+
+fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -> Seen {
     let label = picture.label();
     if let Some(hidden) = hidden {
         let why = &hidden.why;
-        return Look::Words(format!(
+        return Seen::Words(format!(
             "{label}: not shown, as the model refused a request with it: {why}"
         ));
     }
@@ -317,9 +445,9 @@ fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -
                 }
             };
             let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
-            Look::Image { label, media, data }
+            Seen::Image { label, media, data }
         }
-        Err(why) => Look::Words(format!("{label}: not shown, {why}")),
+        Err(why) => Seen::Words(format!("{label}: not shown, {why}")),
     }
 }
 
