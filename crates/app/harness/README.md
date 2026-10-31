@@ -309,7 +309,10 @@ wait, for another channel is
 refused naming its places (a change room it opened counts as its own). It also posts, edits
 and deletes messages (no more) in each channel its agent's front matter lists in
 `also_posts_in = [channel ids]` (default empty), such as a network's release log. The
-canonical conversation speaks everywhere.
+canonical conversation speaks everywhere else. Whichever conversation writes it, a post,
+thread reply, edit or delete into a place bound to another open conversation of the same
+agent (a thread's binding first, then its channel's, as inputs route) is refused naming that
+conversation, which posts there; an agent that keeps a single conversation is never refused so.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
 for `Close`, since the heir starts a model turn): the heir takes over its waits and

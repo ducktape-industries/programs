@@ -10,7 +10,7 @@ use attribution::{Actor, Change, Kind as Changed, Reason, Source};
 use chat::ForeignName;
 
 use crate::config::Pin;
-use crate::conversations::{binding, bound_at, conversation, current, route};
+use crate::conversations::{binding, conversation, current, route};
 use crate::listening::chosen;
 use crate::pictures::{self, Picture};
 use crate::resume;
@@ -445,9 +445,8 @@ fn conversation_words(
         return format!(
             "- Conversation: {title}. It is one of several conversations you hold at once, bound \
              to {places}: only messages from these places arrive here, and messages from \
-             anywhere else go to your other conversations. Each names who wrote it and where, \
-             and a post of yours in one of them from another of your conversations arrives here \
-             too. Answer each where it came from: chat_post to its channel, with reply_to for a \
+             anywhere else go to your other conversations. Each names who wrote it and where. \
+             Answer each where it came from: chat_post to its channel, with reply_to for a \
              message's thread.",
             places = listed(&every),
         );
@@ -455,8 +454,7 @@ fn conversation_words(
     format!(
         "- Conversation: {title}. It is one of several conversations you hold at once, bound \
          to {words}: only messages from there arrive here, and messages from anywhere else go \
-         to your other conversations. Each names who wrote it, and a post of yours there from \
-         another of your conversations arrives here too. Answer there: {answer}.",
+         to your other conversations. Each names who wrote it. Answer there: {answer}.",
         words = place.words(),
     )
 }
@@ -586,7 +584,6 @@ enum Heard {
     // a message a wait listened for, quoted as the wake
     Waited,
     Notice,
-    Own,
     Reaction,
 }
 
@@ -604,7 +601,6 @@ impl Heard {
             | Heard::Watch
             | Heard::Waited
             | Heard::Notice
-            | Heard::Own
             | Heard::Reaction => false,
         }
     }
@@ -617,7 +613,6 @@ impl Heard {
             | Heard::Watch
             | Heard::Waited
             | Heard::Notice
-            | Heard::Own
             | Heard::Reaction => false,
         }
     }
@@ -764,7 +759,6 @@ fn said_in(
         Heard::Thread => "continued a thread with you",
         Heard::Notice => "sent you a notice",
         Heard::Listen | Heard::Watch | Heard::Waited => "wrote",
-        Heard::Own => "wrote from another of your conversations",
         Heard::Reaction => "reacted to your message",
     };
     let listened = match heard {
@@ -775,7 +769,6 @@ fn said_in(
         | Heard::Watch
         | Heard::Waited
         | Heard::Notice
-        | Heard::Own
         | Heard::Reaction => "",
     };
     let in_thread = match row.thread {
@@ -856,55 +849,7 @@ pub(crate) fn own_posts(
         crate::state::POST_ORIGINS.put(ctx, message_id, &(writer, call.to_owned()));
         crate::public_activity::posted(ctx, writer, &row);
         let _ = crate::unanswered::answered(ctx, agent, &row.channel_id, row.thread);
-        if let Ok(Some(thread)) = own_post(ctx, agent, writer, row) {
-            let resume = Op::Resume { thread };
-            ctx.emit(&ctx.env().program, &resume, ::program::Reply::None);
-        }
     }
-}
-
-fn own_post(
-    ctx: &ExecCtx,
-    agent: AccountNumber,
-    writer: u64,
-    row: chat::MsgRow,
-) -> Result<Option<u64>, Error> {
-    let one = match running(ctx, agent)? {
-        Some(runs) => keeps_one(ctx, &runs.path),
-        None => false,
-    };
-    if one {
-        return Ok(None);
-    }
-    let places = chat_places(&row.channel_id, row.thread);
-    let Some((mut thread, reached)) = bound_at(ctx, agent, &places)? else {
-        return Ok(None);
-    };
-    if thread.id == writer {
-        return Ok(None);
-    }
-    let Designation {
-        text,
-        pictures,
-        room,
-        places,
-        ..
-    } = said_in(ctx, row, agent, &Principal::Account(agent), Heard::Own)?;
-    PLACES.put(ctx, &(agent, reached), &thread.id);
-    if let Some(room) = &room {
-        crate::room_rules::tell(ctx, &mut thread, room)?;
-    }
-    let author = Principal::Account(agent);
-    crate::turns::say_from_activity(
-        ctx,
-        &mut thread,
-        Body::Post { author, text },
-        pictures,
-        places.first().cloned(),
-    )?;
-    THREADS.put(ctx, &thread.id, &thread);
-    resume::heard(ctx, thread.id)?;
-    Ok(Some(thread.id))
 }
 
 fn heard(ctx: &ExecCtx, change: Change) -> Result<Hearing, Error> {
@@ -1169,12 +1114,7 @@ fn dropped(
         Heard::Notice => "a notice",
         // a channel it listens to is talk around the agent, not to it: what it does not answer
         // there is left without a notice, or each such message would add one
-        Heard::Thread
-        | Heard::Listen
-        | Heard::Watch
-        | Heard::Waited
-        | Heard::Own
-        | Heard::Reaction => {
+        Heard::Thread | Heard::Listen | Heard::Watch | Heard::Waited | Heard::Reaction => {
             return Ok(None);
         }
     };

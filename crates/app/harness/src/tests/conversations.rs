@@ -963,8 +963,7 @@ fn closing_a_conversation_closed_already_is_refused_as_closed_for_anyone() {
 }
 
 #[test]
-fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_or_the_canonical_one()
- {
+fn a_post_into_a_room_bound_to_another_conversation_is_refused_and_reaches_no_one() {
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
@@ -988,37 +987,12 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
     );
     chain.at(5, 0);
     let_call_run(chain, "toolu_h");
-    assert!(!result_of(chain, canonical, "toolu_h").1);
+    let (words, refused) = result_of(chain, canonical, "toolu_h");
+    assert!(refused, "{words}");
+    let named = format!("chat channel j-b is bound to conversation {b} ");
+    assert!(words.contains(&named), "{words}");
+    assert!(posts(chain, b).is_empty(), "{:?}", posts(chain, b));
     let before = frames(chain, canonical);
-    let [heard] = &posts(chain, b)[..] else {
-        panic!("{:?}", posts(chain, b));
-    };
-    let own = format!(
-        "(account {}) wrote from another of your conversations in chat channel j-b",
-        world.agent
-    );
-    assert!(heard.contains(&own), "{heard}");
-    assert!(heard.ends_with("note for b"), "{heard}");
-    asked_for(chain, b);
-    let Reply::Activity(activity) = chain
-        .query(
-            PROGRAM,
-            &Query::Activity {
-                channel: "j-b".into(),
-                page: PageRequest::first(2),
-                tool_limit: None,
-            },
-        )
-        .unwrap()
-    else {
-        panic!()
-    };
-    let receiving = activity
-        .items
-        .iter()
-        .find(|row| row.conversation == b)
-        .unwrap();
-    assert_eq!(receiving.state, ActivityState::Preparing);
 
     chain.at(6, 0);
     let mine = tool_use(
@@ -1046,7 +1020,7 @@ fn an_agents_own_post_reaches_its_conversation_bound_there_and_never_the_writer_
         "the writer never hears its own post"
     );
     assert_eq!(frames(chain, canonical), before, "nor the canonical one");
-    assert_eq!(posts(chain, b).len(), 1);
+    assert!(posts(chain, b).is_empty());
 }
 
 fn renew_of(world: &World, thread: u64) -> Result<u64, Error> {
