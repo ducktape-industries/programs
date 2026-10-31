@@ -5847,6 +5847,37 @@
       }
     ],
     [
+      "PicturePart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wire",
+                "Wire"
+              ],
+              [
+                "index",
+                "u64"
+              ],
+              [
+                "label",
+                "String"
+              ],
+              [
+                "media",
+                "String"
+              ],
+              [
+                "part",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "enum": {
@@ -9881,6 +9912,10 @@
                 "Vec<Picture>"
               ],
               [
+                "picture-part/",
+                "Vec<PicturePart>"
+              ],
+              [
                 "hidden/",
                 "Hidden"
               ],
@@ -11905,6 +11940,19 @@
       {
         "sequence": {
           "elements": "Picture",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PicturePart>",
+      {
+        "sequence": {
+          "elements": "PicturePart",
           "length_range": {
             "end": 4294967295,
             "start": 0
