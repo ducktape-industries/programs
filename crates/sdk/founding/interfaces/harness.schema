@@ -2073,6 +2073,29 @@
       }
     ],
     [
+      "ContextPiece",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "section",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ContextReport",
       {
         "struct": {
@@ -2124,6 +2147,21 @@
       }
     ],
     [
+      "ContextRoot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ContextShare",
       {
         "struct": {
@@ -2140,6 +2178,33 @@
               [
                 "frames",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ContextTold",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
+              ],
+              [
+                "tree",
+                "BlobId"
+              ],
+              [
+                "pieces",
+                "Vec<ContextPiece>"
+              ],
+              [
+                "entry_folders",
+                "Vec<(String, String)>"
               ]
             ]
           }
@@ -2356,6 +2421,33 @@
               [
                 "watch",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Floor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "tagged",
+                "Vec<u64>"
+              ],
+              [
+                "said_to",
+                "Vec<u64>"
               ]
             ]
           }
@@ -2661,6 +2753,29 @@
       }
     ],
     [
+      "HeldTag",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "author",
+                "Principal"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Hidden",
       {
         "struct": {
@@ -2696,6 +2811,29 @@
               [
                 "entry",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "KeptSystem",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "summary",
+                "Option<u64>"
+              ],
+              [
+                "sent",
+                "Vec<String>"
+              ],
+              [
+                "told",
+                "Option<Vec<String>>"
               ]
             ]
           }
@@ -3445,6 +3583,11 @@
               55,
               "ListModels",
               "Op__ListModels"
+            ],
+            [
+              56,
+              "SetContext",
+              "Op__SetContext"
             ]
           ]
         }
@@ -3946,6 +4089,21 @@
               [
                 "managed_only",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetContext",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "root",
+                "String"
               ]
             ]
           }
@@ -4654,6 +4812,26 @@
               1,
               "Some",
               "UsageFacet"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<String>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<String>"
             ]
           ]
         }
@@ -9664,6 +9842,26 @@
                 "Listed"
               ],
               [
+                "floor/",
+                "Floor"
+              ],
+              [
+                "held-tag/",
+                "Vec<HeldTag>"
+              ],
+              [
+                "network-context/",
+                "ContextRoot"
+              ],
+              [
+                "network-context-kept/",
+                "ContextTold"
+              ],
+              [
+                "network-context-told/",
+                "ContextTold"
+              ],
+              [
                 "inherited-through/",
                 "u64"
               ],
@@ -9682,6 +9880,10 @@
               [
                 "idle-check/",
                 "IdleCheck"
+              ],
+              [
+                "kept-system/",
+                "KeptSystem"
               ],
               [
                 "promise/",
@@ -11310,6 +11512,19 @@
       }
     ],
     [
+      "Vec<ContextPiece>",
+      {
+        "sequence": {
+          "elements": "ContextPiece",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<ContextShare>",
       {
         "sequence": {
@@ -11392,6 +11607,19 @@
       {
         "sequence": {
           "elements": "FrameShare",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<HeldTag>",
+      {
+        "sequence": {
+          "elements": "HeldTag",
           "length_range": {
             "end": 4294967295,
             "start": 0
