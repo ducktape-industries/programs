@@ -203,30 +203,22 @@ pub(crate) fn side(
         .flex_col()
         .bg(theme.background)
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .p_3()
-                .border_b_1()
-                .border_color(theme.border)
-                .child(
-                    div()
-                        .id(key(Slot::Side, "title"))
-                        .flex_1()
-                        .text_size(design::text::SECTION)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .role(Role::Heading)
-                        .aria_level(2)
-                        .child(title.to_owned()),
-                )
-                .child(design::button(
+            design::section(theme).child(design::section_bar(
+                div()
+                    .id(key(Slot::Side, "title"))
+                    .text_type(ladder.body)
+                    .font_weight(FontWeight::MEDIUM)
+                    .role(Role::Heading)
+                    .aria_level(2)
+                    .child(title.to_owned()),
+                design::button(
                     key(Slot::Side, "close"),
                     words::close_widget(title),
                     ladder,
                     theme,
                     close,
-                )),
+                ),
+            )),
         )
         .child(
             div()
@@ -234,7 +226,8 @@ pub(crate) fn side(
                 .flex_1()
                 .min_h(px(0.))
                 .overflow_y_scroll()
-                .p_3()
+                .px(design::space::BLOCK)
+                .py(design::space::MD)
                 .child(body(chat, Slot::Side, cx, theme, ladder)),
         )
 }

@@ -7,7 +7,7 @@
 //!
 //! Reads the model (`Members`) and `words`; writes the choice, the filter,
 //! the chip and the list's dragged width.
-use view::design::{size, space, text};
+use view::design::{Column, size, space, text, widths};
 use view::prelude::*;
 use view::{Div, FontWeight, Rems, Stateful};
 
@@ -23,12 +23,7 @@ pub(crate) mod phone;
 const LIST: f32 = 400.;
 /// The list's width bounds when docked; the detail keeps its [`DETAIL_MIN`].
 const LIST_W: (f32, f32) = (320., 560.);
-/// The detail's narrowest beside the list: the head and a device row with
-/// its [`KEY_COLUMN`]. Narrower, it covers the whole screen.
 const DETAIL_MIN: Pixels = px(440.);
-/// A detail row's first column: a device's label, an agent's name. It
-/// gives way first when the pane is narrow.
-const KEY_COLUMN: Pixels = px(180.);
 const MARK: Pixels = px(6.);
 
 /// The desk's members, under a pointer: the list, and the chosen account
@@ -123,7 +118,7 @@ fn list_pane(
                 .items_center()
                 .gap(space::SM)
                 .px(space::BLOCK)
-                .pt(px(14.))
+                .pt(space::LG)
                 .pb(space::MD)
                 .child(design::heading("members-title", words::MEMBERS, 1, theme).flex_1())
                 .child(
@@ -152,44 +147,42 @@ fn list_pane(
                         .text_color(theme.foreground)
                         .placeholder(words::FILTER_HINT),
                 )
-                .child(chips(view, cx, theme)),
+                .child(chips(view, cx, ladder, theme)),
         )
         .child(rows(view, cx, theme, ladder))
 }
 
 /// All, People, Agents, Programs, each with how many the network holds.
-fn chips(view: &Members, cx: &mut Context<Members>, theme: &Theme) -> impl IntoElement {
-    div()
-        .flex()
-        .gap(space::XS)
-        .children(
-            view.choices()
-                .into_iter()
-                .enumerate()
-                .map(|(index, (group, label, count))| {
-                    let on = view.only == group;
-                    div()
-                        .id(format!("members-chip-{}", index))
-                        .flex()
-                        .gap(space::XXS)
-                        .px(space::SM)
-                        .py(space::HAIR)
-                        .border_1()
-                        .border_color(if on { theme.foreground } else { theme.border })
-                        .text_size(text::CAPTION)
-                        .text_color(if on { theme.foreground } else { theme.muted })
-                        .cursor_pointer()
-                        .role(Role::Button)
-                        .aria_toggled(on.into())
-                        .focusable()
-                        .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| {
-                            view.only = group;
-                            cx.notify();
-                        }))
-                        .child(label)
-                        .child(div().text_color(theme.faint).child(count.to_string()))
-                }),
-        )
+fn chips(
+    view: &Members,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> impl IntoElement {
+    let choices = view.choices();
+    let picked = choices.iter().position(|(group, _, _)| *group == view.only);
+    let groups: Vec<Option<Group>> = choices.iter().map(|(group, _, _)| *group).collect();
+    let segments = choices
+        .iter()
+        .enumerate()
+        .map(|(index, (_, label, count))| {
+            (
+                ElementId::Name(format!("members-chip-{index}").into()),
+                SharedString::from(format!("{label} {count}")),
+            )
+        });
+    design::segmented(
+        "members-kinds",
+        words::MEMBERS,
+        ladder,
+        theme,
+        picked,
+        segments,
+        cx.processor(move |view: &mut Members, index: usize, _, cx| {
+            view.only = groups[index];
+            cx.notify();
+        }),
+    )
 }
 
 /// The four states of the roster: loading, refused, empty, ready.
@@ -386,7 +379,7 @@ fn detail(
     let (Some(rows), Some(row)) = (view.rows.ready(), view.selected_row()) else {
         return div()
             .id("members-none")
-            .px(px(20.))
+            .px(space::BLOCK)
             .py(space::BLOCK)
             .child(design::quiet(words::CHOOSE_MEMBER, theme))
             .into_any_element();
@@ -396,7 +389,7 @@ fn detail(
         .flex_col()
         .child(head(view, row, rows, over, cx, theme, ladder))
         .child(crate::status::section(view, cx, ladder, theme))
-        .child(devices(row, theme));
+        .child(devices(row, ladder, theme));
     let managed = view.managed(row.number);
     if !managed.is_empty() {
         detail = detail.child(manages(view, &managed, cx, theme, ladder));
@@ -408,7 +401,7 @@ fn detail(
         detail = detail.child(
             div()
                 .id("members-managed-in-settings")
-                .px(px(20.))
+                .px(space::BLOCK)
                 .pt(space::LG)
                 .text_size(text::SECONDARY)
                 .text_color(theme.muted)
@@ -477,16 +470,12 @@ fn head(
     let number = row.number;
     let explorer = explorer_account(number);
     let dm = view.dm_link(row);
-    div()
-        .id("members-detail-head")
+    let named = div()
         .flex()
+        .flex_1()
+        .min_w(px(0.))
         .items_start()
         .gap(space::LG)
-        .px(px(20.))
-        .pt(space::BLOCK)
-        .pb(px(14.))
-        .border_b_1()
-        .border_color(theme.border)
         .child(avatar(
             row,
             view.picture(row, cx),
@@ -505,8 +494,8 @@ fn head(
                         .id("members-detail-title")
                         // one line: a long name ends in an ellipsis
                         .truncate()
-                        .text_size(text::TITLE)
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_type(ladder.body)
+                        .font_weight(FontWeight::MEDIUM)
                         .role(Role::Heading)
                         .aria_level(2)
                         .child(row.name.clone()),
@@ -514,13 +503,12 @@ fn head(
                 .child(
                     div()
                         .id("members-caption")
-                        .mt(px(3.))
+                        .mt(space::XXS)
                         .flex()
                         .flex_wrap()
                         .items_center()
                         .gap_x(space::XS)
                         .gap_y(space::HAIR)
-                        .font_family(design::fonts::FAMILY_MONO)
                         .text_size(text::CAPTION)
                         .text_color(theme.muted)
                         .children(line),
@@ -532,129 +520,87 @@ fn head(
                             div()
                                 .id("members-bio")
                                 .mt(space::SM)
-                                .max_w(px(460.))
+                                .max_w(widths::DETAIL)
                                 .child(bio),
                         )
                     },
                 ),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_shrink_0()
-                .gap(space::XS)
-                .when_some(dm, |buttons, link| {
-                    buttons.child(outline_button(
-                        "members-open-dm",
-                        words::OPEN_DM,
-                        link,
-                        theme,
-                    ))
-                })
-                .child(outline_button(
-                    "members-explorer",
-                    words::EXPLORER,
-                    explorer,
-                    theme,
-                ))
-                .when(over, |buttons| {
-                    let close = cx.listener(|view, _: &ClickEvent, _, cx| view.close(cx));
-                    buttons.child(design::button(
-                        "members-detail-close",
-                        words::CLOSE,
-                        ladder,
-                        theme,
-                        close,
-                    ))
-                }),
-        )
+        );
+    let buttons = div()
+        .flex()
+        .flex_shrink_0()
+        .gap(space::XS)
+        .when_some(dm, |buttons, link| {
+            buttons.child(outline_button(
+                "members-open-dm",
+                words::OPEN_DM,
+                link,
+                ladder,
+                theme,
+            ))
+        })
+        .child(outline_button(
+            "members-explorer",
+            words::EXPLORER,
+            explorer,
+            ladder,
+            theme,
+        ))
+        .when(over, |buttons| {
+            let close = cx.listener(|view, _: &ClickEvent, _, cx| view.close(cx));
+            buttons.child(design::button(
+                "members-detail-close",
+                words::CLOSE,
+                ladder,
+                theme,
+                close,
+            ))
+        });
+    design::section(theme)
+        .id("members-detail-head")
+        .child(design::section_bar(named, buttons))
 }
 
-/// A 1px-edged button that opens `link` through the host.
 fn outline_button(
     id: &'static str,
     label: &'static str,
     link: String,
+    ladder: &Ladder,
     theme: &Theme,
-) -> Stateful<Div> {
-    let theme = *theme;
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .h(size::CONTROL)
-        .px(space::MD)
-        .border_1()
-        .border_color(theme.border_strong)
-        .bg(theme.background)
-        .text_size(text::SECONDARY)
-        .whitespace_nowrap()
-        .cursor_pointer()
-        .hover(move |style| style.bg(theme.surface))
-        .role(Role::Button)
-        .focusable()
-        .on_click(opens(link))
-        .child(label)
+) -> impl IntoElement {
+    design::button(id, label, ladder, theme, opens(link)).kind(design::Kind::Outline)
 }
 
-/// A detail section: its heading and count over its rows, a hairline under.
 fn section(
     id: &'static str,
     title: &'static str,
     count: String,
     body: Vec<AnyElement>,
+    ladder: &Ladder,
     theme: &Theme,
 ) -> impl IntoElement {
-    div()
+    design::section(theme)
         .id(id)
-        .flex()
-        .flex_col()
-        .pb(space::XS)
-        .border_b_1()
-        .border_color(theme.border)
-        .child(
+        .child(design::section_bar(
             div()
-                .flex()
-                .items_center()
-                .px(px(20.))
-                .pt(space::LG)
-                .pb(space::XS)
-                .child(
-                    design::heading(SharedString::from(format!("{id}-heading")), title, 2, theme)
-                        .flex_1(),
-                )
-                .child(
-                    design::mono(count)
-                        .text_size(text::CAPTION)
-                        .text_color(theme.muted),
-                ),
-        )
-        .children(body)
-}
-
-/// One line of a section.
-fn line() -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(space::MD)
-        .h(size::ROW)
-        .px(px(20.))
+                .id(SharedString::from(format!("{id}-heading")))
+                .role(Role::Heading)
+                .aria_level(2)
+                .child(design::row_title(title, ladder, theme)),
+            div()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(count),
+        ))
+        .child(div().flex().flex_col().children(body))
 }
 
 /// A section with nothing in it says so, quietly.
 fn empty(text: &'static str, theme: &Theme) -> AnyElement {
-    div()
-        .px(px(20.))
-        .pt(space::HAIR)
-        .pb(space::SM)
-        .text_size(text::SECONDARY)
-        .text_color(theme.muted)
-        .child(text)
-        .into_any_element()
+    design::quiet(text, theme).into_any_element()
 }
 
-fn devices(row: &Row, theme: &Theme) -> impl IntoElement {
+fn devices(row: &Row, ladder: &Ladder, theme: &Theme) -> impl IntoElement {
     let body = if row.devices.is_empty() {
         vec![empty(words::NO_DEVICES, theme)]
     } else {
@@ -664,20 +610,25 @@ fn devices(row: &Row, theme: &Theme) -> impl IntoElement {
             .map(|(index, device)| {
                 let label = device.title(index);
                 let hex = device.hex();
-                line()
-                    .child(div().w(KEY_COLUMN).min_w(px(0.)).truncate().child(label))
-                    .child(
-                        design::mono(design::short_hex(&hex))
-                            .text_size(text::CAPTION)
-                            .text_color(theme.muted),
-                    )
-                    .child(
-                        design::mono(words::added(device.added_at))
-                            .ml_auto()
-                            .text_size(text::CAPTION)
-                            .text_color(theme.faint),
-                    )
-                    .into_any_element()
+                design::table_row(
+                    ElementId::named_usize("members-device", index),
+                    ladder,
+                    theme,
+                )
+                .child(design::cell(Column::Fixed(widths::COLUMN), label))
+                .child(
+                    design::mono(design::short_hex(&hex))
+                        .text_size(text::CAPTION)
+                        .text_color(theme.muted),
+                )
+                .child(
+                    div()
+                        .ml_auto()
+                        .text_type(ladder.caption)
+                        .text_color(theme.faint)
+                        .child(words::added(device.added_at)),
+                )
+                .into_any_element()
             })
             .collect()
     };
@@ -686,6 +637,7 @@ fn devices(row: &Row, theme: &Theme) -> impl IntoElement {
         words::DEVICES,
         row.devices.len().to_string(),
         body,
+        ladder,
         theme,
     )
 }
@@ -712,8 +664,7 @@ fn manages(
         let number = agent.number;
         let theme = *theme;
         let about = words::agent(number);
-        let row = line()
-            .id(id)
+        let row = design::table_row(id, ladder, &theme)
             .cursor_pointer()
             .hover(move |style| style.bg(theme.surface))
             .role(Role::Button)
@@ -729,17 +680,15 @@ fn manages(
                 design::note(&agent.kind).is_some(),
                 &theme,
             ))
+            .child(design::cell(
+                Column::Fixed(widths::COLUMN),
+                agent.name.clone(),
+            ))
             .child(
                 div()
-                    .w(KEY_COLUMN)
-                    .min_w(px(0.))
-                    .truncate()
-                    .child(agent.name.clone()),
-            )
-            .child(
-                design::mono(about)
-                    .text_size(text::CAPTION)
-                    .text_color(theme.muted),
+                    .text_type(ladder.caption)
+                    .text_color(theme.muted)
+                    .child(about),
             )
             .child(div().ml_auto().children(standing_badge(
                 "members-manages-standing",
@@ -755,6 +704,7 @@ fn manages(
         words::MANAGES,
         managed.len().to_string(),
         body,
+        ladder,
         theme,
     )
 }
@@ -764,15 +714,11 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
         Loadable::Idle | Loadable::Loading(_) => vec![
             div()
                 .id("members-activity-loading")
-                .px(px(20.))
-                .pb(space::SM)
                 .child(design::quiet(words::READING_ACTIVITY, theme))
                 .into_any_element(),
         ],
         Loadable::Failed(refusal) => vec![
             div()
-                .px(px(20.))
-                .pb(space::SM)
                 .child(design::quiet(design::sentence(refusal), theme))
                 .into_any_element(),
         ],
@@ -780,8 +726,6 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
             vec![
                 div()
                     .id("members-no-activity")
-                    .px(px(20.))
-                    .pb(space::SM)
                     .child(design::quiet(words::NO_ACTIVITY, theme))
                     .into_any_element(),
             ]
@@ -800,35 +744,36 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
                 );
                 let color = verdict(signed.applied, theme);
                 let mark = div().size(MARK).flex_shrink_0().bg(color);
-                line()
-                    .child(mark)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .truncate()
-                            .child(abi::shown_name(&signed.target).to_owned()),
+                design::table_row(
+                    ElementId::named_usize("members-signed", index),
+                    ladder,
+                    theme,
+                )
+                .child(mark)
+                .child(design::cell(
+                    Column::Share(1.),
+                    abi::shown_name(&signed.target).to_owned(),
+                ))
+                .child(
+                    design::link(
+                        format!("members-tx-{index}"),
+                        format!("{} · {}", words::block(&place), signed.position),
+                        explorer_tx(signed.height, signed.position),
+                        ladder,
+                        theme,
                     )
-                    .child(
-                        design::link(
-                            format!("members-tx-{index}"),
-                            format!("{} · {}", words::block(&place), signed.position),
-                            explorer_tx(signed.height, signed.position),
-                            ladder,
-                            theme,
-                        )
-                        .aria_label(words::open_in_explorer(&label)),
-                    )
-                    .child(
-                        div()
-                            .w(px(52.))
-                            .flex()
-                            .justify_end()
-                            .text_size(text::CAPTION)
-                            .text_color(theme.faint)
-                            .child(design::ago(recent.now, signed.time)),
-                    )
-                    .into_any_element()
+                    .aria_label(words::open_in_explorer(&label)),
+                )
+                .child(
+                    div()
+                        .w(widths::NUMBER)
+                        .flex()
+                        .justify_end()
+                        .text_size(text::CAPTION)
+                        .text_color(theme.faint)
+                        .child(design::ago(recent.now, signed.time)),
+                )
+                .into_any_element()
             })
             .collect(),
     };
@@ -837,6 +782,7 @@ fn activity(view: &Members, theme: &Theme, ladder: &Ladder) -> impl IntoElement 
         words::RECENT_ACTIVITY,
         words::NEWEST_FIRST.to_owned(),
         body,
+        ladder,
         theme,
     )
 }

@@ -357,6 +357,7 @@ impl Settings {
             return;
         };
         self.key_for = Some((number, true));
+        self.agent = crate::state::AgentPick::Agent(number);
         if self.sheet == Some(Sheet::CreateAgent) {
             self.sheet = Some(Sheet::AddKey);
         }
@@ -367,6 +368,14 @@ impl Settings {
         if sheet {
             self.sheet = Some(Sheet::AddKey);
         }
+        cx.notify();
+    }
+
+    pub(crate) fn pick_agent(&mut self, pick: crate::state::AgentPick, cx: &mut Context<Self>) {
+        self.key_for = self.key_for.filter(
+            |(number, _)| matches!(pick, crate::state::AgentPick::Agent(picked) if picked == *number),
+        );
+        self.agent = pick;
         cx.notify();
     }
 

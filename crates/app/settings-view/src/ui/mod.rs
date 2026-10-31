@@ -16,10 +16,6 @@ pub(crate) mod photo;
 mod policies;
 mod shared;
 
-const NAV_W: Pixels = px(200.);
-const PANE_W: Pixels = px(720.);
-const FIELD_W: Pixels = px(220.);
-
 pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
@@ -46,13 +42,15 @@ pub(crate) fn render(view: &Settings, cx: &mut Context<Settings>) -> impl IntoEl
                 .flex_1()
                 .min_w(px(0.))
                 .overflow_y_scroll()
-                .px(design::space::XL + design::space::SM)
-                .py(design::space::XL)
+                .px(design::space::BLOCK)
+                .py(design::space::BLOCK)
                 .child(
                     column("settings/pane")
-                        .max_w(PANE_W)
                         .gap_0()
-                        .child(eyebrow("settings/title", section.label(), &theme))
+                        .child(
+                            design::heading("settings/title", section.label(), 1, &theme)
+                                .pb(design::space::LG),
+                        )
                         .child(body),
                 ),
         )
@@ -79,7 +77,7 @@ fn nav(
             v.select_section(picked[index], cx)
         }))
         .build()
-        .w(NAV_W)
+        .w(design::widths::COLUMN)
         .flex_none()
         .flex()
         .flex_col()
@@ -95,7 +93,7 @@ fn nav(
             });
             let tab = div()
                 .id(format!("settings/nav/{}", section.slug()))
-                .h(px(30.))
+                .h(design::size::CONTROL)
                 .px(design::space::LG)
                 .flex()
                 .items_center()
@@ -177,7 +175,9 @@ fn invites(
                 .py(design::space::MD)
                 .border_b_1()
                 .border_color(theme.border)
-                .child(eyebrow("settings/invite/minted-label", "Minted", theme).mb_0())
+                .child(
+                    design::row_title("Minted", ladder, theme).id("settings/invite/minted-label"),
+                )
                 .children(invite.notes.iter().enumerate().map(|(i, note)| {
                     secondary(format!("settings/invite/note/{i}"), &note.message, theme)
                 }))
@@ -217,43 +217,32 @@ fn invites(
     body.child(minted).into_any_element()
 }
 
-fn eyebrow(id: impl Into<String>, text: &str, theme: &Theme) -> Stateful<Div> {
-    div()
-        .id(id.into())
-        .mb(design::space::BLOCK)
-        .font_family(design::fonts::FAMILY_MONO)
-        .text_size(design::text::CAPTION)
-        .text_color(theme.muted)
-        .child(text.to_owned())
-}
-
 fn group(id: impl Into<String>, title: &str, count: Option<usize>, theme: &Theme) -> Stateful<Div> {
+    let ladder = &design::POINTER;
     div()
         .id(id.into())
-        .flex()
-        .items_baseline()
-        .gap(design::space::SM)
         .pt(design::space::XL)
-        .pb(design::space::XXS)
+        .pb(design::space::XS)
         .border_b_1()
         .border_color(theme.border)
-        .text_size(design::text::SECONDARY)
-        .font_weight(FontWeight::SEMIBOLD)
         .role(Role::Heading)
         .aria_level(2)
-        .child(title.to_owned())
-        .children(count.map(|count| {
+        .child(design::section_bar(
+            design::row_title(title.to_owned(), ladder, theme),
             div()
-                .font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::CAPTION)
+                .text_type(ladder.caption)
                 .text_color(theme.muted)
-                .font_weight(FontWeight::NORMAL)
-                .child(count.to_string())
-        }))
+                .children(count.map(|count| count.to_string())),
+        ))
 }
 
 fn column(id: impl Into<String>) -> Stateful<Div> {
-    div().id(id.into()).flex().flex_col().gap_2().w_full()
+    div()
+        .id(id.into())
+        .flex()
+        .flex_col()
+        .gap(design::space::SM)
+        .w_full()
 }
 
 fn problem(key: &str, form: &Form, empty: &str, theme: &Theme) -> Option<Stateful<Div>> {
@@ -267,8 +256,8 @@ fn refusal_line(key: &str, sentence: &str, theme: &Theme) -> Stateful<Div> {
         .bg(theme.danger_soft)
         .border_1()
         .border_color(theme.danger)
-        .px_3()
-        .py_2()
+        .px(design::space::MD)
+        .py(design::space::SM)
         .child(
             div()
                 .id(format!("settings/{key}/why"))
@@ -288,7 +277,7 @@ fn secondary(id: impl Into<String>, text: impl Into<String>, theme: &Theme) -> S
 fn field(id: &str, name: &str, hint: &str, form: &Form, theme: &Theme) -> Input {
     Input::new(id.to_owned(), &form.text, name.to_owned())
         .h(design::size::CONTROL)
-        .w(FIELD_W)
+        .w(design::widths::SIDE)
         .px_2()
         .border_1()
         .border_color(theme.border_strong)

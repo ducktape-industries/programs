@@ -110,14 +110,19 @@ pub(crate) fn section(
     ladder: &design::Ladder,
     theme: &Theme,
 ) -> AnyElement {
-    let mut section = div()
-        .id("members-status")
-        .flex()
-        .flex_col()
-        .gap(design::space::SM)
-        .px(design::space::BLOCK)
-        .py(design::space::LG)
-        .child(div().text_color(theme.muted).child("Custom status"));
+    let mut section = match ladder.touch {
+        true => div()
+            .id("members-status")
+            .flex()
+            .flex_col()
+            .gap(design::space::SM)
+            .px(design::space::BLOCK)
+            .py(design::space::LG)
+            .child(div().text_color(theme.muted).child("Custom status")),
+        false => design::section(theme)
+            .id("members-status")
+            .child(design::row_title("Custom status", ladder, theme)),
+    };
     let status = view.status.value.ready().and_then(|status| status.as_ref());
     match &*view.status.value {
         Loadable::Failed(error) => {
@@ -159,13 +164,12 @@ pub(crate) fn section(
         None => {
             let edit =
                 cx.listener(|view: &mut Members, _: &ClickEvent, _, cx| view.edit_status(cx));
-            section = section.child(design::button(
-                "members-status-edit",
-                "Edit status",
-                ladder,
-                theme,
-                edit,
-            ));
+            section = section.child(
+                div().flex().child(
+                    design::button("members-status-edit", "Edit status", ladder, theme, edit)
+                        .kind(design::Kind::Outline),
+                ),
+            );
         }
         Some(editor) => {
             let enter =

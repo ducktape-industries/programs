@@ -3,11 +3,9 @@
 //! their manager does to them.
 use super::*;
 use crate::queries::{Account, Agent, HARNESS, Key};
-use crate::state::{Answering, Choice};
+use crate::state::{AgentPick, Answering, Choice};
 use identity::{Ownership, Standing};
 use view::design::Ladder;
-
-const AVATAR_XL: Pixels = px(40.);
 
 pub(super) fn account(
     view: &Settings,
@@ -142,7 +140,7 @@ fn who(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            design::avatar_with(name, picture, AVATAR_XL, theme)
+            design::avatar_with(name, picture, design::size::AVATAR_LG, theme)
                 .border_1()
                 .border_color(theme.border),
         )
@@ -155,15 +153,15 @@ fn who(
                 .child(
                     div()
                         .id("settings/who/name")
-                        .text_size(design::text::TITLE)
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_type(design::POINTER.body)
+                        .font_weight(FontWeight::MEDIUM)
                         .child(name.to_owned()),
                 )
-                .child(
-                    design::mono(about.to_owned())
-                        .text_size(design::text::CAPTION)
-                        .text_color(theme.muted),
-                ),
+                .child(design::row_caption(
+                    about.to_owned(),
+                    &design::POINTER,
+                    theme,
+                )),
         )
         .children(presses)
 }
@@ -178,14 +176,9 @@ fn key_row(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let hex = design::short_hex(&abi::hex(&key.key));
-    div()
-        .id(format!("settings/key/{i}"))
-        .flex()
-        .items_center()
+    design::table_row(format!("settings/key/{i}"), ladder, theme)
         .gap(design::space::LG)
-        .py(design::space::MD)
-        .border_b_1()
-        .border_color(theme.border)
+        .py(design::space::SM)
         .child(
             div()
                 .flex_1()
@@ -326,11 +319,15 @@ fn agents(
 ) -> AnyElement {
     let create = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_create_agent(cx));
     let add = cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.submit_agent_key(cx));
-    let rows: Vec<AnyElement> = view::keyed(&account.agents, |agent| {
-        format!("settings/agents/{}", agent.number)
-    })
-    .map(|(id, agent)| self::agent(view, id, agent, cx, theme, ladder))
-    .collect();
+    let picked = match view.agent {
+        AgentPick::First => account.agents.first(),
+        AgentPick::Agent(number) => account
+            .agents
+            .iter()
+            .find(|agent| agent.number == number)
+            .or(account.agents.first()),
+        AgentPick::Connect => None,
+    };
     let create_control = div()
         .flex()
         .gap(design::space::SM)
@@ -369,12 +366,8 @@ fn agents(
             theme,
             add,
         ));
-    column("settings/agents")
-        .gap_0()
-        .child(secondary("settings/agents/help", words::AGENTS_HELP, theme).pb(design::space::XS))
-        .children(rows)
-        .children(problem("agents/standing", &view.agent_standing, "", theme))
-        .child(group("settings/agents/add", words::ADD, None, theme))
+    let connect = design::section(theme)
+        .id("settings/agents/add")
         .child(design::setting_row(
             "settings/agents/create",
             words::CREATE_AGENT_TITLE,
@@ -388,7 +381,9 @@ fn agents(
             &view.create_agent,
             words::CREATE_AGENT.empty,
             theme,
-        ))
+        ));
+    let keys = design::section(theme)
+        .id("settings/agents/keys")
         .child(design::setting_row(
             "settings/agents/key",
             words::ADD_KEY_TITLE,
@@ -405,7 +400,47 @@ fn agents(
             &view.agent_key,
             words::ADD_KEY.empty,
             theme,
-        ))
+        ));
+    let list = agent_list(
+        view,
+        account,
+        picked.map(|agent| agent.number),
+        cx,
+        theme,
+        ladder,
+    );
+    let detail = match picked {
+        Some(agent) => {
+            let id = ElementId::Name(format!("settings/agents/{}", agent.number).into());
+            let external = agent.harnessed().is_none();
+            div()
+                .flex()
+                .flex_col()
+                .child(self::agent(view, id, agent, cx, theme, ladder))
+                .when(external, |detail| detail.child(keys))
+        }
+        None => div().flex().flex_col().child(connect),
+    };
+    column("settings/agents")
+        .gap_0()
+        .child(secondary("settings/agents/help", words::AGENTS_HELP, theme).pb(design::space::MD))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .border_t_1()
+                .border_color(theme.border)
+                .child(list)
+                .child(
+                    div()
+                        .id("settings/agents/detail")
+                        .flex_1()
+                        .min_w(design::widths::DETAIL)
+                        .child(detail),
+                ),
+        )
+        .children(problem("agents/standing", &view.agent_standing, "", theme))
         .into_any_element()
 }
 
@@ -452,7 +487,7 @@ fn agent(
     };
     let body = div()
         .flex_1()
-        .min_w(super::FIELD_W)
+        .min_w(design::widths::SIDE)
         .flex()
         .flex_col()
         .gap(design::space::HAIR)
@@ -482,10 +517,8 @@ fn agent(
                 }),
         )
         .child(
-            design::mono(words::account_keys(number, agent.keys))
-                .id(format!("settings/agents/{number}/about"))
-                .text_size(design::text::CAPTION)
-                .text_color(theme.muted),
+            design::row_caption(words::account_keys(number, agent.keys), ladder, theme)
+                .id(format!("settings/agents/{number}/about")),
         );
     let face = shared::agent_face(
         agent,
@@ -518,17 +551,21 @@ fn agent(
         .and_then(|form| problem(&format!("agents/{number}/photo"), form, "", theme));
     let external = agent.harnessed().is_none();
     let answers = (!revoked && external).then(|| answers(view, agent, cx, theme, ladder));
+    let standing_section =
+        (!revoked && external).then(|| self::standing_section(view, agent, cx, theme, ladder));
     div()
         .id(format!("settings/agents/{number}/card"))
         .flex()
         .flex_col()
-        .border_b_1()
-        .border_color(theme.border)
         .when(revoked, |card| card.opacity(0.6))
-        .child(row)
-        .children(renamed)
-        .children(photo_refused)
-        .children(answers)
+        .child(
+            design::section(theme)
+                .child(row)
+                .children(renamed)
+                .children(photo_refused),
+        )
+        .children(answers.map(|answers| design::section(theme).child(answers)))
+        .children(standing_section)
         .into_any_element()
 }
 
@@ -579,8 +616,6 @@ fn answers(
         .flex()
         .flex_col()
         .gap(design::space::SM)
-        .pl(design::size::AVATAR + design::space::LG)
-        .pb(design::space::MD)
         .child(picker)
         .when(open_to_anyone, |block| {
             block.child(
@@ -717,13 +752,6 @@ fn actions(
     theme: &Theme,
 ) -> AnyElement {
     let number = agent.number;
-    let (toggle, toggle_label, toggle_op) = agent.standing_toggle();
-    let toggled = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(toggle_op.clone(), cx)
-    });
-    let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
-        v.set_standing(identity::Op::Revoke { account: number }, cx)
-    });
     let open = renaming.is_some();
     let renamed = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| match open {
         true => v.submit_rename_agent(number, cx),
@@ -800,7 +828,6 @@ fn actions(
         theme,
     )
     .on_click(keyed);
-    let busy = view.agent_standing.busy;
     div()
         .id(format!("settings/agents/{number}/actions"))
         .flex()
@@ -836,6 +863,131 @@ fn actions(
         .children(remove)
         .child(key)
         .children(harness)
+        .into_any_element()
+}
+
+fn agent_list(
+    view: &Settings,
+    account: &Account,
+    picked: Option<u64>,
+    cx: &mut Context<Settings>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let mut list = div()
+        .id("settings/agents/list")
+        .w(design::widths::SIDE)
+        .flex_none()
+        .flex()
+        .flex_col()
+        .border_r_1()
+        .border_color(theme.border)
+        .child(
+            design::section_head(
+                "settings/agents/list-head",
+                words::YOUR_AGENTS,
+                ladder,
+                theme,
+            )
+            .child(account.agents.len().to_string()),
+        );
+    for agent in &account.agents {
+        let number = agent.number;
+        let standing = agent.standing();
+        let (foreground, background) = standing_tone(standing, theme);
+        let pick = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+            v.pick_agent(AgentPick::Agent(number), cx)
+        });
+        let face = shared::agent_face(
+            agent,
+            view.picture(agent.avatar, cx),
+            design::size::AVATAR_SM,
+            theme,
+        );
+        let named = design::row_words(design::row_title(agent.name.clone(), ladder, theme)).child(
+            design::row_caption(words::account_keys(number, agent.keys), ladder, theme),
+        );
+        list = list.child(
+            pick_row(
+                format!("settings/agents/{number}/row"),
+                picked == Some(number),
+                ladder,
+                theme,
+            )
+            .aria_label(agent.name.clone())
+            .on_click(pick)
+            .child(face)
+            .child(named)
+            .child(design::badge(
+                format!("settings/agents/{number}/row-standing"),
+                words::standing(standing),
+                ladder,
+                foreground,
+                background,
+            )),
+        );
+    }
+    let connect =
+        cx.listener(|v: &mut Settings, _: &ClickEvent, _, cx| v.pick_agent(AgentPick::Connect, cx));
+    list.child(
+        pick_row(
+            "settings/agents/connect-row".to_owned(),
+            picked.is_none(),
+            ladder,
+            theme,
+        )
+        .on_click(connect)
+        .child(design::row_words(design::row_title(
+            words::CREATE_AGENT_TITLE,
+            ladder,
+            theme,
+        )))
+        .child(design::chevron(ladder, theme)),
+    )
+}
+
+fn pick_row(id: String, picked: bool, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
+    let theme = *theme;
+    design::row(ElementId::Name(id.into()), ladder, &theme)
+        .min_h(ladder.row_tall)
+        .cursor_pointer()
+        .role(Role::Button)
+        .focusable()
+        .aria_toggled(picked.into())
+        .when(picked, |row| row.bg(theme.surface_raised))
+        .when(!picked, |row| {
+            row.hover(move |style| style.bg(theme.surface))
+        })
+}
+
+fn standing_tone(standing: Standing, theme: &Theme) -> (Hsla, Hsla) {
+    match standing {
+        Standing::Active => (theme.success, theme.success_soft),
+        Standing::Suspended => (theme.warning, theme.warning_soft),
+        Standing::Revoked => (theme.muted, theme.surface_raised),
+    }
+}
+
+fn standing_section(
+    view: &Settings,
+    agent: &Agent,
+    cx: &mut Context<Settings>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let number = agent.number;
+    let (toggle, toggle_label, toggle_op) = agent.standing_toggle();
+    let toggled = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+        v.set_standing(toggle_op.clone(), cx)
+    });
+    let revoke = cx.listener(move |v: &mut Settings, _: &ClickEvent, _, cx| {
+        v.set_standing(identity::Op::Revoke { account: number }, cx)
+    });
+    let busy = view.agent_standing.busy;
+    let buttons = div()
+        .flex()
+        .flex_wrap()
+        .gap(design::space::SM)
         .child(submit(
             &format!("settings/agents/{number}/{toggle}"),
             toggle_label,
@@ -855,8 +1007,12 @@ fn actions(
                 theme,
                 revoke,
             )
-            .text_color(theme.danger)
-            .border_color(theme.background),
-        )
-        .into_any_element()
+            .text_color(theme.danger),
+        );
+    design::section(theme)
+        .child(design::section_bar(
+            design::row_title(words::STANDING, ladder, theme),
+            buttons,
+        ))
+        .child(design::quiet(words::STANDING_WHY, theme))
 }

@@ -431,6 +431,7 @@ fn export_settings_screens() {
         "empty",
         "ready",
         "agents",
+        "agents-wide",
         "invite-loading",
         "invite-refused",
         "invite-ready",
@@ -447,6 +448,13 @@ fn export_settings_screens() {
                     cx.run_until_parked();
                     cx
                 }
+                "agents-wide" => {
+                    let mut cx = fixture("ready", dark);
+                    cx.simulate_resize(1280., 900.);
+                    cx.simulate_click("settings/nav/agents");
+                    cx.run_until_parked();
+                    cx
+                }
                 state => fixture(state, dark),
             };
             let theme = if dark { "dark" } else { "light" };
@@ -456,7 +464,11 @@ fn export_settings_screens() {
                 serde_json::to_vec(&cx.whole_frame()).unwrap(),
             )
             .unwrap();
-            manifest.push(serde_json::json!({"name":name,"theme":theme,"width":820,"height":1100,"how":"TestAppContext + FakeHost"}));
+            let (width, height) = match state {
+                "agents-wide" => (1280, 900),
+                _ => (820, 1100),
+            };
+            manifest.push(serde_json::json!({"name":name,"theme":theme,"width":width,"height":height,"how":"TestAppContext + FakeHost"}));
         }
     }
     std::fs::write(
@@ -587,14 +599,16 @@ fn a_field_is_named_apart_from_its_hint() {
     );
     let mut cx = fixture("ready", false);
     cx.simulate_click("settings/nav/agents");
+    cx.simulate_click("settings/agents/connect-row");
+    cx.run_until_parked();
+    assert_eq!(
+        named(&cx, "settings/agents/create/name"),
+        pair("Name the new agent", "Agent name")
+    );
+    cx.simulate_click("settings/agents/12/row");
     cx.simulate_click("settings/agents/12/rename");
     cx.run_until_parked();
     for (key, name, hint) in [
-        (
-            "settings/agents/create/name",
-            "Name the new agent",
-            "Agent name",
-        ),
         (
             "settings/agents/key/request",
             "Paste an agent's key request",
@@ -652,11 +666,13 @@ fn a_person_creates_an_agent_and_adds_its_key() {
         assert_eq!(op, identity::Op::CreateAgent { name: "Bot".into() });
         Ok(view::testing::applied(Vec::new()))
     });
+    cx.simulate_click("settings/agents/connect-row");
     cx.simulate_input("settings/agents/create/name", " Bot ");
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
     assert_eq!(cx.host().requests::<Submit<Identity>>().len(), 1);
 
+    cx.simulate_click("settings/agents/12/row");
     cx.simulate_input("settings/agents/key/request", "zz");
     cx.simulate_click("settings/agents/key/submit");
     cx.run_until_parked();
@@ -820,11 +836,28 @@ fn a_connected_agent_asks_for_its_key_next() {
     assert!(cx.has_text("Connect an external agent"), "{:?}", cx.texts());
     cx.host()
         .handle::<Submit<Identity>>(|_| Ok(view::testing::applied(view::methods::encode(&31u64))));
+    cx.simulate_click("settings/agents/connect-row");
     cx.simulate_input("settings/agents/create/name", "Pager");
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
     let asks = "Created account 31. On the agent's machine, sign a key request for account 31, then paste it here.";
     assert!(cx.has_text(asks), "{:?}", cx.texts());
+}
+
+#[test]
+fn picking_another_agent_drops_the_key_request_for_the_last() {
+    let mut cx = fixture("ready", false);
+    cx.simulate_click("settings/nav/agents");
+    cx.run_until_parked();
+    let why = "Paste the key request the agent's device shows.";
+    assert!(cx.has_text(why), "{:?}", cx.texts());
+    cx.simulate_click("settings/agents/12/key/open");
+    cx.run_until_parked();
+    assert!(!cx.has_text(why), "{:?}", cx.texts());
+    cx.simulate_click("settings/agents/connect-row");
+    cx.simulate_click("settings/agents/12/row");
+    cx.run_until_parked();
+    assert!(cx.has_text(why), "{:?}", cx.texts());
 }
 
 #[test]
@@ -853,6 +886,7 @@ fn an_agents_account_lists_its_agents_and_creates_one() {
         assert_eq!(op, identity::Op::CreateAgent { name: "Bot".into() });
         Ok(view::testing::applied(Vec::new()))
     });
+    cx.simulate_click("settings/agents/connect-row");
     cx.simulate_input("settings/agents/create/name", "Bot");
     cx.simulate_click("settings/agents/create/submit");
     cx.run_until_parked();
@@ -1257,7 +1291,10 @@ fn the_people_every_agent_answers_are_named_by_one_read() {
     }));
     cx.simulate_click("settings/nav/agents");
     cx.run_until_parked();
-    for text in ["Bob", "Eve", "account 9"] {
+    assert!(cx.has_text("Bob"), "{:?}", cx.texts());
+    cx.simulate_click("settings/agents/13/row");
+    cx.run_until_parked();
+    for text in ["Eve", "account 9"] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
     let asked = asked.borrow();

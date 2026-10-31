@@ -61,8 +61,10 @@ fn a_slash_files_a_channel_under_its_folder_by_its_first_slash() {
     for shown in [
         "general",
         "jobs",
-        "j-097 · channel folders",
-        "j-098 · board",
+        "j-097",
+        "channel folders",
+        "j-098",
+        "board",
         "b/c",
     ] {
         assert!(cx.has_text(shown), "{shown}: {:?}", cx.texts());
@@ -304,16 +306,12 @@ fn a_category_files_nothing_and_new_channels_carry_none() {
     );
 }
 
-// A folder's header reads `/` in the lead column, where a room row's `#` goes, then its name, and
-// its chevron ends the row: the name taking the slack, the chevron last.
 #[test]
-fn a_folders_header_leads_with_its_slash_and_its_chevron_ends_the_row() {
+fn a_folders_header_is_its_name_then_its_chevron() {
     let (cx, _) = desk(&[]);
-    assert!(cx.has_text("jobs") && cx.has_text("/"), "{:?}", cx.texts());
-    assert!(
-        !cx.has_text("jobs/"),
-        "the slash leads the row, not the name"
-    );
+    assert!(cx.has_text("jobs"), "{:?}", cx.texts());
+    assert!(!cx.has_text("jobs/"), "the folder's name alone");
+    assert!(!cx.has_text("/"), "no slash leads a folder");
     for row in [
         "chat-sidebar-folder-jobs",
         "chat-sidebar-folder-engineering",
@@ -327,7 +325,8 @@ fn a_folders_header_leads_with_its_slash_and_its_chevron_ends_the_row() {
             cx.find(&fold),
             "{row}'s chevron is its last part"
         );
-        let Some(wire::Node::Container(wire::ContainerNode { style, .. })) = children.get(1) else {
+        let Some(wire::Node::Container(wire::ContainerNode { style, .. })) = children.first()
+        else {
             panic!("{row}'s name is a container");
         };
         let grow = cx.styles()[*style].flex_grow;
@@ -335,10 +334,8 @@ fn a_folders_header_leads_with_its_slash_and_its_chevron_ends_the_row() {
     }
 }
 
-// A folder's header is flush with the rooms beside it, its name where theirs is; the rooms in it
-// start one lead column further in.
 #[test]
-fn a_folders_rooms_sit_one_lead_column_in_under_its_header() {
+fn a_folders_title_starts_its_row_and_its_rooms_sit_one_lead_column_in() {
     let (cx, _) = desk(&[]);
     let name_at = |row: &str| {
         let Some(wire::Node::Container(wire::ContainerNode { children, .. })) = cx.find(row) else {
@@ -350,7 +347,7 @@ fn a_folders_rooms_sit_one_lead_column_in_under_its_header() {
         })
     };
     assert_eq!(name_at("chat-sidebar-channel-general"), Some(1));
-    assert_eq!(name_at("chat-sidebar-folder-jobs"), Some(1));
+    assert_eq!(name_at("chat-sidebar-folder-jobs"), Some(0));
     assert_eq!(name_at("chat-sidebar-channel-j-097"), Some(2));
 }
 
@@ -424,26 +421,4 @@ fn the_phones_new_channel_page_chips_a_pasted_folder_too() {
         (text.as_str(), tokens),
         ("teams/ops/web", vec![chip_of("teams")])
     );
-}
-
-// A folder's header and the rooms under it lead with one column, the kit row's: the header's name
-// starts where the rooms' names do.
-#[test]
-fn a_folders_name_starts_where_its_rooms_names_do() {
-    let (cx, _) = desk(&[]);
-    let lead = |key: &str| {
-        let Some(wire::Node::Container(wire::ContainerNode { children, .. })) = cx.find(key) else {
-            panic!("{key} is a row");
-        };
-        let Some(wire::Node::Container(wire::ContainerNode { style, .. })) = children.first()
-        else {
-            panic!("{key} leads with a column");
-        };
-        let style = &cx.styles()[*style];
-        (style.size.width, style.flex_shrink)
-    };
-    let header = lead("chat-sidebar-folder-jobs");
-    assert!(header.0.is_some(), "the lead column has the kit's width");
-    assert_eq!(header, lead("chat-sidebar-channel-j-097"));
-    assert_eq!(header, lead("chat-sidebar-channel-general"));
 }
