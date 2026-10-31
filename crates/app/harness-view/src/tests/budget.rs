@@ -4,7 +4,7 @@
 use super::*;
 use harness::{AccountBudget, BudgetFact, BudgetReport, ServicePace, WindowOutlook};
 
-use crate::read::{Next, Ranked};
+use crate::read::{Next, Ranked, unread};
 use crate::ui::budget::{
     AccountState, Level, account_state, freshest, grouped, in_order, level, provider_of, stop_of,
 };
@@ -806,4 +806,48 @@ fn an_offered_account_harness_never_read_still_shows_last_as_a_resting_backup() 
     let order = [at("home"), at("zk-dev-1"), at("zk-dev-2")];
     assert!(order.iter().all(Option::is_some), "{shown:?}");
     assert!(order.is_sorted(), "backups last: {shown:?}");
+}
+
+#[test]
+fn an_account_offered_on_two_services_shows_once() {
+    let budget = report(vec![row(
+        "zk-codex",
+        "zk-dev-codex",
+        NOW,
+        vec![outlook("7d", 520_000, at(60), None)],
+    )]);
+    let lapsed = |service: &str, name: &str| {
+        let mut view = offered(service, name, 0);
+        view.offer.provider = 88;
+        view.offer.state = resources::OfferState::Lapsed;
+        view
+    };
+    let offers = vec![
+        lapsed("codex", "zk-dev-codex"),
+        offered("zk-codex", "zk-dev-codex", 0),
+        lapsed("codex", "zk-dev-codex-2"),
+        offered("zk-codex", "zk-dev-codex-2", 0),
+    ];
+    let added = unread(&budget.accounts, &offers);
+    let kept: Vec<(&str, &str)> = added
+        .iter()
+        .map(|row| (row.account.as_str(), row.service.as_str()))
+        .collect();
+    assert_eq!(
+        kept,
+        [("zk-dev-codex-2", "zk-codex")],
+        "one row per account, from the offer that is taking"
+    );
+    let net = Net {
+        budget,
+        offers,
+        routes: vec![routed(ANTHROPIC, &["codex", "zk-codex"])],
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    let shown = cx.texts();
+    let count = |word: &str| shown.iter().filter(|text| *text == word).count();
+    assert_eq!(count("zk-dev-codex"), 1, "{shown:?}");
+    assert_eq!(count("zk-dev-codex-2"), 1, "{shown:?}");
+    assert!(!cx.has_text("via codex"), "{shown:?}");
 }

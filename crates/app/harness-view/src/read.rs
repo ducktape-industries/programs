@@ -290,13 +290,15 @@ pub(crate) fn unread(
     offers: &[resources::OfferView],
 ) -> Vec<harness::AccountBudget> {
     let mut rows: Vec<harness::AccountBudget> = Vec::new();
-    for view in offers {
+    let mut taking_first: Vec<&resources::OfferView> = offers.iter().collect();
+    taking_first
+        .sort_by_key(|view| !(view.admitted && view.offer.state == resources::OfferState::Ready));
+    for view in taking_first {
         let offered = &view.offer.offer;
         let resources::Reach::Egress { service, .. } = &offered.reach else {
             continue;
         };
-        let same =
-            |row: &harness::AccountBudget| row.service == *service && row.account == offered.name;
+        let same = |row: &harness::AccountBudget| row.account == offered.name;
         if read.iter().any(same) || rows.iter().any(same) {
             continue;
         }
