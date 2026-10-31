@@ -206,8 +206,11 @@ the room's position and navigation stay unchanged.
 
 ## Long messages
 
-A message's body (`folds.rs`) draws shut to ten lines of its text in both shells, the rest
-clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
+Folding is the reader's setting, **Fold long messages**, off until they turn it on: the Chat
+settings gear (beside the search field on the desktop, in the rooms page's title row on the
+phone) opens its one row with the switch, and the choice is kept on the device (`kept.rs`,
+`fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
+shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
 only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
 sources. Pictures, galleries, files, quoted messages, page and code cards and specs
 (`Piece::folds`) always draw whole, and count no line. Each run of text between them is its own
