@@ -175,6 +175,7 @@ pub(crate) struct Budgeted {
     pub next: Vec<Next>,
     pub placed: Vec<harness::PlacedTurn>,
     pub tiers: Vec<Ranked>,
+    pub unread: Vec<harness::AccountBudget>,
 }
 
 #[derive(PartialEq)]
@@ -274,6 +275,7 @@ pub(crate) async fn budget(
         });
     }
     Ok(Budgeted {
+        unread: unread(&report.budget.accounts, &offers),
         report,
         routes,
         offers,
@@ -281,6 +283,39 @@ pub(crate) async fn budget(
         placed,
         tiers,
     })
+}
+
+pub(crate) fn unread(
+    read: &[harness::AccountBudget],
+    offers: &[resources::OfferView],
+) -> Vec<harness::AccountBudget> {
+    let mut rows: Vec<harness::AccountBudget> = Vec::new();
+    let mut taking_first: Vec<&resources::OfferView> = offers.iter().collect();
+    taking_first
+        .sort_by_key(|view| !(view.admitted && view.offer.state == resources::OfferState::Ready));
+    for view in taking_first {
+        let offered = &view.offer.offer;
+        let resources::Reach::Egress { service, .. } = &offered.reach else {
+            continue;
+        };
+        let same = |row: &harness::AccountBudget| row.account == offered.name;
+        if read.iter().any(same) || rows.iter().any(same) {
+            continue;
+        }
+        rows.push(harness::AccountBudget {
+            service: service.clone(),
+            account: offered.name.clone(),
+            label: Some(offered.name.clone()),
+            organization: None,
+            status: None,
+            fallback: None,
+            error: None,
+            height: 0,
+            time: 0,
+            windows: Vec::new(),
+        });
+    }
+    rows
 }
 
 /// How many member nodes the chain would elect for `service` now.

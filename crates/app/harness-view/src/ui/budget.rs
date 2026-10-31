@@ -1,6 +1,6 @@
-//! The model budget atop the agents: one row per model account from its freshest read, grouped by
-//! its provider in the order resources places calls (tier, then name), each with Pick's next choice,
-//! whether it is offered or resting at its stop, the calls placed on it, its windows and that stop.
+//! The model budget atop the agents: one row per model account, from its freshest read or else its
+//! offer, grouped by its provider in the order resources places calls (tier, then name), each with
+//! Pick's next choice, whether it is offered or resting at its stop, its calls, windows and stop.
 use harness::{
     AccountBudget, BudgetFact, PlacedTurn, ProviderRouteRow, WHOLE_WINDOW, WindowOutlook,
 };
@@ -282,7 +282,8 @@ pub(crate) fn strip(view: &Agents, theme: &Theme, ladder: &Ladder) -> Option<Sta
     let report = &read.report.budget;
     let roster = view.roster.ready();
     let now = roster.map_or(report.time, |roster| roster.now.max(report.time));
-    let rows = freshest(&report.accounts);
+    let mut rows = freshest(&report.accounts);
+    rows.extend(&read.unread);
     let name = |agent: u64| match roster {
         Some(roster) => roster.name(agent),
         None => format!("account {agent}"),
