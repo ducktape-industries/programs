@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
-use abi::role::identity::AccountNumber;
+use abi::role::identity::{AccountNumber, Kind};
 use chat::{ChannelInfo, MsgRow, Query, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -420,27 +420,249 @@ impl ReadTool for Search {
 }
 
 #[derive(Deserialize)]
+struct PostInput {
+    channel: String,
+    text: Option<String>,
+    reply_to: Option<u64>,
+    #[serde(default)]
+    citations: Vec<chat::Citation>,
+    ask: Option<AskInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "PostInput")]
 pub(crate) struct PostArgs {
     channel: String,
     text: String,
     reply_to: Option<u64>,
-    #[serde(default)]
     citations: Vec<chat::Citation>,
+    ask: Option<chat::asking::Ask>,
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+impl TryFrom<PostInput> for PostArgs {
+    type Error = String;
+
+    fn try_from(input: PostInput) -> Result<Self, String> {
+        let ask = input.ask.map(AskInput::checked).transpose()?;
+        let says_nothing = input.text.is_none() && ask.is_none();
+        if says_nothing {
+            return Err("a post gives text, an ask or both".into());
+        }
+        Ok(PostArgs {
+            channel: input.channel,
+            text: input.text.unwrap_or_default(),
+            reply_to: input.reply_to,
+            citations: input.citations,
+            ask,
+        })
+    }
+}
+
+/// How a post goes up.
+enum Put {
+    /// As an ask to these accounts.
+    Ask(Vec<AccountNumber>),
+    /// Plain, though it names a person and asks something after its first line.
+    QuestionNotFirst,
+    /// Plain, though its first line asks a person: the numbered lines under it don't read as options.
+    OptionsUnread,
+    /// Plain.
+    Plain,
+}
+
+const QUESTION_NOT_FIRST: &str = "Not posted as an ask: put the question first. A post whose first line is the person's <@N> mention and then one line of question ending in ? goes up as an ask in their open asks.";
+
+const OPTIONS_UNREAD: &str = "Not posted as an ask: the numbered lines right under its question read as its options, and an ask offers 2 to 4 of them numbered from 1. Put a line of other words before a list that isn't options, or give the choices as ask.";
+
+/// What a post's first line makes of it.
+enum Head {
+    /// Not mentions of a person and then a question.
+    NoQuestionToAPerson,
+    /// A question to a person whose numbered lines under it don't read as its options.
+    OptionsUnread,
+    /// An ask: its blocks tagged, and the accounts asked.
+    Ask(Vec<chat::Block>, Vec<AccountNumber>),
+}
+
+fn mentioned(span: &chat::Span) -> Option<AccountNumber> {
+    span.marks.iter().find_map(|mark| match mark {
+        chat::Mark::Mention(chat::Principal::Account(number)) => Some(*number),
+        _ => None,
+    })
+}
+
+fn worded(span: &chat::Span) -> bool {
+    (span.marks.iter()).all(|mark| matches!(mark, chat::Mark::Bold | chat::Mark::Italic))
+}
+
+fn paragraph_spans(blocks: &[chat::Block]) -> impl Iterator<Item = &chat::Span> {
+    blocks.iter().flat_map(|block| match block {
+        chat::Block::Paragraph(spans) => spans.as_slice(),
+        _ => [].as_slice(),
+    })
+}
+
+fn people_named(ctx: &QueryCtx, blocks: &[chat::Block]) -> Result<BTreeSet<AccountNumber>, Error> {
+    let named: BTreeSet<AccountNumber> = paragraph_spans(blocks).filter_map(mentioned).collect();
+    let mut people = BTreeSet::new();
+    for account in named {
+        let profile = crate::agents::profile(ctx, account)?;
+        if profile.is_some_and(|profile| matches!(profile.kind, Kind::User)) {
+            people.insert(account);
+        }
+    }
+    Ok(people)
+}
+
+fn tagged_as_ask(said: &[chat::Block], people: &BTreeSet<AccountNumber>) -> Head {
+    let Some((chat::Block::Paragraph(head), rest)) = said.split_first() else {
+        return Head::NoQuestionToAPerson;
+    };
+    let mentions_end = (head.iter())
+        .position(|span| mentioned(span).is_none() && !span.text.trim().is_empty())
+        .unwrap_or(head.len());
+    let to: Vec<AccountNumber> = head[..mentions_end].iter().filter_map(mentioned).collect();
+    let words: String = head[mentions_end..]
+        .iter()
+        .map(|span| span.text.as_str())
+        .collect();
+    let puts_it_to_a_person = to.iter().any(|account| people.contains(account));
+    let asks_a_person = puts_it_to_a_person && words.trim_end().ends_with('?');
+    if !asks_a_person {
+        return Head::NoQuestionToAPerson;
+    }
+    let mut tagged_head = head.clone();
+    tagged_head.push(chat::Span::plain(format!(" #{}", chat::asking::TAG)));
+    let tagged = [vec![chat::Block::Paragraph(tagged_head)], rest.to_vec()].concat();
+    match chat::asking::read(&tagged) {
+        Some(ask) => Head::Ask(tagged, ask.to),
+        None => Head::OptionsUnread,
+    }
+}
+
+fn put(said: Vec<chat::Block>, people: &BTreeSet<AccountNumber>) -> (Vec<chat::Block>, Put) {
+    if let Some(ask) = chat::asking::read(&said) {
+        return (said, Put::Ask(ask.to));
+    }
+    match tagged_as_ask(&said, people) {
+        Head::Ask(tagged, to) => return (tagged, Put::Ask(to)),
+        Head::OptionsUnread => return (said, Put::OptionsUnread),
+        Head::NoQuestionToAPerson => {}
+    }
+    let names_a_person =
+        (paragraph_spans(&said).filter_map(mentioned)).any(|account| people.contains(&account));
+    let asks_something =
+        (paragraph_spans(&said).filter(|span| worded(span))).any(|span| span.text.contains('?'));
+    let question_not_first = names_a_person && asks_something;
+    match question_not_first {
+        true => (said, Put::QuestionNotFirst),
+        false => (said, Put::Plain),
+    }
+}
+
+fn shaped(ctx: &QueryCtx, args: &PostArgs) -> Result<(Vec<chat::Block>, Put), Error> {
+    let says_only_the_ask = args.ask.is_some() && args.text.trim().is_empty();
+    let said = match says_only_the_ask {
+        true => Vec::new(),
+        false => chat::citations::normalize(&chat::parse_message(&args.text), &args.citations),
+    };
+    if let Some(ask) = &args.ask {
+        let asked = chat::asking::blocks(ask);
+        let alone = chat::asking::read(&asked);
+        let together = [asked.clone(), said.clone()].concat();
+        let reads_as_the_ask = chat::asking::read(&together) == alone;
+        let blocks = match reads_as_the_ask {
+            true => together,
+            false => [asked, vec![chat::Block::Divider], said].concat(),
+        };
+        return Ok((blocks, Put::Ask(ask.to.clone())));
+    }
+    let people = people_named(ctx, &said)?;
+    Ok(put(said, &people))
+}
+
+pub(crate) fn noted(ctx: &QueryCtx, input: &Value) -> Option<String> {
+    let args: PostArgs = serde_json::from_value(input.clone()).ok()?;
+    let (_, put) = shaped(ctx, &args).ok()?;
+    match put {
+        Put::Ask(to) => {
+            let to: Vec<String> = to.iter().map(|account| format!("<@{account}>")).collect();
+            Some(format!(
+                "It goes up as an ask to {}: it stays in their open asks until they reply in its thread.",
+                to.join(" ")
+            ))
+        }
+        Put::QuestionNotFirst => Some(QUESTION_NOT_FIRST.to_owned()),
+        Put::OptionsUnread => Some(OPTIONS_UNREAD.to_owned()),
+        Put::Plain => None,
+    }
+}
+
+#[derive(Deserialize)]
+struct ChoiceInput {
+    label: String,
+    detail: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AskInput {
+    to: Vec<AccountNumber>,
+    question: String,
+    options: Option<Vec<ChoiceInput>>,
+    default: Option<usize>,
+}
+
+impl AskInput {
+    fn checked(self) -> Result<chat::asking::Ask, String> {
+        let options = (self.options.unwrap_or_default().into_iter())
+            .map(|choice| chat::asking::Choice {
+                label: choice.label,
+                detail: choice.detail.unwrap_or_default(),
+            })
+            .collect();
+        let ask = chat::asking::Ask {
+            to: self.to,
+            question: self.question,
+            options,
+            default: self.default,
+        };
+        chat::asking::check(&ask)?;
+        Ok(ask)
+    }
+}
+
+fn ask_schema() -> Value {
+    let mut schema = object(
+        json!({
+            "to": { "type": "array", "items": { "type": "integer" }, "description": "the account numbers asked, at least one" },
+            "question": { "type": "string", "description": "the question, one line" },
+            "options": {
+                "type": "array",
+                "description": "none for an open question, else 2 to 4 answers to pick from, each label told apart from the others",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "label": { "type": "string", "description": "the answer, one line" },
+                        "detail": { "type": "string", "description": "what picking it means, one line" }
+                    },
+                    "required": ["label"],
+                    "additionalProperties": false
+                }
+            },
+            "default": { "type": "integer", "description": "the option you go on with unless they pick another, counted from 0" },
+        }),
+        &["to", "question"],
+    );
+    schema["description"] = json!(
+        "a question put to people, posted first as an ask; a malformed one is refused, never posted"
+    );
+    schema
+}
+
 struct Posted {
     channel: String,
     reply_to: Option<u64>,
-    text: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    citations: Vec<chat::Citation>,
-}
-
-impl Posted {
-    fn blocks(&self) -> Vec<chat::Block> {
-        chat::citations::normalize(&chat::parse_message(&self.text), &self.citations)
-    }
+    blocks: Vec<chat::Block>,
 }
 
 pub(crate) fn message_id(thread: u64, call: &str) -> String {
@@ -467,7 +689,7 @@ fn post(message_id: String, posted: &Posted) -> Write {
     let op = chat::Op::PostMessage {
         channel_id: posted.channel.clone(),
         message_id,
-        blocks: posted.blocks(),
+        blocks: posted.blocks.clone(),
         thread: posted.reply_to,
     };
     Write {
@@ -481,7 +703,7 @@ fn edit(row: &MsgRow, posted: &Posted) -> Write {
     let op = chat::Op::EditMessage {
         channel_id: row.channel_id.clone(),
         seq: row.seq,
-        blocks: posted.blocks(),
+        blocks: posted.blocks.clone(),
         base_rev: None,
     };
     Write {
@@ -522,7 +744,7 @@ pub(crate) struct Post;
 impl Tool for Post {
     const NAME: &'static str = "chat_post";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Message citations must carry duck://<network-label>-<salt>/chat/<channel-id>/<seq> links (plain or Markdown targets); construct them from the known network, channel id and seq without a lookup. Bare message references are refused. Cite code as a duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> link with the full commit id, never pasted: a code block over 10 lines is refused. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text.";
+    const DESCRIPTION: &'static str = "Post a message to a chat channel, or a reply in a message's thread. Markdown works; `<@N>` mentions account N, and `@name` mentions the one account named so. The message is yours, and chat allows it where it allows your account. Message citations must carry duck://<network-label>-<salt>/chat/<channel-id>/<seq> links (plain or Markdown targets); construct them from the known network, channel id and seq without a lookup. Bare message references are refused. Cite code as a duck://<network-label>-<salt>/forge/<repo>/blob/<commit>/<path>/L<first>-L<last> link with the full commit id, never pasted: a code block over 10 lines is refused. To give a result first and fold its explanation under it, as a report or a discussion does, put the explanation between a `<details>` line and a `</details>` line, with a `<summary>label</summary>` line right after `<details>`: readers see the text above it and the label, and open the rest. It lands whole once you finish it, and your draft shows where it goes as soon as channel and reply_to are given, then its text as you write it, so give channel and reply_to before text. A post whose first line is mentions of people (`<@N>`, not agents) and then one line of question ending in ? goes up as an ask: chat lists it in their open asks until they reply in its thread. For a question with choices give ask (to, question, 2 to 4 options, default): the ask comes first and text, if any, follows it, and a reply that is an option's number or label picks it.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = PostArgs;
@@ -552,24 +774,25 @@ impl Tool for Post {
                         "additionalProperties": false
                     }
                 },
+                "ask": ask_schema(),
             }),
-            &["channel", "text"],
+            &["channel"],
         )
     }
 
     fn run(ctx: &ExecCtx, seat: &Seat, args: PostArgs) -> Result<Run, Error> {
+        let (blocks, _) = shaped(ctx, &args)?;
         let posted = Posted {
             channel: args.channel,
             reply_to: args.reply_to,
-            text: args.text,
-            citations: args.citations,
+            blocks,
         };
         let own = message_id(seat.thread, seat.call);
         let Some(row) = standing(ctx, seat, own.clone())? else {
             return Ok(Run::Write(vec![post(own, &posted)]));
         };
         let same_place = row.channel_id == posted.channel && row.thread == posted.reply_to;
-        let same_text = row.blocks == posted.blocks();
+        let same_text = row.blocks == posted.blocks;
         match (same_place, same_text) {
             (true, true) => Ok(Run::Done(json!({ "ok": true }))),
             (true, false) => Ok(Run::Write(vec![edit(&row, &posted)])),

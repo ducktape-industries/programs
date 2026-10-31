@@ -1,6 +1,6 @@
 //! An ask: a question put to accounts, open or with two to four options and perhaps a default its
 //! asker goes on with, as one message of ordinary blocks every reader shows as text. `blocks` writes it,
-//! `read` finds one in a message (typed by hand too), and `answer` reads a reply's words as an option.
+//! `read` finds one in a message or the text under a notice (typed by hand too), and `answer` reads a reply's words as an option.
 use std::ops::RangeInclusive;
 
 use crate::text::fold;
@@ -120,7 +120,11 @@ pub fn blocks(ask: &Ask) -> Vec<Block> {
 }
 
 pub fn read(blocks: &[Block]) -> Option<Ask> {
-    let [Block::Paragraph(head), rest @ ..] = blocks else {
+    let said = match blocks {
+        [Block::Notice(_), said @ ..] => said,
+        _ => blocks,
+    };
+    let [Block::Paragraph(head), rest @ ..] = said else {
         return None;
     };
     let (to, question) = header(head)?;
