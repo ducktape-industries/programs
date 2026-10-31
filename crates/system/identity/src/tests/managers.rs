@@ -47,7 +47,7 @@ fn cleared(store: &MockHost, number: u64) {
     );
 }
 
-fn writers(store: &MockHost, number: u64) -> ::program::Writers {
+pub(super) fn writers(store: &MockHost, number: u64) -> ::program::Writers {
     let ctx = store.query(env(Origin::Root, None, 100));
     abi::role::access::writers::<::program::Error>(
         &crate::account_key(number),
