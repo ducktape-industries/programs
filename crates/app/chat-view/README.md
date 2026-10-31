@@ -206,11 +206,19 @@ the room's position and navigation stay unchanged.
 
 ## Long messages
 
-A message's body (`folds.rs`) draws shut to six lines of body text in both shells, the rest
-clipped, until its Show more opens it whole; Show less shuts it again. The body's natural
-height is the host's to measure (a sensor under the clip): a message measured taller than six
-lines gets the toggle, one that fits has none, and a message drawn before layout is already
-shut so nothing jumps when the toggle comes. Open and measured are per pane and per message,
+Folding is the reader's setting, **Fold long messages**, off until they turn it on: the Chat
+settings gear (beside the search field on the desktop, in the rooms page's title row on the
+phone) opens a small Chat settings popover under it (a sheet on the phone) holding the switch,
+with nothing around it moving, and the choice is kept on the device (`kept.rs`,
+`fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
+shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
+only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
+sources. Pictures, galleries, files, quoted messages, page and code cards and specs
+(`Piece::folds`) always draw whole, and count no line. Each run of text between them is its own
+clip with a sensor under it measuring its natural height; the ten lines are shared down the runs
+in order, so a run past them shuts to nothing while the whole pieces around it still draw. A
+message whose text is measured taller than ten lines gets the toggle, one that fits has none, and
+a message drawn before layout is already shut so nothing jumps when the toggle comes. Open and measured are per pane and per message,
 kept for the session. The current Find match draws whole while it is current. Program posts
 never fold.
 
@@ -230,7 +238,7 @@ through chat's paginated `Quotes` batch query. Author/excerpt data is reader-sco
 never draft persistence or destination storage. Missing, deleted and unreadable sources say
 unavailable; they never substitute nearby text. A resolved quote draws as a card
 (`quoting::card`): its author, the link to the source, over the source's own blocks drawn as
-any message's are, shut to three lines until Show all opens it (Show less shuts it). Source changes reread previews without hiding the previous result while the query is pending;
+any message's are, whole: the message's own fold is the only one it has. Source changes reread previews without hiding the previous result while the query is pending;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 

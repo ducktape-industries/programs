@@ -1,6 +1,7 @@
 //! What chat keeps on this device between runs (`store`), per network by the host and per
 //! reader by the key: the read cursors (the unread dots, the notifier's counts), the recent
-//! reactions and skin tone, the folders the reader closed, the rooms opened here and the spec ops settled.
+//! reactions and skin tone, the folders the reader closed, the rooms opened here, the spec ops
+//! settled and whether long messages fold.
 use std::collections::BTreeSet;
 
 use view::prelude::*;
@@ -15,6 +16,7 @@ const OPENED: &str = "opened";
 const FOLDERS: &str = "folders";
 const ORDER: &str = "order";
 const SETTLED: &str = "settled";
+const FOLDING: &str = "fold";
 
 impl Chat {
     fn reads_key(&self) -> Option<String> {
@@ -57,6 +59,15 @@ impl Chat {
                 cx.notify();
             }
             Err(refusal) => cx.log_refused("the closed folders", &refusal),
+        })
+        .detach();
+        let folding = store::get::<bool>(&cx.host(), FOLDING);
+        cx.land(folding, |chat, folding, cx| match folding {
+            Ok(on) => {
+                chat.folds.on = on.unwrap_or_default();
+                cx.notify();
+            }
+            Err(refusal) => cx.log_refused("the fold setting", &refusal),
         })
         .detach();
         self.load_opened(cx);
@@ -156,6 +167,10 @@ impl Chat {
 
     pub(crate) fn save_folders(&self, cx: &mut Context<Self>) {
         store::set(&cx.host(), FOLDERS, Some(&self.closed_folders));
+    }
+
+    pub(crate) fn save_folding(&self, cx: &mut Context<Self>) {
+        store::set(&cx.host(), FOLDING, Some(&self.folds.on));
     }
 
     fn settled_key(&self) -> Option<String> {

@@ -214,24 +214,16 @@ fn a_quoted_message_draws_its_own_blocks_shut_and_opens_on_a_press() {
             "a quote inside the card draws as its link line, not as another card"
         );
         assert!(
-            !view.read(|chat| chat.quote_open(key)),
-            "a quote starts shut"
+            cx.find(&format!("{key}-more")).is_none(),
+            "a quote has no fold of its own"
         );
-        cx.simulate_click(&format!("{key}-more"));
-        cx.run_until_parked();
-        assert!(view.read(|chat| chat.quote_open(key)), "a press opens it");
-        cx.simulate_click(&format!("{key}-more"));
-        cx.run_until_parked();
-        assert!(!view.read(|chat| chat.quote_open(key)), "another shuts it");
-        cx.simulate_click(&format!("{key}-more"));
-        cx.run_until_parked();
-        cx.update(&view, |chat, window, cx| {
-            chat.quote_message(Pane::Timeline, 2, window, cx)
-        });
-        cx.run_until_parked();
         assert!(
-            view.read(|chat| chat.quote_open(key)),
-            "quoting another message leaves an open card open"
+            cx.find("chat-message-m2-fold-0").is_none(),
+            "a quoted message is no text for its message to fold"
+        );
+        assert!(
+            cx.style(&format!("{key}-quoted")).max_size.height.is_none(),
+            "a quote draws whole inside its message"
         );
     }
 }

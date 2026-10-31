@@ -32,12 +32,12 @@ pub(super) fn blocks(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     if message.blocks.is_empty() {
         let text = div()
             .id(format!("chat-message-{}-text", message.id))
             .child(message.body.clone());
-        return vec![text.into_any_element()];
+        return vec![(true, text.into_any_element())];
     }
     let key = format!("chat-message-{}", message.id);
     let whose = Whose {
@@ -61,6 +61,9 @@ pub(crate) fn drawn(
         holder: None,
     };
     whose_drawn(chat, key, blocks, whose, cx, theme, ladder)
+        .into_iter()
+        .map(|(_, block)| block)
+        .collect()
 }
 
 fn whose_drawn(
@@ -71,7 +74,7 @@ fn whose_drawn(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Vec<AnyElement> {
+) -> Vec<(bool, AnyElement)> {
     let empty = Names::empty();
     let names = chat.names.ready().unwrap_or(&empty);
     let sites = |file: &chat::message::Attachment| chat.holds_a_site(file);
@@ -79,7 +82,8 @@ fn whose_drawn(
         .into_iter()
         .map(|(index, piece)| {
             let id = format!("{key}-block-{index}");
-            match piece {
+            let folds = piece.folds(chat);
+            let drawn = match piece {
                 Piece::Chat(block) => block_view(chat, id, block, whose.holder, cx, theme, ladder),
                 Piece::Gallery(files) => crate::ui::attachment::gallery::view(
                     chat,
@@ -109,7 +113,8 @@ fn whose_drawn(
                 Piece::Markdown(block) => {
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)
                 }
-            }
+            };
+            (folds, drawn)
         })
         .collect()
 }
@@ -178,7 +183,7 @@ fn block_view(
                     ),
                     None => Vec::new(),
                 };
-                crate::quoting::card(chat, &id, (link, row), body, cx, theme, ladder)
+                crate::quoting::card(chat, &id, (link, row), body, cx, theme)
             }
             None => div()
                 .border_l_2()

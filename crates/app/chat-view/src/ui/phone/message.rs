@@ -351,12 +351,9 @@ fn body(
         ],
         (Some(post), false) => vec![program_line(chat, message, post, cx, theme)],
         (None, false) => {
-            let column = div()
-                .flex()
-                .flex_col()
-                .gap(design::space::XXS)
-                .children(rich::blocks(chat, message, pane, cx, theme, ladder));
-            vec![crate::folds::body(chat, pane, message, column, cx)]
+            let pieces = rich::blocks(chat, message, pane, cx, theme, ladder);
+            let column = || div().flex().flex_col().gap(design::space::XXS);
+            vec![crate::folds::body(chat, pane, message, pieces, column, cx)]
         }
     };
     let fold = crate::folds::toggle(chat, pane, message).map(|said| {
