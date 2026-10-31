@@ -50,7 +50,7 @@ pub(crate) enum AccountState {
 }
 
 pub(crate) fn ended(window: &WindowOutlook, now: u64) -> bool {
-    now >= window.reset.saturating_mul(1000)
+    window.reset != 0 && now >= window.reset.saturating_mul(1000)
 }
 
 pub(crate) fn shown_used(window: &WindowOutlook, now: u64) -> u64 {
