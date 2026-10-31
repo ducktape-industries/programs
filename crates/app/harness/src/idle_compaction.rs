@@ -115,9 +115,9 @@ fn idle(ctx: &QueryCtx, row: &ThreadRow) -> Result<bool, Error> {
     let nothing_held = row.held == 0;
     let large =
         matches!(row.context, Context::Measured(tokens) if tokens >= IDLE_COMPACTION_TOKENS);
-    let cached_by_anthropic = ASKED
-        .get(ctx, &row.id)?
-        .is_some_and(|lane| lane.provider == model_wire::anthropic::PROVIDER);
+    let cached_by_anthropic = ASKED.get(ctx, &row.id)?.is_some_and(|lane| {
+        crate::providers::spoken(&lane.provider) == model_wire::anthropic::PROVIDER
+    });
     let a_wait_is_armed = !ARMED.scan(ctx, ARMED.prefix_of(&row.id))?.is_empty();
     let a_stream_is_watched = !STREAMING
         .scan(ctx, STREAMING.prefix_of(&row.id))?

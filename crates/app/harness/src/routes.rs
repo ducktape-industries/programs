@@ -155,7 +155,8 @@ pub(crate) fn pick(
             let mut open = Vec::new();
             for entry in &reach.services {
                 let listed = [entry.service.as_str()];
-                if let Some(refused) = crate::providers::refused_to(ctx, listed, manager)? {
+                let refused = crate::providers::refused_to(ctx, listed, thread.agent, manager)?;
+                if let Some(refused) = refused {
                     kept.get_or_insert(refused);
                     continue;
                 }

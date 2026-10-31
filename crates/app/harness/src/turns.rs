@@ -464,7 +464,7 @@ fn lanes(ctx: &ExecCtx, thread: u64, wire: Wire, frames: &[Frame]) -> Result<Lan
             None => (None, None),
         };
         let lane = model_wire::Lane {
-            provider: lane.provider,
+            provider: crate::providers::spoken(&lane.provider).to_owned(),
             model: lane.model,
             service,
             account,
@@ -1128,7 +1128,8 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     let (pick, spoken) = match routes::pick(ctx, thread, &model, agent.manager)? {
         Picked::Chosen(pick, spoken) => {
             let chosen = [pick.service.as_str()];
-            if let Some(refused) = crate::providers::refused_to(ctx, chosen, agent.manager)? {
+            let refused = crate::providers::refused_to(ctx, chosen, thread.agent, agent.manager)?;
+            if let Some(refused) = refused {
                 give_up(ctx, thread, refused)?;
                 return Ok(None);
             }

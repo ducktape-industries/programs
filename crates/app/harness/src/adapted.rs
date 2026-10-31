@@ -53,6 +53,7 @@ pub(crate) async fn spell(
     parts: &[BlobId],
     target: &model_wire::Target,
 ) -> Result<Spelling, Error> {
+    let provider = crate::providers::spoken(provider);
     let ask = match crate::wire::harness::awaited(head) {
         Some(Awaited::Window { name }) => Ask::Model { name },
         Some(Awaited::Summary) => Ask::Summary,
@@ -198,6 +199,7 @@ pub(crate) fn answered(
     spelled: &Spelled,
     mut response: http::Response,
 ) -> Result<http::Response, Error> {
+    let provider = crate::providers::spoken(provider);
     let budget = Query::Budget {
         provider: provider.to_owned(),
         headers: response.headers.clone(),

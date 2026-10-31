@@ -303,3 +303,110 @@ fn an_open_service_down_beside_a_kept_one_waits_as_unserved_not_kept() {
     });
     assert!(retried, "{told:?}");
 }
+
+fn shared(
+    chain: &MockChain,
+    key: &[u8],
+    service: &str,
+    accounts: Vec<AccountNumber>,
+) -> Result<Vec<u8>, Error> {
+    let op = Op::ShareService {
+        service: service.into(),
+        accounts,
+    };
+    chain.submit(signed(key), PROGRAM, &op)
+}
+
+#[test]
+fn a_kept_service_serves_the_agents_of_an_account_its_owner_names() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relays(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    assert!(
+        shared(chain, ADA, BO_RELAY, vec![world.ada]).is_err(),
+        "only Bo names whom Bo's service serves"
+    );
+    shared(chain, BO, BO_RELAY, vec![world.ada, world.ada]).unwrap();
+    let asked = Query::ServiceKept {
+        service: BO_RELAY.into(),
+        page: crate::PageRequest {
+            after: None,
+            limit: None,
+        },
+    };
+    let Reply::ServiceKept(kept) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers what a service keeps")
+    };
+    assert_eq!(
+        (kept.managed_only, kept.shares.items),
+        (true, vec![world.ada])
+    );
+    shared(chain, BO, BO_RELAY, vec![world.bo]).unwrap();
+    let Reply::ServiceKept(replaced) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("harness answers what a service keeps")
+    };
+    assert_eq!(
+        replaced.shares.items,
+        vec![world.bo],
+        "a list replaces the last"
+    );
+    shared(chain, BO, BO_RELAY, vec![world.ada]).unwrap();
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(
+        !assigned(chain, BO_RELAY).is_empty(),
+        "the named account's agent asks it"
+    );
+    assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
+}
+
+#[test]
+fn a_kept_service_named_for_nobody_again_keeps_the_account_out() {
+    let world = world();
+    let chain = &world.chain;
+    bo_relays(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    shared(chain, BO, BO_RELAY, vec![world.ada]).unwrap();
+    shared(chain, BO, BO_RELAY, Vec::new()).unwrap();
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(assigned(chain, BO_RELAY).is_empty(), "no model is asked");
+    assert!(kept_from(&world, thread), "{:?}", notices(chain, thread));
+}
+
+#[test]
+fn a_route_named_for_a_label_speaks_the_wire_of_the_provider_it_names_first() {
+    let mut world = world();
+    let seated = model_adapter::PROGRAM;
+    world.chain.seat::<model_adapter::ModelAdapter>(seated);
+    let chain = &world.chain;
+    let labelled = "anthropic.ada";
+    routed(chain, labelled, &[(SERVICE, Wire::Adapted)]).unwrap();
+    provided(chain, labelled);
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    let (request, _) = open_request(chain);
+    let info = json!({ "type": "model", "id": MODEL, "max_input_tokens": WINDOW });
+    answer(chain, request.id, Answer::Output(response(200, info)));
+    chain.answer_reads().unwrap();
+    chain.at(3, 0);
+    let (request, head) = open_request(chain);
+    assert_eq!(path(&head), "/v1/messages");
+    let said = reply(json!([{ "type": "text", "text": "Hi." }]), "end_turn", 1000);
+    answer(chain, request.id, Answer::Output(said));
+    chain.at(4, 0);
+    let turned = frames(chain, thread)
+        .iter()
+        .any(|body| matches!(body, Body::Turn { .. }));
+    assert!(turned, "{:?}", notices(chain, thread));
+    let learnt = configured(chain, world.agent);
+    let windowed = matches!(
+        learnt,
+        Configured::Routed {
+            window: Window::Tokens(WINDOW),
+            ..
+        }
+    );
+    assert!(windowed, "{learnt:?}");
+}

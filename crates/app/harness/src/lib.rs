@@ -231,6 +231,11 @@ pub enum Op {
     FillUsageStats { limit: u64 },
     #[tool_op(description = "Keep an egress service for the agents its owner manages (managed_only true), or open it to every agent again (false): through whatever route names it, an agent another account manages asks it no model and is told why. The service's owner in egress only.", example = examples::serve_managed)]
     ServeManaged { service: String, managed_only: bool },
+    #[tool_op(description = "Name the accounts, beside the agents its owner manages, that may ask a service its owner keeps (ServeManaged): an agent named, and every agent an account named manages. Replaces the list; an empty list names none. The service's owner in egress only.", example = examples::share_service)]
+    ShareService {
+        service: String,
+        accounts: Vec<AccountNumber>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -320,6 +325,13 @@ pub struct ProviderRouteRow {
     pub provider: String,
     pub owner: AccountNumber,
     pub services: Vec<RouteService>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct ServiceKept {
+    pub service: String,
+    pub managed_only: bool,
+    pub shares: PageResponse<AccountNumber>,
 }
 
 // how an agent's model is reached, as its configuration and its provider's route say
@@ -1513,6 +1525,10 @@ pub enum Query {
         call: String,
         reply: BlobId,
     },
+    #[ask(Reply::ServiceKept(ServiceKept))]
+    #[reads(state::MANAGED_SERVICES, state::SHARED_SERVICES)]
+    #[tool_query(description = "Whether a service's owner keeps it for the agents they manage (ServeManaged), and a page of the accounts it names beside them (ShareService), by account number.", example = examples::service_kept)]
+    ServiceKept { service: String, page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1564,6 +1580,7 @@ pub enum Reply {
     UsageStats(UsageStats),
     UsageCalls(UsagePage),
     Context(Option<ContextReport>),
+    ServiceKept(ServiceKept),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1821,6 +1838,13 @@ pub fn describe(op: &Op) -> describe::Description {
             };
             (title, vec![field("service", Value::text(service))])
         }
+        Op::ShareService { service, accounts } => (
+            format!("Share service {service} with {} accounts", accounts.len()),
+            vec![
+                field("service", Value::text(service)),
+                field("accounts", Value::count(accounts.len() as u64)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1887,6 +1911,7 @@ fn op_variants_only_append() {
             "Record",
             "FillUsageStats",
             "ServeManaged",
+            "ShareService",
         ]
     );
 }
@@ -1960,6 +1985,7 @@ fn query_variants_only_append() {
             "UsageCalls",
             "Context",
             "Replied",
+            "ServiceKept",
         ]
     );
 }

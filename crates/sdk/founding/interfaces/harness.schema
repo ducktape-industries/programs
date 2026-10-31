@@ -3440,6 +3440,11 @@
               54,
               "ServeManaged",
               "Op__ServeManaged"
+            ],
+            [
+              55,
+              "ShareService",
+              "Op__ShareService"
             ]
           ]
         }
@@ -3967,6 +3972,25 @@
       }
     ],
     [
+      "Op__ShareService",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "accounts",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__StoreTranscripts",
       {
         "struct": {
@@ -4330,6 +4354,26 @@
               1,
               "Some",
               "Partial"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Place>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Place"
             ]
           ]
         }
@@ -5380,6 +5424,29 @@
       }
     ],
     [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Partial",
       {
         "struct": {
@@ -5593,6 +5660,18 @@
               [
                 "conversation",
                 "u64"
+              ],
+              [
+                "bound",
+                "Option<Place>"
+              ],
+              [
+                "current",
+                "bool"
+              ],
+              [
+                "topic",
+                "Option<String>"
               ],
               [
                 "turn",
@@ -6097,9 +6176,19 @@
               "Query__UsageCalls"
             ],
             [
-              61,
+              62,
               "Context",
               "Query__Context"
+            ],
+            [
+              63,
+              "Replied",
+              "Query__Replied"
+            ],
+            [
+              64,
+              "ServiceKept",
+              "Query__ServiceKept"
             ]
           ]
         }
@@ -6675,6 +6764,29 @@
       }
     ],
     [
+      "Query__Replied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "call",
+                "String"
+              ],
+              [
+                "reply",
+                "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Route",
       {
         "struct": {
@@ -6695,6 +6807,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ServiceKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -7450,9 +7581,14 @@
               "Reply__UsageCalls"
             ],
             [
-              52,
+              53,
               "Context",
               "Reply__Context"
+            ],
+            [
+              54,
+              "ServiceKept",
+              "Reply__ServiceKept"
             ]
           ]
         }
@@ -7801,6 +7937,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Routed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__ServiceKept",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ServiceKept"
             ]
           }
         }
@@ -8589,6 +8737,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "ServiceKept",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "service",
+                "String"
+              ],
+              [
+                "managed_only",
+                "bool"
+              ],
+              [
+                "shares",
+                "PageResponse<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
