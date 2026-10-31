@@ -354,6 +354,9 @@ pub(crate) fn allows(capability: Capability) -> &'static str {
         Capability::Recipient => {
             "on a server that carries many people's notices, tells each their own, reading only as each"
         }
+        Capability::Session => {
+            "plays live in its program's rooms: sends your moves and sees the room as the node running it signs it"
+        }
     }
 }
 

@@ -1251,6 +1251,101 @@ pub struct LiveAnnounce {
     pub up: bool,
 }
 
+/// One key of a session's state and its value.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionEntry {
+    #[serde(with = "crate::codec::bin")]
+    pub key: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub value: Vec<u8>,
+}
+
+/// One key a session's tick changed: its new value, or `None` where it deleted it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionWrite {
+    #[serde(with = "crate::codec::bin")]
+    pub key: Vec<u8>,
+    #[serde(with = "crate::codec::bin")]
+    pub value: Option<Vec<u8>>,
+}
+
+/// What happened for one player at a tick: its host's input track came up, it sent an
+/// input (the key that signed it and that key's own seq, as `session.send` answered
+/// them), or its track went down.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SessionEvent {
+    Joined,
+    Sent {
+        seq: u64,
+        #[serde(with = "crate::codec::bin")]
+        key: Vec<u8>,
+        #[serde(with = "crate::codec::bin")]
+        body: Vec<u8>,
+    },
+    Left,
+}
+
+/// One input of a session's tick: whose it is and what happened.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionInput {
+    pub account: u64,
+    pub event: SessionEvent,
+}
+
+/// Items of a `session.watch` subscription, each checked by the host first: signed by the
+/// node the sessions role names the session's leader, and its state's root the one it
+/// names. `at_micros` is when the host took the object, on the clock
+/// `Event::AnimationFrame` and `window.event_at` read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum SessionItem {
+    /// The whole state at `tick`: what came before starts over (the first item, a new
+    /// leader, a commit settled back, or a reconnect).
+    Reset {
+        tick: u64,
+        state: Vec<SessionEntry>,
+        at_micros: u64,
+    },
+    /// One tick after it: the inputs it ran, in order, and the keys they changed.
+    Tick {
+        tick: u64,
+        inputs: Vec<SessionInput>,
+        writes: Vec<SessionWrite>,
+        at_micros: u64,
+    },
+    /// What the host could not take: an object that failed its check, or a
+    /// `session.send` that did not reach the track. The subscription goes on.
+    Rejected { reason: String },
+    /// The host is opening the state track again (the connection dropped, or the node
+    /// opened it anew): nothing is told until the `Reset` that follows. The watch and its
+    /// sends go on.
+    Reopening,
+}
+
+/// `session.send`'s request: one input to the room's session, as this view's program
+/// reads it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct SessionSend {
+    pub room: String,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+}
+
+/// `session.send`'s answer: the key that signed the input and its seq, which the tick that
+/// runs it names in its [`SessionEvent::Sent`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct Queued {
+    #[serde(with = "crate::codec::bin")]
+    pub key: Vec<u8>,
+    pub seq: u64,
+}
+
 /// What a code blob says of its view: `blob.manifest`'s answer. A program's
 /// code carries its view in the `ducktape.view` section; a view-only
 /// entry's blob is the view itself.
@@ -1571,6 +1666,21 @@ methods! {
     /// refusal (`not_granted`: the grant taken back; `malformed_request`,
     /// `bad_proof`, `live_unavailable`).
     LiveTracks, "live.tracks", String, Watching;
+    /// `session.watch`: a subscription to a room's session (`abi::session`), the room's
+    /// program being this view's own; items [`SessionItem`], a `Reset` first. While it
+    /// lives the host keeps this account's input track up, so the session's leader stamps
+    /// it `Joined`; it drops the track as the subscription ends, and the leader stamps it
+    /// `Left`. One per room per view: a second is refused `duplicate_track`. Ends with
+    /// [`refusal::NO_SESSION`] where the sessions role holds none for the room.
+    SessionWatch, "session.watch", String, SessionItem;
+    /// `session.send`: one input to a room this view watches. The host takes the next seq
+    /// of the seated key, keeps it before it signs, signs the input as this view's
+    /// statement and puts it on the input track, in the order the view asked, and answers
+    /// [`Queued`] once it is queued there. The first send of a watch needs a press or key
+    /// (`needs_gesture`); the ones after it, while the watch lives, do not. Refused
+    /// `live_not_published` where the view watches no such room; a send that does not
+    /// reach the track is told as `SessionItem::Rejected`.
+    SessionSendInput, "session.send", SessionSend, Queued;
     /// `camera.devices`: the cameras the host can open, as listed now
     /// (ask again after a piece reports one `Gone`). A host that captures
     /// nothing does not answer it: [`refusal::UNKNOWN_REQUEST`].
@@ -1759,10 +1869,13 @@ pub enum Capability {
     /// A notifier that runs once for many accounts (`recipient.*`): a host that carries many
     /// accounts' notices runs one of it per program, not one per account.
     Recipient,
+    /// The view reads its program's rooms' sessions and sends them its person's inputs
+    /// (`session.*`), through the connected node.
+    Session,
 }
 
 impl Capability {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Chain,
         Self::Program,
         Self::Op,
@@ -1789,6 +1902,7 @@ impl Capability {
         Self::Screen,
         Self::Browse,
         Self::Recipient,
+        Self::Session,
     ];
 
     /// The name a manifest and a kind spell it with.
@@ -1820,6 +1934,7 @@ impl Capability {
             Self::Screen => "screen",
             Self::Browse => "browse",
             Self::Recipient => "recipient",
+            Self::Session => "session",
         }
     }
 
@@ -1853,6 +1968,8 @@ pub mod refusal {
     /// The payload does not decode as the method's request, or says nothing
     /// the method can act on.
     pub const MALFORMED_REQUEST: &str = "malformed_request";
+    /// `session.watch` names a room the sessions role holds no session for.
+    pub const NO_SESSION: &str = "no_session";
     /// A live object over the most its track's mode carries in one object
     /// on the node's wire; the track goes on.
     pub const TOO_LARGE: &str = "too_large";

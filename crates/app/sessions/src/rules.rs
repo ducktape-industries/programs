@@ -1,0 +1,519 @@
+//! The sessions role's rules: a room program declares its rooms' sessions, a member node claims
+//! one and commits its periods (the log kept as a blob, every root derived from it), and anyone
+//! shows the kernel a forged tick, which voids it and what came after until they are committed again.
+use ::program::kernel::error_from;
+use ::program::{
+    Error, ExecCtx, HashKind, QueryCtx, invalid, not_found, unauthorized, unexpected_reply,
+    wrong_state,
+};
+use abi::Root;
+use abi::role::{identity, programs as roster, validators};
+use abi::session::{
+    Commit, Committed, Declared, Event, Log, Replay, Row, Session, Standing, Tick, Tip, again,
+    input_statement, inputs_leaf, merkle, root_leaf, state_root,
+};
+use abi::view_sign::VIEW_SIGN;
+use store::{Map, Set};
+
+pub const PROGRAM: &str = "sessions";
+pub const LOG_KIND: &str = "session-log";
+
+type Key = (String, String);
+
+pub const SESSIONS: Map<Key, Row> = Map::new("session/");
+pub const COMMITS: Map<(Key, u64), Committed> = Map::new("commit/");
+pub const BARRED: Set<Vec<u8>> = Set::new("barred/");
+
+pub(crate) const TABLES: &[::program::schema::Table] = &[SESSIONS.table(), COMMITS.table()];
+
+fn key_of(session: &Session) -> Key {
+    (session.program.clone(), session.room.clone())
+}
+
+fn hash_with(ctx: &QueryCtx) -> impl FnMut(&[u8]) -> [u8; 32] + '_ {
+    move |bytes: &[u8]| ctx.sha256(bytes.to_vec())
+}
+
+fn empty_root(ctx: &QueryCtx) -> Root {
+    state_root(std::iter::empty(), &mut hash_with(ctx))
+}
+
+pub fn row(ctx: &QueryCtx, session: &Session) -> Result<Row, Error> {
+    SESSIONS.get(ctx, &key_of(session))?.ok_or_else(|| {
+        not_found(format!(
+            "{} declares no session for room {}",
+            session.program, session.room
+        ))
+    })
+}
+
+fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
+    let role = ctx.env().role(abi::role::VALIDATORS)?.clone();
+    match ctx.query::<validators::Query, validators::Reply>(&role, &validators::Query::Members)? {
+        validators::Reply::Members(members) => {
+            Ok(members.into_iter().map(|member| member.key).collect())
+        }
+        other => Err(unexpected_reply(&role, "Members", &other)),
+    }
+}
+
+fn running_code(ctx: &QueryCtx, program: &str) -> Result<Option<abi::BlobId>, Error> {
+    let role = ctx.env().role(abi::role::PROGRAMS)?.clone();
+    match ctx.query(role.clone(), &programs::Query::Program(program.to_owned()))? {
+        programs::Reply::Program { entry, .. } => Ok(entry.map(|entry: roster::Entry| entry.code)),
+        other => Err(unexpected_reply(&role, "Program", &other)),
+    }
+}
+
+pub fn declare(ctx: &ExecCtx, room: String, declared: Option<Declared>) -> Result<(), Error> {
+    let program = ctx.env().sending_program()?;
+    let key = (program, room);
+    let Some(declared) = declared else {
+        if let Some(row) = SESSIONS.get(ctx, &key)? {
+            let ended = Row {
+                leader: None,
+                since: ctx.env().height,
+                ended: true,
+                ..row
+            };
+            SESSIONS.put(ctx, &key, &ended);
+        }
+        return Ok(());
+    };
+    let ticks_and_commits = declared.tick_micros > 0 && declared.commit_every > 0;
+    if !ticks_and_commits {
+        return Err(invalid(
+            "a session's tick and commit period are each above zero",
+        ));
+    }
+    let row = match SESSIONS.get(ctx, &key)? {
+        Some(row) => Row {
+            declared,
+            ended: false,
+            ..row
+        },
+        None => Row {
+            declared,
+            leader: None,
+            since: ctx.env().height,
+            commits: 0,
+            tip: Tip {
+                next: 0,
+                root: empty_root(ctx),
+                present: Vec::new(),
+            },
+            redo: Vec::new(),
+            ended: false,
+        },
+    };
+    SESSIONS.put(ctx, &key, &row);
+    Ok(())
+}
+
+fn lapsed(row: &Row, height: u64) -> bool {
+    let deadline = row
+        .since
+        .saturating_add(row.declared.commit_every.saturating_mul(2));
+    height > deadline
+}
+
+fn leading_node(ctx: &ExecCtx) -> Result<Vec<u8>, Error> {
+    let node = ctx.env().signer()?;
+    if BARRED.has(ctx, &node) {
+        return Err(unauthorized(
+            "this node key forged a session's tick, and leads no session again",
+        ));
+    }
+    if !members(ctx)?.contains(&node) {
+        return Err(unauthorized("only a member node leads a session"));
+    }
+    Ok(node)
+}
+
+pub fn claim(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
+    let node = leading_node(ctx)?;
+    let mut row = row(ctx, &session)?;
+    if row.ended {
+        return Err(wrong_state("its program ended this session"));
+    }
+    let height = ctx.env().height;
+    let leads_already = row.leader.as_ref() == Some(&node);
+    let open = row.leader.is_none() || lapsed(&row, height);
+    if !(leads_already || open) {
+        return Err(wrong_state(format!(
+            "another node leads this session until height {} passes with no commit from it",
+            row.since + row.declared.commit_every * 2
+        )));
+    }
+    row.leader = Some(node);
+    row.since = height;
+    SESSIONS.put(ctx, &key_of(&session), &row);
+    Ok(())
+}
+
+pub fn release(ctx: &ExecCtx, session: Session) -> Result<(), Error> {
+    let node = ctx.env().signer()?;
+    let mut row = row(ctx, &session)?;
+    if row.leader.as_ref() != Some(&node) {
+        return Err(unauthorized("only the node leading a session releases it"));
+    }
+    row.leader = None;
+    SESSIONS.put(ctx, &key_of(&session), &row);
+    Ok(())
+}
+
+fn sorted(mut accounts: Vec<u64>) -> Vec<u64> {
+    accounts.sort_unstable();
+    accounts.dedup();
+    accounts
+}
+
+fn present_after(log: &Log) -> Vec<u64> {
+    let mut present = sorted(log.present.clone());
+    for input in log.ticks.iter().flat_map(|tick| &tick.inputs) {
+        match input.event {
+            Event::Joined => present.push(input.account),
+            Event::Left => present.retain(|account| *account != input.account),
+            Event::Sent(_) => {}
+        }
+    }
+    sorted(present)
+}
+
+fn ticks_in_order(log: &Log) -> bool {
+    let within = log
+        .ticks
+        .iter()
+        .all(|tick| (log.from..=log.to).contains(&tick.tick));
+    let rising = log.ticks.windows(2).all(|pair| pair[0].tick < pair[1].tick);
+    log.from <= log.to && within && rising
+}
+
+fn roots_of(ctx: &QueryCtx, ticks: &[Tick]) -> (Root, Root) {
+    let mut hash = hash_with(ctx);
+    let inputs: Vec<[u8; 32]> = ticks
+        .iter()
+        .map(|tick| inputs_leaf(tick.tick, &tick.inputs, &mut hash))
+        .collect();
+    let roots: Vec<[u8; 32]> = ticks
+        .iter()
+        .map(|tick| root_leaf(tick.tick, &tick.root, &mut hash))
+        .collect();
+    (
+        Root(merkle::root(&inputs, &mut hash)),
+        Root(merkle::root(&roots, &mut hash)),
+    )
+}
+
+pub fn commit(ctx: &ExecCtx, log: Log) -> Result<u64, Error> {
+    let node = leading_node(ctx)?;
+    let key = key_of(&log.session);
+    let mut row = row(ctx, &log.session)?;
+    if row.leader.as_ref() != Some(&node) {
+        return Err(unauthorized(
+            "only the node leading a session commits to it",
+        ));
+    }
+    if running_code(ctx, &log.session.program)? != Some(log.code) {
+        return Err(invalid(format!(
+            "{} does not run the code this log names",
+            log.session.program
+        )));
+    }
+    if log.from != row.tip.next {
+        return Err(invalid(format!(
+            "this session's next commit starts at tick {}",
+            row.tip.next
+        )));
+    }
+    if !ticks_in_order(&log) {
+        return Err(invalid(
+            "a log's ticks rise, each within the range it commits",
+        ));
+    }
+    let snapshot_root = state_root(
+        log.snapshot.iter().map(|(key, value)| (key, value)),
+        &mut hash_with(ctx),
+    );
+    if snapshot_root != row.tip.root {
+        return Err(invalid(
+            "the log's snapshot is not the state the session's commits end at",
+        ));
+    }
+    if sorted(log.present.clone()) != row.tip.present {
+        return Err(invalid(
+            "the log's presence is not where the session's commits end",
+        ));
+    }
+    let (inputs_root, roots_root) = roots_of(ctx, &log.ticks);
+    match row.redo.first() {
+        Some(&voided) => {
+            let original = COMMITS
+                .get(ctx, &(key.clone(), voided))?
+                .ok_or_else(|| not_found(format!("commit {voided} is not kept")))?;
+            let same_ticks = original.commit.from == log.from && original.commit.to == log.to;
+            let same_inputs = inputs_again(ctx, &original)? == inputs_root;
+            if !(same_ticks && same_inputs) {
+                return Err(invalid(format!(
+                    "commit {voided} was voided and is committed again first, with its same ticks and inputs, less any unsigned one"
+                )));
+            }
+        }
+        None => keys_held(ctx, &log)?,
+    }
+    let index = row.commits;
+    let end_root = log.ticks.last().map_or(row.tip.root, |tick| tick.root);
+    let present = present_after(&log);
+    let to = log.to;
+    let body = abi::encode(&log);
+    let line = COMMITS.key(&(key.clone(), index));
+    let blob = ctx.blob_put_on(HashKind::Sha256, LOG_KIND, body, line)?;
+    let committed = Committed {
+        commit: Commit {
+            session: log.session,
+            code: log.code,
+            from: log.from,
+            to,
+            prev_root: row.tip.root,
+            inputs_root,
+            roots_root,
+            end_root,
+            log: blob,
+        },
+        by: node,
+        height: ctx.env().height,
+        standing: Standing::Standing,
+    };
+    COMMITS.put(ctx, &(key.clone(), index), &committed);
+    row.commits += 1;
+    row.since = ctx.env().height;
+    row.tip = Tip {
+        next: to + 1,
+        root: end_root,
+        present,
+    };
+    if !row.redo.is_empty() {
+        row.redo.remove(0);
+    }
+    SESSIONS.put(ctx, &key, &row);
+    Ok(index)
+}
+
+/// The inputs root a voided commit is committed again with: its own, or, for one settled
+/// unsigned, its log's less that input.
+fn inputs_again(ctx: &QueryCtx, original: &Committed) -> Result<Root, Error> {
+    if !matches!(original.standing, Standing::Unsigned { .. }) {
+        return Ok(original.commit.inputs_root);
+    }
+    let log = log_of(ctx, &original.commit)?;
+    let mut hash = hash_with(ctx);
+    let leaves: Vec<[u8; 32]> = again(&log, &original.standing)
+        .iter()
+        .map(|(tick, inputs)| inputs_leaf(*tick, inputs, &mut hash))
+        .collect();
+    Ok(Root(merkle::root(&leaves, &mut hash)))
+}
+
+/// Whether each key that signed a sent input in `log` is its account's at this block: the
+/// height every later check of these inputs refers to.
+fn keys_held(ctx: &QueryCtx, log: &Log) -> Result<(), Error> {
+    let mut signers: Vec<(u64, Vec<u8>)> = log
+        .ticks
+        .iter()
+        .flat_map(|tick| &tick.inputs)
+        .filter_map(|input| match &input.event {
+            Event::Sent(sent) => Some((input.account, sent.key.clone())),
+            Event::Joined | Event::Left => None,
+        })
+        .collect();
+    signers.sort_unstable();
+    signers.dedup();
+    if signers.is_empty() {
+        return Ok(());
+    }
+    let role = ctx.env().role(abi::role::IDENTITY)?.clone();
+    for (account, key) in signers {
+        let asked = identity::Query::Account(key);
+        match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
+            identity::Reply::Account(Some(holder)) if holder == account => {}
+            identity::Reply::Account(_) => {
+                return Err(invalid(format!(
+                    "a key that signed an input of account {account} is not its key"
+                )));
+            }
+            other => return Err(unexpected_reply(&role, "Account", &other)),
+        }
+    }
+    Ok(())
+}
+
+fn log_of(ctx: &QueryCtx, commit: &Commit) -> Result<Log, Error> {
+    let blob = ctx
+        .blob_get(commit.log)
+        .ok_or_else(|| not_found("the commit's log blob is not held"))?;
+    abi::decode(&blob.body).map_err(error_from)
+}
+
+pub fn settle(
+    ctx: &ExecCtx,
+    session: Session,
+    index: u64,
+    position: u64,
+    state: Vec<(Vec<u8>, Vec<u8>)>,
+) -> Result<(), Error> {
+    let key = key_of(&session);
+    let row = row(ctx, &session)?;
+    let settled = COMMITS
+        .get(ctx, &(key.clone(), index))?
+        .ok_or_else(|| not_found(format!("commit {index} is not kept")))?;
+    if settled.standing != Standing::Standing {
+        return Err(wrong_state(format!(
+            "commit {index} is already settled or voided"
+        )));
+    }
+    let log = log_of(ctx, &settled.commit)?;
+    let Some(tick) = log.ticks.get(position as usize) else {
+        return Err(invalid(format!(
+            "commit {index}'s log holds no tick at {position}"
+        )));
+    };
+    let prev_root = match position {
+        0 => settled.commit.prev_root,
+        _ => log.ticks[position as usize - 1].root,
+    };
+    let replayed = ctx.replay(Replay {
+        program: session.program.clone(),
+        code: settled.commit.code,
+        state,
+        prev_root,
+        tick: tick.tick,
+        inputs: tick.inputs.clone(),
+    })?;
+    if replayed == tick.root {
+        return Err(invalid(
+            "the kernel runs this tick to the root its node signed",
+        ));
+    }
+    let forged = Standing::Forged { position, replayed };
+    void(ctx, &key, row, index, settled, &log, forged)
+}
+
+pub fn unsigned(
+    ctx: &ExecCtx,
+    session: Session,
+    index: u64,
+    position: u64,
+    input: u64,
+) -> Result<(), Error> {
+    let key = key_of(&session);
+    let row = row(ctx, &session)?;
+    let settled = COMMITS
+        .get(ctx, &(key.clone(), index))?
+        .ok_or_else(|| not_found(format!("commit {index} is not kept")))?;
+    if settled.standing != Standing::Standing {
+        return Err(wrong_state(format!(
+            "commit {index} is already settled or voided"
+        )));
+    }
+    let log = log_of(ctx, &settled.commit)?;
+    let sent = log
+        .ticks
+        .get(position as usize)
+        .and_then(|tick| tick.inputs.get(input as usize))
+        .and_then(|input| match &input.event {
+            Event::Sent(sent) => Some(sent),
+            Event::Joined | Event::Left => None,
+        });
+    let Some(sent) = sent else {
+        return Err(invalid(format!(
+            "commit {index}'s log holds no sent input {input} at tick {position}"
+        )));
+    };
+    let statement = input_statement(&session, sent.seq, &sent.body);
+    let signed = ctx.verify(
+        sent.scheme,
+        sent.key.clone(),
+        VIEW_SIGN.as_bytes(),
+        statement,
+        sent.proof.clone(),
+    )?;
+    if signed {
+        return Err(invalid("the input's proof is its key's"));
+    }
+    let unsigned = Standing::Unsigned { position, input };
+    void(ctx, &key, row, index, settled, &log, unsigned)
+}
+
+/// Settles commit `index` as `standing`: its node is barred and leads it no longer, it and the
+/// standing commits after it are voided, to be committed again in order, and the tip goes
+/// back to where it started.
+fn void(
+    ctx: &ExecCtx,
+    key: &Key,
+    mut row: Row,
+    index: u64,
+    mut settled: Committed,
+    log: &Log,
+    standing: Standing,
+) -> Result<(), Error> {
+    settled.standing = standing;
+    BARRED.insert(ctx, &settled.by);
+    let mut redo = vec![index];
+    for later in index + 1..row.commits {
+        let Some(mut committed) = COMMITS.get(ctx, &(key.clone(), later))? else {
+            continue;
+        };
+        if committed.standing != Standing::Standing {
+            continue;
+        }
+        committed.standing = Standing::Voided { by: index };
+        COMMITS.put(ctx, &(key.clone(), later), &committed);
+        redo.push(later);
+    }
+    redo.extend(row.redo.iter().copied());
+    row.redo = redo;
+    row.tip = Tip {
+        next: settled.commit.from,
+        root: settled.commit.prev_root,
+        present: sorted(log.present.clone()),
+    };
+    row.leader = None;
+    COMMITS.put(ctx, &(key.clone(), index), &settled);
+    SESSIONS.put(ctx, key, &row);
+    Ok(())
+}
+
+pub fn commits(
+    ctx: &QueryCtx,
+    session: &Session,
+    after: Option<u64>,
+    limit: u32,
+) -> Result<Vec<(u64, Committed)>, Error> {
+    let key = key_of(session);
+    let start = after.map_or(0, |after| after + 1);
+    let mut range = COMMITS.prefix_of(&key);
+    range.start = COMMITS.key(&(key, start));
+    let rows = COMMITS.scan(ctx, range.limit(u64::from(limit)))?;
+    Ok(rows
+        .into_iter()
+        .map(|((_, index), row)| (index, row))
+        .collect())
+}
+
+pub fn sessions(
+    ctx: &QueryCtx,
+    after: Option<&Session>,
+    limit: u32,
+) -> Result<Vec<(Session, Row)>, Error> {
+    let mut range = SESSIONS.prefix_of(&());
+    if let Some(after) = after {
+        let mut start = SESSIONS.key(&key_of(after));
+        start.push(0);
+        range.start = start;
+    }
+    let rows = SESSIONS.scan(ctx, range.limit(u64::from(limit)))?;
+    Ok(rows
+        .into_iter()
+        .map(|((program, room), row)| (Session { program, room }, row))
+        .collect())
+}

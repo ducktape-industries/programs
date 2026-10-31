@@ -71,6 +71,13 @@ pub trait Program {
             .try_for_each(|record| Self::hook(ctx, record))
     }
 
+    fn session(_ctx: &ExecCtx, _call: abi::session::Call) -> Result<(), Error> {
+        Err(Error::new(
+            code::UNSUPPORTED,
+            "this program runs no session",
+        ))
+    }
+
     fn answer(ctx: &QueryCtx, query: Self::Query) -> Result<Vec<u8>, Error> {
         Ok(abi::encode(&Self::query(ctx, query)?))
     }
@@ -221,6 +228,7 @@ pub mod exports {
             ProgramCall::Resource(key) => resource::<M>(&QueryCtx::new(env), &key),
             ProgramCall::Hook(record) => hook::<M>(&ExecCtx::new(env), record),
             ProgramCall::Hooks(records) => hooks::<M>(&ExecCtx::new(env), records),
+            ProgramCall::Session(call) => M::session(&ExecCtx::new(env), call),
             ProgramCall::Resume { .. } => Err(crate::Error::new(
                 crate::code::UNSUPPORTED,
                 "this program awaits nothing",

@@ -1,11 +1,7 @@
 //! What a view's `key.sign` signs (J-389): the seated key signs under the one namespace `VIEW_SIGN`
 //! over borsh(view id, purpose, message), so no view picks the namespace or another view's bytes, and
 //! a program checks the signature with `verify` over the same bytes.
-pub const VIEW_SIGN: &str = "ducktape/view-sign/v1";
-
-pub fn statement(view: &str, purpose: &str, message: &[u8]) -> Vec<u8> {
-    abi::encode(&(view.to_owned(), purpose.to_owned(), message.to_vec()))
-}
+pub use abi::view_sign::{VIEW_SIGN, statement};
 
 pub fn prefix_related(namespace: &[u8]) -> bool {
     let ours = VIEW_SIGN.as_bytes();

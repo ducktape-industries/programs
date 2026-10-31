@@ -1040,6 +1040,69 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
                 up: true,
             }),
         ),
+        exchange::<SessionWatch>(
+            "plaza".into(),
+            SessionItem::Reset {
+                tick: 4,
+                state: vec![SessionEntry {
+                    key: b"p/5".to_vec(),
+                    value: vec![1, 2],
+                }],
+                at_micros: 1_000,
+            },
+        ),
+        exchange::<SessionWatch>(
+            "plaza".into(),
+            SessionItem::Tick {
+                tick: 9,
+                inputs: vec![
+                    SessionInput {
+                        account: 5,
+                        event: SessionEvent::Joined,
+                    },
+                    SessionInput {
+                        account: 5,
+                        event: SessionEvent::Sent {
+                            seq: 3,
+                            key: vec![7; 4],
+                            body: vec![1],
+                        },
+                    },
+                    SessionInput {
+                        account: 6,
+                        event: SessionEvent::Left,
+                    },
+                ],
+                writes: vec![
+                    SessionWrite {
+                        key: b"p/5".to_vec(),
+                        value: Some(vec![3]),
+                    },
+                    SessionWrite {
+                        key: b"p/6".to_vec(),
+                        value: None,
+                    },
+                ],
+                at_micros: 2_000,
+            },
+        ),
+        exchange::<SessionWatch>(
+            "plaza".into(),
+            SessionItem::Rejected {
+                reason: "bad_signature".into(),
+            },
+        ),
+        exchange::<SessionWatch>("plaza".into(), SessionItem::Reopening),
+        exchange::<SessionSendInput>(
+            SessionSend {
+                room: "plaza".into(),
+                body: vec![1, 0],
+            },
+            Queued {
+                key: vec![7; 4],
+                seq: 3,
+            },
+        ),
         exchange::<Watch<Golden>>((7, "q".into()), Some(vec![1, 2, 3])),
         exchange::<Watch<Golden>>((7, "q".into()), None),
         exchange::<methods::ChainTraffic>(traffic::Ask::default(), traffic_fixture::page(false)),

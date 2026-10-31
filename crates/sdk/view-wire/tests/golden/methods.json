@@ -2595,6 +2595,119 @@
     }
   },
   {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": {
+      "Reset": {
+        "tick": 4,
+        "state": [
+          {
+            "key": [
+              112,
+              47,
+              53
+            ],
+            "value": [
+              1,
+              2
+            ]
+          }
+        ],
+        "at_micros": 1000
+      }
+    }
+  },
+  {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": {
+      "Tick": {
+        "tick": 9,
+        "inputs": [
+          {
+            "account": 5,
+            "event": "Joined"
+          },
+          {
+            "account": 5,
+            "event": {
+              "Sent": {
+                "seq": 3,
+                "key": [
+                  7,
+                  7,
+                  7,
+                  7
+                ],
+                "body": [
+                  1
+                ]
+              }
+            }
+          },
+          {
+            "account": 6,
+            "event": "Left"
+          }
+        ],
+        "writes": [
+          {
+            "key": [
+              112,
+              47,
+              53
+            ],
+            "value": [
+              3
+            ]
+          },
+          {
+            "key": [
+              112,
+              47,
+              54
+            ],
+            "value": null
+          }
+        ],
+        "at_micros": 2000
+      }
+    }
+  },
+  {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": {
+      "Rejected": {
+        "reason": "bad_signature"
+      }
+    }
+  },
+  {
+    "kind": "session.watch",
+    "request": "plaza",
+    "reply": "Reopening"
+  },
+  {
+    "kind": "session.send",
+    "request": {
+      "room": "plaza",
+      "body": [
+        1,
+        0
+      ]
+    },
+    "reply": {
+      "key": [
+        7,
+        7,
+        7,
+        7
+      ],
+      "seq": 3
+    }
+  },
+  {
     "kind": "program.watch",
     "request": [
       7,
@@ -3566,7 +3679,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3616,7 +3730,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3666,7 +3781,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3716,7 +3832,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3766,7 +3883,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3816,7 +3934,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3866,7 +3985,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3916,7 +4036,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -3966,7 +4087,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -4016,7 +4138,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [
@@ -4066,7 +4189,8 @@
             "Vault",
             "Screen",
             "Browse",
-            "Recipient"
+            "Recipient",
+            "Session"
           ],
           "min_width": 480,
           "targets": [

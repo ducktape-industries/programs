@@ -303,6 +303,14 @@ impl QueryCtx {
             .map_err(crate::kernel::error_from)
     }
 
+    pub fn replay(&self, replay: abi::session::Replay) -> Result<Root, Error> {
+        match self.host(HostOp::Replay(replay)) {
+            HostReply::Root(Some(root)) => Ok(root),
+            HostReply::Refused(refusal) => Err(crate::kernel::error_from(refusal)),
+            other => protocol("root", other),
+        }
+    }
+
     /// The SHA-256 of `bytes`, computed by the host.
     pub fn sha256(&self, bytes: impl Into<Vec<u8>>) -> [u8; 32] {
         match self.host(HostOp::Crypto(CryptoOp::Sha256(bytes.into()))) {

@@ -132,6 +132,7 @@ pub struct MockState {
     pub verifier: Option<Verifier>,
     pub work: Work,
     pub client: Option<String>,
+    pub replayed: Option<abi::Root>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -545,6 +546,13 @@ impl MockHost {
                     item,
                 })
             }
+            HostOp::Replay(_) => match mock.replayed {
+                Some(root) => HostReply::Root(Some(root)),
+                None => HostReply::Refused(abi::Refusal::new(
+                    code::UNSUPPORTED,
+                    "no replay is set on this mock",
+                )),
+            },
             HostOp::Event(payload) => {
                 mock.events.push(payload);
                 HostReply::Done

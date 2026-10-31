@@ -46,6 +46,8 @@ programs = { path = "../../system/programs" }
 resources = { path = "../../app/resources" }
 secrets = { path = "../../app/secrets" }
 scheduler = { path = "../../system/scheduler" }
+sessions = { path = "../../app/sessions" }
+town = { path = "../../app/town" }
 valset = { path = "../../system/valset" }
 voice = { path = "../../app/voice" }
 wake = { path = "../../app/wake" }

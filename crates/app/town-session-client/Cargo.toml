@@ -1,0 +1,9 @@
+[package]
+name = "town-session-client"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+abi.workspace = true
+town = { path = "../town" }
+view-wire = { path = "../../sdk/view-wire" }

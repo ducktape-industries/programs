@@ -285,6 +285,7 @@ pub mod exports {
             ProgramCall::Resource(key) => resource::<A>(&QueryCtx::new(env), &key),
             ProgramCall::Hook(record) => hook::<A>(&ExecCtx::new(env), record),
             ProgramCall::Hooks(records) => hooks::<A>(&ExecCtx::new(env), records),
+            ProgramCall::Session(call) => A::session(&ExecCtx::new(env), call),
         };
         reply.map_err(crate::kernel::refusal_from)
     }
