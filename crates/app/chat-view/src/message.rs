@@ -253,9 +253,7 @@ pub fn day_of(millis: u64) -> u64 {
 // of its day as `mark_message_groups` found it.
 pub fn new_day(messages: &[ChatMessage], index: usize, today: Option<u64>) -> Option<String> {
     let message = messages.get(index)?;
-    message
-        .opens_day
-        .then(|| day_label(message.time, today))
+    message.opens_day.then(|| day_label(message.time, today))
 }
 
 // A day as both designs' separators say it: Today and Yesterday by `today`, the chain's day in

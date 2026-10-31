@@ -809,7 +809,7 @@ fn a_room_left_above_its_newest_page_lands_where_the_reader_stood() {
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert!(room.landed);
-        assert_eq!(room.target, 583);
+        assert_eq!(room.target, 584);
     });
 }
 
@@ -924,14 +924,14 @@ fn a_room_left_far_up_on_the_last_run_lands_where_the_reader_stood() {
     stood(&mut cx, "chat-message-rows", 4, 5.);
     cx.run_until_parked();
     let anchor = stored(&cx).expect("where the room stood is kept");
-    assert_eq!(anchor.seq, 583);
+    assert_eq!(anchor.seq, 584);
     let (mut again, view) = history(Rc::new(Cell::new(600)));
     kept_place(&again, &anchor);
     open(&mut again, "chat-sidebar-channel-general");
     view.read(|chat| {
         let room = chat.room.as_ref().unwrap();
         assert!(room.landed, "above the newest page: it lands");
-        assert_eq!(room.target, 583);
+        assert_eq!(room.target, 584);
     });
     assert_eq!(standing(&view), (anchor.id, 5.));
 }

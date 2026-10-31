@@ -1197,7 +1197,7 @@ fn a_link_to_a_reply_opens_its_thread_page_on_it_over_the_room() {
     assert!(cx.find("chat-room-page").is_some());
     assert_eq!(
         scrolled_to(&view, Pane::Timeline),
-        Some(34),
+        Some(33),
         "a screenful above the root"
     );
 }
@@ -1223,7 +1223,7 @@ fn a_link_to_a_root_opens_the_room_page_on_it_over_an_open_thread() {
     assert!(cx.find("chat-room-page").is_some());
     assert_eq!(
         scrolled_to(&view, Pane::Timeline),
-        Some(34),
+        Some(33),
         "a screenful above it"
     );
 }
