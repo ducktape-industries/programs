@@ -22,6 +22,7 @@ mod gate;
 mod gather;
 mod idle_compaction;
 mod kept;
+mod kept_system;
 mod listening;
 mod meter;
 pub use meter::MeterRow;

@@ -58,6 +58,7 @@ struct Turn {
     max_tokens: u32,
     header: BlobId,
     compaction_instruction: Option<String>,
+    system: crate::kept_system::Planned,
 }
 
 pub(crate) fn append(ctx: &ExecCtx, thread: &mut ThreadRow, body: Body) -> Result<(), Error> {
@@ -770,6 +771,7 @@ pub(crate) fn unseal(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error>
 pub(crate) fn let_go(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {
     crate::failures::cleared(ctx, thread)?;
     PAIRED_WITH_SETTLED_RECEIPTS.remove(ctx, &thread.id);
+    crate::kept_system::let_go(ctx, thread.id);
     crate::woken::let_go(ctx, thread.agent, thread.id)?;
     crate::conversations::carry_to_heir(ctx, thread.id)?;
     unseal(ctx, thread)?;
@@ -1176,13 +1178,14 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     system.push(crate::network_list::text(ctx));
     let files = crate::tools::file::load(ctx, &agent.name);
     system.extend(crate::tools::file::left_out(&files.problems));
+    let system = crate::kept_system::planned(ctx, thread, system)?;
     let cache_key = thread.id.to_string();
     let header = Header {
         name: &model.name,
         max_tokens: config.max_tokens,
         thinking: config.thinking,
         server_tools: &config.server_tools,
-        system: &system,
+        system: &system.sent,
         file_tools: &files.tools,
         cache_key: &cache_key,
     };
@@ -1198,6 +1201,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
         max_tokens: config.max_tokens,
         header,
         compaction_instruction,
+        system,
     };
     let changing = crate::model_change::active(ctx, thread.id)?;
     let compacting_idle = crate::idle_compaction::due(ctx, thread.id);
@@ -1211,6 +1215,7 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
 }
 
 fn plan_turn(ctx: &ExecCtx, thread: &mut ThreadRow, turn: Turn) -> Result<Option<Step>, Error> {
+    crate::kept_system::delivered(ctx, thread, &turn.system)?;
     let parts = turn_parts(ctx, thread, &turn)?;
     let upto = thread.frames;
     thread.asking = Asking::Asked { upto };

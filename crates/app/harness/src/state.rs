@@ -558,6 +558,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     crate::gather::PARENTS_TABLE,
     crate::model_change::CHANGES.table(),
     crate::idle_compaction::CHECKS.table(),
+    crate::kept_system::KEPT.table(),
     crate::promises::PROMISES.table(),
     crate::promises::ENTRIES.table(),
     crate::promises::COUNT.table(),
