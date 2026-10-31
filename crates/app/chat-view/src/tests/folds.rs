@@ -91,7 +91,10 @@ fn the_phone_has_the_gear_on_its_rooms_page() {
     cx.run_until_parked();
     assert!(cx.find("chat-settings-sheet").is_some(), "a sheet on the phone");
     assert!(cx.find("chat-settings-fold-switch").is_some());
-    view.update(&mut cx, |chat, _| chat.back());
+    cx.update(&view, |chat, _, cx| {
+        chat.back();
+        cx.notify();
+    });
     cx.run_until_parked();
     assert!(cx.find("chat-settings-sheet").is_none(), "Back closes it first");
 }
