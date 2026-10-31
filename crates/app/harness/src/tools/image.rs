@@ -1,6 +1,6 @@
 //! `image_view`: show the model an image file of `files` as it is at a snapshot. The result names
-//! the file, and the image itself comes beside it, read again from files and scaled whenever a
-//! request is built (`pictures.rs`), so no row holds its bytes.
+//! the file, and the image itself comes beside it, read from files and scaled the first time a
+//! request shows it, then kept as a part blob every later request splices (`pictures.rs`).
 use ::program::{Error, ExecCtx, invalid, not_found};
 use files::{EntryInfo, Node, Query, Reply};
 use serde::Deserialize;

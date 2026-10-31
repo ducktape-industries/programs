@@ -194,31 +194,21 @@ fn an_image_whose_snapshot_a_later_commit_pruned_is_read_at_the_head() {
     let chain = &world.chain;
     let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
-    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
-    assert_eq!(images(&last_content(chain)).len(), 1);
-    put(
-        chain,
-        NOTES,
-        b"a later commit lets the attached snapshot go",
-    );
+    let later = png(320, 240);
+    put(chain, SHOT, &later);
     let_go_of_its_root(chain, shot);
-
-    chain.at(3, 0);
-    let said = json!([{ "type": "text", "text": "Seen." }]);
-    model_says(chain, said, "end_turn");
-    chain.at(4, 0);
-    world.mention("m2", "and now?");
-    let messages = sent_messages(chain);
-    let first = messages[0]["content"].as_array().unwrap();
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let content = last_content(chain);
+    let first = &content;
     let [again] = images(first)[..] else {
-        panic!("the image stays once its snapshot is pruned: {first:?}");
+        panic!("an image first shown once its snapshot is pruned is read at the head: {first:?}");
     };
-    assert_eq!(decoded(again), bytes);
+    assert_eq!(decoded(again), later);
     let words = texts(first);
     assert!(
         words
             .iter()
-            .any(|line| line.ends_with("640×480 px, read at the head as that snapshot is pruned")),
+            .any(|line| line.ends_with("320×240 px, read at the head as that snapshot is pruned")),
         "{words:?}"
     );
 }
@@ -229,7 +219,6 @@ fn an_image_gone_from_files_once_its_snapshot_is_pruned_is_a_line_saying_so() {
     let chain = &world.chain;
     let bytes = png(640, 480);
     let shot = put(chain, SHOT, &bytes);
-    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
     let head = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
         files::Reply::Head(head) => head.map(|row| row.id),
         other => panic!("{other:?}"),
@@ -241,14 +230,9 @@ fn an_image_gone_from_files_once_its_snapshot_is_pruned_is_a_line_saying_so() {
     };
     chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
     let_go_of_its_root(chain, shot);
-
-    chain.at(3, 0);
-    let said = json!([{ "type": "text", "text": "Seen." }]);
-    model_says(chain, said, "end_turn");
-    chain.at(4, 0);
-    world.mention("m2", "and now?");
-    let messages = sent_messages(chain);
-    let first = messages[0]["content"].as_array().unwrap();
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let content = last_content(chain);
+    let first = &content;
     assert!(images(first).is_empty(), "{first:?}");
     let words = texts(first);
     assert!(
@@ -492,4 +476,43 @@ fn gathered_images_stay_with_the_parent_result_held_behind_the_reply() {
     }
     let (text, failed) = result_of(chain, thread, "g");
     assert!(!failed, "{text}");
+}
+
+#[test]
+fn an_image_shown_once_is_kept_as_shown_though_files_lets_it_go_after() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = png(640, 480);
+    let shot = put(chain, SHOT, &bytes);
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let content = last_content(chain);
+    let line = texts(&content)
+        .into_iter()
+        .find(|line| line.starts_with("shot.png"))
+        .expect("a line names the image")
+        .to_owned();
+    let head = match chain.query(files::PROGRAM, &files::Query::Head).unwrap() {
+        files::Reply::Head(head) => head.map(|row| row.id),
+        other => panic!("{other:?}"),
+    };
+    let commit = files::Op::Commit {
+        base: head,
+        message: "remove".into(),
+        changes: vec![files::Change::Remove { path: SHOT.into() }],
+    };
+    chain.submit(signed(ADA), files::PROGRAM, &commit).unwrap();
+    let_go_of_its_root(chain, shot);
+
+    chain.at(3, 0);
+    let said = json!([{ "type": "text", "text": "Seen." }]);
+    model_says(chain, said, "end_turn");
+    chain.at(4, 0);
+    world.mention("m2", "and now?");
+    let messages = sent_messages(chain);
+    let first = messages[0]["content"].as_array().unwrap();
+    let [again] = images(first)[..] else {
+        panic!("the image shown before stays as it was shown: {first:?}");
+    };
+    assert_eq!(decoded(again), bytes);
+    assert!(texts(first).contains(&line.as_str()), "{first:?}");
 }

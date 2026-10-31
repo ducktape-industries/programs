@@ -629,7 +629,9 @@ fn seal(ctx: &ExecCtx, thread: &mut ThreadRow, asked: &Asked) -> Result<Option<V
         let shown = (&looks, &foreign);
         let message = wire::message(wire, role, &frames, shown, &lanes, opens(thread), false);
         let line = [b"sealed/".as_slice(), &thread.sealed.to_be_bytes()].concat();
-        let parts = spliced(ctx, thread.id, &line, message, &reads)?;
+        let mut marks = reads.clone();
+        marks.extend(pictures::marks(&looks));
+        let parts = spliced(ctx, thread.id, &line, message, &marks)?;
         let sealed = Sealed {
             end,
             role,
@@ -811,8 +813,10 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
     let sealed = sealed_parts(ctx, thread.id)?;
     parts.extend(sealed_blobs(ctx, thread.id, &sealed)?);
     let mut last = String::new();
+    let mut marks = Vec::new();
     for (index, (role, frames)) in held.iter().enumerate() {
         let looks = pictures::looks(ctx, thread.id, wire, frames)?;
+        marks.extend(pictures::marks(&looks));
         let foreign = foreign(ctx, thread.id, frames, &turn.asked)?;
         let lanes = lanes(ctx, thread.id, wire, frames)?;
         let shown = (&looks, &foreign);
@@ -823,8 +827,8 @@ fn turn_parts(ctx: &ExecCtx, thread: &mut ThreadRow, turn: &Turn) -> Result<Vec<
         ));
     }
     ctx.blob_release_lines(held_on(thread.id, b"last/"));
-    let reads = read_marks(&tail(ctx, thread)?);
-    parts.extend(spliced(ctx, thread.id, b"last", last, &reads)?);
+    marks.extend(read_marks(&tail(ctx, thread)?));
+    parts.extend(spliced(ctx, thread.id, b"last", last, &marks)?);
     let target = turn.asked.target();
     let close = wire::close(wire, &target);
     parts.push(put_constant(ctx, b"close", wire, &target, close)?);
@@ -1509,6 +1513,7 @@ fn summarize(
     thread.compact_before = None;
     crate::state::COMPACTION_NOTED.remove(ctx, &thread.id);
     crate::model_change::prepared(ctx, thread.id)?;
+    pictures::let_go_through(ctx, thread.id, through)?;
     unseal(ctx, thread)
 }
 

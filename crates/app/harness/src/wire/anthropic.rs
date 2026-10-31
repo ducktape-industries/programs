@@ -209,9 +209,9 @@ fn blocks(body: &Body, looks: &[Look], foreign: bool) -> Vec<Value> {
 
 fn seen(look: &Look) -> Vec<Value> {
     match look {
-        Look::Image { label, media, data } => vec![
+        Look::Image { label, media, part } => vec![
             json!({ "type": "text", "text": label }),
-            json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": data } }),
+            json!({ "type": "image", "source": { "type": "base64", "media_type": media, "data": crate::reading::placeholder(part) } }),
         ],
         Look::Words(text) => vec![json!({ "type": "text", "text": text })],
     }

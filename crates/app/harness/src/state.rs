@@ -8,7 +8,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use resources::OfferId;
 use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
-use crate::pictures::{Hidden, Picture};
+use crate::pictures::{Hidden, Picture, PicturePart};
 use crate::{
     Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderModel, ProviderRouteRow,
     Sealed, Tally, ThreadRow, WaitRow, Window,
@@ -73,6 +73,7 @@ pub const SHOWN: Map<(u64, String), String> = Map::new("shown/");
 pub const PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("picture/");
 pub const HELD_PICTURES: Map<(u64, u64), Vec<Picture>> = Map::new("held-picture/");
 pub const CALL_PICTURES: Map<(u64, String), Vec<Picture>> = Map::new("call-picture/");
+pub const PICTURE_PARTS: Map<(u64, u64), Vec<PicturePart>> = Map::new("picture-part/");
 pub const HIDDEN: Map<u64, Hidden> = Map::new("hidden/");
 /// a thread's topic: the one line its agent last set with `thread_topic`
 pub const TOPICS: Map<u64, String> = Map::new("topic/");
@@ -511,6 +512,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PICTURES.table(),
     HELD_PICTURES.table(),
     CALL_PICTURES.table(),
+    PICTURE_PARTS.table(),
     HIDDEN.table(),
     TOPICS.table(),
     LAST_TURNS.table(),
