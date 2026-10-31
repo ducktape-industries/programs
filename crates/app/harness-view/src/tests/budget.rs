@@ -904,6 +904,7 @@ fn an_account_no_call_reaches_shows_its_offers_newest_readings() {
         of_models("home", resources::OfferState::Ready),
         beaten(resting, &claude),
         beaten(offered("zk-codex", "zk-dev-codex", 0), &codex),
+        beaten(offered("zk-claude", "zk-dev-4", 0), &[("five_hour", 7)]),
     ];
     let added = offered_rows(&budget.accounts, &offers);
     let used: Vec<(&str, Vec<u64>)> = added
@@ -915,12 +916,14 @@ fn an_account_no_call_reaches_shows_its_offers_newest_readings() {
         .collect();
     let expected = [
         ("zk-dev-codex", vec![610_000]),
+        ("zk-dev-4", vec![70_000]),
         ("zk-dev-1", vec![370_000, 980_000]),
     ];
     assert_eq!(
         used, expected,
         "a newer beat stands for the read, and no read at all"
     );
+    let net_budget = budget.accounts.clone();
     let net = Net {
         budget,
         facts: vec![fact("models", "home", Some(ANTHROPIC))],
@@ -933,6 +936,17 @@ fn an_account_no_call_reaches_shows_its_offers_newest_readings() {
     let shown = cx.texts();
     assert!(cx.has_text("37%"), "{shown:?}");
     assert!(cx.has_text("61%"), "{shown:?}");
+    assert!(
+        cx.has_text("7%"),
+        "a window ccs names no reset for: {shown:?}"
+    );
+    assert!(cx.has_text("reset not read"), "{shown:?}");
+    let no_resets = beaten(offered("zk-codex", "zk-dev-codex", 0), &[("weekly", 61)]);
+    let kept = offered_rows(&net_budget, &[no_resets]);
+    assert!(
+        kept.is_empty(),
+        "a beat with no resets leaves harness's read standing"
+    );
     assert!(!cx.has_text("52%"), "the older read gives way: {shown:?}");
     assert!(cx.has_text("Resting"), "{shown:?}");
 }
