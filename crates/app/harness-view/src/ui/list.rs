@@ -240,7 +240,7 @@ pub(super) fn group(
     )
 }
 
-pub(super) fn pressable(id: String, theme: &Theme) -> Stateful<view::Div> {
+pub(super) fn pressable(id: impl Into<ElementId>, theme: &Theme) -> Stateful<view::Div> {
     let theme = *theme;
     div()
         .id(id)
@@ -308,7 +308,7 @@ fn docked_row(
             theme,
             ladder,
         ));
-    pressable(format!("agent-{agent}"), theme)
+    pressable(super::agent_row_id(card), theme)
         .aria_toggled(chosen.into())
         .when(chosen, |row| row.bg(theme.surface_raised))
         .on_click(cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(goes, cx)))
@@ -356,7 +356,7 @@ fn row(
         below.push_str(&format!(" · {note}"));
     }
     let moved = last_moved(card).map(|time| ago(roster.now, time));
-    pressable(format!("agent-{agent}"), theme)
+    pressable(super::agent_row_id(card), theme)
         .on_click(
             cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| {
                 view.go(Screen::Agent(agent), cx)

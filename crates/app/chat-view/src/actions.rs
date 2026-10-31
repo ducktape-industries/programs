@@ -274,7 +274,9 @@ impl Chat {
         if let Some(folded) = drawn.folded.as_ref().filter(same) {
             return folded.messages.clone();
         }
-        let mut rows: Vec<MsgRow> = self.shown(pane).map(|row| self.opened_row(row)).collect();
+        let mut rows: Vec<MsgRow> = view::keyed(self.shown(pane), |row| row.message_id.clone())
+            .map(|(_, row)| self.opened_row(row))
+            .collect();
         // a row as it was folded last, under the same names and rooms, keeps its message: a
         // change folds only the rows it moved, however many the room holds
         let before = drawn

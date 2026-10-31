@@ -38,11 +38,11 @@ pub(super) fn pane(
     let Some(Some(Seat::Account(account))) = view.account.ready() else {
         return div().into_any_element();
     };
-    let rows: Vec<_> = account
-        .agents
-        .iter()
-        .map(|agent| agent_row(view, agent, cx, ladder, theme))
-        .collect();
+    let rows: Vec<_> = view::keyed(&account.agents, |agent| {
+        format!("settings/agents/{}", agent.number)
+    })
+    .map(|(id, agent)| agent_row(view, id, agent, cx, ladder, theme))
+    .collect();
     let create = cx.listener(|v: &mut Settings, _: &ClickEvent, window, cx| {
         v.open_sheet(Sheet::CreateAgent, cx);
         window.focus(CREATE_NAME);
@@ -101,6 +101,7 @@ fn add_row(
 
 fn agent_row(
     view: &Settings,
+    row_id: ElementId,
     agent: &Agent,
     cx: &mut Context<Settings>,
     ladder: &Ladder,
@@ -122,7 +123,7 @@ fn agent_row(
         v.open_sheet(Sheet::Actions(number), cx)
     });
     let face = agent_avatar(agent, view.picture(agent.avatar, cx), ladder.avatar, theme);
-    design::row(format!("settings/agents/{number}"), ladder, theme)
+    design::row(row_id, ladder, theme)
         .min_h(ladder.row_tall)
         .role(Role::Button)
         .focusable()
@@ -546,9 +547,13 @@ fn people(
     column(format!("settings/agents/{number}/answers/people"))
         .gap(design::space::SM)
         .children(
-            listed
-                .iter()
-                .map(|party| person_row(agent, party, busy, cx, ladder, theme)),
+            view::keyed(listed.iter(), |party| {
+                format!(
+                    "settings/agents/{number}/answers/{}",
+                    words::party_id(party)
+                )
+            })
+            .map(|(row_id, party)| person_row(agent, row_id, party, busy, cx, ladder, theme)),
         )
         .when(listed.is_empty(), |people| {
             people.child(note(words::NOBODY_LISTED, theme.muted, ladder))
@@ -579,6 +584,7 @@ fn people(
 
 fn person_row(
     agent: &Agent,
+    row_id: ElementId,
     party: &Party,
     busy: bool,
     cx: &mut Context<Settings>,
@@ -592,7 +598,7 @@ fn person_row(
         v.remove_listed_person(number, &removed, cx)
     });
     div()
-        .id(format!("settings/agents/{number}/answers/{id}"))
+        .id(row_id)
         .flex()
         .items_center()
         .gap(design::space::SM)

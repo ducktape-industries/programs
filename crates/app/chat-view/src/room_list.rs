@@ -615,7 +615,8 @@ impl Chat {
             channels: Vec::new(),
             dms: Vec::new(),
         };
-        for info in self.channels.ready().into_iter().flatten() {
+        let channels = self.channels.ready().into_iter().flatten();
+        for (_, info) in view::keyed(channels, |info| info.channel.id.clone()) {
             let id = info.channel.id.as_str();
             let direct = chat::is_direct(id);
             let listed = (direct || self.listed_for_me(info)) && !info.channel.archived;
@@ -631,6 +632,9 @@ impl Chat {
                     .map(|peer| DmEntry { info, peer }),
             );
         }
+        list.dms = view::keyed(list.dms, |dm| crate::names::peer_key(&dm.peer))
+            .map(|(_, dm)| dm)
+            .collect();
         list
     }
 
@@ -682,9 +686,9 @@ impl Chat {
             .filter(|peer| *peer != mine)
             .map(Principal::Account);
         let foreigners = names.foreigners().map(Principal::Foreign);
-        let mut choices: Vec<DmChoice> = accounts
-            .chain(foreigners)
-            .map(|peer| DmChoice {
+        let peers = view::keyed(accounts.chain(foreigners), crate::names::peer_key);
+        let mut choices: Vec<DmChoice> = peers
+            .map(|(_, peer)| DmChoice {
                 name: names.member(&peer),
                 agent: crate::message::agent(names, &peer),
                 peer,

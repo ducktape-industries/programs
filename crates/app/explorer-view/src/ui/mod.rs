@@ -525,18 +525,37 @@ fn tx_rows(
     view: &Explorer,
     select: impl Fn(&Explorer) -> Vec<&TxRow> + 'static,
 ) -> Rows {
-    let routes = select(view).iter().map(|tx| tx_route(tx)).collect();
+    let routes = txs_once(select(view))
+        .iter()
+        .map(|tx| tx_route(tx))
+        .collect();
     list.shown(routes, move |view, range, cx, theme| {
-        let txs = select(view);
+        let txs = txs_once(select(view));
         range
             .map(|index| tx_row(view, txs[index], cx, theme))
             .collect()
     })
 }
 
+fn tx_id(height: impl std::fmt::Display, position: impl std::fmt::Display) -> SharedString {
+    SharedString::from(format!("explorer-tx-{height}-{position}"))
+}
+
+fn txs_once(txs: Vec<&TxRow>) -> Vec<&TxRow> {
+    view::keyed(txs, |tx| tx_id(tx.height, tx.index))
+        .map(|(_, tx)| tx)
+        .collect()
+}
+
+fn frames_once(frames: Vec<&activity::Frame>) -> Vec<&activity::Frame> {
+    view::keyed(frames, |frame| tx_id(frame.height, frame.position))
+        .map(|(_, frame)| frame)
+        .collect()
+}
+
 fn tx_row(view: &Explorer, tx: &TxRow, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (tx.height, tx.index);
-    let id = SharedString::from(format!("explorer-tx-{height}-{position}"));
+    let id = tx_id(height, position);
     let place = format!("{} · {position}", grouped(height));
     let applied = tx.applied;
     let label = match applied {
@@ -633,13 +652,13 @@ fn frame_rows(
     select: impl Fn(&[activity::Frame]) -> Vec<&activity::Frame> + 'static,
 ) -> Rows {
     let routes = listing.read(|listing| {
-        let picked = select(listing.rows());
+        let picked = frames_once(select(listing.rows()));
         picked.into_iter().map(frame_route).collect()
     });
     let listing = listing.clone();
     list.shown(routes, move |view, range, cx, theme| {
         let (rows, picked) = listing.read(|listing| {
-            let picked = select(listing.rows());
+            let picked = frames_once(select(listing.rows()));
             let rows = picked.get(range.start..range.end.min(picked.len()));
             let rows = rows.unwrap_or_default().iter();
             let rows = rows
@@ -691,7 +710,7 @@ fn frame_route(frame: &activity::Frame) -> Route {
 
 fn frame_row(view: &Explorer, frame: &activity::Frame, cx: Cx, theme: &Theme) -> Stateful<Div> {
     let (height, position) = (frame.height, frame.position);
-    let id = SharedString::from(format!("explorer-tx-{height}-{position}"));
+    let id = tx_id(height, position);
     let now = view.chain.now();
     let (_, color, _) = verdict(frame.applied, theme);
     let label = activity::view::label(&frame.target, frame.applied, &grouped(height), position);

@@ -42,7 +42,7 @@ fn home(view: &Files, cx: Cx, k: &Kit) -> Stateful<Div> {
             place_menu(view, row, "home", &path, cx)
         }
         Err(why) => row_look(
-            "files/place/home".into(),
+            "files/place/home",
             HOME_GLYPH,
             words::HOME.into(),
             words::no_home(&why),
@@ -100,10 +100,8 @@ fn latest(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         )
         .into_any_element();
     }
-    let rows = history
-        .snapshots
-        .iter()
+    let rows = history::snapshot_ids(&history.snapshots)
         .take(LATEST)
-        .map(|snapshot| history::snapshot_row(view, snapshot, cx, k));
+        .map(|(id, snapshot)| history::snapshot_row(view, id, snapshot, cx, k));
     div().flex().flex_col().children(rows).into_any_element()
 }

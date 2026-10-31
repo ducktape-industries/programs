@@ -87,7 +87,7 @@ pub(super) fn using(run: &Run) -> String {
 
 fn segment(
     run: &Run,
-    id: String,
+    id: ElementId,
     weight: f32,
     (asked, who): Asked,
     height: u64,
@@ -112,7 +112,7 @@ fn segment(
     let word = SharedString::from(run_word(run));
     let pressed =
         cx.listener(move |view: &mut Compute, _: &ClickEvent, _, cx| view.pick_run(Some(key), cx));
-    design::dense(grown(div().id(SharedString::from(id)), weight))
+    design::dense(grown(div().id(id), weight))
         .role(Role::Button)
         .aria_label(format!("Open request {}", run.request))
         .focusable()
@@ -155,8 +155,10 @@ fn bar(
     let id = format!("{key}-{measure}");
     let mut drawn = design::share_track(SharedString::from(id.clone()), theme);
     let claimed: u64 = runs.iter().map(|(_, part, _)| *part).sum();
-    for (run, part, asked) in runs {
-        let seg = format!("{id}-run-{}-{}", run.request, run.attempt);
+    let segments = view::keyed(runs, |(run, _, _)| {
+        SharedString::from(format!("{id}-run-{}-{}", run.request, run.attempt))
+    });
+    for (seg, (run, part, asked)) in segments {
         drawn = drawn.child(segment(
             run,
             seg,

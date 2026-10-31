@@ -102,8 +102,10 @@ pub(super) fn pane(
     cx: &mut Context<Telegram>,
 ) -> Div {
     let open = view.history.as_ref().and_then(|history| history.topic);
-    let pinned: Vec<&Topic> = topics.list.iter().filter(|topic| topic.pinned).collect();
-    let rest: Vec<&Topic> = topics.list.iter().filter(|topic| !topic.pinned).collect();
+    let (pinned, rest): (Vec<&Topic>, Vec<&Topic>) =
+        view::keyed(&topics.list, |topic| format!("topic-{}", topic.id))
+            .map(|(_, topic)| topic)
+            .partition(|topic| topic.pinned);
     let mut rows = div().flex().flex_col().pb(px(8.));
     if !pinned.is_empty() {
         rows = rows.child(design::section_head(
