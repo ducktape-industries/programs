@@ -72,6 +72,24 @@ pub fn time_at(plot: Bounds<Pixels>, span: Span, x: Pixels) -> u64 {
     span.from + (span.to.saturating_sub(span.from) as f64 * f64::from(fraction)) as u64
 }
 
+struct Sent(std::cell::Cell<Option<u64>>);
+
+impl Sent {
+    fn changed_to(&self, picked: Option<u64>) -> bool {
+        let changed = self.0.get() != picked;
+        self.0.set(picked);
+        changed
+    }
+}
+
+fn snapped(times: &[u64], columns: bool, time: u64) -> u64 {
+    let found = match columns {
+        true => times.iter().copied().filter(|start| *start <= time).max(),
+        false => times.iter().copied().min_by_key(|at| at.abs_diff(time)),
+    };
+    found.unwrap_or(time)
+}
+
 pub fn plot(
     series: &Series,
     span: Span,
@@ -527,20 +545,37 @@ impl IntoElement for Chart {
         let presses: Vec<Picked> = (self.on_pick.iter().chain(&self.on_press))
             .cloned()
             .collect();
+        let columns = self.stacks.is_some();
+        let times: Rc<[u64]> = match &self.stacks {
+            Some(stacks) => stacks.columns.iter().map(|(start, _)| *start).collect(),
+            None => self.series.points.iter().map(|(at, _)| *at).collect(),
+        };
+        let at = Rc::new(move |x: Pixels| {
+            plotted.map(|plotted| snapped(&times, columns, time_at(plotted, span, x)))
+        });
+        let sent = Rc::new(Sent(std::cell::Cell::new(span.picked)));
         if let Some(pick) = self.on_pick {
-            let moved = pick.clone();
+            let (moved, moved_at) = (pick.clone(), at.clone());
+            let (moved_sent, left_sent) = (sent.clone(), sent.clone());
             area = area
                 .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
-                    let picked = plotted.map(|plotted| time_at(plotted, span, event.position.x));
-                    moved(&picked, window, cx);
+                    let picked = moved_at(event.position.x);
+                    if moved_sent.changed_to(picked) {
+                        moved(&picked, window, cx);
+                    }
                 })
-                .on_mouse_exit(move |_, window, cx| pick(&None, window, cx));
+                .on_mouse_exit(move |_, window, cx| {
+                    if left_sent.changed_to(None) {
+                        pick(&None, window, cx);
+                    }
+                });
         }
         if !presses.is_empty() {
             area = area.on_mouse_down(
                 MouseButton::Left,
                 move |event: &MouseDownEvent, window, cx| {
-                    let picked = plotted.map(|plotted| time_at(plotted, span, event.position.x));
+                    let picked = at(event.position.x);
+                    sent.0.set(picked);
                     for press in &presses {
                         press(&picked, window, cx);
                     }
@@ -595,6 +630,27 @@ impl IntoElement for Chart {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pick_goes_out_only_when_it_changes_even_within_one_batch_of_events() {
+        let sent = Sent(std::cell::Cell::new(None));
+        assert!(sent.changed_to(Some(1_000)));
+        assert!(!sent.changed_to(Some(1_000)));
+        assert!(sent.changed_to(None));
+        assert!(!sent.changed_to(None));
+        assert!(sent.changed_to(Some(2_000)));
+        assert!(sent.changed_to(Some(1_000)));
+    }
+
+    #[test]
+    fn a_pointer_picks_the_nearest_point_or_the_column_it_is_over() {
+        let times = [1_000, 2_000, 3_000];
+        assert_eq!(snapped(&times, false, 1_400), 1_000);
+        assert_eq!(snapped(&times, false, 1_600), 2_000);
+        assert_eq!(snapped(&times, true, 2_900), 2_000);
+        assert_eq!(snapped(&times, true, 500), 500);
+        assert_eq!(snapped(&[], false, 1_234), 1_234);
+    }
 
     #[test]
     fn the_point_nearest_a_time_is_picked_and_a_pixel_reads_as_its_share_of_the_span() {
