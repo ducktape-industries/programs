@@ -52,11 +52,12 @@ pub(crate) struct Seen {
     quotes: Vec<Option<chat::MsgRow>>,
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
     fold: crate::folds::Fold,
+    opened: Vec<String>,
 }
 
 #[derive(PartialEq)]
 struct FileSeen {
-    shown: Option<(Option<crate::attach::Picture>, bool)>,
+    shown: Option<(Option<crate::attach::Picture>, bool, bool)>,
     unread: Option<crate::attach::Unread>,
     opening: bool,
     playing: bool,
@@ -78,19 +79,17 @@ impl Seen {
                 .as_ref()
                 .and_then(|room| room.reactors.get(&seq))
                 .cloned(),
-            files: message
-                .blocks
-                .iter()
+            files: chat::every_block(&message.blocks)
                 .filter_map(|block| match block {
                     Block::Attachment(file) => Some(file),
                     _ => None,
                 })
                 .map(|file| {
                     let key = (file.path.clone(), file.snapshot);
-                    let shown = chat
-                        .shown_files
-                        .get(&key)
-                        .map(|shown| (shown.picture.clone(), shown.chunks.is_some()));
+                    let shown = chat.shown_files.get(&key).map(|shown| {
+                        let text = shown.text.is_some();
+                        (shown.picture.clone(), shown.chunks.is_some(), text)
+                    });
                     let unread = chat.unread_files.get(&key).map(|(_, unread)| *unread);
                     let opening = chat
                         .opening
@@ -124,6 +123,7 @@ impl Seen {
             quotes: chat.quotes_seen(&message.blocks),
             code_cards: chat.code_cards_seen(&message.id, &message.blocks),
             fold: chat.fold_of(pane, message),
+            opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
         }
     }
 }
@@ -792,7 +792,7 @@ fn piece_view(
     match piece {
         Piece::Chat(block) => {
             let key = format!("{key}-block-{index}");
-            block_view(chat, key, block, found, whose.holder, cx, theme)
+            block_view(chat, key, block, found, whose, cx, theme)
         }
         Piece::Gallery(files) => crate::ui::attachment::gallery::view(
             chat,
@@ -1078,7 +1078,7 @@ fn block_view(
     key: String,
     block: &Block,
     found: &Found,
-    holder: Option<Holder>,
+    whose: Whose<'_>,
     cx: &mut Context<Chat>,
     theme: &Theme,
 ) -> AnyElement {
@@ -1116,6 +1116,22 @@ fn block_view(
                 .child("Sources")
                 .children(rows)
                 .into_any_element()
+        }
+        Block::Details { summary, blocks } => {
+            let said = match summary.is_empty() {
+                true => vec![Span::plain(words::DETAILS)],
+                false => summary.clone(),
+            };
+            let label: String = said.iter().map(|span| span.text.as_str()).collect();
+            let said_id = ElementId::from(format!("{key}-said"));
+            let summary = rich_line(said_id, &said, names, &chat.custom, found, cx, theme);
+            let folded = chat.opened(&key).then(|| {
+                let folded_key = format!("{key}-folded");
+                let drawn = found_drawn(chat, &folded_key, blocks, whose, found, cx, theme);
+                drawn.into_iter().map(|(_, block)| block).collect()
+            });
+            let summary = summary.into_any_element();
+            crate::ui::folded::view(key, label, summary, folded, cx, theme, &design::POINTER)
         }
         Block::Divider => div()
             .id(id)
@@ -1179,7 +1195,7 @@ fn block_view(
                 .into_any_element(),
         },
         Block::Attachment(file) => {
-            crate::ui::attachment::view(chat, key, file, holder, cx, theme, &design::POINTER)
+            crate::ui::attachment::view(chat, key, file, whose.holder, cx, theme, &design::POINTER)
         }
         Block::Notice(notice) => div()
             .id(format!("{key}-notice"))

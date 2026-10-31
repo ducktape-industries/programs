@@ -27,6 +27,7 @@ mod copy_image;
 mod cost;
 mod custom_emoji;
 mod deeplink;
+mod details;
 mod dms;
 mod faces;
 mod filters;

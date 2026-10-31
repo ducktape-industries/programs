@@ -155,6 +155,7 @@ fn one_picture_in_two_messages(touch: bool) -> (TestAppContext, Entity<Chat>) {
                 size: (1206, 2622),
             }),
             site: false,
+            text: None,
         };
         chat.shown_files
             .insert((file.path.clone(), file.snapshot), shown);

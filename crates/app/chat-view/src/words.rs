@@ -294,6 +294,32 @@ pub(crate) fn managed_notices(name: &str) -> String {
 
 pub(crate) const ATTACH: &str = "Attach files";
 pub(crate) const SAVE: &str = "Save";
+pub(crate) const DETAILS: &str = "Details";
+pub(crate) const SHOW_LESS: &str = "Show less";
+
+fn lines(count: usize) -> String {
+    match count {
+        1 => "1 line".to_owned(),
+        count => format!("{count} lines"),
+    }
+}
+
+pub(crate) fn show_all_lines(count: usize) -> String {
+    format!("Show all {}", lines(count))
+}
+
+pub(crate) fn snippet(count: usize, bytes: u64) -> String {
+    format!("{} · {}", lines(count), size(bytes))
+}
+
+pub(crate) fn snippet_cut(count: usize, bytes: u64) -> String {
+    format!(
+        "The first {} of {}: Save for the whole file",
+        lines(count),
+        size(bytes)
+    )
+}
+
 pub(crate) const PLAY: &str = "Play";
 pub(crate) const STOP: &str = "Stop";
 pub(crate) const PLAYING: &str = "Playing…";
