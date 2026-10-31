@@ -270,7 +270,10 @@ fn messages(forge: &Forge, cx: &mut Context<Forge>, theme: &Theme, ladder: &Ladd
                 .flex()
                 .flex_col()
                 .gap(design::space::BLOCK);
-            for message in rows {
+            let rows = view::keyed(rows, |message| {
+                format!("forge-message-{}", message.message_id)
+            });
+            for (_, message) in rows {
                 match forge.change_event(message) {
                     Some(ChangeEvent::Reply) => {}
                     Some(what) => {

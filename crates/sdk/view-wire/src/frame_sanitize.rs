@@ -55,7 +55,7 @@ fn sanitize_against(frame: &mut Frame, styles: &Styles) -> Result<SanitizeReport
     Ok(walk.cuts)
 }
 
-pub(crate) fn sanitize_tree(root: &mut Node, styles: &Styles) -> Result<SanitizeReport, Refused> {
+pub fn sanitize_tree(root: &mut Node, styles: &Styles) -> Result<SanitizeReport, Refused> {
     let mut walk = Walk::new(styles);
     sanitize_tree_with(root, &mut walk)?;
     Ok(walk.cuts)
