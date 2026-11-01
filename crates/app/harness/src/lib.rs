@@ -27,6 +27,7 @@ mod hearing;
 mod idle_compaction;
 mod kept;
 mod kept_system;
+mod light;
 mod listening;
 mod meter;
 pub use meter::MeterRow;
@@ -222,7 +223,7 @@ pub enum Op {
         place: String,
         topic: String,
     },
-    #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, light inputs, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or whom that row's policy lists, as for Close. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
+    #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or whom that row's policy lists, as for Close. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
     Record {
         thread: u64,
         from: u64,
@@ -260,6 +261,14 @@ pub enum Op {
         thread: u64,
         gateway: String,
         sealed: Vec<u8>,
+    },
+    #[tool_op(
+        description = "Rewrite each stored frame (held false) that is a light input, a kind harness no longer takes, as the post it reads as, then let each held input (held true) that is one go undelivered, at most limit rows (64 at most) a block after the cursor, continuing in later blocks until done. Anyone may."
+    )]
+    RetireLight {
+        held: bool,
+        after: Option<Vec<u8>>,
+        limit: u64,
     },
 }
 
@@ -1876,6 +1885,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Retire at most {limit} legacy promise ids after {after:?}"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RetireLight { limit, .. } => (
+            format!("Rewrite stored light inputs as posts, at most {limit} rows a block"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::Retry { thread } => (
             format!("Retry conversation {thread} with a fresh allowance"),
             vec![field("thread", Value::count(*thread))],
@@ -2032,6 +2045,7 @@ fn op_variants_only_append() {
             "SetContext",
             "SetGateway",
             "Ask",
+            "RetireLight",
         ]
     );
 }

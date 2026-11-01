@@ -307,3 +307,15 @@ fn closing_one_ends_what_it_was_forming() {
     let late = record(&world, ADA, thread, 0, vec![notice("late")], None).unwrap_err();
     assert!(format!("{late:?}").contains("is closed"), "{late:?}");
 }
+
+#[test]
+fn a_light_input_is_not_recorded() {
+    let world = world();
+    let thread = opened_outside(&world, ADA, keeper(&world));
+    let light = Body::Light {
+        author: Principal::Account(world.bo),
+        text: "👍".into(),
+    };
+    assert!(record(&world, ADA, thread, 0, vec![light], None).is_err());
+    assert!(frames(&world, thread).is_empty());
+}

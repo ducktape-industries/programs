@@ -300,14 +300,14 @@ fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
     let unknown = sse(
         json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "unknown" } }),
     );
-    let first_part = format!(r#"{{"channel":"general","seq":{seq},"emoji":"ey"#);
+    let first_part = format!(r#"{{"channel":"general","seq":{seq},"emoji":""#);
     let events = [
         began(),
         unknown,
         stops(0),
         calls(1, "toolu_r", "chat_react"),
         input(1, &first_part),
-        input(1, r#"es"}"#),
+        input(1, r#"👀"}"#),
     ];
     let streamed = |seq: usize| {
         let event = egress::Event {
@@ -325,7 +325,7 @@ fn a_reaction_after_a_skipped_block_is_added_once_its_input_is_whole() {
     streamed(5);
     let reacted = message(chain, "b1").unwrap().reactions;
     assert_eq!(reacted.len(), 1);
-    assert_eq!(reacted[0].emoji, "eyes");
+    assert_eq!(reacted[0].emoji, "👀");
 }
 
 #[test]
@@ -340,8 +340,8 @@ fn a_reaction_is_added_once_its_input_is_whole_and_never_twice() {
             began(),
             calls(0, "toolu_r", "chat_react"),
             input(0, r#"{"channel":"general","seq":"#),
-            input(0, &format!(r#"{seq},"emoji":"ey"#)),
-            input(0, r#"es"}"#),
+            input(0, &format!(r#"{seq},"emoji":""#)),
+            input(0, r#"👀"}"#),
             stops(0),
         ],
         ended("tool_use").to_vec(),
@@ -352,7 +352,7 @@ fn a_reaction_is_added_once_its_input_is_whole_and_never_twice() {
     through(chain, &request, &events, 5);
     let reacted = message(chain, "b1").unwrap().reactions;
     assert_eq!(reacted.len(), 1);
-    assert_eq!((reacted[0].emoji.as_str(), reacted[0].count), ("eyes", 1));
+    assert_eq!((reacted[0].emoji.as_str(), reacted[0].count), ("👀", 1));
     from(chain, &request, &events, 5);
     end(chain, &request, events.len() as u64);
     ran(chain, "toolu_r");
@@ -897,7 +897,7 @@ fn a_mention_heard_while_a_reaction_shows_reaches_its_conversation_once() {
     world.post(BO, "general", "b1", "ship it");
     let (thread, request) = asked(&world);
     let seq = message(chain, "b1").unwrap().seq;
-    let reaction = format!(r#"{{"channel":"general","seq":{seq},"emoji":"eyes"}}"#);
+    let reaction = format!(r#"{{"channel":"general","seq":{seq},"emoji":"👀"}}"#);
     let events = [
         vec![
             began(),

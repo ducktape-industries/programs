@@ -1,5 +1,5 @@
-//! A reaction on the agent's own message: a light input that rides its next turn and starts none,
-//! unless it ends a message wait; one taken back is never heard.
+//! A reaction on the agent's own message reaches it only as the wake of a message wait it ends;
+//! otherwise nothing of it is delivered, and one taken back is never heard.
 use super::schedule::{answered, schemed, turn};
 use super::*;
 

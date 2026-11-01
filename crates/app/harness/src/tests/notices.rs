@@ -1,5 +1,5 @@
 //! What an agent hears of a room is its choice there in chat: every message, its default
-//! (mentions, a thread reply riding its next turn), mentions only, or off. A direct message always reaches
+//! (mentions, and a thread reply that answers it), mentions only, or off. A direct message always reaches
 //! it, and nothing it chose not to hear reaches a conversation of it or the model.
 use super::*;
 

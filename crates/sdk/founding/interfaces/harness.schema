@@ -3669,6 +3669,11 @@
               59,
               "Ask",
               "Op__Ask"
+            ],
+            [
+              60,
+              "RetireLight",
+              "Op__RetireLight"
             ]
           ]
         }
@@ -4108,6 +4113,29 @@
             "named_fields": [
               [
                 "thread",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__RetireLight",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "held",
+                "bool"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
                 "u64"
               ]
             ]

@@ -99,16 +99,16 @@ pub(crate) fn kept_outside(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> 
 fn recordable(body: &Body) -> Result<(), Error> {
     match body {
         Body::Post { .. }
-        | Body::Light { .. }
         | Body::Turn { .. }
         | Body::Refused { .. }
         | Body::Result { .. }
         | Body::Notice { .. } => Ok(()),
         Body::Compaction { .. }
+        | Body::Light { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
         | Body::Read { .. } => Err(invalid(
-            "a recorded frame is a post, a light input, a turn, a refusal, a result or a notice: summaries, receipts, arrivals and reads name harness's own calls and blobs",
+            "a recorded frame is a post, a turn, a refusal, a result or a notice: summaries, receipts, arrivals and reads name harness's own calls and blobs, and light inputs are retired",
         )),
     }
 }

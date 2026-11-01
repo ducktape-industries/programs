@@ -134,6 +134,13 @@ full, or null when the pass is complete. Pass that key as `after` to continue. R
 remain available during conversion; each blob is held before its inline row is removed.
 Repeating a page preserves the contents and holds. New writes already use blob-backed rows.
 
+Light inputs are retired: an input either wakes the agent or is not delivered. `RetireLight
+{ held, after, limit }` (anyone) rewrites each stored frame (`held` false) that is still a light input as the post it
+reads as, then lets each held input (`held` true) that is one go undelivered, at most `limit` rows
+(64 at most) a block after the cursor `after`, continuing itself in later blocks until both are
+done. A row
+that is not one stays as it is, so running it again changes nothing.
+
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
 `config` is the path of its configuration file in `files`: Markdown whose TOML front
@@ -829,9 +836,9 @@ account, or else its manager, or whom its claimed conversations row's policy lis
 `NewThread`. `place` is where it happens, written as a thread's place (`chat/<channel>`), or
 empty; `topic` is its line, or empty. Nothing harness hears is routed to it: it is not the
 agent's current conversation, nor bound to its place, nor ever adopted as current.
-`Record { thread, from, bodies, forming }` appends frames in order (posts, light inputs, turns,
+`Record { thread, from, bodies, forming }` appends frames in order (posts, turns,
 refusals, results and notices; a summary, receipt, arrival or read names harness's own calls and
-blobs and refuses the whole op) while the conversation holds `from` frames, counts each turn's usage
+blobs, and a light input is retired, so either refuses the whole op) while the conversation holds `from` frames, counts each turn's usage
 in its tally and usage records, and then shows `forming`: what it is forming now, as `Partial`
 shows harness's own streaming, marking it running, or with `null` nothing, marking it idle. A
 conversation holding other than `from` frames refuses the op and says how many it holds, so a

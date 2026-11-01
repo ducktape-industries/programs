@@ -97,6 +97,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::AdoptTallies { .. }
         | Op::HoldSealed
         | Op::StoreTranscripts { .. }
+        | Op::RetireLight { .. }
         | Op::RetirePromises { .. }
         | Op::Sweep
         | Op::RunCall { .. }

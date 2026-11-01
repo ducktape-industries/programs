@@ -420,8 +420,8 @@ chat tells attribution each reaction as an object of its own, kind `reaction`
 relates the message's author for `REACTION`, with the borsh of `Reacted { message_id, emoji }` as
 its detail, and taking the reaction back, or deleting the message, withdraws it. A reaction on
 one's own message, or on a message no account wrote, relates no one, and a network with no
-attribution seated takes the reaction all the same. harness hears it as a light input
-(`Body::Light`): it rides the agent's next turn and starts one only by ending a message wait.
+attribution seated takes the reaction all the same. harness delivers it to an
+agent only when it ends a message wait, as that wait's wake; otherwise the agent never hears it.
 
 chat tells attribution a notice only for the accounts in `concerns` (`attributed::NOTICE`) and for
 a wait watching the room (`WATCH`), never for the room's listeners, a mention or a thread's
