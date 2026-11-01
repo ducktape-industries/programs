@@ -202,11 +202,7 @@ impl Chat {
         if room.focused.is_some_and(|(pane, _)| pane == Pane::Thread) {
             room.focused = None;
         }
-        let mut drawn = self.thread_drawn.borrow_mut();
-        drawn.follow = true;
-        drawn.restore = None;
-        drawn.reveal = None;
-        drop(drawn);
+        self.thread_drawn.borrow_mut().aim = Some(crate::Aim::End);
         cx.notify();
         self.load_more_replies(cx);
     }
@@ -220,14 +216,14 @@ impl Chat {
         let id = room.id.clone();
         let landed = room.landed;
         let newest_held = edge(room, Side::Newer);
-        let reading = room.newer_loading;
+        let reading = room.newer.is_some();
         let head = self
             .channels
             .ready()
             .and_then(|list| list.iter().find(|info| info.channel.id == id))
             .map(|info| info.head_seq);
         room_of(self).focused = None;
-        self.drawn(Pane::Timeline).borrow_mut().follow = true;
+        self.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::End);
         cx.notify();
         if !landed {
             room_of(self).at_tail = true;
@@ -244,24 +240,23 @@ impl Chat {
         if reading {
             return;
         }
-        room_of(self).newer_loading = true;
         let joins_the_held_rows = head - newest_held <= screenful;
         let read_past = match joins_the_held_rows {
             true => newest_held,
             false => head - screenful,
         };
         let newer = queries::newer(cx.host(), id.clone(), (read_past, head), viewer);
-        cx.land(newer, move |chat, result, cx| {
+        let task = cx.land(newer, move |chat, result, cx| {
             cx.notify();
             let Some(room) = chat.room.as_mut() else {
                 return;
             };
+            room.newer = None;
             let beside =
                 room.id == id && room.landed && edge(room, Side::Newer) == Some(newest_held);
             if !beside {
                 return;
             }
-            room.newer_loading = false;
             match result {
                 Ok(newer) => {
                     let marks = marked(&newer);
@@ -274,15 +269,15 @@ impl Chat {
                         }
                     }
                     room.read_marks_of(marks, cx);
-                    chat.drawn(Pane::Timeline).borrow_mut().follow = true;
+                    chat.drawn(Pane::Timeline).borrow_mut().aim = Some(crate::Aim::End);
                     chat.reached_head(cx);
                 }
                 Err(refusal) => {
                     chat.notice = words::unreadable_room(&design::sentence(&refusal));
                 }
             }
-        })
-        .detach();
+        });
+        room_of(self).newer = Some(task);
     }
 
     /// The room at its live tail (`land` 0) or around a landing seq.
@@ -356,8 +351,8 @@ impl Chat {
         room.landed = land > 0;
         room.target = land;
         room.at_tail = land == 0;
-        room.older_loading = false;
-        room.newer_loading = false;
+        room.older = None;
+        room.newer = None;
         room.read_to = 0;
         // a re-read still out is the old window's: wherever it lands, its
         // rows go over the new window or the read for it
@@ -437,8 +432,9 @@ impl Chat {
                     None
                 }
             };
-            self.timeline_drawn.borrow_mut().restore =
-                kept.anchor.map(|anchor| (anchor.id, anchor.offset));
+            self.timeline_drawn.borrow_mut().aim = kept
+                .anchor
+                .map(|anchor| crate::Aim::Anchor(anchor.id, anchor.offset));
             // what blocks wrote to it since it was left, and nothing more
             self.catch_up(kept.written, cx);
             if let Some((thread, newer)) = open {
@@ -525,7 +521,7 @@ impl Chat {
             }
             self.details = details;
         }
-        self.timeline_drawn.borrow_mut().restore = Some((anchor.id, anchor.offset));
+        self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(anchor.id, anchor.offset));
         !held
     }
 
@@ -1085,21 +1081,20 @@ impl Chat {
         else {
             return;
         };
-        if !room.has_older || room.older_loading {
+        if !room.has_older || room.older.is_some() {
             return;
         }
-        room.older_loading = true;
         let id = room.id.clone();
         let below = chat::roots_below(&id, oldest);
         let older = queries::roots(cx.host(), id.clone(), viewer, Some(below), page);
-        cx.land(older, move |chat, result, cx| {
+        let task = cx.land(older, move |chat, result, cx| {
             cx.notify();
             let Some(room) = &mut chat.room else { return };
+            room.older = None;
             let beside = room.id == id && !room.landed && edge(room, Side::Older) == Some(oldest);
             if !beside {
                 return;
             }
-            room.older_loading = false;
             match result {
                 Ok((older, has_older)) => {
                     let marks = marked(&older);
@@ -1116,8 +1111,8 @@ impl Chat {
                 }
                 Err(refusal) => room.older_failed = Some(design::sentence(&refusal)),
             }
-        })
-        .detach();
+        });
+        room.older = Some(task);
     }
 
     fn page_landed(&mut self, side: Side, cx: &mut Context<Self>) {
@@ -1126,30 +1121,26 @@ impl Chat {
         let Some(room) = &mut self.room else { return };
         let Some(at) = edge(room, side) else { return };
         let busy = match side {
-            Side::Older => room.older_loading || !room.has_older,
-            Side::Newer => room.newer_loading,
+            Side::Older => room.older.is_some() || !room.has_older,
+            Side::Newer => room.newer.is_some(),
         };
         if busy {
             return;
         }
-        match side {
-            Side::Older => room.older_loading = true,
-            Side::Newer => room.newer_loading = true,
-        }
         let id = room.id.clone();
         let page = queries::beside(cx.host(), id.clone(), at, side, viewer, screenful);
-        cx.land(page, move |chat, result, cx| {
+        let task = cx.land(page, move |chat, result, cx| {
             cx.notify();
             let Some(room) = chat.room.as_mut() else {
                 return;
             };
+            match side {
+                Side::Older => room.older = None,
+                Side::Newer => room.newer = None,
+            }
             let beside = room.id == id && room.landed && edge(room, side) == Some(at);
             if !beside {
                 return;
-            }
-            match side {
-                Side::Older => room.older_loading = false,
-                Side::Newer => room.newer_loading = false,
             }
             let page = match result {
                 Ok(page) => page,
@@ -1182,8 +1173,11 @@ impl Chat {
             let marks = marked(&page);
             room.extend(side, page);
             room.read_marks_of(marks, cx);
-        })
-        .detach();
+        });
+        match side {
+            Side::Older => room.older = Some(task),
+            Side::Newer => room.newer = Some(task),
+        }
     }
 
     fn reached_head(&mut self, cx: &mut Context<Self>) {
@@ -1305,7 +1299,10 @@ impl Chat {
                         thread.next = next;
                         room_of(chat).settle();
                         room_of(chat).read_marks_of(marks, cx);
-                        chat.thread_drawn.borrow_mut().follow |= target == 0;
+                        if target == 0 {
+                            let mut drawn = chat.thread_drawn.borrow_mut();
+                            drawn.aim.get_or_insert(crate::Aim::End);
+                        }
                         chat.seek(cx);
                         if reply {
                             let key = Target::Post {
@@ -1345,9 +1342,12 @@ impl Chat {
             ..Thread::default()
         });
         room.settle();
+        let aim = match kept.anchor {
+            Some(anchor) => crate::Aim::Anchor(anchor.id, anchor.offset),
+            None => crate::Aim::End,
+        };
         *self.thread_drawn.borrow_mut() = Drawn {
-            follow: kept.anchor.is_none(),
-            restore: kept.anchor.map(|anchor| (anchor.id, anchor.offset)),
+            aim: Some(aim),
             ..Drawn::default()
         };
         if above {
@@ -1365,7 +1365,7 @@ impl Chat {
                     at == 0 && filter.more && !filter.more_out && filter.failed.is_none()
                 }
                 None => {
-                    at == 0 && room.has_older && !room.older_loading && room.older_failed.is_none()
+                    at == 0 && room.has_older && room.older.is_none() && room.older_failed.is_none()
                 }
             },
             Pane::Thread => {
@@ -1462,7 +1462,8 @@ impl Chat {
                             if !thread.has_more {
                                 thread.scroll = ThreadScroll::AtEnd;
                             }
-                            chat.thread_drawn.borrow_mut().follow = true;
+                            let mut drawn = chat.thread_drawn.borrow_mut();
+                            drawn.aim.get_or_insert(crate::Aim::End);
                         }
                         ThreadScroll::Reading | ThreadScroll::AtEnd => {}
                     }
@@ -1514,7 +1515,7 @@ impl Chat {
         let stood = self.anchor(Pane::Timeline);
         self.keep_thread();
         if let Some(stood) = stood {
-            self.timeline_drawn.borrow_mut().restore = Some((stood.id, stood.offset));
+            self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(stood.id, stood.offset));
         }
         if self
             .menu

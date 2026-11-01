@@ -155,7 +155,7 @@ fn an_older_page_lands_only_in_the_room_it_was_read_for() {
             Some(ROOM_ROWS)
         );
     });
-    assert_eq!(older.get(), 4, "the older page was read through");
+    assert_eq!(older.get(), 0, "the read for the room left is dropped");
 }
 
 fn keys(keys: &[&str]) -> Vec<String> {

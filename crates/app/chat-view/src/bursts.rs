@@ -169,7 +169,7 @@ impl Chat {
             .is_some_and(|burst| burst.expanded);
         let mut drawn = self.drawn(pane).borrow_mut();
         drawn.burst_disclosures.insert(id.to_owned(), !expanded);
-        drawn.reveal = Some(id.to_owned());
+        drawn.aim = Some(crate::Aim::Row(id.to_owned()));
         cx.notify();
     }
 

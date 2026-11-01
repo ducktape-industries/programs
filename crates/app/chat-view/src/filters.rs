@@ -44,7 +44,7 @@ impl Chat {
     pub(crate) fn older_loading(&self) -> bool {
         match (self.room.as_ref(), self.filtered()) {
             (_, Some(filter)) => filter.more_out,
-            (Some(room), None) => room.older_loading,
+            (Some(room), None) => room.older.is_some(),
             (None, None) => false,
         }
     }

@@ -378,7 +378,7 @@ impl Chat {
         };
         let landed = pane == crate::Pane::Timeline && room.landed;
         let id = room.id.clone();
-        self.drawn(pane).borrow_mut().follow = true;
+        self.drawn(pane).borrow_mut().aim = Some(crate::Aim::End);
         if landed {
             self.open(id, cx);
         }

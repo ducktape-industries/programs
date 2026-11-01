@@ -8,7 +8,7 @@ use std::ops::Range;
 use view::prelude::*;
 
 use crate::message::{ChatMessage, unread_seq};
-use crate::{Chat, Drawn, Pane, Shape};
+use crate::{Aim, Chat, Drawn, Pane, Shape};
 
 pub(crate) const OVERDRAW: f32 = 600.;
 
@@ -172,14 +172,8 @@ fn list_state(
         if drawn.keys != keys {
             drawn.keys = keys.to_vec();
         }
-        if shape == Shape::Thread && drawn.whole != whole {
-            drawn.whole = whole;
-            state.set_follow_mode(shape.follow(whole));
-        }
-        if std::mem::take(&mut drawn.follow) {
-            state.scroll_to_end();
-        }
-        restore(&mut drawn, &state, keys);
+        state.set_follow_mode(shape.follow(whole));
+        aim(&mut drawn, &state, keys);
         return state;
     }
     let state = ListState::new(keys.len(), shape.alignment(), px(OVERDRAW));
@@ -187,38 +181,29 @@ fn list_state(
     if let Some(item_ix) = landing() {
         state.scroll_to(at(item_ix));
     }
-    if std::mem::take(&mut drawn.follow) {
-        state.scroll_to_end();
-    }
-    restore(&mut drawn, &state, keys);
-    drawn.whole = whole;
+    aim(&mut drawn, &state, keys);
     drawn.list = Some((shape, state.clone()));
     drawn.keys = keys.to_vec();
     state
 }
 
-fn restore(drawn: &mut Drawn, state: &ListState, keys: &[String]) {
-    reveal(drawn, state, keys);
-    let held = drawn.restore.as_ref();
-    let Some(item_ix) = held.and_then(|(id, _)| keys.iter().position(|key| key == id)) else {
-        return;
-    };
-    let Some((_, offset)) = drawn.restore.take() else {
-        return;
-    };
-    state.scroll_to(ListOffset {
-        item_ix,
-        offset_in_item: px(offset),
-    });
-}
-
-fn reveal(drawn: &mut Drawn, state: &ListState, keys: &[String]) {
-    let held = drawn.reveal.as_ref();
-    let Some(item_ix) = held.and_then(|key| keys.iter().position(|drawn| drawn == key)) else {
-        return;
-    };
-    drawn.reveal = None;
-    state.scroll_to_reveal_item(item_ix);
+fn aim(drawn: &mut Drawn, state: &ListState, keys: &[String]) {
+    let at = |key: &str| keys.iter().position(|held| held == key);
+    match drawn.aim.take() {
+        None => {}
+        Some(Aim::End) => state.scroll_to_end(),
+        Some(Aim::Row(key)) => match at(&key) {
+            Some(item_ix) => state.scroll_to_reveal_item(item_ix),
+            None => drawn.aim = Some(Aim::Row(key)),
+        },
+        Some(Aim::Anchor(key, offset)) => match at(&key) {
+            Some(item_ix) => state.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: px(offset),
+            }),
+            None => drawn.aim = Some(Aim::Anchor(key, offset)),
+        },
+    }
 }
 
 pub(crate) fn first_row(chat: &Chat, pane: Pane) -> String {

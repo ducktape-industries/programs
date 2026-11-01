@@ -395,14 +395,18 @@ impl Chat {
 pub struct Drawn {
     pub(crate) burst_disclosures: BTreeMap<String, bool>,
     pub(crate) list: Option<(Shape, view::ListState)>,
-    // the thread's every reply is in: its list follows its end
-    pub(crate) whole: bool,
-    pub(crate) follow: bool,
-    pub(crate) restore: Option<(String, f32)>,
-    pub(crate) reveal: Option<String>,
+    pub(crate) aim: Option<Aim>,
     pub(crate) keys: Vec<String>,
     pub(crate) folded: Option<Folded>,
     pub(crate) projected: Option<crate::bursts::Projected>,
+}
+
+/// Where a pane's list is to go, held until the row it names is in the list.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Aim {
+    End,
+    Row(String),
+    Anchor(String, f32),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -460,13 +464,13 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) saved: BTreeSet<u64>,
     #[serde(skip)]
-    pub(crate) older_loading: bool,
+    pub(crate) older: Option<view::Task<()>>,
     /// why the last read of older messages failed, until one lands: the
     /// phone says it at the list's end (Expo's), the desktop as its notice
     #[serde(skip)]
     pub(crate) older_failed: Option<String>,
     #[serde(skip)]
-    pub(crate) newer_loading: bool,
+    pub(crate) newer: Option<view::Task<()>>,
     #[serde(skip)]
     pub(crate) read_to: u64,
     /// opened around a landing seq: the window may not reach the head

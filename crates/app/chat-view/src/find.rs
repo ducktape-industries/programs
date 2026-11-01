@@ -268,7 +268,7 @@ impl Chat {
             let cursor = self.cursor_mut(pane);
             cursor.id = Some(id);
             cursor.cell = 0;
-            self.drawn(pane).borrow_mut().reveal = Some(key);
+            self.drawn(pane).borrow_mut().aim = Some(crate::Aim::Row(key));
             return;
         }
         if let Some(room) = self.room.as_ref().map(|room| room.id.clone()) {

@@ -64,7 +64,7 @@ pub(super) fn list(
         .when_some(
             room.older_failed
                 .as_deref()
-                .filter(|_| timeline && !room.older_loading),
+                .filter(|_| timeline && room.older.is_none()),
             |frame, why| {
                 frame.child(quiet(
                     "chat-older-failed",
