@@ -407,7 +407,7 @@ fn a_name_typed_measured() {
         cx.simulate_input("draft-general/editor", "x");
         let started = Instant::now();
         for _ in 0..20 {
-            view.read(|chat| std::hint::black_box(chat.naming_choices('#').len()));
+            view.read(|chat| std::hint::black_box(chat.naming_choices('#', "").len()));
         }
         let choices = started.elapsed().as_secs_f64() * 1e6 / 20.;
         let started = Instant::now();
@@ -421,7 +421,7 @@ fn a_name_typed_measured() {
         let started = Instant::now();
         for _ in 0..20 {
             view.read(|chat| {
-                let all = chat.naming_choices('#');
+                let all = chat.naming_choices('#', "");
                 std::hint::black_box(crate::composer::matching_choices(&all, '#', "r").len())
             });
         }

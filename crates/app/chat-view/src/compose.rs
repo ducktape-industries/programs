@@ -34,7 +34,7 @@ impl Chat {
     // Every name a mention may carry, each marked whether the menu offers
     // it: after `@` the roster's and the room's members', after `#` the rooms.
     pub(crate) fn mention_choices(&self) -> Vec<MentionChoice> {
-        let mut choices = self.custom.choices();
+        let mut choices = self.custom.choices("", self.skin_tone);
         if self.names.ready().is_some() {
             choices.extend(self.people_choices());
             choices.extend(self.room_choices());
@@ -43,10 +43,10 @@ impl Chat {
     }
 
     // What the menu a name typed after `sigil` opens offers: the rooms after `#`, the people
-    // after `@`.
-    pub(crate) fn naming_choices(&self, sigil: char) -> Vec<MentionChoice> {
+    // after `@`, the emoji `typed` names after `:`.
+    pub(crate) fn naming_choices(&self, sigil: char, typed: &str) -> Vec<MentionChoice> {
         match (self.names.ready(), sigil) {
-            (_, ':') => self.custom.choices(),
+            (_, ':') => self.custom.choices(typed, self.skin_tone),
             (None, _) => Vec::new(),
             (Some(_), '#') => self.room_choices(),
             (Some(_), _) => self.people_choices(),
@@ -121,8 +121,9 @@ impl Chat {
         let key = target.key();
         let naming = (self.drafts.get(&key)).and_then(|draft| draft.typed());
         let choices = match (&event, naming) {
+            (Event::Action(_), Some((':', typed))) => self.naming_choices(':', &typed),
             (Event::Action(_), _) => self.mention_choices(),
-            (Event::Key(..), Some((sigil, _))) => self.naming_choices(sigil),
+            (Event::Key(..), Some((sigil, typed))) => self.naming_choices(sigil, &typed),
             _ => Vec::new(),
         };
         // the draft the frame drew; none is an event that came the tick

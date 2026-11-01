@@ -45,10 +45,10 @@ pub struct MentionChoice {
 }
 
 impl MentionChoice {
-    // How the field and the menu show it: `@ada`, `#general`.
+    // How the field and the menu show it: `@ada`, `#general`, `:partyduck:`, `👍`.
     pub(crate) fn shown(&self) -> String {
         match self.sigil {
-            ':' => format!(":{}:", self.label),
+            ':' => self.token.clone(),
             sigil => format!("{sigil}{}", self.label),
         }
     }
@@ -206,14 +206,25 @@ pub(crate) fn matching_choices<'a>(
     partial: &str,
 ) -> Vec<&'a MentionChoice> {
     let needle = partial.to_lowercase();
-    choices
-        .iter()
-        .filter(|choice| {
-            choice.sigil == sigil
-                && choice.offered
-                && !(choice.typed && needle.is_empty())
-                && words_start(&choice.label.to_lowercase(), &needle)
-        })
+    let offered = |choice: &&MentionChoice| {
+        choice.sigil == sigil && choice.offered && !(choice.typed && needle.is_empty())
+    };
+    let names_an_emoji = sigil == ':';
+    if names_an_emoji {
+        let too_short_to_be_a_name = needle.chars().count() < 2;
+        if too_short_to_be_a_name {
+            return Vec::new();
+        }
+        let mut ranked: Vec<(u8, &MentionChoice)> = (choices.iter().filter(offered))
+            .filter_map(|choice| {
+                crate::emoji::rank([choice.label.as_str()], &needle).map(|rank| (rank, choice))
+            })
+            .collect();
+        ranked.sort_by_key(|(rank, _)| *rank);
+        return ranked.into_iter().map(|(_, choice)| choice).collect();
+    }
+    (choices.iter().filter(offered))
+        .filter(|choice| words_start(&choice.label.to_lowercase(), &needle))
         .collect()
 }
 
@@ -372,7 +383,10 @@ impl Draft {
         let start = line.rfind(['@', '#', ':'])?;
         let partial = &line[start + 1..];
         let names_a_room = line[start..].starts_with('#');
-        let in_name = |c: char| handle_char(c) || c == ' ' || (names_a_room && c == '/');
+        let names_an_emoji = line[start..].starts_with(':');
+        let in_name = |c: char| {
+            handle_char(c) || c == ' ' || (names_a_room && c == '/') || (names_an_emoji && c == '+')
+        };
         let valid = partial.chars().all(in_name)
             && line[..start]
                 .chars()

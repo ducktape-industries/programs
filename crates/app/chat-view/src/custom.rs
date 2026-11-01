@@ -72,19 +72,28 @@ impl Custom {
             .collect()
     }
 
-    pub(crate) fn choices(&self) -> Vec<MentionChoice> {
-        self.pictures
-            .iter()
-            .map(|(name, picture)| MentionChoice {
-                token: format!(":{name}:"),
-                label: name.clone(),
-                hint: None,
-                picture: Some(picture.clone()),
+    pub(crate) fn choices(&self, typed: &str, tone: usize) -> Vec<MentionChoice> {
+        let custom = self.pictures.iter().map(|(name, picture)| MentionChoice {
+            token: format!(":{name}:"),
+            label: name.clone(),
+            hint: None,
+            picture: Some(picture.clone()),
+            offered: true,
+            sigil: ':',
+            typed: false,
+        });
+        let unicode = emoji::coded(typed, tone)
+            .into_iter()
+            .map(|(glyph, code)| MentionChoice {
+                token: glyph.to_owned(),
+                label: code.to_owned(),
+                hint: Some(format!(":{code}:")),
+                picture: None,
                 offered: true,
                 sigil: ':',
-                typed: false,
-            })
-            .collect()
+                typed: true,
+            });
+        custom.chain(unicode).collect()
     }
 
     pub(crate) fn found(&self, query: &str, tone: usize) -> Vec<String> {
@@ -92,14 +101,20 @@ impl Custom {
         if query.is_empty() {
             return Vec::new();
         }
-        let mut found: Vec<String> = self
+        let mut found: Vec<(u8, String)> = self
             .pictures
             .keys()
-            .filter(|name| starts_a_word(name, &query))
-            .map(|name| format!(":{name}:"))
+            .filter_map(|name| {
+                emoji::rank([name.as_str()], &query).map(|rank| (rank, format!(":{name}:")))
+            })
             .collect();
-        found.extend(emoji::search(&query, tone).into_iter().map(str::to_owned));
-        found
+        found.extend(
+            emoji::ranked(&query, tone)
+                .into_iter()
+                .map(|(rank, emoji)| (rank, emoji.to_owned())),
+        );
+        found.sort_by_key(|(rank, _)| *rank);
+        found.into_iter().map(|(_, emoji)| emoji).collect()
     }
 
     pub(crate) fn glyph(&self, emoji: &str, text: design::Type) -> AnyElement {
@@ -169,12 +184,6 @@ pub(crate) fn is_name(name: &str) -> bool {
         .chars()
         .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-'));
     !name.is_empty() && spelled
-}
-
-fn starts_a_word(name: &str, query: &str) -> bool {
-    std::iter::once(name)
-        .chain(name.split(['_', '-']).skip(1))
-        .any(|word| word.starts_with(query))
 }
 
 pub(crate) fn height(text: design::Type) -> Rems {
@@ -495,17 +504,56 @@ mod tests {
         assert_eq!(custom.found("party", 0)[0], ":partyduck:", "custom first");
         assert!(custom.found("party", 0).contains(&"🎉".to_owned()));
         assert!(custom.found(":", 0).is_empty());
-        assert!(custom.found("thumb", 0).starts_with(&[
-            "🫰".to_owned(),
-            "👍".to_owned(),
-            "👎".to_owned()
-        ]));
+        assert!(
+            custom
+                .found("thumb", 0)
+                .starts_with(&["👍".to_owned(), "👎".to_owned()])
+        );
         assert_eq!(custom.found("thumbs up", 3), ["👍🏽"], "in the reader's tone");
-        let choices = custom.choices();
+        let choices = custom.choices("", 0);
         assert_eq!(choices.len(), 1);
         assert_eq!(choices[0].token, ":partyduck:");
         assert_eq!(choices[0].shown(), ":partyduck:");
         assert_eq!(choices[0].sigil, ':');
+    }
+
+    fn named(names: &[&str]) -> Custom {
+        Custom::new(
+            names
+                .iter()
+                .map(|name| chat::Emoji {
+                    name: (*name).into(),
+                    image: chat::BlobId::Sha256([1; 32]),
+                    added_by: chat::Principal::Account(1),
+                    added_at: 0,
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_name_held_anywhere_is_found_after_the_ones_it_starts() {
+        let custom = named(&["asdfasdparrot", "parrot", "spare"]);
+        let found = custom.found("par", 0);
+        assert_eq!(found[0], ":parrot:");
+        let at = |emoji: &str| found.iter().position(|found| found == emoji).expect(emoji);
+        assert!(
+            at("🦜") < at(":asdfasdparrot:"),
+            "a starting name ranks first"
+        );
+        assert!(at(":asdfasdparrot:") < at(":spare:"));
+        let choices = custom.choices("par", 0);
+        let offered: Vec<String> = crate::composer::matching_choices(&choices, ':', "par")
+            .iter()
+            .map(|choice| choice.shown())
+            .collect();
+        assert_eq!(offered[0], ":parrot:");
+        assert!(offered.contains(&":asdfasdparrot:".to_owned()));
+        assert!(offered.contains(&"🦜".to_owned()));
+        let plus = custom.choices("+1", 0);
+        let thumbs = crate::composer::matching_choices(&plus, ':', "+1");
+        assert_eq!(thumbs[0].shown(), "👍");
+        assert_eq!(thumbs[0].hint.as_deref(), Some(":+1:"));
     }
 
     #[test]

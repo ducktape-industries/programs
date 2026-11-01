@@ -60,8 +60,9 @@ pub(super) fn band(
         Rc::new(move |chat, event, window, cx| chat.composer(target.clone(), event, window, cx));
     let editable = chat.session.connected;
     let editor_id = editor_id(&key);
-    let naming = draft.typed().map(|(sigil, _)| sigil);
-    let choices = naming.map_or_else(Vec::new, |sigil| chat.naming_choices(sigil));
+    let choices = draft.typed().map_or_else(Vec::new, |(sigil, typed)| {
+        chat.naming_choices(sigil, &typed)
+    });
     let field = editor(
         draft,
         &editor_id,

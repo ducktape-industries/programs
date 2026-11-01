@@ -70,29 +70,82 @@ fn untoned(emoji: &'static Emoji) -> &'static Emoji {
     emoji.with_skin_tone(SkinTone::Default).unwrap_or(emoji)
 }
 
-fn answers_to(emoji: &Emoji, query: &str) -> bool {
-    let name = emoji.name().to_lowercase();
-    let named = name.starts_with(query)
-        || name
-            .split([' ', ':', '-', ','])
-            .any(|word| word.starts_with(query));
-    let coded = emoji
-        .shortcodes()
-        .any(|code| code.starts_with(query) || code.split('_').any(|word| word.starts_with(query)));
-    named || coded
+/// How well the best of `names` answers `query`: 0 when one starts with it, 1 when a word of one
+/// does, 2 when one holds it anywhere; `None` when none holds it.
+pub(crate) fn rank<'n>(names: impl IntoIterator<Item = &'n str>, query: &str) -> Option<u8> {
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let name = name.to_lowercase();
+            let word_starts =
+                (name.split([' ', ':', '-', ',', '_']).skip(1)).any(|word| word.starts_with(query));
+            match (name.starts_with(query), word_starts, name.contains(query)) {
+                (true, _, _) => Some(0),
+                (_, true, _) => Some(1),
+                (_, _, true) => Some(2),
+                _ => None,
+            }
+        })
+        .min()
 }
 
-pub fn search(query: &str, tone: usize) -> Vec<&'static str> {
+fn answers_to(emoji: &Emoji, query: &str) -> Option<u8> {
+    rank(
+        std::iter::once(emoji.name()).chain(emoji.shortcodes()),
+        query,
+    )
+}
+
+fn searched(query: &str) -> Option<String> {
     let query = query.trim().trim_matches(':').to_lowercase();
-    if query.is_empty() {
+    (!query.is_empty()).then_some(query)
+}
+
+/// The emoji `query` names, in the reader's tone, each with its rank (`rank`), best first.
+pub fn ranked(query: &str, tone: usize) -> Vec<(u8, &'static str)> {
+    let Some(query) = searched(query) else {
         return Vec::new();
-    }
+    };
     let glyph = emojis::get(&query).map(untoned);
+    let mut found: Vec<(u8, &'static str)> = SECTIONS
+        .iter()
+        .flat_map(|section| section.emoji.iter().copied())
+        .filter_map(|emoji| {
+            let rank = match Some(emoji) == glyph {
+                true => Some(0),
+                false => answers_to(emoji, &query),
+            };
+            rank.map(|rank| (rank, toned(emoji, tone)))
+        })
+        .collect();
+    found.sort_by_key(|(rank, _)| *rank);
+    found
+}
+
+#[cfg(test)]
+pub(crate) fn search(query: &str, tone: usize) -> Vec<&'static str> {
+    ranked(query, tone)
+        .into_iter()
+        .map(|(_, emoji)| emoji)
+        .collect()
+}
+
+/// Each emoji with a shortcode `query` answers, in the reader's tone, and the shortcode that
+/// answers it best.
+pub(crate) fn coded(query: &str, tone: usize) -> Vec<(&'static str, &'static str)> {
+    let Some(query) = searched(query) else {
+        return Vec::new();
+    };
     SECTIONS
         .iter()
         .flat_map(|section| section.emoji.iter().copied())
-        .filter(|emoji| Some(*emoji) == glyph || answers_to(emoji, &query))
-        .map(|emoji| toned(emoji, tone))
+        .filter_map(|emoji| {
+            let (_, code) = emoji
+                .shortcodes()
+                .filter_map(|code| rank([code], &query).map(|rank| (rank, code)))
+                .min_by_key(|(rank, _)| *rank)?;
+            Some((toned(emoji, tone), code))
+        })
         .collect()
 }
 
@@ -266,6 +319,23 @@ mod tests {
         assert!(search(":fire:", 0).contains(&"🔥"));
         assert!(search("zzzzqx", 0).is_empty());
         assert!(search(" ", 0).is_empty());
+    }
+
+    #[test]
+    fn search_finds_a_name_held_anywhere_and_ranks_a_starting_one_first() {
+        assert_eq!(rank(["parrot"], "par"), Some(0));
+        assert_eq!(rank(["party_parrot"], "par"), Some(0));
+        assert_eq!(rank(["conga_parrot"], "par"), Some(1));
+        assert_eq!(rank(["asdfasdparrot"], "par"), Some(2));
+        assert_eq!(rank(["duck"], "par"), None);
+        assert!(
+            search("+1", 0).starts_with(&["👍"]),
+            "a shortcode with a sign"
+        );
+        assert!(search("humbs", 0).contains(&"👍"), "inside a name");
+        assert!(search("thumb", 0).starts_with(&["👍", "👎"]));
+        let coded = coded("+1", 3);
+        assert_eq!(coded.first(), Some(&("👍🏽", "+1")));
     }
 
     #[test]

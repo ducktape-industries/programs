@@ -428,6 +428,38 @@ fn key(keystroke: &'static str) -> wire::keyboard::KeyState {
     (&Keystroke::parse(keystroke).unwrap()).into()
 }
 
+/// A `:` and one letter is a face like `:D`, so Enter sends it; a second letter opens the emoji
+/// menu, where Enter picks the best match.
+#[test]
+fn a_colon_and_one_letter_is_sent_and_two_letters_offer_emoji() {
+    let emoji = |token: &str, label: &str, typed| MentionChoice {
+        token: token.into(),
+        label: label.into(),
+        hint: None,
+        picture: None,
+        offered: true,
+        sigil: ':',
+        typed,
+    };
+    let choices = vec![
+        emoji(":duckdance:", "duckdance", false),
+        emoji("🦆", "duck", true),
+    ];
+    for face in ["sounds good :d", "sounds good :D", "sounds good :3"] {
+        let draft = caret(face, face.len());
+        assert_eq!(
+            draft.key_tag(&key("enter"), false, &choices).as_deref(),
+            Some("send"),
+            "{face}"
+        );
+    }
+    let draft = caret("sounds good :du", 15);
+    assert_eq!(
+        draft.key_tag(&key("enter"), false, &choices).as_deref(),
+        Some("mention")
+    );
+}
+
 /// Down picks the second name and Enter takes it as one span with a space
 /// after; Escape shuts the menu and Enter then sends, once per press.
 /// Every edit is asked of the host at the revision the draft knows, never
