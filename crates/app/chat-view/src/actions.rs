@@ -199,6 +199,7 @@ impl Chat {
                 self.open_menu(pane, seq, rev, Mode::Reactions, window, cx)
             }
             Control::More => self.open_menu(pane, seq, rev, Mode::More, window, cx),
+            Control::Save => self.toggle_saved(seq, cx),
             Control::Replies | Control::Thread | Control::Other => {
                 let shown = self.shown(pane).find(|row| row.seq == seq);
                 let root = shown.and_then(|row| row.thread).unwrap_or(seq);

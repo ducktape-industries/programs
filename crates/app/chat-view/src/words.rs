@@ -185,6 +185,9 @@ pub(crate) fn open(name: &str) -> String {
     format!("Open {name}")
 }
 pub(crate) const ADD_REACTION: &str = "Add reaction";
+pub(crate) const SAVE_MESSAGE: &str = "Save message";
+pub(crate) const REMOVE_FROM_SAVED: &str = "Remove from saved";
+pub(crate) const SAVED: &str = "Saved";
 pub(crate) const ADD_EMOJI: &str = "Add emoji";
 pub(crate) const CUSTOM_EMOJI: &str = "Custom";
 pub(crate) const NO_CUSTOM_EMOJI: &str = "No custom emoji yet";

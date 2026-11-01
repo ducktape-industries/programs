@@ -120,6 +120,11 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: room(),
             seqs: vec![1],
         },
+        Query::SavedIn {
+            account: 1,
+            channel_id: room(),
+            page: PageRequest::every(),
+        },
         Query::TextSearch {
             text: "plan".into(),
             viewer: vec![],
@@ -357,4 +362,31 @@ fn chats_params_name_its_proxies_as_a_borsh_list_of_program_ids() {
     let for_bo = as_reader(BO, roots(DM));
     let refusal = refused(unreadable.read_as(harness, for_bo));
     assert_eq!(refusal, code::INVALID_INPUT);
+}
+
+#[test]
+fn saved_leaves_out_a_saved_message_of_a_direct_room_its_reader_does_not_read() {
+    let mut chat = rooms(&[]);
+    for room in [DM, "general"] {
+        let save = Op::SaveMessage {
+            channel_id: room.into(),
+            seq: 1,
+            saved: true,
+        };
+        chat.ok(&ADA, save);
+    }
+    let rooms_saved = |origin: Origin| {
+        let saved = Query::Saved {
+            account: 1,
+            page: PageRequest::every(),
+        };
+        match chat.read_as(origin, saved).unwrap() {
+            Reply::Saved(page) => (page.items.into_iter())
+                .map(|saved| saved.message.channel_id)
+                .collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(rooms_saved(Origin::Signed(key_of(1))), ["general", DM]);
+    assert_eq!(rooms_saved(Origin::Signed(key_of(3))), ["general"]);
 }

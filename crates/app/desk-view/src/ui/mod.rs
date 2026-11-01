@@ -1,12 +1,14 @@
 //! The desk under a pointer, and the parts the phone draws alike: the threads that ask the reader
 //! something, blocked first then oldest, and a picked thread's asks as cards turned one at a time.
 pub(crate) mod phone;
+pub(crate) mod saved;
 
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Stateful};
 
 use crate::Desk;
+use crate::saved::Tab;
 use crate::stacks::{Card, Reply, Stack};
 use crate::words;
 use view::design::{badge, button};
@@ -786,8 +788,13 @@ pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> St
         design::width_class(window.viewport_size().width, window.rem_size()),
         design::WidthClass::Wide
     );
-    let shown = match (wide, desk.selected_stack()) {
-        (true, Some(stack)) => div()
+    let waiting_shown = desk.tab == Tab::Waiting;
+    let beside = match (wide, waiting_shown) {
+        (true, true) => desk.selected_stack(),
+        _ => None,
+    };
+    let shown = match beside {
+        Some(stack) => div()
             .flex_1()
             .min_h(px(0.))
             .flex()
@@ -810,11 +817,18 @@ pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> St
             )
             .child(card_pane(desk, stack, false, cx, &theme, ladder))
             .into_any_element(),
-        _ => match card_page(desk, cx, &theme, ladder) {
-            Some(card) => card,
-            None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
-        },
+        None => {
+            let card = match waiting_shown {
+                true => card_page(desk, cx, &theme, ladder),
+                false => None,
+            };
+            match card {
+                Some(card) => card,
+                None => list_page(desk, design::Nav::Child, cx, &theme, ladder),
+            }
+        }
     };
+    let shown = saved::over(desk, shown, cx, &theme, ladder);
     div()
         .id("desk-view")
         .flex()
@@ -844,16 +858,21 @@ fn listed_page(
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
-    let page = design::page("desk-waiting", words::WAITING_ON_YOU, nav, ladder, theme);
-    let page = match (side_by_side, desk.stacks.len()) {
-        (true, _) | (false, 0) => page,
-        (false, threads) => page.caption(words::waiting_count(
+    let page = design::page("desk-waiting", words::DESK, nav, ladder, theme);
+    let waiting_shown = desk.tab == Tab::Waiting;
+    let page = match (waiting_shown, side_by_side, desk.stacks.len()) {
+        (true, false, threads) if threads > 0 => page.caption(words::waiting_count(
             threads,
             desk.asks_not_waiting_on_asker(),
         )),
+        _ => page,
     };
-    page.child(waiting(desk, side_by_side, cx, theme, ladder))
-        .into_any_element()
+    let tabs = tabs(desk, cx, theme, ladder);
+    let shown = match desk.tab {
+        Tab::Waiting => waiting(desk, side_by_side, cx, theme, ladder),
+        Tab::Saved => saved::list(desk, cx, theme, ladder),
+    };
+    page.child(tabs).child(shown).into_any_element()
 }
 
 fn waiting(
@@ -906,4 +925,64 @@ fn radio_mark(on: bool, theme: &Theme) -> Div {
             false => theme.border_strong,
         })
         .when(on, |dot| dot.bg(theme.foreground))
+}
+
+fn tabs(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> AnyElement {
+    let chosen = desk.tab;
+    let asks = desk.asks_not_waiting_on_asker();
+    let to_waiting = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.pick_tab(Tab::Waiting, cx);
+        cx.notify();
+    });
+    let to_saved = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.pick_tab(Tab::Saved, cx);
+        cx.notify();
+    });
+    let waiting_chosen = chosen == Tab::Waiting;
+    let waiting = design::tab(
+        "desk-tab-waiting",
+        words::WAITING_ON_YOU,
+        waiting_chosen,
+        ladder,
+        theme,
+        to_waiting,
+    )
+    .flex_none()
+    .gap(design::space::XS)
+    .when(asks > 0, |tab| {
+        tab.child(badge(
+            "desk-tab-waiting-count",
+            asks.to_string(),
+            ladder,
+            theme.foreground,
+            theme.surface_raised,
+        ))
+    });
+    let saved_chosen = chosen == Tab::Saved;
+    let saved = design::tab(
+        "desk-tab-saved",
+        words::SAVED,
+        saved_chosen,
+        ladder,
+        theme,
+        to_saved,
+    )
+    .flex_none();
+    let bar = design::composite("desk-tabs", Role::TabList, words::DESK)
+        .orientation(design::Orientation::Horizontal)
+        .wrap()
+        .active(chosen.index(), 2)
+        .on_move(cx.processor(|desk, index: usize, _, cx| {
+            desk.pick_tab(Tab::at(index), cx);
+            cx.notify();
+        }))
+        .on_press(cx.processor(|desk, index: usize, _, cx| {
+            desk.pick_tab(Tab::at(index), cx);
+            cx.notify();
+        }))
+        .build();
+    design::strip(bar, ladder, theme)
+        .child(design::item(waiting, Role::Tab, waiting_chosen))
+        .child(design::item(saved, Role::Tab, saved_chosen))
+        .into_any_element()
 }

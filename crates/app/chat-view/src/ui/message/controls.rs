@@ -10,7 +10,7 @@ const REACTORS_WIDTH: f32 = 280.;
 
 pub(super) fn action_button(
     id: impl Into<ElementId>,
-    label: impl Into<String>,
+    label: impl IntoElement,
     accessible: &str,
     theme: &Theme,
     enabled: bool,
@@ -34,7 +34,7 @@ pub(super) fn action_button(
         .aria_label(accessible)
         .aria_disabled(!enabled)
         .text_size(design::text::SECONDARY)
-        .child(label.into());
+        .child(label);
     if enabled {
         design::item(
             control

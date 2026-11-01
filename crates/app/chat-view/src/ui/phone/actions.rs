@@ -253,6 +253,18 @@ fn rows(
             Box::new(reply),
         ));
     }
+    if chat.may_save(pane, seq) {
+        let (icon, label) = match chat.is_saved(seq) {
+            true => ("bookmark-minus", words::REMOVE_FROM_SAVED),
+            false => ("bookmark", words::SAVE_MESSAGE),
+        };
+        let save = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            cx.notify();
+            chat.close_menu();
+            chat.toggle_saved(seq, cx);
+        });
+        rows.push(row("chat-actions-save", icon, label, false, Box::new(save)));
+    }
     if !deleted {
         let text = message.body.clone();
         let copy = cx.listener(move |chat, _: &ClickEvent, _window, cx| {

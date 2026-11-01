@@ -382,6 +382,7 @@ fn rooms_alone(
         Query::Foreigners { .. } => Ok(Reply::Foreigners(page(Vec::new()))),
         Query::Emojis { .. } => Ok(Reply::Emojis(page(Vec::new()))),
         Query::Asks { .. } => Ok(Reply::Asks(page(Vec::new()))),
+        Query::SavedIn { .. } => Ok(Reply::SavedIn(page(Vec::new()))),
         // nothing is sealed and nobody holds a device key unless a test says so
         Query::Sealing { .. } => Ok(Reply::Sealing(Vec::new())),
         Query::DeviceKeys { .. } => Ok(Reply::DeviceKeys(Vec::new())),
@@ -458,6 +459,7 @@ fn chat_reply(query: Query) -> Reply {
             ..row(seq, 8, "**hi** there")
         }]),
         Query::Members { .. } => Reply::Members(page(Vec::new())),
+        Query::SavedIn { .. } => Reply::SavedIn(page(Vec::new())),
         Query::Thread { .. } => Reply::Thread {
             root: None,
             replies: page(Vec::new()),

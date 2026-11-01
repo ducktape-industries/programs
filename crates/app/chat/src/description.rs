@@ -143,6 +143,19 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![seq(at), field("emoji", Value::text(emoji))],
         ),
+        Op::SaveMessage {
+            channel_id,
+            seq: at,
+            saved,
+        } => (
+            if *saved {
+                "Save message"
+            } else {
+                "Remove from saved"
+            },
+            channel_id,
+            vec![seq(at)],
+        ),
         Op::SetMembership {
             channel_id,
             principal: who,

@@ -216,6 +216,11 @@ impl Program for Chat {
             } => crate::leases::migrate(ctx, height, first, last),
             Op::FillPostedIn { after, limit } => crate::order::fill_posted_in(ctx, after, limit),
             Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
+            Op::SaveMessage {
+                channel_id,
+                seq,
+                saved,
+            } => crate::saved::save(ctx, ctx.sender_account()?, channel_id, seq, saved),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
@@ -501,6 +506,18 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let places = crate::open_asks::places(ctx, reader, account, rows, &page)?;
             (Reply::Asks(places), vec![])
+        }
+        Query::Saved { account, page } => (
+            Reply::Saved(crate::saved::saved(ctx, reader, account, &page)?),
+            vec![],
+        ),
+        Query::SavedIn {
+            account,
+            channel_id,
+            page,
+        } => {
+            let seqs = crate::saved::saved_in(ctx, reader, account, channel_id, &page)?;
+            (Reply::SavedIn(seqs), vec![])
         }
         Query::As { .. } => {
             return Err(invalid(

@@ -718,3 +718,26 @@ pub(crate) fn concerned() -> Query {
         page: twenty(),
     }
 }
+
+pub(crate) fn save_message() -> Op {
+    Op::SaveMessage {
+        channel_id: room(),
+        seq: 4,
+        saved: true,
+    }
+}
+
+pub(crate) fn saved() -> Query {
+    Query::Saved {
+        account: 21,
+        page: twenty(),
+    }
+}
+
+pub(crate) fn saved_in() -> Query {
+    Query::SavedIn {
+        account: 21,
+        channel_id: room(),
+        page: twenty(),
+    }
+}

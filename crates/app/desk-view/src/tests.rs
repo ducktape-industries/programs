@@ -95,6 +95,14 @@ fn waiting_on(places: Vec<AskPlace>) -> (TestAppContext, Entity<Desk>) {
 }
 
 fn waiting_in(places: Vec<AskPlace>, sealed: Vec<(String, u64)>) -> (TestAppContext, Entity<Desk>) {
+    desk_with(places, sealed, Vec::new())
+}
+
+fn desk_with(
+    places: Vec<AskPlace>,
+    sealed: Vec<(String, u64)>,
+    saved: Vec<chat::SavedMessage>,
+) -> (TestAppContext, Entity<Desk>) {
     let mut cx = TestAppContext::new();
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host().handle::<Ask<identity::Identity>>(|_| {
@@ -117,6 +125,7 @@ fn waiting_in(places: Vec<AskPlace>, sealed: Vec<(String, u64)>) -> (TestAppCont
             ])),
             Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
             Query::Sealing { .. } => Reply::Sealing(sealed.clone()),
+            Query::Saved { .. } => Reply::Saved(page(saved.clone())),
             query => panic!("unexpected chat query: {query:?}"),
         })
     });
@@ -364,4 +373,139 @@ fn a_sealed_room_sends_the_reader_to_its_thread() {
         cx.texts()
     );
     assert!(cx.find("desk-general-3-open-thread").is_some());
+}
+
+fn saved_message(seq: u64, author: u64, text: &str, saved_at: u64) -> chat::SavedMessage {
+    let blocks = chat::parse_message(text);
+    chat::SavedMessage {
+        saved_at,
+        message: MsgRow {
+            text: chat::plain_text(&blocks),
+            blocks,
+            ..row(seq, author)
+        },
+    }
+}
+
+fn two_saved() -> Vec<chat::SavedMessage> {
+    vec![
+        saved_message(5, 9, "The runbook is ops/disk.md", 2_000),
+        saved_message(2, 8, "Desk is live", 1_000),
+    ]
+}
+
+fn saves(cx: &TestAppContext) -> Vec<(u64, bool)> {
+    let sent = cx.host().requests::<Submit<chat::Chat>>();
+    (sent.into_iter())
+        .filter_map(|op| match op {
+            Op::SaveMessage { seq, saved, .. } => Some((seq, saved)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn shown(desk: &Desk) -> Vec<(u64, bool)> {
+    (desk.saved_shown().iter())
+        .map(|shown| match shown {
+            crate::saved::Shown::Kept(saved) => (saved.message.seq, true),
+            crate::saved::Shown::Removed(saved) => (saved.message.seq, false),
+        })
+        .collect()
+}
+
+#[test]
+fn the_saved_tab_lists_saved_messages_newest_saved_first() {
+    let (mut cx, view) = desk_with(Vec::new(), Vec::new(), two_saved());
+    assert!(!cx.has_text("Desk is live"));
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("The runbook is ops/disk.md"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("Desk is live"));
+    assert!(cx.has_text("#General"));
+    view.read(|desk| assert_eq!(shown(desk), [(5, true), (2, true)]));
+    export(&mut cx, "desk-saved-desktop");
+}
+
+#[test]
+fn a_message_taken_out_of_saved_shows_undo_which_saves_it_again() {
+    let (mut cx, view) = desk_with(Vec::new(), Vec::new(), two_saved());
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    cx.simulate_click("desk-saved-general-5-unsave");
+    cx.run_until_parked();
+    assert_eq!(saves(&cx), [(5, false)]);
+    assert!(cx.has_text("Removed from Saved"), "{:?}", cx.texts());
+    view.read(|desk| assert_eq!(shown(desk), [(5, false), (2, true)]));
+    export(&mut cx, "desk-saved-removed-desktop");
+    cx.simulate_click("desk-saved-general-5-removed-undo");
+    cx.run_until_parked();
+    assert_eq!(saves(&cx), [(5, false), (5, true)]);
+    assert!(!cx.has_text("Removed from Saved"));
+}
+
+#[test]
+fn leaving_the_saved_tab_lets_a_removed_row_go() {
+    let (mut cx, view) = desk_with(Vec::new(), Vec::new(), two_saved());
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    cx.simulate_click("desk-saved-general-5-unsave");
+    cx.run_until_parked();
+    cx.simulate_click("desk-tab-waiting");
+    cx.run_until_parked();
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    view.read(|desk| assert!(desk.removed.is_empty()));
+    assert!(!cx.has_text("Removed from Saved"));
+}
+
+#[test]
+fn nothing_saved_says_so() {
+    let (mut cx, _view) = desk_with(Vec::new(), Vec::new(), Vec::new());
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing saved"), "{:?}", cx.texts());
+    export(&mut cx, "desk-saved-empty-desktop");
+}
+
+#[test]
+fn a_phone_shows_the_saved_tab_beside_waiting_on_you() {
+    let (mut cx, _view) = desk_with(vec![ask_place()], Vec::new(), two_saved());
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    assert!(cx.has_text("Waiting on you"), "{:?}", cx.texts());
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    assert!(cx.has_text("Desk is live"), "{:?}", cx.texts());
+    export(&mut cx, "desk-saved-phone");
+}
+
+#[test]
+fn a_saved_row_names_its_mentions_and_finds_a_file_in_a_fold() {
+    let file = chat::message::Attachment {
+        path: "/shared/notes.txt".into(),
+        snapshot: [0; 32],
+        name: "notes.txt".into(),
+        size: 3,
+        content_type: "text/plain".into(),
+    };
+    let mut saved = saved_message(5, 9, "<@8> the runbook is ops/disk.md", 2_000);
+    saved.message.blocks.push(chat::Block::Details {
+        summary: Vec::new(),
+        blocks: vec![chat::Block::Attachment(file)],
+    });
+    let (mut cx, view) = desk_with(Vec::new(), Vec::new(), vec![saved]);
+    view.read(|desk| assert!(matches!(desk.saved, Loadable::Idle)));
+    cx.simulate_click("desk-tab-saved");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("@reviewer the runbook is ops/disk.md"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
 }

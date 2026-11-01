@@ -446,6 +446,7 @@ impl Chat {
             }
             if held {
                 self.stand_members(false, cx);
+                self.read_saved(cx);
                 return;
             }
         } else {
@@ -474,6 +475,7 @@ impl Chat {
             }));
         }
         self.stand_members(true, cx);
+        self.read_saved(cx);
     }
 
     pub(crate) fn read_members(&mut self, cx: &mut Context<Self>) {
@@ -720,6 +722,13 @@ impl Chat {
         let members_again = touched(&members) && !members_answered;
         if members_again {
             self.read_members(cx);
+        }
+        let saved = (self.my_account()).map(|me| chat::tables::SAVED_AT.key(&(me, id.clone())));
+        let saved_again = saved.is_some_and(|saved| {
+            change.is_none_or(|change| change.keys.iter().any(|key| key.starts_with(&saved)))
+        });
+        if saved_again {
+            self.read_saved(cx);
         }
         let busy_moved = self.my_account().is_some_and(|me| {
             touched(&ask::Busy {

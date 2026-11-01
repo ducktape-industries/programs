@@ -40,6 +40,7 @@ pub(crate) struct Seen {
     chosen: bool,
     ranged: bool,
     pointed: bool,
+    saved: bool,
     reactors: Option<std::collections::BTreeMap<String, Vec<Principal>>>,
     files: Vec<FileSeen>,
     answering: Vec<String>,
@@ -74,6 +75,7 @@ impl Seen {
                 .is_some_and(|menu| menu.pane == pane && menu.seq == seq),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
             pointed: chat.pointer_on((pane, seq)),
+            saved: chat.is_saved(seq),
             reactors: chat
                 .room
                 .as_ref()
@@ -524,6 +526,12 @@ fn action_strip(
     });
     let thumbs = reacts && cells.push(Control::ThumbsUp);
     let react = reacts && cells.push(Control::React);
+    let saves = chat.may_save(pane, seq);
+    let save = saves && cells.push(Control::Save);
+    let (glyph, says) = match chat.is_saved(seq) {
+        true => ("bookmark-check", words::REMOVE_FROM_SAVED),
+        false => ("bookmark", words::SAVE_MESSAGE),
+    };
     let more = cells.push(Control::More);
     actions
         .children(thread)
@@ -555,6 +563,22 @@ fn action_strip(
             "react",
             reacts,
         ))
+        .when(saves, |actions| {
+            actions.child(cell(
+                action_button(
+                    format!("chat-message-{id}-save"),
+                    design::icon(glyph, design::POINTER.icon_row),
+                    says,
+                    theme,
+                    true,
+                    save,
+                    acts(pane, seq, rev, Control::Save, cx),
+                )
+                .into_any_element(),
+                "save",
+                true,
+            ))
+        })
         .child(cell(
             action_button(
                 format!("chat-message-{id}-more"),
@@ -582,7 +606,13 @@ fn content(
     ladder: &Ladder,
 ) -> AnyElement {
     let header = match message.show_author {
-        true => Some(header(&message, cells, theme, ladder)),
+        true => Some(header(
+            &message,
+            chat.is_saved(message.seq),
+            cells,
+            theme,
+            ladder,
+        )),
         false => None,
     };
     let blocks = blocks(chat, &message, pane, cells, cx, theme);
@@ -904,7 +934,13 @@ fn replies(
     Some(separator.into_any_element())
 }
 
-fn header(message: &ChatMessage, cells: &mut Cells, theme: &Theme, ladder: &Ladder) -> AnyElement {
+fn header(
+    message: &ChatMessage,
+    saved: bool,
+    cells: &mut Cells,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
     let mut header = div()
         .id(format!("chat-message-{}-header", message.id))
         .flex()
@@ -958,6 +994,9 @@ fn header(message: &ChatMessage, cells: &mut Cells, theme: &Theme, ladder: &Ladd
             true,
             design::item(link, view::Role::Link, active),
         ));
+    }
+    if saved {
+        header = header.child(crate::saved::saved_mark(&message.id, theme, ladder));
     }
     header.into_any_element()
 }

@@ -1432,6 +1432,11 @@
               52,
               "SetRoomNames",
               "Op__SetRoomNames"
+            ],
+            [
+              53,
+              "SaveMessage",
+              "Op__SaveMessage"
             ]
           ]
         }
@@ -2174,6 +2179,29 @@
               [
                 "key",
                 "[u8; 32]"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SaveMessage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "saved",
+                "bool"
               ]
             ]
           }
@@ -2965,6 +2993,29 @@
       }
     ],
     [
+      "PageResponse<SavedMessage>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<SavedMessage>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<String>",
       {
         "struct": {
@@ -3574,6 +3625,16 @@
               46,
               "Concerned",
               "Query__Concerned"
+            ],
+            [
+              47,
+              "Saved",
+              "Query__Saved"
+            ],
+            [
+              48,
+              "SavedIn",
+              "Query__SavedIn"
             ]
           ]
         }
@@ -4192,6 +4253,48 @@
       }
     ],
     [
+      "Query__Saved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SavedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Sealed",
       {
         "struct": {
@@ -4739,6 +4842,16 @@
               45,
               "Concerned",
               "Reply__Concerned"
+            ],
+            [
+              46,
+              "Saved",
+              "Reply__Saved"
+            ],
+            [
+              47,
+              "SavedIn",
+              "Reply__SavedIn"
             ]
           ]
         }
@@ -5136,6 +5249,30 @@
       }
     ],
     [
+      "Reply__Saved",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<SavedMessage>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SavedIn",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Sealed",
       {
         "struct": {
@@ -5279,6 +5416,25 @@
               [
                 "FillPostedIn",
                 "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SavedMessage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "saved_at",
+                "u64"
+              ],
+              [
+                "message",
+                "MsgRow"
               ]
             ]
           }
@@ -5775,6 +5931,10 @@
               [
                 "room-names",
                 "Vec<String>"
+              ],
+              [
+                "saved-at/",
+                "u64"
               ]
             ]
           }
@@ -6203,6 +6363,19 @@
       {
         "sequence": {
           "elements": "ReadCount",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<SavedMessage>",
+      {
+        "sequence": {
+          "elements": "SavedMessage",
           "length_range": {
             "end": 4294967295,
             "start": 0

@@ -1,5 +1,18 @@
 //! Every sentence the desk shows.
+pub(crate) const DESK: &str = "Desk";
 pub(crate) const WAITING_ON_YOU: &str = "Waiting on you";
+pub(crate) const SAVED: &str = "Saved";
+pub(crate) const SAVED_MESSAGES: &str = "Saved messages";
+pub(crate) const SAVED_ACTIONS: &str = "Saved message actions";
+pub(crate) const LOADING_SAVED: &str = "Loading what you saved…";
+pub(crate) const NOTHING_SAVED: &str = "Nothing saved";
+pub(crate) const NOTHING_SAVED_DETAIL: &str =
+    "Save a message from its menu in any room, and it waits for you here.";
+pub(crate) const REMOVED: &str = "Removed from Saved";
+pub(crate) const UNDO: &str = "Undo";
+pub(crate) const REMOVE_FROM_SAVED: &str = "Remove from saved";
+pub(crate) const COPY_LINK: &str = "Copy link";
+pub(crate) const DELETED: &str = "This message was deleted.";
 pub(crate) const NOTHING_WAITING: &str = "Nothing waiting";
 pub(crate) const NOTHING_WAITING_DETAIL: &str =
     "When someone asks you something in a room or a thread, it waits for you here.";
@@ -80,4 +93,20 @@ pub(crate) fn your_answer(words: &str) -> String {
 
 pub(crate) fn waited(ago: &str) -> String {
     format!("{ago} waiting")
+}
+
+pub(crate) fn saved_ago(ago: &str) -> String {
+    format!("Saved {ago}")
+}
+
+pub(crate) fn saved_label(author: &str, place: &str) -> String {
+    format!("{author} in {place}")
+}
+
+pub(crate) fn open_in(place: &str) -> String {
+    format!("Open in {place}")
+}
+
+pub(crate) fn not_saved(said: &str) -> String {
+    format!("Saved didn't change: {said}")
 }

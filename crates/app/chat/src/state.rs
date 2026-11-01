@@ -86,6 +86,8 @@ pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
 pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
+pub const SAVED: Set<(AccountNumber, u64, ChannelId, Seq)> = Set::new("saved/");
+pub const SAVED_AT: Map<(AccountNumber, ChannelId, Seq), u64> = Map::new("saved-at/");
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -118,6 +120,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     EMOJIS.table(),
     ATTACHED.table(),
     ROOM_NAMES.table(),
+    SAVED_AT.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a

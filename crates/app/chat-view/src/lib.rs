@@ -82,6 +82,8 @@ mod room_menu;
 #[cfg(not(feature = "notifier"))]
 mod rules;
 #[cfg(not(feature = "notifier"))]
+mod saved;
+#[cfg(not(feature = "notifier"))]
 mod sealing;
 #[cfg(not(feature = "notifier"))]
 mod search;

@@ -154,6 +154,7 @@ enum Action {
     CopyQuote,
     Reply,
     React,
+    Save,
     CopyText,
     CopyLink,
     CopyImage,
@@ -176,6 +177,7 @@ fn more_items(chat: &Chat, menu: &Menu) -> Vec<Action> {
         (Action::CopyQuote, chat.may_quote(pane, seq)),
         (Action::Reply, pane == Pane::Timeline && !open),
         (Action::React, offers.react),
+        (Action::Save, chat.may_save(pane, seq)),
         (Action::CopyText, text_of(chat, pane, seq).is_some()),
         (Action::CopyLink, chat.message_link(seq).is_some()),
         (Action::CopyImage, chat.picture_to_copy(pane, seq).is_some()),
@@ -211,7 +213,7 @@ fn actions(chat: &Chat, menu: &Menu, cx: &mut Context<Chat>, theme: &Theme) -> A
 
 fn action_item(
     action: Action,
-    _chat: &Chat,
+    chat: &Chat,
     menu: &Menu,
     cx: &mut Context<Chat>,
     theme: &Theme,
@@ -246,6 +248,22 @@ fn action_item(
             press,
             *theme,
         ),
+        Action::Save => match chat.is_saved(seq) {
+            true => Item::new(
+                "chat-menu-save",
+                "bookmark-minus",
+                words::REMOVE_FROM_SAVED,
+                press,
+                *theme,
+            ),
+            false => Item::new(
+                "chat-menu-save",
+                "bookmark",
+                words::SAVE_MESSAGE,
+                press,
+                *theme,
+            ),
+        },
         Action::CopyText => Item::new(
             "chat-menu-copy-text",
             "copy",
@@ -318,6 +336,10 @@ fn act(
         Action::Reply => chat.reply_in_thread(seq, cx),
         Action::React => chat.open_menu(pane, seq, rev, Mode::Reactions, window, cx),
         Action::WhoCanEdit => chat.who_can_edit(pane, seq, cx),
+        Action::Save => {
+            chat.close_menu();
+            chat.toggle_saved(seq, cx);
+        }
         Action::Edit => chat.open_menu(pane, seq, rev, Mode::Editing, window, cx),
         Action::Delete => chat.open_menu(pane, seq, rev, Mode::Delete, window, cx),
         Action::CopyText => {

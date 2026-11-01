@@ -381,6 +381,9 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
                     .chain(&mut place.rows)
             })
             .collect(),
+        Reply::Saved(page) => (page.items.iter_mut())
+            .map(|saved| &mut saved.message)
+            .collect(),
         Reply::Channels(_)
         | Reply::Channel(_)
         | Reply::Members(_)
@@ -412,7 +415,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::InTimeline(_)
         | Reply::Emojis(_)
         | Reply::Concerned(_)
-        | Reply::Attached(_) => vec![],
+        | Reply::Attached(_)
+        | Reply::SavedIn(_) => vec![],
     }
 }
 

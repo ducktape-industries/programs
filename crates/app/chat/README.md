@@ -264,6 +264,15 @@ author account's room its list misses, returns where the next run starts and boo
 block, until the last, which marks the list filled (`posted-in-filled`): a run after that does
 nothing. Anyone may send it, and running it again adds nothing.
 
+Each account saves messages for itself. `Op::SaveMessage { channel_id, seq, saved }` saves the
+message for the sender's account, or takes it back out (`saved: false`): any account may, for
+itself only. Saving one already saved, or unsaving one not saved, does nothing; a message chat does
+not hold is refused. `Query::Saved { account, page }` answers that account's saved messages, newest
+saved first, each with when it was saved (`SavedMessage`); a deleted message stays as its tombstone,
+and one in a direct room its reader is no peer of is left out. `Query::SavedIn { account,
+channel_id, page }` answers the seqs of the room's messages the account saved, in seq order, for the
+marks the room shows; a direct room answers only its peers. Desk's Saved tab reads `Saved`.
+
 ## What is meant for a reader
 
 `notice::why` says whether a message is meant for an account, and why: it is in a direct room of

@@ -1,5 +1,6 @@
 //! Desk: the asks waiting on the reader, one stack per asking thread, answered a card at a time
 //! and posted as one reply in the ask's thread. Chat's notifier, not this view, pushes each ask.
+mod saved;
 mod stacks;
 mod ui;
 mod words;
@@ -9,7 +10,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use chat::view::Names;
-use chat::{AskPlace, ChannelInfo, PageRequest, Principal};
+use chat::{AskPlace, ChannelInfo, PageRequest, Principal, SavedMessage};
 use serde::{Deserialize, Serialize};
 use view::methods::Change;
 use view::prelude::*;
@@ -86,11 +87,23 @@ pub struct Desk {
     pub(crate) sending: BTreeSet<String>,
     #[serde(skip)]
     pub(crate) refused: BTreeMap<String, String>,
+    #[serde(skip)]
+    pub(crate) tab: saved::Tab,
+    #[serde(skip)]
+    pub(crate) saved: Loadable<Vec<SavedMessage>>,
+    #[serde(skip)]
+    pub(crate) removed: Vec<SavedMessage>,
+    #[serde(skip)]
+    pub(crate) saved_cursor: usize,
+    #[serde(skip)]
+    pub(crate) saved_menu: Option<saved::RowMenu>,
+    #[serde(skip)]
+    pub(crate) saved_refused: Option<String>,
 }
 
 impl View for Desk {
     const NAME: &'static str = "Desk";
-    const DESCRIPTION: &'static str = "The asks waiting on you, a thread at a time: pick an answer, answer in your own words or ask back.";
+    const DESCRIPTION: &'static str = "The asks waiting on you, a thread at a time: pick an answer, answer in your own words or ask back; and the messages you saved.";
     const ICON: &'static str = "icons/inbox.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
@@ -99,6 +112,7 @@ impl View for Desk {
         Capability::Host,
         Capability::Link,
         Capability::Blob,
+        Capability::Clipboard,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -166,11 +180,19 @@ impl Desk {
             self.card_open = false;
             self.card = 0;
             self.selected = 0;
+            self.saved = Loadable::Idle;
+            self.removed.clear();
+            self.saved_menu = None;
+            self.saved_refused = None;
+            self.saved_cursor = 0;
         }
         self.read_names(cx);
         self.read_rooms(cx);
         self.read_faces(cx);
         self.reread(cx);
+        if self.tab == saved::Tab::Saved {
+            self.read_saved(cx);
+        }
         cx.notify();
     }
 
@@ -203,6 +225,16 @@ impl Desk {
         };
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&sealing)) {
             self.read_sealed(cx);
+        }
+        let shown = self.tab == saved::Tab::Saved;
+        let saved = chat::ask::Saved {
+            account: me,
+            page: PageRequest::every(),
+        };
+        let saved_again =
+            shown && change.is_none_or(|change| change.touches::<chat::Chat, _>(&saved));
+        if saved_again {
+            self.read_saved(cx);
         }
     }
 

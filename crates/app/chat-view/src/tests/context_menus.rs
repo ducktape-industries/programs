@@ -218,3 +218,41 @@ fn a_messages_words_take_the_text_cursor_and_its_controls_the_pointer() {
         assert_eq!(cursor(&cx, id), Some(CursorStyle::PointingHand), "{id}");
     }
 }
+
+#[test]
+fn save_message_saves_it_marks_it_and_offers_to_take_it_back_out() {
+    let (mut cx, view) = opened();
+    let saved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let held = saved.clone();
+    let mut rest = rooms_alone(|query| Ok(chat_reply(query)));
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(move |query| match query {
+            Query::SavedIn { .. } => Ok(Reply::SavedIn(page(held.borrow().clone()))),
+            query => rest(query),
+        });
+    let saves = |cx: &TestAppContext| -> Vec<(u64, bool)> {
+        let sent = cx.host().requests::<view::methods::Submit<::chat::Chat>>();
+        (sent.into_iter())
+            .filter_map(|op| match op {
+                ::chat::Op::SaveMessage { seq, saved, .. } => Some((seq, saved)),
+                _ => None,
+            })
+            .collect()
+    };
+    right_press(&mut cx, "chat-message-m1-row");
+    assert!(cx.has_text("Save message"), "{:?}", cx.texts());
+    saved.borrow_mut().push(1);
+    cx.simulate_click("chat-menu-save");
+    cx.run_until_parked();
+    assert_eq!(saves(&cx), [(1, true)]);
+    view.read(|chat| assert!(chat.is_saved(1)));
+    assert!(cx.find("chat-message-m1-saved").is_some());
+    right_press(&mut cx, "chat-message-m1-row");
+    assert!(cx.has_text("Remove from saved"), "{:?}", cx.texts());
+    saved.borrow_mut().clear();
+    cx.simulate_click("chat-menu-save");
+    cx.run_until_parked();
+    assert_eq!(saves(&cx), [(1, true), (1, false)]);
+    view.read(|chat| assert!(!chat.is_saved(1)));
+    assert!(cx.find("chat-message-m1-saved").is_none());
+}

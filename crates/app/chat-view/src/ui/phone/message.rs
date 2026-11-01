@@ -178,7 +178,7 @@ fn content(
         .children(
             message
                 .show_author
-                .then(|| byline(message, cx, theme, ladder)),
+                .then(|| byline(message, chat.is_saved(message.seq), cx, theme, ladder)),
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
@@ -280,6 +280,7 @@ fn profile(
 
 fn byline(
     message: &ChatMessage,
+    saved: bool,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -331,6 +332,7 @@ fn byline(
                 .whitespace_nowrap()
                 .child(design::clock(message.time))
         }))
+        .children(saved.then(|| crate::saved::saved_mark(&message.id, theme, ladder)))
 }
 
 fn body(

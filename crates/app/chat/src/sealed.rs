@@ -51,7 +51,8 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::Listen { channel_id, .. }
         | Op::SetNotices { channel_id, .. }
         | Op::Watch { channel_id, .. }
-        | Op::ChooseForMany { channel_id, .. } => (channel_id, Takes::Any),
+        | Op::ChooseForMany { channel_id, .. }
+        | Op::SaveMessage { channel_id, .. } => (channel_id, Takes::Any),
         Op::AddReaction {
             channel_id, emoji, ..
         } => (channel_id, Takes::Emoji(emoji)),

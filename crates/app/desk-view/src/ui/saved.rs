@@ -1,0 +1,340 @@
+//! The Saved tab: a row per saved message, newest saved first, that opens it in its room; its
+//! bookmark or its menu takes it out of Saved, and Undo stands in its place until the tab is left.
+use chat::SavedMessage;
+use view::design::{Ladder, badge, button};
+use view::prelude::*;
+use view::{Div, Stateful};
+
+use super::face;
+use crate::Desk;
+use crate::saved::{RowMenu, SAVED_LIST, SAVED_MENU, Shown};
+use crate::words;
+
+pub(crate) fn list(
+    desk: &Desk,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
+    let scroll = div()
+        .id("desk-saved-scroll")
+        .flex_1()
+        .min_h(px(0.))
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .pb(design::space::LG);
+    if let Some(refusal) = desk.saved.failed() {
+        let retry = cx.listener(|desk, _: &ClickEvent, _, cx| {
+            desk.read_saved(cx);
+            cx.notify();
+        });
+        let sentence = design::sentence(refusal);
+        return scroll.child(design::refused(
+            "desk-saved",
+            sentence,
+            ladder,
+            theme,
+            retry,
+        ));
+    }
+    let refused = (desk.saved_refused.clone()).map(|said| {
+        design::quiet(words::not_saved(&said), theme)
+            .px(design::space::BLOCK)
+            .py(design::space::SM)
+    });
+    let shown = desk.saved_shown();
+    if shown.is_empty() {
+        let loading = desk.saved.ready().is_none();
+        let empty = match loading {
+            true => design::quiet(words::LOADING_SAVED, theme)
+                .p(design::space::BLOCK)
+                .into_any_element(),
+            false => design::empty_state(
+                "desk-saved-empty",
+                "bookmark",
+                words::NOTHING_SAVED,
+                words::NOTHING_SAVED_DETAIL,
+                ladder,
+                theme,
+            )
+            .into_any_element(),
+        };
+        return scroll.children(refused).child(empty);
+    }
+    let count = shown.len();
+    let rows: Vec<AnyElement> = (shown.iter().enumerate())
+        .map(|(at, shown)| {
+            let active = at == desk.saved_cursor;
+            match shown {
+                Shown::Kept(saved) => saved_row(desk, saved, active, cx, theme, ladder),
+                Shown::Removed(saved) => removed_row(saved, active, cx, theme, ladder),
+            }
+        })
+        .collect();
+    let list = design::composite(SAVED_LIST, Role::ListBox, words::SAVED_MESSAGES)
+        .active(desk.saved_cursor, count)
+        .on_move(cx.processor(|desk, at: usize, _, cx| {
+            desk.saved_cursor = at;
+            cx.notify();
+        }))
+        .on_press(cx.processor(|desk, at: usize, _, cx| {
+            desk.open_saved_at(at, cx);
+            cx.notify();
+        }))
+        .build()
+        .children(rows);
+    scroll.children(refused).child(list)
+}
+
+fn saved_row(
+    desk: &Desk,
+    saved: &SavedMessage,
+    active: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let message = &saved.message;
+    let (room, seq) = (message.channel_id.clone(), message.seq);
+    let key = format!("desk-saved-{room}-{seq}");
+    let names = desk.names.ready();
+    let author = names.map_or_else(
+        || crate::unnamed(&message.author),
+        |names| names.member(&message.author),
+    );
+    let agent = names.is_some_and(|names| crate::agent(names, &message.author));
+    let picture = (message.author.account()).and_then(|account| desk.faces.of(account, cx));
+    let opened = room.clone();
+    let open = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.open_in_chat(&opened, seq, cx);
+        cx.notify();
+    });
+    let pointed = room.clone();
+    let menu = cx.listener(move |desk, event: &MouseDownEvent, window, cx| {
+        desk.open_saved_menu(pointed.clone(), seq, event.position, window, cx)
+    });
+    let taken = room.clone();
+    let unsave = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.unsave(&taken, seq, cx);
+        cx.notify();
+    });
+    let theme_copy = *theme;
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(design::space::XS)
+        .min_w(px(0.))
+        .child(
+            div()
+                .flex_none()
+                .text_type(ladder.body)
+                .font_weight(view::FontWeight::MEDIUM)
+                .child(author.clone()),
+        )
+        .when(agent, |head| {
+            head.child(badge(
+                format!("{key}-agent"),
+                words::AGENT,
+                ladder,
+                theme.foreground,
+                theme.surface_raised,
+            ))
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .truncate()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(desk.room_name(&room)),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_type(ladder.caption)
+                .text_color(theme.muted)
+                .child(words::saved_ago(&design::ago(
+                    desk.shown_now(),
+                    saved.saved_at,
+                ))),
+        );
+    let said = match message.deleted {
+        true => words::DELETED.to_owned(),
+        false => crate::saved::said(&message.blocks, names),
+    };
+    let text = div()
+        .text_type(ladder.secondary)
+        .line_clamp(2)
+        .when(message.deleted, |text| text.text_color(theme.muted))
+        .child(said);
+    let file = crate::saved::attached(&message.blocks);
+    let foot = file.map(|name| {
+        div()
+            .flex()
+            .items_center()
+            .gap(design::space::XXS)
+            .text_type(ladder.caption)
+            .text_color(theme.muted)
+            .child(design::icon("file", ladder.icon_row))
+            .child(name)
+    });
+    let unsave = design::icon_button(
+        format!("{key}-unsave"),
+        design::icon("bookmark-check", ladder.icon),
+        words::REMOVE_FROM_SAVED,
+        ladder,
+        theme,
+        unsave,
+    );
+    let row = design::row(key.clone(), ladder, theme)
+        .items_start()
+        .gap(design::space::MD)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .cursor_pointer()
+        .bg(match active {
+            true => theme.surface_raised,
+            false => theme.background,
+        })
+        .hover(move |style| style.bg(theme_copy.surface_raised))
+        .aria_label(words::saved_label(&author, &desk.room_name(&room)))
+        .aria_selected(active)
+        .on_click(open)
+        .on_mouse_down(MouseButton::Right, menu)
+        .child(design::lead(face(
+            &author,
+            agent,
+            picture,
+            ladder.avatar,
+            theme,
+        )))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .flex()
+                .flex_col()
+                .gap(design::space::HAIR)
+                .child(head)
+                .child(text)
+                .children(foot),
+        )
+        .child(unsave);
+    design::item(row, Role::ListBoxOption, active).into_any_element()
+}
+
+fn removed_row(
+    saved: &SavedMessage,
+    active: bool,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let (room, seq) = (saved.message.channel_id.clone(), saved.message.seq);
+    let key = format!("desk-saved-{room}-{seq}-removed");
+    let undo = cx.listener(move |desk, _: &ClickEvent, _, cx| {
+        desk.undo_unsave(&room, seq, cx);
+        cx.notify();
+    });
+    let undo = button(format!("{key}-undo"), words::UNDO, ladder, theme, undo)
+        .kind(design::Kind::Quiet)
+        .small();
+    let row = design::row(key, ladder, theme)
+        .items_center()
+        .gap(design::space::SM)
+        .py(design::space::MD)
+        .border_b_1()
+        .border_color(theme.border)
+        .aria_label(words::REMOVED)
+        .aria_selected(active)
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.))
+                .text_color(theme.muted)
+                .child(words::REMOVED),
+        )
+        .child(undo);
+    design::item(row, Role::ListBoxOption, active).into_any_element()
+}
+
+pub(crate) fn over(
+    desk: &Desk,
+    screen: AnyElement,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let menu = (desk.saved_menu.as_ref()).map(|menu| row_menu(desk, menu, cx, theme, ladder));
+    let close = cx.listener(|desk, _: &(), window, cx| desk.close_saved_menu(window, cx));
+    modal_overlay(
+        "desk-saved-menu-overlay",
+        words::SAVED_ACTIONS,
+        screen,
+        menu,
+    )
+    .on_dismiss(close)
+    .into_any_element()
+}
+
+fn row_menu(
+    desk: &Desk,
+    menu: &RowMenu,
+    cx: &mut Context<Desk>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> design::Menu {
+    let seq = menu.seq;
+    let room = menu.room.clone();
+    let open = cx.listener(move |desk, _: &ClickEvent, window, cx| {
+        desk.close_saved_menu(window, cx);
+        desk.open_in_chat(&room, seq, cx);
+    });
+    let room = menu.room.clone();
+    let copy = cx.listener(move |desk, _: &ClickEvent, window, cx| {
+        desk.close_saved_menu(window, cx);
+        desk.copy_saved_link(&room, seq, cx);
+    });
+    let room = menu.room.clone();
+    let remove = cx.listener(move |desk, _: &ClickEvent, window, cx| {
+        desk.close_saved_menu(window, cx);
+        desk.unsave(&room, seq, cx);
+    });
+    let place = desk.room_name(&menu.room);
+    design::menu(SAVED_MENU, words::SAVED_ACTIONS, menu.at, theme)
+        .active(menu.active)
+        .on_move(cx.processor(|desk, index: usize, _, cx| desk.move_in_saved_menu(index, cx)))
+        .item(
+            design::menu_item(
+                "desk-saved-menu/open",
+                words::open_in(&place),
+                ladder,
+                theme,
+                open,
+            )
+            .icon("message-square"),
+        )
+        .item(
+            design::menu_item(
+                "desk-saved-menu/copy-link",
+                words::COPY_LINK,
+                ladder,
+                theme,
+                copy,
+            )
+            .icon("link"),
+        )
+        .item(
+            design::menu_item(
+                "desk-saved-menu/remove",
+                words::REMOVE_FROM_SAVED,
+                ladder,
+                theme,
+                remove,
+            )
+            .icon("bookmark-minus"),
+        )
+}

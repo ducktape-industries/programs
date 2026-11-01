@@ -456,6 +456,8 @@ pub struct Room {
     #[serde(skip)]
     pub(crate) placement_asked: BTreeSet<u64>,
     #[serde(skip)]
+    pub(crate) saved: BTreeSet<u64>,
+    #[serde(skip)]
     pub(crate) older_loading: bool,
     /// why the last read of older messages failed, until one lands: the
     /// phone says it at the list's end (Expo's), the desktop as its notice
@@ -896,6 +898,8 @@ pub enum Control {
     ThumbsUp,
     React,
     More,
+    /// the bookmark: saves the message, or takes it out of Saved
+    Save,
     /// an ask's option, by its place among them: its label posted in the ask's thread
     Pick(usize),
     /// an ask's Other: its thread, the reply field taking the keys

@@ -58,6 +58,8 @@ mod quoted;
 mod reader;
 mod room_names;
 mod rules;
+mod saved;
+pub use saved::SavedMessage;
 mod sealed;
 mod state;
 #[cfg(test)]
@@ -97,7 +99,7 @@ pub mod tables {
         EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
         MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
         POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
-        ROOTS, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
+        ROOTS, SAVED, SAVED_AT, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
     };
 }
 
@@ -368,6 +370,12 @@ pub enum Op {
     FillPostedIn { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "Set the names this network's rooms take: each pattern an exact name, or one where * stands for any run of characters (draft/*). CreateChannel, CreateChannelWithMeta and RenameChannel then refuse a name no pattern matches, naming the patterns. A direct room, and a room whose id is a program's own (a ':' id such as forge:<repo>:<n>), is named by what opens it and never checked. The empty list, the default, takes any name. Only the validators' vote or an account holding chat's name (programs Owner) may.", example = examples::set_room_names)]
     SetRoomNames { patterns: Vec<String> },
+    #[tool_op(description = "Save a message for yourself, or take it back out (saved: false): Saved lists your saved messages newest saved first, and SavedIn the ones of a room. Saving one already saved, or unsaving one not saved, does nothing; a message chat does not hold is refused. Any account may, for itself.", example = examples::save_message)]
+    SaveMessage {
+        channel_id: String,
+        seq: u64,
+        saved: bool,
+    },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -765,6 +773,21 @@ pub enum Query {
         after: u64,
         page: PageRequest,
     },
+    #[ask(Reply::Saved(PageResponse<SavedMessage>))]
+    #[reads(state::SAVED, state::MESSAGES, state::CHANNELS, state::MEMBERS)]
+    #[tool_query(description = "The messages account saved (SaveMessage), newest saved first, a page at a time, each with when it was saved; a deleted one stays as its tombstone. One in a direct room its reader is no peer of is left out.", example = examples::saved)]
+    Saved {
+        account: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::SavedIn(PageResponse<u64>))]
+    #[reads(state::SAVED_AT, state::CHANNELS, state::MEMBERS)]
+    #[tool_query(description = "The seqs of the messages of channel_id that account saved, in seq order, a page at a time: the ones a room marks saved. A direct room reads only for its peers.", example = examples::saved_in)]
+    SavedIn {
+        account: AccountNumber,
+        channel_id: String,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -819,6 +842,8 @@ pub enum Reply {
     Asks(PageResponse<AskPlace>),
     ForMe(PageResponse<UnreadPlace>),
     Concerned(PageResponse<AccountNumber>),
+    Saved(PageResponse<SavedMessage>),
+    SavedIn(PageResponse<u64>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1442,6 +1467,7 @@ fn op_variants_only_append() {
             "Migrate",
             "FillPostedIn",
             "SetRoomNames",
+            "SaveMessage",
         ]
     );
 }
