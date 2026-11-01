@@ -244,7 +244,7 @@ fn chats_refusal_shows_under_the_name_and_keeps_the_dialog() {
                 view::ImageFormat::Png,
                 png.clone(),
             )),
-            png,
+            picture: png,
             busy: false,
             problem: None,
         });
@@ -349,7 +349,7 @@ fn in_state(state: &str) -> TestAppContext {
                         view::ImageFormat::Png,
                         png.clone(),
                     )),
-                    png,
+                    picture: png,
                     busy: false,
                     problem: None,
                 });

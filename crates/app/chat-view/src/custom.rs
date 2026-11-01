@@ -1,12 +1,13 @@
 //! The network's custom emoji as the view draws them: chat's `Emojis`, each `:name:` drawn as its
 //! picture at the height of the text around it, a name with none left as its text; and Add emoji,
-//! a picked picture shrunk to fit a small square, put, then added under its name.
+//! a picked picture (an animated GIF staying one) shrunk to fit a small square, put, then added.
 use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::codecs::gif::GifDecoder;
+use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader};
 use view::methods::{BlobBody, FilePick, FileRead, FileRelease, NewBlob, Pick, PutBlobs, ReadFile};
 use view::prelude::*;
 use view::{Img, Rems, TextField};
@@ -191,7 +192,7 @@ pub(crate) fn picture(shown: &str, blob: &str, height: Rems) -> Img {
 
 pub(crate) struct Adding {
     pub(crate) name: TextField,
-    pub(crate) png: Vec<u8>,
+    pub(crate) picture: Vec<u8>,
     pub(crate) preview: Arc<view::Image>,
     pub(crate) busy: bool,
     pub(crate) problem: Option<String>,
@@ -199,12 +200,16 @@ pub(crate) struct Adding {
 
 impl Adding {
     fn of(file: &str, bytes: &[u8]) -> Option<Self> {
-        let png = squared(bytes)?;
-        let preview = view::Image::from_bytes(view::ImageFormat::Png, png.clone());
+        let picture = squared(bytes)?;
+        let format = match image::guess_format(&picture) {
+            Ok(image::ImageFormat::Gif) => view::ImageFormat::Gif,
+            _ => view::ImageFormat::Png,
+        };
+        let preview = view::Image::from_bytes(format, picture.clone());
         Some(Self {
             name: TextField::new(named_after(file)),
             preview: Arc::new(preview),
-            png,
+            picture,
             busy: false,
             problem: None,
         })
@@ -215,6 +220,13 @@ pub(crate) fn squared(bytes: &[u8]) -> Option<Vec<u8>> {
     let reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
+    let animation = match reader.format() {
+        Some(image::ImageFormat::Gif) => animated(bytes),
+        _ => None,
+    };
+    if let Some(gif) = animation {
+        return Some(gif);
+    }
     let mut decoder = reader.into_decoder().ok()?;
     let orientation = decoder.orientation().ok()?;
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
@@ -230,6 +242,50 @@ pub(crate) fn squared(bytes: &[u8]) -> Option<Vec<u8>> {
         .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
         .ok()?;
     Some(png)
+}
+
+fn animated(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut decoder = GifDecoder::new(Cursor::new(bytes)).ok()?;
+    decoder.set_limits(image::Limits::default()).ok()?;
+    let (width, height) = decoder.dimensions();
+    let frames = decoder.into_frames();
+    if width.max(height) <= SIDE {
+        let is_animated = frames.take(2).filter(Result::is_ok).count() == 2;
+        return is_animated.then(|| bytes.to_vec());
+    }
+    let frames: Vec<image::Frame> = frames
+        .map(|frame| frame.map(shrunk))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    match frames.len() {
+        0 | 1 => None,
+        _ => encoded_gif(frames),
+    }
+}
+
+fn shrunk(frame: image::Frame) -> image::Frame {
+    let delay = frame.delay();
+    let picture = DynamicImage::ImageRgba8(frame.into_buffer())
+        .thumbnail(SIDE, SIDE)
+        .into_rgba8();
+    image::Frame::from_parts(picture, 0, 0, delay)
+}
+
+fn encoded_gif(frames: Vec<image::Frame>) -> Option<Vec<u8>> {
+    let (width, height) = frames.first()?.buffer().dimensions();
+    let (width, height) = (u16::try_from(width).ok()?, u16::try_from(height).ok()?);
+    let mut encoder = gif::Encoder::new(Vec::new(), width, height, &[]).ok()?;
+    encoder.set_repeat(gif::Repeat::Infinite).ok()?;
+    for frame in frames {
+        let (numerator, denominator) = frame.delay().numer_denom_ms();
+        let centiseconds = (f64::from(numerator) / f64::from(denominator) / 10.).round();
+        let mut pixels = frame.into_buffer().into_raw();
+        let mut written = gif::Frame::from_rgba_speed(width, height, &mut pixels, 10);
+        written.delay = centiseconds as u16;
+        written.dispose = gif::DisposalMethod::Background;
+        encoder.write_frame(&written).ok()?;
+    }
+    encoder.into_inner().ok()
 }
 
 fn named_after(file: &str) -> String {
@@ -343,7 +399,7 @@ impl Chat {
         let put = host.put(PutBlobs {
             blobs: vec![NewBlob {
                 kind: KIND.into(),
-                body: BlobBody::Bytes(adding.png.clone()),
+                body: BlobBody::Bytes(adding.picture.clone()),
             }],
         });
         let add = async move {
@@ -486,6 +542,47 @@ mod tests {
         assert_eq!(size(squared(&encode(512, 256)).unwrap()), (128, 64));
         assert_eq!(size(squared(&encode(40, 30)).unwrap()), (40, 30));
         assert!(squared(b"not a picture").is_none());
+    }
+
+    fn gif(width: u16, height: u16, colours: &[[u8; 4]]) -> Vec<u8> {
+        let mut encoder = gif::Encoder::new(Vec::new(), width, height, &[]).unwrap();
+        for colour in colours {
+            let mut pixels =
+                image::RgbaImage::from_pixel(width.into(), height.into(), image::Rgba(*colour))
+                    .into_raw();
+            let mut frame = gif::Frame::from_rgba_speed(width, height, &mut pixels, 10);
+            frame.delay = 7;
+            frame.dispose = gif::DisposalMethod::Background;
+            encoder.write_frame(&frame).unwrap();
+        }
+        encoder.into_inner().unwrap()
+    }
+
+    #[test]
+    fn an_animated_gif_stays_animated_and_a_large_one_shrinks_every_frame() {
+        let (red, clear, green) = ([200, 0, 0, 255], [0, 0, 0, 0], [0, 200, 0, 255]);
+        let small = gif(40, 30, &[red, green]);
+        assert_eq!(squared(&small).unwrap(), small);
+        let shrunk = squared(&gif(512, 256, &[red, clear, green])).unwrap();
+        let decoder = GifDecoder::new(Cursor::new(&shrunk)).unwrap();
+        assert_eq!(decoder.dimensions(), (128, 64));
+        let frames = decoder.into_frames().collect_frames().unwrap();
+        assert_eq!(frames.len(), 3);
+        assert_eq!(frames[0].buffer().get_pixel(0, 0)[3], 255);
+        assert_eq!(frames[1].buffer().get_pixel(0, 0)[3], 0);
+        assert_eq!(frames[2].delay(), image::Delay::from_numer_denom_ms(70, 1));
+        let mut huge = gif::Encoder::new(Vec::new(), u16::MAX, u16::MAX, &[]).unwrap();
+        for colour in [red, green] {
+            let mut pixel = colour.to_vec();
+            huge.write_frame(&gif::Frame::from_rgba_speed(1, 1, &mut pixel, 10))
+                .unwrap();
+        }
+        assert!(animated(&huge.into_inner().unwrap()).is_none());
+        let still = squared(&gif(40, 30, &[red])).unwrap();
+        assert_eq!(
+            image::guess_format(&still).unwrap(),
+            image::ImageFormat::Png
+        );
     }
 
     #[test]

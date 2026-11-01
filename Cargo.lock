@@ -776,6 +776,7 @@ dependencies = [
  "files",
  "forge",
  "futures",
+ "gif",
  "harness",
  "identity",
  "image",
