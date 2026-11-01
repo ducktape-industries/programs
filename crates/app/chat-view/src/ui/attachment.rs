@@ -272,9 +272,8 @@ fn whole(
     let shown = chat.shown_files.get(&(file.path.clone(), file.snapshot))?;
     let picture = shown.picture.as_ref()?;
     let inset = 2. * f32::from(INSET);
-    let bar = chat.layout.pixels(design::space::SM + ladder.hit);
     let (width, height) = chat.layout.viewport;
-    let room = (width - inset, height - inset - bar);
+    let room = (width - inset, height - inset);
     let save = {
         let file = file.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| chat.save_file(&file, cx))
@@ -293,12 +292,20 @@ fn whole(
         open,
     );
     let picture = drawn(picture, room, file.name.clone(), *theme)
+        .flex_shrink(1.)
+        .min_h(px(0.))
         .id(format!("{WHOLE}/image"))
         .role(Role::Image)
         .aria_label(file.name.clone());
-    let buttons = div().flex().gap(design::space::SM).child(save).child(open);
+    let buttons = div()
+        .flex()
+        .flex_none()
+        .gap(design::space::SM)
+        .child(save)
+        .child(open);
     let whole = div()
         .id(WHOLE)
+        .max_h(px(room.1))
         .flex()
         .flex_col()
         .items_center()

@@ -1227,9 +1227,7 @@ fn a_picture_in_a_message_draws_at_its_own_size_up_to_its_bound() {
 #[test]
 fn a_picture_bigger_than_the_window_opens_whole_inside_it() {
     let inset = 2. * f32::from(crate::ui::dialogs::INSET);
-    let root = px(view::design::ROOT as f32);
-    let bar = f32::from((view::design::space::SM + view::design::POINTER.hit).to_pixels(root));
-    let room = (800. - inset, 600. - inset - bar);
+    let room = (800. - inset, 600. - inset);
     for size in [(4000, 1000), (1000, 4000)] {
         let (mut cx, _view) = opened();
         cx.simulate_resize(800., 600.);
@@ -1240,6 +1238,19 @@ fn a_picture_bigger_than_the_window_opens_whole_inside_it() {
         assert!(width <= room.0 && height <= room.1, "{size:?} fits");
         assert!(width == room.0 || height == room.1, "{size:?} fills a side");
         drawn_at(&cx, "chat-picture/image", (width, height));
+        let image = cx.style("chat-picture/image");
+        assert_eq!(
+            image.flex_shrink,
+            Some(1.),
+            "the picture gives way to its buttons"
+        );
+        assert_eq!(image.min_size.height, Some(px(0.).into()));
+        let column = cx.style("chat-picture");
+        assert_eq!(
+            column.max_size.height,
+            Some(px(room.1).into()),
+            "the column stays inside the overlay"
+        );
     }
 }
 
