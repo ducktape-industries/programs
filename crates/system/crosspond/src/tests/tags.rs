@@ -52,7 +52,8 @@ fn bytes_at_tag_8_decode_as_no_op_and_tag_9_is_deliver_proven() {
     assert!(abi::decode::<Op>(&retired).is_err());
     let proven = Op::DeliverProven {
         from: THERE,
-        epoch: 1,
+        height: 1,
+        header: None,
         low: None,
         packets: Vec::new(),
     };

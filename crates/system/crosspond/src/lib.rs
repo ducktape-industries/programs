@@ -128,14 +128,18 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::DeliverProven {
             from,
-            epoch,
+            height,
+            header,
             low,
             packets,
         } => (
             format!("Deliver {} packets", packets.len()),
             [
                 Some(network(from)),
-                Some(field("epoch", Value::count(*epoch))),
+                Some(field("height", Value::count(*height))),
+                header
+                    .as_ref()
+                    .map(|header| field("header block", Value::bytes(&header.block))),
                 low.as_ref()
                     .map(|low| field("acked below", Value::count(low.n))),
             ]
@@ -145,7 +149,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Acked { from, acked } => (
             format!("Take {} acks", acked.acks.len()),
-            vec![network(from), field("epoch", Value::count(acked.epoch))],
+            vec![network(from), field("height", Value::count(acked.height))],
         ),
     };
     describe::Description { title, fields }

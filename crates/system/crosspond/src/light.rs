@@ -49,7 +49,7 @@ fn ed25519_simplex_finalize(
     let validators = seated(&header.validators)?;
     let finalized = Finalized::read(&header.certificate, validators.len())?;
     let epoch = finalized.epoch;
-    if epoch <= link.trusted.epoch {
+    if epoch < link.trusted.epoch {
         return Err(stale(format!(
             "the link to {} trusts epoch {}, and this header is for epoch {epoch}: send a later one",
             link.name, link.trusted.epoch
@@ -64,17 +64,18 @@ fn ed25519_simplex_finalize(
     let first = epoch
         .checked_mul(link.epoch_length)
         .ok_or_else(|| invalid(format!("epoch {epoch} opens past the last height")))?;
-    if block.height != first {
+    let last = first.saturating_add(link.epoch_length - 1);
+    if block.height < first || block.height > last {
         return Err(invalid(format!(
-            "the block is at height {}, and epoch {epoch} opens at height {first}",
+            "the block is at height {}, outside epoch {epoch}, heights {first} to {last}",
             block.height
         )));
     }
     let settled = block.settled()?;
-    if settled.height.checked_add(1) != Some(first) {
+    if settled.height.checked_add(1) != Some(block.height) {
         return Err(invalid(format!(
-            "the block settles height {}, not the close of the epoch before {epoch}",
-            settled.height
+            "the block at height {} settles height {}, not the one before it",
+            block.height, settled.height
         )));
     }
     if ctx.sha256(abi::encode(&header.roots)) != settled.root {
@@ -137,7 +138,10 @@ fn ed25519_simplex_finalize(
     let root = root_of(&header.roots, PROGRAM)?;
     Ok(Checked {
         trusted: Trusted { epoch, validators },
-        header: Accepted { epoch, root },
+        header: Accepted {
+            height: settled.height,
+            root,
+        },
     })
 }
 

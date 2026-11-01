@@ -163,12 +163,21 @@ fn a_low_water_proof_for_another_network_or_under_another_header_is_refused() {
     header(&chain, &built[1]).unwrap();
     let older_header = deliver_low(&chain, 2, Some(low_of(&built[0], 3)), Vec::new());
     assert_eq!(code_of(older_header), code::INVALID_INPUT);
-    let older_epoch = deliver_low(&chain, 1, Some(low_of(&built[0], 3)), Vec::new());
-    assert_eq!(code_of(older_epoch), code::STALE);
     let another_network = there(vec![lowering(vec![post(9)], &[3])]).pop().unwrap();
     let another_root = deliver_low(&chain, 2, Some(low_of(&another_network, 3)), Vec::new());
     assert_eq!(code_of(another_root), code::INVALID_INPUT);
     assert_eq!(kept(&chain), [1, 2, 3]);
+    assert_eq!(mark(&chain), None);
+    let for_here = ProvenLow {
+        n: 3,
+        proof: built[0].lows[1].proof.clone(),
+    };
+    let earlier_epoch = deliver_carrying(&chain, &built[0], Some(for_here), Vec::new());
+    assert_eq!(
+        code_of(earlier_epoch),
+        code::STALE,
+        "the link trusts a later epoch than the carried header's"
+    );
     assert_eq!(mark(&chain), None);
 }
 

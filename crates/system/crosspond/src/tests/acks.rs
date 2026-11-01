@@ -62,7 +62,10 @@ fn a_proven_ack_settles_its_packet_exactly_once() {
     let done = Status::Done(Ok(b"posted".to_vec()));
     assert_eq!(status_of(&chain, THERE, 1), Some(done.clone()));
     owed_still(&chain, &[2]);
-    assert_eq!(link_of(&chain, THERE).and_then(|link| link.header), Some(1));
+    assert_eq!(
+        link_of(&chain, THERE).and_then(|link| link.header),
+        Some(opening_of(1))
+    );
     ack(&chain, acked(1, None, built.acks)).unwrap();
     assert_eq!(status_of(&chain, THERE, 1), Some(done));
     owed_still(&chain, &[2]);

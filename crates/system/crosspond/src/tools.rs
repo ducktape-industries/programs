@@ -95,7 +95,7 @@ impl Described for Ops {
             ),
             op(
                 "Header",
-                "Move a link's trust to a later epoch of the other network, by the first block of that epoch, its validators' finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Anyone; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet. A kind this network's crosspond does not name does not decode.",
+                "Move a link's header to a later block of the other network and its trust to that block's epoch, by any block its validators finalized, their finalization of the certificate kind the link trusts, the roots it settles and the validator set its state records, with that record's proof. Anyone; the light client's checks decide, and a header signed by a third or less of the set the link trusts is not_yet; one proving an earlier height than the header held is stale, and the one it holds again changes nothing. A kind this network's crosspond does not name does not decode.",
                 Op::Header {
                     from: NETWORK,
                     header: Header {
@@ -113,10 +113,11 @@ impl Described for Ops {
             ),
             op(
                 "DeliverProven",
-                "Deliver packets another network committed, each with its proof at the epoch of the header the link holds, in rising sequence order, with low: the other network's low-water row for this network and its proof under the same header, or null. Each next packet expected runs on the program bound to its port as the foreign user that sent it. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Anyone; a proof that does not hold refuses the frame, which may carry no packets.",
+                "Deliver packets another network committed, each with its proof under the crosspond root at the height the height field carries: the root of the header the link holds, or of the header the frame carries, which is checked as Header checks one and moves the link only when it proves a later height; in rising sequence order, with low: the other network's low-water row for this network and its proof under the same header, or null. Each next packet expected runs on the program bound to its port as the foreign user that sent it. A proven n prunes the receipts below it whose result is written, once the link was proven no higher n. Anyone; a proof that does not hold refuses the frame, which may carry no packets.",
                 Op::DeliverProven {
                     from: NETWORK,
-                    epoch: 3,
+                    height: 3,
+                    header: None,
                     low: None,
                     packets: Vec::new(),
                 },
@@ -130,11 +131,11 @@ impl Described for Ops {
             ),
             op(
                 "Acked",
-                "Take the other network's acks of packets this network owes it: its settled rows, each taken only with an op proof under that network's crosspond root at the epoch of a header the link holds or the acks carry, and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Anyone; the proofs decide.",
+                "Take the other network's acks of packets this network owes it: its settled rows, each taken only with an op proof under that network's crosspond root at the height a header the link holds or the acks carry proves (the height field carries it), and only for the very packet still owed; it then leaves the outbox and its status is Done with the other network's result. An ack or header that does not hold refuses the whole frame. Anyone; the proofs decide.",
                 Op::Acked {
                     from: NETWORK,
                     acked: Acked {
-                        epoch: 3,
+                        height: 3,
                         header: None,
                         acks: Vec::new(),
                     },
@@ -149,7 +150,7 @@ impl Described for Queries {
         vec![
             query(
                 "Link",
-                "A link's row: the other network's name and epoch length, the epoch trusted and the header held, the next sequence numbers in and out, why an earlier build's scheduled relay last failed (no op writes it now), whether it is closed, and the validator set it trusts; null for a network not linked.",
+                "A link's row: the other network's name and epoch length, the epoch trusted and the height its header proves, the next sequence numbers in and out, why an earlier build's scheduled relay last failed (no op writes it now), whether it is closed, and the validator set it trusts; null for a network not linked.",
                 Query::Link { network: NETWORK },
             ),
             query(

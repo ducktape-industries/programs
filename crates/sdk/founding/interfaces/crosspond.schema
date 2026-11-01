@@ -36,7 +36,7 @@
           "fields": {
             "named_fields": [
               [
-                "epoch",
+                "height",
                 "u64"
               ],
               [
@@ -378,8 +378,12 @@
                 "[u8; 32]"
               ],
               [
-                "epoch",
+                "height",
                 "u64"
+              ],
+              [
+                "header",
+                "Option<Header>"
               ],
               [
                 "low",

@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "borsh",
  "sha2 0.10.9",
@@ -225,6 +225,12 @@ checksum = "380962b3d93b99642e50b9febf72c071e97e8b32d86eae9cf4ef582bb960ae6e"
 dependencies = [
  "rustversion",
 ]
+
+[[package]]
+name = "archery"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33ca55ee147b1926dbea904f50fe4902494e97bc742205abbbf10c709e43815f"
 
 [[package]]
 name = "arg_enum_proc_macro"
@@ -507,6 +513,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "bitmaps"
+version = "3.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1d084b0137aaa901caf9f1e8b21daa6aa24d41cd806e111335541eff9683bd6"
+
+[[package]]
 name = "bitstream-io"
 version = "4.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -532,11 +544,12 @@ dependencies = [
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "borsh",
  "crc32fast",
+ "imbl",
  "rustix",
  "sha1-checked",
  "sha2 0.10.9",
@@ -1213,7 +1226,7 @@ dependencies = [
 [[package]]
 name = "commonware-storage"
 version = "2026.9.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "ahash",
  "anyhow",
@@ -1323,7 +1336,7 @@ dependencies = [
 [[package]]
 name = "consensus"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "arc-swap",
@@ -2458,7 +2471,7 @@ checksum = "1d674e81391d1e1ab681a28d99df07927c6d4aa5b027d7da16ba32d1d21ecd99"
 [[package]]
 name = "fixture-wasm"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "serde",
  "serde_json",
@@ -3366,7 +3379,7 @@ dependencies = [
 [[package]]
 name = "host"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "async-trait",
@@ -3672,6 +3685,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09e54e57b4c48b40f7aec75635392b12b3421fa26fe8b4332e63138ed278459c"
 
 [[package]]
+name = "imbl"
+version = "6.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fade8ae6828627ad1fa094a891eccfb25150b383047190a3648d66d06186501"
+dependencies = [
+ "archery",
+ "bitmaps",
+ "imbl-sized-chunks",
+ "rand_core 0.9.5",
+ "rand_xoshiro",
+ "version_check",
+]
+
+[[package]]
+name = "imbl-sized-chunks"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f4241005618a62f8d57b2febd02510fb96e0137304728543dfc5fd6f052c22d"
+dependencies = [
+ "bitmaps",
+]
+
+[[package]]
 name = "imgref"
 version = "1.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3837,7 +3873,7 @@ dependencies = [
 [[package]]
 name = "keyscheme"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "base64 0.22.1",
@@ -4239,7 +4275,7 @@ dependencies = [
 [[package]]
 name = "node"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "borsh",
@@ -4254,6 +4290,7 @@ dependencies = [
  "keyscheme",
  "state",
  "thiserror 2.0.20",
+ "wasmparser 0.251.0",
 ]
 
 [[package]]
@@ -5304,6 +5341,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rand_xoshiro"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
+dependencies = [
+ "rand_core 0.9.5",
+]
+
+[[package]]
 name = "rav1e"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5623,7 +5669,7 @@ dependencies = [
 [[package]]
 name = "runtime"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "async-trait",
@@ -5948,7 +5994,7 @@ dependencies = [
 [[package]]
 name = "session"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "async-trait",
@@ -6230,7 +6276,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 [[package]]
 name = "state"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=64cbe07f5df990fd648ade15f9ab2d44155d1603#64cbe07f5df990fd648ade15f9ab2d44155d1603"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=02abf4b8087b5c27b2c266f586b2f67fec36b3fc#02abf4b8087b5c27b2c266f586b2f67fec36b3fc"
 dependencies = [
  "abi",
  "borsh",
@@ -6242,6 +6288,7 @@ dependencies = [
  "commonware-utils",
  "fluent31",
  "futures",
+ "imbl",
  "sha2 0.10.9",
  "thiserror 2.0.20",
  "tracing",

@@ -299,6 +299,7 @@ pub(super) struct Epoch {
     pub(super) settled: bool,
     pub(super) acks: Vec<Settled>,
     pub(super) lows: Vec<(NetworkId, u64)>,
+    pub(super) at: u64,
 }
 
 impl Epoch {
@@ -310,6 +311,7 @@ impl Epoch {
             settled: true,
             acks: Vec::new(),
             lows: Vec::new(),
+            at: 0,
         }
     }
 }
@@ -319,6 +321,7 @@ pub(super) struct Built {
     pub(super) proven: Vec<Proven>,
     pub(super) acks: Vec<ProvenAck>,
     pub(super) lows: Vec<ProvenLow>,
+    pub(super) height: u64,
 }
 
 fn sha256(bytes: &[u8]) -> [u8; 32] {
@@ -399,8 +402,8 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
             .unwrap();
         let mut built = Vec::new();
         for (number, epoch) in (1u64..).zip(epochs) {
-            let first = number * EPOCH_LENGTH;
-            let close = first - 1;
+            let height = number * EPOCH_LENGTH + epoch.at;
+            let close = height - 1;
             let seated = abi::encode(&seat_keys(&epoch.validators));
             let validators_key = format!("validators/{number}").into_bytes();
             let network_writes: BTreeMap<Vec<u8>, Slot> =
@@ -426,9 +429,9 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 ("crosspond".into(), crosspond.root().unwrap()),
             ];
             let mut block = Block {
-                height: first,
+                height,
                 parent: Sha256::hash(&[b"the block before".as_slice()]),
-                time: 1_000 + first,
+                time: 1_000 + height,
                 frames: vec![b"a frame".to_vec()],
             };
             if epoch.settled {
@@ -467,6 +470,7 @@ pub(super) fn there(epochs: Vec<Epoch>) -> Vec<Built> {
                 proven,
                 acks,
                 lows,
+                height: close,
             });
         }
         built
@@ -495,13 +499,46 @@ pub(super) fn deliver_low(
     low: Option<ProvenLow>,
     packets: Vec<Proven>,
 ) -> Result<Vec<u8>, Error> {
+    deliver_at(chain, opening_of(epoch), low, packets)
+}
+
+pub(super) fn deliver_at(
+    chain: &MockChain,
+    height: u64,
+    low: Option<ProvenLow>,
+    packets: Vec<Proven>,
+) -> Result<Vec<u8>, Error> {
+    deliver_under(chain, height, None, low, packets)
+}
+
+pub(super) fn deliver_carrying(
+    chain: &MockChain,
+    built: &Built,
+    low: Option<ProvenLow>,
+    packets: Vec<Proven>,
+) -> Result<Vec<u8>, Error> {
+    deliver_under(chain, built.height, Some(&built.header), low, packets)
+}
+
+pub(super) fn deliver_under(
+    chain: &MockChain,
+    height: u64,
+    header: Option<&Header>,
+    low: Option<ProvenLow>,
+    packets: Vec<Proven>,
+) -> Result<Vec<u8>, Error> {
     let op = Op::DeliverProven {
         from: THERE,
-        epoch,
+        height,
+        header: header.cloned(),
         low,
         packets,
     };
     submit(chain, STRANGER, &op)
+}
+
+pub(super) fn opening_of(epoch: u64) -> u64 {
+    epoch * EPOCH_LENGTH - 1
 }
 
 pub(super) fn settled_of(packet: &Packet, result: Result<Vec<u8>, abi::Refusal>) -> Settled {
@@ -516,7 +553,7 @@ pub(super) fn settled_of(packet: &Packet, result: Result<Vec<u8>, abi::Refusal>)
 
 pub(super) fn acked(epoch: u64, header: Option<&Header>, acks: Vec<ProvenAck>) -> Acked {
     Acked {
-        epoch,
+        height: opening_of(epoch),
         header: header.cloned(),
         acks,
     }

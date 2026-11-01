@@ -13,7 +13,10 @@ fn epoch_of(seated: &[u64]) -> Built {
 }
 
 fn trust(chain: &MockChain) -> Option<(u64, Option<u64>)> {
-    link_of(chain, THERE).map(|link| (link.trusted, link.header))
+    link_of(chain, THERE).map(|link| {
+        let epoch_of_block = |height: u64| (height + 1) / EPOCH_LENGTH;
+        (link.trusted, link.header.map(epoch_of_block))
+    })
 }
 
 #[test]
@@ -22,7 +25,8 @@ fn a_real_header_is_taken_and_moves_the_trust_to_its_epoch() {
     let built = epoch_of(&[1, 2, 3, 4]);
     header(&chain, &built).unwrap();
     assert_eq!(trust(&chain), Some((1, Some(1))));
-    assert_eq!(code_of(header(&chain, &built)), code::STALE);
+    header(&chain, &built).unwrap();
+    assert_eq!(trust(&chain), Some((1, Some(1))));
 }
 
 #[test]
@@ -179,7 +183,7 @@ fn a_stalled_link_moves_again_once_the_vote_repins_it() {
 }
 
 #[test]
-fn a_block_that_does_not_open_its_epoch_is_refused() {
+fn a_block_outside_its_certificates_epoch_is_refused() {
     let chain = chain();
     let open = Op::Open {
         network: THERE,
@@ -209,4 +213,104 @@ fn a_certificate_from_a_network_of_another_name_is_refused() {
     vote(&chain, &open).unwrap();
     let built = epoch_of(&[1, 2, 3, 4]);
     assert_eq!(code_of(header(&chain, &built)), code::INVALID_INPUT);
+}
+
+fn inside(at: u64) -> Built {
+    let epoch = Epoch {
+        at,
+        ..Epoch::seated(&[1, 2, 3, 4], vec![post(1)])
+    };
+    there(vec![epoch]).pop().expect("one block was built")
+}
+
+fn held(chain: &MockChain) -> Option<u64> {
+    link_of(chain, THERE).and_then(|link| link.header)
+}
+
+#[test]
+fn a_later_block_of_the_same_epoch_moves_the_header_and_an_earlier_one_is_stale() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let opening = inside(0);
+    let later = inside(2);
+    header(&chain, &opening).unwrap();
+    assert_eq!(held(&chain), Some(opening.height));
+    header(&chain, &later).unwrap();
+    assert_eq!(held(&chain), Some(later.height));
+    assert_eq!(trust(&chain), Some((1, Some(1))));
+    assert_eq!(code_of(header(&chain, &opening)), code::STALE);
+    assert_eq!(held(&chain), Some(later.height));
+}
+
+#[test]
+fn packets_prove_at_a_block_inside_an_epoch() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let later = inside(2);
+    header(&chain, &later).unwrap();
+    let unlanded = deliver_at(&chain, opening_of(1), None, later.proven.clone());
+    assert_eq!(code_of(unlanded), code::STALE);
+    deliver_at(&chain, later.height, None, later.proven).unwrap();
+    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(2));
+}
+
+#[test]
+fn a_block_past_the_last_height_of_its_certificates_epoch_is_refused() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    assert_eq!(
+        code_of(header(&chain, &inside(EPOCH_LENGTH))),
+        code::INVALID_INPUT
+    );
+    assert_eq!(held(&chain), None);
+}
+
+#[test]
+fn a_delivery_carrying_its_header_proves_after_a_later_header_landed() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let relayed = inside(1);
+    let raced = inside(2);
+    header(&chain, &raced).unwrap();
+    let bare = deliver_at(&chain, relayed.height, None, relayed.proven.clone());
+    assert_eq!(code_of(bare), code::STALE);
+    deliver_carrying(&chain, &relayed, None, relayed.proven.clone()).unwrap();
+    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(2));
+    assert_eq!(
+        held(&chain),
+        Some(raced.height),
+        "an earlier header proves its frame without moving the link"
+    );
+}
+
+#[test]
+fn an_empty_delivery_at_a_later_header_leaves_an_earlier_carried_one_provable() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let relayed = inside(1);
+    let raced = inside(2);
+    header(&chain, &relayed).unwrap();
+    header(&chain, &raced).unwrap();
+    deliver_at(&chain, raced.height, None, Vec::new()).unwrap();
+    deliver_carrying(&chain, &relayed, None, relayed.proven.clone()).unwrap();
+    assert_eq!(link_of(&chain, THERE).map(|link| link.next_in), Some(2));
+}
+
+#[test]
+fn a_carried_header_proving_another_height_than_the_frame_is_refused() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let relayed = inside(1);
+    let raced = inside(2);
+    let carried = deliver_under(
+        &chain,
+        relayed.height,
+        Some(&raced.header),
+        None,
+        relayed.proven.clone(),
+    );
+    assert_eq!(code_of(carried), code::INVALID_INPUT);
+    assert_eq!(held(&chain), None);
+}
+
+#[test]
+fn a_first_delivery_may_carry_the_links_first_header() {
+    let chain = trusting(&[1, 2, 3, 4]);
+    let relayed = inside(1);
+    deliver_carrying(&chain, &relayed, None, relayed.proven.clone()).unwrap();
+    assert_eq!(held(&chain), Some(relayed.height));
 }

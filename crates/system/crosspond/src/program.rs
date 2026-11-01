@@ -110,10 +110,11 @@ impl Awaiting for Crosspond {
             Op::Header { from, header } => take_header(&ctx, from, header),
             Op::DeliverProven {
                 from,
-                epoch,
+                height,
+                header,
                 low,
                 packets,
-            } => deliver(&ctx, from, epoch, low, packets),
+            } => deliver(&ctx, from, height, header, low, packets),
             Op::Hold { holder } => hold(&ctx, holder),
             Op::Acked {
                 from,

@@ -23,7 +23,7 @@ pub(crate) fn link_row(ctx: &QueryCtx, network: &NetworkId) -> Result<Option<Lin
         name: row.name,
         epoch_length: row.epoch_length,
         trusted: row.trusted.epoch,
-        header: row.header.map(|header| header.epoch),
+        header: row.header.map(|header| header.height),
         next_in: row.next_in,
         next_out: row.next_out,
         refused: row.refused,

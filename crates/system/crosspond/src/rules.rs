@@ -286,7 +286,7 @@ async fn commit(
 pub(crate) fn acked(ctx: &ExecCtx, to: &NetworkId, answer: Acked) -> Result<(), Error> {
     let home = home(ctx)?;
     let mut row = link(ctx, to)?;
-    let root = ack_root(ctx, &mut row, answer.epoch, answer.header.as_ref())?;
+    let root = proving_root(ctx, &mut row, answer.height, answer.header.as_ref())?;
     for proven in answer.acks {
         let seq = proven.settled.seq;
         let key = (*to, seq);
@@ -301,19 +301,19 @@ pub(crate) fn acked(ctx: &ExecCtx, to: &NetworkId, answer: Acked) -> Result<(), 
     lowered(ctx, to, row.next_out)
 }
 
-fn ack_root(
-    ctx: &QueryCtx,
+fn proving_root(
+    ctx: &ExecCtx,
     row: &mut LinkRow,
-    epoch: u64,
+    height: u64,
     header: Option<&Header>,
 ) -> Result<[u8; 32], Error> {
-    let held = row.header.as_ref().filter(|held| held.epoch == epoch);
+    let held = row.header.as_ref().filter(|held| held.height == height);
     if let Some(held) = held {
         return Ok(held.root);
     }
     let Some(header) = header else {
         return Err(stale(format!(
-            "the acks are proven at epoch {epoch} of {}, and the link holds no header of it",
+            "the frame is proven at height {height} of {}, the link holds no header of it, and the frame carries none",
             row.name
         )));
     };
@@ -323,17 +323,25 @@ fn ack_root(
             row.name
         )));
     }
-    let Checked { trusted, header } = light::check(ctx, row, header)?;
-    if header.epoch != epoch {
+    let Checked {
+        trusted,
+        header: carried,
+    } = light::check(ctx, row, header)?;
+    if carried.height != height {
         return Err(invalid(format!(
-            "the acks are proven at epoch {epoch}, and their header is of epoch {}",
-            header.epoch
+            "the frame is proven at height {height}, and its header proves height {}",
+            carried.height
         )));
     }
-    let root = header.root;
-    row.trusted = trusted;
-    row.header = Some(header);
-    Ok(root)
+    let newer = row
+        .header
+        .as_ref()
+        .is_none_or(|held| carried.height > held.height);
+    if newer {
+        row.trusted = trusted;
+        row.header = Some(carried.clone());
+    }
+    Ok(carried.root)
 }
 
 fn lowered(ctx: &ExecCtx, to: &NetworkId, next_out: u64) -> Result<(), Error> {
@@ -358,9 +366,18 @@ fn lowered(ctx: &ExecCtx, to: &NetworkId, next_out: u64) -> Result<(), Error> {
 pub(crate) fn take_header(ctx: &ExecCtx, from: NetworkId, header: Header) -> Result<(), Error> {
     let mut row = open_link(ctx, &from)?;
     let Checked { trusted, header } = light::check(ctx, &row, &header)?;
-    row.trusted = trusted;
-    row.header = Some(header);
-    LINKS.put(ctx, &from, &row);
+    let held = row.header.as_ref().map(|held| held.height);
+    if let Some(held) = held.filter(|held| header.height < *held) {
+        return Err(stale(format!(
+            "the link to {} holds a header proving height {held}, and this one proves height {}: send a later one",
+            row.name, header.height
+        )));
+    }
+    if held != Some(header.height) {
+        row.trusted = trusted;
+        row.header = Some(header);
+        LINKS.put(ctx, &from, &row);
+    }
     Ok(())
 }
 
@@ -371,28 +388,23 @@ fn not_yet(message: impl Into<String>) -> Error {
 pub(crate) fn deliver(
     ctx: &ExecCtx,
     from: NetworkId,
-    epoch: u64,
+    height: u64,
+    header: Option<Header>,
     low: Option<ProvenLow>,
     packets: Vec<Proven>,
 ) -> Result<(), Error> {
     let home = home(ctx)?;
     let mut row = open_link(ctx, &from)?;
-    let Some(header) = &row.header else {
+    if row.header.is_none() && header.is_none() {
         return Err(not_yet(format!(
-            "this network holds no header from {} yet: deliver after a Header lands",
+            "this network holds no header from {} yet: deliver with one, or after a Header lands",
             row.name
         )));
-    };
-    if epoch != header.epoch {
-        return Err(stale(format!(
-            "the link to {} holds the header of epoch {}, and the packets are proven at epoch \
-             {epoch}: prove them against epoch {}",
-            row.name, header.epoch, header.epoch
-        )));
     }
+    let root = proving_root(ctx, &mut row, height, header.as_ref())?;
     let mut last = None;
     for each in &packets {
-        light::proven(&home, &from, &header.root, each)?;
+        light::proven(&home, &from, &root, each)?;
         let seq = each.packet.seq;
         if last.is_some_and(|before| seq <= before) {
             return Err(invalid(format!("packet {seq} is out of sequence order")));
@@ -400,7 +412,7 @@ pub(crate) fn deliver(
         last = Some(seq);
     }
     if let Some(low) = &low {
-        light::low(&home, &header.root, low)?;
+        light::low(&home, &root, low)?;
         prune(ctx, &from, low.n)?;
     }
     let mut taken = Vec::new();

@@ -17,7 +17,7 @@ pub(crate) struct Trusted {
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
 pub(crate) struct Accepted {
-    pub(crate) epoch: u64,
+    pub(crate) height: u64,
     pub(crate) root: [u8; 32],
 }
 
