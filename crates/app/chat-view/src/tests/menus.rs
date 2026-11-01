@@ -31,6 +31,43 @@ fn menus_and_dialogs_are_modal_overlays_with_dismiss_routes() {
 }
 
 #[test]
+fn a_clicked_message_is_let_go_by_a_press_anywhere_but_on_itself() {
+    let (mut cx, view) = opened();
+    let chosen = |view: &Entity<Chat>| {
+        view.read(|chat| chat.menu.as_ref().map(|menu| (menu.seq, menu.mode)))
+    };
+    let down = || view::MouseDownEvent {
+        button: view::MouseButton::Left,
+        position: Default::default(),
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    message::hover(&mut cx, &view, 1);
+    cx.simulate_click("chat-message-m1");
+    cx.simulate_mouse_down("chat-message-m1", down());
+    assert_eq!(
+        chosen(&view),
+        Some((1, Mode::Toolbar)),
+        "a press on the clicked message is its own"
+    );
+    cx.simulate_click("chat-message-m1");
+    assert_eq!(chosen(&view), None, "its second click lets it go");
+    cx.simulate_click("chat-message-m1");
+    cx.update(&view, |chat, _, cx| {
+        chat.hovered = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_mouse_down("chat-root", down());
+    assert_eq!(
+        chosen(&view),
+        None,
+        "a press away from it lets it go whether or not its row is drawn"
+    );
+}
+
+#[test]
 fn a_chosen_message_lets_go_on_escape_a_press_elsewhere_or_an_arrow() {
     let (mut cx, view) = opened();
     let chosen = |view: &Entity<Chat>| {
@@ -622,4 +659,38 @@ fn message_menu_icons_use_the_catalog_and_current_theme() {
         }
         drop(view);
     }
+}
+
+#[test]
+fn a_message_is_hovered_or_clicked_and_a_second_click_lets_it_go() {
+    use crate::state::{Pane, Pointed};
+    let (mut cx, view) = opened();
+    let state = |view: &Entity<Chat>, seq| view.read(|chat| chat.pointed((Pane::Timeline, seq)));
+    let down = || view::MouseDownEvent {
+        button: view::MouseButton::Left,
+        position: Default::default(),
+        modifiers: Default::default(),
+        click_count: 1,
+        first_mouse: false,
+    };
+    cx.simulate_hover("chat-message-m1-row", true);
+    assert_eq!(state(&view, 1), Pointed::Hover);
+    assert!(cx.find("chat-message-m1-actions").is_some());
+    cx.simulate_mouse_down("chat-message-m1", down());
+    cx.simulate_click("chat-message-m1");
+    assert_eq!(state(&view, 1), Pointed::Clicked);
+    cx.simulate_hover("chat-message-m1-row", false);
+    cx.simulate_hover("chat-message-m2-row", true);
+    assert_eq!(
+        state(&view, 1),
+        Pointed::Clicked,
+        "a click holds past the pointer"
+    );
+    assert_eq!(state(&view, 2), Pointed::Hover);
+    cx.simulate_hover("chat-message-m2-row", false);
+    cx.simulate_hover("chat-message-m1-row", true);
+    cx.simulate_mouse_down("chat-message-m1", down());
+    cx.simulate_click("chat-message-m1");
+    assert_eq!(state(&view, 1), Pointed::Hover, "a second click lets it go");
+    assert_eq!(state(&view, 2), Pointed::Rest);
 }

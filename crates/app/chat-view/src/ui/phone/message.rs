@@ -33,14 +33,21 @@ pub(super) fn row(
     ladder: &Ladder,
 ) -> AnyElement {
     let (seq, rev) = (message.seq, message.rev);
-    let chosen = chat.menu.as_ref().is_some_and(|menu| {
-        menu.pane == pane && menu.seq == seq && matches!(menu.mode, Mode::Toolbar | Mode::More)
-    });
+    let pointed = chat.pointed((pane, seq));
     let actions = cx.listener(move |chat, event: &ClickEvent, _window, cx| {
+        cx.notify();
         if matches!(event, ClickEvent::Keyboard(_)) {
-            cx.notify();
             chat.show_menu(pane, seq, rev, Mode::More);
+            return;
         }
+        let tapped = Some(crate::state::Hovered {
+            key: (pane, seq),
+            strip: false,
+        });
+        chat.hovered = match chat.hovered == tapped {
+            true => None,
+            false => tapped,
+        };
     });
     let held = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
@@ -75,9 +82,13 @@ pub(super) fn row(
             false => design::space::HAIR,
         })
         .pb(design::space::HAIR)
-        .when(chosen || chat.message_focused(pane, seq), |row| {
-            row.bg(theme.accent_soft)
+        .when(pointed == crate::state::Pointed::Hover, |row| {
+            row.bg(theme.surface_raised)
         })
+        .when(
+            pointed == crate::state::Pointed::Clicked || chat.message_focused(pane, seq),
+            |row| row.bg(theme.accent_soft),
+        )
         .role(Role::Group)
         .when(chat.message_focused(pane, seq), |row| {
             row.aria_description("Linked message")
@@ -86,7 +97,7 @@ pub(super) fn row(
         .aria_position_in_set(set.0)
         .aria_size_of_set(set.1)
         .focusable()
-        .active(|row| row.bg(theme.accent_soft))
+        .active(|row| row.bg(theme.surface_raised))
         .on_click(actions)
         .on_aux_click(held)
         .on_key_down(keys)

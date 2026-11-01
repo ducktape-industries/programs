@@ -175,9 +175,6 @@ fn list_state(
         if shape == Shape::Thread && drawn.whole != whole {
             drawn.whole = whole;
             state.set_follow_mode(shape.follow(whole));
-            if whole {
-                state.scroll_to(state.logical_scroll_top());
-            }
         }
         if std::mem::take(&mut drawn.follow) {
             state.scroll_to_end();

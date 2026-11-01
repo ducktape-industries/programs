@@ -1,5 +1,6 @@
 use crate::{AnyElement, App, Element, IntoElement, Lowering, Window, wire};
 use gpui::{ElementId, Pixels, StyleRefinement, Styled, px};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{cell::RefCell, ops::Range, rc::Rc};
 
 use gpui::{FollowMode, ListAlignment, ListOffset, ListScrollEvent, ListSizingBehavior};
@@ -37,7 +38,7 @@ impl Default for ListState {
 
 impl ListState {
     pub fn new(item_count: usize, alignment: ListAlignment, overdraw: Pixels) -> Self {
-        Self(Rc::new(State {
+        let state = Self(Rc::new(State {
             inner: RefCell::new(Inner {
                 item_count,
                 alignment,
@@ -57,7 +58,13 @@ impl ListState {
                 commands: Vec::new(),
             }),
             scroll_handler: RefCell::new(None),
-        }))
+        }));
+        state
+            .0
+            .inner
+            .borrow_mut()
+            .push(wire::ListCommand::Reset { count: item_count });
+        state
     }
     pub fn reset(&self, count: usize) {
         let mut inner = self.0.inner.borrow_mut();
@@ -248,7 +255,8 @@ impl Inner {
         };
     }
     fn push(&mut self, command: wire::ListCommand) {
-        self.revision = self.revision.wrapping_add(1);
+        static REVISIONS: AtomicU64 = AtomicU64::new(0);
+        self.revision = REVISIONS.fetch_add(1, Ordering::Relaxed) + 1;
         self.commands.push(command);
     }
 }

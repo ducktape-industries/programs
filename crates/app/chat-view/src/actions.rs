@@ -30,6 +30,12 @@ impl Chat {
         }
         if !extend {
             self.copy = None;
+            let clicked = (self.menu.as_ref())
+                .is_some_and(|menu| (menu.pane, menu.seq, menu.mode) == (pane, seq, Mode::Toolbar));
+            if clicked {
+                self.menu = None;
+                return;
+            }
             self.menu = Some(Menu {
                 pane,
                 seq,
@@ -74,6 +80,14 @@ impl Chat {
                 .menu
                 .as_ref()
                 .is_some_and(|menu| menu.mode == Mode::Toolbar)
+    }
+
+    pub(crate) fn pointer_on_clicked(&self) -> bool {
+        let clicked = (self.menu.as_ref())
+            .filter(|menu| menu.mode == Mode::Toolbar)
+            .map(|menu| (menu.pane, menu.seq));
+        let pointed = self.hovered.map(|hovered| hovered.key);
+        clicked.is_some() && clicked == pointed
     }
 
     /// Opens the menu of the message at `seq` in `mode` and hands the keys

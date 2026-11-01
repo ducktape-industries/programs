@@ -52,7 +52,8 @@ pub fn render(chat: &Chat, cx: &mut Context<Chat>) -> impl IntoElement {
         }
     });
     let press = cx.listener(|chat, event: &MouseDownEvent, _window, cx| {
-        if !event.modifiers.shift && chat.holds() {
+        let lets_go = !event.modifiers.shift && chat.holds() && !chat.pointer_on_clicked();
+        if lets_go {
             chat.let_go();
             cx.notify();
         }

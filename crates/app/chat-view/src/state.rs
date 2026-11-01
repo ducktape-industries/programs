@@ -881,6 +881,13 @@ pub(crate) struct Hovered {
     pub(crate) strip: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pointed {
+    Rest,
+    Hover,
+    Clicked,
+}
+
 /// A control on a message card: what pressing it does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Control {
@@ -911,10 +918,14 @@ pub enum Control {
 }
 
 impl Chat {
-    /// Whether the pointer is on the message row `key`: on the row or on
-    /// its action strip.
-    pub(crate) fn pointer_on(&self, key: (Pane, u64)) -> bool {
-        self.hovered.is_some_and(|hovered| hovered.key == key)
+    pub(crate) fn pointed(&self, key: (Pane, u64)) -> Pointed {
+        let clicked = (self.menu.as_ref()).is_some_and(|menu| (menu.pane, menu.seq) == key);
+        let hovered = self.hovered.is_some_and(|hovered| hovered.key == key);
+        match (clicked, hovered) {
+            (true, _) => Pointed::Clicked,
+            (false, true) => Pointed::Hover,
+            (false, false) => Pointed::Rest,
+        }
     }
 
     pub(crate) fn cursor(&self, pane: Pane) -> &Cursor {

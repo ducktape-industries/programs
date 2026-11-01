@@ -37,9 +37,8 @@ pub(crate) struct RowDeps {
 
 #[derive(PartialEq)]
 pub(crate) struct Seen {
-    chosen: bool,
+    pointed: crate::state::Pointed,
     ranged: bool,
-    pointed: bool,
     saved: bool,
     reactors: Option<std::collections::BTreeMap<String, Vec<Principal>>>,
     files: Vec<FileSeen>,
@@ -70,12 +69,8 @@ impl Seen {
     pub(crate) fn of(chat: &Chat, pane: Pane, message: &ChatMessage) -> Self {
         let seq = message.seq;
         Self {
-            chosen: chat
-                .menu
-                .as_ref()
-                .is_some_and(|menu| menu.pane == pane && menu.seq == seq),
+            pointed: chat.pointed((pane, seq)),
             ranged: chat.copy.is_some_and(|range| range.holds(pane, seq)),
-            pointed: chat.pointer_on((pane, seq)),
             saved: chat.is_saved(seq),
             reactors: chat
                 .room
@@ -196,16 +191,11 @@ pub fn card(
         active,
         controls: Vec::new(),
     };
-    let chosen = !message.deleted
-        && seq > 0
-        && chat
-            .menu
-            .as_ref()
-            .is_some_and(|menu| menu.pane == pane && menu.seq == seq);
+    let pointed = chat.pointed((pane, seq));
+    let clicked = pointed == crate::state::Pointed::Clicked && !message.deleted && seq > 0;
     let ranged = !message.deleted && chat.copy.is_some_and(|range| range.holds(pane, seq));
     let focused = chat.message_focused(pane, seq);
-    let accented = chosen || focused;
-    let key = (pane, seq);
+    let accented = clicked || focused;
     let message_cell = div()
         .id(format!("chat-message-{id}"))
         .absolute()
@@ -221,7 +211,7 @@ pub fn card(
         .account()
         .and_then(|account| chat.faces.of(account, cx));
     let is_current_find = seq > 0 && chat.find_current() == Some(seq);
-    let raised = ranged || chat.pointer_on(key) || is_current_find;
+    let raised = ranged || pointed == crate::state::Pointed::Hover || is_current_find;
     let card = div()
         .id(format!("chat-message-{id}-card"))
         .relative()
@@ -253,7 +243,7 @@ pub fn card(
             theme,
             ladder,
         ));
-    let strip = (!message.pending && !message.deleted && (chosen || chat.pointer_on(key)))
+    let strip = (!message.pending && !message.deleted && pointed != crate::state::Pointed::Rest)
         .then(|| action_strip(chat, &message, pane, &mut cells, cx, theme));
     let body = div()
         .id(format!("chat-message-{id}-body"))
