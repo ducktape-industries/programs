@@ -357,6 +357,24 @@ pub(crate) fn card_body(
         .role(Role::Heading)
         .aria_level(3)
         .child(card.question.clone());
+    let quoted = card.in_reply_to.as_ref().map(|quoted| {
+        div()
+            .id(format!("{card_key}-in-reply-to"))
+            .flex()
+            .flex_col()
+            .gap(design::space::XXS)
+            .pl(design::space::MD)
+            .border_l_2()
+            .border_color(theme.border)
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(
+                div()
+                    .font_weight(view::FontWeight::MEDIUM)
+                    .child(words::in_reply_to(&quoted.author)),
+            )
+            .children(quoted.lines.iter().map(|line| div().child(line.clone())))
+    });
     let said = (!card.body.is_empty()).then(|| {
         div()
             .id(format!("{card_key}-body"))
@@ -380,6 +398,7 @@ pub(crate) fn card_body(
             .flex_col()
             .gap(design::space::LG)
             .child(head)
+            .children(quoted)
             .child(question)
             .children(said)
             .when(card.waiting_on_asker(), |body| {

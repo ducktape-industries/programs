@@ -92,6 +92,10 @@ pub(crate) fn your_answer(words: &str) -> String {
     format!("Your answer: {words}")
 }
 
+pub(crate) fn in_reply_to(author: &str) -> String {
+    format!("In reply to {author}")
+}
+
 pub(crate) fn waited(ago: &str) -> String {
     format!("{ago} waiting")
 }

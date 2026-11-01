@@ -258,6 +258,75 @@ fn an_open_ask_and_one_with_no_default_read_back() {
     );
 }
 
+#[test]
+fn a_place_carries_the_message_before_each_open_ask() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(&ADA, "root", "What should the node run on?", None);
+    chat.post(&ADA, "context", "It runs out of memory at 64 MB.", Some(1));
+    chat.post(
+        &ADA,
+        "ask",
+        "<@2> **Which cache?** #ask\n1. **64 MB**\n2. 128 MB",
+        Some(1),
+    );
+    let asked = Query::Asks {
+        account: 2,
+        rows: 2,
+        page: PageRequest::every(),
+    };
+    let Reply::Asks(page) = chat.ask(asked) else {
+        panic!("Asks answers Asks");
+    };
+    let rows: Vec<u64> = page.items[0].rows.iter().map(|row| row.seq).collect();
+    assert_eq!(
+        rows,
+        [2],
+        "the reply the ask answers, though it came before the ask"
+    );
+}
+
+#[test]
+fn each_open_ask_brings_its_predecessor_once_and_never_an_ask_as_a_row() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(&ADA, "root", "What should the node run on?", None);
+    chat.post(&ADA, "context", "It runs out of memory at 64 MB.", Some(1));
+    chat.post(
+        &ADA,
+        "cache",
+        "<@2> **Which cache?** #ask\n1. a\n2. b",
+        Some(1),
+    );
+    chat.post(&ADA, "more", "It also swaps.", Some(1));
+    chat.post(
+        &ADA,
+        "swap",
+        "<@2> **Which swap?** #ask\n1. a\n2. b",
+        Some(1),
+    );
+    chat.post(
+        &ADA,
+        "disk",
+        "<@2> **Which disk?** #ask\n1. a\n2. b",
+        Some(1),
+    );
+    let rows_for = |rows: u32| {
+        let asked = Query::Asks {
+            account: 2,
+            rows,
+            page: PageRequest::every(),
+        };
+        let Reply::Asks(page) = chat.ask(asked) else {
+            panic!("Asks answers Asks");
+        };
+        assert_eq!(page.items[0].asks.len(), 3);
+        (page.items[0].rows.iter())
+            .map(|row| row.seq)
+            .collect::<Vec<u64>>()
+    };
+    assert_eq!(rows_for(3), [2, 4, 5, 6]);
+    assert_eq!(rows_for(1), [2, 4, 6]);
+}
+
 const NONE: [(u64, u64, u64); 0] = [];
 
 fn waiting(chat: &Chat, account: u64) -> Vec<(u64, u64, u64)> {
@@ -370,7 +439,7 @@ fn a_place_holds_its_thread_from_the_oldest_open_ask_and_pages_oldest_first() {
     assert_eq!(place.since, chat.message(3).time);
     assert_eq!(place.root.as_ref().map(|row| row.seq), Some(1));
     let rows: Vec<u64> = place.rows.iter().map(|row| row.seq).collect();
-    assert_eq!(rows, [4, 5]);
+    assert_eq!(rows, [2, 4, 5], "the reply before the ask, then the newest");
     let Reply::Asks(second) = chat.ask(asked(first.next.clone())) else {
         panic!("Asks answers Asks");
     };

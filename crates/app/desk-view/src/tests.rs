@@ -202,6 +202,55 @@ fn the_list_beside_a_card_drags_wider_and_keeps_its_width() {
 }
 
 #[test]
+fn an_ask_in_a_reply_shows_the_post_it_answers() {
+    let said = |seq: u64, author: u64, text: &str| MsgRow {
+        blocks: vec![chat::Block::Paragraph(vec![chat::Span::plain(text)])],
+        text: text.into(),
+        thread: (seq != 3).then_some(3),
+        ..row(seq, author)
+    };
+    let asked = "Can the node run in less memory?";
+    let root = said(3, 9, "The node keeps restarting.");
+    let place = AskPlace {
+        channel_id: "general".into(),
+        thread: 3,
+        since: root.time,
+        asks: vec![ask_row(5, 8, "Which cache?", ["64 MB", "128 MB"])],
+        root: Some(root),
+        rows: vec![said(4, 7, asked)],
+    };
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    let quoted = view.read(|desk| desk.stacks[0].cards[0].in_reply_to.clone());
+    let quoted = quoted.expect("the post the ask answers");
+    assert_eq!(quoted.lines, [asked]);
+    let heading = crate::words::in_reply_to(&quoted.author);
+    assert!(cx.has_text(&heading), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_ask_after_a_deleted_reply_quotes_nothing() {
+    let root = row(3, 9);
+    let place = AskPlace {
+        channel_id: "general".into(),
+        thread: 3,
+        since: root.time,
+        asks: vec![ask_row(5, 8, "Which cache?", ["64 MB", "128 MB"])],
+        root: Some(root),
+        rows: vec![MsgRow {
+            deleted: true,
+            thread: Some(3),
+            ..row(4, 7)
+        }],
+    };
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.run_until_parked();
+    let quoted = view.read(|desk| desk.stacks[0].cards[0].in_reply_to.clone());
+    assert_eq!(quoted, None);
+}
+
+#[test]
 fn an_asks_card_shows_what_its_message_says_after_the_ask() {
     let mut place = ask_place();
     let mut root = place.asks[0].clone();

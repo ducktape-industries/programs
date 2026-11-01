@@ -30,6 +30,15 @@ pub(crate) enum Sent {
     AskBack { stack: String, words: String },
 }
 
+/// The post an ask answers, as short as its card shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Quoted {
+    pub(crate) author: String,
+    pub(crate) lines: Vec<String>,
+}
+
+const QUOTED_LINES: usize = 3;
+
 /// One ask of a stack, with the thread hung under it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Card {
@@ -37,6 +46,7 @@ pub(crate) struct Card {
     pub(crate) from: u64,
     pub(crate) question: String,
     pub(crate) body: Vec<String>,
+    pub(crate) in_reply_to: Option<Quoted>,
     pub(crate) options: Vec<Choice>,
     pub(crate) default: Option<usize>,
     pub(crate) asked_at: u64,
@@ -156,8 +166,13 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
     let name =
         |who: &Principal| names.map_or_else(|| crate::unnamed(who), |names| names.member(who));
     let agent = |who: &Principal| names.is_some_and(|names| crate::agent(names, who));
-    let held = (place.asks.iter().chain(&place.rows)).map(|row| (row.seq, row));
-    let thread: BTreeMap<u64, &MsgRow> = held.filter(|(_, row)| !row.deleted).collect();
+    let held: BTreeMap<u64, &MsgRow> = (place.asks.iter().chain(&place.rows))
+        .map(|row| (row.seq, row))
+        .collect();
+    let thread: BTreeMap<u64, &MsgRow> = (held.iter())
+        .filter(|(_, row)| !row.deleted)
+        .map(|(seq, row)| (*seq, *row))
+        .collect();
     let place_name = desk.room_name(&place.channel_id);
     let asked_in_a_reply = first.seq != root;
     let thread_name = (place.root.as_ref())
@@ -172,6 +187,21 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
             .map(|block| crate::saved::said(std::slice::from_ref(block), desk.names.ready()))
             .filter(|line| !line.is_empty())
             .collect();
+        let answered = match held.range(..row.seq).next_back() {
+            Some((_, post)) => Some(*post).filter(|post| !post.deleted),
+            None => (place.root.as_ref())
+                .filter(|root| root.seq < row.seq)
+                .filter(|root| !root.deleted),
+        };
+        let in_reply_to = answered.map(|post| Quoted {
+            author: name(&post.author),
+            lines: crate::saved::said(&post.blocks, desk.names.ready())
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .take(QUOTED_LINES)
+                .map(str::to_owned)
+                .collect(),
+        });
         let key = (place.channel_id.clone(), row.seq);
         let after = thread.range(row.seq + 1..).map(|(_, reply)| *reply);
         let replies = after
@@ -189,6 +219,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
             from: row.author.account().unwrap_or_default(),
             question: ask.question,
             body,
+            in_reply_to,
             options: ask.options,
             default: ask.default,
             asked_at: row.time,

@@ -12,7 +12,8 @@ use crate::state::{
 };
 use crate::{AccountNumber, MsgRow, Principal, asking, rules};
 
-/// One thread holding asks still open for an account: its open asks and its newest messages since.
+/// One thread holding asks still open for an account: its open asks, the message before each, and
+/// its newest messages since.
 #[derive(
     BorshSerialize,
     BorshDeserialize,
@@ -164,7 +165,16 @@ pub(crate) fn places(
             .map(|(_, _, seq)| seq)
             .filter(|seq| *seq > first)
             .collect();
-        since_first.reverse();
+        let asked = |seq: &u64| asks.iter().any(|ask| ask.seq == *seq);
+        for ask in &asks {
+            let mut replies_before = REPLIES.prefix_of(&(channel_id.clone(), root));
+            replies_before.end = Some(REPLIES.key(&(channel_id.clone(), root, ask.seq)));
+            let nearest = REPLIES.scan(ctx, replies_before.reverse().limit(1))?;
+            let nearest = nearest.into_iter().map(|(_, _, seq)| seq);
+            since_first.extend(nearest.filter(|seq| !asked(seq)));
+        }
+        since_first.sort_unstable();
+        since_first.dedup();
         let rows = messages(
             ctx,
             since_first.into_iter().map(|seq| (channel_id.clone(), seq)),
