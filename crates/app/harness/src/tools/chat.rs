@@ -112,7 +112,7 @@ pub(crate) struct Channels;
 
 impl Tool for Channels {
     const NAME: &'static str = "chat_channels";
-    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, whether only members post, and the newest message's seq. Only the owner and seated members post in a members-only room, and only a direct room's two seated peers read it. With name, filter each page to channels whose name or id holds it; with member, to the rooms where you (or account) hold a seat, or don't. A page can be empty with a next cursor.";
+    const DESCRIPTION: &'static str = "List the network's chat channels: id, name, owner, whether you (or account) hold a member seat there, whether only members post, and the newest message's seq. Only the owner and seated members post in a members-only room. The app shows a direct room only to its two seated peers, but what is written there is public on chain, as every message is: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room. With name, filter each page to channels whose name or id holds it; with member, to the rooms where you (or account) hold a seat, or don't. A page can be empty with a next cursor.";
     type Args = ChannelsArgs;
 
     fn schema() -> Value {
@@ -164,7 +164,7 @@ pub(crate) struct Members;
 
 impl Tool for Members {
     const NAME: &'static str = "chat_members";
-    const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers, and only they read it.";
+    const DESCRIPTION: &'static str = "Who is in a chat channel: its owner, who posts there seated or not, and a page of its seated members, limit of them (the normal chat page if omitted), and `next` reads on. A direct room's members are its two peers. Only they see it in the app, but its text is public on chain: never put a secret in a chat message. Only a sealed room hides one, and only two people seal a room.";
     type Args = MembersArgs;
 
     fn schema() -> Value {

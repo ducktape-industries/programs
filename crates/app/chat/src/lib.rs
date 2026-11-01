@@ -155,7 +155,7 @@ pub enum Op {
     /// A members-only room between the actor's account and `counterpart`,
     /// id [`dm_channel_id`]; creating it twice is a no-op. The only way a
     /// dm id opens.
-    #[tool_op(description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Opening it again does nothing.", example = examples::dm)]
+    #[tool_op(description = "Open the members-only room between you and counterpart, id `dm-<lower>-<higher>`. Only the two of you see it in the app, but its text is public on chain like every message's: a secret never goes in a plain post. Only a sealed room (Seal, PostSealed) hides one, and only two people seal a room. Opening it again does nothing.", example = examples::dm)]
     CreateDmChannel {
         counterpart: AccountNumber,
         name: String,
@@ -354,7 +354,7 @@ pub enum Op {
         nonce: [u8; 24],
         ct: Vec<u8>,
     },
-    #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Opening it again does nothing.", example = examples::foreign_dm)]
+    #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Opening it again does nothing.", example = examples::foreign_dm)]
     CreateForeignDm { counterpart: Foreign, name: String } = 47,
     #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's. A reaction or text naming it stays the text :name:.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId },
@@ -782,7 +782,7 @@ pub enum Query {
     },
     #[ask(Reply::SavedIn(PageResponse<u64>))]
     #[reads(state::SAVED_AT, state::CHANNELS, state::MEMBERS)]
-    #[tool_query(description = "The seqs of the messages of channel_id that account saved, in seq order, a page at a time: the ones a room marks saved. A direct room reads only for its peers.", example = examples::saved_in)]
+    #[tool_query(description = "The seqs of the messages of channel_id that account saved, in seq order, a page at a time: the ones a room marks saved. A direct room reads only for its peers here; its text is still public on chain.", example = examples::saved_in)]
     SavedIn {
         account: AccountNumber,
         channel_id: String,

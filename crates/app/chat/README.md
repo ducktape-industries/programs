@@ -100,6 +100,10 @@ fills: a signed key reads as the account the identity role says it acts as, or, 
 reads as (`identity::Query::ReadsAs`; a key on no account reads no direct room), a program as its own account, and the kernel every room. `viewer`
 only marks `reacted_by_me`.
 
+This is chat's query gate, not secrecy. A plain message's text travels in its signed frame and
+sits in chat's state on every node, and a node's block, frame and state reads never ask chat. Only
+a sealed room's posts (Sealed rooms, below) are ciphertext on chain.
+
 `Query::As { reader, query }` asks one chat query, as its borsh bytes, for `reader`. Chat honours
 it only from a program its params list: a borsh `Vec` of program ids, set with chat's Set by
 whoever holds the name. From any other program
