@@ -39,7 +39,7 @@ pub struct ContextTold {
 }
 
 pub(crate) fn set(ctx: &ExecCtx, root: String) -> Result<(), Error> {
-    set_by_the_vote_or_the_names_holder(ctx)?;
+    by_the_vote_or_the_names_holder(ctx, "names the network's context")?;
     let absolute = root.starts_with('/');
     if !absolute {
         return Err(invalid(
@@ -50,7 +50,7 @@ pub(crate) fn set(ctx: &ExecCtx, root: String) -> Result<(), Error> {
     Ok(())
 }
 
-fn set_by_the_vote_or_the_names_holder(ctx: &QueryCtx) -> Result<(), Error> {
+pub(crate) fn by_the_vote_or_the_names_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
     let env = ctx.env();
     if env.authority().is_ok() {
         return Ok(());
@@ -66,7 +66,7 @@ fn set_by_the_vote_or_the_names_holder(ctx: &QueryCtx) -> Result<(), Error> {
     match (account, holder) {
         (Some(account), Some(holder)) if holder.lists(account) => Ok(()),
         _ => Err(unauthorized(format!(
-            "only the validators' vote or an account holding the name {} (programs Owner) names the network's context",
+            "only the validators' vote or an account holding the name {} (programs Owner) {what}",
             env.program
         ))),
     }

@@ -10,8 +10,8 @@ use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 use crate::{
-    Body, Booking, CallRow, FinalError, Frame, Partial, Place, ProviderModel, ProviderRouteRow,
-    Sealed, Tally, ThreadRow, WaitRow, Window,
+    Body, Booking, CallRow, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
+    ProviderRouteRow, Sealed, SealedAnswer, Tally, ThreadRow, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -35,6 +35,8 @@ pub const SHARED_SERVICES: Set<(String, AccountNumber)> = Set::new("shared-servi
 pub const PROVIDER_WINDOWS: Map<(String, String), Window> = Map::new("provider-window/");
 // the models a provider listed when last asked: anyone may ask, so it lives beside the owned route
 pub const PROVIDER_MODELS: Map<(String, String), ProviderModel> = Map::new("provider-model/");
+pub const GATEWAYS: Map<String, Gateway> = Map::new("gateway/");
+pub const SEALED_ANSWERS: Map<u64, SealedAnswer> = Map::new("sealed-answer/");
 pub const LAST: Map<AccountNumber, (Source, u64)> = Map::new("last/");
 pub const THREADS: Map<u64, ThreadRow> = Map::new("thread/");
 pub const BY_AGENT: Set<(AccountNumber, u64)> = Set::new("by-agent/");
@@ -421,7 +423,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
     if let Some((agent, thread)) = under::<(AccountNumber, u64)>(&FINAL_ERRORS.key(&()), key) {
         return Some(Written::FinalError { agent, thread });
     }
-    let threads: [(Vec<u8>, OfThread); 10] = [
+    let threads: [(Vec<u8>, OfThread); 11] = [
         (THREADS.key(&()), Written::Thread),
         (crate::external::EXTERNAL.key(&()), Written::Thread),
         (HELD.key(&()), Written::Held),
@@ -432,6 +434,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         (LAST_TURNS.key(&()), Written::Thread),
         (TALLIES.key(&()), Written::Tally),
         (ARMED.key(&()), Written::Armed),
+        (SEALED_ANSWERS.key(&()), Written::Thread),
     ];
     for (prefix, wrote) in threads {
         if let Some(thread) = under::<u64>(&prefix, key) {
@@ -469,6 +472,7 @@ pub fn written(key: &[u8]) -> Option<Written> {
         MANAGED_SERVICES.key(&()),
         SHARED_SERVICES.key(&()),
         PROVIDER_MODELS.key(&()),
+        GATEWAYS.key(&()),
     ];
     let route = routes.iter().any(|prefix| key.starts_with(prefix));
     route.then_some(Written::Route)
@@ -487,6 +491,8 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     PROVIDER_ROUTES.table(),
     PROVIDER_WINDOWS.table(),
     PROVIDER_MODELS.table(),
+    GATEWAYS.table(),
+    SEALED_ANSWERS.table(),
     LAST.table(),
     THREADS.table(),
     PLACES.table(),

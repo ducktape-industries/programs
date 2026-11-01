@@ -473,3 +473,34 @@ pub(crate) fn record() -> Op {
         }),
     }
 }
+
+pub(crate) fn set_gateway() -> Op {
+    Op::SetGateway {
+        name: "claude".into(),
+        service: "models".into(),
+        key: [0; 32],
+        model: "claude-opus-5-5".into(),
+    }
+}
+
+pub(crate) fn ask() -> Op {
+    Op::Ask {
+        thread: 144,
+        gateway: "claude".into(),
+        sealed: vec![0; 48],
+    }
+}
+
+pub(crate) fn gateway() -> Query {
+    Query::Gateway {
+        name: "claude".into(),
+    }
+}
+
+pub(crate) fn gateways() -> Query {
+    Query::Gateways { page: page() }
+}
+
+pub(crate) fn sealed_answer() -> Query {
+    Query::SealedAnswer { thread: 144 }
+}

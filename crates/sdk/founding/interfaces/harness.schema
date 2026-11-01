@@ -2692,6 +2692,33 @@
       }
     ],
     [
+      "Gateway",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "service",
+                "String"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "model",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Group",
       {
         "struct": {
@@ -3632,6 +3659,16 @@
               57,
               "SetContext",
               "Op__SetContext"
+            ],
+            [
+              58,
+              "SetGateway",
+              "Op__SetGateway"
+            ],
+            [
+              59,
+              "Ask",
+              "Op__Ask"
             ]
           ]
         }
@@ -3673,6 +3710,29 @@
               [
                 "limit",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Ask",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "gateway",
+                "String"
+              ],
+              [
+                "sealed",
+                "Vec<u8>"
               ]
             ]
           }
@@ -4170,6 +4230,33 @@
       }
     ],
     [
+      "Op__SetGateway",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "service",
+                "String"
+              ],
+              [
+                "key",
+                "[u8; 32]"
+              ],
+              [
+                "model",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetRoute",
       {
         "struct": {
@@ -4537,6 +4624,26 @@
       }
     ],
     [
+      "Option<Gateway>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Gateway"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<ModelChange>",
       {
         "enum": {
@@ -4711,6 +4818,26 @@
               1,
               "Some",
               "Route"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<SealedAnswer>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "SealedAnswer"
             ]
           ]
         }
@@ -5325,6 +5452,29 @@
               [
                 "items",
                 "Vec<Frame>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Gateway>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Gateway>"
               ],
               [
                 "next",
@@ -6561,6 +6711,21 @@
               67,
               "Look",
               "Query__Look"
+            ],
+            [
+              68,
+              "Gateway",
+              "Query__Gateway"
+            ],
+            [
+              69,
+              "Gateways",
+              "Query__Gateways"
+            ],
+            [
+              70,
+              "SealedAnswer",
+              "Query__SealedAnswer"
             ]
           ]
         }
@@ -6966,6 +7131,36 @@
       }
     ],
     [
+      "Query__Gateway",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Gateways",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Held",
       {
         "struct": {
@@ -7228,6 +7423,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SealedAnswer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
               ]
             ]
           }
@@ -8040,6 +8250,21 @@
               56,
               "ThreadPlaces",
               "Reply__ThreadPlaces"
+            ],
+            [
+              57,
+              "Gateway",
+              "Reply__Gateway"
+            ],
+            [
+              58,
+              "Gateways",
+              "Reply__Gateways"
+            ],
+            [
+              59,
+              "SealedAnswer",
+              "Reply__SealedAnswer"
             ]
           ]
         }
@@ -8250,6 +8475,30 @@
       }
     ],
     [
+      "Reply__Gateway",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Gateway>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Gateways",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Gateway>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Held",
       {
         "struct": {
@@ -8400,6 +8649,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Routed>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SealedAnswer",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<SealedAnswer>"
             ]
           }
         }
@@ -8787,6 +9048,10 @@
               [
                 "ListModels",
                 "u64"
+              ],
+              [
+                "Ask",
+                "u64"
               ]
             ]
           }
@@ -9080,6 +9345,33 @@
               [
                 "part",
                 "BlobId"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "SealedAnswer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "turn",
+                "[u8; 32]"
+              ],
+              [
+                "status",
+                "u16"
+              ],
+              [
+                "body",
+                "Vec<u8>"
               ]
             ]
           }
@@ -9849,6 +10141,14 @@
               [
                 "provider-model/",
                 "ProviderModel"
+              ],
+              [
+                "gateway/",
+                "Gateway"
+              ],
+              [
+                "sealed-answer/",
+                "SealedAnswer"
               ],
               [
                 "last/",
@@ -11967,6 +12267,19 @@
       {
         "sequence": {
           "elements": "FrameShare",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Gateway>",
+      {
+        "sequence": {
+          "elements": "Gateway",
           "length_range": {
             "end": 4294967295,
             "start": 0

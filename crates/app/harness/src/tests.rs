@@ -32,6 +32,7 @@ mod forge_result_pages;
 mod forge_review;
 mod forge_symbols;
 mod forge_tools;
+mod gateways;
 mod gather;
 mod gather_measure;
 mod handoff;

@@ -135,6 +135,11 @@ impl Program for Harness {
                 conversations,
                 &page,
             )?)),
+            Query::Gateway { name } => Ok(Reply::Gateway(crate::gateways::gateway(ctx, &name)?)),
+            Query::Gateways { page } => Ok(Reply::Gateways(crate::gateways::gateways(ctx, &page)?)),
+            Query::SealedAnswer { thread } => Ok(Reply::SealedAnswer(
+                crate::gateways::sealed_answer(ctx, thread)?,
+            )),
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),
@@ -326,6 +331,17 @@ impl Awaiting for Harness {
                 crate::providers::share_service(&ctx, service, accounts)
             }
             Op::SetContext { root } => crate::network_context::set(&ctx, root),
+            Op::SetGateway {
+                name,
+                service,
+                key,
+                model,
+            } => crate::gateways::set(&ctx, name, service, key, model),
+            Op::Ask {
+                thread,
+                gateway,
+                sealed,
+            } => crate::gateways::ask(&ctx, thread, gateway, sealed).await,
         }
     }
 }

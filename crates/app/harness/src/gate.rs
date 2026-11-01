@@ -58,6 +58,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         Op::Renew { thread } => thread_needs(ctx, *thread)?,
         Op::Bind { thread, .. } => thread_needs(ctx, *thread)?,
         Op::Record { thread, .. } => thread_needs(ctx, *thread)?,
+        Op::Ask { thread, .. } => thread_needs(ctx, *thread)?,
         Op::OpenExternal { agent, .. } if sent_by_agent(ctx, *agent) => Vec::new(),
         Op::OpenExternal { agent, .. } => vec![Need::write(conversation_key(*agent))],
         Op::NewThread { agent } if sent_by_agent(ctx, *agent) => Vec::new(),
@@ -88,6 +89,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::ServeManaged { .. }
         | Op::ShareService { .. }
         | Op::SetContext { .. }
+        | Op::SetGateway { .. }
         | Op::IndexUsage { .. }
         | Op::FillUsageHours { .. }
         | Op::FillUsageStats { .. }

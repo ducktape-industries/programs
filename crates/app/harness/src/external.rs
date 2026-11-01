@@ -83,7 +83,7 @@ pub(crate) fn open_external(
     Ok(())
 }
 
-fn kept_outside(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
+pub(crate) fn kept_outside(ctx: &QueryCtx, id: u64) -> Result<ThreadRow, Error> {
     let row = thread(ctx, id)?;
     if !is_external(ctx, id) {
         return Err(wrong_state(format!(
@@ -153,6 +153,7 @@ pub(crate) fn closing(ctx: &ExecCtx, row: &mut ThreadRow) -> Result<(), Error> {
         return Ok(());
     }
     crate::replies::clear(ctx, row.id)?;
+    crate::gateways::forget(ctx, row.id);
     row.asking = Asking::Idle;
     Ok(())
 }

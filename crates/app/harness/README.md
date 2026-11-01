@@ -842,3 +842,26 @@ one closed. `Close` closes one as any other and ends what it was forming. harnes
 for one: `Resume` does nothing there, `Retry` is refused, and new harness code wakes none.
 `Agent` and `Cards` answer an account that keeps one with `Configured::External` and no current
 conversation.
+
+### Asking a model through a sealed gateway
+
+A conversation kept outside harness may ask a model without any node reading its words. A sealed
+gateway is an egress service that opens a turn sealed to its key (core `node-seal`: a one-time
+X25519 key and ChaCha20-Poly1305), asks its model on the accounts it holds, and seals the answer
+to the one-time key the turn names (model-wire `SealedTurn`, `SEALED_TURN`).
+`SetGateway { name, service, key, model }` names one, `model` being the model a turn through it
+names: the validators' vote, or an account holding the name harness runs under (programs
+`Owner`), as for `SetContext`, since a person's device seals its words to the key a gateway names;
+`name` is lowercase letters, digits, `-`, `_` and `.`, and `service` a registered egress service,
+not `http` or `relay`.
+`Gateway { name }` and `Gateways { page }` read them for anyone.
+`Ask { thread, gateway, sealed }` puts `sealed`, the sealed turn (the 32-byte one-time key it was
+sealed with, then the ciphertext), as a blob and sends it to the gateway's service whole
+(`POST /sealed-turn`), for a conversation kept outside harness that is open: the agent itself, its
+manager, or whom that row's policy lists, as for `Record`. A gateway service kept for the agents
+its owner manages (`ServeManaged`) is asked only as a model route would be. The answer becomes the
+conversation's `SealedAnswer { thread }`, numbered from 0 in place of the one before and naming
+the turn's one-time key; a gateway that gave none (egress failed or expired) leaves status 502 and
+why, so every Ask ends in an answer. The usage the gateway names in the clear (`x-harness-usage`,
+model-wire `Usage` as JSON) goes into the conversation's tally there: Ask counts the turns it
+asks, and `Record` the `Turn` frames it is given. `Close` lets its sealed answer go.

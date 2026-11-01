@@ -21,6 +21,7 @@ mod examples;
 mod external;
 mod failures;
 mod gate;
+mod gateways;
 mod gather;
 mod hearing;
 mod idle_compaction;
@@ -247,6 +248,19 @@ pub enum Op {
     IndexChannels { limit: u64 },
     #[tool_op(description = "Name the files folder the network's context is read from: its context.toml lists sections, each [[section]] with a name and a file (its text) or a folder (one entry per agent, named <account>.md). Every agent harness runs is told it whole when a conversation starts or after a summary, and what changed before its next turn once it changes, waking no one; a folder that goes missing leaves the last context read. The validators' vote, or an account holding the name harness runs under in programs (programs Owner).", example = examples::set_context)]
     SetContext { root: String },
+    #[tool_op(description = "Name a sealed model gateway: an egress service that opens a turn sealed to key (core node-seal), asks model (the model each turn names) on the accounts it holds and seals the answer to the one-time key the turn names, so a conversation kept outside harness asks a model (Ask) with words no node reads. The validators' vote, or an account holding the name harness runs under in programs (programs Owner): a person's device trusts the key a gateway names.", example = examples::set_gateway)]
+    SetGateway {
+        name: String,
+        service: String,
+        key: [u8; 32],
+        model: String,
+    },
+    #[tool_op(description = "Ask a model, through a sealed gateway (SetGateway), for the next turn of a conversation its agent keeps outside harness (OpenExternal): sealed is the turn sealed to the gateway's key, starting with the one-time key it was sealed with. harness puts it as a blob and sends it to the gateway's service whole, keeps the sealed answer, or why the gateway gave none (status 502), as the conversation's SealedAnswer in place of the one before, naming that one-time key, and tallies the usage the gateway reports. Refused, asking nothing, for a gateway service kept for agents another account manages (ServeManaged) unless its owner shares it. The agent itself, its manager, or whom that row's policy lists, as for Record. Returns the answer's number in the conversation, from 0.", returns = u64, example = examples::ask)]
+    Ask {
+        thread: u64,
+        gateway: String,
+        sealed: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -322,6 +336,22 @@ impl Window {
 pub struct RouteService {
     pub service: String,
     pub wire: Wire,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Gateway {
+    pub name: String,
+    pub service: String,
+    pub key: [u8; 32],
+    pub model: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct SealedAnswer {
+    pub ask: u64,
+    pub turn: [u8; 32],
+    pub status: u16,
+    pub body: Vec<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1568,6 +1598,18 @@ pub enum Query {
         index: u64,
         wire: Wire,
     },
+    #[ask(Reply::Gateway(Option<Gateway>))]
+    #[reads(state::GATEWAYS)]
+    #[tool_query(description = "A sealed model gateway (SetGateway): its egress service, the key a turn is sealed to, and the model it asks; or null.", example = examples::gateway)]
+    Gateway { name: String },
+    #[ask(Reply::Gateways(PageResponse<Gateway>))]
+    #[reads(state::GATEWAYS)]
+    #[tool_query(description = "Every sealed model gateway, by name.", example = examples::gateways)]
+    Gateways { page: PageRequest },
+    #[ask(Reply::SealedAnswer(Option<SealedAnswer>))]
+    #[reads(state::SEALED_ANSWERS)]
+    #[tool_query(description = "The last answer a sealed gateway gave a conversation kept outside harness (Ask): its number in the conversation, the one-time key of the turn it answers, the gateway's status, and its body as the gateway sealed it, or why the gateway gave none (status 502); or null.", example = examples::sealed_answer)]
+    SealedAnswer { thread: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1622,6 +1664,9 @@ pub enum Reply {
     ProviderModels(PageResponse<ProviderModel>),
     ChannelTallies(PageResponse<InChannel>),
     ThreadPlaces(PageResponse<ThreadPlace>),
+    Gateway(Option<Gateway>),
+    Gateways(PageResponse<Gateway>),
+    SealedAnswer(Option<SealedAnswer>),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -1894,6 +1939,28 @@ pub fn describe(op: &Op) -> describe::Description {
             "Index conversations by the channels they are bound to".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::SetGateway {
+            name,
+            service,
+            model,
+            ..
+        } => (
+            format!("Name {service} the sealed gateway {name}, asking {model}"),
+            vec![
+                field("name", Value::text(name)),
+                field("service", Value::text(service)),
+                field("model", Value::text(model)),
+            ],
+        ),
+        Op::Ask {
+            thread, gateway, ..
+        } => (
+            format!("Ask a model through gateway {gateway} for conversation {thread}"),
+            vec![
+                field("thread", Value::count(*thread)),
+                field("gateway", Value::text(gateway)),
+            ],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -1963,6 +2030,8 @@ fn op_variants_only_append() {
             "ListModels",
             "IndexChannels",
             "SetContext",
+            "SetGateway",
+            "Ask",
         ]
     );
 }
@@ -2040,6 +2109,9 @@ fn query_variants_only_append() {
             "ChannelTallies",
             "ThreadPlaces",
             "Look",
+            "Gateway",
+            "Gateways",
+            "SealedAnswer",
         ]
     );
 }

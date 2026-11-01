@@ -14,6 +14,8 @@ use serde_json::Value;
 pub const TURN: &str = "/turn";
 pub const SUMMARY: &str = "/summary";
 pub const MODELS: &str = "/models/";
+pub const SEALED_TURN: &str = "/sealed-turn";
+pub const USAGE_HEADER: &str = "x-harness-usage";
 
 pub fn model_path(name: &str) -> String {
     format!("{MODELS}{name}")
@@ -53,6 +55,13 @@ pub struct Request {
     pub cache_key: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction_instruction: Option<String>,
+}
+
+/// A turn sealed to a gateway's key, opened: the turn, and the one-time key its answer is sealed to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SealedTurn {
+    pub reply_to: [u8; 32],
+    pub turn: Request,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
