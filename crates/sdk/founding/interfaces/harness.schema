@@ -10044,6 +10044,10 @@
                 "Pick"
               ],
               [
+                "passed-services/",
+                "Vec<String>"
+              ],
+              [
                 "placed/",
                 "Placed"
               ],

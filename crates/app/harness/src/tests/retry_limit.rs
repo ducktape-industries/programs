@@ -1,4 +1,5 @@
-//! Finite automatic retries preserve a discoverable failure and stop background wake loops.
+//! Automatic retries: a spent allowance keeps a discoverable failure and asks again at the retry
+//! ceiling, where background wakes don't ask early.
 use super::*;
 
 const RETRIES: u32 = 3;
@@ -36,7 +37,7 @@ fn exhaust(world: &World) -> (u64, u64) {
 }
 
 #[test]
-fn initial_attempt_and_three_retries_stop_with_a_durable_failure_and_context() {
+fn spent_retries_keep_a_durable_failure_and_ask_again_at_the_ceiling_with_no_person() {
     let world = world();
     super::public_activity::bind(&world);
     let chain = &world.chain;
@@ -54,7 +55,7 @@ fn initial_attempt_and_three_retries_stop_with_a_durable_failure_and_context() {
     else {
         panic!()
     };
-    assert_eq!(activity.items[0].state, ActivityState::Stopped);
+    assert_eq!(activity.items[0].state, ActivityState::Retrying);
     assert!(assigned(chain, SERVICE).is_empty());
     let listed = errors(&world);
     let [failure] = listed.as_slice() else {
@@ -77,20 +78,32 @@ fn initial_attempt_and_three_retries_stop_with_a_durable_failure_and_context() {
     assert!(page.items.iter().any(|frame| frame.seq == failure.frame
         && matches!(&frame.body, Body::Notice { text } if text == &failure.text)));
     assert!(page.items.iter().any(|frame| matches!(&frame.body, Body::Post { text, .. } if text.contains("preserve this input"))));
-    chain.at(height + egress::DEFAULT_WAIT + 2, 0);
+    let told = notices(chain, thread).len();
+    chain.at(height + egress::DEFAULT_WAIT - 1, 0);
     assert!(
         assigned(chain, SERVICE).is_empty(),
-        "no fourth automatic retry"
+        "nothing before the ceiling"
     );
+    let ceiling = height + egress::DEFAULT_WAIT + 1;
+    chain.at(ceiling, 0);
+    reject(chain);
     assert_eq!(
-        errors(&world),
-        listed,
-        "a wake must not overwrite the failure"
+        notices(chain, thread).len(),
+        told,
+        "a ceiling retry adds no notice"
     );
+    assert_eq!(errors(&world), listed, "a ceiling retry keeps the failure");
+    chain.at(ceiling + egress::DEFAULT_WAIT + 1, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "back" }]),
+        "end_turn",
+    );
+    assert!(errors(&world).is_empty());
 }
 
 #[test]
-fn resume_and_new_notifications_cannot_restart_exhausted_unchanged_work() {
+fn resume_and_new_notifications_do_not_ask_spent_work_before_the_ceiling() {
     let world = world();
     let chain = &world.chain;
     let (thread, height) = exhaust(&world);
@@ -132,7 +145,7 @@ fn a_successful_turn_resets_the_allowance_for_the_next_turn() {
             height += (1u64 << (failure - 1)) + 1;
         }
     }
-    chain.at(height + egress::DEFAULT_WAIT + 2, 0);
+    chain.at(height + 1, 0);
     assert!(
         assigned(chain, SERVICE).is_empty(),
         "fresh allowance also ends"
@@ -162,12 +175,12 @@ fn explicit_retry_keeps_old_and_new_input_and_gets_a_fresh_allowance() {
             height += (1u64 << (failure - 1)) + 1;
         }
     }
-    chain.at(height + egress::DEFAULT_WAIT + 2, 0);
+    chain.at(height + 1, 0);
     assert!(assigned(chain, SERVICE).is_empty(), "pickup is bounded too");
     chain
         .submit(signed(ADA), PROGRAM, &Op::Retry { thread })
         .unwrap();
-    chain.at(height + egress::DEFAULT_WAIT + 3, 0);
+    chain.at(height + 2, 0);
     model_says(
         chain,
         json!([{ "type": "text", "text": "picked up" }]),
@@ -177,7 +190,7 @@ fn explicit_retry_keeps_old_and_new_input_and_gets_a_fresh_allowance() {
 }
 
 #[test]
-fn unrelated_success_does_not_replenish_exhaustion() {
+fn a_success_on_its_service_asks_spent_work_again_at_once() {
     let world = world();
     let chain = &world.chain;
     let (_, height) = exhaust(&world);
@@ -190,11 +203,10 @@ fn unrelated_success_does_not_replenish_exhaustion() {
         json!([{ "type": "text", "text": "unrelated success" }]),
         "end_turn",
     );
-    chain.at(height + 2, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "unrelated success asks no exhausted input"
-    );
+    chain.at(height + 3, 0);
+    let (request, _) = open_request(chain);
+    let messages = provider_body(chain, &request)["messages"].to_string();
+    assert!(messages.contains("preserve this input"), "{messages}");
     assert_eq!(errors(&world), old);
 }
 
@@ -243,30 +255,6 @@ fn a_real_booked_resume_and_its_result_do_not_replenish_exhaustion() {
     );
     assert!(assigned(chain, SERVICE).is_empty());
     assert_eq!(errors(&world), old);
-}
-
-#[test]
-fn a_legacy_high_attempt_row_stops_before_another_request() {
-    let world = world();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "legacy input", Some(WINDOW));
-    chain.at(3, 0);
-    reject(chain);
-    {
-        let mut host = chain.host(PROGRAM).borrow_mut();
-        let state = &mut host.state;
-        let key = crate::state::RETRIES.key(&thread);
-        let mut row: crate::state::Retry = abi::decode(state.get(&key).unwrap()).unwrap();
-        row.attempt = 183;
-        state.insert(key, abi::encode(&row));
-        state.remove(&crate::state::MODEL_FAILURES.key(&thread));
-    }
-    chain.at(5, 0);
-    assert!(
-        assigned(chain, SERVICE).is_empty(),
-        "already exhausted old rows ask nothing"
-    );
-    assert!(errors(&world)[0].text.contains("3 automatic retries"));
 }
 
 #[test]
@@ -341,7 +329,7 @@ fn explicit_retry_cannot_reopen_a_closed_conversation_or_bypass_an_inactive_agen
 }
 
 #[test]
-fn transport_errors_and_5xx_share_the_same_finite_allowance() {
+fn transport_errors_and_5xx_share_the_same_allowance_and_ceiling() {
     for transport in [false, true] {
         let world = world();
         let chain = &world.chain;
@@ -363,48 +351,10 @@ fn transport_errors_and_5xx_share_the_same_finite_allowance() {
                 height += (1u64 << (failure - 1)) + 1;
             }
         }
-        chain.at(height + egress::DEFAULT_WAIT + 2, 0);
+        chain.at(height + egress::DEFAULT_WAIT - 1, 0);
         assert!(assigned(chain, SERVICE).is_empty());
         assert!(errors(&world)[0].text.contains("3 automatic retries"));
+        chain.at(height + egress::DEFAULT_WAIT + 1, 0);
+        assert_eq!(assigned(chain, SERVICE).len(), 1);
     }
-}
-
-#[test]
-fn legacy_adoption_keeps_the_rejection_instead_of_the_notification_that_woke_it() {
-    let world = world();
-    let chain = &world.chain;
-    let thread = world.opened("m1", "legacy input", Some(WINDOW));
-    chain.at(3, 0);
-    reject(chain);
-    let failure_frame = thread_row(chain, thread).frames;
-    {
-        let mut host = chain.host(PROGRAM).borrow_mut();
-        let key = crate::state::RETRIES.key(&thread);
-        let mut row: crate::state::Retry = abi::decode(host.state.get(&key).unwrap()).unwrap();
-        row.attempt = 183;
-        host.state.insert(key, abi::encode(&row));
-        host.state
-            .remove(&crate::state::MODEL_FAILURES.key(&thread));
-    }
-    world.mention("m2", "unrelated board update");
-    assert!(assigned(chain, SERVICE).is_empty());
-    let listed = errors(&world);
-    assert_eq!(listed.len(), 1);
-    let failure = &listed[0];
-    assert!(failure.text.contains("pool rejected"), "{}", failure.text);
-    assert!(
-        !failure.text.contains("unrelated board update"),
-        "{}",
-        failure.text
-    );
-    assert!(
-        failure
-            .text
-            .contains(&format!("model failure notice frame {failure_frame}")),
-        "{}",
-        failure.text
-    );
-    assert!(frames(chain, thread).iter().any(
-        |body| matches!(body, Body::Post { text, .. } if text.contains("unrelated board update"))
-    ));
 }

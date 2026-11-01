@@ -366,78 +366,15 @@ pub(crate) fn moved(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
     Ok(())
 }
 
-fn stop(ctx: &ExecCtx, row: &mut ThreadRow, text: String) -> Result<(), Error> {
-    let text = format!(
-        "{text}; stopped after {AUTOMATIC_RETRIES} automatic retries (initial attempt plus retries). Context is retained; inspect FinalErrors and frames, then explicitly call Retry {{ thread: {} }} for a fresh allowance. Resume and background wakes do not replenish it.",
-        row.id
-    );
-    append(ctx, row, Body::Notice { text: text.clone() })?;
-    crate::model_change::failed(ctx, row.id, text.clone())?;
-    crate::failures::failed(ctx, row, text)?;
-    RETRIES.remove(ctx, &row.id);
-    routes::failed(ctx, row.id, false)?;
-    THREADS.put(ctx, &row.id, row);
-    Ok(())
+fn attempts(ctx: &QueryCtx, id: u64) -> Result<u32, Error> {
+    Ok(MODEL_FAILURES.get(ctx, &id)?.unwrap_or(0))
 }
 
-fn prior_failure(ctx: &QueryCtx, row: &ThreadRow, retry: &Retry) -> Result<String, Error> {
-    let whole = FRAMES.prefix_of(&row.id);
-    let mut end = whole.end;
-    loop {
-        let scan = Range::new(whole.start.clone(), end).reverse().limit(1);
-        let Some((key, frame)) = FRAMES.scan(ctx, scan)?.pop() else {
-            break;
-        };
-        if frame.height < retry.since {
-            break;
-        }
-        let at_failure = frame.height == retry.since;
-        if let Body::Notice { text } = frame.body {
-            let retry_notice = text.rsplit_once(" (attempt ").is_some_and(|(_, attempt)| {
-                attempt
-                    .strip_suffix(')')
-                    .is_some_and(|count| count.parse::<u32>().is_ok())
-            });
-            let model_failure = at_failure && retry_notice;
-            if model_failure {
-                return Ok(format!("{text} (model failure notice frame {})", frame.seq));
-            }
-        }
-        end = Some(FRAMES.key(&key));
-    }
-    if let Some(error) = crate::state::FINAL_ERRORS.get(ctx, &(row.agent, row.id))? {
-        return Ok(format!(
-            "{} (model failure notice frame {})",
-            error.text, error.frame
-        ));
-    }
-    Ok(format!(
-        "the existing model retry allowance was exhausted at block {}; no model-failure notice remains",
-        retry.since
-    ))
-}
-
-fn adopt(ctx: &ExecCtx, id: u64) -> Result<u32, Error> {
-    if let Some(count) = MODEL_FAILURES.get(ctx, &id)? {
-        return Ok(count);
-    }
-    let Some(retry) = RETRIES.get(ctx, &id)? else {
-        return Ok(0);
-    };
-    let count = retry.attempt;
-    MODEL_FAILURES.put(ctx, &id, &count);
-    if count > AUTOMATIC_RETRIES {
-        let mut row = thread(ctx, id)?;
-        let text = prior_failure(ctx, &row, &retry)?;
-        stop(ctx, &mut row, text)?;
-    }
-    Ok(count)
+fn past_allowance(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
+    Ok(attempts(ctx, id)? > AUTOMATIC_RETRIES)
 }
 
 pub(crate) fn waits(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
-    if adopt(ctx, id)? > AUTOMATIC_RETRIES {
-        return Ok(true);
-    }
     let env = ctx.env();
     let Some(retry) = RETRIES.get(ctx, &id)? else {
         return Ok(false);
@@ -448,7 +385,8 @@ pub(crate) fn waits(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
 }
 
 pub(crate) fn heard(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
-    let Some(retry) = RETRIES.get(ctx, &id)? else {
+    let spent = past_allowance(ctx, id)?;
+    let Some(retry) = RETRIES.get(ctx, &id)?.filter(|_| !spent) else {
         return Ok(());
     };
     let at = ctx.env().height;
@@ -514,16 +452,19 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
     };
     let env = ctx.env();
     let (height, now) = (env.height, env.time);
-    let attempt = adopt(ctx, id)?.saturating_add(1);
+    let attempt = attempts(ctx, id)?.saturating_add(1);
     MODEL_FAILURES.put(ctx, &id, &attempt);
-    if attempt > AUTOMATIC_RETRIES {
-        routes::failed(ctx, id, failure.limited)?;
-        return stop(ctx, &mut row, failure.text);
-    }
+    let spent = attempt > AUTOMATIC_RETRIES;
     let until = failure.wait.and_then(|wait| wait.until(now));
-    let moved = failure.moves && routes::failed(ctx, id, failure.limited)?;
+    let settled = (failure.moves || spent) && routes::failed(ctx, id, failure.limited)?;
+    let passed = match failure.moves && !failure.limited {
+        true => routes::pass_over(ctx, id)?,
+        false => None,
+    };
+    let moved = failure.moves && (settled || passed.is_some());
     let until = until.filter(|_| !moved);
     let gap = match until {
+        _ if spent => DEFAULT_WAIT,
         Some(_) => 1,
         None if moved => 1,
         None => 1u64
@@ -541,13 +482,22 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
         entry: booked.as_ref().ok().copied(),
     };
     RETRIES.put(ctx, &id, &retry);
-    let when = match until {
-        Some(until) => format!(
+    let when = match (until, &passed) {
+        (Some(until), _) if spent => format!(
+            "at block {at}, once the model's wait ends at {} (seconds since the epoch)",
+            until.div_ceil(1000)
+        ),
+        (Some(until), _) => format!(
             "once the model's wait ends at {} (seconds since the epoch)",
             until.div_ceil(1000)
         ),
-        None if moved => format!("at block {at}, placed again on the account with most room"),
-        None => format!("at block {at}"),
+        (None, Some(service)) => {
+            format!("at block {at} on the next service of its route, past {service}")
+        }
+        (None, None) if moved => {
+            format!("at block {at}, placed again on the account with most room")
+        }
+        (None, None) => format!("at block {at}"),
     };
     let said = match &booked {
         Ok(_) => format!("harness asks the model again {when}"),
@@ -557,10 +507,25 @@ pub(crate) async fn again(ctx: &Ctx, id: u64, failure: Failure) -> Result<(), Er
             crate::sweep::words(ctx, height)?
         ),
     };
-    let text = format!("{}; {said} (attempt {attempt})", failure.text);
-    append(ctx, &mut row, Body::Notice { text: text.clone() })?;
-    let ceiling = until.is_some() || gap == DEFAULT_WAIT;
-    crate::failures::retrying(ctx, &row, text, attempt, ceiling)?;
+    let text = match spent {
+        false => format!("{}; {said} (attempt {attempt})", failure.text),
+        true => format!(
+            "{}; its {AUTOMATIC_RETRIES} automatic retries are spent, so {said}, then every {DEFAULT_WAIT} blocks until the model answers, sooner once a service of its route answers; Retry {{ thread: {id} }} asks at once (attempt {attempt})",
+            failure.text
+        ),
+    };
+    let first_spent = attempt == AUTOMATIC_RETRIES + 1;
+    if first_spent {
+        append(ctx, &mut row, Body::Notice { text: text.clone() })?;
+        crate::model_change::failed(ctx, id, text.clone())?;
+        crate::failures::failed(ctx, &row, text)?;
+    } else if spent {
+        crate::usage::model_retried(ctx, &row, &text)?;
+    } else {
+        append(ctx, &mut row, Body::Notice { text: text.clone() })?;
+        let ceiling = until.is_some() || gap == DEFAULT_WAIT;
+        crate::failures::retrying(ctx, &row, text, attempt, ceiling)?;
+    }
     THREADS.put(ctx, &id, &row);
     let first_lost = why == Again::Lost && attempt == 1 && booked.is_ok();
     if first_lost {
@@ -642,7 +607,6 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
         if crate::external::is_external(ctx, id) {
             continue;
         }
-        adopt(ctx, id)?;
         let mut row = thread(ctx, id)?;
         if !every_thread_swept {
             row.open_calls = CALLS
@@ -944,7 +908,7 @@ pub(crate) async fn retry(ctx: Ctx, id: u64) -> Result<(), Error> {
             "a conversation whose agent is not active cannot be retried",
         ));
     }
-    let exhausted = adopt(&ctx, id)? > AUTOMATIC_RETRIES;
+    let exhausted = past_allowance(&ctx, id)?;
     let failed_change = crate::model_change::blocked(&ctx, id)?;
     let retryable = exhausted || failed_change;
     if !retryable {
@@ -963,7 +927,6 @@ pub(crate) async fn resume(ctx: Ctx, id: u64) -> Result<(), Error> {
     if crate::external::is_external(&ctx, id) {
         return Ok(());
     }
-    adopt(&ctx, id)?;
     rewatch(&ctx, id).await;
     repace(&ctx, id).await;
     crate::idle_compaction::checked(&ctx, id).await?;
@@ -986,7 +949,8 @@ fn spent(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
 }
 
 fn let_go(ctx: &ExecCtx, id: u64) {
-    if !matches!(ctx.env().cause, Cause::Scheduled { .. }) {
+    let spent = past_allowance(ctx, id).unwrap_or(true);
+    if !spent && !matches!(ctx.env().cause, Cause::Scheduled { .. }) {
         RETRIES.remove(ctx, &id);
     }
 }

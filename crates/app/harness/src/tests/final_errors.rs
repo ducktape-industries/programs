@@ -141,7 +141,7 @@ fn a_busy_answer_asked_again_is_no_final_error() {
 }
 
 #[test]
-fn a_model_that_429s_forever_stops_and_explicit_retry_preserves_its_context() {
+fn a_model_that_429s_forever_is_listed_and_explicit_retry_preserves_its_context() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "hello", Some(WINDOW));

@@ -1,6 +1,6 @@
-//! A model call goes to the account resources places it on: harness picks on the provider's model
-//! kind as the thread's agent, preferring the offer that last answered the thread, and ends the
-//! placement with the call. Unplaced, it goes unpinned to the route's first served service.
+//! A model call goes to the account resources places it on, preferring the offer that last answered
+//! the thread, and the placement ends with the call. Unplaced, or past a service a failed call
+//! passed over, it goes unpinned to the first served service of the route not passed over.
 use ::program::{Ctx, Error, ExecCtx, QueryCtx, Range, Reply as Wanted};
 use abi::role::egress::http;
 use resources::{AssignState, Isolation, Needs, OfferId, OnLoss, Outcome, Pin, Placement, Spec};
@@ -10,8 +10,8 @@ use crate::budget::ORGANIZATION;
 use crate::providers::Reach;
 use crate::resume::header;
 use crate::state::{
-    ANSWERED, PICKS, PLACED, PLACING, PREFERRED, PROVIDER_ROUTES, Pick, Placed, ROUTES, Seat,
-    THREADS,
+    ANSWERED, ASKED, PASSED, PICKS, PLACED, PLACING, PREFERRED, PROVIDER_ROUTES, Pick, Placed,
+    ROUTES, Seat, THREADS,
 };
 use crate::turns::serves;
 use crate::{AccountNumber, Answerer, PlacedTurn, Route, Routed, ThreadRow, Wire};
@@ -138,9 +138,11 @@ pub(crate) fn pick(
     if other_kind {
         settle(ctx, thread.id, Ended::Released)?;
     }
+    let passed = PASSED.get(ctx, &thread.id)?.unwrap_or_default();
     let placed = match PLACED.get(ctx, &thread.id)? {
         Some(placed) => placed.seat,
         None if PLACING.has(ctx, &thread.id) => return Ok(Picked::Placing),
+        None if !passed.is_empty() => Seat::Unplaced,
         None => {
             PLACING.insert(ctx, &thread.id);
             return Ok(Picked::Place(spec(ctx, thread.id, &reach.provider)?));
@@ -153,7 +155,11 @@ pub(crate) fn pick(
             let mut first = None;
             let mut kept = None;
             let mut open = Vec::new();
-            for entry in &reach.services {
+            let left = reach
+                .services
+                .iter()
+                .filter(|entry| !passed.contains(&entry.service));
+            for entry in left {
                 let listed = [entry.service.as_str()];
                 let refused = crate::providers::refused_to(ctx, listed, thread.agent, manager)?;
                 if let Some(refused) = refused {
@@ -169,6 +175,10 @@ pub(crate) fn pick(
             let every_service_kept = open.is_empty();
             match (first, kept) {
                 (Some(service), _) => (service, None),
+                (None, _) if !passed.is_empty() => {
+                    PASSED.remove(ctx, &thread.id);
+                    return pick(ctx, thread, reach, manager);
+                }
                 (None, Some(refused)) if every_service_kept => {
                     return Ok(Picked::Kept(refused));
                 }
@@ -294,6 +304,7 @@ pub(crate) fn heard(ctx: &ExecCtx, thread: u64, response: &http::Response) {
 }
 
 pub(crate) fn answered(ctx: &ExecCtx, thread: u64, seq: u64) -> Result<(), Error> {
+    PASSED.remove(ctx, &thread);
     let Some(pick) = PICKS.get(ctx, &thread)? else {
         return Ok(());
     };
@@ -331,5 +342,31 @@ pub(crate) fn failed(ctx: &ExecCtx, thread: u64, limited: bool) -> Result<bool, 
 
 pub(crate) fn released(ctx: &ExecCtx, thread: u64) -> Result<(), Error> {
     PREFERRED.remove(ctx, &thread);
+    PASSED.remove(ctx, &thread);
     settle(ctx, thread, Ended::Released).map(|_| ())
+}
+
+pub(crate) fn pass_over(ctx: &ExecCtx, thread: u64) -> Result<Option<String>, Error> {
+    let Some(pick) = PICKS.get(ctx, &thread)? else {
+        return Ok(None);
+    };
+    let Some(lane) = ASKED.get(ctx, &thread)? else {
+        return Ok(None);
+    };
+    let Some(route) = PROVIDER_ROUTES.get(ctx, &lane.provider)? else {
+        return Ok(None);
+    };
+    let mut passed = PASSED.get(ctx, &thread)?.unwrap_or_default();
+    if !passed.contains(&pick.service) {
+        passed.push(pick.service.clone());
+    }
+    for entry in &route.services {
+        let open = !passed.contains(&entry.service) && serves(ctx, &entry.service)?;
+        if open {
+            PASSED.put(ctx, &thread, &passed);
+            return Ok(Some(pick.service));
+        }
+    }
+    PASSED.remove(ctx, &thread);
+    Ok(None)
 }

@@ -69,7 +69,7 @@ fn put(
     };
     FINAL_ERRORS.put(ctx, &key, &error);
     let line = format!(
-        "thread {} ({}, agent {}): {}; inspect FinalErrors; Retry {{ thread: {} }} explicitly picks up exhausted work; for an outstanding attempt send Resume",
+        "thread {} ({}, agent {}): {}; inspect FinalErrors; harness keeps asking at its retry ceiling, and Retry {{ thread: {} }} asks at once",
         thread.id, thread.title, thread.agent, error.text, thread.id
     );
     crate::resume::queue_report(ctx, thread.manager, thread.id, line);

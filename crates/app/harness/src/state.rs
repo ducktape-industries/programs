@@ -123,7 +123,8 @@ pub const WITH_OPEN_CALLS: Set<u64> = Set::new("with-open-calls/");
 pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 // the account each thread's latest model call went to, and who answered it
 pub const PICKS: Map<u64, Pick> = Map::new("picked/");
-// the (service, account) pairs a thread's failed call passed over until it is answered
+// the services a thread's failed calls passed over, until it is answered (`routes::pass_over`)
+pub const PASSED: Map<u64, Vec<String>> = Map::new("passed-services/");
 pub const PLACED: Map<u64, Placed> = Map::new("placed/");
 
 pub const PLACING: Set<u64> = Set::new("placing/");
@@ -547,6 +548,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     EVERY_THREAD_SWEPT.table(),
     ROUTES.table(),
     PICKS.table(),
+    PASSED.table(),
     PLACED.table(),
     PREFERRED.table(),
     ANSWERED.table(),

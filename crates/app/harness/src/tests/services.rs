@@ -657,7 +657,7 @@ fn closing_a_conversation_gives_its_account_back() {
 }
 
 #[test]
-fn the_fourth_429_stops_the_conversation_and_still_passes_its_account_over() {
+fn the_fourth_429_spends_the_allowance_and_still_passes_its_account_over() {
     let mut world = world();
     harness_wired(&world);
     offered(&mut world, &["a", "b", "c", "d"]);
@@ -674,7 +674,8 @@ fn the_fourth_429_stops_the_conversation_and_still_passes_its_account_over() {
         chain.at(height, 0);
     }
     let told = notices(chain, thread);
-    assert!(told.last().unwrap().contains("stopped after"), "{told:?}");
+    let spent = told.last().unwrap();
+    assert!(spent.contains("automatic retries are spent"), "{told:?}");
     for account in ["a", "b", "c", "d"] {
         assert_eq!(offer_state(chain, account), resources::OfferState::Missed);
     }
@@ -693,4 +694,35 @@ fn a_placed_call_speaks_the_harness_wire_whatever_wire_the_route_lists_for_its_s
     chain.at(5, 0);
     let (_, pinned) = open(chain, SERVICE, model_wire::TURN);
     assert_eq!(pinned.as_deref(), Some("a"));
+}
+
+#[test]
+fn a_service_that_fails_to_connect_is_passed_over_for_the_routes_next_until_an_answer() {
+    let mut world = world();
+    offered(&mut world, &["a"]);
+    two_services(&world);
+    let chain = &world.chain;
+    let thread = world.mention("m1", "hello");
+    chain.at(10, 0);
+    learned(chain, SERVICE);
+    chain.at(11, 0);
+    says(chain, SERVICE, Some("a"), "a", FINE);
+    world.mention("m2", "and now?");
+    chain.at(12, 0);
+    let (request, _) = open(chain, SERVICE, model_wire::TURN);
+    let message = "reaching ccs: Connection refused";
+    let refused = json!({"error": {"type": "api_error", "message": message}});
+    answer(chain, request.id, Answer::Output(response(502, refused)));
+    let told = notices(chain, thread);
+    let again = format!("at block 13 on the next service of its route, past {SERVICE} (attempt 1)");
+    assert!(told.last().unwrap().ends_with(&again), "{told:?}");
+    chain.at(13, 0);
+    chain.at(14, 0);
+    assert!(none_open(chain, SERVICE, model_wire::TURN));
+    says(chain, TWO, None, "z", FINE);
+    assert_eq!(route(chain, thread), on(TWO, "z"));
+    world.mention("m3", "once more");
+    chain.at(15, 0);
+    says(chain, SERVICE, Some("a"), "a", FINE);
+    assert_eq!(route(chain, thread), on(SERVICE, "a"));
 }

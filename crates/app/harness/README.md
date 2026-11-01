@@ -273,18 +273,21 @@ spec harness picks with: asked of resources `Choice` with no preferred offer, it
 a new conversation's next call goes to, by the same choice `Pick` makes. A placement and its end
 write `placed/`, which `written` reads as a budget write.
 Each run permits an initial attempt and three automatic retries. Consecutive failures consume
-that allowance across account moves and ordinary Resume calls. The fourth failure stops model
-requests, keeps the last error in paged `FinalErrors` with its notice/frame provenance, and
-retains the conversation's context and pending input. Each recorded `FinalErrors` entry also
-sends its manager a report identifying the conversation, the error and the explicit
-`Retry { thread }` operation. A running agent manager hears it in its canonical conversation;
-other managers receive a chat notice in their direct room with harness. The report never
-invokes Retry or replenishes the failure allowance. Scheduler/board wakes, notifications and
-unrelated service successes cannot replenish exhaustion. A valid answered turn resets the
-allowance. `Retry { thread }` explicitly picks up an exhausted open conversation of an active
-agent with a fresh allowance; anyone may as with `Resume`, which cannot release exhaustion.
-Old retry rows adopt their consumed attempt count when harness updates, and rows already beyond
-the allowance stop without another request. No automatic caller invokes `Retry`.
+that allowance across account and service moves and ordinary Resume calls. A failure that moves
+the call and is not a 429 (a 5xx, a broken stream, an unreached service) passes its service over
+(`routes::pass_over`): the next attempts go unpinned to the first served service of the provider
+route not passed over, until the conversation is answered, closed or changes model; once every
+service is passed over the call is placed afresh. The fourth failure spends the allowance: harness
+keeps the last error in paged `FinalErrors` with its notice/frame provenance, retains the
+conversation's context and pending input, and asks again every `DEFAULT_WAIT` blocks (never
+before the model's own wait ends) with no further notice, and at once when a call on a service
+of its route answers, until the model answers. Each recorded `FinalErrors` entry also sends its
+manager a report identifying the conversation, the error and `Retry { thread }`. A running agent
+manager hears it in its canonical conversation; other managers receive a chat notice in their
+direct room with harness. Scheduler/board wakes, notifications and Resume don't ask spent work
+before its next ceiling retry. A valid answered turn resets the allowance. `Retry { thread }`
+asks an exhausted open conversation of an active agent at once with a fresh allowance; anyone
+may, as with `Resume`.
 A turn the model refuses (stop reason `refusal`) is not kept: what it said leaves the
 conversation, as the provider asks, and harness asks the model once more at once, with a notice
 in the conversation and a chat notice where it lives (its bound place, else the public room its
