@@ -1127,6 +1127,48 @@ fn an_open_ask_is_one_notice_until_it_closes_and_the_badge_counts_it() {
 }
 
 #[test]
+fn an_asks_notice_says_its_question_then_what_follows_it() {
+    let world = World::default();
+    world.rooms.borrow_mut().push(room("general", "general", 0));
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let ask = chat::asking::Ask {
+        to: vec![7],
+        question: "Ship it?".into(),
+        options: Vec::new(),
+        default: None,
+    };
+    let mut blocks = chat::asking::blocks(&ask);
+    blocks.push(chat::Block::Paragraph(vec![
+        chat::Span {
+            text: "<@8>".into(),
+            marks: vec![chat::Mark::Mention(chat::Principal::Account(8))],
+        },
+        chat::Span::plain(" will merge it."),
+    ]));
+    blocks.push(chat::Block::Paragraph(vec![chat::Span::plain(
+        "The batch goes Friday.",
+    )]));
+    let ask = row("general", 1, 8, blocks);
+    world.asks.borrow_mut().push(chat::AskPlace {
+        channel_id: "general".into(),
+        thread: 1,
+        root: Some(ask.clone()),
+        asks: vec![ask.clone()],
+        since: 0,
+        rows: Vec::new(),
+    });
+    world.post(&mut notifier, vec![ask]);
+    let bodies: Vec<_> = (posts(&notifier).into_iter())
+        .map(|post| post.body)
+        .collect();
+    assert_eq!(
+        bodies,
+        ["Ship it?\n\n@reviewer will merge it.\nThe batch goes Friday."]
+    );
+}
+
+#[test]
 fn an_ask_back_leaves_the_ask_told_and_out_of_the_badge() {
     let world = World::default();
     world.rooms.borrow_mut().push(room("general", "general", 0));

@@ -3,8 +3,9 @@
 //! those not waiting on their asker.
 use std::collections::BTreeSet;
 
+use crate::message::message_body;
 use chat::view::Names;
-use chat::{AskPlace, MsgRow, Notices, PageRequest, Principal, asking};
+use chat::{AskPlace, Block, MsgRow, Notices, PageRequest, Principal, asking};
 use view::prelude::*;
 use view::store;
 
@@ -41,21 +42,33 @@ fn notice(row: &MsgRow, me: u64, room: &str, chain: &str, names: &Names) -> Noti
         Some(_) => format!("{asker} asks you"),
         None => format!("{asker} asks you in #{room}"),
     };
-    let ask = asking::read(&row.blocks);
+    let ask = asking::split(&row.blocks);
     let root = row.thread.unwrap_or(row.seq);
     let asker_mention = crate::names::mention_token(&row.author);
     let answers = (ask.as_ref())
-        .map(|ask| crate::answered::offered(root, &asker_mention, ask))
+        .map(|(ask, _)| crate::answered::offered(root, &asker_mention, ask))
         .unwrap_or_default();
-    let question = ask.map_or_else(|| row.text.clone(), |ask| ask.question);
+    let body = ask.map_or_else(
+        || row.text.clone(),
+        |(ask, said_after)| question_and_what_follows(&ask.question, said_after, names),
+    );
     Notification {
         title,
-        body: question,
+        body,
         tag: tag(&row.channel_id, row.seq),
         link: links::channel_link(chain, &row.channel_id, Some(row.seq)).unwrap_or_default(),
         attention: true,
         answers,
         ..Notification::default()
+    }
+}
+
+fn question_and_what_follows(question: &str, said_after: &[Block], names: &Names) -> String {
+    let said_after = message_body(said_after, names);
+    let said_after = said_after.trim();
+    match said_after.is_empty() {
+        true => question.to_owned(),
+        false => format!("{question}\n\n{said_after}"),
     }
 }
 
