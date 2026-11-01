@@ -151,12 +151,12 @@ fn each_window_shows_its_share_and_when_it_resets_and_never_a_run_out() {
         cx.texts()
     );
     let theme = view::Theme::default();
-    assert_eq!(fill(&cx, "work", "5h"), Some(theme.accent));
+    assert_eq!(fill(&cx, "work", "5h"), Some(theme.foreground));
     assert_eq!(fill(&cx, "work", "7d"), Some(theme.warning));
     assert_eq!(fill(&cx, "work", "Fable weekly_scoped"), Some(theme.danger));
     assert_eq!(
         fill(&cx, "work", "2d"),
-        Some(theme.accent),
+        Some(theme.foreground),
         "reset since: empty"
     );
 }

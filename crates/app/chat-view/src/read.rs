@@ -384,4 +384,13 @@ impl Chat {
                 .unwrap_or(room.head_seq > dot.since),
         )
     }
+
+    pub(crate) fn unread_count(&self, room: &chat::ChannelInfo) -> Option<String> {
+        let places = &self.reads.places;
+        let id = &room.channel.id;
+        let dot = dot_position(places.positions.get(id)?, places.seen.get(id).copied());
+        let (_, count) = (places.dots.get(id))
+            .filter(|(was, count)| *was == dot && count.to == room.head_seq)?;
+        (count.unread > 0).then(|| count.unread.to_string())
+    }
 }
