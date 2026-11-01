@@ -357,6 +357,15 @@ pub(crate) fn card_body(
         .role(Role::Heading)
         .aria_level(3)
         .child(card.question.clone());
+    let said = (!card.body.is_empty()).then(|| {
+        div()
+            .id(format!("{card_key}-body"))
+            .flex()
+            .flex_col()
+            .gap(design::space::XS)
+            .text_type(ladder.body)
+            .children(card.body.iter().map(|line| div().child(line.clone())))
+    });
     let answers = match card.options.is_empty() {
         true => div()
             .text_type(ladder.secondary)
@@ -372,6 +381,7 @@ pub(crate) fn card_body(
             .gap(design::space::LG)
             .child(head)
             .child(question)
+            .children(said)
             .when(card.waiting_on_asker(), |body| {
                 body.child(
                     div()

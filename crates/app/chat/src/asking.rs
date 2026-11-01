@@ -9,6 +9,7 @@ use crate::{AccountNumber, Block, ListMarker, Mark, Principal, Span, list_item};
 pub const TAG: &str = "ask";
 pub const OPTIONS: RangeInclusive<usize> = 2..=4;
 const DETAIL: &str = " \u{2014} ";
+const GOING_WITH: &str = "Going with ";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ask {
@@ -112,7 +113,7 @@ pub fn blocks(ask: &Ask) -> Vec<Block> {
     };
     blocks.push(Block::Paragraph(vec![Span {
         text: format!(
-            "Going with {default} unless you pick otherwise: reply with a number, an option or your own words."
+            "{GOING_WITH}{default} unless you pick otherwise: reply with a number, an option or your own words."
         ),
         marks: vec![Mark::Italic],
     }]));
@@ -120,6 +121,10 @@ pub fn blocks(ask: &Ask) -> Vec<Block> {
 }
 
 pub fn read(blocks: &[Block]) -> Option<Ask> {
+    split(blocks).map(|(ask, _)| ask)
+}
+
+pub fn split(blocks: &[Block]) -> Option<(Ask, &[Block])> {
     let said = match blocks {
         [Block::Notice(_), said @ ..] => said,
         _ => blocks,
@@ -130,6 +135,7 @@ pub fn read(blocks: &[Block]) -> Option<Ask> {
     let (to, question) = header(head)?;
     let mut options: Vec<Choice> = Vec::new();
     let mut defaults = Vec::new();
+    let mut taken = 0;
     for block in rest {
         let Block::Paragraph(spans) = block else {
             break;
@@ -144,11 +150,17 @@ pub fn read(blocks: &[Block]) -> Option<Ask> {
             defaults.push(options.len());
         }
         options.push(choice);
+        taken += 1;
     }
     let default = match defaults.as_slice() {
         [] => None,
         [one] => Some(*one),
         _ => return None,
+    };
+    let after = &rest[taken..];
+    let after = match after {
+        [said, more @ ..] if default.is_some() && going_with(said) => more,
+        _ => after,
     };
     let ask = Ask {
         to,
@@ -156,7 +168,17 @@ pub fn read(blocks: &[Block]) -> Option<Ask> {
         options,
         default,
     };
-    check(&ask).ok().map(|()| ask)
+    check(&ask).ok().map(|()| (ask, after))
+}
+
+fn going_with(block: &Block) -> bool {
+    let Block::Paragraph(spans) = block else {
+        return false;
+    };
+    let [said] = spans.as_slice() else {
+        return false;
+    };
+    said.marks == [Mark::Italic] && said.text.starts_with(GOING_WITH)
 }
 
 pub fn answer(ask: &Ask, words: &str) -> Option<usize> {

@@ -202,6 +202,22 @@ fn the_list_beside_a_card_drags_wider_and_keeps_its_width() {
 }
 
 #[test]
+fn an_asks_card_shows_what_its_message_says_after_the_ask() {
+    let mut place = ask_place();
+    let mut root = place.asks[0].clone();
+    let context = "The node runs out of memory at 64 MB.";
+    root.blocks
+        .push(chat::Block::Paragraph(vec![chat::Span::plain(context)]));
+    place.asks = vec![root.clone()];
+    place.root = Some(root);
+    let (mut cx, view) = waiting_on(vec![place]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    view.read(|desk| assert_eq!(desk.stacks[0].cards[0].body, [context]));
+    assert!(cx.has_text(context), "{:?}", cx.texts());
+}
+
+#[test]
 fn nothing_waiting_says_so() {
     let (mut cx, _view) = waiting_on(Vec::new());
     assert!(cx.has_text("Nothing waiting"), "{:?}", cx.texts());

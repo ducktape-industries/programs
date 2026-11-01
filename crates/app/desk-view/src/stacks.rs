@@ -36,6 +36,7 @@ pub(crate) struct Card {
     pub(crate) seq: u64,
     pub(crate) from: u64,
     pub(crate) question: String,
+    pub(crate) body: Vec<String>,
     pub(crate) options: Vec<Choice>,
     pub(crate) default: Option<usize>,
     pub(crate) asked_at: u64,
@@ -164,9 +165,13 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
         .map(|row| row.text.lines().next().unwrap_or_default().to_owned());
     let mut cards = Vec::new();
     for row in &place.asks {
-        let Some(ask) = asking::read(&row.blocks) else {
+        let Some((ask, after)) = asking::split(&row.blocks) else {
             continue;
         };
+        let body = (after.iter())
+            .map(|block| crate::saved::said(std::slice::from_ref(block), desk.names.ready()))
+            .filter(|line| !line.is_empty())
+            .collect();
         let key = (place.channel_id.clone(), row.seq);
         let after = thread.range(row.seq + 1..).map(|(_, reply)| *reply);
         let replies = after
@@ -183,6 +188,7 @@ fn stack_of(desk: &Desk, me: u64, place: &AskPlace) -> Option<Stack> {
             seq: row.seq,
             from: row.author.account().unwrap_or_default(),
             question: ask.question,
+            body,
             options: ask.options,
             default: ask.default,
             asked_at: row.time,
