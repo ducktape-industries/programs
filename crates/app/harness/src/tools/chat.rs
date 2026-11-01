@@ -877,7 +877,7 @@ pub(crate) struct React;
 impl Tool for React {
     const NAME: &'static str = "chat_react";
     const ANSWER: crate::tools::Answer = crate::tools::Answer::Nil;
-    const DESCRIPTION: &'static str = "React to a chat message with an emoji, as yourself.";
+    const DESCRIPTION: &'static str = "React to a chat message with one emoji, as yourself: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds, written :name: (chat Emojis lists them). Anything else is refused.";
     const WRITES: bool = true;
     const READS_FORMING_INPUT: bool = true;
     type Args = ReactArgs;

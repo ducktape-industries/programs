@@ -180,8 +180,16 @@ emoji, so a name already there is refused `already_exists`. `image` is a blob th
 name }` is whoever added it, or whom that row's ownership names. `Query::Emojis { page }` lists
 the set by name: name, image, added_by and added_at.
 
-Nothing else changes on the wire: a reaction with one is the text `:name:`, which `AddReaction`
-takes as it takes any emoji (a sealed room still takes only Unicode's), and so is message text.
+A reaction with one is the text `:name:`, and so is message text. `AddReaction` takes one form:
+a fully-qualified Unicode emoji (`src/emoji.rs`) or a custom emoji the network holds as
+`:name:`; a held emoji's bare name is taken as `:name:`, and anything else is refused
+`invalid_input` saying the form (a sealed room still takes only Unicode's). `RemoveReaction`
+takes back a reaction its sender holds, named as it reads, or in that same form, so one whose
+emoji was removed can still be taken back. A write from a linked network's peer keeps that
+network's form. `FoldReactions { after, limit }`, anyone's to send, folds each reaction kept
+under a held emoji's bare name, from before this rule, into its `:name:` (counts, reactors and
+attribution move with it), and walks on by itself a run a block until the last. It leaves a
+linked room's reactions as they are, since its peer keeps them in its own form.
 A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
 linked channel's peer on another network sees the text.
 

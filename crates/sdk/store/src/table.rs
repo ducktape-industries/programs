@@ -249,6 +249,15 @@ impl<K: KeyCodec> Set<K> {
             .collect())
     }
 
+    pub fn batch(
+        &self,
+        ctx: &QueryCtx,
+        after: Option<&[u8]>,
+        limit: u64,
+    ) -> Result<Batch<K, ()>, Error> {
+        self.map.batch(ctx, after, limit)
+    }
+
     pub fn all(&self, ctx: &QueryCtx) -> Result<Vec<K>, Error> {
         self.scan(ctx, Range::prefix(self.map.prefix))
     }

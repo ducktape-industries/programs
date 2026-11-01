@@ -1454,6 +1454,11 @@
               53,
               "SaveMessage",
               "Op__SaveMessage"
+            ],
+            [
+              54,
+              "FoldReactions",
+              "Op__FoldReactions"
             ]
           ]
         }
@@ -1706,6 +1711,25 @@
     ],
     [
       "Op__FillPostedIn",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FoldReactions",
       {
         "struct": {
           "fields": {
@@ -5432,6 +5456,10 @@
               ],
               [
                 "FillPostedIn",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "FoldReactions",
                 "Option<Vec<u8>>"
               ]
             ]

@@ -589,7 +589,10 @@ fn a_reaction_in_a_sealed_room_is_one_fully_qualified_emoji() {
     }
     chat.ok(&ADA, create("general", PostPolicy::Open));
     chat.post(&ADA, "g1", "hello", None);
-    chat.ok(&BO, react(1, "looks good", true));
+    assert_eq!(
+        chat.refused(&BO, react(1, "looks good", true)),
+        code::INVALID_INPUT
+    );
 }
 
 #[test]

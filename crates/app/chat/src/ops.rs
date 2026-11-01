@@ -575,6 +575,32 @@ pub(crate) fn react(
     crate::linked::reacted(ctx, sender, &row, emoji, on)
 }
 
+pub(crate) fn refold(
+    ctx: &ExecCtx,
+    reactor: &Principal,
+    channel_id: &str,
+    seq: u64,
+    from: &str,
+    to: &str,
+) -> Result<Vec<attribution::Update>, Error> {
+    let mut row = message(ctx, channel_id, seq)?;
+    let mut told = Vec::new();
+    told.extend(crate::attributed::reaction(
+        ctx, reactor, &row, from, false,
+    )?);
+    let held = (channel_id.to_owned(), seq, from.to_owned(), reactor.clone());
+    REACTIONS.remove(ctx, &held);
+    count_out(&mut row.reactions, from);
+    let folded = (channel_id.to_owned(), seq, to.to_owned(), reactor.clone());
+    if !REACTIONS.has(ctx, &folded) {
+        REACTIONS.insert(ctx, &folded);
+        count_in(&mut row.reactions, to);
+        told.extend(crate::attributed::reaction(ctx, reactor, &row, to, true)?);
+    }
+    put_message(ctx, &row)?;
+    Ok(told)
+}
+
 fn count_in(reactions: &mut Vec<Reaction>, emoji: &str) {
     if let Some(reaction) = reactions.iter_mut().find(|r| r.emoji == emoji) {
         reaction.count += 1;

@@ -182,13 +182,13 @@ pub enum Op {
     },
     #[tool_op(description = "Delete a message, leaving a tombstone. Its author, or the channel's owner.", example = examples::delete)]
     DeleteMessage { channel_id: String, seq: u64 },
-    #[tool_op(description = "React to a message with an emoji, as yourself.", example = examples::react)]
+    #[tool_op(description = "React to a message as yourself with one emoji: a fully-qualified Unicode emoji, like 👍, or a custom emoji the network holds (Emojis lists them), written :name:. A held emoji's bare name is taken as :name:; anything else is refused, saying why. A sealed room takes only Unicode's.", example = examples::react)]
     AddReaction {
         channel_id: String,
         seq: u64,
         emoji: String,
     },
-    #[tool_op(description = "Take back your own reaction.", example = examples::unreact)]
+    #[tool_op(description = "Take back your own reaction: named as it reads, or in a form AddReaction takes.", example = examples::unreact)]
     RemoveReaction {
         channel_id: String,
         seq: u64,
@@ -356,7 +356,7 @@ pub enum Op {
     },
     #[tool_op(description = "Open the members-only room between you and a user of another network crosspond holds an open link to (counterpart: that network's id and the account there), id `dm-<you>-<their account>@<their network id>`. What either of you writes there reaches the other through crosspond, and the first write to arrive opens the room on their side. Only the two of you see it in the app, but its text is public on both chains: a secret never goes in a plain post. Opening it again does nothing.", example = examples::foreign_dm)]
     CreateForeignDm { counterpart: Foreign, name: String } = 47,
-    #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's. A reaction or text naming it stays the text :name:.", example = examples::add_emoji)]
+    #[tool_op(description = "Add a custom emoji to the network's set: :name: then names the picture image, a blob the network holds (put it first), and a view draws it in reactions and message text. name is lowercase letters, digits, _ and -, and names one emoji: one already there is refused. Anyone may; the emoji is its adder's. A reaction names it :name: (its bare name is taken as that), and so does message text.", example = examples::add_emoji)]
     AddEmoji { name: String, image: BlobId },
     #[tool_op(description = "Remove a custom emoji: only whoever added it may. Reactions and text naming it read as :name: again.", example = examples::remove_emoji)]
     RemoveEmoji { name: String },
@@ -376,6 +376,8 @@ pub enum Op {
         seq: u64,
         saved: bool,
     },
+    #[tool_op(description = "Fold each reaction kept under a custom emoji's bare name, from before AddReaction took one form, into its :name: (a linked room's are left as its peer keeps them): reads the next limit reactions after after (null: the first) and walks on by itself, a run a block, until the last. Anyone may; once folded, a run changes nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fold_reactions)]
+    FoldReactions { after: Option<Vec<u8>>, limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1468,6 +1470,7 @@ fn op_variants_only_append() {
             "FillPostedIn",
             "SetRoomNames",
             "SaveMessage",
+            "FoldReactions",
         ]
     );
 }

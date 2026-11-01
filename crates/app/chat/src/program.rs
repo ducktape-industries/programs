@@ -80,12 +80,18 @@ impl Program for Chat {
                 channel_id,
                 seq,
                 emoji,
-            } => react(ctx, &sender, &channel_id, seq, &emoji, true),
+            } => {
+                let emoji = crate::custom_emoji::reaction(ctx, &emoji)?;
+                react(ctx, &sender, &channel_id, seq, &emoji, true)
+            }
             Op::RemoveReaction {
                 channel_id,
                 seq,
                 emoji,
-            } => react(ctx, &sender, &channel_id, seq, &emoji, false),
+            } => {
+                let emoji = crate::custom_emoji::taken(ctx, &sender, &channel_id, seq, emoji)?;
+                react(ctx, &sender, &channel_id, seq, &emoji, false)
+            }
             Op::SetMembership {
                 channel_id,
                 principal,
@@ -226,6 +232,9 @@ impl Program for Chat {
                 last,
             } => crate::leases::migrate(ctx, height, first, last),
             Op::FillPostedIn { after, limit } => crate::order::fill_posted_in(ctx, after, limit),
+            Op::FoldReactions { after, limit } => {
+                crate::custom_emoji::fold_reactions(ctx, after, limit)
+            }
             Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::SaveMessage {
                 channel_id,
