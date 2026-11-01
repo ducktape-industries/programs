@@ -115,9 +115,13 @@ pub enum Event {
         handler: u32,
         change: TextChange,
     },
-    /// The host theme changed; the view stores the corresponding `Theme` global.
+    /// The host theme changed: whether it is dark, the colours of the reader's look by palette name, and the weight of strong text; the view stores the matching `Theme` global.
     Theme {
         dark: bool,
+        #[serde(default)]
+        colours: Vec<(String, [f32; 4])>,
+        #[serde(default)]
+        strong: Option<f32>,
     },
     /// The device's primary pointer is a finger (a phone), or not: a device
     /// fact like the theme, said from what the device is, never from the
@@ -311,6 +315,8 @@ fn default_rem() -> f32 {
 }
 
 impl Event {
+    pub const THEME_LOOK_SINCE_LEVEL: u32 = 25;
+
     // The wire level that added the event ([`crate::WIRE_LEVEL`]): a host
     // sends a view only the events its manifest's level reads
     // ([`crate::manifest::Manifest::level`]), since a view built before

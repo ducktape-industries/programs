@@ -96,7 +96,11 @@ fn an_event_of_a_later_kind_is_unknown_and_the_others_read() {
         handler: 3,
         hovered: true,
     };
-    let theme = Event::Theme { dark: true };
+    let theme = Event::Theme {
+        dark: true,
+        colours: Vec::new(),
+        strong: None,
+    };
     let events: Vec<Event> =
         decode(&list(&[encode(&hover), LATER.to_vec(), encode(&theme)])).unwrap();
     assert_eq!(events[0], hover);

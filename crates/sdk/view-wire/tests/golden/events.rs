@@ -229,7 +229,11 @@ pub fn every_event() -> Vec<Event> {
                 }]),
             },
         },
-        Event::Theme { dark: true },
+        Event::Theme {
+            dark: true,
+            colours: vec![("accent".into(), [0.1, 0.2, 0.3, 1.0])],
+            strong: Some(400.0),
+        },
         Event::Pointer { touch: true },
         Event::Viewport {
             width: 900.0,

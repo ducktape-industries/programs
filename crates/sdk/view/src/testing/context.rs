@@ -1173,7 +1173,11 @@ impl TestAppContext {
     }
     /// The host switches the theme.
     pub fn simulate_theme(&mut self, dark: bool) {
-        self.run(vec![Event::Theme { dark }]);
+        self.run(vec![Event::Theme {
+            dark,
+            colours: Vec::new(),
+            strong: None,
+        }]);
     }
     pub fn viewport(&self) -> (f32, f32) {
         self.viewport.unwrap_or(VIEWPORT)

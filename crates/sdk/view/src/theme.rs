@@ -1,5 +1,5 @@
 //! The host appearance expressed as a GPUI global and GPUI color tokens.
-use gpui::{Global, Hsla, Rgba};
+use gpui::{FontWeight, Global, Hsla, Rgba};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
@@ -33,17 +33,25 @@ pub struct Theme {
     pub agent: Hsla,
     pub agent_soft: Hsla,
     pub hover: Hsla,
+    pub strong: FontWeight,
 }
 impl Global for Theme {}
 impl Theme {
     pub fn light() -> Self {
-        Self::from_palette(false)
+        Self::of(false, design::palette(false), design::weight::STRONG)
     }
     pub fn dark() -> Self {
-        Self::from_palette(true)
+        Self::of(true, design::palette(true), design::weight::STRONG)
     }
-    fn from_palette(dark: bool) -> Self {
-        let palette = design::palette(dark);
+    pub fn from_host(dark: bool, colours: &[(String, [f32; 4])], strong: Option<f32>) -> Self {
+        let mut palette = *design::palette(dark);
+        for (name, colour) in colours {
+            palette.set(name, *colour);
+        }
+        let strong = strong.map_or(design::weight::STRONG, f64::from);
+        Self::of(dark, &palette, strong)
+    }
+    pub fn of(dark: bool, palette: &design::Palette, strong: f64) -> Self {
         let color = |[r, g, b, a]: design::Color| Hsla::from(Rgba { r, g, b, a });
         Self {
             dark,
@@ -76,11 +84,42 @@ impl Theme {
             agent: color(palette.agent),
             agent_soft: color(palette.agent_soft),
             hover: color(palette.surface_raised),
+            strong: FontWeight(strong as f32),
         }
     }
 }
 impl Default for Theme {
     fn default() -> Self {
         Self::light()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_that_names_no_colours_gets_the_compiled_theme() {
+        assert_eq!(Theme::from_host(true, &[], None), Theme::dark());
+        assert_eq!(Theme::from_host(false, &[], None), Theme::light());
+    }
+
+    #[test]
+    fn the_host_look_paints_every_colour_it_names_and_skips_the_rest() {
+        let paper = design::Look {
+            preset: design::look::Preset::Paper,
+            emphasis: design::look::Emphasis::Regular,
+            ..design::Look::default()
+        };
+        let palette = paper.palette(false);
+        let mut colours: Vec<(String, [f32; 4])> = palette
+            .named()
+            .into_iter()
+            .map(|(name, colour)| (name.to_owned(), colour))
+            .collect();
+        colours.push(("glow".to_owned(), [1.; 4]));
+        let told = Theme::from_host(false, &colours, Some(paper.strong() as f32));
+        assert_eq!(told, Theme::of(false, &palette, design::weight::REGULAR));
+        assert_eq!(told.strong, FontWeight(400.));
     }
 }

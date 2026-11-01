@@ -274,9 +274,13 @@ impl<V: View> Driver<V> {
                 );
                 None
             }
-            wire::Event::Theme { dark } => {
+            wire::Event::Theme {
+                dark,
+                colours,
+                strong,
+            } => {
                 self.app
-                    .set_global(if dark { Theme::dark() } else { Theme::light() });
+                    .set_global(Theme::from_host(dark, &colours, strong));
                 self.app.notify();
                 None
             }

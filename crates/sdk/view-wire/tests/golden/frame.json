@@ -2578,7 +2578,19 @@
     },
     {
       "Theme": {
-        "dark": true
+        "dark": true,
+        "colours": [
+          [
+            "accent",
+            [
+              0.1,
+              0.2,
+              0.3,
+              1.0
+            ]
+          ]
+        ],
+        "strong": 400.0
       }
     },
     {

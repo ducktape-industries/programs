@@ -134,6 +134,9 @@ pub mod type_scale {
     }
 }
 
+pub mod look;
+pub use look::Look;
+
 pub mod weight {
     pub const REGULAR: f64 = 400.;
     pub const MEDIUM: f64 = 500.;
@@ -406,6 +409,56 @@ pub const DARK: Palette = Palette {
     agent_soft: hex(0x423E50),
 };
 
+macro_rules! named_colours {
+    ($($field:ident),* $(,)?) => {
+        impl Palette {
+            pub fn named(&self) -> Vec<(&'static str, Color)> {
+                vec![$((stringify!($field), self.$field)),*]
+            }
+            pub fn set(&mut self, name: &str, color: Color) -> bool {
+                match name {
+                    $(stringify!($field) => {
+                        self.$field = color;
+                        true
+                    })*
+                    _ => false,
+                }
+            }
+        }
+    };
+}
+
+named_colours!(
+    sidebar,
+    sidebar_foreground,
+    sidebar_muted,
+    sidebar_raised,
+    sidebar_border,
+    background,
+    surface,
+    surface_raised,
+    code,
+    border,
+    border_strong,
+    foreground,
+    muted,
+    faint,
+    accent,
+    accent_soft,
+    accent_foreground,
+    primary,
+    primary_foreground,
+    link,
+    success,
+    success_soft,
+    warning,
+    warning_soft,
+    danger,
+    danger_soft,
+    agent,
+    agent_soft,
+);
+
 /// The palette of an appearance.
 pub const fn palette(dark: bool) -> &'static Palette {
     if dark { &DARK } else { &LIGHT }
@@ -432,7 +485,7 @@ pub fn css(color: Color) -> String {
 /// The same palette as a gpui-kit theme set: two themes, one per mode, so
 /// the kit's own controls (buttons, inputs, checkboxes, scrollbars) paint
 /// with the colors the views paint with.
-pub fn kit_theme_json() -> String {
+pub fn kit_theme_json(light: (&str, &Palette), dark: (&str, &Palette)) -> String {
     let theme = |name: &str, mode: &str, p: &Palette| {
         let c = css;
         format!(
@@ -555,8 +608,8 @@ pub fn kit_theme_json() -> String {
     };
     format!(
         "{{\"name\": \"Ducktape\", \"themes\": [{}, {}]}}",
-        theme(LIGHT_THEME, "light", &LIGHT),
-        theme(DARK_THEME, "dark", &DARK)
+        theme(light.0, "light", light.1),
+        theme(dark.0, "dark", dark.1)
     )
 }
 
@@ -819,6 +872,16 @@ mod tests {
     }
 
     #[test]
+    fn every_colour_crosses_by_its_name() {
+        let mut palette = DARK;
+        for (name, color) in LIGHT.named() {
+            assert!(palette.set(name, color), "{name}");
+        }
+        assert_eq!(palette, LIGHT);
+        assert!(!palette.set("glow", [1.; 4]));
+    }
+
+    #[test]
     fn css_notation_round_trips_the_palette() {
         assert_eq!(css(hex(0x5B5FC7)), "#5b5fc7");
         assert_eq!(css([1., 1., 1., 0.5]), "#ffffff80");
@@ -826,7 +889,7 @@ mod tests {
 
     #[test]
     fn the_kit_theme_json_names_both_modes_and_the_product_fonts() {
-        let json = kit_theme_json();
+        let json = kit_theme_json((LIGHT_THEME, &LIGHT), (DARK_THEME, &DARK));
         assert!(json.contains("\"Ducktape Light\""));
         assert!(json.contains("\"Ducktape Dark\""));
         assert!(json.contains("\"font.family\": \"Inter\""));
