@@ -182,6 +182,7 @@ fn content(
         )
         .children(crate::post_debug::draw(chat, message, theme, ladder))
         .child(body(chat, message, pane, cx, theme, ladder))
+        .children(crate::ui::link_card::cards(chat, message, theme, ladder))
         .children(crate::activity::draw_under(
             chat, pane, message, theme, ladder,
         ))

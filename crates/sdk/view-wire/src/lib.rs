@@ -62,8 +62,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 17: `clipboard.image`; `Node::Web`'s `on_open`, `Event::WebOpen`
 // and the `browse` capability. Level 18: the `recipient` capability, `recipient.list`,
 // `recipient.call` and `link.pane`. Level 19: `Place::AddDevice`. Level 20:
-// `Node::Screen`'s `audio`, and the manifest's `group` line.
-pub const WIRE_LEVEL: u32 = 22;
+// `Node::Screen`'s `audio`, and the manifest's `group` line. Level 23: `link.read`.
+pub const WIRE_LEVEL: u32 = 23;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

@@ -14,8 +14,8 @@ use crate::attach::{Enlarged, Picture, Unread};
 use crate::copy_picture::Holder;
 use crate::{Chat, words};
 
-const FILE_W: Pixels = px(360.);
-const PICTURE_H: Pixels = px(240.);
+pub(crate) const FILE_W: Pixels = px(360.);
+pub(crate) const PICTURE_H: Pixels = px(240.);
 const WHOLE: &str = "chat-picture";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 

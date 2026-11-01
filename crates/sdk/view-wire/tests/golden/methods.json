@@ -1008,6 +1008,26 @@
     "reply": null
   },
   {
+    "kind": "link.read",
+    "request": {
+      "link": "duck://local-0a1b2c3d/egress/photos/a.png",
+      "offset": 0,
+      "limit": 4
+    },
+    "reply": {
+      "status": 206,
+      "content_type": "image/png",
+      "total": 1024,
+      "body": [
+        137,
+        80,
+        78,
+        71
+      ],
+      "next": 4
+    }
+  },
+  {
     "kind": "host.session",
     "request": null,
     "reply": {

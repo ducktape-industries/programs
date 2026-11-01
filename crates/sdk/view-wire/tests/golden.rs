@@ -408,6 +408,20 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             }),
         ),
         exchange::<BlobManifest>("sha1:03".into(), None),
+        exchange::<LinkRead>(
+            LinkAsk {
+                link: "duck://local-0a1b2c3d/egress/photos/a.png".into(),
+                offset: 0,
+                limit: 4,
+            },
+            LinkContent {
+                status: 206,
+                content_type: Some("image/png".into()),
+                total: Some(1024),
+                body: vec![0x89, 0x50, 0x4e, 0x47],
+                next: Some(4),
+            },
+        ),
         exchange::<HostSession>(
             (),
             Session {

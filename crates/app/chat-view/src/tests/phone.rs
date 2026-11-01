@@ -1675,6 +1675,29 @@ fn a_typed_table_and_heading_draw_as_the_shared_ones_on_the_phone() {
 }
 
 #[test]
+fn a_bare_links_text_shows_under_its_message_on_the_phone() {
+    let (mut cx, view) = in_general();
+    let link = "duck://testnet-0a1b2c3d/egress/fs/notes.txt";
+    cx.host().handle::<view::methods::LinkRead>(|_| {
+        Ok(view::methods::LinkContent {
+            status: 200,
+            content_type: Some("text/plain".to_owned()),
+            total: Some(15),
+            body: b"a shared note\n\n".to_vec(),
+            next: None,
+        })
+    });
+    let _changes = cx.host().stream::<view::methods::NamedChanges>();
+    rows_are(&mut cx, &view, vec![parsed_row(1, 7, link)]);
+    cx.run_until_parked();
+    assert!(
+        cx.texts().iter().any(|text| text.contains("a shared note")),
+        "{:?}",
+        cx.texts()
+    );
+}
+
+#[test]
 fn a_page_link_alone_on_its_line_draws_the_page_on_the_phone() {
     let (mut cx, view) = in_general();
     let page = "duck://testnet-0a1b2c3d/files/shared/artifacts/plan.html";

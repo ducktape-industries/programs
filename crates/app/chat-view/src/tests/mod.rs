@@ -39,6 +39,7 @@ mod held;
 mod history;
 mod in_channel;
 mod latest;
+mod link_reads;
 mod measure;
 mod menus;
 mod message;
@@ -217,6 +218,8 @@ fn quiet_methods(cx: &mut TestAppContext) {
     // an app that signs no device statement yet: nothing seals
     cx.host()
         .refuse::<KeySign>("unknown_request", "unknown request `key.sign`");
+    cx.host()
+        .refuse::<view::methods::LinkRead>("unsupported", "no link is read here");
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
     let _ = cx.host().stand::<harness::Harness>();

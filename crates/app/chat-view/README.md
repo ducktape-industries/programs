@@ -513,8 +513,9 @@ local cleanup debt or automatic hold is stored. Agent Activity remains separate.
 Bare duck links in visible message paragraphs read as compact clickable labels when the
 destination program answers `LinkPreviews`. The view loads the program's existing schema,
 asks for decoded paths in batches and retains the original URL as the target. Explicit
-Markdown labels, linked quotes and code remain unchanged. Unsupported programs, missing
-objects and refused reads retain the original link. Labels are local to the current
+Markdown labels, linked quotes and code remain unchanged. A program whose schema has no
+`link_previews` labels its links `program · path` (`egress · photos/a.png`); a program the
+view can't read, missing objects and refused reads retain the original link. Labels are local to the current
 reader and are cleared on a reader change. Destination writes refresh their labels;
 starting a refresh preserves resolved labels until its answer replaces them. Changing the
 visible references retains their common labels and drops removed references. Refused or
@@ -522,6 +523,18 @@ missing results fall back to the original link. Writes during a read queue one f
 read rather than invalidating its answer. Program deployments reload destination schemas.
 Phone and desktop use the same labels; redraws do not request them.
 `program_schema.rs` supplies code-keyed schema reads for previews and widgets.
+
+What a bare link holds is read with `link.read` once while the link is shown (`previews.rs`),
+and only from a host that lists `link.read`: a first read of 4 KiB gives its status, type and
+size and is all a text card reads; a picture past it is read again whole when it is at most the
+node's per-read bound (16 MiB), and anything else shows as its type and size. A refusal of a link
+the host reads no other way stays unread; any other refusal is asked again once the session changes. The host answers `link.read` for an egress link
+(`duck://<chain>/egress/<service>/<path>`) with an off-chain read of the service, which only a
+service its machine marks `shared` answers; any other link is refused, and the message shows
+nothing more. The content draws under the message, on the desktop and the phone (`ui/link_card.rs`): a picture fitted as an
+attached picture is, text as a text attachment's first lines (`snippets::preview`), else
+`type · size`. A row redraws when
+its link's read lands (`Seen.links`), and a redraw reads nothing again.
 
 ## Agent current work
 

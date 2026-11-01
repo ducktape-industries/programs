@@ -1476,6 +1476,25 @@ pub struct Signing {
     #[serde(with = "crate::codec::bin")]
     pub message: Vec<u8>,
 }
+/// What `link.read` asks: the bytes of a `duck://` link's content from `offset`, at most `limit`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct LinkAsk {
+    pub link: String,
+    pub offset: u64,
+    pub limit: u64,
+}
+/// A link's content as `link.read` read it: the bytes from the asked offset and where the next read starts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub struct LinkContent {
+    pub status: u16,
+    pub content_type: Option<String>,
+    pub total: Option<u64>,
+    #[serde(with = "crate::codec::bin")]
+    pub body: Vec<u8>,
+    pub next: Option<u64>,
+}
 methods! {
     also: [
         "program.query",
@@ -1506,6 +1525,9 @@ methods! {
     // view. Any blob may be named, as with `blob.get`. `None` where the
     // node holds no blob by that id.
     BlobManifest, "blob.manifest", String, Option<Manifested>;
+    /// `link.read`: what a `duck://` link names, read off chain from the node that serves it
+    /// (an egress link: a shared service's `GET`); refused for a link nothing serves so.
+    LinkRead, "link.read", LinkAsk, LinkContent;
     /// `host.session`: a subscription to [`Session`], an item per change.
     HostSession, "host.session", (), Session;
     /// `recipient.list`: a subscription, an item per change of the accounts a notifier runs for

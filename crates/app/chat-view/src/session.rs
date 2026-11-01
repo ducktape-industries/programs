@@ -29,6 +29,7 @@ impl Chat {
         }
         cx.notify();
         let prev = std::mem::replace(&mut self.session, next);
+        self.previews.forget_refused();
         let reader_changed = self.session.signer != prev.signer
             || self.session.endpoint != prev.endpoint
             || self.session.chain_id != prev.chain_id;

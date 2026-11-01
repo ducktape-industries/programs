@@ -28,8 +28,9 @@ impl Chat {
         cx.spawn(async move |this, cx| {
             let hosted = hosted.await;
             let _ = this.update(cx, |chat, cx| {
-                chat.host_copies_pictures =
-                    hosted.is_some_and(|hosted| hosted.has(<ClipboardImage as Method>::KIND));
+                let has = |kind| hosted.as_ref().is_some_and(|hosted| hosted.has(kind));
+                chat.host_copies_pictures = has(<ClipboardImage as Method>::KIND);
+                chat.host_reads_links = has(<view::methods::LinkRead as Method>::KIND);
                 cx.notify();
             });
         })

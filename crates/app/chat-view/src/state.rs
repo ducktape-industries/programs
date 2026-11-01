@@ -176,6 +176,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) host_copies_pictures: bool,
     #[serde(skip)]
+    pub(crate) host_reads_links: bool,
+    #[serde(skip)]
     pub(crate) picture_pressed_for_menu: Option<crate::attach::FileKey>,
     #[serde(skip)]
     pub(crate) menu_picture: Option<crate::attach::FileKey>,

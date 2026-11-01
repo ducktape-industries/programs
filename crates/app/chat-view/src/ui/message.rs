@@ -51,6 +51,7 @@ pub(crate) struct Seen {
     focused: bool,
     specs: u64,
     quotes: Vec<Option<chat::MsgRow>>,
+    links: Vec<Option<u64>>,
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
     fold: crate::folds::Fold,
     opened: Vec<String>,
@@ -123,6 +124,10 @@ impl Seen {
             focused: chat.message_focused(pane, seq),
             specs: crate::specs::revision(chat, &message.id),
             quotes: chat.quotes_seen(&message.blocks),
+            links: crate::previews::bare_links(&message.blocks)
+                .into_iter()
+                .map(|link| chat.link_seen(link))
+                .collect(),
             code_cards: chat.code_cards_seen(&message.id, &message.blocks),
             fold: chat.fold_of(pane, message),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
@@ -623,6 +628,7 @@ fn content(
             vec![crate::folds::body(chat, pane, &message, blocks, column, cx)]
         }
     };
+    let link_cards = crate::ui::link_card::cards(chat, &message, theme, ladder);
     let fold = fold_control(chat, &message, pane, cells, cx, theme, ladder);
     let ask = ask_controls(chat, &message, pane, cells, cx, theme, ladder);
     let working = crate::activity::draw_under(chat, pane, &message, theme, ladder);
@@ -642,6 +648,7 @@ fn content(
         .children(header)
         .children(crate::post_debug::draw(chat, &message, theme, ladder))
         .children(blocks)
+        .children(link_cards)
         .children(fold)
         .children(edited_mark(&message, theme))
         .children(ask)

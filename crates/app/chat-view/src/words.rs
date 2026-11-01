@@ -384,6 +384,16 @@ pub(crate) fn not_up_because(why: &str, path: &str) -> String {
     why.replace(path, "this file")
 }
 
+pub(crate) fn link_sized(status: u16, content_type: Option<&str>, total: Option<u64>) -> String {
+    let kind = content_type.unwrap_or("Unknown type");
+    let answered = (200..300).contains(&status);
+    match (answered, total) {
+        (true, Some(total)) => format!("{kind} · {}", size(total)),
+        (true, None) => kind.to_owned(),
+        (false, _) => format!("The link answered {status}"),
+    }
+}
+
 pub(crate) fn size(bytes: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
