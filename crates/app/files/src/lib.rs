@@ -210,6 +210,12 @@ pub struct PatternHit {
     pub patterns: Vec<u32>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Matched {
+    pub path: String,
+    pub hits: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub enum DiffKind {
     Added,
@@ -312,7 +318,7 @@ pub enum Query {
     Owner { path: String },
     #[ask(Reply::Found { snapshot: Option<BlobId>, hits: PageResponse<PatternHit> })]
     #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
-    #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends once it holds its limit of hits or has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
+    #[tool_query(description = "Each line holding any of patterns as literal text, under prefix, with its path, its line number and patterns: the indices of the patterns it holds. fold exact matches as written; ascii also matches ASCII letters in the other case (A-Z as a-z), and every other character only as written. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans, and patterns spanning different numbers of lines that match at one line give a hit each. Hits come in path and line order. A page ends at its limit of hits (past it only by more hits at the line that reached it) or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be.", example = examples::grep_any)]
     GrepAny {
         patterns: Vec<String>,
         fold: Fold,
@@ -325,6 +331,17 @@ pub enum Query {
     LinkPreviews {
         paths: Vec<Vec<String>>,
         page: store::PageRequest,
+    },
+    #[ask(Reply::Matched { snapshot: Option<BlobId>, files: PageResponse<Matched> })]
+    #[reads(state::HEAD, state::HISTORY, state::SNAPSHOTS)]
+    #[tool_query(description = "Each file under prefix holding any of patterns, matched as GrepAny matches, once and in path order: without count hits is null and a file is read no further than its first hit; with count hits is how many it holds. A page ends at its limit of files or once it has read files' chunk size (1 MiB) of file bytes, and next goes on from there, inside a file if need be, so a file a page ends inside is counted on each page that reads part of it.", example = examples::grep_files)]
+    GrepFiles {
+        patterns: Vec<String>,
+        fold: Fold,
+        prefix: String,
+        at: Option<BlobId>,
+        count: bool,
+        page: PageRequest,
     },
 }
 
@@ -356,6 +373,10 @@ pub enum Reply {
         hits: PageResponse<PatternHit>,
     },
     LinkPreviews(PageResponse<(Vec<String>, Option<String>)>),
+    Matched {
+        snapshot: Option<BlobId>,
+        files: PageResponse<Matched>,
+    },
 }
 
 pub fn describe(op: &Op) -> describe::Description {

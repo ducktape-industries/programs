@@ -22,6 +22,26 @@ fn grep_any(
     hits
 }
 
+fn grep_files(
+    host: &MockHost,
+    patterns: &[&str],
+    count: bool,
+    page: PageRequest,
+) -> PageResponse<crate::Matched> {
+    let query = Query::GrepFiles {
+        patterns: patterns.iter().map(|pattern| pattern.to_string()).collect(),
+        fold: Fold::Exact,
+        prefix: "/shared/".into(),
+        at: None,
+        count,
+        page,
+    };
+    let Reply::Matched { files, .. } = ask(host, query).unwrap() else {
+        panic!("a grep for files answers Matched")
+    };
+    files
+}
+
 type Seen = (String, u64, String, Vec<u32>);
 
 fn seen(hits: Vec<PatternHit>) -> Vec<Seen> {
@@ -157,4 +177,61 @@ fn pages_of_several_patterns_resume_inside_a_file_without_losing_or_repeating_a_
         "pages of {pages:?} hits"
     );
     assert_eq!(found, expected);
+}
+
+#[test]
+fn a_page_of_hits_stops_at_its_limit_inside_a_file_and_the_next_starts_at_the_hit_past_it() {
+    let host = host();
+    let changes = vec![
+        put(&host, "/shared/a.md", "needle 1\nhay\nneedle 2\nneedle 3\n"),
+        put(&host, "/shared/b.md", "needle 4\n"),
+    ];
+    commit(&host, ada(), None, changes).unwrap();
+    let first = grep_any(&host, &["needle"], Fold::Exact, PageRequest::first(2));
+    let (a, b) = ("/shared/a.md", "/shared/b.md");
+    let held = [hit(a, 1, "needle 1", &[0]), hit(a, 3, "needle 2", &[0])];
+    assert_eq!(seen(first.items), held);
+    let rest = grep_any(
+        &host,
+        &["needle"],
+        Fold::Exact,
+        PageRequest::resume(first.next, 2),
+    );
+    let held = [hit(a, 4, "needle 3", &[0]), hit(b, 1, "needle 4", &[0])];
+    assert_eq!(seen(rest.items), held);
+    assert_eq!(rest.next, None);
+}
+
+#[test]
+fn grep_files_answers_each_path_once_or_with_its_count_a_limit_of_files_a_page() {
+    let host = host();
+    let changes = vec![
+        put(&host, "/shared/a.md", "needle\nneedle\n"),
+        put(&host, "/shared/b.md", "hay\n"),
+        put(&host, "/shared/c.md", "a needle\n"),
+        put(&host, "/shared/d.md", "needle needle\nneedle\n"),
+    ];
+    commit(&host, ada(), None, changes).unwrap();
+    let file = |path: &str, hits: Option<u64>| crate::Matched {
+        path: path.to_owned(),
+        hits,
+    };
+    let paths = grep_files(&host, &["needle"], false, PageRequest::first(2));
+    let held = [file("/shared/a.md", None), file("/shared/c.md", None)];
+    assert_eq!(paths.items, held);
+    let rest = grep_files(
+        &host,
+        &["needle"],
+        false,
+        PageRequest::resume(paths.next, 2),
+    );
+    assert_eq!(rest.items, [file("/shared/d.md", None)]);
+    assert_eq!(rest.next, None);
+    let counts = grep_files(&host, &["needle"], true, PageRequest::first(10));
+    let held = [
+        file("/shared/a.md", Some(2)),
+        file("/shared/c.md", Some(1)),
+        file("/shared/d.md", Some(2)),
+    ];
+    assert_eq!(counts.items, held);
 }

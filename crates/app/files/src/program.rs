@@ -132,6 +132,18 @@ impl Program for Files {
                     queries::grep_any(ctx, &patterns, fold, &prefix, at.as_ref(), &page)?;
                 Ok(Reply::Found { snapshot, hits })
             }
+            Query::GrepFiles {
+                patterns,
+                fold,
+                prefix,
+                at,
+                count,
+                page,
+            } => {
+                let (snapshot, files) =
+                    queries::grep_files(ctx, &patterns, fold, &prefix, at.as_ref(), count, &page)?;
+                Ok(Reply::Matched { snapshot, files })
+            }
         }
     }
 }

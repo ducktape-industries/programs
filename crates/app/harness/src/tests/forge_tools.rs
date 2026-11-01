@@ -318,8 +318,8 @@ fn a_file_over_what_forge_serves_at_once_is_read_and_searched_a_range_at_a_time(
     let lines = json!({ "repo": "big", "path": "rows.txt", "lines": [11, 12] });
     let whole = json!({ "repo": "big", "path": "rows.txt" });
     let binary = json!({ "repo": "big", "path": "mixed.txt", "offset": 64, "length": 64 });
-    let straddled = json!({ "repo": "big", "pattern": "row 11" });
-    let found = json!({ "repo": "big", "pattern": "find me" });
+    let straddled = json!({ "repo": "big", "pattern": "row 11", "mode": "lines" });
+    let found = json!({ "repo": "big", "pattern": "find me", "mode": "lines" });
     turn(
         chain,
         5,
@@ -361,7 +361,7 @@ fn a_file_is_read_by_path_and_lines_found_by_prefix_and_searched() {
     let read = json!({ "repo": "notes", "rev": "dev", "path": "src/lib.rs", "lines": [2, 4] });
     let whole = json!({ "repo": "notes", "path": "README.md" });
     let find = json!({ "repo": "notes", "rev": "dev", "prefix": "src/" });
-    let grep = json!({ "repo": "notes", "rev": "dev", "pattern": "fn " });
+    let grep = json!({ "repo": "notes", "rev": "dev", "pattern": "fn ", "mode": "lines" });
     turn(
         chain,
         7,
@@ -468,8 +468,8 @@ fn a_pattern_holding_a_newline_finds_a_call_split_across_lines_and_ranges() {
     });
     turn(chain, 3, &[("c1", "forge_commit", files)]);
     answered(chain, thread, "c1");
-    let split_call = json!({ "repo": "split", "pattern": "run(\n        first," });
-    let split_rows = json!({ "repo": "split", "pattern": "row 10\nrow 11" });
+    let split_call = json!({ "repo": "split", "pattern": "run(\n        first,", "mode": "lines" });
+    let split_rows = json!({ "repo": "split", "pattern": "row 10\nrow 11", "mode": "lines" });
     turn(
         chain,
         5,
@@ -529,7 +529,8 @@ fn a_rare_pattern_over_more_bytes_than_a_page_reads_answers_partial_pages_that_r
         let mut cursor = Value::Null;
         loop {
             let call = format!("g{height}");
-            let asked = json!({ "repo": "wide", "pattern": pattern, "cursor": cursor });
+            let asked =
+                json!({ "repo": "wide", "pattern": pattern, "mode": "lines", "cursor": cursor });
             turn(chain, height, &[(call.as_str(), "forge_grep", asked)]);
             let said = answered(chain, thread, &call);
             height += 2;
@@ -575,7 +576,7 @@ fn a_grep_under_a_prefix_no_path_starts_with_is_refused_naming_the_rev() {
     seeded(&world, thread);
     let no_dir = json!({ "repo": "notes", "rev": "dev", "pattern": "fn", "prefix": "nowhere/" });
     let no_name = json!({ "repo": "notes", "rev": "dev", "pattern": "fn", "prefix": "src/zz" });
-    let no_hit = json!({ "repo": "notes", "rev": "dev", "pattern": "not here", "prefix": "src/" });
+    let no_hit = json!({ "repo": "notes", "rev": "dev", "pattern": "not here", "prefix": "src/", "mode": "lines" });
     turn(
         chain,
         7,
@@ -622,7 +623,7 @@ fn a_forge_grep_reads_only_what_its_glob_names_and_skips_what_exclude_names_with
     turn(chain, 3, &[("c1", "forge_commit", start)]);
     answered(chain, thread, "c1");
     let asked = |extra: Value| {
-        let mut asked = json!({ "repo": "filtered", "pattern": "needle", "prefix": "crates/" });
+        let mut asked = json!({ "repo": "filtered", "pattern": "needle", "prefix": "crates/", "mode": "lines" });
         asked
             .as_object_mut()
             .unwrap()
@@ -760,9 +761,9 @@ fn a_forge_grep_for_several_patterns_names_each_hit_s_patterns_and_folds_ascii_c
     let thread = world.opened("m1", "several patterns", Some(WINDOW));
     seeded(&world, thread);
     let patterns = json!(["FN ONE", "mod b"]);
-    let folded = json!({ "repo": "notes", "rev": "dev", "patterns": patterns.clone(), "ignore_case": true, "prefix": "src/" });
-    let exact = json!({ "repo": "notes", "rev": "dev", "patterns": patterns, "prefix": "src/" });
-    let one = json!({ "repo": "notes", "rev": "dev", "pattern": "FN TWO", "ignore_case": true });
+    let folded = json!({ "repo": "notes", "rev": "dev", "patterns": patterns.clone(), "ignore_case": true, "prefix": "src/", "mode": "lines" });
+    let exact = json!({ "repo": "notes", "rev": "dev", "patterns": patterns, "prefix": "src/", "mode": "lines" });
+    let one = json!({ "repo": "notes", "rev": "dev", "pattern": "FN TWO", "ignore_case": true, "mode": "lines" });
     let none = json!({ "repo": "notes", "rev": "dev", "patterns": [] });
     turn(
         chain,
@@ -794,11 +795,12 @@ fn a_files_grep_for_several_patterns_names_each_hit_s_patterns_and_folds_ascii_c
     let chain = &world.chain;
     let thread = world.opened("m1", "several patterns in files", Some(WINDOW));
     commit(chain, ADA, "/shared/notes.md", "Alpha\nbeta GAMMA\n");
-    let folded =
-        json!({ "patterns": ["alpha", "gamma"], "ignore_case": true, "prefix": "/shared/" });
-    let exact = json!({ "patterns": ["alpha", "GAMMA"], "prefix": "/shared/" });
-    let one = json!({ "pattern": "ALPHA", "ignore_case": true, "prefix": "/shared/" });
+    let folded = json!({ "patterns": ["alpha", "gamma"], "ignore_case": true, "prefix": "/shared/", "mode": "lines" });
+    let exact = json!({ "patterns": ["alpha", "GAMMA"], "prefix": "/shared/", "mode": "lines" });
+    let one =
+        json!({ "pattern": "ALPHA", "ignore_case": true, "prefix": "/shared/", "mode": "lines" });
     let plain = json!({ "pattern": "Alpha", "prefix": "/shared/" });
+    let counted = json!({ "pattern": "a", "prefix": "/shared/", "mode": "count" });
     turn(
         chain,
         3,
@@ -807,6 +809,7 @@ fn a_files_grep_for_several_patterns_names_each_hit_s_patterns_and_folds_ascii_c
             ("f2", "files_grep", exact),
             ("f3", "files_grep", one),
             ("f4", "files_grep", plain),
+            ("f5", "files_grep", counted),
         ],
     );
     let path = "/shared/notes.md";
@@ -816,8 +819,10 @@ fn a_files_grep_for_several_patterns_names_each_hit_s_patterns_and_folds_ascii_c
     let upper = json!({ "path": path, "line": 2, "text": "beta GAMMA", "patterns": ["GAMMA"] });
     assert_eq!(answered(chain, thread, "f2")["hits"], json!([upper]));
     let bare = json!({ "path": path, "line": 1, "text": "Alpha" });
-    assert_eq!(answered(chain, thread, "f3")["hits"], json!([bare.clone()]));
-    assert_eq!(answered(chain, thread, "f4")["hits"], json!([bare]));
+    assert_eq!(answered(chain, thread, "f3")["hits"], json!([bare]));
+    assert_eq!(answered(chain, thread, "f4")["files"], json!([path]));
+    let two = json!([{ "path": path, "hits": 2 }]);
+    assert_eq!(answered(chain, thread, "f5")["files"], two);
 }
 
 #[test]
@@ -841,7 +846,7 @@ fn a_forge_grep_with_mixed_spans_judges_each_file_s_last_lines_in_that_file_alon
     });
     turn(chain, 3, &[("c1", "forge_commit", files)]);
     answered(chain, thread, "c1");
-    let asked = json!({ "repo": "seams", "patterns": ["one", "first one\nsecond", "x\nfind me"] });
+    let asked = json!({ "repo": "seams", "patterns": ["one", "first one\nsecond", "x\nfind me"], "mode": "lines" });
     turn(chain, 5, &[("g1", "forge_grep", asked)]);
     let said = answered(chain, thread, "g1");
     let first = json!({ "path": "a.txt", "line": 2, "text": "first one", "patterns": ["one"] });
@@ -885,4 +890,62 @@ fn a_review_from_a_conversation_other_than_the_one_bound_to_its_change_room_is_r
         panic!("a change answers Change")
     };
     assert!(reviews.items.is_empty(), "{:?}", reviews.items);
+}
+
+#[test]
+fn a_forge_grep_answers_paths_counts_or_lines_a_limit_a_page_and_cuts_long_lines() {
+    let world = world();
+    let chain = &world.chain;
+    let thread = world.opened("m1", "short greps", Some(WINDOW));
+    let long = format!("{}needle{}\n", "x".repeat(600), "y".repeat(600));
+    let files = json!({
+        "repo": "short",
+        "files": [
+            { "path": "a.txt", "content": "needle\nhay\nneedle\n" },
+            { "path": "b.txt", "content": long },
+            { "path": "c.txt", "content": "needle\n" },
+        ],
+        "message": "short greps",
+    });
+    turn(chain, 3, &[("c1", "forge_commit", files)]);
+    answered(chain, thread, "c1");
+    let paths = json!({ "repo": "short", "pattern": "needle", "limit": 2 });
+    let counts = json!({ "repo": "short", "pattern": "needle", "mode": "count" });
+    let lines = json!({ "repo": "short", "pattern": "needle", "mode": "lines", "limit": 1 });
+    let cut = json!({ "repo": "short", "pattern": "needle", "mode": "lines", "prefix": "b.txt" });
+    turn(
+        chain,
+        5,
+        &[
+            ("g1", "forge_grep", paths),
+            ("g2", "forge_grep", counts),
+            ("g3", "forge_grep", lines),
+            ("g4", "forge_grep", cut),
+        ],
+    );
+    let said = answered(chain, thread, "g1");
+    assert_eq!(said["files"], json!(["a.txt", "b.txt"]));
+    let rest = json!({ "repo": "short", "pattern": "needle", "limit": 2, "cursor": said["next"] });
+    let counted = answered(chain, thread, "g2");
+    let each = json!([
+        { "path": "a.txt", "hits": 2 },
+        { "path": "b.txt", "hits": 1 },
+        { "path": "c.txt", "hits": 1 },
+    ]);
+    assert_eq!((&counted["files"], &counted["next"]), (&each, &json!(null)));
+    let first = answered(chain, thread, "g3");
+    let one = json!([{ "path": "a.txt", "line": 1, "text": "needle" }]);
+    assert_eq!(first["hits"], one);
+    let second = json!({ "repo": "short", "pattern": "needle", "mode": "lines", "limit": 1, "cursor": first["next"] });
+    let text = format!("…needle{}…", "y".repeat(494));
+    let long = json!([{ "path": "b.txt", "line": 1, "text": text, "line_bytes": 1206 }]);
+    assert_eq!(answered(chain, thread, "g4")["hits"], long);
+    turn(
+        chain,
+        7,
+        &[("g5", "forge_grep", rest), ("g6", "forge_grep", second)],
+    );
+    assert_eq!(answered(chain, thread, "g5")["files"], json!(["c.txt"]));
+    let third = json!([{ "path": "a.txt", "line": 3, "text": "needle" }]);
+    assert_eq!(answered(chain, thread, "g6")["hits"], third);
 }

@@ -502,6 +502,25 @@
       }
     ],
     [
+      "Matched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "hits",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Node",
       {
         "enum": {
@@ -1143,6 +1162,29 @@
       }
     ],
     [
+      "PageResponse<Matched>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Matched>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<PatternHit>",
       {
         "struct": {
@@ -1463,6 +1505,11 @@
               14,
               "LinkPreviews",
               "Query__LinkPreviews"
+            ],
+            [
+              15,
+              "GrepFiles",
+              "Query__GrepFiles"
             ]
           ]
         }
@@ -1562,6 +1609,41 @@
               [
                 "at",
                 "Option<BlobId>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__GrepFiles",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "patterns",
+                "Vec<String>"
+              ],
+              [
+                "fold",
+                "Fold"
+              ],
+              [
+                "prefix",
+                "String"
+              ],
+              [
+                "at",
+                "Option<BlobId>"
+              ],
+              [
+                "count",
+                "bool"
               ],
               [
                 "page",
@@ -1833,6 +1915,11 @@
               13,
               "LinkPreviews",
               "Reply__LinkPreviews"
+            ],
+            [
+              14,
+              "Matched",
+              "Reply__Matched"
             ]
           ]
         }
@@ -1961,6 +2048,25 @@
               [
                 "entries",
                 "PageResponse<EntryInfo>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Matched",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "snapshot",
+                "Option<BlobId>"
+              ],
+              [
+                "files",
+                "PageResponse<Matched>"
               ]
             ]
           }
@@ -2183,6 +2289,19 @@
       {
         "sequence": {
           "elements": "Hit",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Matched>",
+      {
+        "sequence": {
+          "elements": "Matched",
           "length_range": {
             "end": 4294967295,
             "start": 0

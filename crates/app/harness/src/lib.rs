@@ -1500,7 +1500,7 @@ pub enum Query {
     #[ask(Reply::UsageStats(UsageStats))]
     #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
     #[tool_query(
-        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. A page at a time. Anyone may."
+        description = "One agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch: overall, or per model, tool, egress service and method, failure reason or conversation (facets). Each sum counts responses and their tokens, summaries, tool runs, refusals, retries, model failures and egress requests with their outcomes, statuses and durations (count, total and a spread of slots for percentiles). With step (a whole number of hours) the sums are split into buckets of step from the hour of from, oldest first, a page holding at most limit buckets (whole days of a bucket read from day sums); without it, one sum per facet over the range, the most tokens then the most calls first. complete says every record saved before the stats began is in them. spreads true keeps each timing's spread of slots; left out or false, every spread comes back empty and its count and total stand. A page at a time. Anyone may."
     )]
     UsageStats {
         agent: u64,
@@ -1508,6 +1508,7 @@ pub enum Query {
         to: u64,
         facets: UsageFacets,
         step: Option<u64>,
+        spreads: Option<bool>,
         page: PageRequest,
     },
     #[ask(Reply::UsageCalls(UsagePage))]

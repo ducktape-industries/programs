@@ -326,7 +326,7 @@ fn a_window_too_small_leaves_out_the_read_whose_blob_is_largest_though_its_frame
     stacked_with(chain, 12, &NEEDLE.repeat(2000));
     let thread = world.opened("m1", "find the needles", Some(WINDOW));
     chain.at(3, 0);
-    let grep = json!({ "pattern": "needle", "prefix": "/shared/stack/" });
+    let grep = json!({ "pattern": "needle", "prefix": "/shared/stack/", "mode": "lines", "limit": 100000 });
     let grep = tool_use("toolu_g", "files_grep", grep);
     let list = tool_use("toolu_l", "files_list", json!({ "path": "/shared/stack" }));
     model_says(chain, json!([grep, list]), "tool_use");

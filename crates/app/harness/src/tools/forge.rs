@@ -17,7 +17,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use store::{PageRequest, PageResponse};
 
-use super::files::{ignore_case_schema, named, patterns_schema, sought};
+use super::files::{
+    Mode, Sought, answers, grep_limit_schema, ignore_case_schema, matched, mode_schema,
+    patterns_schema, sought,
+};
 use super::{
     LISTED, ReadTool, Run, Seat, Tool, cursor_schema, lines, next, object, page, principal,
     symbols, unexpected,
@@ -879,6 +882,8 @@ pub(crate) struct GrepArgs {
     prefix: Option<String>,
     glob: Option<String>,
     exclude: Option<String>,
+    mode: Option<Mode>,
+    limit: Option<u64>,
     cursor: Option<String>,
 }
 
@@ -935,7 +940,7 @@ fn cursor(commit: &str, path: &str, place: Place) -> Vec<u8> {
 
 impl ReadTool for Grep {
     const NAME: &'static str = "forge_grep";
-    const DESCRIPTION: &'static str = "Search the text files of a repository at a branch or commit for literal strings: each matching line with its path and line number, in path order. Give pattern, or patterns to find several in one read (each hit then names the ones its line holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A file larger than forge serves in one read is searched a range at a time. Binary files, and a big file's ranges that are binary in themselves, are counted in skipped; a hit after such a range gives its byte offset in place of a line number. It reads the blobs under the prefix, at most 1 MiB of them a page, so a page may hold few hits or none and still have next: go on with cursor while next is there, and every page reads the commit the first one named. A narrow prefix reads less; a prefix no path starts with is refused. glob and exclude narrow it by path: each is a pattern (`*` any run of characters but /, `**` any run of folders, `?` one character but /) matched against a path's last name when it holds no / and against its whole path in the repository when it does. glob names the files to read, exclude the files and folders to skip; a file either leaves out is not read and counts toward no page.";
+    const DESCRIPTION: &'static str = "Search the text files of a repository at a branch or commit for literal strings, in path order. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A file larger than forge serves in one read is searched a range at a time. Binary files, and a big file's ranges that are binary in themselves, are counted in skipped; a hit after such a range gives its byte offset in place of a line number. It reads the blobs under the prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next, and a file a page ends inside is counted on each page that reads part of it: go on with cursor while next is there, and every page reads the commit the first one named. A narrow prefix reads less; a prefix no path starts with is refused. glob and exclude narrow it by path: each is a pattern (`*` any run of characters but /, `**` any run of folders, `?` one character but /) matched against a path's last name when it holds no / and against its whole path in the repository when it does. glob names the files to read, exclude the files and folders to skip; a file either leaves out is not read and counts toward no page.";
     type Args = GrepArgs;
 
     fn schema() -> Value {
@@ -949,6 +954,8 @@ impl ReadTool for Grep {
                 "prefix": prefix_schema(),
                 "glob": { "type": "string", "description": "read only the files this path pattern names, like *.rs or crates/*/src/**" },
                 "exclude": { "type": "string", "description": "skip the files and folders this path pattern names, like *.json or examples" },
+                "mode": mode_schema(),
+                "limit": grep_limit_schema(),
                 "cursor": cursor_schema(),
             }),
             &["repo"],
@@ -958,6 +965,7 @@ impl ReadTool for Grep {
     fn read(ctx: &QueryCtx, _: &Seat, args: GrepArgs) -> Result<Value, Error> {
         let sought = sought(Self::NAME, args.pattern, args.patterns, args.ignore_case)?;
         let resume = resumed(&args.cursor)?;
+        let limit = answers(args.limit)?;
         let at = match &resume {
             Some(resume) => resume.commit.clone(),
             None => {
@@ -979,7 +987,10 @@ impl ReadTool for Grep {
             exclude: args.exclude.as_deref(),
             spans,
             kept,
-            names: sought.named.then_some(sought.patterns.as_slice()),
+            sought: &sought,
+            mode: args.mode.unwrap_or_default(),
+            limit,
+            counted: 0,
             from: resume.map(|resume| (resume.path, resume.place)),
             served: None,
             read: 0,
@@ -998,12 +1009,17 @@ impl ReadTool for Grep {
             let rev = args.rev.as_deref().unwrap_or(&at);
             return Err(not_found(format!("no such path at {rev}: {prefix}")));
         }
-        Ok(json!({
+        let key = match search.mode {
+            Mode::Lines => "hits",
+            Mode::Files | Mode::Count => "files",
+        };
+        let mut answer = json!({
             "commit": at,
-            "hits": search.hits,
             "skipped": search.skipped,
             "next": next(&search.next),
-        }))
+        });
+        answer[key] = Value::Array(search.hits);
+        Ok(answer)
     }
 }
 
@@ -1047,7 +1063,10 @@ struct Search<'a> {
     exclude: Option<&'a str>,
     spans: ::files::grep::Spans<(Option<u64>, u64)>,
     kept: usize,
-    names: Option<&'a [String]>,
+    sought: &'a Sought,
+    mode: Mode,
+    limit: usize,
+    counted: u64,
     from: Option<(String, Place)>,
     served: Option<u64>,
     read: u64,
@@ -1141,9 +1160,18 @@ impl Search<'_> {
         match blob.content {
             Content::Text => {
                 self.read += blob.size;
-                let text = String::from_utf8_lossy(&blob.bytes);
-                for (index, line) in text.lines().enumerate() {
-                    self.hit(path, Some(index as u64 + 1), 0, line);
+                let start = (from.offset as usize).min(blob.bytes.len());
+                let mut place = from;
+                for piece in blob.bytes[start..].split_inclusive(|byte| *byte == b'\n') {
+                    if self.settled() {
+                        break;
+                    }
+                    let text = String::from_utf8_lossy(piece);
+                    let text = text.strip_suffix('\n').unwrap_or(&text);
+                    let text = text.strip_suffix('\r').unwrap_or(text);
+                    self.hit(path, place.line, place.offset, text);
+                    place.offset += piece.len() as u64;
+                    place.line = place.line.map(|n| n + 1);
                 }
                 self.flush(path);
             }
@@ -1153,6 +1181,7 @@ impl Search<'_> {
                 self.skipped += 1;
             }
         }
+        self.close(path);
         Ok(())
     }
 
@@ -1169,7 +1198,7 @@ impl Search<'_> {
             mut line,
         } = from;
         let mut at = from.offset;
-        while at < size {
+        while at < size && !self.settled() {
             let partial = Place {
                 offset: start,
                 line,
@@ -1204,6 +1233,9 @@ impl Search<'_> {
             };
             let rest = carried.split_off(whole);
             for piece in carried.split_inclusive(|byte| *byte == b'\n') {
+                if self.settled() {
+                    break;
+                }
                 if self.kept > 0 {
                     recent.push_back(Place {
                         offset: start,
@@ -1236,16 +1268,43 @@ impl Search<'_> {
     }
 
     fn record(&mut self, path: &str, found: Vec<::files::grep::Match<(Option<u64>, u64)>>) {
+        let mut prev = None;
         for each in found {
+            if self.next.is_some() {
+                return;
+            }
             let (line, offset) = each.at;
-            let mut hit = json!({ "path": path, "line": line, "text": each.text });
-            if line.is_none() {
-                hit["offset"] = json!(offset);
+            let full = match self.mode {
+                Mode::Lines => self.hits.len() >= self.limit && prev != Some(each.at),
+                Mode::Files | Mode::Count => self.counted == 0 && self.hits.len() >= self.limit,
+            };
+            if full {
+                self.next = Some(cursor(self.at, path, Place { offset, line }));
+                return;
             }
-            if let Some(names) = self.names {
-                hit["patterns"] = named(names, &each.patterns);
+            prev = Some(each.at);
+            match self.mode {
+                Mode::Lines => {
+                    let mut hit = self.sought.shown(path, line, &each.text, &each.patterns);
+                    if line.is_none() {
+                        hit["offset"] = json!(offset);
+                    }
+                    self.hits.push(hit);
+                }
+                Mode::Files | Mode::Count => self.counted += 1,
             }
-            self.hits.push(hit);
+        }
+    }
+
+    fn settled(&self) -> bool {
+        self.next.is_some() || (self.mode == Mode::Files && self.counted > 0)
+    }
+
+    fn close(&mut self, path: &str) {
+        if self.counted > 0 {
+            let hits = (self.mode == Mode::Count).then_some(self.counted);
+            self.hits.push(matched(path.to_owned(), hits));
+            self.counted = 0;
         }
     }
 }

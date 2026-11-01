@@ -261,6 +261,7 @@ async fn stats(
             to: interval.to,
             facets,
             step,
+            spreads: Some(true),
             page: harness::PageRequest::first(limit),
         })
         .await?;

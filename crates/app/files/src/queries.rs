@@ -15,7 +15,7 @@ use crate::state::{
 };
 use crate::tree::{Followed, follow};
 use crate::{
-    CHUNK_SIZE, Contents, DiffEntry, DiffKind, EntryInfo, Fold, Hit, Node, PageRequest,
+    CHUNK_SIZE, Contents, DiffEntry, DiffKind, EntryInfo, Fold, Hit, Matched, Node, PageRequest,
     PageResponse, PatternHit, PinRow, SnapshotRow,
 };
 
@@ -331,16 +331,49 @@ struct Grepping<'a> {
     inside: Option<Place>,
     limit: usize,
     at: At,
+    shape: Shape,
     hits: Vec<PatternHit>,
+    matched: Vec<Matched>,
+    counted: u64,
     read: u64,
     scanned: Option<String>,
     next: Option<String>,
     done: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Lines,
+    Files,
+    Count,
+}
+
 impl Grepping<'_> {
+    fn answered(&self) -> usize {
+        match self.shape {
+            Shape::Lines => self.hits.len(),
+            Shape::Files | Shape::Count => self.matched.len(),
+        }
+    }
+
     fn spent(&self) -> bool {
-        self.read >= GREP_BYTES || self.hits.len() >= self.limit
+        self.read >= GREP_BYTES || self.answered() >= self.limit
+    }
+
+    fn settled(&self) -> bool {
+        self.done || (self.shape == Shape::Files && self.counted > 0)
+    }
+
+    fn close(&mut self, path: &str) {
+        if self.counted == 0 {
+            return;
+        }
+        let hits = (self.shape == Shape::Count).then_some(self.counted);
+        self.matched.push(Matched {
+            path: path.to_owned(),
+            hits,
+        });
+        self.counted = 0;
     }
 
     fn start_of(&self, path: &str) -> Option<Place> {
@@ -389,8 +422,16 @@ pub(crate) fn grep(
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
     let walk = Walk::open(ctx, page, &("grep", pattern, prefix, snapshot))?;
-    let hits = search(ctx, &patterns, Fold::Exact, prefix, row, &walk)?;
-    let hits = hits.map(|hit| Hit {
+    let found = search(
+        ctx,
+        &patterns,
+        Fold::Exact,
+        prefix,
+        row,
+        Shape::Lines,
+        &walk,
+    )?;
+    let hits = walk.page(found.hits, found.next).map(|hit| Hit {
         path: hit.path,
         line: hit.line,
         text: hit.text,
@@ -410,7 +451,30 @@ pub(crate) fn grep_any(
     let row = resolve(ctx, at)?;
     let snapshot = row.as_ref().map(|row| row.id);
     let walk = Walk::open(ctx, page, &("grep-any", patterns, fold, prefix, snapshot))?;
-    Ok((snapshot, search(ctx, patterns, fold, prefix, row, &walk)?))
+    let found = search(ctx, patterns, fold, prefix, row, Shape::Lines, &walk)?;
+    Ok((snapshot, walk.page(found.hits, found.next)))
+}
+
+pub(crate) fn grep_files(
+    ctx: &QueryCtx,
+    patterns: &[String],
+    fold: Fold,
+    prefix: &str,
+    at: Option<&BlobId>,
+    count: bool,
+    page: &PageRequest,
+) -> Result<(Option<BlobId>, PageResponse<Matched>), Error> {
+    sought(patterns)?;
+    let row = resolve(ctx, at)?;
+    let snapshot = row.as_ref().map(|row| row.id);
+    let scope = ("grep-files", patterns, fold, prefix, snapshot, count);
+    let walk = Walk::open(ctx, page, &scope)?;
+    let shape = match count {
+        true => Shape::Count,
+        false => Shape::Files,
+    };
+    let found = search(ctx, patterns, fold, prefix, row, shape, &walk)?;
+    Ok((snapshot, walk.page(found.matched, found.next)))
 }
 
 fn sought(patterns: &[String]) -> Result<(), Error> {
@@ -423,16 +487,27 @@ fn sought(patterns: &[String]) -> Result<(), Error> {
     }
 }
 
+struct Searched {
+    hits: Vec<PatternHit>,
+    matched: Vec<Matched>,
+    next: Option<String>,
+}
+
 fn search(
     ctx: &QueryCtx,
     patterns: &[String],
     fold: Fold,
     prefix: &str,
     row: Option<SnapshotRow>,
+    shape: Shape,
     walk: &Walk,
-) -> Result<PageResponse<PatternHit>, Error> {
+) -> Result<Searched, Error> {
     let Some(row) = row else {
-        return Ok(walk.page(Vec::new(), None));
+        return Ok(Searched {
+            hits: Vec::new(),
+            matched: Vec::new(),
+            next: None,
+        });
     };
     let (after, inside) = resumed(walk.after.as_deref())?;
     let at = age(ctx, &row)?;
@@ -445,15 +520,21 @@ fn search(
         inside,
         limit: walk.limit,
         at,
+        shape,
         hits: Vec::new(),
+        matched: Vec::new(),
+        counted: 0,
         read: 0,
         scanned: None,
         next: None,
         done: false,
     };
     grep_in(ctx, &row.root, "", &mut grepping)?;
-    let next = grepping.next.take();
-    Ok(walk.page(grepping.hits, next))
+    Ok(Searched {
+        hits: grepping.hits,
+        matched: grepping.matched,
+        next: grepping.next,
+    })
 }
 
 fn grep_in(ctx: &QueryCtx, dir: &BlobId, base: &str, grepping: &mut Grepping) -> Result<(), Error> {
@@ -509,6 +590,7 @@ fn grep_file(
         let stops = grepping.spent() && resume.offset > from.offset;
         if stops {
             let next = format!("{path}\0{}\0{}", resume.offset, resume.line);
+            grepping.close(&path);
             grepping.stop(Some(next));
             return Ok(());
         }
@@ -518,14 +600,18 @@ fn grep_file(
         at += take;
         reading.carried.extend_from_slice(&piece);
         reading.lines(&path, at, grepping);
+        if grepping.settled() {
+            break;
+        }
     }
     reading.last(&path, at, grepping);
+    grepping.close(&path);
     grepping.scanned = Some(path);
     Ok(())
 }
 
 struct Reading {
-    spans: crate::grep::Spans<u64>,
+    spans: crate::grep::Spans<Place>,
     kept: usize,
     recent: VecDeque<Place>,
     carried: Vec<u8>,
@@ -573,19 +659,43 @@ impl Reading {
             }
         }
         let text = String::from_utf8_lossy(bytes);
-        let found = self.spans.line(place.line, &text);
+        let found = self.spans.line(place, &text);
         record(path, found, grepping);
     }
 }
 
-fn record(path: &str, found: Vec<crate::grep::Match<u64>>, grepping: &mut Grepping) {
+fn record(path: &str, found: Vec<crate::grep::Match<Place>>, grepping: &mut Grepping) {
     for each in found {
-        grepping.hits.push(PatternHit {
-            path: path.to_owned(),
-            line: each.at,
-            text: each.text,
-            patterns: each.patterns,
-        });
+        if grepping.done {
+            return;
+        }
+        let place = each.at;
+        let full = match grepping.shape {
+            Shape::Lines => {
+                let same_line = grepping
+                    .hits
+                    .last()
+                    .is_some_and(|last| last.path == path && last.line == place.line);
+                grepping.hits.len() >= grepping.limit && !same_line
+            }
+            Shape::Files | Shape::Count => {
+                grepping.counted == 0 && grepping.matched.len() >= grepping.limit
+            }
+        };
+        if full {
+            let next = format!("{path}\0{}\0{}", place.offset, place.line);
+            grepping.stop(Some(next));
+            return;
+        }
+        match grepping.shape {
+            Shape::Lines => grepping.hits.push(PatternHit {
+                path: path.to_owned(),
+                line: place.line,
+                text: each.text,
+                patterns: each.patterns,
+            }),
+            Shape::Files | Shape::Count => grepping.counted += 1,
+        }
     }
 }
 

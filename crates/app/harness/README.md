@@ -774,13 +774,15 @@ responses, tool runs and requests as a count, a total and a spread of duration s
 16 ms, then eight slots each doubling) from which percentiles read. An unattributed record counts
 only overall, as unattributed. A tool record that finishes or attaches its outcome later moves its
 counts: the old record is taken out and the new one added, once the record is counted.
-`UsageStats { agent, from, to, facets, step, page }` answers the stats of the hours that meet
+`UsageStats { agent, from, to, facets, step, spreads, page }` answers the stats of the hours that meet
 `[from, to)`: without `step`, one row per facet over the range (whole days read from the day rows,
 the edges from the hour rows), the most tokens then the most calls first; with `step` (a whole
 number of hours), one row per facet and bucket of `step` from the hour of `from`, oldest first, each
 bucket read as a range is and a page holding at most its limit of buckets, so its work follows the
 limit however long the range.
 `complete` says the records saved before the stats began are in them and the usage index is done.
+Each timing's spread of slots comes only with `spreads: true` (harness-view asks for it, to read
+percentiles); left out, every spread is empty and its count and total stand.
 `UsageCalls { agent, from, to, facet, page }` answers the records of the range newest first, those
 of one facet or all; a page walks at most its limit of records, so it may hold fewer and still have
 `next`. The stats start at the first record saved by code that keeps them; `FillUsageStats { limit }`

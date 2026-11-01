@@ -119,6 +119,17 @@ pub(crate) fn grep_any() -> Query {
     }
 }
 
+pub(crate) fn grep_files() -> Query {
+    Query::GrepFiles {
+        patterns: vec!["release".into(), "Deploy".into()],
+        fold: Fold::Ascii,
+        prefix: "/docs/".into(),
+        at: None,
+        count: true,
+        page: every(),
+    }
+}
+
 pub(crate) fn diff() -> Query {
     Query::Diff {
         from: id(),

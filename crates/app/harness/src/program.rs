@@ -103,10 +103,12 @@ impl Program for Harness {
                 to,
                 facets,
                 step,
+                spreads,
                 page,
-            } => Ok(Reply::UsageStats(crate::usage::stats::read(
-                ctx, agent, from, to, facets, step, &page,
-            )?)),
+            } => Ok(Reply::UsageStats(
+                crate::usage::stats::read(ctx, agent, from, to, facets, step, &page)?
+                    .kept(spreads.unwrap_or(false)),
+            )),
             Query::UsageCalls {
                 agent,
                 from,

@@ -361,6 +361,24 @@ pub struct UsageStats {
     pub complete: bool,
 }
 
+impl UsageStats {
+    pub(crate) fn kept(mut self, spreads: bool) -> UsageStats {
+        if !spreads {
+            for row in &mut self.rows.items {
+                let stat = &mut row.stat;
+                for timing in [
+                    &mut stat.response_time,
+                    &mut stat.run_time,
+                    &mut stat.request_time,
+                ] {
+                    timing.spread.clear();
+                }
+            }
+        }
+        self
+    }
+}
+
 type Named = (u64, String, String);
 type StatKey = (u64, (u8, u8), u64, Named);
 

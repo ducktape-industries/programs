@@ -7,6 +7,7 @@ mod edit;
 pub(crate) use diff::Diff;
 pub(crate) use edit::Edit;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
@@ -366,6 +367,8 @@ pub(crate) struct GrepArgs {
     ignore_case: Option<bool>,
     prefix: Option<String>,
     snapshot: Option<String>,
+    mode: Option<Mode>,
+    limit: Option<u64>,
     cursor: Option<String>,
 }
 
@@ -421,11 +424,89 @@ pub(super) fn ignore_case_schema() -> Value {
     json!({ "type": "boolean", "description": "match ASCII letters in either case, A-Z as a-z; every other character matches only as written; false if omitted" })
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Mode {
+    #[default]
+    Files,
+    Count,
+    Lines,
+}
+
+pub(super) const LINE_BYTES: usize = 500;
+
+pub(super) fn mode_schema() -> Value {
+    json!({ "type": "string", "enum": ["files", "count", "lines"], "description": format!("files: each path holding a hit, once (the default); count: each such path with its number of hits; lines: each matching line with its path and line number, one longer than {LINE_BYTES} bytes cut to the {LINE_BYTES} from its first match, line_bytes then naming its length") })
+}
+
+pub(super) fn grep_limit_schema() -> Value {
+    json!({ "type": "integer", "minimum": 1, "description": format!("at most this many answers a page: paths in files and count, lines in lines; {LISTED} if omitted") })
+}
+
+pub(super) fn answers(limit: Option<u64>) -> Result<usize, Error> {
+    match limit.unwrap_or(LISTED) {
+        0 => Err(invalid("a limit is a number of answers from 1")),
+        limit => Ok(usize::try_from(limit).unwrap_or(usize::MAX)),
+    }
+}
+
+pub(super) fn matched(path: String, hits: Option<u64>) -> Value {
+    match hits {
+        Some(hits) => json!({ "path": path, "hits": hits }),
+        None => json!(path),
+    }
+}
+
+impl Sought {
+    pub(super) fn shown(&self, path: &str, line: Option<u64>, text: &str, held: &[u32]) -> Value {
+        let mut hit = json!({ "path": path, "line": line, "text": self.cut(text) });
+        if text.len() > LINE_BYTES {
+            hit["line_bytes"] = json!(text.len());
+        }
+        if self.named {
+            hit["patterns"] = named(&self.patterns, held);
+        }
+        hit
+    }
+
+    fn cut<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if text.len() <= LINE_BYTES {
+            return Cow::Borrowed(text);
+        }
+        let seen = match self.fold {
+            Fold::Exact => Cow::Borrowed(text),
+            Fold::Ascii => Cow::Owned(text.to_ascii_lowercase()),
+        };
+        let first = self
+            .patterns
+            .iter()
+            .filter_map(|pattern| match self.fold {
+                Fold::Exact => seen.find(pattern.as_str()),
+                Fold::Ascii => seen.find(&pattern.to_ascii_lowercase()),
+            })
+            .min()
+            .unwrap_or(0);
+        let start = floor(text, first);
+        let end = floor(text, start + LINE_BYTES);
+        let before = if start > 0 { "…" } else { "" };
+        let after = if end < text.len() { "…" } else { "" };
+        Cow::Owned(format!("{before}{}{after}", &text[start..end]))
+    }
+}
+
+fn floor(text: &str, at: usize) -> usize {
+    let mut at = at.min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    at
+}
+
 pub(crate) struct Grep;
 
 impl ReadTool for Grep {
     const NAME: &'static str = "files_grep";
-    const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings: each matching line with its path and line number. Give pattern, or patterns to find several in one read (each hit then names the ones its line holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few hits or none and still have next: go on with cursor while next is there. A narrow prefix reads less.";
+    const DESCRIPTION: &'static str = "Search the text of the network's files for literal strings, in path order. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. It reads the files under prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next: go on with cursor while next is there. A file a page ends inside is counted on each page that reads part of it. A narrow prefix reads less.";
     type Args = GrepArgs;
 
     fn schema() -> Value {
@@ -436,6 +517,8 @@ impl ReadTool for Grep {
                 "ignore_case": ignore_case_schema(),
                 "prefix": { "type": "string", "description": "search only paths starting with this; / if omitted" },
                 "snapshot": snapshot_schema(),
+                "mode": mode_schema(),
+                "limit": grep_limit_schema(),
                 "cursor": cursor_schema(),
             }),
             &[],
@@ -446,33 +529,55 @@ impl ReadTool for Grep {
         let sought = sought(Self::NAME, args.pattern, args.patterns, args.ignore_case)?;
         let prefix = args.prefix.unwrap_or_else(|| "/".into());
         let at = snapshot(&args.snapshot)?;
-        let page = page(&args.cursor)?;
-        let query = Query::GrepAny {
-            patterns: sought.patterns.clone(),
-            fold: sought.fold,
-            prefix,
-            at,
-            page,
+        let page = limited(&args.cursor, args.limit)?;
+        let (patterns, fold) = (sought.patterns.clone(), sought.fold);
+        let mode = args.mode.unwrap_or_default();
+        let other = || invalid("files answered a grep with something else");
+        let (snapshot, key, answers, more) = match mode {
+            Mode::Lines => {
+                let query = Query::GrepAny {
+                    patterns,
+                    fold,
+                    prefix,
+                    at,
+                    page,
+                };
+                let Reply::Found { snapshot, hits } = ask(ctx, query)? else {
+                    return Err(other());
+                };
+                let lines = hits
+                    .items
+                    .iter()
+                    .map(|hit| sought.shown(&hit.path, Some(hit.line), &hit.text, &hit.patterns))
+                    .collect();
+                (snapshot, "hits", lines, hits.next)
+            }
+            Mode::Files | Mode::Count => {
+                let query = Query::GrepFiles {
+                    patterns,
+                    fold,
+                    prefix,
+                    at,
+                    count: mode == Mode::Count,
+                    page,
+                };
+                let Reply::Matched { snapshot, files } = ask(ctx, query)? else {
+                    return Err(other());
+                };
+                let paths = files
+                    .items
+                    .into_iter()
+                    .map(|file| matched(file.path, file.hits))
+                    .collect();
+                (snapshot, "files", paths, files.next)
+            }
         };
-        let Reply::Found { snapshot, hits } = ask(ctx, query)? else {
-            return Err(invalid("files answered a grep with something else"));
-        };
-        let found: Vec<Value> = hits
-            .items
-            .iter()
-            .map(|hit| {
-                let mut found = json!({ "path": hit.path, "line": hit.line, "text": hit.text });
-                if sought.named {
-                    found["patterns"] = named(&sought.patterns, &hit.patterns);
-                }
-                found
-            })
-            .collect();
-        Ok(json!({
+        let mut answer = json!({
             "snapshot": snapshot.as_ref().map(blob),
-            "hits": found,
-            "next": next(&hits.next),
-        }))
+            "next": next(&more),
+        });
+        answer[key] = Value::Array(answers);
+        Ok(answer)
     }
 }
 
