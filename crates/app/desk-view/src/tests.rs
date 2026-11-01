@@ -186,6 +186,22 @@ fn export(cx: &mut TestAppContext, name: &str) {
 }
 
 #[test]
+fn the_list_beside_a_card_drags_wider_and_keeps_its_width() {
+    let (mut cx, view) = waiting_on(vec![ask_place()]);
+    cx.simulate_resize(1100., 760.);
+    cx.run_until_parked();
+    cx.simulate_drag("desk-side-resize", 60., 0.);
+    view.read(|desk| assert_eq!(desk.side, Some(360.)));
+    cx.simulate_drag("desk-side-resize", -1000., 0.);
+    view.read(|desk| assert_eq!(desk.side, Some(180.)));
+    let kept = view.read(|desk| serde_json::to_value(desk).unwrap());
+    let kept: Desk = serde_json::from_value(kept).unwrap();
+    assert_eq!(kept.side, Some(180.));
+    assert_eq!(kept.side_width(1100.), 180.);
+    assert_eq!(Desk::default().side_width(500.), 250.);
+}
+
+#[test]
 fn nothing_waiting_says_so() {
     let (mut cx, _view) = waiting_on(Vec::new());
     assert!(cx.has_text("Nothing waiting"), "{:?}", cx.texts());

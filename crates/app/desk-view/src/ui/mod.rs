@@ -66,6 +66,7 @@ pub(crate) fn list(
             cx.notify();
         }))
         .build()
+        .mr(-design::size::SCROLLBAR)
         .children(rows)
 }
 
@@ -793,19 +794,17 @@ pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> St
         (true, true) => desk.selected_stack(),
         _ => None,
     };
+    let side = desk.side_width(f32::from(window.viewport_size().width));
     let shown = match beside {
         Some(stack) => div()
-            .flex_1()
-            .min_h(px(0.))
+            .size_full()
             .flex()
             .child(
                 div()
-                    .w(design::widths::SIDE)
+                    .w(px(side))
                     .flex_none()
                     .flex()
                     .flex_col()
-                    .border_r_1()
-                    .border_color(theme.border)
                     .child(listed_page(
                         desk,
                         design::Nav::Child,
@@ -815,6 +814,13 @@ pub(crate) fn render(desk: &Desk, window: &Window, cx: &mut Context<Desk>) -> St
                         ladder,
                     )),
             )
+            .child(design::divider(
+                "desk-side-resize",
+                words::RESIZE_LIST,
+                &theme,
+                cx,
+                |desk: &mut Desk, dx| desk.drag_side(dx),
+            ))
             .child(card_pane(desk, stack, false, cx, &theme, ladder))
             .into_any_element(),
         None => {

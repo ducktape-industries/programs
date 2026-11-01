@@ -1,6 +1,7 @@
 //! Every sentence the desk shows.
 pub(crate) const DESK: &str = "Desk";
 pub(crate) const WAITING_ON_YOU: &str = "Waiting on you";
+pub(crate) const RESIZE_LIST: &str = "Resize the list";
 pub(crate) const SAVED: &str = "Saved";
 pub(crate) const SAVED_MESSAGES: &str = "Saved messages";
 pub(crate) const SAVED_ACTIONS: &str = "Saved message actions";

@@ -83,6 +83,7 @@ pub(crate) fn list(
             cx.notify();
         }))
         .build()
+        .mr(-design::size::SCROLLBAR)
         .children(rows);
     scroll.children(refused).child(list)
 }

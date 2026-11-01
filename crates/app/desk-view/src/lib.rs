@@ -17,6 +17,8 @@ use view::prelude::*;
 
 pub(crate) const PAGE: u64 = 200;
 const MINUTE: u64 = 60_000;
+const SIDE: f32 = 300.;
+const SIDE_W: (f32, f32) = (180., 420.);
 
 pub(crate) fn rows_shown(touch: bool) -> u32 {
     match touch {
@@ -99,6 +101,8 @@ pub struct Desk {
     pub(crate) saved_menu: Option<saved::RowMenu>,
     #[serde(skip)]
     pub(crate) saved_refused: Option<String>,
+    #[serde(default)]
+    pub(crate) side: Option<f32>,
 }
 
 impl View for Desk {
@@ -360,6 +364,17 @@ impl Desk {
         if let Some(link) = ducklink::mint(&self.chain, chat::PROGRAM, &[room, &seq]) {
             cx.host().open_link(&link);
         }
+    }
+
+    pub(crate) fn side_width(&self, viewport: f32) -> f32 {
+        let (lo, _) = SIDE_W;
+        let side = self.side.unwrap_or(SIDE);
+        side.clamp(lo, (viewport * 0.5).max(lo))
+    }
+
+    pub(crate) fn drag_side(&mut self, dx: f32) {
+        let (lo, hi) = SIDE_W;
+        self.side = Some((self.side.unwrap_or(SIDE) + dx).clamp(lo, hi));
     }
 }
 
