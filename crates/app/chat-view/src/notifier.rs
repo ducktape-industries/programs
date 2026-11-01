@@ -501,9 +501,13 @@ impl Reader {
         dirty: Vec<String>,
         cx: &mut Context<Self>,
     ) {
+        let archived = archived_since(self.rooms.as_deref(), &rooms);
         self.whole |= whole || self.rooms.is_none();
         self.rooms = Some(rooms);
         self.dirty.extend(dirty);
+        for (room, head) in archived {
+            self.withdraw_archived(room, head, cx);
+        }
         self.settle(cx);
     }
 
@@ -747,6 +751,10 @@ impl Reader {
             if announced.insert(room.clone(), head) != Some(head) {
                 self.unsaved = true;
             }
+            if info.channel.archived {
+                self.unsure.remove(&room);
+                continue;
+            }
             let due_now = count.meant > 0 || unsure;
             if due_now {
                 self.unsure.remove(&room);
@@ -828,35 +836,7 @@ impl Reader {
     }
 
     fn read(&mut self, room: String, from: u64, head: u64, me: u64, cx: &mut Context<Self>) {
-        let fresh = head - from;
-        let host = self.host.clone();
-        let channel_id = room.clone();
-        let asked = async move {
-            let rows = host
-                .query(chat::ask::MessagesAround {
-                    channel_id: channel_id.clone(),
-                    seq: head,
-                    viewer: Principal::writer(Some(me)).into_iter().collect(),
-                    page: PageRequest {
-                        after: None,
-                        limit: Some(fresh.saturating_mul(2)),
-                    },
-                })
-                .await?;
-            let roots: BTreeSet<u64> = rows
-                .iter()
-                .filter(|row| row.seq > from && row.seq <= head)
-                .filter_map(|row| row.thread)
-                .collect();
-            let followed = host
-                .query(chat::ask::Followed {
-                    channel_id,
-                    account: me,
-                    roots: roots.into_iter().collect(),
-                })
-                .await?;
-            Ok((rows, followed))
-        };
+        let asked = unread_rows(self.host.clone(), room.clone(), (from, head), me);
         self.reading.insert(room.clone(), from);
         self.unsaved = true;
         self.load(
@@ -875,24 +855,13 @@ impl Reader {
                         return;
                     }
                 };
-                let choice = reader
-                    .choices
-                    .iter()
-                    .flatten()
-                    .find_map(|(chosen, choice)| (*chosen == room).then_some(*choice))
-                    .unwrap_or_default();
                 let empty = Names::default();
                 let names = reader.names.as_deref().unwrap_or(&empty);
-                let name = (reader.rooms.as_deref().into_iter().flatten())
-                    .find(|info| info.channel.id == room)
-                    .map(|info| info.channel.name.clone())
-                    .unwrap_or_default();
-                let meant: Vec<(&MsgRow, Why)> = rows
-                    .iter()
-                    .filter(|row| row.seq > from && row.seq <= head)
-                    .filter(|row| !asks::asks_me(row, me))
-                    .filter_map(|row| Some((row, notification_reason(row, me, &followed, choice)?)))
-                    .collect();
+                let name = reader.room_name(&room);
+                let meant = match reader.archived(&room) {
+                    true => Vec::new(),
+                    false => reader.meant_rows(&room, &rows, (from, head), me, &followed),
+                };
                 let position = reader
                     .counted
                     .get(&room)
@@ -907,6 +876,71 @@ impl Reader {
                     reader.host.notify::<NotifyPost>(post);
                 }
                 reader.settle(cx);
+            },
+            cx,
+        );
+    }
+
+    fn archived(&self, room: &str) -> bool {
+        (self.rooms.as_deref().into_iter().flatten())
+            .any(|info| info.channel.id == room && info.channel.archived)
+    }
+
+    fn room_name(&self, room: &str) -> String {
+        (self.rooms.as_deref().into_iter().flatten())
+            .find(|info| info.channel.id == room)
+            .map(|info| info.channel.name.clone())
+            .unwrap_or_default()
+    }
+
+    fn meant_rows<'a>(
+        &self,
+        room: &str,
+        rows: &'a [MsgRow],
+        (from, head): (u64, u64),
+        me: u64,
+        followed: &Followed,
+    ) -> Vec<(&'a MsgRow, Why)> {
+        let choice = (self.choices.iter().flatten())
+            .find_map(|(chosen, choice)| (chosen.as_str() == room).then_some(*choice))
+            .unwrap_or_default();
+        rows.iter()
+            .filter(|row| row.seq > from && row.seq <= head)
+            .filter(|row| !asks::asks_me(row, me))
+            .filter_map(|row| Some((row, notification_reason(row, me, followed, choice)?)))
+            .collect()
+    }
+
+    fn withdraw_archived(&mut self, room: String, head: u64, cx: &mut Context<Self>) {
+        let Some(me) = self.session.account else {
+            return;
+        };
+        let position = (self.counted.get(&room).map(|count| count.position.clone()))
+            .or_else(|| self.places.as_ref()?.get(&room).cloned())
+            .unwrap_or_else(|| chat::ReadPosition::at(head));
+        if head <= position.since {
+            return;
+        }
+        let unread = (position.since, head);
+        let asked = unread_rows(self.host.clone(), room.clone(), unread, me);
+        self.load(
+            asked,
+            move |reader, read, cx| {
+                let (rows, followed) = match read {
+                    Ok(read) => read,
+                    Err(refusal) => return log_refused(cx, "an archived room's notices", &refusal),
+                };
+                let empty = Names::default();
+                let names = reader.names.as_deref().unwrap_or(&empty);
+                let place = tag(me, &room, &reader.room_name(&room), names);
+                let meant = reader.meant_rows(&room, &rows, unread, me, &followed);
+                let standing: BTreeSet<String> = (meant.into_iter())
+                    .filter(|(row, _)| !position.has_read(row))
+                    .map(|(row, _)| place_tag(place.clone(), row.thread))
+                    .collect();
+                for place in standing {
+                    reader.host.notify::<NotifySeen>(place);
+                }
             },
             cx,
         );
@@ -963,6 +997,52 @@ fn moved_places(
         .filter(|room| held.get(*room) != next.get(*room))
         .cloned()
         .collect()
+}
+
+fn archived_since(was: Option<&Vec<ChannelInfo>>, now: &[ChannelInfo]) -> Vec<(String, u64)> {
+    let Some(was) = was else {
+        return Vec::new();
+    };
+    let open: BTreeSet<&str> = (was.iter())
+        .filter(|info| !info.channel.archived)
+        .map(|info| info.channel.id.as_str())
+        .collect();
+    (now.iter())
+        .filter(|info| info.channel.archived && open.contains(info.channel.id.as_str()))
+        .map(|info| (info.channel.id.clone(), info.head_seq))
+        .collect()
+}
+
+async fn unread_rows(
+    host: Host,
+    channel_id: String,
+    (from, head): (u64, u64),
+    me: u64,
+) -> Result<(Vec<MsgRow>, Followed), Error> {
+    let rows = host
+        .query(chat::ask::MessagesAround {
+            channel_id: channel_id.clone(),
+            seq: head,
+            viewer: Principal::writer(Some(me)).into_iter().collect(),
+            page: PageRequest {
+                after: None,
+                limit: Some((head - from).saturating_mul(2)),
+            },
+        })
+        .await?;
+    let roots: BTreeSet<u64> = rows
+        .iter()
+        .filter(|row| row.seq > from && row.seq <= head)
+        .filter_map(|row| row.thread)
+        .collect();
+    let followed = host
+        .query(chat::ask::Followed {
+            channel_id,
+            account: me,
+            roots: roots.into_iter().collect(),
+        })
+        .await?;
+    Ok((rows, followed))
 }
 
 pub(crate) fn place_tag(tag: String, root: Option<u64>) -> String {

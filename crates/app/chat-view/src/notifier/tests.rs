@@ -300,6 +300,23 @@ impl World {
         notifier.run_until_parked();
     }
 
+    fn archive(&self, notifier: &mut TestNotifier<ChatNotices>, room: &str) {
+        for info in self.rooms.borrow_mut().iter_mut() {
+            if info.channel.id == room {
+                info.channel.archived = true;
+            }
+        }
+        let key = chat::tables::CHANNELS.key(&room.to_owned());
+        notifier
+            .host()
+            .stream::<Changes<chat::Chat>>()
+            .send(Some(Change {
+                height: 4,
+                keys: vec![key],
+            }));
+        notifier.run_until_parked();
+    }
+
     fn choose(&self, notifier: &mut TestNotifier<ChatNotices>, room: &str, choice: Choice) {
         self.choices.borrow_mut().insert(room.into(), choice);
         let key = chat::tables::NOTICES.key(&(7_u64, room.to_owned()));
@@ -1161,4 +1178,63 @@ fn an_ask_in_a_room_cut_to_off_or_on_screen_is_counted_and_not_told() {
     world.post(&mut notifier, vec![muted, shown]);
     assert!(posts(&notifier).is_empty(), "{:?}", posts(&notifier));
     assert_eq!(badge(&notifier), Some(2));
+}
+
+#[test]
+fn archiving_a_room_takes_down_its_standing_notices() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 1), room("other", "Other", 0)];
+    world.rows.borrow_mut().push(mention("general", 1));
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    let at_eddy = said("@eddy", vec![Mark::Mention(Principal::Account(7))]);
+    world.post(
+        &mut notifier,
+        vec![mention("general", 2), reply("general", 3, 8, 2, at_eddy)],
+    );
+    let tags: Vec<String> = (posts(&notifier).into_iter())
+        .map(|post| post.tag)
+        .collect();
+    assert_eq!(tags, ["#General", "#General/thread/2"]);
+    assert!(notifier.host().requests::<NotifySeen>().is_empty());
+    world.archive(&mut notifier, "other");
+    assert!(
+        notifier.host().requests::<NotifySeen>().is_empty(),
+        "another room's archive took nothing down"
+    );
+    world.archive(&mut notifier, "general");
+    assert_eq!(
+        notifier.host().requests::<NotifySeen>(),
+        ["#General", "#General/thread/2"]
+    );
+    assert_eq!(posts(&notifier).len(), 2);
+}
+
+#[test]
+fn a_message_landing_with_its_rooms_archive_raises_nothing() {
+    let world = World::default();
+    *world.rooms.borrow_mut() = vec![room("general", "General", 1)];
+    world.rows.borrow_mut().push(mention("general", 1));
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    world.post(&mut notifier, vec![mention("general", 2)]);
+    for info in world.rooms.borrow_mut().iter_mut() {
+        info.head_seq = 3;
+        info.channel.archived = true;
+    }
+    world.rows.borrow_mut().push(mention("general", 3));
+    let keys = vec![
+        chat::tables::HEADS.key(&"general".to_owned()),
+        chat::tables::CHANNELS.key(&"general".to_owned()),
+    ];
+    notifier
+        .host()
+        .stream::<Changes<chat::Chat>>()
+        .send(Some(Change { height: 4, keys }));
+    notifier.run_until_parked();
+    let tags: Vec<String> = (posts(&notifier).into_iter())
+        .map(|post| post.tag)
+        .collect();
+    assert_eq!(tags, ["#General"], "a banner raised for an archived room");
+    assert_eq!(notifier.host().requests::<NotifySeen>(), ["#General"]);
 }
