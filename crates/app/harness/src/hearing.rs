@@ -1,5 +1,6 @@
-//! Whom a chat message wakes among the agents harness runs: at most one, the first agent it tags, or
-//! for a person's untagged message the agent it answers; its other tags wait for a handoff.
+//! Whom a chat message wakes among the agents harness runs: for a person's top-level `@agents`
+//! every agent of its room, else at most one, the first agent it tags, or for a person's untagged
+//! message the agent it answers; its other tags wait for a handoff.
 use ::program::{Error, ExecCtx, Principal, QueryCtx};
 use abi::role::identity::{AccountNumber, Kind};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -36,6 +37,7 @@ pub(crate) enum Heard {
     Waited,
     Notice,
     Reaction,
+    Agents,
 }
 
 impl Heard {
@@ -59,15 +61,22 @@ pub(crate) struct Facts {
     pub said_to_recipient: bool,
     pub reply: bool,
     pub by_person: bool,
+    pub person_calls_agents: bool,
 }
 
 pub(crate) fn decide(heard: Heard, facts: &Facts, recipient: AccountNumber) -> Wake {
-    let chat_talk = matches!(heard, Heard::Mention | Heard::Thread | Heard::Listen);
+    let chat_talk = is_chat_talk(heard);
     if !chat_talk {
         return match heard {
             Heard::Direct | Heard::Notice => Wake::Now,
             _ => Wake::Not,
         };
+    }
+    if facts.person_calls_agents {
+        return Wake::Now;
+    }
+    if heard == Heard::Agents {
+        return Wake::Not;
     }
     if let Some(first) = facts.first_agent {
         return match (first == recipient, facts.tags_recipient) {
@@ -82,6 +91,13 @@ pub(crate) fn decide(heard: Heard, facts: &Facts, recipient: AccountNumber) -> W
         true => Wake::Now,
         false => Wake::Not,
     }
+}
+
+fn is_chat_talk(heard: Heard) -> bool {
+    matches!(
+        heard,
+        Heard::Mention | Heard::Thread | Heard::Listen | Heard::Agents
+    )
 }
 
 pub(crate) fn tagged(blocks: &[Block]) -> Vec<AccountNumber> {
@@ -186,7 +202,7 @@ pub(crate) fn hear(
     hearer: Hearer,
     takes_tag: impl Fn(AccountNumber) -> Result<bool, Error>,
 ) -> Result<Hearing, Error> {
-    let chat_talk = matches!(heard, Heard::Mention | Heard::Thread | Heard::Listen);
+    let chat_talk = is_chat_talk(heard);
     if !chat_talk {
         let facts = Facts::default();
         let wake = decide(heard, &facts, hearer.agent);
@@ -199,19 +215,24 @@ pub(crate) fn hear(
     let tagged = tagged(&row.blocks);
     let agents = tagged_agents(&row.author, &tagged, takes_tag)?;
     let first_agent = agents.first().copied();
-    let by_person = match first_agent {
-        Some(_) => false,
-        None => person(ctx, &row.author)?,
+    let calls_agents = chat::attributed::calls_agents(row);
+    let asks_who_wrote = first_agent.is_none() || calls_agents;
+    let written_by_person = match asks_who_wrote {
+        true => person(ctx, &row.author)?,
+        false => false,
     };
+    let person_calls_agents = calls_agents && written_by_person;
+    let by_person = first_agent.is_none() && written_by_person;
     let facts = Facts {
         first_agent,
         tags_recipient: tagged.contains(&recipient),
         said_to_recipient: said_to.contains(&recipient),
         reply: row.thread.is_some(),
         by_person,
+        person_calls_agents,
     };
     let wake = decide(heard, &facts, recipient);
-    let first = first_agent == Some(recipient);
+    let first = first_agent == Some(recipient) && !facts.person_calls_agents;
     let also_tagged = match first {
         true => agents.into_iter().skip(1).collect(),
         false => Vec::new(),

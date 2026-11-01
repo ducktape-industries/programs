@@ -317,7 +317,11 @@ started, replied in or was mentioned in reaches harness, and `hearing` decides f
 message itself whether it wakes the agent: a message wakes one agent at most. Tagged, it
 wakes the first agent harness runs that it tags; a later tagged agent's copy is held
 (`held-tag/`) and comes with that agent's next wake in the same thread, and the first is told
-whom else it tagged, so it hands the message on by tagging them. Untagged, it wakes only when
+whom else it tagged, so it hands the message on by tagging them. A person's top-level `@agents` (chat's
+`RoomMention::Agents`, which chat relates as `agents` to each agent listening to, seated in or
+owning the room) wakes every agent it reaches, each once, tagged or not, and hands nothing on;
+an agent's wakes no one, as its untagged messages don't. `@channel`, `@all` and `@here` tag no
+one and wake no agent. Untagged, it wakes only when
 a person (an identity `user`) wrote it: where the agent listens, a top-level message; in a
 thread, the agent it answers, kept per thread (`floor/`) from the messages harness hears and
 the agent's own posts: whom the message before it tagged, else that message's author, else,

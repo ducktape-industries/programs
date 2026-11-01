@@ -75,3 +75,20 @@ fn an_untagged_reply_answers_whom_the_message_before_tagged_else_its_author() {
     assert_eq!(said_to(Some(&chief_answered), &eddy, &[ME]), vec![ME]);
     assert_eq!(said_to(None, &eddy, &[]), Vec::<AccountNumber>::new());
 }
+
+#[test]
+fn a_persons_top_level_call_to_agents_wakes_every_agent_it_reaches_and_an_agents_none() {
+    let calls = |first_agent| Facts {
+        person_calls_agents: true,
+        ..facts(first_agent)
+    };
+    for heard in [Heard::Agents, Heard::Listen, Heard::Mention] {
+        assert_eq!(decide(heard, &calls(None), ME), Wake::Now);
+        assert_eq!(decide(heard, &calls(Some(CHIEF)), ME), Wake::Now);
+    }
+    assert_eq!(decide(Heard::Reaction, &calls(None), ME), Wake::Not);
+    let by_an_agent = Facts::default();
+    for heard in [Heard::Agents, Heard::Listen] {
+        assert_eq!(decide(heard, &by_an_agent, ME), Wake::Not);
+    }
+}

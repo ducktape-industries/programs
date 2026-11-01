@@ -552,6 +552,7 @@ fn heard_as(reason: &Reason) -> Option<Heard> {
             chat::attributed::DIRECT => Some(Heard::Direct),
             chat::attributed::THREAD => Some(Heard::Thread),
             chat::attributed::LISTEN => Some(Heard::Listen),
+            chat::attributed::AGENTS => Some(Heard::Agents),
             chat::attributed::WATCH => Some(Heard::Watch),
             chat::attributed::NOTICE => Some(Heard::Notice),
             chat::attributed::REACTION => Some(Heard::Reaction),
@@ -722,6 +723,7 @@ fn said_in(
         Heard::Notice => "sent you a notice",
         Heard::Listen | Heard::Watch | Heard::Waited => "wrote",
         Heard::Reaction => "reacted to your message",
+        Heard::Agents => "called the room's agents",
     };
     let listened = match heard {
         Heard::Listen => ", which you listen to",
@@ -731,7 +733,8 @@ fn said_in(
         | Heard::Watch
         | Heard::Waited
         | Heard::Notice
-        | Heard::Reaction => "",
+        | Heard::Reaction
+        | Heard::Agents => "",
     };
     let in_thread = match row.thread {
         Some(root) => format!(", in the thread of message {root} (reply_to {root})"),
@@ -1021,12 +1024,17 @@ fn chooses(
         },
         (false, None) => matches!(
             why,
-            Heard::Mention | Heard::Direct | Heard::Thread | Heard::Notice | Heard::Reaction
+            Heard::Mention
+                | Heard::Direct
+                | Heard::Thread
+                | Heard::Notice
+                | Heard::Reaction
+                | Heard::Agents
         )
         .then_some(why),
         (false, Some(chat::Notices::Mentions)) => matches!(
             why,
-            Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction
+            Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
         )
         .then_some(why),
         (false, Some(chat::Notices::Off)) => None,
@@ -1052,7 +1060,7 @@ fn waited(
     };
     let to_me = matches!(
         why,
-        Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction
+        Heard::Mention | Heard::Direct | Heard::Notice | Heard::Reaction | Heard::Agents
     );
     for (waited_in, wait) in waits {
         let Some(crate::WaitRow {
@@ -1104,7 +1112,12 @@ fn dropped(
         Heard::Notice => "a notice",
         // a channel it listens to is talk around the agent, not to it: what it does not answer
         // there is left without a notice, or each such message would add one
-        Heard::Thread | Heard::Listen | Heard::Watch | Heard::Waited | Heard::Reaction => {
+        Heard::Thread
+        | Heard::Listen
+        | Heard::Watch
+        | Heard::Waited
+        | Heard::Reaction
+        | Heard::Agents => {
             return Ok(None);
         }
     };

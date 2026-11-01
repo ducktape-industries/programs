@@ -78,6 +78,8 @@ pub(crate) struct Reader {
     dirty: BTreeSet<String>,
     unsaved: bool,
     asked: asks::Asked,
+    at_screen: bool,
+    in_app_since: Option<BTreeMap<String, u64>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,8 +211,10 @@ impl ChatNotices {
                         (true, Some(account)) => cx.host().for_recipient(account),
                         _ => cx.host(),
                     };
+                    let at_screen = !self.fanned;
                     let reader = cx.new(|_| Reader {
                         host,
+                        at_screen,
                         ..Reader::default()
                     });
                     self.readers.insert(seat, reader.clone());
@@ -670,7 +674,18 @@ impl Reader {
         let mut seen = BTreeSet::new();
         let mut due = Vec::new();
         let mut uncounted = Vec::new();
+        let first_settle_of_this_run = self.in_app_since.is_none();
+        let in_app_since = self.in_app_since.get_or_insert_with(BTreeMap::new);
         for info in rooms.iter() {
+            if self.at_screen {
+                let arrived_before = match first_settle_of_this_run {
+                    true => info.head_seq,
+                    false => 0,
+                };
+                in_app_since
+                    .entry(info.channel.id.clone())
+                    .or_insert(arrived_before);
+            }
             if !whole && !dirty.contains(&info.channel.id) {
                 continue;
             }
@@ -904,10 +919,17 @@ impl Reader {
         let choice = (self.choices.iter().flatten())
             .find_map(|(chosen, choice)| (chosen.as_str() == room).then_some(*choice))
             .unwrap_or_default();
+        let in_app_since = (self.in_app_since.as_ref())
+            .and_then(|since| since.get(room))
+            .copied();
         rows.iter()
             .filter(|row| row.seq > from && row.seq <= head)
             .filter(|row| !asks::asks_me(row, me))
-            .filter_map(|row| Some((row, notification_reason(row, me, followed, choice)?)))
+            .filter_map(|row| {
+                let reader_in_app = in_app_since.is_some_and(|since| row.seq > since);
+                let why = notification_reason(row, me, followed, choice, reader_in_app)?;
+                Some((row, why))
+            })
             .collect()
     }
 
@@ -1059,13 +1081,19 @@ fn place_on_screen(screen: &BTreeSet<String>, row: &MsgRow) -> bool {
         .any(|(room, seq)| room == row.channel_id && row.thread == (seq != 0).then_some(seq))
 }
 
-fn notification_reason(row: &MsgRow, me: u64, followed: &Followed, choice: Choice) -> Option<Why> {
+fn notification_reason(
+    row: &MsgRow,
+    me: u64,
+    followed: &Followed,
+    choice: Choice,
+    reader_in_app: bool,
+) -> Option<Why> {
     let (listening, cut) = match choice {
         Choice::Every => (true, None),
         Choice::Default => (false, None),
         Choice::Cut(notices) => (false, Some(notices)),
     };
-    chat::notice::why(row, me, followed, listening, cut)
+    chat::notice::why(row, me, followed, listening, cut, reader_in_app)
 }
 
 fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Names) -> Notification {
@@ -1075,6 +1103,7 @@ fn notice(row: &MsgRow, why: Why, me: u64, name: &str, chain: &str, names: &Name
         title: match why {
             Why::Direct => sender,
             Why::Mention => format!("{sender} mentioned you"),
+            Why::RoomMention(mention) => format!("{sender} mentioned @{}", mention.word()),
             Why::Thread => format!("{sender} replied in a thread"),
             Why::Room => format!("{sender} in {tag}"),
             Why::Notice => format!("{sender} sent you a notice"),

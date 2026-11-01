@@ -4,6 +4,8 @@
 //! are one choice, so each takes the other off. Short of either, an account is in a room once it
 //! writes in its timeline, sits in it (members-only) or opened it, and in a thread once it wrote
 //! the root, replied or was mentioned there ([`followed`]), from that message on.
+use std::collections::BTreeSet;
+
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
 use abi::role::identity as role;
 
@@ -234,6 +236,24 @@ pub(crate) fn listeners(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumbe
         .filter(|(_, since)| *since <= row.height)
         .map(|((_, account), _)| account)
         .collect())
+}
+
+pub(crate) fn room_agents(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
+    let id = row.channel_id.clone();
+    let mut in_room: BTreeSet<AccountNumber> = listeners(ctx, row)?.into_iter().collect();
+    for ((_, who), _) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))? {
+        in_room.extend(who.account());
+    }
+    if let Some(room) = CHANNELS.get(ctx, &id)? {
+        in_room.extend(room.owner.account());
+    }
+    let mut agents = Vec::new();
+    for account in in_room {
+        if manager(ctx, account)?.is_some() {
+            agents.push(account);
+        }
+    }
+    Ok(agents)
 }
 
 pub(crate) fn watchers(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {

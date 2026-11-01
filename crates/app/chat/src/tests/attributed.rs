@@ -8,7 +8,7 @@ use attribution::{
     Relations, Source,
 };
 
-use crate::attributed::{DIRECT, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH};
+use crate::attributed::{AGENTS, DIRECT, LISTEN, MESSAGE, NOTICE, REACTION, THREAD, WATCH};
 use crate::{Followed, Notices};
 
 const ADA: &[u8] = b"ada-key";
@@ -1264,5 +1264,38 @@ fn an_account_the_root_or_an_earlier_reply_mentions_takes_part_in_the_thread() {
     assert_eq!(
         held(&chain, chat_source("r2")),
         [(2, in_thread()), (3, in_thread())]
+    );
+}
+
+#[test]
+fn a_top_level_call_to_agents_relates_each_agent_in_the_room_once_and_no_person() {
+    let chain = chain();
+    let scout: &[u8] = b"scout-key";
+    for (key, number) in [(scout, 4), (b"ranger-key".as_slice(), 5)] {
+        chain.hold(key.to_vec(), number);
+        chain.profile(Profile {
+            number,
+            name: format!("Agent {number}"),
+            kind: Kind::Program {
+                script: None,
+                manager: 1,
+                category: abi::role::identity::Category::Agent,
+                standing: abi::role::identity::Standing::Active,
+            },
+        });
+    }
+    open_general(&chain);
+    listen(&chain, scout, "general", true).unwrap();
+    listen(&chain, BO, "general", true).unwrap();
+    post(&chain, ADA, "general", "m1", "@agents look");
+    let agents = Reason::Defined(AGENTS.into());
+    assert_eq!(
+        held(&chain, chat_source("m1")),
+        [(2, listening()), (4, agents)]
+    );
+    post_in(&chain, ADA, "general", "m2", "@agents in a thread", Some(1));
+    assert_eq!(
+        held(&chain, chat_source("m2")),
+        [(2, listening()), (4, listening())]
     );
 }

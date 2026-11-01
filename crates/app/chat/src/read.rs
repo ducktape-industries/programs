@@ -239,7 +239,7 @@ fn unread_rows(
             &roots.into_iter().collect::<Vec<_>>(),
         )?;
         let found = rows.into_iter().map(|row| Unread {
-            meant: notice::why(&row, account, &followed, listening, cut).is_some(),
+            meant: notice::why(&row, account, &followed, listening, cut, true).is_some(),
             row,
         });
         unread.extend(found.filter(|one| one.meant || !meant_only));

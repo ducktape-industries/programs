@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
-use crate::attributed::mentioned;
+use crate::attributed::{mentioned, room_mentions};
 use crate::state::{
     CHANNELS, HEADS, LISTENERS, MEMBERS, MENTIONED, PARTICIPANTS, POSTED, Stored, stored,
     stored_between,
@@ -51,17 +51,18 @@ fn accounts(
         .map(Stored::row)
         .collect();
     let mut roots = BTreeSet::new();
-    let mut in_timeline = false;
+    let mut room_wide = false;
     for row in &rows {
         if let Some(notice) = row.notice() {
             accounts.extend(notice.concerns.iter().copied());
         }
         accounts.extend(mentioned(&row.blocks));
+        room_wide |= room_mentions(&row.blocks).any(|mention| mention.reaches_people(true));
         match row.thread {
             Some(root) => {
                 roots.insert(root);
             }
-            None => in_timeline = true,
+            None => room_wide = true,
         }
     }
     for root in roots {
@@ -80,7 +81,7 @@ fn accounts(
     for ((_, account), _) in LISTENERS.scan(ctx, LISTENERS.prefix_of(&id))? {
         accounts.insert(account);
     }
-    if in_timeline {
+    if room_wide {
         for ((_, who), _) in POSTED.scan(ctx, POSTED.prefix_of(&id))? {
             accounts.extend(account_of(&who));
         }

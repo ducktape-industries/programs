@@ -8,6 +8,28 @@ use chat::message::Attachment;
 use std::cmp::Reverse;
 use view::prelude::*;
 
+fn room_mention_choices() -> impl Iterator<Item = MentionChoice> {
+    chat::RoomMention::EVERY
+        .into_iter()
+        .map(|mention| MentionChoice {
+            token: format!("@{}", mention.word()),
+            label: mention.word().to_owned(),
+            hint: Some(whom_it_calls(mention).to_owned()),
+            picture: None,
+            offered: true,
+            sigil: '@',
+            typed: false,
+        })
+}
+
+fn whom_it_calls(mention: chat::RoomMention) -> &'static str {
+    match mention {
+        chat::RoomMention::Channel | chat::RoomMention::All => "everyone in the room",
+        chat::RoomMention::Here => "everyone in the room who is in the app",
+        chat::RoomMention::Agents => "every agent in the room",
+    }
+}
+
 impl Chat {
     // Every name a mention may carry, each marked whether the menu offers
     // it: after `@` the roster's and the room's members', after `#` the rooms.
@@ -40,7 +62,7 @@ impl Chat {
             .into_iter()
             .map(|(principal, _)| principal)
             .collect();
-        crate::names::mention_choices(names, &members)
+        let people = crate::names::mention_choices(names, &members)
             .into_iter()
             .map(|choice| MentionChoice {
                 token: mention_token(&choice.principal),
@@ -52,8 +74,8 @@ impl Chat {
                 offered: choice.offered,
                 sigil: '@',
                 typed: false,
-            })
-            .collect()
+            });
+        room_mention_choices().chain(people).collect()
     }
 
     fn room_choices(&self) -> Vec<MentionChoice> {

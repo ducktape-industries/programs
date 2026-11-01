@@ -1,13 +1,13 @@
-//! A typed `@name` in a message chat stores: as the message is posted or
-//! edited, a name exactly one account holds becomes that account's mention, and
-//! `@name@network` or `@18@network` that of a user of a network crosspond links.
+//! A typed `@name` in a message chat stores: as the message is posted or edited, `@channel`,
+//! `@all`, `@here` and `@agents` become room mentions, a name one account holds its mention,
+//! and `@name@network` or `@18@network` that of a user of a network crosspond links.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, QueryCtx};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::origin::roster;
-use crate::{AccountNumber, Block, Foreign, Mark, Principal, Profile, Span};
+use crate::{AccountNumber, Block, Foreign, Mark, Principal, Profile, RoomMention, Span};
 
 /// A name typed in a message: one of this network's, or one of a network crosspond links.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,22 +20,29 @@ pub(crate) enum Typed {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Mention {
-    principal: Principal,
+    mark: Mark,
     text: String,
 }
 
 impl Mention {
     fn account(number: AccountNumber) -> Mention {
         Mention {
-            principal: Principal::Account(number),
+            mark: Mark::Mention(Principal::Account(number)),
             text: format!("<@{number}>"),
         }
     }
 
     fn foreign(foreign: Foreign, network: &str) -> Mention {
         Mention {
-            principal: Principal::Foreign(foreign),
+            mark: Mark::Mention(Principal::Foreign(foreign)),
             text: format!("@{}@{network}", foreign.account),
+        }
+    }
+
+    fn room(mention: RoomMention) -> Mention {
+        Mention {
+            mark: Mark::RoomMention(mention),
+            text: format!("@{}", mention.word()),
         }
     }
 }
@@ -51,7 +58,10 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
     for typed in &wanted {
         match typed {
             Typed::Local(name) => {
-                locals.insert(name.clone());
+                let names_an_account = RoomMention::named(name).is_none();
+                if names_an_account {
+                    locals.insert(name.clone());
+                }
             }
             Typed::Foreign { name, network } if *network == here => {
                 let numbered = name.parse::<AccountNumber>().is_ok();
@@ -74,7 +84,9 @@ pub(crate) fn resolve_typed(ctx: &QueryCtx, blocks: Vec<Block>) -> Result<Vec<Bl
     let mut resolved = BTreeMap::new();
     for typed in wanted {
         let mention = match &typed {
-            Typed::Local(name) => holding.get(name).copied().map(Mention::account),
+            Typed::Local(name) => RoomMention::named(name)
+                .map(Mention::room)
+                .or_else(|| holding.get(name).copied().map(Mention::account)),
             Typed::Foreign { name, network } if *network == here => {
                 let number = name.parse::<AccountNumber>().ok();
                 let held = holding.get(&name_key(name)).copied();
@@ -162,7 +174,11 @@ fn name_char(c: char) -> bool {
 fn carries_typed_names(mark: &Mark) -> bool {
     match mark {
         Mark::Bold | Mark::Italic => true,
-        Mark::Link(_) | Mark::Mention(_) | Mark::Code | Mark::Citation(_) => false,
+        Mark::Link(_)
+        | Mark::Mention(_)
+        | Mark::Code
+        | Mark::Citation(_)
+        | Mark::RoomMention(_) => false,
     }
 }
 
@@ -235,7 +251,7 @@ fn split(
                 marks: span.marks.clone(),
             });
         }
-        let mut marks = vec![Mark::Mention(mention.principal)];
+        let mut marks = vec![mention.mark];
         marks.extend(span.marks.iter().cloned());
         out.push(Span {
             text: mention.text,

@@ -956,6 +956,11 @@
               5,
               "Citation",
               "Mark__Citation"
+            ],
+            [
+              6,
+              "RoomMention",
+              "Mark__RoomMention"
             ]
           ]
         }
@@ -1016,6 +1021,18 @@
           "fields": {
             "unnamed_fields": [
               "Principal"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Mark__RoomMention",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "RoomMention"
             ]
           }
         }
@@ -5419,6 +5436,68 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "RoomMention",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Channel",
+              "RoomMention__Channel"
+            ],
+            [
+              1,
+              "All",
+              "RoomMention__All"
+            ],
+            [
+              2,
+              "Here",
+              "RoomMention__Here"
+            ],
+            [
+              3,
+              "Agents",
+              "RoomMention__Agents"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "RoomMention__Agents",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__All",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__Channel",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "RoomMention__Here",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

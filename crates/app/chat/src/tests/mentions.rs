@@ -100,3 +100,22 @@ fn a_message_with_no_typed_name_asks_identity_nothing() {
     chat.post(&ADA, "m1", text, None);
     assert_eq!(chat.message(1).blocks, parse_message(text));
 }
+
+#[test]
+fn a_room_word_is_stored_as_a_room_mention() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(&ADA, "m1", "@channel @All, @here and **@agents**", None);
+    let marks: Vec<crate::Mark> = (chat.message(1).blocks.iter())
+        .flat_map(crate::Block::spans)
+        .flat_map(|span| span.marks.clone())
+        .collect();
+    let room = crate::Mark::RoomMention;
+    let expected = [
+        room(crate::RoomMention::Channel),
+        room(crate::RoomMention::All),
+        room(crate::RoomMention::Here),
+        room(crate::RoomMention::Agents),
+        crate::Mark::Bold,
+    ];
+    assert_eq!(marks, expected);
+}

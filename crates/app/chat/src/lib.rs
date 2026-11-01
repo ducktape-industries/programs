@@ -81,8 +81,8 @@ pub use gate::message_key;
 pub use linked::{copied, copy_id, foreign_name};
 pub use live::typing_room;
 pub use message::{
-    Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, Span, every_block,
-    list_item, parse_message,
+    Block, Citation, CitationSource, EveryBlock, ListMarker, Mark, Notice, RoomMention, Span,
+    every_block, list_item, parse_message,
 };
 pub use program::Chat;
 pub use queries::{replies_after, roots_below, text_search_after};

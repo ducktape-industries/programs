@@ -327,6 +327,23 @@ the same walk and places, but a page holds at most `page.limit` meant messages, 
 `unread`, `meant`, `first` and `rows` are of those alone, so a room busy with posts that do not
 call the reader fills no page. No view reads it now: desk-view reads `Asks`.
 
+## Room mentions
+
+A typed `@channel`, `@all`, `@here` or `@agents`, as a post or an edit resolves typed names and
+before any account's name, is stored as `Mark::RoomMention(RoomMention)`, never as an account's
+mention, so it is no tag in harness's one-agent wake rule. `@channel` and `@all` call every person
+in the room: `notice::why` answers `Why::RoomMention` for an account that listens to the room or
+is in it (`Followed::room`, from when it came in), in a thread as well, unless it turned the room
+`Off`; a cut to `Mentions` keeps it. `@here` calls the same people only while they are in the app
+as it arrives: `why`'s `reader_in_app` says so, chat-view's notifier passes it for what arrives
+while the app at the screen runs, a host that tells many accounts (`crates/pushd`) never does, and
+a count (`Unread`, `ReadCounts` and the queries built on them), which can't tell, counts it as
+`@channel`. `@agents` calls no person: a top-level post with it relates each agent (a program
+account) that listens to the room, holds a seat there or owns it, and relates to it in no other
+way, as `agents` (`attributed::AGENTS`), and harness wakes every agent such a post from a person
+reaches, each once (harness README). `Query::Concerned` names the room's posters, owner and members for a
+message that calls its people, in a thread as well.
+
 ## Who hears a room
 
 Each account chooses what a room tells it: every message (`Listen`), or what `SetNotices` cuts it

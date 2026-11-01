@@ -62,6 +62,11 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   `emoji`) and sends chat's `AddEmoji`, whose refusal shows under the name.
   The picker's search finds custom names first, and `:` at a word's start in
   the composer offers them in the mention menu, a pick writing `:name:`.
+- Room mentions (`compose.rs`): after `@` the mention menu offers `@channel`,
+  `@all`, `@here` and `@agents` ahead of the people, each with whom it calls,
+  and a pick writes the word, which chat stores as a room mention (chat
+  README, Room mentions). A message draws one as a mention pill with no
+  account behind it.
 - Sender profiles: tapping a phone message’s avatar or author name opens that
   account’s identity profile, in the room and its thread. Message-body taps stay
   in the room; long presses keep their message actions. The author name keeps
@@ -441,10 +446,12 @@ manifest declares `recipient`, `recipient.list` streams the accounts, and each o
 its own (`Reader`) whose queries, store and notices go through `recipient.call` in its name, signed
 with that account's reader key (identity's `AddReaderKey`). A room that grew is read once:
 `Query::Concerned` names whom its new messages may concern, only those readers ask and tell, and
-every other reader only moves past the room's new head. With no `recipient.list` (the app, for the
+every other reader only moves past the room's new head. An `@here` reaches a reader only from the app at the screen, for what arrives after that run first
+read the room (`reader_in_app`); a recipient's reader never passes it. With no `recipient.list` (the app, for the
 person at the screen) it is one reader, as before.
 
-A notice's title is the sender and why (`<sender> mentioned you`), its body the message,
+A notice's title is the sender and why (`<sender> mentioned you`, `<sender> mentioned @channel`),
+its body the message,
 its link the message. Timeline tags remain `@peer` or `#channel`; thread tags append
 `/thread/<root>`, so reading one place withdraws only that place's notices.
 

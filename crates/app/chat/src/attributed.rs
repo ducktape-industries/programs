@@ -7,9 +7,11 @@ use ::program::{Error, ExecCtx, QueryCtx, Reply, unexpected_reply};
 use attribution::{Actor, Object, Reason, Relation, Update};
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::listen::{listeners, watchers};
+use crate::listen::{listeners, room_agents, watchers};
 use crate::state::{MENTIONED, PARTICIPANTS, message};
-use crate::{AccountNumber, Block, Mark, MsgRow, Principal, dm_peers, foreign_dm_peers};
+use crate::{
+    AccountNumber, Block, Mark, MsgRow, Principal, RoomMention, dm_peers, foreign_dm_peers,
+};
 
 pub const MESSAGE: &str = "message";
 pub const DIRECT: &str = "direct";
@@ -18,6 +20,7 @@ pub const THREAD: &str = "thread";
 pub const LISTEN: &str = "listen";
 // each account watching the message's channel for a wait that it relates to in no other way
 pub const WATCH: &str = "watch";
+pub const AGENTS: &str = "agents";
 pub const NOTICE: &str = "notice";
 pub const REACTION: &str = "reaction";
 
@@ -35,6 +38,22 @@ pub(crate) fn mentioned(blocks: &[Block]) -> impl Iterator<Item = AccountNumber>
             Mark::Mention(Principal::Account(number)) => Some(*number),
             _ => None,
         })
+}
+
+pub fn room_mentions(blocks: &[Block]) -> impl Iterator<Item = RoomMention> + '_ {
+    crate::every_block(blocks)
+        .flat_map(Block::spans)
+        .flat_map(|span| &span.marks)
+        .filter_map(|mark| match mark {
+            Mark::RoomMention(mention) => Some(*mention),
+            _ => None,
+        })
+}
+
+pub fn calls_agents(row: &MsgRow) -> bool {
+    let top_level = row.thread.is_none();
+    let calls = room_mentions(&row.blocks).any(RoomMention::wakes_agents);
+    top_level && calls
 }
 
 fn thread_before(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNumber>, Error> {
@@ -65,6 +84,7 @@ pub fn relations(
     row: &MsgRow,
     thread: &[AccountNumber],
     listeners: &[AccountNumber],
+    agents: &[AccountNumber],
     watchers: &[AccountNumber],
 ) -> Vec<Relation> {
     if row.deleted {
@@ -91,6 +111,14 @@ pub fn relations(
             }
             if let Some((account, _)) = foreign_dm_peers(&row.channel_id) {
                 held.insert((account, Reason::Defined(DIRECT.into())));
+            }
+            if calls_agents(row) {
+                for number in agents {
+                    let related = held.iter().any(|(account, _)| account == number);
+                    if !related {
+                        held.insert((*number, Reason::Defined(AGENTS.into())));
+                    }
+                }
             }
             for number in listeners {
                 let related = held.iter().any(|(account, _)| account == number);
@@ -129,8 +157,13 @@ pub(crate) fn report(
     let thread = thread_before(ctx, row)?;
     let listening = listeners(ctx, row)?;
     let watching = watchers(ctx, row)?;
-    let after = relations(row, &thread, &listening, &watching);
-    let before = old.map(|old| relations(old, &thread, &listening, &watching));
+    let either_calls_agents = calls_agents(row) || old.is_some_and(calls_agents);
+    let agents = match either_calls_agents {
+        true => room_agents(ctx, row)?,
+        false => Vec::new(),
+    };
+    let after = relations(row, &thread, &listening, &agents, &watching);
+    let before = old.map(|old| relations(old, &thread, &listening, &agents, &watching));
     let unrelated = after.is_empty() && before.is_none_or(|before| before.is_empty());
     if unrelated {
         return Ok(());

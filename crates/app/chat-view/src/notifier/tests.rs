@@ -225,7 +225,7 @@ impl World {
                                 meant: unread
                                     .iter()
                                     .filter(|row| {
-                                        notification_reason(row, account, &followed, choice)
+                                        notification_reason(row, account, &followed, choice, true)
                                             .is_some()
                                     })
                                     .count() as u64,
@@ -250,7 +250,8 @@ impl World {
                                 .filter(|row| row.channel_id == channel_id)
                                 .filter(|row| row.seq > since && row.seq <= head)
                                 .filter(|row| {
-                                    notification_reason(row, account, &followed, choice).is_some()
+                                    notification_reason(row, account, &followed, choice, true)
+                                        .is_some()
                                 })
                                 .count();
                             chat::UnreadCount {
@@ -349,8 +350,9 @@ fn what_is_meant_for_me_and_why() {
     let chain = "testnet-0a1b2c3d";
     let me = Mark::Mention(Principal::Account(3));
     let nowhere = Followed::default();
-    let why =
-        |row: &MsgRow, followed: &Followed| notification_reason(row, 3, followed, Choice::Default);
+    let why = |row: &MsgRow, followed: &Followed| {
+        notification_reason(row, 3, followed, Choice::Default, false)
+    };
 
     let mention = row("design", 7, 5, said("@me", vec![me.clone()]));
     assert_eq!(why(&mention, &nowhere), Some(Why::Mention));
@@ -413,8 +415,9 @@ fn a_choice_goes_over_where_i_am() {
     let mine = reply("design", 12, 5, 10, said("done", vec![]));
     let mention = row("design", 12, 5, said("@me", vec![me]));
     let direct = row("dm-3-5", 12, 5, said("hi", vec![]));
-    let why =
-        |row: &MsgRow, followed: &Followed, choice| notification_reason(row, 3, followed, choice);
+    let why = |row: &MsgRow, followed: &Followed, choice| {
+        notification_reason(row, 3, followed, choice, false)
+    };
 
     let every = Choice::Every;
     assert_eq!(why(&plain, &nowhere, every), Some(Why::Room));
@@ -1237,4 +1240,78 @@ fn a_message_landing_with_its_rooms_archive_raises_nothing() {
         .collect();
     assert_eq!(tags, ["#General"], "a banner raised for an archived room");
     assert_eq!(notifier.host().requests::<NotifySeen>(), ["#General"]);
+}
+
+#[test]
+fn a_room_mention_calls_whoever_is_in_the_room_and_here_only_from_the_app() {
+    let names = Names::default();
+    let there = Followed {
+        room: Some(0),
+        threads: Vec::new(),
+    };
+    let nowhere = Followed::default();
+    let called = |mention: chat::RoomMention| {
+        let word = format!("@{}", mention.word());
+        row(
+            "design",
+            12,
+            5,
+            said(&word, vec![Mark::RoomMention(mention)]),
+        )
+    };
+    let why = |row: &MsgRow, followed: &Followed, choice, in_app| {
+        notification_reason(row, 3, followed, choice, in_app)
+    };
+    let mentions = Choice::Cut(Notices::Mentions);
+    let off = Choice::Cut(Notices::Off);
+    let at_channel = Why::RoomMention(chat::RoomMention::Channel);
+    let channel = called(chat::RoomMention::Channel);
+    assert_eq!(why(&channel, &there, mentions, false), Some(at_channel));
+    assert_eq!(why(&channel, &nowhere, mentions, false), None);
+    assert_eq!(why(&channel, &there, off, true), None);
+    let post = notice(
+        &channel,
+        at_channel,
+        3,
+        "design",
+        "testnet-0a1b2c3d",
+        &names,
+    );
+    assert_eq!(post.title, "account 5 mentioned @channel");
+
+    let at_here = Why::RoomMention(chat::RoomMention::Here);
+    let here = called(chat::RoomMention::Here);
+    assert_eq!(why(&here, &there, mentions, true), Some(at_here));
+    assert_eq!(why(&here, &there, mentions, false), None);
+    assert_eq!(why(&here, &there, Choice::Default, false), Some(Why::Room));
+    let agents = called(chat::RoomMention::Agents);
+    assert_eq!(why(&agents, &there, mentions, true), None);
+}
+
+#[test]
+fn here_reaches_the_reader_at_the_screen_only_for_what_arrives_while_it_runs() {
+    let there = Followed {
+        room: Some(0),
+        threads: Vec::new(),
+    };
+    let here = |seq| {
+        let marks = vec![Mark::RoomMention(chat::RoomMention::Here)];
+        row("design", seq, 5, said("@here", marks))
+    };
+    let rows = [here(11), here(12)];
+    let told = |reader: &Reader| {
+        let meant = reader.meant_rows("design", &rows, (0, 12), 3, &there);
+        (meant.into_iter())
+            .map(|(row, why)| (row.seq, why))
+            .collect::<Vec<_>>()
+    };
+    let at_screen = Reader {
+        at_screen: true,
+        in_app_since: Some(BTreeMap::from([("design".to_owned(), 11)])),
+        ..Reader::default()
+    };
+    let at_here = Why::RoomMention(chat::RoomMention::Here);
+    assert_eq!(told(&at_screen), [(11, Why::Room), (12, at_here)]);
+    let recipient = Reader::default();
+    assert_eq!(told(&recipient), [(11, Why::Room), (12, Why::Room)]);
 }

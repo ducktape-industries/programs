@@ -372,7 +372,7 @@ fn draft_spans(spans: &[Span]) -> String {
                     Mark::Bold => format!("**{text}**"),
                     Mark::Italic => italic(&text, bold),
                     Mark::Link(url) => format!("[{text}]({url})"),
-                    Mark::Mention(_) | Mark::Citation(_) => text,
+                    Mark::Mention(_) | Mark::Citation(_) | Mark::RoomMention(_) => text,
                     Mark::Code => code(&text),
                 };
             }
@@ -440,6 +440,7 @@ pub fn styled_spans(spans: &[Span], names: &Names) -> Vec<ChatSpan> {
         let mention = span.marks.iter().find_map(|mark| match mark {
             Mark::Mention(Principal::Account(account)) => Some(account.to_string()),
             Mark::Mention(_) => Some(String::new()),
+            Mark::RoomMention(_) => Some(String::new()),
             _ => None,
         });
         let bold = span.marks.contains(&Mark::Bold);

@@ -28,6 +28,69 @@ pub enum Mark {
     /// an inline code span: rendered mono, never parsed further.
     Code,
     Citation(String),
+    /// a call to a room's people or agents: `@channel`, `@all`, `@here` or `@agents`.
+    RoomMention(RoomMention),
+}
+
+/// whom a room mention calls in its room.
+#[derive(
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+    Serialize,
+    Deserialize,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomMention {
+    /// `@channel`: every person in the room.
+    Channel,
+    /// `@all`: every person in the room, as `@channel`.
+    All,
+    /// `@here`: every person in the room who is in the app as it arrives.
+    Here,
+    /// `@agents`: every agent in the room, woken by a top-level post.
+    Agents,
+}
+
+impl RoomMention {
+    pub const EVERY: [RoomMention; 4] = [
+        RoomMention::Channel,
+        RoomMention::All,
+        RoomMention::Here,
+        RoomMention::Agents,
+    ];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            RoomMention::Channel => "channel",
+            RoomMention::All => "all",
+            RoomMention::Here => "here",
+            RoomMention::Agents => "agents",
+        }
+    }
+
+    pub fn named(word: &str) -> Option<RoomMention> {
+        RoomMention::EVERY
+            .into_iter()
+            .find(|mention| mention.word() == word)
+    }
+
+    pub fn reaches_people(self, reader_in_app: bool) -> bool {
+        match self {
+            RoomMention::Channel | RoomMention::All => true,
+            RoomMention::Here => reader_in_app,
+            RoomMention::Agents => false,
+        }
+    }
+
+    pub fn wakes_agents(self) -> bool {
+        self == RoomMention::Agents
+    }
 }
 
 /// a run of text with uniform marks.
