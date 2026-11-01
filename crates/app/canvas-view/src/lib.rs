@@ -18,9 +18,12 @@ use crate::room::{Command, Found, Input, Room, Unread, Written};
 pub const ROOM: &str = "main";
 pub const ROOMS: &str = "wss://live.grida.co/room/";
 pub const FOLDER: &str = "/shared/grida/";
+pub const EXTENSION: &str = "grida";
 
 #[derive(Default, Serialize, Deserialize)]
 pub struct Canvas {
+    #[serde(default)]
+    room: String,
     #[serde(skip)]
     page: WebHandle,
     #[serde(skip)]
@@ -39,13 +42,20 @@ impl View for Canvas {
         "A shared Grida canvas, each room's document kept as a file in files.";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
+        Capability::Host,
         Capability::Web,
         Capability::Program,
         Capability::Op,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(480.);
+    const OPENS: &'static [&'static str] = &[EXTENSION];
 
     fn attach(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.follow::<HostRoute>((), |view, route, cx| match route {
+            Ok(route) => view.routed(&route, cx),
+            Err(refusal) => cx.log_refused("the canvases opened here", &refusal),
+        })
+        .detach();
         cx.follow::<Changes<files::Files>>((), |view, change, cx| match change {
             Ok(_) => view.every_room(|| Input::FilesChanged, cx),
             Err(refusal) => cx.log_refused("the files' changes", &refusal),
@@ -66,15 +76,16 @@ impl View for Canvas {
 
 impl Render for Canvas {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        web("grida", format!("https://grida.co/canvas?room={ROOM}"))
-            .track(&self.page)
-            .serves(
-                [ROOMS],
-                cx.listener(|view: &mut Canvas, socket: &PageSocket, _, cx| {
-                    view.socket(socket, cx)
-                }),
-            )
-            .size_full()
+        web(
+            "grida",
+            format!("https://grida.co/canvas?room={}", self.room()),
+        )
+        .track(&self.page)
+        .serves(
+            [ROOMS],
+            cx.listener(|view: &mut Canvas, socket: &PageSocket, _, cx| view.socket(socket, cx)),
+        )
+        .size_full()
     }
 }
 
@@ -83,15 +94,67 @@ pub fn room_of(url: &str) -> Option<String> {
     let room = tail.split(['?', '#']).next()?.trim_end_matches('/');
     let named = !room.is_empty();
     let plain = (room.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-    let names_a_file = named && plain;
+    let elsewhere = room.strip_prefix('_').map(|hex| unhex(hex).is_some());
+    let names_a_file = named && plain && elsewhere.unwrap_or(true);
     names_a_file.then(|| room.to_owned())
 }
 
 pub fn path_of(room: &str) -> String {
-    format!("{FOLDER}{room}.json")
+    match room.strip_prefix('_').and_then(unhex) {
+        Some(path) => path,
+        None => format!("{FOLDER}{room}.{EXTENSION}"),
+    }
+}
+
+pub fn room_at(path: &str) -> Option<String> {
+    let suffix = format!(".{EXTENSION}");
+    let stem = (path.strip_prefix(FOLDER)).and_then(|name| name.strip_suffix(suffix.as_str()));
+    let plain = |stem: &str| {
+        let named = !stem.is_empty() && !stem.starts_with('_');
+        named && (stem.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    };
+    match stem {
+        Some(stem) if plain(stem) => Some(stem.to_owned()),
+        _ => (path.starts_with('/') && path.ends_with(suffix.as_str())).then(|| {
+            let hex: String = path.bytes().map(|byte| format!("{byte:02x}")).collect();
+            format!("_{hex}")
+        }),
+    }
+}
+
+fn unhex(hex: &str) -> Option<String> {
+    let lower = hex
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    if !lower || !hex.len().is_multiple_of(2) {
+        return None;
+    }
+    let pairs = (0..hex.len()).step_by(2);
+    let bytes: Option<Vec<u8>> = pairs
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).ok())
+        .collect();
+    let path = String::from_utf8(bytes?).ok()?;
+    (room_at(&path)? == format!("_{hex}")).then_some(path)
 }
 
 impl Canvas {
+    fn room(&self) -> &str {
+        match self.room.is_empty() {
+            true => ROOM,
+            false => &self.room,
+        }
+    }
+
+    fn routed(&mut self, route: &str, cx: &mut Context<Self>) {
+        match room_at(route.trim()) {
+            Some(room) => {
+                self.room = room;
+                cx.notify();
+            }
+            None => cx.host().log(format!("{route} is no canvas file")),
+        }
+    }
+
     fn socket(&mut self, socket: &PageSocket, cx: &mut Context<Self>) {
         match &socket.event {
             SocketEvent::Opened { url } => self.opened(socket.socket, url, cx),
@@ -101,7 +164,8 @@ impl Canvas {
     }
 
     fn opened(&mut self, socket: u32, url: &str, cx: &mut Context<Self>) {
-        let Some(room) = room_of(url) else {
+        let reached = |room: &String| !room.starts_with('_') || room == self.room();
+        let Some(room) = room_of(url).filter(reached) else {
             self.page.close(socket);
             cx.notify();
             return;

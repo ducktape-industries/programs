@@ -720,6 +720,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
         const ICON: &'static str = "icons/hammer.svg";
         const TINT: Tint = Tint::Orange;
         const GROUP: &'static str = "Monitor";
+        const OPENS: &'static [&'static str] = &["grida", "md"];
         const CAPABILITIES: &'static [Capability] = &[Capability::Clock, Capability::Program];
         const MIN_WINDOW_WIDTH: Rems = design::rem(560.);
         const WINDOW_WIDTH: Option<Rems> = Some(design::rem(1180.));
@@ -736,7 +737,7 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         std::str::from_utf8(&bytes).unwrap(),
         format!(
-            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor",
+            "ducktape.view.manifest\nApp\nWords\nclock,program,\n560\n{}\n\nicons/hammer.svg\norange\n1180\n\n13\nMonitor\ngrida,md,",
             wire::WIRE_LEVEL
         )
     );
@@ -755,6 +756,10 @@ fn the_manifest_bytes_are_what_the_view_trait_says() {
     assert_eq!(
         wire::manifest::group(std::str::from_utf8(&bytes).unwrap()).as_deref(),
         Some("Monitor")
+    );
+    assert_eq!(
+        wire::manifest::opens(std::str::from_utf8(&bytes).unwrap()),
+        ["grida", "md"]
     );
     assert_eq!((&*manifest.name, &*manifest.description), ("App", "Words"));
     assert_eq!(<UniformProbe as View>::MIN_WINDOW_WIDTH, design::rem(480.));
@@ -787,6 +792,7 @@ const fn manifested(min_width: Rems, width: Option<Rems>) -> crate::Manifested {
         width,
         hosts: &[],
         group: "",
+        opens: &[],
     }
 }
 

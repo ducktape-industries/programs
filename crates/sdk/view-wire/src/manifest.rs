@@ -10,7 +10,7 @@ pub const MANIFEST_SECTION: &str = "ducktape.view.manifest";
 /// The manifest's lines, in order: what `export_view!` writes and
 /// [`Manifest::parse`] reads, listed in `tests/golden/schema.txt` so a
 /// line added or moved moves [`crate::WIRE_ID`] like any other shape.
-pub const LINES: [&str; 13] = [
+pub const LINES: [&str; 14] = [
     "ducktape.view.manifest",
     "name",
     "description",
@@ -24,6 +24,7 @@ pub const LINES: [&str; 13] = [
     "hosts",
     "root",
     "group",
+    "opens",
 ];
 
 /// Crosses the wire as `blob.manifest`'s answer, so its shape is in
@@ -173,6 +174,30 @@ pub const fn is_group(group: &str) -> bool {
     !has_control(group)
 }
 
+pub fn opens(text: &str) -> Vec<String> {
+    let listed = text
+        .split('\n')
+        .nth(13)
+        .and_then(comma_terminated_items)
+        .unwrap_or_default();
+    match listed.iter().all(|extension| is_extension(extension)) {
+        true => listed.into_iter().map(str::to_owned).collect(),
+        false => Vec::new(),
+    }
+}
+
+pub const fn is_extension(extension: &str) -> bool {
+    let bytes = extension.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if !matches!(bytes[i], b'a'..=b'z' | b'0'..=b'9') {
+            return false;
+        }
+        i += 1;
+    }
+    !bytes.is_empty()
+}
+
 pub const fn is_icon(icon: &str) -> bool {
     icon.is_empty() || (crate::safe_asset_path(icon) && !has_control(icon))
 }
@@ -218,6 +243,11 @@ pub fn read_sizes_root(bytes: &[u8]) -> Option<u32> {
 #[cfg(feature = "manifest")]
 pub fn read_group(bytes: &[u8]) -> Option<String> {
     manifest_section_text(bytes).and_then(group)
+}
+
+#[cfg(feature = "manifest")]
+pub fn read_opens(bytes: &[u8]) -> Vec<String> {
+    manifest_section_text(bytes).map(opens).unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]
@@ -640,6 +670,27 @@ mod tests {
         assert!(!is_host(&long));
         assert!(is_host(&long[..253]));
         assert!(is_host("xn--bcher-kva.example"));
+    }
+
+    #[test]
+    fn a_manifest_lists_the_extensions_its_view_opens() {
+        let base = "ducktape.view.manifest\nApp\n\n\n480\n24\n\n\nnone\n\n\n13\nMonitor";
+        assert_eq!(opens(&format!("{base}\ngrida,md,")), ["grida", "md"]);
+        assert!(opens(base).is_empty());
+        assert!(opens(&format!("{base}\n")).is_empty());
+        for unreadable in [
+            "grida", "Grida,", ".grida,", "gri da,", "grida,,", "tar.gz,",
+        ] {
+            assert!(
+                opens(&format!("{base}\n{unreadable}")).is_empty(),
+                "{unreadable:?}"
+            );
+        }
+        assert!(Manifest::parse(&format!("{base}\ngrida,")).is_some());
+        assert_eq!(
+            group(&format!("{base}\ngrida,")).as_deref(),
+            Some("Monitor")
+        );
     }
 
     #[test]

@@ -148,6 +148,7 @@ pub struct Manifested {
     pub width: Option<Rems>,
     pub hosts: &'static [&'static str],
     pub group: &'static str,
+    pub opens: &'static [&'static str],
 }
 
 impl Manifested {
@@ -162,6 +163,7 @@ impl Manifested {
             width: V::WINDOW_WIDTH,
             hosts: V::HOSTS,
             group: V::GROUP,
+            opens: V::OPENS,
         }
     }
 
@@ -176,6 +178,7 @@ impl Manifested {
             width: None,
             hosts: N::HOSTS,
             group: "",
+            opens: &[],
         }
     }
 
@@ -206,12 +209,18 @@ impl Manifested {
             len += self.hosts[i].len() + 1;
             i += 1;
         }
-        len + 1 + digits(crate::design::ROOT as u32) + 1 + self.group.len()
+        len += 1 + digits(crate::design::ROOT as u32) + 1 + self.group.len() + 1;
+        let mut i = 0;
+        while i < self.opens.len() {
+            len += self.opens[i].len() + 1;
+            i += 1;
+        }
+        len
     }
 
     // The manifest text (`view_wire::manifest`: header, name, description,
     // capabilities, min width, [`wire::WIRE_LEVEL`], an empty line 7, icon,
-    // tint, width, hosts, root, group), at compile time: a window width
+    // tint, width, hosts, root, group, opens), at compile time: a window width
     // under the min width, an icon that is not an asset path
     // ([`wire::manifest::is_icon`]) or a group on more than one line fails
     // the build.
@@ -273,6 +282,17 @@ impl Manifested {
         );
         at = put(&mut out, at, b"\n");
         at = put(&mut out, at, self.group.as_bytes());
+        at = put(&mut out, at, b"\n");
+        let mut i = 0;
+        while i < self.opens.len() {
+            assert!(
+                wire::manifest::is_extension(self.opens[i]),
+                "OPENS lists file extensions in lowercase letters and digits (grida)"
+            );
+            at = put(&mut out, at, self.opens[i].as_bytes());
+            at = put(&mut out, at, b",");
+            i += 1;
+        }
         assert!(at == N);
         out
     }
@@ -283,13 +303,13 @@ pub const fn manifest_len<V: View>() -> usize {
     Manifested::of_view::<V>().encoded_len()
 }
 
-const _: () = assert!(wire::manifest::LINES.len() == 13);
+const _: () = assert!(wire::manifest::LINES.len() == 14);
 
 // The manifest text of a view ([`Manifested::bytes`]), from what its
 // [`View`] impl says: [`View::NAME`], [`View::DESCRIPTION`],
 // [`View::CAPABILITIES`], [`View::MIN_WINDOW_WIDTH`],
 // [`View::ICON`], [`View::TINT`], [`View::WINDOW_WIDTH`], [`View::HOSTS`],
-// [`View::GROUP`].
+// [`View::GROUP`], [`View::OPENS`].
 pub const fn manifest_bytes<V: View, const N: usize>() -> [u8; N] {
     Manifested::of_view::<V>().bytes()
 }
