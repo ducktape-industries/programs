@@ -60,7 +60,8 @@ fn a_bare_host_opens_as_https_and_words_open_nothing() {
         "example",
         "ftp://example.com",
         "a..b",
-        "duck://duckpond-725bcad1/chat/general",
+        "duck://",
+        "duck://user@duckpond-725bcad1/egress/share/",
         "https://user:pass@example.com/",
         "http://user@localhost/",
     ] {
@@ -70,6 +71,10 @@ fn a_bare_host_opens_as_https_and_words_open_nothing() {
             "{words}"
         );
     }
+    assert_eq!(
+        classify("duck://duckpond-725bcad1/egress/share/index.html"),
+        open("duck://duckpond-725bcad1/egress/share/index.html")
+    );
     assert_eq!(shown("https://example.com/a?b", true), "example.com");
     assert_eq!(
         shown("https://example.com/a?b", false),

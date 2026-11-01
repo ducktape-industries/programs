@@ -1,11 +1,13 @@
-//! What the address bar makes of what is typed: an address a page opens, an http one off this
-//! machine, which no page opens, or words that are no address. There is no search.
+//! What the address bar makes of what is typed: an address a page opens (https, a duck link, or
+//! http on this machine), an http one off this machine, which no page opens, or words that are no
+//! address. There is no search.
 use serde::{Deserialize, Serialize};
 
 /// What typed text is to the address bar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Address {
-    /// An address a page opens: https, or http on this machine, with no user name or password.
+    /// An address a page opens: https, a duck link, or http on this machine, with no user name
+    /// or password.
     Open(String),
     /// An http address off this machine, which no page opens.
     NotHttps(String),
@@ -25,6 +27,13 @@ pub fn classify(typed: &str) -> Address {
             (true, _) => Address::NotAnAddress(typed.to_owned()),
             (false, true) => Address::Open(typed.to_owned()),
             (false, false) => Address::NotHttps(typed.to_owned()),
+        };
+    }
+    if let Some(rest) = lower.strip_prefix("duck://") {
+        let names_a_network = !host_part(rest).is_empty();
+        return match (names_a_user(rest), names_a_network) {
+            (false, true) => Address::Open(typed.to_owned()),
+            _ => Address::NotAnAddress(typed.to_owned()),
         };
     }
     if let Some(rest) = lower.strip_prefix("https://") {
