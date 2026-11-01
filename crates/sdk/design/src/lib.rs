@@ -134,6 +134,12 @@ pub mod type_scale {
     }
 }
 
+pub mod weight {
+    pub const REGULAR: f64 = 400.;
+    pub const MEDIUM: f64 = 500.;
+    pub const STRONG: f64 = 500.;
+}
+
 pub const ROOT: f64 = type_scale::BODY;
 
 /// Where a layout changes shape, in logical px of the body a view is laid
@@ -271,9 +277,9 @@ pub mod height {
 /// One sRGB color as the wire carries it: `[r, g, b, a]` in `0.0..=1.0`.
 pub type Color = [f32; 4];
 
-/// The named colors of one appearance, the Quiet set (eddy's pick, J-806):
-/// cool neutral greys, a sidebar one step off the window, one indigo for
-/// focus, links and the primary action, and the four status tones.
+/// The named colors of one appearance, the shell's calm set: warm-neutral
+/// greys, a sidebar one step off the window (not ink), ink itself as the
+/// accent for what is chosen, and the four status tones.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
     /// the sidebar rail: one step off the window, like any surface
@@ -339,26 +345,26 @@ const fn wash(value: u32, alpha: f32) -> Color {
 }
 
 pub const LIGHT: Palette = Palette {
-    sidebar: hex(0xF7F7F8),
-    sidebar_foreground: hex(0x1C1C21),
-    sidebar_muted: hex(0x6B6B76),
-    sidebar_raised: hex(0xE9E9EE),
-    sidebar_border: hex(0xE4E4E7),
+    sidebar: hex(0xF5F5F3),
+    sidebar_foreground: hex(0x111111),
+    sidebar_muted: hex(0x6B6B6B),
+    sidebar_raised: hex(0xEFEFED),
+    sidebar_border: hex(0xE6E6E6),
     background: hex(0xFFFFFF),
-    surface: hex(0xF7F7F8),
-    surface_raised: hex(0xEFEFF2),
-    code: wash(0x1C1C21, 0.06),
-    border: hex(0xE4E4E7),
-    border_strong: hex(0xD4D4D8),
-    foreground: hex(0x1C1C21),
-    muted: hex(0x6B6B76),
-    faint: hex(0xA1A1AA),
-    accent: hex(0x5E6AD2),
-    accent_soft: hex(0xE8EAFB),
-    accent_foreground: hex(0x1C1C21),
-    primary: hex(0x5E6AD2),
+    surface: hex(0xF5F5F3),
+    surface_raised: hex(0xEFEFED),
+    code: wash(0x111111, 0.08),
+    border: hex(0xE6E6E6),
+    border_strong: hex(0xCFCFCF),
+    foreground: hex(0x111111),
+    muted: hex(0x6B6B6B),
+    faint: hex(0xA3A3A3),
+    accent: hex(0x111111),
+    accent_soft: hex(0xEFEFED),
+    accent_foreground: hex(0x111111),
+    primary: hex(0x111111),
     primary_foreground: hex(0xFFFFFF),
-    link: hex(0x4F5BC4),
+    link: hex(0x111111),
     success: hex(0x2E7D32),
     success_soft: hex(0xE6F2E7),
     warning: hex(0xB4700F),
@@ -370,34 +376,34 @@ pub const LIGHT: Palette = Palette {
 };
 
 pub const DARK: Palette = Palette {
-    sidebar: hex(0x151518),
-    sidebar_foreground: hex(0xEDEDF0),
-    sidebar_muted: hex(0x8A8A96),
-    sidebar_raised: hex(0x26262D),
-    sidebar_border: hex(0x26262C),
-    background: hex(0x0F0F11),
-    surface: hex(0x151518),
-    surface_raised: hex(0x1F1F24),
-    code: wash(0xEDEDF0, 0.08),
-    border: hex(0x26262C),
-    border_strong: hex(0x3A3A42),
-    foreground: hex(0xEDEDF0),
-    muted: hex(0x8A8A96),
-    faint: hex(0x63636E),
-    accent: hex(0x8B93F0),
-    accent_soft: hex(0x2A2D4A),
-    accent_foreground: hex(0xEDEDF0),
-    primary: hex(0x8B93F0),
-    primary_foreground: hex(0x0B0B10),
-    link: hex(0x9EA5F4),
+    sidebar: hex(0x2D2D2D),
+    sidebar_foreground: hex(0xD5D5D5),
+    sidebar_muted: hex(0x9D9D9D),
+    sidebar_raised: hex(0x333333),
+    sidebar_border: hex(0x3A3A3A),
+    background: hex(0x262626),
+    surface: hex(0x2D2D2D),
+    surface_raised: hex(0x333333),
+    code: wash(0xD5D5D5, 0.12),
+    border: hex(0x3A3A3A),
+    border_strong: hex(0x494949),
+    foreground: hex(0xD5D5D5),
+    muted: hex(0x9D9D9D),
+    faint: hex(0x7A7A7A),
+    accent: hex(0xD5D5D5),
+    accent_soft: hex(0x333333),
+    accent_foreground: hex(0xD5D5D5),
+    primary: hex(0xD5D5D5),
+    primary_foreground: hex(0x262626),
+    link: hex(0xD5D5D5),
     success: hex(0x70C593),
-    success_soft: hex(0x1F3328),
+    success_soft: hex(0x35463C),
     warning: hex(0xEABB69),
-    warning_soft: hex(0x3A311F),
+    warning_soft: hex(0x4D4433),
     danger: hex(0xFF877C),
-    danger_soft: hex(0x3F2523),
+    danger_soft: hex(0x513937),
     agent: hex(0xB49EFA),
-    agent_soft: hex(0x2E2840),
+    agent_soft: hex(0x423E50),
 };
 
 /// The palette of an appearance.

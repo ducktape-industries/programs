@@ -80,6 +80,15 @@ pub mod text {
     pub const MONO: Rems = rem(::design::type_scale::MONO);
 }
 
+/// [`weight`](::design::weight) as weights an element takes.
+pub mod weight {
+    use crate::FontWeight;
+
+    pub const REGULAR: FontWeight = FontWeight(::design::weight::REGULAR as f32);
+    pub const MEDIUM: FontWeight = FontWeight(::design::weight::MEDIUM as f32);
+    pub const STRONG: FontWeight = FontWeight(::design::weight::STRONG as f32);
+}
+
 /// [`height`] as sizes an element takes.
 pub mod size {
     use super::rem;

@@ -2,7 +2,7 @@
 //! and ladders so an HTML artboard draws with the numbers a view draws with.
 use super::{Face, Ladder, POINTER, ROOT, TOUCH, Type};
 use crate::Rems;
-use ::design::{DARK, LIGHT, Palette, css, height, radius, spacing, type_scale, width};
+use ::design::{DARK, LIGHT, Palette, css, height, radius, spacing, type_scale, weight, width};
 
 const COMMITTED: &str = include_str!("../../web/kit-tokens.css");
 
@@ -184,6 +184,17 @@ fn fixed() -> Vec<(String, String)> {
         .collect()
 }
 
+fn weights() -> Vec<(String, String)> {
+    [
+        ("weight-regular", weight::REGULAR),
+        ("weight-medium", weight::MEDIUM),
+        ("weight-strong", weight::STRONG),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), number(value)))
+    .collect()
+}
+
 fn block(selector: &str, vars: impl IntoIterator<Item = (String, String)>) -> String {
     let lines: String = vars
         .into_iter()
@@ -202,7 +213,7 @@ fn named_colors(palette: &Palette) -> Vec<(String, String)> {
 fn generated() -> String {
     [
         format!("/* Generated from programs crates/sdk/design and crates/sdk/view/src/design.rs by `{REGENERATE}`. */\n"),
-        block(":root", fixed()),
+        block(":root", fixed().into_iter().chain(weights())),
         block(":root, [data-theme=\"light\"]", named_colors(&LIGHT)),
         block("[data-theme=\"dark\"]", named_colors(&DARK)),
         block(":root, [data-ladder=\"pointer\"]", ladder(&POINTER)),

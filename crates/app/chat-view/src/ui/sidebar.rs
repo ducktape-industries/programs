@@ -457,7 +457,7 @@ fn section_title(id: impl Into<ElementId>, label: &str, theme: &Theme) -> Statef
         .pt(design::space::SM)
         .pb(design::space::XXS)
         .text_size(design::text::BODY)
-        .font_weight(view::FontWeight::SEMIBOLD)
+        .font_weight(design::weight::STRONG)
         .text_color(theme.sidebar_foreground)
         .child(div().flex_1().child(label.to_owned()))
 }
@@ -694,7 +694,7 @@ fn channel_button(
         .child(
             div()
                 .truncate()
-                .when(strong, |name| name.font_weight(view::FontWeight::SEMIBOLD))
+                .when(strong, |name| name.font_weight(design::weight::STRONG))
                 .child(name.to_owned()),
         )
         .when(!about.is_empty(), |named| {
@@ -826,7 +826,7 @@ fn dm_button(
                 .flex_1()
                 .truncate()
                 .when(unread || selected, |name| {
-                    name.font_weight(view::FontWeight::SEMIBOLD)
+                    name.font_weight(design::weight::STRONG)
                 })
                 .text_color(if unread || selected {
                     theme.sidebar_foreground
