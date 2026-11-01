@@ -4,7 +4,7 @@ use super::kept::{codes, done};
 use super::network::served;
 use super::*;
 use crate::schema::tests::listed;
-use crate::state::{OPEN_BY_AGENT, newest_first};
+use crate::state::{EVERY_THREAD_SWEPT, OPEN_BY_AGENT, THREADS, newest_first};
 
 fn bind(world: &World, channel: &str) -> u64 {
     let room = chat::Op::CreateChannel {
@@ -81,6 +81,16 @@ fn from_before_the_index(chain: &MockChain, agent: AccountNumber, threads: &[u64
         host.state
             .remove(&OPEN_BY_AGENT.key(&(agent, newest_first(*thread))));
     }
+    host.state.remove(&EVERY_THREAD_SWEPT.key());
+}
+
+fn miscounted(chain: &MockChain, thread: u64, open_calls: u32) {
+    let host = chain.host(PROGRAM);
+    let mut host = host.borrow_mut();
+    let key = THREADS.key(&thread);
+    let mut row: ThreadRow = abi::decode(&host.state[&key]).unwrap();
+    row.open_calls = open_calls;
+    host.state.insert(key, abi::encode(&row));
 }
 
 #[test]
@@ -176,4 +186,42 @@ fn conversations_open_before_the_index_are_listed_once_new_harness_code_first_ru
     listed(chain, &codes(b"2"));
     world.mention("m2", "still there?");
     assert_eq!(pages(&world, None, None), [vec![side, canonical]]);
+}
+
+#[test]
+fn new_harness_code_reads_every_conversation_once_and_then_only_the_open_ones() {
+    let mut world = world();
+    world.chain.seat::<Programs>(programs::PROGRAM);
+    listed(&world.chain, &codes(b"1"));
+    served(&world.chain);
+    let world = world;
+    let chain = &world.chain;
+    world.opened("m1", "hello", Some(WINDOW));
+    chain.at(3, 0);
+    done(chain);
+    let side = bind(&world, "side");
+    close(&world, side);
+    miscounted(chain, side, 2);
+    chain.at(4, 0);
+    listed(chain, &codes(b"2"));
+    world.mention("m2", "still there?");
+    assert_eq!(
+        row(&world, side).open_calls,
+        2,
+        "once every conversation was read, new code reads no closed one"
+    );
+    chain.at(5, 0);
+    done(chain);
+    chain
+        .host(PROGRAM)
+        .borrow_mut()
+        .state
+        .remove(&EVERY_THREAD_SWEPT.key());
+    listed(chain, &codes(b"3"));
+    world.mention("m3", "and now?");
+    assert_eq!(
+        row(&world, side).open_calls,
+        0,
+        "new code on a network not yet read whole reads every conversation"
+    );
 }

@@ -216,7 +216,10 @@ agent defaults. Switching back is another model change, not rollback of external
 first, each with its topic, tally, kept model and that model's window, 20 a page unless
 the page names a limit. Every page holds only conversations of that status: harness
 keeps the open ones apart (`open-by-agent/`, written as one opens, dropped as it closes,
-and filled for those already open as new harness code first runs), so a page of open
+and filled for those already open as new harness code first runs on a network whose
+conversations it has not yet read whole: `every-thread-swept` marks that read, after which
+new code's first run reads only the open ones and those still asking, listening, awaiting a
+write or holding an open call (`with-open-calls/`)), so a page of open
 ones never reads the closed history. harness-view draws an agent's conversations, their
 models, meters and window waits from it.
 `Query::LastTurn { thread }` answers the block of a conversation's newest turn, its

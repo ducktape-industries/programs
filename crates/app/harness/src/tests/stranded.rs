@@ -686,3 +686,38 @@ fn a_lost_gather_projection_preserves_completed_outcomes_and_ignores_its_late_re
     assert_eq!(results(chain, thread, "g"), 1);
     assert_eq!(thread_row(chain, thread).open_calls, 0);
 }
+
+#[test]
+fn a_closed_idle_conversation_s_call_an_update_cut_off_is_settled_after_the_whole_read() {
+    let world = listed_world();
+    let chain = &world.chain;
+    let stuck = world.opened("m1", "read it later", Some(WINDOW));
+    chain.at(3, 0);
+    let input = json!({ "path": "/shared/notes.md", "detach": true });
+    model_says(
+        chain,
+        json!([tool_use("r1", "files_read", input)]),
+        "tool_use",
+    );
+    chain.at(4, 0);
+    model_says(
+        chain,
+        json!([{ "type": "text", "text": "Reading." }]),
+        "end_turn",
+    );
+    assert_eq!(thread_row(chain, stuck).asking, Asking::Idle);
+    assert_eq!(state(chain, stuck, "r1"), CallState::Relaying);
+    let close = Op::Close { thread: stuck };
+    chain.submit(signed(ADA), PROGRAM, &close).unwrap();
+    chain.cancel_parked(PROGRAM);
+    updated(chain, 6);
+    world.mention("m2", "a fresh start");
+    for height in 7..=9 {
+        chain.at(height, 0);
+        let_call_run(chain, "r1");
+    }
+    let after = state(chain, stuck, "r1");
+    let settled = matches!(after, CallState::Done { .. });
+    assert!(settled, "{after:?}");
+    assert_eq!(thread_row(chain, stuck).open_calls, 0);
+}

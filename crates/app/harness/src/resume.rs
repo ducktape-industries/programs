@@ -13,8 +13,9 @@ use crate::conversations::{binding, conversation};
 use crate::routes;
 use crate::schema::code_of;
 use crate::state::{
-    ASKED, AWAITED, Awaited, CALLS, DROPPED, FLIGHTS, FRAMES, Flight, MODEL_FAILURES, PARTIALS,
-    REPORTING, REPORTS, RETRIES, RUNNING, Retry, STREAMING, THREADS, WATCHES,
+    ASKED, AWAITED, Awaited, CALLS, DROPPED, EVERY_THREAD_SWEPT, FLIGHTS, FRAMES, Flight,
+    MODEL_FAILURES, OPEN_BY_AGENT, PARTIALS, REPORTING, REPORTS, RETRIES, RUNNING, Retry,
+    STREAMING, THREADS, WATCHES, WITH_OPEN_CALLS,
 };
 use crate::tools::Write;
 use crate::turns::{append, bound, conclude, converse, give_up, say, settle};
@@ -601,6 +602,24 @@ async fn repace(ctx: &Ctx, id: u64) {
     RETRIES.put(ctx, &id, &paced);
 }
 
+fn could_be_under_way(ctx: &QueryCtx) -> Result<Vec<u64>, Error> {
+    let open = OPEN_BY_AGENT
+        .all(ctx)?
+        .into_iter()
+        .map(|(_, newest)| u64::MAX - newest);
+    let asking = FLIGHTS.all(ctx)?.into_iter().map(|(id, _)| id);
+    let listening = STREAMING.all(ctx)?.into_iter().map(|((id, _), _)| id);
+    let awaiting = AWAITED.all(ctx)?.into_iter().map(|((id, _), _)| id);
+    let calling = WITH_OPEN_CALLS.all(ctx)?.into_iter();
+    let threads: std::collections::BTreeSet<u64> = open
+        .chain(asking)
+        .chain(listening)
+        .chain(awaiting)
+        .chain(calling)
+        .collect();
+    Ok(threads.into_iter().collect())
+}
+
 async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     let Ok(code) = code_of(ctx, &ctx.env().program) else {
         return Ok(None);
@@ -612,27 +631,38 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
     }
     let since = ctx.env().height;
     crate::providers::forget_unreported(ctx)?;
+    let every_thread_swept = EVERY_THREAD_SWEPT.get(ctx)?.unwrap_or(false);
+    let threads: Vec<u64> = match every_thread_swept {
+        true => could_be_under_way(ctx)?,
+        false => THREADS.all(ctx)?.into_iter().map(|(id, _)| id).collect(),
+    };
     let mut fronts = crate::kept::Fronts::default();
     let mut wakes = Vec::new();
-    for (id, _) in THREADS.all(ctx)? {
+    for id in threads {
         if crate::external::is_external(ctx, id) {
             continue;
         }
         adopt(ctx, id)?;
         let mut row = thread(ctx, id)?;
-        row.open_calls = CALLS
-            .scan(ctx, CALLS.prefix_of(&id))?
-            .into_iter()
-            .filter(|(_, call)| {
-                matches!(
-                    call.state,
-                    CallState::Showing | CallState::Relaying | CallState::Writing
-                )
-            })
-            .count()
-            .try_into()
-            .unwrap_or(u32::MAX);
-        THREADS.put(ctx, &id, &row);
+        if !every_thread_swept {
+            row.open_calls = CALLS
+                .scan(ctx, CALLS.prefix_of(&id))?
+                .into_iter()
+                .filter(|(_, call)| {
+                    matches!(
+                        call.state,
+                        CallState::Showing | CallState::Relaying | CallState::Writing
+                    )
+                })
+                .count()
+                .try_into()
+                .unwrap_or(u32::MAX);
+            match row.open_calls {
+                0 => WITH_OPEN_CALLS.remove(ctx, &id),
+                _ => WITH_OPEN_CALLS.insert(ctx, &id),
+            }
+            THREADS.put(ctx, &id, &row);
+        }
         crate::kept::switched(ctx, &mut fronts, &row)?;
         crate::sessions::switched(ctx, &row);
         let before = FLIGHTS
@@ -645,6 +675,7 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
             wakes.push(wake(id));
         }
     }
+    EVERY_THREAD_SWEPT.put(ctx, &true);
     RUNNING.put(ctx, &(code, since));
     let next = since.saturating_add(1);
     all(wakes

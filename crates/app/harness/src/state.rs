@@ -118,6 +118,8 @@ pub const AWAITED: Map<(u64, String), Awaited> = Map::new("awaited/");
 pub const STREAMING: Map<(u64, u64), Flight> = Map::new("streaming/");
 // the harness code that runs, and the block harness first ran it at (`resume::switched`)
 pub const RUNNING: Item<(BlobId, u64)> = Item::new("running");
+pub const EVERY_THREAD_SWEPT: Item<bool> = Item::new("every-thread-swept");
+pub const WITH_OPEN_CALLS: Set<u64> = Set::new("with-open-calls/");
 pub const ROUTES: Map<u64, crate::Route> = Map::new("route/");
 // the account each thread's latest model call went to, and who answered it
 pub const PICKS: Map<u64, Pick> = Map::new("picked/");
@@ -542,6 +544,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     AWAITED.table(),
     STREAMING.table(),
     RUNNING.table(),
+    EVERY_THREAD_SWEPT.table(),
     ROUTES.table(),
     PICKS.table(),
     PLACED.table(),

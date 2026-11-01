@@ -9,7 +9,9 @@ use abi::role::reads;
 use serde_json::Value;
 
 use crate::agents::{running, thread};
-use crate::state::{AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS};
+use crate::state::{
+    AWAITED, CALL_POSITIONS, CALLS, FRAMES, LIVE, Live, SHOWN, THREADS, WITH_OPEN_CALLS,
+};
 use crate::tools::{self, Resolved, Run, Seat, Show, Undo, Write};
 use crate::turns::{append, converse, say_with};
 use crate::watches;
@@ -129,7 +131,7 @@ pub(crate) fn place(
             ..row
         },
         None => {
-            thread.open_calls += 1;
+            one_more_open(ctx, thread);
             CallRow {
                 thread: thread.id,
                 id: call.to_owned(),
@@ -349,9 +351,23 @@ fn voided(ctx: &ExecCtx, id: u64, call: &str) -> Result<(), Error> {
 
 pub(crate) fn release(ctx: &ExecCtx, id: u64) -> Result<Settled, Error> {
     let mut owner = thread(ctx, id)?;
-    owner.open_calls = owner.open_calls.saturating_sub(1);
+    one_fewer_open(ctx, &mut owner);
     THREADS.put(ctx, &id, &owner);
     Ok(Settled::default())
+}
+
+fn one_more_open(ctx: &ExecCtx, owner: &mut ThreadRow) {
+    owner.open_calls += 1;
+    if owner.open_calls == 1 {
+        WITH_OPEN_CALLS.insert(ctx, &owner.id);
+    }
+}
+
+fn one_fewer_open(ctx: &ExecCtx, owner: &mut ThreadRow) {
+    owner.open_calls = owner.open_calls.saturating_sub(1);
+    if owner.open_calls == 0 {
+        WITH_OPEN_CALLS.remove(ctx, &owner.id);
+    }
 }
 
 pub(crate) fn waited_open(ctx: &ExecCtx, id: u64) -> Result<bool, Error> {
@@ -582,7 +598,7 @@ fn opened_showing(
 ) -> Result<(), Error> {
     let mut owner = thread(ctx, id)?;
     crate::usage::tools::started(ctx, &owner, call, tool)?;
-    owner.open_calls += 1;
+    one_more_open(ctx, &mut owner);
     THREADS.put(ctx, &id, &owner);
     let row = CallRow {
         thread: id,
@@ -1240,7 +1256,7 @@ async fn finished(
     CALLS.put(ctx, &key, &row);
     let mut owner = thread(ctx, id)?;
     crate::usage::tools::finished(ctx, &owner, call, &row.tool, failed)?;
-    owner.open_calls = owner.open_calls.saturating_sub(1);
+    one_fewer_open(ctx, &mut owner);
     THREADS.put(ctx, &id, &owner);
     WAITED.remove(ctx, &key);
     let quiet = QUIET.has(ctx, &key);

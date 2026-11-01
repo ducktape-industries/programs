@@ -10032,6 +10032,10 @@
                 "(BlobId, u64)"
               ],
               [
+                "every-thread-swept",
+                "bool"
+              ],
+              [
                 "route/",
                 "Route"
               ],
