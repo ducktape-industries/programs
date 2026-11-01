@@ -858,7 +858,7 @@ fn a_forge_grep_with_mixed_spans_judges_each_file_s_last_lines_in_that_file_alon
 }
 
 #[test]
-fn a_review_from_a_conversation_other_than_the_one_bound_to_its_change_room_is_refused_naming_it() {
+fn a_review_lands_from_any_conversation_of_the_agent_while_another_is_bound_to_its_change_room() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "open a change", Some(WINDOW));
@@ -873,14 +873,10 @@ fn a_review_from_a_conversation_other_than_the_one_bound_to_its_change_room_is_r
         },
     };
     let room: u64 = abi::decode(&chain.submit(signed(ADA), PROGRAM, &bind).unwrap()).unwrap();
+    assert_ne!(room, thread);
     let comment = json!({ "repo": "notes", "number": n, "body": "Looks fine." });
     turn(chain, 9, &[("o2", "forge_change_comment", comment)]);
-    let text = refusal(chain, thread, "o2");
-    let named = format!(
-        "is bound to conversation {room} of agent {}: review that change",
-        world.agent
-    );
-    assert!(text.contains(&named), "{text}");
+    super::schedule::quiet(chain, thread, "o2");
     let asked = forge::Query::Change {
         repo: "notes".into(),
         n,
@@ -889,7 +885,12 @@ fn a_review_from_a_conversation_other_than_the_one_bound_to_its_change_room_is_r
     let forge::Reply::Change { reviews, .. } = chain.query(forge::PROGRAM, &asked).unwrap() else {
         panic!("a change answers Change")
     };
-    assert!(reviews.items.is_empty(), "{:?}", reviews.items);
+    let landed: Vec<&str> = reviews
+        .items
+        .iter()
+        .map(|row| row.draft.body.as_str())
+        .collect();
+    assert_eq!(landed, ["Looks fine."]);
 }
 
 #[test]

@@ -503,15 +503,11 @@ pub(crate) fn in_place(
     places.extend(also(ctx, row.id)?);
     let mut also: Option<Vec<String>> = None;
     for write in writes {
-        if let Some(room) = reviewed_in(ctx, write) {
-            held_elsewhere(ctx, row, &room, None, "review that change")?;
-            continue;
-        }
         let Some((channel, thread, posting)) = written_in(ctx, write) else {
             continue;
         };
         if posting {
-            held_elsewhere(ctx, row, &channel, thread, "post there")?;
+            held_elsewhere(ctx, row, &channel, thread)?;
         }
         if places.is_empty() || places.iter().any(|place| place.channel() == channel) {
             continue;
@@ -549,7 +545,6 @@ fn held_elsewhere(
     row: &ThreadRow,
     channel: &str,
     thread: Option<u64>,
-    what: &str,
 ) -> Result<(), Error> {
     let whole = Place::Channel {
         channel: channel.to_owned(),
@@ -581,7 +576,7 @@ fn held_elsewhere(
         .find(|place| place.key() == key)
         .map_or(key, Place::words);
     Err(wrong_state(format!(
-        "{place} is bound to conversation {} of agent {}: {what} from that conversation, not from conversation {}",
+        "{place} is bound to conversation {} of agent {}: post there from that conversation, not from conversation {}",
         bound.id, row.agent, row.id
     )))
 }
@@ -598,28 +593,6 @@ fn root_of(ctx: &QueryCtx, agent: AccountNumber, channel: &str, seq: u64) -> u64
         _ => None,
     };
     opened.and_then(|row| row.thread).unwrap_or(seq)
-}
-
-fn reviewed_in(ctx: &QueryCtx, write: &crate::tools::Write) -> Option<String> {
-    if write.target == forge::PROGRAM {
-        return review_room(&write.payload);
-    }
-    if write.target != ctx.env().program {
-        return None;
-    }
-    match abi::decode(&write.payload).ok()? {
-        crate::Op::Book {
-            target, payload, ..
-        } if target == forge::PROGRAM => review_room(&payload),
-        _ => None,
-    }
-}
-
-fn review_room(payload: &[u8]) -> Option<String> {
-    match abi::decode(payload).ok()? {
-        forge::Op::ReviewSubmit { repo, n, .. } => Some(forge::room_of(&repo, n)),
-        _ => None,
-    }
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
