@@ -31,6 +31,17 @@ impl Program for Chat {
     const RETURNS: &'static [::program::schema::Return] =
         <Op as ::program::tools::Described>::RETURNS;
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;
+    const FLUSHES: &'static [&'static str] = &[
+        "Post",
+        "PostMessage",
+        "PostAlsoInChannel",
+        "EditMessage",
+        "DeleteMessage",
+        "AddReaction",
+        "RemoveReaction",
+        "Listen",
+        "SetNotices",
+    ];
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         let sender = ctx.sender()?;

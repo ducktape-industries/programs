@@ -55,7 +55,9 @@ where
     P::Reply: borsh::BorshSchema,
 {
     let Some(folder) = std::env::args_os().nth(1).map(std::path::PathBuf::from) else {
-        eprintln!("usage: interface FOLDER (writes interface.schema and interface.tools there)");
+        eprintln!(
+            "usage: interface FOLDER (writes interface.schema, interface.tools and interface.flushes there)"
+        );
         return std::process::ExitCode::FAILURE;
     };
     match write_sections::<P>(&folder) {
@@ -75,7 +77,12 @@ where
 {
     let (schema, tools) = sections::<P>()?;
     std::fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    for (name, bytes) in [("interface.schema", schema), ("interface.tools", tools)] {
+    let flushes = program::schema::flushes::<P>();
+    for (name, bytes) in [
+        ("interface.schema", schema),
+        ("interface.tools", tools),
+        ("interface.flushes", flushes),
+    ] {
         let path = folder.join(name);
         std::fs::write(&path, bytes).map_err(|error| format!("{}: {error}", path.display()))?;
     }

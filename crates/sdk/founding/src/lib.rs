@@ -34,6 +34,7 @@ pub const NOTIFY_SECTION: &str = "ducktape.notify";
 pub const SCHEMA_SECTION: &str = program::schema::SECTION;
 pub const SOURCE_SECTION: &str = program::source::SECTION;
 pub const TOOLS_SECTION: &str = program::tools::SECTION;
+pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
 pub const FOUNDING: &str = include_str!("../founding.toml");
@@ -153,6 +154,7 @@ pub fn pack(release: &Path, program: &str, source: Option<&Source>) -> Result<Ve
         describe: &read(release, &format!("{stem}.describe"), "wasm")?,
         schema: &read(release, program, "schema")?,
         tools: &read(release, program, "tools")?,
+        flushes: &read(release, program, "flushes")?,
         notify: notify.as_deref(),
         source,
     })
@@ -170,6 +172,7 @@ pub struct Parts<'a> {
     pub describe: &'a [u8],
     pub schema: &'a [u8],
     pub tools: &'a [u8],
+    pub flushes: &'a [u8],
     pub notify: Option<&'a [u8]>,
     pub source: Option<&'a Source>,
 }
@@ -182,6 +185,10 @@ pub fn pack_parts(parts: &Parts) -> Result<Vec<u8>> {
     packed = embed_describe(&packed, parts.describe)?;
     packed = embed_schema(&packed, parts.schema)?;
     packed = embed_tools(&packed, parts.tools)?;
+    let flushes_any = !parts.flushes.is_empty();
+    if flushes_any {
+        packed = embed_section(&packed, FLUSHES_SECTION, parts.flushes)?;
+    }
     if let Some(notifier) = parts.notify {
         packed = embed_notify(&packed, notifier)?;
     }

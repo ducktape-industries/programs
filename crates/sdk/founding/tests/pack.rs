@@ -29,6 +29,7 @@ fn parts(dir: &Path) -> Vec<OsString> {
         ("--describe", "chat.describe.wasm"),
         ("--schema", "chat.schema"),
         ("--tools", "chat.tools"),
+        ("--flushes", "chat.flushes"),
     ];
     named
         .into_iter()

@@ -149,6 +149,16 @@ the program implements `Described` for by hand, gathered as
 `Tools::of::<Ops, Query>()`. A retired variant is deleted (below), so
 neither section lists it.
 
+`const FLUSHES: &'static [&'static str]` in `impl Program` names the op
+variants a node shows once it predicts them, before their block: founding's
+`schemas` writes their tags as `<program>.flushes`, and a founding packs them
+as the `ducktape.flushes` section, one byte per tag, left out when there are
+none. A program built outside this repository writes the same tags as
+`interface.flushes` from its `examples/interface.rs`, and `tools/pack.sh` packs
+them with `pack --flushes`. A node's flushed layer holds only those frames' writes over the
+confirmed state; a watch socket on it (`/v1/watch/<program>?flushed`, core
+README) hears such a frame at once and of its block only what differs.
+
 harness's `network_schema` reads both sections of the code a program runs.
 With no program it lists every program that runs with its `about`; with a
 program, its index (each op and query by name with its description); with an

@@ -56,7 +56,8 @@ wasm build --locked --target wasm32-unknown-unknown --release --target-dir "$tar
 python3 "$sdk/tools/check-describe-abi.py" "$target/describe/$release/$stem.wasm"
 (cd "$root" && "$CARGO" run --locked -q --target-dir "$target/native" -p "$program" --example interface -- "$target/interface")
 set -- --code "$target/program/$release/$stem.wasm" --describe "$target/describe/$release/$stem.wasm" \
-    --schema "$target/interface/interface.schema" --tools "$target/interface/interface.tools"
+    --schema "$target/interface/interface.schema" --tools "$target/interface/interface.tools" \
+    --flushes "$target/interface/interface.flushes"
 
 if [ -n "$view_crate" ]; then
     described=$(package_and_root "$view_crate")

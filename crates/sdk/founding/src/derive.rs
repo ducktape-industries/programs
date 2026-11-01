@@ -230,7 +230,7 @@ pub fn interfaces(programs: &[String]) -> String {
         })
         .collect();
     format!(
-        "fn interface(program: &str) -> Option<(BorshSchemaContainer, Tools)> {{\n    let interface = match program {{\n{arms}        _ => return None,\n    }};\n    Some(interface)\n}}\n"
+        "fn interface(program: &str) -> Option<Interface> {{\n    let interface = match program {{\n{arms}        _ => return None,\n    }};\n    Some(interface)\n}}\n"
     )
 }
 

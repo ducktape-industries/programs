@@ -32,6 +32,8 @@ pub trait Program {
 
     const TABLES: &'static [crate::schema::Table] = &[];
 
+    const FLUSHES: &'static [&'static str] = &[];
+
     fn tools() -> crate::tools::Tools {
         crate::tools::Tools::default()
     }

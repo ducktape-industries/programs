@@ -123,6 +123,37 @@ fn variants(definitions: &BTreeMap<Declaration, Definition>, op: &str) -> Vec<St
     }
 }
 
+pub fn flushes<P: Program>() -> Vec<u8>
+where
+    P::Op: BorshSchema,
+{
+    let program = P::NAME;
+    let mut definitions = BTreeMap::new();
+    P::Op::add_definitions_recursively(&mut definitions);
+    let tags: Vec<(i64, String)> = match definitions.get(&P::Op::declaration()) {
+        Some(Definition::Enum { variants, .. }) => variants
+            .iter()
+            .map(|(tag, name, _)| (*tag, name.clone()))
+            .collect(),
+        _ => Vec::new(),
+    };
+    P::FLUSHES
+        .iter()
+        .map(|op| {
+            let tag = tags
+                .iter()
+                .find(|(_, name)| name == op)
+                .map(|(tag, _)| *tag);
+            let Some(tag) = tag else {
+                panic!("{program} flushes its op {op}, and its Op has no variant {op}");
+            };
+            u8::try_from(tag).unwrap_or_else(|_| {
+                panic!("{program} flushes its op {op}, whose tag {tag} is no byte")
+            })
+        })
+        .collect()
+}
+
 pub fn interface<P: Program>() -> BorshSchemaContainer
 where
     P::Op: BorshSchema,
@@ -209,6 +240,53 @@ mod tests {
         fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
             Ok(())
         }
+    }
+
+    struct Flushing;
+
+    impl Program for Flushing {
+        const NAME: &'static str = "flushing";
+        type Op = Op;
+        type Query = ();
+        type Reply = ();
+        const FLUSHES: &'static [&'static str] = &["Cancel"];
+
+        fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    struct Misflushed;
+
+    impl Program for Misflushed {
+        const NAME: &'static str = "misflushed";
+        type Op = Op;
+        type Query = ();
+        type Reply = ();
+        const FLUSHES: &'static [&'static str] = &["Cancle"];
+
+        fn query(_: &QueryCtx, (): ()) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_ops_a_program_flushes_are_their_tags_and_a_flush_of_no_variant_fails() {
+        let mut definitions = BTreeMap::new();
+        Op::add_definitions_recursively(&mut definitions);
+        let Some(Definition::Enum { variants, .. }) = definitions.get(&Op::declaration()) else {
+            panic!("the scheduler's op is an enum");
+        };
+        let cancel = variants
+            .iter()
+            .find(|(_, name, _)| name == "Cancel")
+            .map(|(tag, _, _)| *tag as u8);
+        assert_eq!(
+            flushes::<Flushing>(),
+            cancel.into_iter().collect::<Vec<_>>()
+        );
+        assert!(flushes::<Timer>().is_empty());
+        assert!(std::panic::catch_unwind(flushes::<Misflushed>).is_err());
     }
 
     struct Quiet;
