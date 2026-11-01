@@ -1560,6 +1560,13 @@ pub enum Query {
         conversations: Vec<u64>,
         page: PageRequest,
     },
+    #[tool_query(description = "One picture a conversation keeps, read and scaled for `wire` off the block path: harness asks `$reads` for it before the first request that shows the picture, and keeps the image as the part blob each later request splices. It answers the borsh of what the model is shown (the image's label, media type and base64 data, or the words said in its place), not as a Reply.", example = examples::look)]
+    Look {
+        thread: u64,
+        seq: u64,
+        index: u64,
+        wire: Wire,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -2031,6 +2038,7 @@ fn query_variants_only_append() {
             "ProviderModels",
             "ChannelTallies",
             "ThreadPlaces",
+            "Look",
         ]
     );
 }

@@ -634,7 +634,8 @@ async fn switched(ctx: &Ctx) -> Result<Option<u64>, Error> {
             .is_none_or(|flight| flight.made < since);
         let listened = !STREAMING.scan(ctx, STREAMING.prefix_of(&id))?.is_empty();
         let unfinished = row.open_calls > 0;
-        let woken = (row.asking != Asking::Idle && before) || listened || unfinished;
+        let looking = crate::state::LOOKING.get(ctx, &id)?.is_some();
+        let woken = (row.asking != Asking::Idle && before) || listened || unfinished || looking;
         if woken {
             wakes.push(wake(id));
         }

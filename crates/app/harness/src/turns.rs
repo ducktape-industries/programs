@@ -13,7 +13,7 @@ use crate::agents::{Agent, manual, opening_files, running, thread};
 use crate::calls::{Placed, place, refusal, run_call, take_back_showing};
 use crate::conversations::{binding, retire};
 use crate::listening::seed;
-use crate::pictures::{self, Looks, Picture};
+use crate::pictures::{self, Looks, Picture, Tried, Unshown};
 use crate::providers::{self, Reach};
 use crate::resume::{self, Failure};
 use crate::routes::{self, Picked};
@@ -939,6 +939,10 @@ enum Step {
         spec: resources::Spec,
         agent: abi::role::identity::AccountNumber,
     },
+    Look {
+        wire: Wire,
+        unshown: Vec<Unshown>,
+    },
 }
 
 impl Step {
@@ -947,7 +951,7 @@ impl Step {
             Step::Learn { asked, .. } | Step::Compact { asked, .. } | Step::Ask { asked, .. } => {
                 Some(asked)
             }
-            Step::Again(_) | Step::Place { .. } => None,
+            Step::Again(_) | Step::Place { .. } | Step::Look { .. } => None,
         }
     }
 }
@@ -1012,6 +1016,7 @@ async fn take_step(ctx: &Ctx, id: u64, step: Step) -> Result<Calls, Error> {
         Step::Ask { asked, upto, parts } => return ask(ctx, id, asked, upto, parts).await,
         Step::Again(failure) => resume::again(ctx, id, failure).await?,
         Step::Place { spec, agent } => routes::place(ctx, id, agent, spec).await?,
+        Step::Look { wire, unshown } => pictures::show(ctx, id, wire, unshown).await?,
     }
     Ok(Vec::new())
 }
@@ -1021,8 +1026,12 @@ async fn drive(ctx: &Ctx, id: u64, calls: Calls) -> Result<(), Error> {
         .into_iter()
         .map(|(index, call)| Box::pin(work(ctx, id, Work::Call(index, call))))
         .collect();
+    let mut tried = Tried::new();
     loop {
-        if let Some(step) = claim(ctx, id)? {
+        if let Some(step) = claim(ctx, id, &tried)? {
+            if let Step::Look { unshown, .. } = &step {
+                tried.extend(unshown.iter().map(|at| (at.seq, at.index)));
+            }
             pending.push(Box::pin(work(ctx, id, Work::Step(step))));
         }
         if pending.is_empty() {
@@ -1055,7 +1064,7 @@ fn may_ask(thread: &ThreadRow) -> bool {
     !thread.closed && idle && thread.due()
 }
 
-fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
+fn claim(ctx: &ExecCtx, id: u64, tried: &Tried) -> Result<Option<Step>, Error> {
     let mut thread = thread(ctx, id)?;
     // a paused turn that ended without its continuation (given up, refused) lets its held input go
     let left_held = thread.asking == Asking::Idle && !thread.paused() && thread.held > 0;
@@ -1088,12 +1097,17 @@ fn claim(ctx: &ExecCtx, id: u64) -> Result<Option<Step>, Error> {
         crate::public_activity::clear_tools(ctx, id)?;
         crate::network_context::tell(ctx, &mut thread)?;
     }
-    let step = plan(ctx, &mut thread, &agent)?;
+    let step = plan(ctx, &mut thread, &agent, tried)?;
     THREADS.put(ctx, &id, &thread);
     Ok(step)
 }
 
-fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<Step>, Error> {
+fn plan(
+    ctx: &ExecCtx,
+    thread: &mut ThreadRow,
+    agent: &Agent,
+    tried: &Tried,
+) -> Result<Option<Step>, Error> {
     let (configured, pin, compaction_instruction, tool_continuation, compact_source) =
         crate::model_change::configured(ctx, thread, agent)?;
     if crate::model_change::blocked(ctx, thread.id)? {
@@ -1175,6 +1189,14 @@ fn plan(ctx: &ExecCtx, thread: &mut ThreadRow, agent: &Agent) -> Result<Option<S
     };
     let window = model.window.tokens();
     reseal(ctx, thread, &asked)?;
+    if pictures::looking(ctx, thread.id)? {
+        return Ok(None);
+    }
+    let unshown = pictures::unshown(ctx, thread, asked.wire, tried)?;
+    if !unshown.is_empty() {
+        let wire = asked.wire;
+        return Ok(Some(Step::Look { wire, unshown }));
+    }
     let mut system = opening_files(ctx, snapshot, &pin.opens_with);
     system.extend(config.paragraphs());
     let bound = binding(ctx, thread)?;

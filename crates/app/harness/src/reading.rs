@@ -131,6 +131,9 @@ fn answered_here(ctx: &QueryCtx, payload: &[u8]) -> Result<Vec<u8>, Error> {
         crate::Query::Tool { .. } | crate::Query::Replied { .. } => Err(invalid(
             "a tool call's answer is read by the conversation that made it, not from inside another tool call",
         )),
+        crate::Query::Look { .. } => Err(invalid(
+            "a picture is read for the request that shows it, not from inside a tool call",
+        )),
         query => <crate::Harness as ::program::Program>::answer(ctx, query),
     }
 }

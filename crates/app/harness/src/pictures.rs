@@ -1,21 +1,25 @@
 //! What an agent sees: each image a message it hears carries, or `image_view` opens, kept as where
-//! files holds it by the frame it came with, read and scaled once, when a request first shows it,
-//! into a part blob later requests splice; or, where the model can't take it, a sentence saying why.
+//! files holds it by the frame it came with, read and scaled once through `$reads` before a request
+//! first shows it, into a part blob later requests splice; or, where the model can't take it, words.
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
 use ::image::{DynamicImage, ImageFormat, Rgb, RgbImage, codecs::jpeg::JpegEncoder};
-use ::program::{BlobId, Error, ExecCtx, HashKind, code};
+use ::program::{BlobId, Ctx, Error, ExecCtx, HashKind, QueryCtx, Range, all, code};
+use abi::role::reads;
 use base64::Engine;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files::{EntryInfo, Node};
 
 use crate::calls::refusal;
-use crate::state::{CALL_PICTURES, HELD_PICTURES, HIDDEN, PICTURE_PARTS, PICTURES, WITHHELD};
+use crate::state::{
+    CALL_PICTURES, HELD_PICTURES, HIDDEN, LOOKING, PICTURE_PARTS, PICTURE_WORDS, PICTURES, RUNNING,
+    THREADS, WITHHELD,
+};
 use crate::tools::files::{read_all, resolved, stat};
 use crate::turns::held_on;
-use crate::{Frame, PART, Wire, wire};
+use crate::{Frame, PART, ThreadRow, Wire, wire};
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Picture {
@@ -47,6 +51,13 @@ pub struct PicturePart {
     pub part: BlobId,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct PictureWords {
+    pub wire: Wire,
+    pub index: u64,
+    pub text: String,
+}
+
 pub(crate) enum Look {
     Image {
         label: String,
@@ -57,6 +68,13 @@ pub(crate) enum Look {
 }
 
 pub(crate) type Looks = BTreeMap<u64, Vec<Look>>;
+
+pub(crate) type Tried = BTreeSet<(u64, u64)>;
+
+pub(crate) struct Unshown {
+    pub seq: u64,
+    pub index: u64,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Format {
@@ -316,6 +334,173 @@ pub(crate) fn looks(
     Ok(looks)
 }
 
+// whether a Look of this conversation's pictures is still out: one this code made within the
+// blocks `$reads` waits; an older one is let go
+pub(crate) fn looking(ctx: &ExecCtx, thread: u64) -> Result<bool, Error> {
+    let Some(made) = LOOKING.get(ctx, &thread)? else {
+        return Ok(false);
+    };
+    let since = RUNNING.get(ctx)?.map_or(0, |(_, since)| since);
+    let live = made >= since && ctx.env().height <= made.saturating_add(reads::WAIT);
+    if !live {
+        LOOKING.remove(ctx, &thread);
+    }
+    Ok(live)
+}
+
+// the pictures of the frames a request reads afresh that keep neither a part nor words for `wire`,
+// but those this drive asked for already
+pub(crate) fn unshown(
+    ctx: &ExecCtx,
+    thread: &ThreadRow,
+    wire: Wire,
+    tried: &Tried,
+) -> Result<Vec<Unshown>, Error> {
+    let hidden = HIDDEN.get(ctx, &thread.id)?.map(|hidden| hidden.through);
+    let whole = PICTURES.prefix_of(&thread.id);
+    let range = Range::new(PICTURES.key(&(thread.id, thread.tail_from)), whole.end);
+    let mut unshown = Vec::new();
+    for ((_, seq), pictures) in PICTURES.scan(ctx, range)? {
+        let refused = hidden.is_some_and(|through| seq <= through);
+        if refused || WITHHELD.has(ctx, &(thread.id, seq)) {
+            continue;
+        }
+        let key = (thread.id, seq);
+        let parts = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
+        let words = PICTURE_WORDS.get(ctx, &key)?.unwrap_or_default();
+        for index in (0u64..).take(pictures.len()) {
+            let imaged = parts
+                .iter()
+                .any(|part| part.wire == wire && part.index == index);
+            let said = words
+                .iter()
+                .any(|kept| kept.wire == wire && kept.index == index);
+            if !imaged && !said && !tried.contains(&(seq, index)) {
+                unshown.push(Unshown { seq, index });
+            }
+        }
+    }
+    Ok(unshown)
+}
+
+// each picture read and scaled off the block path, `$reads` asking harness `Look`, and what it
+// answers kept: the image as the part every request that shows it splices, else its words
+pub(crate) async fn show(
+    ctx: &Ctx,
+    thread: u64,
+    wire: Wire,
+    unshown: Vec<Unshown>,
+) -> Result<(), Error> {
+    LOOKING.put(ctx, &thread, &ctx.env().height);
+    let program = ctx.env().program.clone();
+    let mut tickets = Vec::new();
+    let mut calls = Vec::new();
+    for at in &unshown {
+        let query = crate::Query::Look {
+            thread,
+            seq: at.seq,
+            index: at.index,
+            wire,
+        };
+        let asked = reads::Op::Read {
+            target: program.clone(),
+            query: abi::encode(&query),
+        };
+        let mut call = ctx.call_raw(reads::PROGRAM, abi::encode(&asked));
+        tickets.push(call.ticket());
+        calls.push(call);
+    }
+    let answers = all(calls).await;
+    for ((at, ticket), answered) in unshown.iter().zip(tickets).zip(answers) {
+        let read = answered.and_then(|bytes| {
+            abi::decode::<reads::Read>(&bytes).map_err(::program::kernel::error_from)
+        });
+        if let Some(seen) = read.ok().and_then(|read| held(ctx, &read)) {
+            keep_seen(ctx, thread, wire, at, seen)?;
+        }
+        if let Ok(ticket) = ticket {
+            ctx.blob_release_lines(::program::kernel::read_line(ticket));
+        }
+    }
+    LOOKING.remove(ctx, &thread);
+    Ok(())
+}
+
+fn held(ctx: &ExecCtx, read: &reads::Read) -> Option<Seen> {
+    let held = ctx.blob_get(read.entry.id)?;
+    abi::decode::<Seen>(&held.body).ok()
+}
+
+fn keep_seen(
+    ctx: &ExecCtx,
+    thread: u64,
+    wire: Wire,
+    at: &Unshown,
+    seen: Seen,
+) -> Result<(), Error> {
+    let open = THREADS.get(ctx, &thread)?.is_some_and(|row| !row.closed);
+    let hidden = HIDDEN
+        .get(ctx, &thread)?
+        .is_some_and(|hidden| at.seq <= hidden.through);
+    if !open || hidden {
+        return Ok(());
+    }
+    let key = (thread, at.seq);
+    let text = match seen {
+        Seen::Image { label, media, data } => {
+            let mut kept = PICTURE_PARTS.get(ctx, &key)?.unwrap_or_default();
+            let shown = kept
+                .iter()
+                .any(|part| part.wire == wire && part.index == at.index);
+            if !shown {
+                let line = part_line(thread, at.seq, at.index, wire);
+                let part = ctx.blob_put_on(HashKind::Sha256, PART, data.into_bytes(), line)?;
+                kept.push(PicturePart {
+                    wire,
+                    index: at.index,
+                    label,
+                    media,
+                    part,
+                });
+                PICTURE_PARTS.put(ctx, &key, &kept);
+            }
+            return Ok(());
+        }
+        Seen::Words(text) => text,
+    };
+    let mut words: Vec<PictureWords> = PICTURE_WORDS
+        .get(ctx, &key)?
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|kept| kept.wire == wire && kept.index != at.index)
+        .collect();
+    words.push(PictureWords {
+        wire,
+        index: at.index,
+        text,
+    });
+    PICTURE_WORDS.put(ctx, &key, &words);
+    Ok(())
+}
+
+// what `Look` answers: what the model on `wire` is shown of one picture a conversation keeps
+pub(crate) fn looked(
+    ctx: &QueryCtx,
+    thread: u64,
+    seq: u64,
+    index: u64,
+    wire: Wire,
+) -> Result<Vec<u8>, Error> {
+    let pictures = PICTURES.get(ctx, &(thread, seq))?.unwrap_or_default();
+    let seen = match usize::try_from(index).ok().and_then(|at| pictures.get(at)) {
+        Some(picture) => look(ctx, wire, picture, None),
+        None => Seen::Words(format!(
+            "picture {index} of frame {seq}: not shown, as conversation {thread} no longer keeps it"
+        )),
+    };
+    Ok(abi::encode(&seen))
+}
+
 pub(crate) fn marks(looks: &Looks) -> Vec<(String, BlobId)> {
     looks
         .values()
@@ -348,6 +533,11 @@ pub(crate) fn let_go_through(ctx: &ExecCtx, thread: u64, through: u64) -> Result
         }
         PICTURE_PARTS.remove(ctx, &(thread, seq));
     }
+    for ((_, seq), _) in PICTURE_WORDS.scan(ctx, PICTURE_WORDS.prefix_of(&thread))? {
+        if seq <= through {
+            PICTURE_WORDS.remove(ctx, &(thread, seq));
+        }
+    }
     Ok(())
 }
 
@@ -358,10 +548,11 @@ struct PictureAt {
     wire: Wire,
 }
 
+#[derive(BorshSerialize, BorshDeserialize)]
 enum Seen {
     Image {
         label: String,
-        media: &'static str,
+        media: String,
         data: String,
     },
     Words(String),
@@ -385,6 +576,17 @@ fn kept_look(
             part: part.part,
         });
     }
+    let said_before = match hidden {
+        Some(_) => None,
+        None => PICTURE_WORDS
+            .get(ctx, &(at.thread, at.seq))?
+            .unwrap_or_default()
+            .into_iter()
+            .find(|kept| kept.wire == at.wire && kept.index == at.index),
+    };
+    if let Some(said) = said_before {
+        return Ok(Look::Words(said.text));
+    }
     let (label, media, data) = match look(ctx, at.wire, picture, hidden) {
         Seen::Image { label, media, data } => (label, media, data),
         Seen::Words(text) => return Ok(Look::Words(text)),
@@ -405,7 +607,7 @@ fn kept_look(
     })
 }
 
-fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -> Seen {
+fn look(ctx: &QueryCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -> Seen {
     let label = picture.label();
     if let Some(hidden) = hidden {
         let why = &hidden.why;
@@ -445,6 +647,7 @@ fn look(ctx: &ExecCtx, wire: Wire, picture: &Picture, hidden: Option<&Hidden>) -
                 }
             };
             let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+            let media = media.to_owned();
             Seen::Image { label, media, data }
         }
         Err(why) => Seen::Words(format!("{label}: not shown, {why}")),
@@ -468,7 +671,7 @@ enum Shown {
     },
 }
 
-fn image(ctx: &ExecCtx, wire: Wire, picture: &Picture) -> Result<Image, String> {
+fn image(ctx: &QueryCtx, wire: Wire, picture: &Picture) -> Result<Image, String> {
     let unread = |error: Error| format!("files answered {}", refusal(&error));
     let pinned = stat(ctx, &picture.path, Some(&picture.snapshot));
     let read_at_head = matches!(&pinned, Err(pruned) if pruned.code == code::NOT_FOUND);

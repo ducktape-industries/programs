@@ -240,6 +240,17 @@ fn an_image_gone_from_files_once_its_snapshot_is_pruned_is_a_line_saying_so() {
             && line.ends_with(": not shown, it is no longer in files")),
         "{words:?}"
     );
+
+    let seen = json!([{ "type": "text", "text": "Seen." }]);
+    chain.at(3, 0);
+    model_says(chain, seen, "end_turn");
+    said_again(&world, "m2", 4);
+    let asked_again = chain
+        .reads()
+        .into_iter()
+        .any(|(_, open)| looks_at_a_picture(&open));
+    assert!(!asked_again, "the words are kept, not read again");
+    open_request(chain);
 }
 
 #[test]
@@ -362,6 +373,77 @@ fn a_request_refused_over_its_images_is_asked_once_more_with_them_as_words() {
     let told = notices(chain, thread);
     let last = told.last().unwrap();
     assert!(last.starts_with("the model answered 400"), "{told:?}");
+}
+
+#[test]
+fn a_picture_is_read_and_scaled_off_the_block_path_before_the_request_that_first_shows_it() {
+    let world = world();
+    let chain = &world.chain;
+    let bytes = speckled(2400, 1200);
+    let shot = put(chain, SHOT, &bytes);
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let looks = || -> Vec<::program::Ticket> {
+        chain
+            .reads()
+            .into_iter()
+            .filter(|(_, open)| looks_at_a_picture(open))
+            .map(|(id, _)| id)
+            .collect()
+    };
+    let [look] = looks()[..] else {
+        panic!("one picture asked of $reads");
+    };
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "the model is not asked before the picture is read"
+    );
+
+    said_again(&world, "m2", 3);
+    assert_eq!(looks(), [look], "a Look still out holds the turn");
+    assert!(
+        assigned(chain, SERVICE).is_empty(),
+        "nothing asks the model"
+    );
+
+    chain.answer_read(look).unwrap();
+    for chunk in bytes.chunks(files::CHUNK_SIZE as usize) {
+        let id = chain.put_blob(files::CHUNK, chunk.to_vec()).unwrap();
+        chain.drop_blob(&id);
+    }
+    chain.ready_read(look).unwrap();
+    let content = last_content(chain);
+    let [image] = images(&content)[..] else {
+        panic!("the read's image, as files no longer holds the file: {content:?}");
+    };
+    assert_eq!(image["source"]["media_type"], "image/jpeg");
+}
+
+fn said_again(world: &World, message: &str, at: u64) {
+    let blocks = chat::parse_message(&format!("<@{}> and this", world.agent));
+    let op = chat::Op::PostMessage {
+        channel_id: "general".into(),
+        message_id: message.into(),
+        blocks,
+        thread: None,
+    };
+    world.chain.submit(signed(ADA), chat::PROGRAM, &op).unwrap();
+    world.chain.at(at, 0);
+}
+
+#[test]
+fn a_picture_whose_read_no_member_answers_is_shown_from_the_frame() {
+    let world = world();
+    let chain = &world.chain;
+    chain.serve_reads(false);
+    let bytes = speckled(2400, 1200);
+    let shot = put(chain, SHOT, &bytes);
+    mentioned(&world, vec![attached(SHOT, shot, "image/png", bytes.len())]);
+    let content = last_content(chain);
+    let [image] = images(&content)[..] else {
+        panic!("the image, read in the frame: {content:?}");
+    };
+    assert_eq!(image["source"]["media_type"], "image/jpeg");
+    assert!(chain.reads().is_empty(), "nothing waits on a member");
 }
 
 #[test]

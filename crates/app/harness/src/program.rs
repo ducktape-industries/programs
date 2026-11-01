@@ -53,6 +53,12 @@ impl Program for Harness {
                 call,
                 reply,
             } => crate::reading::replied(ctx, thread, &call, reply),
+            Query::Look {
+                thread,
+                seq,
+                index,
+                wire,
+            } => crate::pictures::looked(ctx, thread, seq, index, wire),
             query => Ok(abi::encode(&Self::query(ctx, query)?)),
         }
     }
@@ -230,9 +236,9 @@ impl Program for Harness {
                 status.unwrap_or(crate::SessionStatus::Live),
                 &page,
             )?)),
-            Query::Tool { .. } | Query::Replied { .. } => Err(Error::new(
+            Query::Tool { .. } | Query::Replied { .. } | Query::Look { .. } => Err(Error::new(
                 ::program::code::UNSUPPORTED,
-                "harness answers Tool and Replied with the result's text, not with a Reply",
+                "harness answers Tool, Replied and Look with bytes of their own, not with a Reply",
             )),
         }
     }

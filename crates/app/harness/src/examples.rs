@@ -433,6 +433,15 @@ pub(crate) fn replied() -> Query {
     }
 }
 
+pub(crate) fn look() -> Query {
+    Query::Look {
+        thread: 7,
+        seq: 3,
+        index: 0,
+        wire: Wire::AnthropicMessages,
+    }
+}
+
 pub(crate) fn open_external() -> Op {
     Op::OpenExternal {
         agent: 24,

@@ -5878,6 +5878,29 @@
       }
     ],
     [
+      "PictureWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "wire",
+                "Wire"
+              ],
+              [
+                "index",
+                "u64"
+              ],
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Place",
       {
         "enum": {
@@ -6533,6 +6556,11 @@
               66,
               "ThreadPlaces",
               "Query__ThreadPlaces"
+            ],
+            [
+              67,
+              "Look",
+              "Query__Look"
             ]
           ]
         }
@@ -6961,6 +6989,33 @@
               [
                 "thread",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Look",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "seq",
+                "u64"
+              ],
+              [
+                "index",
+                "u64"
+              ],
+              [
+                "wire",
+                "Wire"
               ]
             ]
           }
@@ -9916,6 +9971,14 @@
                 "Vec<PicturePart>"
               ],
               [
+                "picture-words/",
+                "Vec<PictureWords>"
+              ],
+              [
+                "looking/",
+                "u64"
+              ],
+              [
                 "hidden/",
                 "Hidden"
               ],
@@ -11965,6 +12028,19 @@
       {
         "sequence": {
           "elements": "PicturePart",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PictureWords>",
+      {
+        "sequence": {
+          "elements": "PictureWords",
           "length_range": {
             "end": 4294967295,
             "start": 0

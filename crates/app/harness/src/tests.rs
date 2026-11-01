@@ -534,6 +534,7 @@ fn reply(content: Value, stop: &str, input_tokens: u64) -> Vec<u8> {
 }
 
 fn open_request(chain: &MockChain) -> (RequestRow, http::Head) {
+    pictures_looked(chain);
     let [request] = assigned(chain, SERVICE)
         .try_into()
         .expect("one model call open");
@@ -612,6 +613,24 @@ fn asks_a_program(open: &::program::OpenRead) -> bool {
     let asks_the_model_adapter = open.target == model_adapter::PROGRAM;
     let unanswered = open.answered.is_none();
     !asks_harness && !asks_the_model_adapter && unanswered
+}
+
+fn looks_at_a_picture(open: &::program::OpenRead) -> bool {
+    let asked = abi::decode::<crate::Query>(&open.query);
+    let looks = matches!(asked, Ok(crate::Query::Look { .. }));
+    open.target == harness() && looks && open.answered.is_none()
+}
+
+fn pictures_looked(chain: &MockChain) {
+    let looks: Vec<::program::Ticket> = chain
+        .reads()
+        .into_iter()
+        .filter(|(_, open)| looks_at_a_picture(open))
+        .map(|(id, _)| id)
+        .collect();
+    for id in looks {
+        answered_and_held(chain, id);
+    }
 }
 
 fn answered_and_held(chain: &MockChain, id: ::program::Ticket) {
