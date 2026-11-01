@@ -276,14 +276,11 @@ impl Chat {
         };
         let sealed_edit =
             matches!(&target, Target::Edit { channel, seq, .. } if self.sealed_at(channel, *seq));
-        let plain_dm = match &target {
-            Target::Post { channel, .. }
-                if sealer.is_none() && chat::dm_peers(channel).is_some() =>
-            {
-                Some(channel.clone())
-            }
+        let direct = match &target {
+            Target::Post { channel, .. } if sealer.is_none() => self.direct_peer(channel),
             _ => None,
         };
+        let chain = self.session.chain_id.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
             let filed = message.clone();
@@ -299,11 +296,17 @@ impl Chat {
                 .as_ref()
                 .ok()
                 .zip(me)
-                .filter(|_| sealer.is_none())
+                .filter(|_| {
+                    sealer.is_none()
+                        && direct
+                            .as_ref()
+                            .is_none_or(|(.., known)| *known == Some(false))
+                })
                 .and_then(|(op, me)| pending_row(op, me));
             if let Some(row) = held.clone() {
                 let _ = this.update(cx, |chat, cx| chat.hold(&target, row, cx));
             }
+            let mut held_for_peer = false;
             // why the message did not land, in every view's words; none
             // when it did
             let failed = async {
@@ -324,10 +327,28 @@ impl Chat {
                 if let Some((seal, me, peer)) = sealer {
                     return crate::sealing::post(&host, seal, me, peer, op).await;
                 }
-                if let Some(channel) = &plain_dm
-                    && let Some(sealed) = crate::sealing::still_open(&host, channel).await
-                {
-                    return Some(sealed);
+                if let Some((channel, me, peer, known)) = &direct {
+                    let person = match crate::sealing::person(&host, *peer, *known).await {
+                        Ok(person) => person,
+                        Err(refusal) => return design::failure(&Err(refusal)),
+                    };
+                    let sealed = match person {
+                        true => {
+                            crate::sealing::sealed_for_post(&host, channel, *me, *peer, &chain)
+                                .await
+                        }
+                        false => {
+                            return design::failure(&host.ask::<Submit<::chat::Chat>>(op).await);
+                        }
+                    };
+                    return match sealed {
+                        Ok(seal) => crate::sealing::post(&host, seal, *me, *peer, op).await,
+                        Err(crate::sealing::Unsealed::PeerHasNoDevice) => {
+                            held_for_peer = true;
+                            Some(words::PEER_CANT_SEAL.to_owned())
+                        }
+                        Err(crate::sealing::Unsealed::Said(said)) => Some(said),
+                    };
                 }
                 design::failure(&host.ask::<Submit<::chat::Chat>>(op).await)
             }
@@ -336,9 +357,11 @@ impl Chat {
                 cx.notify();
                 // kept since the send, in flight; were it gone, a refused
                 // send still needs a draft to wait in
-                if let (Some(said), Some(channel)) = (&failed, &plain_dm)
-                    && said == words::JUST_SEALED
-                {
+                if let Some((channel, ..)) = &direct {
+                    if held_for_peer {
+                        let draft = chat.drafts.entry(key.clone()).or_default();
+                        draft.waits_for_seal = Some(target.clone());
+                    }
                     chat.read_seal(channel.clone(), cx);
                 }
                 let draft = chat.drafts.entry(key).or_default();
@@ -378,6 +401,19 @@ impl Chat {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn send_held(&mut self, target: Target, cx: &mut Context<Self>) {
+        let key = target.key();
+        let Some(draft) = self.drafts.get_mut(&key) else {
+            return;
+        };
+        let Some(send) = draft.failed_send.take() else {
+            return;
+        };
+        draft.hush();
+        draft.in_flight.push(send.clone());
+        self.send(key, send, Vec::new(), None, target, cx);
     }
 
     pub(crate) fn hold(&mut self, target: &Target, row: MsgRow, cx: &mut Context<Self>) {

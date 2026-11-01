@@ -569,6 +569,9 @@ impl Chat {
                 && change.is_none_or(|change| crate::sealing::seal_moved(change, id))
         });
         if let Some(id) = resealed {
+            if change.is_none_or(|change| crate::sealing::devices_moved(change, &id)) {
+                self.seals.tried.remove(&id);
+            }
             self.read_seal(id, cx);
         }
         if let Some((rows, thread)) = refused {

@@ -52,22 +52,41 @@ pub(crate) type Shared = Rc<RefCell<RoomSeal>>;
 #[derive(Default)]
 pub(crate) struct Seals {
     pub(crate) rooms: BTreeMap<String, Shared>,
-    pub(crate) sealable: BTreeSet<String>,
+    pub(crate) tried: BTreeSet<String>,
 }
 
 pub(crate) enum Read {
-    Open { sealable: bool },
+    Open { sealable: bool, peer_live: bool },
     Sealed(RoomSeal),
+}
+
+pub(crate) enum Unsealed {
+    PeerHasNoDevice,
+    Said(String),
 }
 
 pub(crate) fn seal_moved(change: &Change, channel: &str) -> bool {
     let epoch = chat::tables::ROOM_EPOCHS.key(&channel.to_owned());
     let wrap = chat::tables::WRAPS.key(&(channel.to_owned(), [0u8; 32], 0u64));
     let wraps = &wrap[..wrap.len() - 40];
+    devices_moved(change, channel)
+        || change
+            .keys
+            .iter()
+            .any(|key| *key == epoch || key.starts_with(wraps))
+}
+
+pub(crate) fn devices_moved(change: &Change, channel: &str) -> bool {
+    let members = chat::dm_peers(channel)
+        .into_iter()
+        .flat_map(|(a, b)| [a, b]);
+    let rows: Vec<Vec<u8>> = members
+        .map(|account| chat::tables::ACCOUNT_DEVICES.key(&account))
+        .collect();
     change
         .keys
         .iter()
-        .any(|key| *key == epoch || key.starts_with(wraps))
+        .any(|key| rows.iter().any(|row| key.starts_with(row)))
 }
 
 pub(crate) fn sealed_row(row: &MsgRow) -> bool {
@@ -311,20 +330,20 @@ async fn publish(host: &Host, device: &Device, me: u64, chain: &str) -> Result<(
 }
 
 async fn read_room(
-    host: Host,
-    channel: String,
+    host: &Host,
+    channel: &str,
     me: u64,
     peer: u64,
-    chain: String,
+    chain: &str,
     person: bool,
 ) -> Result<Read, Error> {
-    let device = device(&host).await?;
+    let device = device(host).await?;
     if person {
-        let _ = publish(&host, &device, me, &chain).await;
+        let _ = publish(host, &device, me, chain).await;
     }
     let sealing = host
         .query(ask::Sealing {
-            channel_ids: vec![channel.clone()],
+            channel_ids: vec![channel.to_owned()],
         })
         .await?;
     let live = host
@@ -332,9 +351,13 @@ async fn read_room(
             accounts: vec![me, peer],
         })
         .await?;
-    let Some((_, epoch)) = sealing.into_iter().find(|(id, _)| *id == channel) else {
-        let sealable = person && live.iter().any(|key| key.account == peer);
-        return Ok(Read::Open { sealable });
+    let Some((_, epoch)) = sealing.into_iter().find(|(id, _)| id == channel) else {
+        let peer_live = live.iter().any(|key| key.account == peer);
+        let sealable = person && peer_live && live.iter().any(|key| key.key == device.public);
+        return Ok(Read::Open {
+            sealable,
+            peer_live,
+        });
     };
     let mut devices: Vec<[u8; 32]> = live.iter().map(|key| key.key).collect();
     if !devices.contains(&device.public) {
@@ -342,31 +365,31 @@ async fn read_room(
     }
     let wraps = host
         .query(ask::Wraps {
-            channel_id: channel.clone(),
+            channel_id: channel.to_owned(),
             devices,
         })
         .await?;
-    let (keys, unopenable) = keys_of(&device, &channel, &wraps);
+    let (keys, unopenable) = keys_of(&device, channel, &wraps);
     for epoch in unopenable {
         let mark = Op::Unopenable {
-            channel_id: channel.clone(),
+            channel_id: channel.to_owned(),
             epoch,
             device: device.public,
         };
-        let _ = submit(&host, mark).await;
+        let _ = submit(host, mark).await;
     }
     let owed = wants(me, &live, &wraps, &keys, epoch);
     if !owed.is_empty() {
-        let seeds = random(&host, 32 * owed.len()).await?;
-        let wraps = wrap_each(&channel, &keys, &owed, &seeds).map_err(refused)?;
+        let seeds = random(host, 32 * owed.len()).await?;
+        let wraps = wrap_each(channel, &keys, &owed, &seeds).map_err(refused)?;
         let wrap = Op::Wrap {
-            channel_id: channel.clone(),
+            channel_id: channel.to_owned(),
             wraps,
         };
-        let _ = submit(&host, wrap).await;
+        let _ = submit(host, wrap).await;
     }
     Ok(Read::Sealed(RoomSeal {
-        channel,
+        channel: channel.to_owned(),
         device,
         epoch,
         keys,
@@ -471,16 +494,52 @@ async fn catch_up(host: &Host, seal: &Shared) -> Result<bool, Error> {
     Ok(seal.keys.contains_key(&epoch))
 }
 
-pub(crate) async fn still_open(host: &Host, channel: &str) -> Option<String> {
-    let sealing = host.query(ask::Sealing {
-        channel_ids: vec![channel.to_owned()],
-    });
-    match sealing.await {
-        Ok(sealed) if sealed.iter().any(|(id, _)| id == channel) => {
-            Some(words::JUST_SEALED.to_owned())
-        }
-        Ok(_) => None,
-        Err(refusal) => said(refusal),
+pub(crate) async fn person(host: &Host, peer: u64, known: Option<bool>) -> Result<bool, Error> {
+    if let Some(person) = known {
+        return Ok(person);
+    }
+    let names = crate::queries::roster(host.clone()).await?;
+    Ok(!matches!(
+        names.kind(&Principal::Account(peer)),
+        Some(chat::Kind::Program { .. })
+    ))
+}
+
+async fn is_sealed(host: &Host, channel: &str) -> Result<bool, Error> {
+    let sealing = host
+        .query(ask::Sealing {
+            channel_ids: vec![channel.to_owned()],
+        })
+        .await?;
+    Ok(sealing.iter().any(|(id, _)| id == channel))
+}
+
+pub(crate) async fn sealed_for_post(
+    host: &Host,
+    channel: &str,
+    me: u64,
+    peer: u64,
+    chain: &str,
+) -> Result<Shared, Unsealed> {
+    let said = |refusal: Error| Unsealed::Said(said(refusal).unwrap_or_default());
+    let sealed = match read_room(host, channel, me, peer, chain, true).await {
+        Ok(Read::Sealed(seal)) => return Ok(Rc::new(RefCell::new(seal))),
+        Ok(Read::Open {
+            peer_live: false, ..
+        }) => return Err(Unsealed::PeerHasNoDevice),
+        Ok(Read::Open { .. }) => seal_room(host, channel, me, peer, chain).await,
+        Err(refusal) => return Err(said(refusal)),
+    };
+    match read_room(host, channel, me, peer, chain, true).await {
+        Ok(Read::Sealed(seal)) => Ok(Rc::new(RefCell::new(seal))),
+        Ok(Read::Open { .. }) => Err(match sealed {
+            Err(refusal) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
+                Unsealed::Said(words::CANT_SEAL_YET.to_owned())
+            }
+            Err(refusal) => said(refusal),
+            Ok(()) => Unsealed::Said(words::SEAL_PENDING.to_owned()),
+        }),
+        Err(refusal) => Err(said(refusal)),
     }
 }
 
@@ -576,7 +635,10 @@ pub(crate) fn header_line(chat: &Chat) -> Option<String> {
     let names = chat.names.ready()?;
     let peer = Principal::Account(peer);
     let program = matches!(names.kind(&peer), Some(chat::Kind::Program { .. }));
-    program.then(|| words::not_sealed(&names.member(&peer)))
+    Some(match program {
+        true => words::not_sealed(&names.member(&peer)),
+        false => words::SEAL_PENDING.to_owned(),
+    })
 }
 
 impl Chat {
@@ -615,27 +677,72 @@ impl Chat {
                 .any(|row| row.seq == seq && sealed_row(row))
     }
 
-    pub(crate) fn sealable(&self, channel: &str) -> bool {
-        self.seals.sealable.contains(channel)
+    fn peer_kind(&self, peer: u64) -> Option<bool> {
+        let names = self.names.ready()?;
+        let kind = names.kind(&Principal::Account(peer))?;
+        Some(!matches!(kind, chat::Kind::Program { .. }))
+    }
+
+    pub(crate) fn direct_peer(&self, channel: &str) -> Option<(String, u64, u64, Option<bool>)> {
+        let me = self.my_account()?;
+        let peer = crate::names::dm_peer_of(me, channel)?;
+        Some((channel.to_owned(), me, peer, self.peer_kind(peer)))
+    }
+
+    fn read_waiting_seals(&mut self, cx: &mut Context<Self>) {
+        let rooms: BTreeSet<String> = self
+            .drafts
+            .values()
+            .filter_map(|draft| draft.waits_for_seal.as_ref())
+            .map(|target| target.channel().to_owned())
+            .collect();
+        for id in rooms {
+            self.read_seal_as(id, true, cx);
+        }
+    }
+
+    pub(crate) fn publish_device(&mut self, cx: &mut Context<Self>) {
+        let Some(me) = self.my_account() else {
+            return;
+        };
+        let chain = self.session.chain_id.clone();
+        cx.spawn(async move |this, cx| {
+            let host = cx.host();
+            let published = match device(&host).await {
+                Ok(device) => publish(&host, &device, me, &chain).await,
+                Err(refusal) => Err(refusal),
+            };
+            let _ = this.update(cx, |chat, cx| {
+                if let Err(refusal) = &published
+                    && refusal.code != view::methods::refusal::UNKNOWN_REQUEST
+                {
+                    cx.log_refused("device key", refusal);
+                }
+                chat.read_waiting_seals(cx);
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn read_seal(&mut self, id: String, cx: &mut Context<Self>) {
+        let peer = self
+            .my_account()
+            .and_then(|me| crate::names::dm_peer_of(me, &id));
+        let person = peer.and_then(|peer| self.peer_kind(peer)) == Some(true);
+        self.read_seal_as(id, person, cx);
+    }
+
+    fn read_seal_as(&mut self, id: String, person: bool, cx: &mut Context<Self>) {
         let Some(me) = self.my_account() else {
             return;
         };
         let Some(peer) = crate::names::dm_peer_of(me, &id) else {
             return;
         };
-        let person = self.names.ready().is_none_or(|names| {
-            !matches!(
-                names.kind(&Principal::Account(peer)),
-                Some(chat::Kind::Program { .. })
-            )
-        });
         let chain = self.session.chain_id.clone();
         cx.spawn(async move |this, cx| {
             let host = cx.host();
-            let read = read_room(host, id.clone(), me, peer, chain, person).await;
+            let read = read_room(&host, &id, me, peer, &chain, person).await;
             let _ = this.update(cx, |chat, cx| chat.seal_read(id, read, cx));
         })
         .detach();
@@ -643,16 +750,13 @@ impl Chat {
 
     fn seal_read(&mut self, id: String, read: Result<Read, Error>, cx: &mut Context<Self>) {
         match read {
-            Ok(Read::Open { sealable }) => {
+            Ok(Read::Open { sealable, .. }) => {
                 self.seals.rooms.remove(&id);
-                if sealable {
-                    self.seals.sealable.insert(id);
-                } else {
-                    self.seals.sealable.remove(&id);
+                if sealable && self.seals.tried.insert(id.clone()) {
+                    self.seal_conversation(id, cx);
                 }
             }
             Ok(Read::Sealed(mut seal)) => {
-                self.seals.sealable.remove(&id);
                 if let Some(held) = self.seals.rooms.get(&id) {
                     seal.opened = held.borrow().opened.clone();
                 }
@@ -661,6 +765,18 @@ impl Chat {
                 if let Some(room) = self.room.as_mut().filter(|room| room.id == id) {
                     room.seal = Some(shared);
                     room.read_sealed(cx);
+                }
+                let waiting: Vec<crate::composer::Target> = self
+                    .drafts
+                    .values_mut()
+                    .filter_map(|draft| {
+                        draft
+                            .waits_for_seal
+                            .take_if(|target| target.channel() == id)
+                    })
+                    .collect();
+                for target in waiting {
+                    self.send_held(target, cx);
                 }
             }
             Err(refusal) => cx.log_refused("sealing", &refusal),
@@ -681,6 +797,7 @@ impl Chat {
             let sealed = seal_room(&host, &id, me, peer, &chain).await;
             let failed = match sealed {
                 Ok(()) => None,
+                Err(_) if is_sealed(&host, &id).await.unwrap_or(false) => None,
                 Err(refusal) if refusal.code == view::methods::refusal::UNKNOWN_REQUEST => {
                     Some(words::CANT_SEAL_YET.to_owned())
                 }

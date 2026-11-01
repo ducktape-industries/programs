@@ -525,10 +525,9 @@ pub(crate) const CLOSE_GALLERY: &str = "Close gallery";
 pub(crate) const SEALED_LOCK: &str = "🔒 End-to-end: only the members' devices hold the key. A member can still share what they read.";
 pub(crate) const SEAL_WAITING: &str = "🔒 Waiting for a key from one of your other devices";
 pub(crate) const SEALED_UNOPENED: &str = "🔒 This message doesn't open on this device";
-pub(crate) const SEAL_CONVERSATION: &str = "Seal this conversation";
 pub(crate) const CANT_SEAL_YET: &str = "This app can't seal conversations yet: update it first";
-pub(crate) const PEER_CANT_SEAL: &str =
-    "The other person has no device that can open a sealed conversation yet";
+pub(crate) const PEER_CANT_SEAL: &str = "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.";
+pub(crate) const SEAL_PENDING: &str = "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.";
 
 pub(crate) fn not_sealed(agent: &str) -> String {
     format!(
@@ -537,5 +536,3 @@ pub(crate) fn not_sealed(agent: &str) -> String {
 }
 pub(crate) const SEALED_NO_EDIT: &str = "Sealed messages can't be edited";
 pub(crate) const SEALED_NO_FILES: &str = "Files can't be sent in a sealed conversation yet";
-pub(crate) const JUST_SEALED: &str =
-    "This conversation was just sealed: send again to send it sealed";

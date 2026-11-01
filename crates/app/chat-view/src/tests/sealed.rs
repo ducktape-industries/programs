@@ -1,8 +1,7 @@
-//! Sealed DMs (J-389): a sealed room's bodies open on this device and never in chat, a post
+//! Sealed DMs (J-389, J-842): a DM between two people seals itself, its bodies open on this device and never in chat, a post
 //! there goes sealed and rekeys once when a device has gone, and a DM with an agent says who
 //! can read it.
 use super::*;
-use crate::room_menu::RoomItem;
 use crate::sealing::{self, Device, Opened};
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -264,9 +263,12 @@ fn a_post_refused_rekey_first_rekeys_the_holders_and_goes_again_under_the_new_ke
 }
 
 #[test]
-fn opening_a_dm_with_a_person_publishes_this_devices_key_and_offers_to_seal() {
-    let keys = vec![live(10, &theirs())];
-    let (cx, view) = dm(room(false, keys), ROOM);
+fn the_app_publishes_this_devices_key_as_the_session_opens() {
+    let mut cx = TestAppContext::new();
+    device_host(&mut cx, room(false, vec![live(10, &theirs())]));
+    let _view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.run_until_parked();
     let published = submitted(&cx).into_iter().find_map(|op| match op {
         Op::PublishDeviceKey { key, .. } => Some(key),
         _ => None,
@@ -278,20 +280,28 @@ fn opening_a_dm_with_a_person_publishes_this_devices_key_and_offers_to_seal() {
         signed[0].message,
         chat::device_message(b"testnet#0a1b2c3d", 7, &mine().public)
     );
-    view.read(|chat| assert!(chat.room_items(ROOM).contains(&RoomItem::Seal)));
 }
 
 #[test]
-fn sealing_wraps_one_key_to_every_live_device_of_both_people() {
-    let keys = vec![live(7, &mine()), live(10, &theirs())];
-    let (mut cx, view) = dm(room(false, keys), ROOM);
-    cx.update(&view, |chat, _, cx| chat.seal_conversation(ROOM.into(), cx));
-    cx.run_until_parked();
-    let seal = submitted(&cx).into_iter().find_map(|op| match op {
+fn a_dm_stays_unsealed_until_this_device_and_the_other_persons_are_both_live() {
+    let (cx, _view) = dm(room(false, vec![live(10, &theirs())]), ROOM);
+    let posted = submitted(&cx);
+    assert!(
+        !posted.iter().any(|op| matches!(op, Op::Seal { .. })),
+        "{posted:?}"
+    );
+    assert!(cx.has_text(words::SEAL_PENDING), "{:?}", cx.texts());
+}
+
+#[test]
+fn opening_a_dm_between_two_people_seals_it_once_with_one_key_for_every_live_device() {
+    let (cx, _view) = dm(room(false, both()), ROOM);
+    let mut seals = submitted(&cx).into_iter().filter_map(|op| match op {
         Op::Seal { channel_id, wraps } => Some((channel_id, wraps)),
         _ => None,
     });
-    let (channel_id, wraps) = seal.expect("the room is sealed");
+    let (channel_id, wraps) = seals.next().expect("the room is sealed");
+    assert!(seals.next().is_none(), "sealed once");
     assert_eq!(channel_id, ROOM);
     let rows: Vec<chat::WrapRow> = wraps
         .into_iter()
@@ -308,8 +318,8 @@ fn sealing_wraps_one_key_to_every_live_device_of_both_people() {
 }
 
 #[test]
-fn a_dm_with_a_program_account_says_it_is_not_encrypted_and_offers_no_seal() {
-    let (cx, view) = dm(room(false, Vec::new()), "dm-7-8");
+fn a_dm_with_a_program_account_says_it_is_not_encrypted_and_posts_plain() {
+    let (mut cx, _view) = dm(room(false, Vec::new()), "dm-7-8");
     assert!(
         cx.texts()
             .iter()
@@ -317,11 +327,18 @@ fn a_dm_with_a_program_account_says_it_is_not_encrypted_and_offers_no_seal() {
         "{:?}",
         cx.texts()
     );
+    cx.simulate_input("draft-dm-7-8/editor", "plain words");
+    cx.simulate_field_key("draft-dm-7-8/editor", "enter");
+    cx.run_until_parked();
+    let posted = submitted(&cx);
     assert!(
-        cx.host().requests::<KeySign>().is_empty(),
-        "no device key for an agent's DM"
+        !posted.iter().any(|op| matches!(op, Op::Seal { .. })),
+        "{posted:?}"
     );
-    view.read(|chat| assert!(!chat.room_items("dm-7-8").contains(&RoomItem::Seal)));
+    assert!(
+        posted.iter().any(|op| matches!(op, Op::PostMessage { .. })),
+        "{posted:?}"
+    );
 }
 
 fn post(cx: &mut TestAppContext, text: &str) {
@@ -341,8 +358,8 @@ fn a_sealed_rooms_messages_offer_no_edit_and_take_no_files() {
 }
 
 #[test]
-fn a_post_to_a_dm_sealed_since_it_opened_is_held_and_never_sent_in_plaintext() {
-    let shape = room(false, both());
+fn a_post_to_a_dm_sealed_since_it_opened_goes_sealed_under_its_key() {
+    let shape = room(false, vec![live(10, &theirs())]);
     let (mut cx, view) = dm(shape.clone(), ROOM);
     shape.sealed.set(true);
     post(&mut cx, "secret words");
@@ -351,8 +368,97 @@ fn a_post_to_a_dm_sealed_since_it_opened_is_held_and_never_sent_in_plaintext() {
         !posted.iter().any(|op| matches!(op, Op::PostMessage { .. })),
         "{posted:?}"
     );
-    assert!(cx.has_text(words::JUST_SEALED), "{:?}", cx.texts());
+    let post = posted
+        .iter()
+        .rfind(|op| matches!(op, Op::PostSealed { .. }))
+        .expect("a sealed post went");
+    assert!(opened_as(KEY, 0, post).contains("secret words"));
     view.read(|chat| assert!(chat.sealed(ROOM)));
+}
+
+#[test]
+fn a_post_to_a_person_with_no_live_device_key_is_held_and_goes_sealed_once_the_room_seals() {
+    let shape = room(false, vec![live(7, &mine())]);
+    let (mut cx, view) = dm(shape.clone(), ROOM);
+    post(&mut cx, "secret words");
+    let posted = submitted(&cx);
+    assert!(
+        !posted.iter().any(|op| matches!(
+            op,
+            Op::PostMessage { .. } | Op::PostSealed { .. } | Op::Seal { .. }
+        )),
+        "{posted:?}"
+    );
+    assert!(
+        cx.texts()
+            .iter()
+            .any(|text| text.contains(words::PEER_CANT_SEAL)),
+        "{:?}",
+        cx.texts()
+    );
+    shape.sealed.set(true);
+    cx.update(&view, |chat, _, cx| chat.read_seal(ROOM.into(), cx));
+    cx.run_until_parked();
+    let posted = submitted(&cx);
+    let post = posted
+        .iter()
+        .rfind(|op| matches!(op, Op::PostSealed { .. }))
+        .expect("the held post went once the room sealed");
+    assert!(opened_as(KEY, 0, post).contains("secret words"));
+}
+
+#[test]
+fn a_restored_draft_waiting_for_the_seal_goes_sealed_once_the_room_seals() {
+    let shape = room(false, vec![live(7, &mine())]);
+    let (mut cx, view) = dm(shape.clone(), ROOM);
+    let target = crate::composer::Target::Post {
+        channel: ROOM.into(),
+        thread: None,
+    };
+    cx.update(&view, |chat, _, cx| {
+        cx.notify();
+        let draft = chat.drafts.entry(target.key()).or_default();
+        draft.failed_send = Some(crate::composer::Send {
+            body: "restored words".into(),
+            quote: None,
+            to_channel: false,
+        });
+        draft.waits_for_seal = Some(target.clone());
+    });
+    shape.sealed.set(true);
+    cx.update(&view, |chat, _, cx| chat.read_seal(ROOM.into(), cx));
+    cx.run_until_parked();
+    let posted = submitted(&cx);
+    let post = posted
+        .iter()
+        .rfind(|op| matches!(op, Op::PostSealed { .. }))
+        .expect("the restored draft went once the room sealed");
+    assert!(opened_as(KEY, 0, post).contains("restored words"));
+    view.read(|chat| assert!(chat.drafts[&target.key()].waits_for_seal.is_none()));
+}
+
+#[test]
+fn a_seal_another_device_won_says_nothing_and_opens_the_sealed_room() {
+    let shape = room(false, both());
+    let mut cx = TestAppContext::new();
+    device_host(&mut cx, shape.clone());
+    let sealed = shape.sealed.clone();
+    cx.host()
+        .handle::<Submit<::chat::Chat>>(move |op| match op {
+            Op::Seal { .. } => {
+                sealed.set(true);
+                Ok(refused("dm-7-10 is sealed already"))
+            }
+            _ => Ok(view::testing::applied(Vec::new())),
+        });
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.update(&view, |chat, _, cx| chat.choose(ROOM.into(), cx));
+    cx.run_until_parked();
+    view.read(|chat| {
+        assert!(!chat.notice.contains("sealed already"), "{}", chat.notice);
+        assert!(chat.sealed(ROOM));
+    });
 }
 
 #[test]
@@ -467,12 +573,15 @@ fn a_file_already_in_the_draft_is_never_sent_into_a_sealed_room() {
 
 #[test]
 fn a_seal_the_program_refuses_says_why_and_leaves_the_room_open() {
-    let (mut cx, view) = dm(room(false, both()), ROOM);
+    let mut cx = TestAppContext::new();
+    device_host(&mut cx, room(false, both()));
     cx.host().handle::<Submit<::chat::Chat>>(|op| match op {
         Op::Seal { .. } => Ok(refused("both people need a live device")),
         _ => Ok(view::testing::applied(Vec::new())),
     });
-    cx.update(&view, |chat, _, cx| chat.seal_conversation(ROOM.into(), cx));
+    let view = cx.open::<Chat>();
+    seat(&mut cx);
+    cx.update(&view, |chat, _, cx| chat.choose(ROOM.into(), cx));
     cx.run_until_parked();
     view.read(|chat| {
         assert!(

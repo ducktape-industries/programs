@@ -7,8 +7,8 @@ use chat_view::Chat;
 use std::cell::RefCell;
 use std::rc::Rc;
 use view::methods::{
-    HostId, HostRandom, HostSession, HostVisible, LivePublishTrack, LiveTracks, StoreGet, Submit,
-    Submitted,
+    HostId, HostRandom, HostSession, HostVisible, KeySign, LivePublishTrack, LiveTracks, StoreGet,
+    Submit, Submitted,
 };
 use view::rig::Network;
 use view::testing::TestAppContext;
@@ -25,6 +25,7 @@ fn app(net: &Network) -> TestAppContext {
     cx.host().handle::<HostRandom>(|n| Ok(vec![7; n as usize]));
     let _ = cx.host().stream::<LiveTracks>();
     let _ = cx.host().stream::<LivePublishTrack>();
+    cx.host().never::<KeySign>();
     let mut minted = 0;
     cx.host().handle::<HostId>(move |prefix| {
         minted += 1;

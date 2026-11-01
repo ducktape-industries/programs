@@ -170,6 +170,8 @@ pub struct Draft {
     pub queued: Option<(Send, Target)>,
     #[serde(default)]
     pub waiting: Vec<super::Waiting>,
+    #[serde(default)]
+    pub waits_for_seal: Option<Target>,
     #[serde(skip)]
     pub minting: bool,
     // what the last frame drew of it, which a change the host shows alone leaves standing
