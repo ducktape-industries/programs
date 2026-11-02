@@ -569,6 +569,18 @@ fn an_overdue_page_looks_at_limit_booked_wakes_and_goes_on_from_next() {
 }
 
 #[test]
+fn a_wake_whose_entry_already_ran_cancels_cleanly() {
+    let mut world = world();
+    let id = world.wake_on(ADA, WaitFor::Height { height: 5 }).unwrap();
+    world.lose_entry(id);
+    world.to(8);
+    assert!(world.row(id).unwrap().ended.is_none(), "its Due was lost");
+    world.act(ADA, &Op::Cancel { id }).unwrap();
+    assert_eq!(world.row(id), None, "a cancelled wake is gone");
+    assert!(world.overdue_ids(0).is_empty());
+}
+
+#[test]
 fn only_its_account_cancels_a_wake_and_a_cancelled_height_ends_nothing() {
     let mut world = world();
     let id = world.wake_on(ADA, WaitFor::Height { height: 6 }).unwrap();

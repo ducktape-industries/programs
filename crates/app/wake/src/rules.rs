@@ -188,12 +188,15 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
             ended.height
         )));
     }
-    if let Some(entry) = SCHEDULED.get(ctx, &id)? {
+    if let Some(entry) = SCHEDULED.get(ctx, &id)?
+        && pending(ctx, entry)?
+    {
         ctx.cancel(entry).await?;
     }
     if let Some(PodWatch {
         entry: Some(entry), ..
     }) = PODS.get(ctx, &id)?
+        && pending(ctx, entry)?
     {
         ctx.cancel(entry).await?;
     }
@@ -201,6 +204,17 @@ pub(crate) async fn cancel(ctx: &Ctx, id: u64) -> Result<(), Error> {
     WAKES.remove(ctx, &id);
     BY_ACCOUNT.remove(ctx, &(row.account, id));
     Ok(())
+}
+
+fn pending(ctx: &QueryCtx, entry: u64) -> Result<bool, Error> {
+    let role = ctx.env().role(abi::role::SCHEDULER)?.clone();
+    let asked = abi::role::scheduler::Query::Entry { id: entry };
+    match ctx.query(role.clone(), &asked)? {
+        abi::role::scheduler::Reply::Entry(found) => {
+            Ok(found.is_some_and(|found| found.receipt.is_none()))
+        }
+        other => Err(unexpected_reply(&role, "Entry", &other)),
+    }
 }
 
 fn disarm(ctx: &ExecCtx, row: &WakeRow) -> Result<(), Error> {
