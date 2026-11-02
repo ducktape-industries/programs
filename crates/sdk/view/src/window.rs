@@ -39,6 +39,15 @@ impl Window {
     pub fn touch(&self) -> bool {
         self.app.touch.get()
     }
+    pub fn is_key(&self, keystroke: &gpui::Keystroke, written: &str) -> bool {
+        let os = match self.app.command_keys.get() {
+            Some(true) => gpui::OperatingSystem::Mac,
+            Some(false) => gpui::OperatingSystem::Linux,
+            None => return false,
+        };
+        gpui::Keystroke::parse_with_os(written, os)
+            .is_ok_and(|key| key.key == keystroke.key && key.modifiers == keystroke.modifiers)
+    }
     /// Gives the keyboard to the element `id` names in the frame this tick
     /// renders. `id` is the element's own: the SDK, which lowered the ids
     /// above it, sends the host the element's whole path. An id two scopes

@@ -788,6 +788,8 @@ Event enum
   41 WebOpen struct
     handler: U32
     url: Str
+  42 Keys struct
+    command: Bool
 FontFallbacks NewTypeStruct(Seq(Str))
 FontStyle enum
   0 Normal: Unit

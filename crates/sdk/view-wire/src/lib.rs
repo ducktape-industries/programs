@@ -66,7 +66,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 24: the manifest's `opens` line. Level 25: `Event::Theme`'s
 // `colours` and `strong`, the reader's look. Level 26: `Event::WebSocket`'s
 // `at_micros`, on the same clock.
-pub const WIRE_LEVEL: u32 = 26;
+pub const WIRE_LEVEL: u32 = 27;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

@@ -127,6 +127,84 @@ fn a_page_asking_for_a_new_window_opens_a_tab_that_shows() {
 }
 
 #[test]
+fn the_keys_move_between_tabs_and_close_one_while_another_is_left() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    cx.simulate_web_open("page-0", "https://example.org/new");
+    cx.run_until_parked();
+    let shown = |cx: &mut TestAppContext| {
+        cx.update(&browser, |browser, _, _| (browser.tabs.len(), browser.at))
+    };
+    assert_eq!(shown(&mut cx), (2, 1));
+    cx.simulate_focus("browser");
+    cx.simulate_key_down("browser", "secondary-shift-[");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (2, 0), "the previous tab");
+    cx.simulate_key_down("browser", "secondary-shift-[");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (2, 1), "round to the last");
+    cx.simulate_key_down("browser", "secondary-shift-]");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (2, 0), "the next tab, round to the first");
+    cx.simulate_key_down("browser", "secondary-w");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (1, 0), "the shown tab closes");
+    assert_eq!(page_at(&cx, "page-1"), "https://example.org/new");
+    cx.update(&browser, |browser, _, _| {
+        assert!(
+            !browser.consumed_keys().contains(&"secondary-w"),
+            "on the last tab the window's own close takes the key"
+        );
+    });
+}
+
+#[test]
+fn on_a_mac_host_ctrl_leaves_the_tabs_and_cmd_moves_between_them() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    cx.simulate_command_keys(true);
+    typed(&mut cx, "example.com");
+    cx.simulate_web_open("page-0", "https://example.org/new");
+    cx.run_until_parked();
+    let shown = |cx: &mut TestAppContext| {
+        cx.update(&browser, |browser, _, _| (browser.tabs.len(), browser.at))
+    };
+    cx.simulate_focus("browser");
+    for ctrl in ["ctrl-shift-[", "ctrl-shift-]", "ctrl-w", "ctrl-r"] {
+        cx.simulate_key_down("browser", ctrl);
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx), (2, 1), "{ctrl} is the page's on a Mac");
+    }
+    cx.simulate_key_down("browser", "cmd-shift-[");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (2, 0), "⌘⇧[ is the previous tab");
+    cx.simulate_key_down("browser", "cmd-w");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (1, 0), "⌘W closes it");
+}
+
+#[test]
+fn under_a_host_that_never_said_its_keys_every_key_is_the_pages() {
+    let mut cx = TestAppContext::new();
+    cx.simulate_host_without_keys();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    cx.simulate_web_open("page-0", "https://example.org/new");
+    cx.run_until_parked();
+    cx.simulate_focus("browser");
+    for stroke in ["ctrl-w", "cmd-w", "ctrl-shift-[", "cmd-shift-["] {
+        cx.simulate_key_down("browser", stroke);
+        cx.run_until_parked();
+        let shown = cx.update(&browser, |browser, _, _| (browser.tabs.len(), browser.at));
+        assert_eq!(shown, (2, 1), "{stroke} is the page's");
+    }
+}
+
+#[test]
 fn a_link_the_app_opens_lands_in_a_tab_and_the_pages_visited_are_kept() {
     let mut cx = TestAppContext::new();
     let routes = cx.host().stream::<HostRoute>();

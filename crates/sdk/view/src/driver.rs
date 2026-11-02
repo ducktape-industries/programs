@@ -342,6 +342,10 @@ impl<V: View> Driver<V> {
                 callback
             }
             wire::Event::WebOpen { handler, url } => self.route(handler, &url),
+            wire::Event::Keys { command } => {
+                self.app.inner.command_keys.set(Some(command));
+                None
+            }
             wire::Event::Media { handler, state } => self.route(handler, &state),
             wire::Event::AnimationFrame {
                 elapsed_micros,

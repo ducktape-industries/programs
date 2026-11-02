@@ -289,6 +289,10 @@ pub enum Event {
         handler: u32,
         url: String,
     },
+    /// The host's keyboard reads `secondary` as ⌘ (`command`, a Mac's) or as Ctrl: a device fact like `Pointer`, told ahead of the first tick, so a view reads a key as the host reads its `consumes_keys`.
+    Keys {
+        command: bool,
+    },
     // An event this build cannot read, from a host of a later build: its
     // kind, or a value in it, is a variant this build does not know
     // (`codec.rs`, "Appends"). The view drops it; it never crosses.
@@ -369,6 +373,7 @@ impl Event {
             Self::WebSocket { .. } => 10,
             Self::AnimationFrame { .. } => 14,
             Self::WebOpen { .. } => 17,
+            Self::Keys { .. } => 27,
             Self::Unknown { .. } => u32::MAX,
         }
     }

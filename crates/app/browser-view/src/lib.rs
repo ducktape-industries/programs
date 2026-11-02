@@ -31,6 +31,8 @@ pub struct Browser {
     kept_read: bool,
     #[serde(skip)]
     reading: Option<Task<()>>,
+    #[serde(skip)]
+    focus: Option<FocusHandle>,
 }
 
 /// One tab: where its page is, as the page last said, and what it says in the page's place.
@@ -362,7 +364,67 @@ impl Browser {
         }
         cx.notify();
     }
+
+    fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let count = self.tabs.len();
+        let at = match forward {
+            true => (self.at + 1) % count,
+            false => (self.at + count - 1) % count,
+        };
+        self.pick_at(at, cx);
+    }
+
+    fn takes(&self, key: BrowserKey) -> bool {
+        key != BrowserKey::CloseTab || self.tabs.len() > 1
+    }
+
+    fn consumed_keys(&self) -> Vec<&'static str> {
+        (BROWSER_KEYS.iter())
+            .filter(|(_, key)| self.takes(*key))
+            .map(|(written, _)| *written)
+            .collect()
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
+        let pressed = (BROWSER_KEYS.iter())
+            .find(|(written, key)| self.takes(*key) && window.is_key(&event.keystroke, written))
+            .map(|(_, key)| *key);
+        match pressed {
+            Some(BrowserKey::Reload) => self.navigate(WebHandle::reload, cx),
+            Some(BrowserKey::Back) => self.navigate(WebHandle::back, cx),
+            Some(BrowserKey::Forward) => self.navigate(WebHandle::forward, cx),
+            Some(BrowserKey::PreviousTab) => self.step(false, cx),
+            Some(BrowserKey::NextTab) => self.step(true, cx),
+            Some(BrowserKey::CloseTab) => {
+                if let Some(id) = self.shown().map(|tab| tab.id) {
+                    self.close(id, cx);
+                }
+            }
+            None => {}
+        }
+    }
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BrowserKey {
+    Reload,
+    Back,
+    Forward,
+    PreviousTab,
+    NextTab,
+    CloseTab,
+}
+
+const BROWSER_KEYS: [(&str, BrowserKey); 8] = [
+    ("secondary-r", BrowserKey::Reload),
+    ("secondary-[", BrowserKey::Back),
+    ("secondary-]", BrowserKey::Forward),
+    ("secondary-shift-[", BrowserKey::PreviousTab),
+    ("secondary-shift-{", BrowserKey::PreviousTab),
+    ("secondary-shift-]", BrowserKey::NextTab),
+    ("secondary-shift-}", BrowserKey::NextTab),
+    ("secondary-w", BrowserKey::CloseTab),
+];
 
 impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -370,8 +432,17 @@ impl Render for Browser {
         let ladder = design::ladder(window.touch());
         let pages = self.pages(cx);
         let body = self.body(pages, &ladder, &theme, cx);
+        let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
+        let keys = cx.listener(|view: &mut Browser, event: &KeyDownEvent, window, cx| {
+            view.key(event, window, cx)
+        });
         let root = div()
             .id("browser")
+            .role(view::Role::Group)
+            .aria_label("Browser")
+            .track_focus(&focus)
+            .on_key_down(keys)
+            .consumes_keys(self.consumed_keys())
             .size_full()
             .flex()
             .flex_col()

@@ -94,6 +94,8 @@ pub struct TestAppContext {
     rem: Option<f32>,
     sensors: HashMap<Vec<wire::ElementIdWire>, [f32; 4]>,
     touch: bool,
+    command_keys: bool,
+    keys_unsaid: bool,
     input_clock: std::time::Duration,
     pub(super) fits: Option<(f32, crate::design::Ladder)>,
 }
@@ -149,11 +151,17 @@ impl TestAppContext {
         self.ticks = 0;
         let (width, height) = self.viewport.unwrap_or(VIEWPORT);
         let rem = f32::from(self.rem_size());
-        self.run(vec![
+        let mut facts = vec![
             Event::Viewport { width, height, rem },
             Event::Pointer { touch: self.touch },
             Event::Offset { minutes: 0 },
-        ]);
+        ];
+        if !self.keys_unsaid {
+            facts.push(Event::Keys {
+                command: self.command_keys,
+            });
+        }
+        self.run(facts);
     }
     /// How many times the open view rendered since it was opened or
     /// restored. A view renders on a tick after it called `cx.notify()`,
@@ -526,6 +534,10 @@ impl TestAppContext {
     /// and the test fails instead.
     pub fn simulate_key_down(&mut self, key: &str, keystroke: &str) {
         let at_micros = micros(self.input_clock);
+        let key_os = match self.command_keys {
+            true => gpui::OperatingSystem::Mac,
+            false => gpui::OperatingSystem::Unknown,
+        };
         let event = gpui::KeyDownEvent {
             keystroke: keystroke_of(keystroke),
             is_held: false,
@@ -543,7 +555,7 @@ impl TestAppContext {
                     ..(&event).into()
                 },
             },
-            |chain| consumed_at(chain, &event.keystroke),
+            |chain| consumed_at(chain, &event.keystroke, key_os),
         );
         self.run(events);
     }
@@ -1130,6 +1142,13 @@ impl TestAppContext {
         self.touch = touch;
         self.run(vec![Event::Pointer { touch }]);
     }
+    pub fn simulate_host_without_keys(&mut self) {
+        self.keys_unsaid = true;
+    }
+    pub fn simulate_command_keys(&mut self, command: bool) {
+        self.command_keys = command;
+        self.run(vec![Event::Keys { command }]);
+    }
     /// Assistive technology asks the node `key` for `action`, which it
     /// advertises.
     pub fn simulate_a11y_action(
@@ -1323,7 +1342,11 @@ fn along(
     captured.chain(bubbled).collect()
 }
 
-fn consumed_at(chain: &[&Node], keystroke: &gpui::Keystroke) -> Option<(usize, Option<Event>)> {
+fn consumed_at(
+    chain: &[&Node],
+    keystroke: &gpui::Keystroke,
+    key_os: gpui::OperatingSystem,
+) -> Option<(usize, Option<Event>)> {
     let plain = !keystroke.modifiers.modified();
     for (at, node) in chain.iter().enumerate().rev() {
         if let Node::Overlay {
@@ -1358,11 +1381,9 @@ fn consumed_at(chain: &[&Node], keystroke: &gpui::Keystroke) -> Option<(usize, O
             continue;
         };
         let consumes = interactivity.consumes_keys.iter().any(|consumed| {
-            gpui::Keystroke::parse_with_os(consumed, gpui::OperatingSystem::Unknown).is_ok_and(
-                |consumed| {
-                    consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
-                },
-            )
+            gpui::Keystroke::parse_with_os(consumed, key_os).is_ok_and(|consumed| {
+                consumed.key == keystroke.key && consumed.modifiers == keystroke.modifiers
+            })
         });
         if consumes {
             return Some((at, None));
