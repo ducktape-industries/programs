@@ -9,7 +9,7 @@ use crate::{Chat, Pane};
 /// What a message that asks the reader draws under its blocks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shown {
-    /// No addressee has replied: a button per option, and Other.
+    /// Who answered is read and no addressee has replied: a button per option, and Other.
     Open(Ask),
     /// An addressee replied: the option their words name, or none for words of their own.
     Answered(Option<String>),
@@ -28,15 +28,17 @@ impl Chat {
             return None;
         }
         let room = self.room.as_ref()?;
-        let landed = room.answers.get(&message.seq).into_iter().flatten();
+        let read = room.answers.get(&message.seq);
         let sent = room
             .pending
             .iter()
             .filter(|row| row.thread == Some(message.seq));
+        let landed = read.into_iter().flatten();
         let reply = landed.chain(sent).find(|reply| addressed(&ask, reply));
+        let may_pick = read.is_some() && self.may_write();
         match reply {
             Some(reply) => Some(Shown::Answered(answered(&ask, reply))),
-            None if self.may_write() => Some(Shown::Open(ask)),
+            None if may_pick => Some(Shown::Open(ask)),
             None => None,
         }
     }

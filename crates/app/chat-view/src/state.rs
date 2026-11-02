@@ -547,6 +547,7 @@ pub struct Visited {
     pub(crate) members: Vec<MemberRow>,
     pub(crate) members_moved: bool,
     pub(crate) reactors: Reactors,
+    pub(crate) answers: Answers,
     pub(crate) in_channel: BTreeSet<u64>,
     pub(crate) thread: Option<KeptThread>,
     pub(crate) thread_open: bool,

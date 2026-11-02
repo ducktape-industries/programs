@@ -73,6 +73,20 @@ fn answer_with(cx: &mut TestAppContext, ask: MsgRow, replies: Replies) {
         }));
 }
 
+fn refuse_answers(cx: &mut TestAppContext, ask: MsgRow) {
+    cx.host()
+        .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
+            Query::Roots { channel_id, .. } if channel_id == "general" => {
+                Ok(Reply::Roots(page(vec![row(1, 7, "hello"), ask.clone()])))
+            }
+            Query::Repliers { .. } => Err(view::host::Error::new(
+                "unavailable",
+                "who answered is not read",
+            )),
+            query => Ok(chat_reply(query)),
+        }));
+}
+
 fn asked(ask: MsgRow, replies: Replies) -> (TestAppContext, Entity<Chat>) {
     let (mut cx, view) = opened();
     serve(&mut cx, ask, replies);
@@ -229,4 +243,69 @@ fn a_phone_draws_the_buttons_and_a_tap_posts_the_option() {
     assert_eq!(picked(&cx), ["128 MB"]);
     assert!(cx.has_text("Answered: 128 MB"), "{:?}", cx.texts());
     view.read(|chat| assert!(chat.menu.is_none(), "the press opens no actions sheet"));
+}
+
+#[test]
+fn an_ask_whose_answers_are_not_read_draws_no_buttons() {
+    let (mut cx, _) = opened();
+    refuse_answers(&mut cx, ask_row(vec![7]));
+    land(&mut cx, 4);
+    assert!(
+        shows(&cx, "Which cache size should the node use?"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.find("chat-message-m3-ask-1").is_none(),
+        "unread is not unanswered: {:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn an_answered_ask_reads_answered_the_moment_its_room_is_entered_again() {
+    let replies = Rc::new(RefCell::new(vec![reply(4, 7, "64 MB")]));
+    let (mut cx, _) = asked(ask_row(vec![7]), replies);
+    assert!(cx.has_text("Answered: 64 MB"), "{:?}", cx.texts());
+    cx.simulate_click("chat-sidebar-dm-8");
+    cx.run_until_parked();
+    refuse_answers(&mut cx, ask_row(vec![7]));
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    assert!(cx.has_text("Answered: 64 MB"), "{:?}", cx.texts());
+    assert!(
+        cx.find("chat-message-m3-ask-1").is_none(),
+        "the room comes back with its answers: {:?}",
+        cx.texts()
+    );
+}
+
+#[test]
+fn an_ask_answered_while_its_room_was_away_draws_no_buttons_until_read() {
+    let (mut cx, _) = asked(ask_row(vec![7]), Rc::default());
+    assert!(
+        cx.find("chat-message-m3-ask-1").is_some(),
+        "{:?}",
+        cx.texts()
+    );
+    cx.simulate_click("chat-sidebar-dm-8");
+    cx.run_until_parked();
+    let replied = chat::tables::REPLIES.key(&("general".to_owned(), 3u64, 5u64));
+    cx.host()
+        .stream::<Changes<::chat::Chat>>()
+        .send(block(5, vec![replied]));
+    cx.run_until_parked();
+    refuse_answers(&mut cx, ask_row(vec![7]));
+    cx.simulate_click("chat-sidebar-channel-general");
+    cx.run_until_parked();
+    assert!(
+        shows(&cx, "Which cache size should the node use?"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(
+        cx.find("chat-message-m3-ask-1").is_none(),
+        "a thread replied in while away is read again first: {:?}",
+        cx.texts()
+    );
 }

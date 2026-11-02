@@ -11,7 +11,7 @@ use crate::questions::relied_on;
 use crate::stamped::Stamped;
 use crate::state::ThreadScroll;
 use crate::words;
-use crate::{Anchor, Chat, Drawn, KeptThread, Pane, Room, Thread, Visited};
+use crate::{Anchor, Answers, Chat, Drawn, KeptThread, Pane, Room, Thread, Visited};
 
 enum Reread {
     Tail,
@@ -217,6 +217,7 @@ impl Chat {
         let landed = room.landed;
         let newest_held = edge(room, Side::Newer);
         let reading = room.newer.is_some();
+        let reader = room.reader;
         let head = self
             .channels
             .ready()
@@ -246,6 +247,7 @@ impl Chat {
             false => head - screenful,
         };
         let newer = queries::newer(cx.host(), id.clone(), (read_past, head), viewer);
+        let newer = queries::with_answers(cx.host(), id.clone(), reader, newer);
         let task = cx.land(newer, move |chat, result, cx| {
             cx.notify();
             let Some(room) = chat.room.as_mut() else {
@@ -258,8 +260,9 @@ impl Chat {
                 return;
             }
             match result {
-                Ok(newer) => {
-                    let marks = marked(&newer);
+                Ok((newer, answers)) => {
+                    let marks = marked(&newer).but_answers();
+                    room.answers_landed(answers, cx);
                     match joins_the_held_rows {
                         true => room.extend(Side::Newer, newer),
                         false => {
@@ -368,8 +371,13 @@ impl Chat {
         *self.timeline_drawn.borrow_mut() = Drawn::default();
         if land > 0 {
             let rows = queries::around(cx.host(), id.clone(), land, viewer, first);
-            room.messages = Loadable::Loading(cx.land(rows, move |chat, result, cx| {
+            let rows = queries::with_answers(cx.host(), id.clone(), reader, rows);
+            room.messages = Loadable::Loading(cx.land(rows, move |chat, read, cx| {
                 cx.notify();
+                let (result, answers) = match read {
+                    Ok((rows, answers)) => (Ok(rows), Some(answers)),
+                    Err(refusal) => (Err(refusal), None),
+                };
                 // a reply opens in its thread, on it, and the room lands on
                 // its root: around the root when the reply's rows lack it
                 let reply = result.as_ref().ok().and_then(|rows| reply_root(rows, land));
@@ -394,9 +402,12 @@ impl Chat {
                         room.focused = Some((pane, land));
                     }
                 }
+                if let Some(answers) = answers {
+                    room.answers_landed(answers, cx);
+                }
                 room.messages = result.map(Stamped::from).into();
                 room.settle();
-                room.read_marks(cx);
+                room.read_marks_but_answers(cx);
                 // the thread's root is its list's first row
                 chat.seek(cx);
                 chat.reveal_burst(Pane::Timeline, land);
@@ -413,6 +424,10 @@ impl Chat {
             room.has_older = kept.has_older;
             room.messages = Loadable::Ready(kept.rows.into());
             room.reactors = kept.reactors;
+            let mut answers = kept.answers;
+            let replied_since = &kept.written.replies;
+            answers.retain(|root, _| !replied_since.iter().any(|(at, _)| at == root));
+            room.answers = answers;
             room.in_channel = kept.in_channel.into();
             room.settle();
             room.read_answers(cx);
@@ -447,6 +462,7 @@ impl Chat {
             }
         } else {
             let rows = queries::roots(cx.host(), id.clone(), viewer, None, first);
+            let rows = queries::with_answers(cx.host(), id.clone(), reader, rows);
             let stored = stood.then(|| view::scroll::get(&cx.host(), &id));
             let read = async move {
                 let stored = match stored {
@@ -458,16 +474,17 @@ impl Chat {
             room.messages = Loadable::Loading(cx.land(read, move |chat, read, cx| {
                 cx.notify();
                 let result = match read {
-                    Ok((stored, rows)) => {
+                    Ok((stored, (rows, answers))) => {
                         if chat.lands_where_it_stood(id, stored, &rows.0, cx) {
                             return;
                         }
+                        room_of(chat).answers_landed(answers, cx);
                         Ok(rows)
                     }
                     Err(refusal) => Err(refusal),
                 };
                 chat.rows_arrived(result);
-                room_of(chat).read_marks(cx);
+                room_of(chat).read_marks_but_answers(cx);
             }));
         }
         self.stand_members(true, cx);
@@ -985,6 +1002,8 @@ impl Chat {
         let kept: BTreeSet<u64> = rows.iter().chain(replies).map(|row| row.seq).collect();
         let mut reactors = room.reactors;
         reactors.retain(|seq, _| kept.contains(seq));
+        let mut answers = room.answers;
+        answers.retain(|seq, _| kept.contains(seq));
         let mut in_channel = room.in_channel.into_inner();
         in_channel.retain(|seq| kept.contains(seq));
         let (members, members_moved) = match room.members {
@@ -1002,6 +1021,7 @@ impl Chat {
             members,
             members_moved,
             reactors,
+            answers,
             in_channel,
             thread,
             thread_open,
@@ -1090,6 +1110,7 @@ impl Chat {
         let id = room.id.clone();
         let below = chat::roots_below(&id, oldest);
         let older = queries::roots(cx.host(), id.clone(), viewer, Some(below), page);
+        let older = queries::with_answers(cx.host(), id.clone(), room.reader, older);
         let task = cx.land(older, move |chat, result, cx| {
             cx.notify();
             let Some(room) = &mut chat.room else { return };
@@ -1099,8 +1120,9 @@ impl Chat {
                 return;
             }
             match result {
-                Ok((older, has_older)) => {
-                    let marks = marked(&older);
+                Ok(((older, has_older), answers)) => {
+                    let marks = marked(&older).but_answers();
+                    room.answers_landed(answers, cx);
                     room.has_older = has_older;
                     room.older_failed = None;
                     if let Some(rows) = room.messages.ready_mut() {
@@ -1132,6 +1154,7 @@ impl Chat {
         }
         let id = room.id.clone();
         let page = queries::beside(cx.host(), id.clone(), at, side, viewer, screenful);
+        let page = queries::with_answers(cx.host(), id.clone(), room.reader, page);
         let task = cx.land(page, move |chat, result, cx| {
             cx.notify();
             let Some(room) = chat.room.as_mut() else {
@@ -1145,8 +1168,8 @@ impl Chat {
             if !beside {
                 return;
             }
-            let page = match result {
-                Ok(page) => page,
+            let (page, answers) = match result {
+                Ok(read) => read,
                 Err(refusal) if side == Side::Older => {
                     room.older_failed = Some(design::sentence(&refusal));
                     return;
@@ -1173,7 +1196,8 @@ impl Chat {
                 chat.page_landed(side, cx);
                 return;
             }
-            let marks = marked(&page);
+            let marks = marked(&page).but_answers();
+            room.answers_landed(answers, cx);
             room.extend(side, page);
             room.read_marks_of(marks, cx);
         });
@@ -2021,19 +2045,25 @@ impl Room {
             let Some(room) = chat.room.as_mut().filter(|room| room.id == id) else {
                 return;
             };
-            match read {
-                Ok(read) => {
-                    let mut answers = room.answers.clone();
-                    answers.extend(read);
-                    if answers != room.answers {
-                        room.answers = answers;
-                        cx.notify();
-                    }
-                }
-                Err(refusal) => cx.log_refused("who answered", &refusal),
-            }
+            room.answers_landed(read, cx);
         })
         .detach();
+    }
+
+    pub(crate) fn answers_landed(&mut self, read: Result<Answers, Error>, cx: &mut Context<Chat>) {
+        let read = match read {
+            Ok(read) => read,
+            Err(refusal) => {
+                cx.log_refused("who answered", &refusal);
+                return;
+            }
+        };
+        let mut answers = self.answers.clone();
+        answers.extend(read);
+        if answers != self.answers {
+            self.answers = answers;
+            cx.notify();
+        }
     }
 
     pub(crate) fn read_answers(&mut self, cx: &mut Context<Chat>) {
@@ -2094,6 +2124,10 @@ impl Room {
         if !answered {
             self.read_answers(cx);
         }
+        self.read_marks_but_answers(cx);
+    }
+
+    pub(crate) fn read_marks_but_answers(&mut self, cx: &mut Context<Chat>) {
         self.read_reactors(cx);
         self.read_sealed(cx);
         self.read_placement(cx);
@@ -2157,6 +2191,15 @@ fn edge(room: &Room, side: Side) -> Option<u64> {
 pub(crate) struct Marked {
     reacted: Vec<u64>,
     asked: Vec<crate::asks::AskRow>,
+}
+
+impl Marked {
+    pub(crate) fn but_answers(self) -> Marked {
+        Marked {
+            asked: Vec::new(),
+            ..self
+        }
+    }
 }
 
 pub(crate) fn marked(rows: &[MsgRow]) -> Marked {

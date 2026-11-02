@@ -146,8 +146,12 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   (`Chat::pick`, through the reply composer's send, with no files), and Other
   opens the thread with its reply field taking the keys. Whether an addressee
   has answered is chat's `Repliers`, read for the asks put to the reader among
-  the rows each time rows land, beside who reacted (`Room::read_marks`), and a reply of the
-  reader's own still in flight counts too: the buttons then give way to
+  the rows before they land when the room opens, jumps or pages
+  (`queries::with_answers`), kept with the rows while another room is open (less
+  those of a thread replied in meanwhile), and
+  read again as rows change (`Room::read_marks`); an ask whose answers are not
+  read yet draws no buttons. A reply of the reader's own still in flight counts
+  too: the buttons then give way to
   "Answered: <option>", or "Answered in the thread" for words of their own.
   Anyone else reads the ask as its text.
 - Concurrent thread catch-up and reply paging merge by message sequence: overlapping

@@ -4,6 +4,7 @@ use chat::view::Names;
 use chat::{ChannelInfo, MemberRow, MsgRow, PageRequest, Principal, ask};
 use identity::Ownership;
 use std::collections::BTreeMap;
+use std::future::Future;
 use view::prelude::*;
 
 use crate::{Answers, Reactors};
@@ -89,6 +90,37 @@ pub(crate) async fn answers(
 ) -> Result<Answers, Error> {
     let threads = host.query(ask::Repliers { channel_id, roots }).await?;
     Ok(threads.into_iter().collect())
+}
+
+pub(crate) trait HoldsRows {
+    fn rows(&self) -> &[MsgRow];
+}
+
+impl HoldsRows for Vec<MsgRow> {
+    fn rows(&self) -> &[MsgRow] {
+        self
+    }
+}
+
+impl HoldsRows for (Vec<MsgRow>, bool) {
+    fn rows(&self) -> &[MsgRow] {
+        &self.0
+    }
+}
+
+pub(crate) async fn with_answers<T: HoldsRows>(
+    host: Host,
+    channel_id: String,
+    reader: Option<u64>,
+    read: impl Future<Output = Result<T, Error>>,
+) -> Result<(T, Result<Answers, Error>), Error> {
+    let read = read.await?;
+    let roots = crate::asks::put_to(crate::asks::asked(read.rows()), reader);
+    if roots.is_empty() {
+        return Ok((read, Ok(Answers::new())));
+    }
+    let answers = answers(host, channel_id, roots).await;
+    Ok((read, answers))
 }
 
 pub(crate) async fn in_timeline(
