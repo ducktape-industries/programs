@@ -415,7 +415,7 @@ enum BrowserKey {
     CloseTab,
 }
 
-const BROWSER_KEYS: [(&str, BrowserKey); 8] = [
+const BROWSER_KEYS: [(&str, BrowserKey); 10] = [
     ("secondary-r", BrowserKey::Reload),
     ("secondary-[", BrowserKey::Back),
     ("secondary-]", BrowserKey::Forward),
@@ -423,6 +423,8 @@ const BROWSER_KEYS: [(&str, BrowserKey); 8] = [
     ("secondary-shift-{", BrowserKey::PreviousTab),
     ("secondary-shift-]", BrowserKey::NextTab),
     ("secondary-shift-}", BrowserKey::NextTab),
+    ("secondary-{", BrowserKey::PreviousTab),
+    ("secondary-}", BrowserKey::NextTab),
     ("secondary-w", BrowserKey::CloseTab),
 ];
 

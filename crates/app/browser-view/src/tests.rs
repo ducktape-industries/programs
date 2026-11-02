@@ -181,6 +181,16 @@ fn on_a_mac_host_ctrl_leaves_the_tabs_and_cmd_moves_between_them() {
     cx.simulate_key_down("browser", "cmd-shift-[");
     cx.run_until_parked();
     assert_eq!(shown(&mut cx), (2, 0), "⌘⇧[ is the previous tab");
+    cx.simulate_key_down("browser", "cmd-}");
+    cx.run_until_parked();
+    assert_eq!(
+        shown(&mut cx),
+        (2, 1),
+        "as a Mac reports ⌘⇧], ⌘}} is the next tab"
+    );
+    cx.simulate_key_down("browser", "cmd-{");
+    cx.run_until_parked();
+    assert_eq!(shown(&mut cx), (2, 0), "and ⌘{{ the previous one");
     cx.simulate_key_down("browser", "cmd-w");
     cx.run_until_parked();
     assert_eq!(shown(&mut cx), (1, 0), "⌘W closes it");
