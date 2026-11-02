@@ -36,8 +36,6 @@ use setup::SetupDraft;
 pub struct Agents {
     screen: Screen,
     draft: Draft,
-    #[serde(skip)]
-    team: Vec<Draft>,
     #[serde(default)]
     route_draft: RouteDraft,
     #[serde(default)]
@@ -851,9 +849,6 @@ impl Agents {
     fn open_route(&mut self, route: &str, cx: &mut Context<Self>) {
         if let Some(agent) = links::create_target(route) {
             return self.continue_create(agent, cx);
-        }
-        if let Some(team) = links::team_target(route) {
-            return self.start_team(team, cx);
         }
         if let Some((agent, tab, span)) = links::usage_target(route) {
             self.routing = None;

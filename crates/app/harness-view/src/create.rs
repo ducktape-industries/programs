@@ -43,10 +43,6 @@ pub(crate) struct Draft {
     pub kept: bool,
     pub scripted: bool,
     pub answered: bool,
-    #[serde(default)]
-    pub local: bool,
-    #[serde(default)]
-    pub tooled: bool,
     pub again: bool,
     pub base: Option<[u8; 32]>,
     pub script_path: Option<String>,
@@ -96,7 +92,6 @@ enum Next {
     Keep(String, Ownership),
     Script(u64),
     Answer(u64, Ownership),
-    Tools(u64),
     Done(u64),
 }
 
@@ -105,55 +100,6 @@ pub(crate) const PROVIDER_PICK_HINT: &str =
     "The provider whose route reaches it: the Routes page lists each one's services.";
 pub(crate) const CREATE_INTRO: &str = "A new account you manage, handed to harness.";
 pub(crate) const EDIT_INTRO: &str = "Saving writes the configuration file's system prompt and keeps its front matter, which the agent's Setup edits; the next model call reads it.";
-
-pub(crate) const TEAM: [(&str, &str); 3] = [
-    (
-        "chief",
-        include_str!("../../../sdk/founding/agents/chief.md"),
-    ),
-    ("tech", include_str!("../../../sdk/founding/agents/tech.md")),
-    (
-        "reviewer",
-        include_str!("../../../sdk/founding/agents/reviewer.md"),
-    ),
-];
-
-const TEAM_MAX_TOKENS: &str = "32000";
-
-const LOCAL_TOOLS: [(&str, &str); 8] = [
-    (
-        "bash",
-        include_str!("../../../sdk/founding/tools/bash.toml"),
-    ),
-    (
-        "bash_background",
-        include_str!("../../../sdk/founding/tools/bash_background.toml"),
-    ),
-    (
-        "edit",
-        include_str!("../../../sdk/founding/tools/edit.toml"),
-    ),
-    (
-        "glob",
-        include_str!("../../../sdk/founding/tools/glob.toml"),
-    ),
-    (
-        "grep",
-        include_str!("../../../sdk/founding/tools/grep.toml"),
-    ),
-    (
-        "read",
-        include_str!("../../../sdk/founding/tools/read.toml"),
-    ),
-    (
-        "stop",
-        include_str!("../../../sdk/founding/tools/stop.toml"),
-    ),
-    (
-        "write",
-        include_str!("../../../sdk/founding/tools/write.toml"),
-    ),
-];
 
 pub(crate) fn proposed_path(name: &str) -> String {
     let slug: String = name
@@ -173,18 +119,6 @@ pub(crate) fn proposed_path(name: &str) -> String {
 }
 
 impl Draft {
-    pub(crate) fn member(name: &str, prompt: &str, provider: &str, model: &str) -> Draft {
-        Draft {
-            name: TextField::new(name),
-            vendor: TextField::new(model),
-            provider: Some(provider.to_owned()),
-            max_tokens: TextField::new(TEAM_MAX_TOKENS),
-            system: TextField::new(prompt),
-            answers: Answers::Manager,
-            ..Draft::default()
-        }
-    }
-
     /// What the form's one press does next.
     pub fn verb(&self) -> &'static str {
         match (self.again, self.created) {
@@ -196,17 +130,13 @@ impl Draft {
 
     /// What a create sends, each step with whether it landed.
     pub fn steps(&self) -> Vec<(&'static str, bool)> {
-        let mut steps = vec![
+        vec![
             ("Create the account", self.created.is_some()),
             ("Write its configuration", self.committed),
             ("Make it yours alone to change", self.kept),
             ("Hand it to harness", self.scripted),
             ("Who it answers, if more than you", self.answered),
-        ];
-        if self.local {
-            steps.push(("Its tools on this computer", self.tooled));
-        }
-        steps
+        ]
     }
 
     pub fn path(&self) -> String {
@@ -333,9 +263,6 @@ impl Draft {
         };
         if answers_more && !self.answered {
             return Next::Answer(agent, form.ownership.clone());
-        }
-        if self.local && !self.tooled {
-            return Next::Tools(agent);
         }
         Next::Done(agent)
     }
@@ -499,52 +426,11 @@ pub(crate) async fn write_file(
 
 impl Agents {
     pub(crate) fn start_create(&mut self, cx: &mut Context<Self>) {
-        self.team.clear();
         self.draft = Draft::default();
         self.go(Screen::Create, cx);
     }
 
-    pub(crate) fn start_team(&mut self, team: crate::links::Team, cx: &mut Context<Self>) {
-        if self.draft.sending.is_some() {
-            return;
-        }
-        let mut members = Vec::new();
-        for (name, prompt) in TEAM {
-            let mut member = Draft::member(name, prompt, &team.provider, &team.model);
-            if let Some(accounts) = &team.local {
-                let Some(account) = accounts.get(name) else {
-                    self.notice = Some(format!(
-                        "The link names no account for {name}, the agent its tools on this computer would serve."
-                    ));
-                    return cx.notify();
-                };
-                member.created = Some(*account);
-                member.local = true;
-            }
-            members.push(member);
-        }
-        let names: Vec<&str> = TEAM.iter().rev().map(|(name, _)| *name).collect();
-        self.team = members;
-        self.next_member(cx);
-        self.notice = Some(format!(
-            "{} makes {}, one after another; each answers only you.",
-            self.draft.verb(),
-            names.join(", ")
-        ));
-        cx.notify();
-    }
-
-    fn next_member(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(draft) = self.team.pop() else {
-            return false;
-        };
-        self.draft = draft;
-        self.go(Screen::Create, cx);
-        true
-    }
-
     pub(crate) fn resume(&mut self, agent: u64, name: &str, cx: &mut Context<Self>) {
-        self.team.clear();
         self.draft = Draft {
             name: TextField::new(name),
             created: Some(agent),
@@ -562,7 +448,6 @@ impl Agents {
         let Some(draft) = self.editing(name) else {
             return;
         };
-        self.team.clear();
         self.draft = draft;
         self.go(Screen::Create, cx);
     }
@@ -593,13 +478,9 @@ impl Agents {
             Next::Answer(account, ownership) => {
                 self.send(identity::Op::SetOwnership { account, ownership }, cx)
             }
-            Next::Tools(agent) => self.tools(agent, cx),
             Next::Done(agent) => {
                 self.draft = Draft::default();
-                match self.next_member(cx) {
-                    true => self.advance(cx),
-                    false => self.go(Screen::Agent(agent), cx),
-                }
+                self.go(Screen::Agent(agent), cx);
             }
         }
     }
@@ -633,52 +514,6 @@ impl Agents {
                     }
                     _ => Ok(()),
                 });
-            view.landed(landed, cx);
-        }));
-        cx.notify();
-    }
-
-    fn tools(&mut self, agent: u64, cx: &mut Context<Self>) {
-        let host = cx.host();
-        let writing = async move {
-            let profile = host
-                .query(identity::ask::Profile { number: agent })
-                .await
-                .map_err(|refusal| design::sentence(&refusal))?;
-            let Some(profile) = profile else {
-                return Err(format!(
-                    "No account {agent} to give its tools on this computer."
-                ));
-            };
-            let name = profile.name;
-            for (tool, text) in LOCAL_TOOLS {
-                let path = format!("/home/{name}/tools/{tool}.toml");
-                let asked = files::ask::Read {
-                    path: path.clone(),
-                    at: None,
-                    offset: 0,
-                    len: files::CHUNK_SIZE,
-                };
-                match host.query(asked).await {
-                    Err(refusal) if refusal.code == files::code::NOT_FOUND => {}
-                    Ok(held) if held.bytes == text.as_bytes() => continue,
-                    Ok(_) => {
-                        return Err(format!(
-                            "{path} is there already, so {name}'s {tool} on this computer was not written over it."
-                        ));
-                    }
-                    Err(refusal) => return Err(design::sentence(&refusal)),
-                }
-                let message = format!("{name}'s local tool {tool}, served by this network's node");
-                write_file(&host, path, None, text.as_bytes().to_vec(), message).await?;
-            }
-            Ok::<(), String>(())
-        };
-        let sent = async move { Ok::<_, Error>(writing.await) };
-        self.draft.sending = Some(cx.land(sent, |view, written, cx| {
-            view.draft.sending = None;
-            let written = written.unwrap_or_else(|refusal| Err(design::sentence(&refusal)));
-            let landed = written.map(|_| view.draft.tooled = true);
             view.landed(landed, cx);
         }));
         cx.notify();
@@ -777,32 +612,6 @@ impl Agents {
                 self.draft.problem = Some(problem);
                 cx.notify();
             }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn each_team_member_is_a_whole_configuration() {
-        for (name, prompt) in TEAM {
-            let draft = Draft::member(name, prompt, "claude", "claude-opus-5");
-            let form = draft
-                .checked()
-                .unwrap_or_else(|problem| panic!("{name}: {problem}"));
-            assert_eq!(form.path, format!("/shared/agents/{name}/agent.md"));
-            let Writes::Whole { config, provider } = form.writes else {
-                panic!("{name} edits");
-            };
-            assert_eq!(provider, "claude");
-            assert_eq!(
-                (config.model.as_str(), config.max_tokens),
-                ("claude-opus-5", 32000)
-            );
-            assert_eq!(config.system, prompt.trim());
-            assert_eq!(form.ownership, Ownership::Owner);
         }
     }
 }
