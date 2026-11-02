@@ -28,6 +28,7 @@ mod hearing;
 mod idle_compaction;
 mod kept;
 mod kept_system;
+mod light;
 mod listening;
 mod meter;
 pub use meter::MeterRow;
@@ -262,6 +263,14 @@ pub enum Op {
         thread: u64,
         gateway: String,
         sealed: Vec<u8>,
+    },
+    #[tool_op(
+        description = "Rewrite each stored frame (held false) that is a light input, a kind harness no longer takes, as the post it reads as, then let each held input (held true) that is one go undelivered, at most limit rows (64 at most) a block after the cursor, continuing in later blocks until done. Anyone may."
+    )]
+    RetireLight {
+        held: bool,
+        after: Option<Vec<u8>>,
+        limit: u64,
     },
 }
 
@@ -517,8 +526,6 @@ pub struct Frame {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
 pub enum Body {
     Post {
         author: Principal,
@@ -549,10 +556,14 @@ pub enum Body {
         wire: Wire,
         block: String,
     },
+    Light {
+        author: Principal,
+        text: String,
+    },
     Receipt {
         call: String,
         tool: String,
-    } = 7,
+    },
     Arrived {
         call: String,
         tool: String,
@@ -578,6 +589,7 @@ impl Body {
     pub fn role(&self) -> Option<Role> {
         match self {
             Body::Post { .. }
+            | Body::Light { .. }
             | Body::Refused { .. }
             | Body::Result { .. }
             | Body::Read { .. }
@@ -590,6 +602,7 @@ impl Body {
 
     pub fn input(&self) -> bool {
         match self {
+            Body::Light { .. } => false,
             Body::Arrived {
                 tool, text, failed, ..
             } if tools::ended_turn(tool, text, *failed) => false,
@@ -600,6 +613,7 @@ impl Body {
     pub fn text(&self) -> String {
         match self {
             Body::Post { text, .. }
+            | Body::Light { text, .. }
             | Body::Result { text, .. }
             | Body::Arrived { text, .. }
             | Body::Notice { text } => text.clone(),
@@ -722,6 +736,7 @@ impl Tally {
             Body::Turn { usage, .. } => self.add(usage, 0),
             Body::Compaction { .. } => self.add(&Usage::default(), 1),
             Body::Post { .. }
+            | Body::Light { .. }
             | Body::Refused { .. }
             | Body::Result { .. }
             | Body::Receipt { .. }
@@ -1889,6 +1904,10 @@ pub fn describe(op: &Op) -> describe::Description {
             format!("Retire at most {limit} legacy promise ids after {after:?}"),
             vec![field("limit", Value::count(*limit))],
         ),
+        Op::RetireLight { limit, .. } => (
+            format!("Rewrite stored light inputs as posts, at most {limit} rows a block"),
+            vec![field("limit", Value::count(*limit))],
+        ),
         Op::Retry { thread } => (
             format!("Retry conversation {thread} with a fresh allowance"),
             vec![field("thread", Value::count(*thread))],
@@ -2045,6 +2064,7 @@ fn op_variants_only_append() {
             "SetContext",
             "SetGateway",
             "Ask",
+            "RetireLight",
         ]
     );
 }

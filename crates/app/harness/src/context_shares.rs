@@ -25,12 +25,11 @@ mod tests;
     BorshDeserialize,
     BorshSchema,
 )]
-#[borsh(use_discriminant = true)]
-#[repr(u8)]
 pub enum ContextKind {
     Summary,
     Post,
-    Reply = 3,
+    Light,
+    Reply,
     Thinking,
     Call,
     Result,
@@ -249,6 +248,7 @@ fn pieces(frame: &Frame) -> Vec<Piece> {
                 .collect()
         }
         Body::Post { text, .. } => vec![piece(seq, ContextKind::Post, None, text.len())],
+        Body::Light { text, .. } => vec![piece(seq, ContextKind::Light, None, text.len())],
         Body::Result { tool, .. }
         | Body::Arrived { tool, .. }
         | Body::Refused { tool, .. }

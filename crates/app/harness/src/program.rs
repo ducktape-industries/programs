@@ -267,6 +267,9 @@ impl Awaiting for Harness {
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
             }
+            Op::RetireLight { held, after, limit } => {
+                crate::light::retire(&ctx, held, after, limit).await
+            }
             Op::ChangeModel {
                 thread,
                 expected,

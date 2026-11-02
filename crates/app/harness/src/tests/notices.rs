@@ -54,7 +54,7 @@ fn posts(world: &World) -> Vec<String> {
 fn told(world: &World) -> Vec<String> {
     let told = bodies(world).into_iter();
     told.filter_map(|body| match body {
-        Body::Post { text, .. } => Some(text),
+        Body::Post { text, .. } | Body::Light { text, .. } => Some(text),
         _ => None,
     })
     .collect()

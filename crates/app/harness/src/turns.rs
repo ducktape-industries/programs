@@ -124,6 +124,10 @@ fn say_from_input(
     activity: Option<String>,
     continuation: bool,
 ) -> Result<(), Error> {
+    let activity = match &body {
+        Body::Light { .. } => None,
+        _ => activity,
+    };
     let looping = thread.asking != Asking::Idle || thread.paused();
     let scoped_input = activity.is_some() || matches!(&body, Body::Post { .. });
     let consumed_input = scoped_input && !looping;
@@ -505,6 +509,7 @@ fn withheld(seq: u64, body: Body) -> Body {
             problem: note,
         },
         Body::Post { author, .. } => Body::Post { author, text: note },
+        Body::Light { author, .. } => Body::Light { author, text: note },
         Body::Arrived {
             call, tool, failed, ..
         } => Body::Arrived {
@@ -1341,7 +1346,11 @@ fn named(frame: &Frame) -> String {
         | Body::Arrived { call, tool, .. } => {
             format!("the result of {tool} call {call}")
         }
-        Body::Post { .. } | Body::Turn { .. } | Body::Notice { .. } | Body::Compaction { .. } => {
+        Body::Post { .. }
+        | Body::Light { .. }
+        | Body::Turn { .. }
+        | Body::Notice { .. }
+        | Body::Compaction { .. } => {
             format!("message {}", frame.seq)
         }
     }

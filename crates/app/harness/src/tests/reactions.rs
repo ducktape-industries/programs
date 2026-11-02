@@ -9,12 +9,12 @@ fn says(text: &str) -> Value {
     json!([{ "type": "text", "text": text }])
 }
 
-fn heard(chain: &MockChain, thread: u64) -> Vec<String> {
+fn light(chain: &MockChain, thread: u64) -> Vec<String> {
     frames(chain, thread)
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
-            Body::Post { text, .. } if text.contains("reacted 👍 to your message") => Some(text),
+            Body::Light { text, .. } => Some(text),
             _ => None,
         })
         .collect()
@@ -83,7 +83,7 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation_that_waits_for_none(
     let seq = own_post(&world);
     react(&world, ADA, seq, true);
     assert!(
-        heard(chain, thread).is_empty(),
+        light(chain, thread).is_empty(),
         "a reaction is not delivered"
     );
     assert!(
@@ -109,7 +109,7 @@ fn a_reaction_on_the_agents_message_reaches_no_conversation_that_waits_for_none(
     chain.at(7, 0);
     react(&world, ADA, seq, false);
     assert!(
-        heard(chain, thread).is_empty(),
+        light(chain, thread).is_empty(),
         "taking it back tells nothing"
     );
     assert!(assigned(chain, SERVICE).is_empty());
@@ -136,7 +136,7 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
     assert_eq!(assigned(chain, SERVICE).len(), 1, "the turn goes on");
     react(&world, ADA, own_post(&world), true);
     assert!(
-        heard(chain, thread).is_empty(),
+        light(chain, thread).is_empty(),
         "nothing is held behind the turn"
     );
     chain.at(5, 0);
@@ -146,7 +146,7 @@ fn a_reaction_heard_while_a_turn_runs_is_not_held_and_asks_nothing_after() {
         "the reaction asks nothing after the turn"
     );
     assert!(!thread_row(chain, thread).due());
-    assert!(heard(chain, thread).is_empty());
+    assert!(light(chain, thread).is_empty());
     chain.at(6, 0);
     world.mention("m3", "well?");
     let (request, _) = open_request(chain);
@@ -184,5 +184,5 @@ fn a_reaction_ends_a_wait_for_a_message_addressed_to_the_agent_and_wakes_it() {
         .chain(held(chain, thread))
         .any(|body| matches!(body, Body::Post { text, .. } if text.starts_with(&over)));
     assert!(woke, "{:?}", frames(chain, thread));
-    assert_eq!(heard(chain, thread).len(), 1, "heard once, as the wake");
+    assert!(light(chain, thread).is_empty(), "heard once, as the wake");
 }

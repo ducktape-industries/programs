@@ -718,6 +718,7 @@ fn answered(frames: &[Frame]) -> usize {
             | Body::Refused { call, .. }
             | Body::Arrived { call, .. } => Some(call.as_str()),
             Body::Post { .. }
+            | Body::Light { .. }
             | Body::Turn { .. }
             | Body::Receipt { .. }
             | Body::Notice { .. }
@@ -736,6 +737,7 @@ fn answered(frames: &[Frame]) -> usize {
     let waits = |frame: &Frame| match &frame.body {
         Body::Turn { said, .. } => said.iter().any(still_out),
         Body::Post { .. }
+        | Body::Light { .. }
         | Body::Refused { .. }
         | Body::Result { .. }
         | Body::Receipt { .. }
@@ -772,6 +774,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
     let mut stops = frames.iter().filter_map(|frame| match &frame.body {
         Body::Turn { stop, .. } => Some(*stop),
         Body::Post { .. }
+        | Body::Light { .. }
         | Body::Refused { .. }
         | Body::Result { .. }
         | Body::Receipt { .. }

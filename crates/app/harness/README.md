@@ -134,8 +134,12 @@ full, or null when the pass is complete. Pass that key as `after` to continue. R
 remain available during conversion; each blob is held before its inline row is removed.
 Repeating a page preserves the contents and holds. New writes already use blob-backed rows.
 
-An input either wakes the agent or is not delivered: harness has no input that rides a later
-turn without starting one.
+Light inputs are retired: an input either wakes the agent or is not delivered. `RetireLight
+{ held, after, limit }` (anyone) rewrites each stored frame (`held` false) that is still a light input as the post it
+reads as, then lets each held input (`held` true) that is one go undelivered, at most `limit` rows
+(64 at most) a block after the cursor `after`, continuing itself in later blocks until both are
+done. A row
+that is not one stays as it is, so running it again changes nothing.
 
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's
@@ -821,7 +825,7 @@ measuring again. `start` is the prompt measuring starts from less the frames it 
 system prompt and the tool list. With no call since the summary, the measure is the summary's own
 size and goes to it. The frames before it and those after the last call (`unsent`)
 are estimated at the tokens per byte the other frames measured; `other` is what no frame accounts
-for. It answers the tokens by kind (summary, posts, replies, thinking,
+for. It answers the tokens by kind (summary, posts, light posts, replies, thinking,
 tool calls, results), by tool (calls and results), and the `largest` frames, each with its kind and
 tool. A withheld frame counts as the note that stands in for it. Anyone may read it; the Agents
 view shows it on a conversation.
@@ -837,7 +841,7 @@ empty; `topic` is its line, or empty. Nothing harness hears is routed to it: it 
 agent's current conversation, nor bound to its place, nor ever adopted as current.
 `Record { thread, from, bodies, forming }` appends frames in order (posts, turns,
 refusals, results and notices; a summary, receipt, arrival or read names harness's own calls and
-blobs and refuses the whole op) while the conversation holds `from` frames, counts each turn's usage
+blobs, and a light input is retired, so either refuses the whole op) while the conversation holds `from` frames, counts each turn's usage
 in its tally and usage records, and then shows `forming`: what it is forming now, as `Partial`
 shows harness's own streaming, marking it running, or with `null` nothing, marking it idle. A
 conversation holding other than `from` frames refuses the op and says how many it holds, so a

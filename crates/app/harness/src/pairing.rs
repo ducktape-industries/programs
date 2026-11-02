@@ -30,6 +30,7 @@ pub(crate) fn owed_by(frame: &Frame) -> Owed {
             })
             .collect(),
         Body::Post { .. }
+        | Body::Light { .. }
         | Body::Refused { .. }
         | Body::Result { .. }
         | Body::Receipt { .. }
@@ -101,7 +102,11 @@ pub(crate) fn only_tool_results(body: &Body) -> bool {
         | Body::Receipt { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. } => true,
-        Body::Post { .. } | Body::Arrived { .. } | Body::Read { .. } | Body::Turn { .. } => false,
+        Body::Post { .. }
+        | Body::Light { .. }
+        | Body::Arrived { .. }
+        | Body::Read { .. }
+        | Body::Turn { .. } => false,
     }
 }
 
@@ -150,6 +155,7 @@ fn answers(body: &Body, call: &str) -> bool {
         | Body::Refused { call: done, .. }
         | Body::Receipt { call: done, .. } => done == call,
         Body::Post { .. }
+        | Body::Light { .. }
         | Body::Turn { .. }
         | Body::Arrived { .. }
         | Body::Read { .. }
