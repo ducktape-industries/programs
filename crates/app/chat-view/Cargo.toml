@@ -26,6 +26,8 @@ ducklink = { path = "../../sdk/ducklink" }
 forge = { path = "../forge" }
 chat = { path = "../chat", features = ["document"] }
 files = { path = "../files" }
+# a canvas link's card: where the canvas view keeps each frame's picture and their index
+canvas-files = { path = "../../lib/canvas-files" }
 unicode-normalization.workspace = true
 # the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
 emojis = "0.9"

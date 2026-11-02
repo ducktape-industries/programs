@@ -108,6 +108,9 @@ fn whose_drawn(
                     cx,
                     (theme, ladder),
                 ),
+                Piece::Canvas(url, n) => {
+                    crate::canvas_cards::card(chat, &format!("{id}-canvas-{n}"), &url, cx, theme)
+                }
                 Piece::Spec(source) => crate::specs::draw(chat, &id, source, ladder, theme, cx),
                 Piece::Markdown(block) => {
                     markdown::phone::block(&id, &block, &opens(cx), ladder, theme)

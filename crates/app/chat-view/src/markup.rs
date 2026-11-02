@@ -22,6 +22,7 @@ pub(crate) enum Piece<'a> {
     Site(String),
     Linked(String, usize),
     Code(String, forge::CodeLink, usize),
+    Canvas(String, usize),
     Spec(&'a str),
 }
 
@@ -36,6 +37,7 @@ impl Piece<'_> {
             | Piece::Site(_)
             | Piece::Linked(..)
             | Piece::Code(..)
+            | Piece::Canvas(..)
             | Piece::Spec(_) => false,
         }
     }
@@ -82,22 +84,30 @@ pub(crate) fn pieces<'a>(
             Some((level, text)) => Piece::Markdown(markdown::Block::Heading(level, text)),
             None => match lone_code_link(&blocks[at], chain).filter(|_| pages) {
                 Some((url, link)) => Piece::Code(url, link, 0),
-                None => match artifact(&blocks[at], chain).filter(|_| pages) {
-                    Some(link) => Piece::Artifact(link),
-                    None => match spec_source(&blocks[at]) {
-                        Some(source) => Piece::Spec(source),
-                        None => Piece::Chat(&blocks[at]),
+                None => match lone_canvas(&blocks[at], chain).filter(|_| pages) {
+                    Some(url) => Piece::Canvas(url, 0),
+                    None => match artifact(&blocks[at], chain).filter(|_| pages) {
+                        Some(link) => Piece::Artifact(link),
+                        None => match spec_source(&blocks[at]) {
+                            Some(source) => Piece::Spec(source),
+                            None => Piece::Chat(&blocks[at]),
+                        },
                     },
                 },
             },
         };
-        let whole = matches!(piece, Piece::Artifact(_) | Piece::Code(..));
+        let whole = matches!(
+            piece,
+            Piece::Artifact(_) | Piece::Code(..) | Piece::Canvas(..)
+        );
         out.push((at, piece));
         if pages && !whole {
             let linked = linked_pages(&blocks[at], chain).into_iter().enumerate();
             out.extend(linked.map(|(n, link)| (at, Piece::Linked(link, n))));
             let code = code_links(&blocks[at], chain).into_iter().enumerate();
             out.extend(code.map(|(n, (url, link))| (at, Piece::Code(url, link, n))));
+            let canvases = canvas_links(&blocks[at], chain).into_iter().enumerate();
+            out.extend(canvases.map(|(n, url)| (at, Piece::Canvas(url, n + 1))));
         }
         let site = site_page(&blocks[at], chain, sites).filter(|_| pages);
         out.extend(site.map(|link| (at, Piece::Site(link))));
@@ -124,6 +134,56 @@ fn artifact(block: &Block, chain: &str) -> Option<String> {
         _ => return None,
     };
     page_link(lone_link(spans)?, chain)
+}
+
+fn lone_canvas(block: &Block, chain: &str) -> Option<String> {
+    match block {
+        Block::Paragraph(spans) => canvas_link(lone_link(spans)?, chain),
+        Block::Attachment(file) if names_a_canvas(&file.path) => {
+            crate::links::file_link(chain, &file.path)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn canvases(block: &Block, chain: &str) -> Vec<String> {
+    match block {
+        Block::Attachment(_) => lone_canvas(block, chain).into_iter().collect(),
+        _ => canvas_links(block, chain),
+    }
+}
+
+fn canvas_links(block: &Block, chain: &str) -> Vec<String> {
+    let Block::Paragraph(spans) = block else {
+        return Vec::new();
+    };
+    let mut found: Vec<String> = Vec::new();
+    for mark in spans.iter().flat_map(|span| &span.marks) {
+        if let Mark::Link(target) = mark
+            && let Some(url) = canvas_link(target, chain)
+            && !found.contains(&url)
+        {
+            found.push(url);
+        }
+    }
+    found
+}
+
+fn canvas_link(url: &str, chain: &str) -> Option<String> {
+    let link = ducklink::Link::parse(url).ok()?;
+    let here = chain.parse::<ducklink::ChainId>().ok()? == link.chain;
+    let named = link.tail.last().is_some_and(|name| names_a_canvas(name));
+    (here && link.program == ::files::PROGRAM && named).then(|| url.to_owned())
+}
+
+fn names_a_canvas(name: &str) -> bool {
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension);
+    extension == Some(canvas_files::EXTENSION)
+}
+
+pub(crate) fn canvas_path(url: &str) -> Option<String> {
+    let link = ducklink::Link::parse(url).ok()?;
+    Some(format!("/{}", link.tail.join("/")))
 }
 
 fn lone_link(spans: &[chat::Span]) -> Option<&String> {
@@ -313,6 +373,48 @@ mod tests {
         );
         assert!(matches!(pieces[2].1, Piece::Chat(Block::Paragraph(_))));
         assert!(matches!(pieces[3].1, Piece::Chat(Block::Paragraph(_))));
+    }
+
+    #[test]
+    fn a_canvas_link_draws_as_a_card_alone_or_under_its_sentence() {
+        let chain = "duckpond-725bcad1";
+        let plan = "duck://duckpond-725bcad1/files/shared/grida/plan.grida";
+        let linked = |url: &str| Span {
+            text: url.into(),
+            marks: vec![Mark::Link(url.into())],
+        };
+        let sentence = Block::Paragraph(vec![
+            Span::plain("See "),
+            linked(plan),
+            Span::plain(" and "),
+            linked(plan),
+            Span::plain("."),
+        ]);
+        let alone = Block::Paragraph(vec![linked(plan)]);
+        let blocks = vec![sentence, alone];
+        let pieces = pieces(&blocks, &Names::empty(), chain, None, &|_| false);
+        let drawn: Vec<(usize, Option<(&str, usize)>)> = pieces
+            .iter()
+            .map(|(at, piece)| match piece {
+                Piece::Canvas(url, n) => (*at, Some((url.as_str(), *n))),
+                _ => (*at, None),
+            })
+            .collect();
+        assert_eq!(
+            drawn,
+            [(0, None), (0, Some((plan, 1))), (1, Some((plan, 0)))]
+        );
+        assert_eq!(canvases(&blocks[0], chain), [plan]);
+        assert_eq!(
+            canvas_path(plan).as_deref(),
+            Some("/shared/grida/plan.grida")
+        );
+        let json = Block::Paragraph(vec![linked(
+            "duck://duckpond-725bcad1/files/shared/grida/plan.json",
+        )]);
+        assert!(canvases(&json, chain).is_empty());
+        let elsewhere = Block::Paragraph(vec![linked("duck://dognet-b5b6ea90/files/a.grida")]);
+        assert!(canvases(&elsewhere, chain).is_empty());
     }
 
     #[test]

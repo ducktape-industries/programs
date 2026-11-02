@@ -9,12 +9,14 @@ use super::*;
 
 const SNAPSHOT: BlobId = BlobId::Sha256([5; 32]);
 
-fn handler(cx: &TestAppContext) -> u32 {
+const EDITOR: &str = "grida-main";
+
+fn handler(cx: &TestAppContext, key: &str) -> u32 {
     let wire::Node::Web {
         serves,
         on_socket: Some(handler),
         ..
-    } = cx.node("grida")
+    } = cx.node(key)
     else {
         panic!("no serving web piece: {:?}", cx.root());
     };
@@ -22,25 +24,29 @@ fn handler(cx: &TestAppContext) -> u32 {
     *handler
 }
 
-fn commands(cx: &TestAppContext) -> Vec<WebCommand> {
-    let wire::Node::Web { commands, .. } = cx.node("grida") else {
+fn commands(cx: &TestAppContext, key: &str) -> Vec<WebCommand> {
+    let wire::Node::Web { commands, .. } = cx.node(key) else {
         panic!("no web piece: {:?}", cx.root());
     };
     commands.clone()
 }
 
 fn settle(cx: &mut TestAppContext, event: SocketEvent) -> Vec<WebCommand> {
-    let handler = handler(cx);
+    settle_at(cx, EDITOR, event)
+}
+
+fn settle_at(cx: &mut TestAppContext, key: &str, event: SocketEvent) -> Vec<WebCommand> {
+    let handler = handler(cx, key);
     let mut report = cx.tick(vec![Event::WebSocket {
         handler,
         socket: 1,
         event,
         at_micros: 0,
     }]);
-    let mut seen = commands(cx);
+    let mut seen = commands(cx, key);
     while report.busy || report.requests > 0 {
         report = cx.tick(Vec::new());
-        seen.extend(commands(cx));
+        seen.extend(commands(cx, key));
     }
     seen
 }
@@ -137,14 +143,26 @@ fn a_canvas_link_the_app_opens_shows_that_canvas() {
     let routes = cx.host().stream::<HostRoute>();
     cx.open::<Canvas>();
     cx.run_until_parked();
-    let page = |cx: &TestAppContext| match cx.node("grida") {
+    let page = |cx: &TestAppContext, key: &str| match cx.node(key) {
         wire::Node::Web { url, .. } => url.clone(),
         other => panic!("no web piece: {other:?}"),
     };
-    assert_eq!(page(&cx), "https://grida.co/canvas?room=main");
+    assert_eq!(page(&cx, EDITOR), "https://grida.co/canvas?room=main");
+    assert_eq!(page(&cx, "grida-viewer-main"), viewer::page("main"));
     routes.send("/shared/grida/plan.grida".to_owned());
     cx.run_until_parked();
-    assert_eq!(page(&cx), "https://grida.co/canvas?room=plan");
+    assert_eq!(page(&cx, "grida-viewer-plan"), viewer::page("plan"));
+    assert!(
+        cx.find("grida-viewer-main").is_none(),
+        "the host opens a piece once by its key, so each room's viewer is its own piece"
+    );
+    assert!(
+        cx.find("grida-plan").is_none(),
+        "a routed canvas opens in the viewer"
+    );
+    cx.simulate_click("canvas/edit");
+    cx.run_until_parked();
+    assert_eq!(page(&cx, "grida-plan"), "https://grida.co/canvas?room=plan");
 }
 
 #[test]
@@ -200,6 +218,69 @@ fn the_page_reaches_a_canvas_outside_the_folder_only_while_it_is_the_one_opened(
     assert_eq!(refused, [WebCommand::SocketClose(1)]);
     routes.send("/home/eddy/a.grida".to_owned());
     cx.run_until_parked();
-    let accepted = settle(&mut cx, SocketEvent::Opened { url });
+    cx.simulate_click("canvas/edit");
+    cx.run_until_parked();
+    let accepted = settle_at(
+        &mut cx,
+        &format!("grida-{elsewhere}"),
+        SocketEvent::Opened { url },
+    );
     assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
+}
+
+#[test]
+fn a_page_of_the_room_routed_to_never_speaks_for_the_room_before() {
+    let file = r#"{"clock":3,"nodes":{"a":{"type":"rect"}},"scenes":["s"]}"#;
+    let mut cx = TestAppContext::new();
+    cx.host()
+        .handle::<Query<files::Files>>(move |query| match query {
+            files::Query::Stat { path, at: None } if path == path_of(ROOM) => {
+                let node = Node::File {
+                    file: BlobId::Sha256([6; 32]),
+                    size: file.len() as u64,
+                    exec: false,
+                };
+                let entry = EntryInfo {
+                    path,
+                    node,
+                    meta: Default::default(),
+                };
+                Ok(Reply::Stat {
+                    snapshot: Some(SNAPSHOT),
+                    entry: Some(entry),
+                })
+            }
+            files::Query::Read { path, .. } if path == path_of(ROOM) => {
+                Ok(Reply::Contents(Contents {
+                    snapshot: SNAPSHOT,
+                    size: file.len() as u64,
+                    offset: 0,
+                    bytes: file.as_bytes().to_vec(),
+                    eof: true,
+                }))
+            }
+            files::Query::Stat { at: None, .. } => Ok(Reply::Stat {
+                snapshot: Some(SNAPSHOT),
+                entry: None,
+            }),
+            other => panic!("unexpected query: {other:?}"),
+        });
+    let routes = cx.host().stream::<HostRoute>();
+    cx.open::<Canvas>();
+    cx.run_until_parked();
+    let main = format!("{ROOMS}{ROOM}");
+    let accepted = settle(&mut cx, SocketEvent::Opened { url: main });
+    assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
+    connect(&mut cx);
+    routes.send("/shared/grida/plan.grida".to_owned());
+    cx.run_until_parked();
+    cx.simulate_click("canvas/edit");
+    cx.run_until_parked();
+    let plan = format!("{ROOMS}plan");
+    let accepted = settle_at(&mut cx, "grida-plan", SocketEvent::Opened { url: plan });
+    assert_eq!(accepted, [WebCommand::SocketAccept(1)]);
+    let text = r#"{"type":"connect","lastClock":0}"#;
+    let joined = settle_at(&mut cx, "grida-plan", SocketEvent::Text(text.into()));
+    let empty = json!({"type": "connect_ok", "clock": 0, "state": {}, "scenes": []});
+    assert_eq!(sent(&joined), [empty], "plan's page joins plan, not main");
 }

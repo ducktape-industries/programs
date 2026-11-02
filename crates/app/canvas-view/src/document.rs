@@ -131,6 +131,84 @@ impl Document {
     }
 }
 
+pub const GRIDA_SCHEMA: &str = "0.91.0-beta+20260311";
+const META: &str = "__doc_meta__";
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Frame {
+    pub id: String,
+    pub name: String,
+    pub scene: String,
+    pub stamp: String,
+}
+
+impl Document {
+    pub fn frames(&self) -> Vec<Frame> {
+        let links = self.nodes.get(META).and_then(|meta| meta.get("links"));
+        let mut frames = Vec::new();
+        for scene in &self.scenes {
+            let children = links.and_then(|links| links.get(scene));
+            let ids = children.and_then(Value::as_array).into_iter().flatten();
+            for id in ids.filter_map(Value::as_str) {
+                let node = self.nodes.get(id);
+                let name = node
+                    .and_then(|node| node.get("name"))
+                    .and_then(Value::as_str);
+                frames.push(Frame {
+                    id: id.to_owned(),
+                    name: name.unwrap_or(id).to_owned(),
+                    scene: scene.clone(),
+                    stamp: self.stamp(id, links),
+                });
+            }
+        }
+        frames
+    }
+
+    fn stamp(&self, id: &str, links: Option<&Value>) -> String {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut stack = vec![id.to_owned()];
+        while let Some(at) = stack.pop() {
+            if !seen.insert(at.clone()) {
+                continue;
+            }
+            let node = self
+                .nodes
+                .get(&at)
+                .map(Value::to_string)
+                .unwrap_or_default();
+            for byte in at.bytes().chain([0]).chain(node.bytes()).chain([0]) {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+            let children = links
+                .and_then(|links| links.get(&at))
+                .and_then(Value::as_array);
+            let ids = children.into_iter().flatten().filter_map(Value::as_str);
+            stack.extend(ids.map(str::to_owned));
+        }
+        format!("{hash:016x}")
+    }
+
+    pub fn grida1(&self) -> Value {
+        let meta = self.nodes.get(META).and_then(Value::as_object);
+        let mut document: Map<String, Value> = (meta.into_iter().flatten())
+            .filter(|(key, _)| !matches!(key.as_str(), "type" | "id"))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        let nodes: Map<String, Value> = (self.nodes.iter())
+            .filter(|(id, _)| id.as_str() != META)
+            .map(|(id, node)| (id.clone(), node.clone()))
+            .collect();
+        document.insert("nodes".into(), Value::Object(nodes));
+        document.insert("scenes_ref".into(), Value::from(self.scenes.clone()));
+        for repository in ["images", "bitmaps"] {
+            (document.entry(repository)).or_insert_with(|| Value::Object(Map::new()));
+        }
+        serde_json::json!({ "version": GRIDA_SCHEMA, "document": document })
+    }
+}
+
 fn patched(node: &mut Map<String, Value>, fields: &BTreeMap<String, FieldOp>) {
     for (key, field) in fields {
         match field {

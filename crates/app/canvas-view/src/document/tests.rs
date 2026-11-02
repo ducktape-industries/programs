@@ -76,3 +76,27 @@ fn a_document_holds_a_diff_already_in_it() {
     assert!(!document.holds(&diff(json!({"nodes": {"a": {"op": "remove"}}}))));
     assert!(document.holds(&diff(json!({}))));
 }
+
+#[test]
+fn a_frames_stamp_moves_with_what_it_holds_and_only_with_that() {
+    let links = json!({"type": "document", "links": {"s": ["f", "g"], "f": ["r"]}});
+    let nodes = json!({
+        "__doc_meta__": links,
+        "f": {"type": "container", "name": "Home"},
+        "g": {"type": "container"},
+        "r": {"type": "rectangle", "x": 1}
+    });
+    let before = document(nodes, &["s"]);
+    let frames = before.frames();
+    let named: Vec<(&str, &str)> = (frames.iter())
+        .map(|frame| (frame.id.as_str(), frame.name.as_str()))
+        .collect();
+    assert_eq!(named, [("f", "Home"), ("g", "g")]);
+    let mut moved = before.clone();
+    moved
+        .nodes
+        .insert("r".into(), json!({"type": "rectangle", "x": 2}));
+    let after = moved.frames();
+    assert_ne!(after[0].stamp, frames[0].stamp, "a child of f moved");
+    assert_eq!(after[1].stamp, frames[1].stamp, "nothing in g moved");
+}

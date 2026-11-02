@@ -28,7 +28,7 @@ fn fitted(image: Img, size: (u32, u32), room: (f32, f32)) -> Img {
         .object_fit(ObjectFit::Contain)
 }
 
-fn drawn(picture: &Picture, room: (f32, f32), name: String, theme: Theme) -> Img {
+pub(crate) fn drawn(picture: &Picture, room: (f32, f32), name: String, theme: Theme) -> Img {
     fitted(blob_img(picture.blobs.clone()), picture.size, room)
         .with_loading(move || div().size_full().bg(theme.surface).into_any_element())
         .with_fallback(move || design::quiet(name.clone(), &theme).into_any_element())

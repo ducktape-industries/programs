@@ -104,13 +104,14 @@ fn a_push_is_written_over_the_snapshot_read_and_acked_once_files_hold_it() {
     let written = Written::Pending { until: 50 };
     let answered = room.step(Input::Written { write: 1, written });
     assert_eq!(answered, [Command::Read]);
-    let landed = room.step(Input::Read(Ok(at(2, moved))));
+    let landed = room.step(Input::Read(Ok(at(2, moved.clone()))));
     assert_eq!(
         landed,
         [
             patch(PAGE, 4, moves_x(2)),
             patch(OTHER, 4, moves_x(2)),
             push_ok(4, 1, Verdict::Commit),
+            Command::Export(moved),
         ]
     );
 }
@@ -189,10 +190,11 @@ fn a_push_while_one_is_written_waits_its_turn() {
     let first = document(4, json!({"a": {"type": "rect", "x": 2}}));
     let second = document(5, json!({"a": {"type": "rect", "x": 3}}));
     assert_eq!(
-        room.step(Input::Read(Ok(at(2, first)))),
+        room.step(Input::Read(Ok(at(2, first.clone())))),
         [
             patch(PAGE, 4, moves_x(2)),
             push_ok(4, 1, Verdict::Commit),
+            Command::Export(first),
             write(2, 2, second),
         ]
     );
@@ -231,4 +233,19 @@ fn a_read_that_is_not_answered_is_read_again_at_the_next_block() {
     assert_eq!(room.step(Input::Read(Err(failed))), []);
     assert_eq!(room.step(Input::Head { height: 7 }), [Command::Read]);
     assert_eq!(room.step(Input::Read(Ok(start()))), [whole(PAGE)]);
+}
+
+#[test]
+fn a_viewer_is_shown_each_change_and_only_a_landed_write_of_its_own_asks_for_pictures() {
+    let mut room = joined();
+    assert_eq!(
+        room.step(Input::Viewed(OTHER)),
+        [Command::Show(OTHER, start().document)]
+    );
+    assert_eq!(room.step(Input::FilesChanged), [Command::Read]);
+    let theirs = document(4, json!({"a": {"type": "rect", "x": 5}}));
+    let read = room.step(Input::Read(Ok(at(2, theirs.clone()))));
+    assert!(read.contains(&Command::Show(OTHER, theirs)));
+    let asked = (read.iter()).any(|command| matches!(command, Command::Export(_)));
+    assert!(!asked, "another client's save is that client's to draw");
 }

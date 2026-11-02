@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use files::BlobId;
 
-use crate::document::{Document, DocumentDiff};
+use crate::document::{Document, DocumentDiff, Frame};
 use crate::protocol::{Inbound, Outbound, Verdict};
 
 /// What files hold at the room's path: the snapshot read at, the file's object, its document.
@@ -40,6 +40,8 @@ pub enum Unread {
 pub enum Input {
     /// A socket to the room opened.
     Opened(u32),
+    /// A viewer's socket opened: it is shown the whole document at each change.
+    Viewed(u32),
     /// A socket closed.
     Closed(u32),
     /// A socket's message.
@@ -61,6 +63,9 @@ pub enum Command {
     Send(u32, Outbound),
     /// A socket to close.
     Close(u32),
+    /// The whole document for a viewer's socket.
+    Show(u32, Document),
+    Export(Document),
     /// Read the room's file.
     Read,
     /// Write the document as the room's file, over the snapshot `base`.
@@ -80,6 +85,8 @@ enum Joining {
     Waiting,
     /// Answered.
     Joined,
+    /// A viewer, shown the document whole.
+    Viewing,
 }
 
 /// A page's diff to save.
@@ -150,6 +157,13 @@ impl Room {
             Input::Opened(socket) => {
                 self.sockets.insert(socket, Joining::Opened);
             }
+            Input::Viewed(socket) => {
+                self.sockets.insert(socket, Joining::Viewing);
+                match &self.known {
+                    Some(known) => commands.push(Command::Show(socket, known.document.clone())),
+                    None => self.read(&mut commands),
+                }
+            }
             Input::Closed(socket) => {
                 self.sockets.remove(&socket);
             }
@@ -217,11 +231,23 @@ impl Room {
     }
 
     fn waiting(&self) -> Vec<u32> {
+        self.joining(Joining::Waiting)
+    }
+
+    fn viewing(&self) -> Vec<u32> {
+        self.joining(Joining::Viewing)
+    }
+
+    fn joining(&self, at: Joining) -> Vec<u32> {
         self.sockets
             .iter()
-            .filter(|(_, joining)| **joining == Joining::Waiting)
+            .filter(|(_, joining)| **joining == at)
             .map(|(socket, _)| *socket)
             .collect()
+    }
+
+    pub fn frames(&self) -> Vec<Frame> {
+        (self.known.as_ref()).map_or_else(Vec::new, |known| known.document.frames())
     }
 
     fn found(&mut self, found: Found, commands: &mut Vec<Command>) {
@@ -248,6 +274,12 @@ impl Room {
             let joined = Outbound::joined(&found.document);
             commands.push(Command::Send(socket, joined));
             self.sockets.insert(socket, Joining::Joined);
+        }
+        let shown = (self.known.as_ref()).is_none_or(|known| known.document != found.document);
+        if shown {
+            for socket in self.viewing() {
+                commands.push(Command::Show(socket, found.document.clone()));
+            }
         }
         self.known = Some(found);
         self.settle(commands);
@@ -298,6 +330,7 @@ impl Room {
         let Some(writing) = self.writing.take() else {
             return;
         };
+        let landed = matches!(result, Verdict::Commit);
         let server_clock = (self.known.as_ref()).map_or(0, |known| known.document.clock);
         let ok = Outbound::PushOk {
             server_clock,
@@ -305,6 +338,9 @@ impl Room {
             result,
         };
         commands.push(Command::Send(writing.push.socket, ok));
+        if let (true, Some(known)) = (landed, &self.known) {
+            commands.push(Command::Export(known.document.clone()));
+        }
         self.write_next(commands);
     }
 

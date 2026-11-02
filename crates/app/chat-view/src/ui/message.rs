@@ -847,6 +847,13 @@ fn piece_view(
             cx,
             (theme, &design::POINTER),
         ),
+        Piece::Canvas(url, n) => crate::canvas_cards::card(
+            chat,
+            &format!("{key}-block-{index}-canvas-{n}"),
+            &url,
+            cx,
+            theme,
+        ),
         Piece::Spec(source) => crate::specs::draw(
             chat,
             &format!("{key}-block-{index}"),

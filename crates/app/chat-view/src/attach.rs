@@ -1037,12 +1037,12 @@ fn blob_name(id: &BlobId) -> String {
     format!("{hash}:{}", abi::hex(id.digest()))
 }
 
-async fn blob(host: &Host, id: &BlobId) -> Result<Vec<u8>, Error> {
+pub(crate) async fn blob(host: &Host, id: &BlobId) -> Result<Vec<u8>, Error> {
     let bytes = host.ask::<BlobGet>(blob_name(id)).await?;
     bytes.ok_or_else(|| view::host::malformed(words::NOT_THERE.into()))
 }
 
-async fn picture(host: &Host, chunks: &[BlobId]) -> Result<Option<Picture>, Error> {
+pub(crate) async fn picture(host: &Host, chunks: &[BlobId]) -> Result<Option<Picture>, Error> {
     let Some(first) = chunks.first() else {
         return Ok(None);
     };

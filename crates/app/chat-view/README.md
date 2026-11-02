@@ -218,7 +218,7 @@ with nothing around it moving, and the choice is kept on the device (`kept.rs`,
 `fold`). Off, every message draws whole with no toggle. On, a message's body (`folds.rs`) draws
 shut to ten lines of its text in both shells, the rest clipped, until its Show more opens it whole; Show less shuts it again. Only text counts and
 only text is cut: paragraphs, lists, headings, tables, code blocks, plain quotes, notices and
-sources. Pictures, galleries, files, quoted messages, page and code cards and specs
+sources. Pictures, galleries, files, quoted messages, page, code and canvas cards and specs
 (`Piece::folds`) always draw whole, and count no line. Each run of text between them is its own
 clip with a sensor under it measuring its natural height; the ten lines are shared down the runs
 in order, so a run past them shuts to nothing while the whole pieces around it still draw. A
@@ -269,6 +269,16 @@ the lines and the repository, which open forge at those lines, over the lines th
 until Show all. The view reads every card on screen in one forge `Lines` batch, paged until
 `next` is null. A commit's lines never change, so a card is read once while it stays shown. A
 file forge doesn't hold there, binary or over its byte bound says to open it in Forge.
+
+## Canvas cards
+
+A files link to a `.grida` file, alone, under the sentence that holds it or attached, draws as a
+card (`canvas_cards::card`): the file's name and its first frame's name over that frame's
+picture, as the canvas view last kept them (`canvas_files`: an index at
+`/shared/grida/.previews/<room>.json`, a picture per frame beside it). The view reads each card
+on screen when it first shows and again when files moves, reading the index whole only when its
+file changed. A press opens the file, which the canvas view shows in its viewer. A canvas no
+viewer has drawn yet says to open it.
 
 ## Which conversation wrote an agent's post
 An agent answers from several conversations at once, so each agent post on desktop and phone

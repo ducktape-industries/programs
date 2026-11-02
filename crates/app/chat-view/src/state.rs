@@ -60,6 +60,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) code_cards: crate::code_cards::CodeCards,
     #[serde(skip)]
+    pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
+    #[serde(skip)]
     pub(crate) specs: crate::specs::Specs,
     pub(crate) session: Session,
     // whether the host has handed a session yet: until it has, the panes draw their
