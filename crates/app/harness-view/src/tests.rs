@@ -1093,7 +1093,12 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .and_then(|setup| setup.configured.config())
                     .map(|(_, config)| config.write(&provided()));
                 let text = named.map(|(_, text)| text.clone()).or(written);
-                let text = text.unwrap_or_else(|| panic!("no file at {path}"));
+                let Some(text) = text else {
+                    return Err(view::host::Error::new(
+                        files::code::NOT_FOUND,
+                        format!("no file at {path}"),
+                    ));
+                };
                 files::Reply::Contents(files::Contents {
                     snapshot: SNAPSHOT,
                     size: text.len() as u64,
@@ -1573,6 +1578,33 @@ fn rover() -> Config {
         single_conversation: false,
         system: "Answer about deploys.".into(),
     }
+}
+
+#[test]
+fn a_configuration_already_written_whole_is_not_written_again() {
+    let net = Net {
+        files: vec![(
+            "/shared/agents/rover/agent.md".into(),
+            rover().write(&provided()),
+        )],
+        ..Net::default()
+    };
+    let (mut cx, _) = seated(net, EDDY);
+    identity_takes(&cx);
+    files_take(&cx);
+    cx.simulate_click("agents-create");
+    cx.run_until_parked();
+    cx.simulate_input("create-name", "Rover");
+    fill(&mut cx);
+    cx.simulate_click("create-answers-0");
+    cx.simulate_click("create-next");
+    cx.run_until_parked();
+    assert_eq!(commits(&cx), []);
+    let sent = cx.host().requests::<Submit<Identity>>();
+    let scripted = sent
+        .iter()
+        .any(|op| matches!(op, identity::Op::SetScript { .. }));
+    assert!(scripted, "{sent:?}");
 }
 
 #[test]

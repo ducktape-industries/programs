@@ -447,6 +447,20 @@ pub(crate) fn base_of(configured: &Configured) -> Option<[u8; 32]> {
     }
 }
 
+async fn holds(host: &Host, path: &str, bytes: &[u8]) -> Result<bool, String> {
+    let asked = files::ask::Read {
+        path: path.to_owned(),
+        at: None,
+        offset: 0,
+        len: files::CHUNK_SIZE,
+    };
+    match host.query(asked).await {
+        Ok(held) => Ok(held.bytes == bytes),
+        Err(refusal) if refusal.code == files::code::NOT_FOUND => Ok(false),
+        Err(refusal) => Err(design::sentence(&refusal)),
+    }
+}
+
 pub(crate) async fn write_file(
     host: &Host,
     path: String,
@@ -726,7 +740,11 @@ impl Agents {
                         provider: Some(provider),
                         ..Pin::default()
                     };
-                    config.write(&pin).into_bytes()
+                    let whole = config.write(&pin).into_bytes();
+                    if holds(&host, &form.path, &whole).await? {
+                        return Ok(());
+                    }
+                    whole
                 }
                 Writes::Edit { body } => {
                     let file = read::file(&host, &from, base.map(BlobId::Sha256)).await?;
