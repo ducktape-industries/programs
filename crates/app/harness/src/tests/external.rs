@@ -227,20 +227,38 @@ fn any_account_keeps_one_for_itself() {
 }
 
 #[test]
-fn only_the_agent_or_its_manager_opens_and_writes_it() {
+fn a_list_leaves_opening_and_writing_it_to_the_agent_or_its_manager() {
     let world = world();
+    let chain = &world.chain;
     let claude = keeper(&world);
     let open = Op::OpenExternal {
         agent: claude,
         place: String::new(),
         topic: String::new(),
     };
-    assert!(world.chain.submit(signed(BO), PROGRAM, &open).is_err());
+    let owner = ::program::Ownership::Owner;
+    let key = crate::conversation_key(claude);
+    set_list(chain, ADA, PROGRAM, key, owner);
+    assert!(chain.submit(signed(BO), PROGRAM, &open).is_err());
     let thread = opened_outside(&world, ADA, claude);
     assert!(record(&world, BO, thread, 0, vec![notice("forged")], None).is_err());
     assert!(record(&world, BO, thread, 0, Vec::new(), Some(running_bash())).is_err());
     assert!(frames(&world, thread).is_empty());
     assert_eq!(forming_now(&world, thread), None);
+}
+
+#[test]
+fn a_stranger_opens_none_a_user_keeps() {
+    let world = world();
+    let open = Op::OpenExternal {
+        agent: world.ada,
+        place: String::new(),
+        topic: String::new(),
+    };
+    let refused = world.chain.submit(signed(BO), PROGRAM, &open).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "{}", refused.message);
+    let thread = opened_outside(&world, ADA, world.ada);
+    assert_eq!(row(&world, thread).agent, world.ada);
 }
 
 #[test]

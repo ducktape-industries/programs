@@ -396,18 +396,19 @@ no conversation of the agent is bound goes to the conversation that opened the c
 with `forge_change_open`, or to that one's heir once it has closed; with neither open,
 to the agent's open conversation bound to the room forge-review-chat mirrors that change into (`forge_review_chat::Query::Room`),
 and to the current thread when there is none, the change is mirrored nowhere or
-forge-review-chat does not answer. The agent itself or its manager starts a fresh one
-with `NewThread { agent }`; its manager starts one that begins from the current thread's context with `ForkThread { agent }`, which copies the
+forge-review-chat does not answer. Anyone starts a fresh one with `NewThread { agent }`,
+or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool
-calls are not all back; either becomes current. Its manager may claim who starts its
+calls are not all back; either becomes current. Anyone closes, renews or binds a
+conversation, canonical or bound to a place, too: a program agent's keys default to anyone
+(a user's own keys, and the kept frames `Record` and `Ask` write at `harness::kept_key(thread)`,
+stay their owner's), and a
+list at `harness::conversation_key(agent)` or `harness::thread_key(thread)` in the access
+program narrows who does these; the agent's own always pass. Its manager may also claim its
 conversations (`ClaimConversations { agent }`): the ownership role then records the row
-as theirs (kind `harness.agent-conversation`), and its policy decides each later
-`ForkThread`, and each `NewThread`, `Close`, `Renew` and `Bind` but the agent's own; until it
-claims, only the manager does these for the agent. A `Close`, `Renew` or `Bind` of a conversation,
-canonical or bound to a place, is so the agent's own, its manager's, that policy's or a
-system frame's, whether or not a program fills the access role; a list at
-`harness::conversation_key(agent)` or `harness::thread_key(thread)` in a bound access
-program only narrows these. A thread that `NewThread` or
+as theirs (kind `harness.agent-conversation`), and its policy too decides each later
+`ForkThread`, and each `NewThread`, `Close`, `Renew` and `Bind` but the agent's own and a
+system frame's, whether or not a program fills the access role. A thread that `NewThread` or
 `ForkThread` replaced closes once its loop is idle and its calls are back, and stays
 readable. `Query::Threads` lists an agent's threads newest first, and `Query::ThreadAt`
 names the thread an input

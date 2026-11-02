@@ -66,7 +66,7 @@ pub(crate) fn open_external(
     };
     let (agent, _) = keeper(profile);
     if !crate::gate::sent_by_agent(ctx, number) {
-        crate::gate::stewarded(ctx, number, agent.manager)?;
+        crate::gate::stewarded(ctx, number)?;
     }
     let mut row = open(ctx, &agent, place, &Opening::External)?;
     row.last_height = ctx.env().height;

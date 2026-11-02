@@ -89,7 +89,7 @@ pub use store::{PageRequest, PageResponse};
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-pub use gate::{agent_key, conversation_key, thread_key};
+pub use gate::{agent_key, conversation_key, kept_key, thread_key};
 pub use public_activity::{Activity, ActivityState, ActivityTool, PostedWork};
 pub use state::{Written, written};
 
@@ -121,7 +121,7 @@ mod op {
     #[borsh(use_discriminant = true)]
     #[repr(u8)]
     pub enum Op {
-        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
+        #[tool_op(description = "Close a conversation, canonical or bound to a place (OpenThread); it stays readable. Anyone, unless the thread's write list or, once its manager claims the agent's conversations (ClaimConversations), that row's policy narrows it; the agent itself always may. Closing one already closed is refused as wrong_state, whoever asks.", example = examples::close)]
         Close { thread: u64 },
         #[tool_op(
             description = "From attribution only (and harness itself for one it held back): a change about an agent, such as a mention, a direct message or a reply in its thread, which reaches its conversation when the agent's list allows the author."
@@ -131,9 +131,9 @@ mod op {
             description = "From the program bound to the egress role only: one event of a model's streamed reply for a conversation waiting on it."
         )]
         Streamed { thread: u64, event: Event } = 4,
-        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. The agent itself, its manager, or whom its conversation list allows. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
+        #[tool_op(description = "Start a fresh conversation for an agent, which becomes its current one. Anyone, unless the agent's conversation list or its claimed row's policy narrows it; the agent itself always may. Refused while it has a current one if its configuration says single_conversation: Renew starts that one afresh. Returns the conversation's id.", returns = u64, example = examples::new_thread)]
         NewThread { agent: AccountNumber },
-        #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Its manager, or whom its conversation list allows. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
+        #[tool_op(description = "Start a conversation that begins from the agent's current one (its frames, summary included), which becomes current. Anyone, unless the agent's conversation list or its claimed row's policy narrows it. Refused for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::fork_thread)]
         ForkThread { agent: AccountNumber },
         #[tool_op(description = "Open a conversation for an agent bound to a place (a chat channel or a thread): what's heard there goes to it. Any account; refused while the agent has one open there, and for an agent whose configuration says single_conversation. Returns the conversation's id.", returns = u64, example = examples::open_thread)]
         OpenThread { agent: AccountNumber, place: Place },
@@ -190,7 +190,7 @@ mod op {
         HoldSealed = 33,
         #[tool_op(description = "Book every model retry no booking holds (the scheduler refused it in a frame at the kernel's nesting cap), each at its block or the next, then book the next Sweep DEFAULT_WAIT (64) blocks on unless one is booked already. Anyone may.", example = examples::sweep)]
         Sweep = 38,
-        #[tool_op(description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists may, as for Close; a conversation that is neither, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
+        #[tool_op(description = "Close a conversation bound to a place, or the current conversation of an agent whose configuration says single_conversation, and open its heir there in one op (a current conversation's heir becomes current): the heir takes over its waits and unanswered messages and starts with a post naming the one it renews, so the place is never left without one. Who may is as for Close; a conversation that is neither, or closed already, is refused and stays as it is. Returns the heir's id.", returns = u64, example = examples::renew)]
         Renew { thread: u64 },
         #[tool_op(description = "Retire legacy promise records and only their indexed scheduled callbacks, at most limit ids after the cursor. No work is marked fulfilled or dropped. Anyone may. Returns the last retired id when more remain, otherwise null.", returns = Option<u64>, example = examples::retire_promises)]
         RetirePromises { after: Option<u64>, limit: u64 },
@@ -225,19 +225,19 @@ mod op {
         },
         #[tool_op(description = "Remove each named wait whose stored row this code can no longer read (written with a wait event since dropped), with its agent's, thread's and wake's index entries; a row that still reads stays as it is. Anyone may. Returns the ids removed.", returns = Vec<u64>, example = examples::retire_waits)]
         RetireWaits { ids: Vec<u64> },
-        #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. The agent itself, its manager, or once the manager claims its conversations (ClaimConversations) whom that row's policy lists, as for Close. Refused for a conversation bound to no place, while the agent has a conversation open there, and for an agent whose configuration says single_conversation; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
+        #[tool_op(description = "Bind an open conversation bound to a place to one more place (a chat channel or a thread) beside those it has: what's heard there goes to it and it answers there, its manual names every place, Close lets every place go and Renew moves every place to the heir. Who may is as for Close. Refused for a conversation bound to no place, while the agent has a conversation open there, and for an agent whose configuration says single_conversation; it takes over the waits of the closed conversation last bound there.", example = examples::bind)]
         Bind { thread: u64, place: Place },
         #[tool_op(
             description = "Add the usage records saved before the hourly sums began to those sums (`UsageHours`, `UsageThreadHours`), at most limit records a block, continuing in later blocks until done. Anyone may. A record is counted once."
         )]
         FillUsageHours { limit: u64 },
-        #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else its manager, or whom its claimed conversations row's policy lists, as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
+        #[tool_op(description = "Open a conversation an agent keeps itself, outside harness: it records its own frames there and what it is forming now (Record), harness shows it beside the conversations it runs, asks no model for it, and routes nothing it hears to it. place names where it happens as a thread's place does (chat/<channel>), or is empty; topic is its line, or empty. The agent itself, which may be any account; else as for NewThread. Returns the conversation's id.", returns = u64, example = examples::open_external)]
         OpenExternal {
             agent: AccountNumber,
             place: String,
             topic: String,
         },
-        #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, its manager, or whom that row's policy lists, as for Close. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
+        #[tool_op(description = "Append frames, in order, to a conversation its agent keeps outside harness (OpenExternal), when it holds from frames: posts, turns, refusals, results and notices. Then show what it is forming now, a partial turn as harness shows its own streaming, running; or with forming null, nothing, idle. The agent itself, the thread's manager, or whom a write list at its kept key (threads/<n>/kept) or above lists. Refused whole for a conversation harness runs, one closed, one holding other than from frames (the refusal says how many), or a frame of another kind.", example = examples::record)]
         Record {
             thread: u64,
             from: u64,
@@ -270,7 +270,7 @@ mod op {
             key: [u8; 32],
             model: String,
         },
-        #[tool_op(description = "Ask a model, through a sealed gateway (SetGateway), for the next turn of a conversation its agent keeps outside harness (OpenExternal): sealed is the turn sealed to the gateway's key, starting with the one-time key it was sealed with. harness puts it as a blob and sends it to the gateway's service whole, keeps the sealed answer, or why the gateway gave none (status 502), as the conversation's SealedAnswer in place of the one before, naming that one-time key, and tallies the usage the gateway reports. Refused, asking nothing, for a gateway service kept for agents another account manages (ServeManaged) unless its owner shares it. The agent itself, its manager, or whom that row's policy lists, as for Record. Returns the answer's number in the conversation, from 0.", returns = u64, example = examples::ask)]
+        #[tool_op(description = "Ask a model, through a sealed gateway (SetGateway), for the next turn of a conversation its agent keeps outside harness (OpenExternal): sealed is the turn sealed to the gateway's key, starting with the one-time key it was sealed with. harness puts it as a blob and sends it to the gateway's service whole, keeps the sealed answer, or why the gateway gave none (status 502), as the conversation's SealedAnswer in place of the one before, naming that one-time key, and tallies the usage the gateway reports. Refused, asking nothing, for a gateway service kept for agents another account manages (ServeManaged) unless its owner shares it. Who may is as for Record. Returns the answer's number in the conversation, from 0.", returns = u64, example = examples::ask)]
         Ask {
             thread: u64,
             gateway: String,

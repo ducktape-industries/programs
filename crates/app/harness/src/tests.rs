@@ -2330,7 +2330,7 @@ fn a_summary_refused_as_too_long_covers_less_and_never_ends_on_the_models_turn()
 }
 
 #[test]
-fn only_attribution_delivers_and_only_the_manager_closes() {
+fn only_attribution_delivers_and_a_list_leaves_closing_to_the_manager() {
     let world = world();
     let chain = &world.chain;
     let thread = world.mention("m1", "hi");
@@ -2361,6 +2361,8 @@ fn only_attribution_delivers_and_only_the_manager_closes() {
         code::UNAUTHORIZED
     );
     let close = Op::Close { thread };
+    let owner = ::program::Ownership::Owner;
+    set_list(chain, ADA, PROGRAM, crate::thread_key(thread), owner);
     assert_eq!(
         chain.submit(signed(BO), PROGRAM, &close).unwrap_err().code,
         code::UNAUTHORIZED

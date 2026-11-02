@@ -341,7 +341,7 @@ pub(crate) fn claim(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
 pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
     if !crate::gate::sent_by_agent(ctx, number) {
-        crate::gate::stewarded(ctx, number, agent.manager)?;
+        crate::gate::stewarded(ctx, number)?;
     }
     let previous = current(ctx, number)?;
     if previous.is_some() {
@@ -358,7 +358,7 @@ pub(crate) fn new_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Err
 
 pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Error> {
     let agent = managed(ctx, number)?;
-    crate::gate::stewarded(ctx, number, agent.manager)?;
+    crate::gate::stewarded(ctx, number)?;
     single(ctx, &agent, "fork")?;
     let Some(from) = current(ctx, number)? else {
         return Err(not_found(format!(
@@ -449,7 +449,7 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
         )));
     }
     if !crate::gate::sent_by_agent(ctx, row.agent) {
-        crate::gate::stewarded(ctx, row.agent, row.manager)?;
+        crate::gate::stewarded(ctx, row.agent)?;
     }
     let agent = agent_named(ctx, row.agent)?;
     single(ctx, &agent, "binding to a place")?;

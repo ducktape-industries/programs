@@ -195,10 +195,12 @@ fn adopts_owners(mut world: World) {
     };
     assert_eq!(
         (conversations.name.as_str(), &conversations.owner),
-        (ownership::ONLY_ME, &ownership::Party::Account(world.ada))
+        (
+            ownership::OPEN_POLICY,
+            &ownership::Party::Account(world.ada)
+        )
     );
     let new = Op::NewThread { agent: world.agent };
-    let refused = chain.submit(signed(BO), &id, &new).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
+    chain.submit(signed(BO), &id, &new).unwrap();
     chain.submit(signed(ADA), &id, &new).unwrap();
 }

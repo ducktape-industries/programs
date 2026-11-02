@@ -331,7 +331,7 @@ pub(crate) async fn close(ctx: &Ctx, id: u64) -> Result<(), Error> {
         return Err(wrong_state(format!("conversation {id} is closed already")));
     }
     if !crate::gate::sent_by_agent(ctx, thread.agent) {
-        crate::gate::stewarded(ctx, thread.agent, thread.manager)?;
+        crate::gate::stewarded(ctx, thread.agent)?;
     }
     crate::conversations::vacate(ctx, &thread)?;
     thread.closed = true;
@@ -355,7 +355,7 @@ pub(crate) fn renew(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
         )));
     }
     if !crate::gate::sent_by_agent(ctx, old.agent) {
-        crate::gate::stewarded(ctx, old.agent, old.manager)?;
+        crate::gate::stewarded(ctx, old.agent)?;
     }
     let one = match running(ctx, old.agent)? {
         Some(agent) => keeps_one(ctx, &agent.path),
