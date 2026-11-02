@@ -193,6 +193,13 @@ pub(crate) fn fold_reactions() -> Op {
     }
 }
 
+pub(crate) fn count_replies() -> Op {
+    Op::CountReplies {
+        after: None,
+        limit: 100,
+    }
+}
+
 pub(crate) fn set_room_names() -> Op {
     Op::SetRoomNames {
         patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],

@@ -859,18 +859,30 @@ fn a_root_with_replies_has_its_thread_button_and_it_opens_the_thread() {
 }
 
 #[test]
-fn a_deleted_message_says_so_and_an_edited_one_says_edited() {
+fn a_deleted_message_says_so_while_its_thread_stands_and_an_edited_one_says_edited() {
     let (mut cx, view) = in_general();
     let gone = MsgRow {
         deleted: true,
         ..row(1, 7, "hello")
     };
+    let held = MsgRow {
+        deleted: true,
+        reply_count: 1,
+        ..row(2, 8, "asked")
+    };
     let edited = MsgRow {
         rev: 1,
-        ..row(2, 8, "fixed")
+        ..row(3, 9, "fixed")
     };
-    rows_are(&mut cx, &view, vec![gone, edited]);
-    assert!(cx.has_text("Message deleted") && cx.has_text("edited"));
+    rows_are(&mut cx, &view, vec![gone, held, edited]);
+    let said = cx.texts();
+    let tombstones = said.iter().filter(|text| *text == "Message deleted");
+    assert_eq!(
+        tombstones.count(),
+        1,
+        "only the one holding a reply: {said:?}"
+    );
+    assert!(cx.has_text("1 reply") && cx.has_text("edited"), "{said:?}");
 }
 
 #[test]

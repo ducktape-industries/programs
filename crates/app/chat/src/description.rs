@@ -256,6 +256,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
+        Op::CountReplies { .. } => {
+            return Description {
+                title: "Count each thread's live replies onto its root".to_owned(),
+                fields: vec![],
+            };
+        }
         Op::FoldReactions { .. } => {
             return Description {
                 title: "Fold reactions kept under a custom emoji's bare name into :name:"

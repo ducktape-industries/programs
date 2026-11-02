@@ -1459,6 +1459,11 @@
               54,
               "FoldReactions",
               "Op__FoldReactions"
+            ],
+            [
+              55,
+              "CountReplies",
+              "Op__CountReplies"
             ]
           ]
         }
@@ -1569,6 +1574,25 @@
               [
                 "notices",
                 "Option<Notices>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CountReplies",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -5460,6 +5484,10 @@
               ],
               [
                 "FoldReactions",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "CountReplies",
                 "Option<Vec<u8>>"
               ]
             ]

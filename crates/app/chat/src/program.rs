@@ -235,6 +235,7 @@ impl Program for Chat {
             Op::FoldReactions { after, limit } => {
                 crate::custom_emoji::fold_reactions(ctx, after, limit)
             }
+            Op::CountReplies { after, limit } => crate::ops::count_replies(ctx, after, limit),
             Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::SaveMessage {
                 channel_id,

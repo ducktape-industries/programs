@@ -15,8 +15,8 @@ use crate::state::{
     REPLIES, ROOTS, channel, message, newest_first, put_message, rooted, toggle,
 };
 use crate::{
-    AccountNumber, Block, ChannelRow, Foreign, MemberRow, MsgRow, Notice, Peer, PostPolicy,
-    Principal, Reaction, dm_channel_id, foreign_dm_channel_id,
+    AccountNumber, Block, ChannelRow, Foreign, MemberRow, MsgRow, Notice, PageRequest, Peer,
+    PostPolicy, Principal, Reaction, dm_channel_id, foreign_dm_channel_id,
 };
 
 pub(crate) fn create_channel(
@@ -541,8 +541,50 @@ pub(crate) fn delete(
     };
     crate::state::SEALED_BODIES.remove(ctx, &(channel_id.to_owned(), seq));
     put_message(ctx, &tombstone)?;
+    if let Some(root) = old.thread {
+        let mut root = message(ctx, channel_id, root)?;
+        root.reply_count = root.reply_count.saturating_sub(1);
+        put_message(ctx, &root)?;
+    }
     report(ctx, sender, Some(&old), &tombstone)?;
     crate::linked::deleted(ctx, sender, &old)
+}
+
+pub(crate) fn count_replies(
+    ctx: &ExecCtx,
+    after: Option<Vec<u8>>,
+    limit: u64,
+) -> Result<(), Error> {
+    if limit == 0 {
+        return Err(invalid("limit is how many replies a run reads: at least 1"));
+    }
+    let page = REPLIES.batch(ctx, after.as_deref(), limit)?;
+    let mut roots: Vec<(String, u64)> = (page.rows.into_iter())
+        .map(|((channel_id, root, _), ())| (channel_id, root))
+        .collect();
+    roots.dedup();
+    for (channel_id, root) in roots {
+        let thread = REPLIES.range_of(ctx, &(channel_id.clone(), root), &PageRequest::every())?;
+        let at = (thread.items.into_iter()).map(|(channel, _, seq)| (channel, seq));
+        let live = crate::state::messages(ctx, at)?
+            .iter()
+            .filter(|row| !row.deleted)
+            .count() as u64;
+        let mut row = message(ctx, &channel_id, root)?;
+        if row.reply_count != live {
+            row.reply_count = live;
+            put_message(ctx, &row)?;
+        }
+    }
+    ctx.set_return_data(abi::encode(&page.next));
+    let Some(next) = page.next else {
+        return Ok(());
+    };
+    let again = crate::Op::CountReplies {
+        after: Some(next),
+        limit,
+    };
+    ownership::again_next_block(ctx, &again)
 }
 
 pub(crate) fn react(

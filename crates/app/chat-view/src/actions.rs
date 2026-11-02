@@ -231,8 +231,11 @@ impl Chat {
         self.editable(pane, seq).then_some(message.edit_body)
     }
 
-    /// The rows one pane shows, fetched and pending, as the index served them.
     pub(crate) fn shown(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
+        Box::new(self.held(pane).filter(|row| row.stands()))
+    }
+
+    fn held(&self, pane: Pane) -> Box<dyn Iterator<Item = &MsgRow> + '_> {
         let Some(room) = &self.room else {
             return Box::new(std::iter::empty());
         };

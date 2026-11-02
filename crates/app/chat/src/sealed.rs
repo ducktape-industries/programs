@@ -82,6 +82,7 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::Migrate { .. }
         | Op::FillPostedIn { .. }
         | Op::FoldReactions { .. }
+        | Op::CountReplies { .. }
         | Op::SetRoomNames { .. } => return None,
     };
     Some((channel_id.as_str(), takes))

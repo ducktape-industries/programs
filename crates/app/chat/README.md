@@ -193,6 +193,13 @@ linked room's reactions as they are, since its peer keeps them in its own form.
 A view draws the picture where a name has one, so a removed emoji reads as `:name:` again, and a
 linked channel's peer on another network sees the text.
 
+## Deleted threads
+
+A root's `reply_count` is its thread's live replies: a reply's delete lowers it. `MsgRow::stands`
+says whether a row still shows, live or a tombstone holding a live reply, and the chat view lists
+only standing rows. `CountReplies { after, limit }`, anyone's to send, sets each root kept from
+before that rule to its live replies, and walks on by itself a run a block until the last.
+
 ## Names
 
 `Query::Names { ids }` answers the name of each room `ids` names, as `(id, name)` in the order

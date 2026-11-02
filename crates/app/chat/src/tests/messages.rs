@@ -173,6 +173,61 @@ fn a_row_keeps_its_posts_block_time_through_an_edit() {
 }
 
 #[test]
+fn a_root_counts_its_live_replies_and_its_tombstone_stands_on_them() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(&ADA, "m1", "question", None);
+    chat.post(&BO, "m2", "one", Some(1));
+    chat.post(&CY, "m3", "two", Some(1));
+    chat.ok(&ADA, delete(1));
+    chat.ok(&BO, delete(2));
+    let root = chat.message(1);
+    assert_eq!(root.reply_count, 1, "one live reply");
+    assert!(root.stands(), "the tombstone holds the live reply");
+    assert!(!chat.message(2).stands(), "a deleted reply holds nothing");
+    chat.ok(&CY, delete(3));
+    assert_eq!(chat.message(1).reply_count, 0);
+    assert!(!chat.message(1).stands(), "its whole thread is deleted");
+    chat.ok(&CY, delete(3));
+    assert_eq!(
+        chat.message(1).reply_count,
+        0,
+        "a second delete counts nothing"
+    );
+    assert!(chat.message(3).deleted && chat.message(3).thread == Some(1));
+}
+
+#[test]
+fn count_replies_sets_a_kept_count_to_the_threads_live_replies() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(&ADA, "m1", "question", None);
+    chat.post(&BO, "m2", "one", Some(1));
+    chat.post(&CY, "m3", "two", Some(1));
+    chat.ok(&BO, delete(2));
+    let kept = crate::MsgRow {
+        reply_count: 2,
+        ..chat.message(1)
+    };
+    crate::state::put_message(&chat.next(&ADA), &kept).unwrap();
+    chat.ok(&ADA, delete(1));
+    chat.ok(&CY, delete(3));
+    assert_eq!(chat.message(1).reply_count, 1, "kept from before, one high");
+    let count = || Op::CountReplies {
+        after: None,
+        limit: 100,
+    };
+    chat.ok(&BO, count());
+    assert_eq!(chat.message(1).reply_count, 0);
+    assert!(!chat.message(1).stands(), "its whole thread is deleted");
+    let once = chat.store.borrow().state.clone();
+    chat.ok(&BO, count());
+    assert_eq!(
+        chat.store.borrow().state,
+        once,
+        "a counted chat counts nothing more"
+    );
+}
+
+#[test]
 fn a_delete_leaves_a_tombstone_that_holds_its_thread() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     chat.post(&BO, "m1", "hello #launch", None);

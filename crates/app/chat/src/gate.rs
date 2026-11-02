@@ -59,6 +59,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::Migrate { .. }
         | Op::FillPostedIn { .. }
         | Op::FoldReactions { .. }
+        | Op::CountReplies { .. }
         | Op::SetRoomNames { .. }
         | Op::SaveMessage { .. } => Vec::new(),
     })

@@ -378,6 +378,8 @@ pub enum Op {
     },
     #[tool_op(description = "Fold each reaction kept under a custom emoji's bare name, from before AddReaction took one form, into its :name: (a linked room's are left as its peer keeps them): reads the next limit reactions after after (null: the first) and walks on by itself, a run a block, until the last. Anyone may; once folded, a run changes nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fold_reactions)]
     FoldReactions { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Set each thread root's reply_count to its live replies, for roots kept from before a reply's delete lowered it: reads the next limit replies after after (null: the first), recounts the root of each, and walks on by itself, a run a block, until the last. Anyone may; once counted, a run changes nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::count_replies)]
+    CountReplies { after: Option<Vec<u8>>, limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1084,6 +1086,10 @@ impl MsgRow {
             _ => None,
         }
     }
+
+    pub fn stands(&self) -> bool {
+        !self.deleted || self.reply_count > 0
+    }
 }
 
 /// One emoji on a message: how many principals chose it.
@@ -1471,6 +1477,7 @@ fn op_variants_only_append() {
             "SetRoomNames",
             "SaveMessage",
             "FoldReactions",
+            "CountReplies",
         ]
     );
 }
