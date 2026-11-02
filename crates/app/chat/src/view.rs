@@ -8,7 +8,9 @@ use ::program::Error;
 
 use store::KeyCodec;
 
-use crate::tables::{CHANNEL_META, CHANNELS, HEADS, MESSAGES, REACTIONS, REPLIES, ROOTS};
+use crate::tables::{
+    CHANNEL_META, CHANNELS, HEADS, MESSAGES, OPEN_ASKS, REACTIONS, REPLIES, ROOTS,
+};
 use crate::{
     Foreign, ForeignName, Kind, MsgRow, PageRequest, PageResponse, Principal, Profile, ask,
 };
@@ -226,6 +228,17 @@ pub fn channels_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTre
                 let mut rest = key.strip_prefix(table.as_slice())?;
                 String::decode_key(&mut rest).filter(|_| rest.is_empty())
             })
+        })
+        .collect()
+}
+
+// The accounts whose open asks `keys` wrote: an ask put to them, answered, withdrawn or edited.
+pub fn asks_written<'a>(keys: impl IntoIterator<Item = &'a Vec<u8>>) -> BTreeSet<u64> {
+    let table = OPEN_ASKS.key(&());
+    keys.into_iter()
+        .filter_map(|key| {
+            let mut rest = key.strip_prefix(table.as_slice())?;
+            u64::decode_key(&mut rest)
         })
         .collect()
 }

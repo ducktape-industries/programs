@@ -239,15 +239,16 @@ impl ChatNotices {
             self.load_names(cx);
         }
         let fanned = self.fanned;
-        let written: Option<BTreeSet<String>> = change.map(|change| {
-            chat::view::channels_written(&change.keys)
-                .into_iter()
-                .collect()
+        let written: Option<BTreeSet<String>> =
+            change.map(|change| chat::view::channels_written(&change.keys));
+        let asked = change.map_or_else(BTreeSet::new, |change| {
+            chat::view::asks_written(&change.keys)
         });
         self.each_reader(cx, |reader, cx| {
+            let asked_me = (reader.session.account).is_some_and(|me| asked.contains(&me));
             let asks_moved = match (&written, fanned) {
                 (_, false) | (None, true) => true,
-                (Some(written), true) => reader.asks_in(written),
+                (Some(written), true) => asked_me || reader.asks_in(written),
             };
             if asks_moved {
                 reader.load_asks(cx);

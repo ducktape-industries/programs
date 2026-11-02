@@ -1127,6 +1127,54 @@ fn an_open_ask_is_one_notice_until_it_closes_and_the_badge_counts_it() {
 }
 
 #[test]
+fn a_recipients_withdrawn_ask_comes_down() {
+    let world = World::default();
+    world.rooms.borrow_mut().push(room("general", "general", 1));
+    let ask = ask_row(1);
+    world.asks.borrow_mut().push(chat::AskPlace {
+        channel_id: "general".into(),
+        thread: 1,
+        root: Some(ask.clone()),
+        asks: vec![ask.clone()],
+        since: 0,
+        rows: Vec::new(),
+    });
+    world.rows.borrow_mut().push(ask);
+    let mut notifier = world.notifier();
+    world.start(&mut notifier);
+    notifier
+        .host()
+        .stream::<RecipientList>()
+        .send(vec![session()]);
+    notifier.run_until_parked();
+    assert!(notifier.host().requests::<NotifySeen>().is_empty());
+    world.asks.borrow_mut().clear();
+    let someone_else = chat::tables::OPEN_ASKS.key(&(8_u64, "general".to_owned(), 1_u64, 1_u64));
+    notifier
+        .host()
+        .stream::<Changes<chat::Chat>>()
+        .send(Some(Change {
+            height: 5,
+            keys: vec![someone_else],
+        }));
+    notifier.run_until_parked();
+    assert!(
+        notifier.host().requests::<NotifySeen>().is_empty(),
+        "another account's asks read nothing"
+    );
+    let withdrawn = chat::tables::OPEN_ASKS.key(&(7_u64, "general".to_owned(), 1_u64, 1_u64));
+    notifier
+        .host()
+        .stream::<Changes<chat::Chat>>()
+        .send(Some(Change {
+            height: 6,
+            keys: vec![withdrawn],
+        }));
+    notifier.run_until_parked();
+    assert_eq!(notifier.host().requests::<NotifySeen>(), ["ask/general/1"]);
+}
+
+#[test]
 fn an_asks_notice_says_its_question_then_what_follows_it() {
     let world = World::default();
     world.rooms.borrow_mut().push(room("general", "general", 0));
