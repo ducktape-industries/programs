@@ -418,16 +418,19 @@ pub fn every_event() -> Vec<Event> {
             event: view_wire::SocketEvent::Opened {
                 url: "wss://example.com/room/a".into(),
             },
+            at_micros: 4_000,
         },
         Event::WebSocket {
             handler: 22,
             socket: 1,
             event: view_wire::SocketEvent::Text("{}".into()),
+            at_micros: 5_000,
         },
         Event::WebSocket {
             handler: 22,
             socket: 1,
             event: view_wire::SocketEvent::Closed,
+            at_micros: 6_000,
         },
         Event::AnimationFrame {
             elapsed_micros: 16_667,

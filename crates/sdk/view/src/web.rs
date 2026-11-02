@@ -266,6 +266,24 @@ impl crate::testing::TestAppContext {
             url: url.to_owned(),
         });
     }
+
+    pub fn simulate_web_socket(&mut self, name: &str, socket: u32, event: SocketEvent) {
+        let wire::Node::Web {
+            on_socket: Some(handler),
+            ..
+        } = self.node(name)
+        else {
+            panic!("{name:?} is no web piece with a socket route");
+        };
+        let handler = *handler;
+        let at_micros = u64::try_from(self.input_clock().as_micros()).unwrap_or(u64::MAX);
+        self.simulate_event(wire::Event::WebSocket {
+            handler,
+            socket,
+            event,
+            at_micros,
+        });
+    }
 }
 
 #[cfg(test)]
@@ -300,6 +318,52 @@ mod tests {
                 }))
                 .size_full()
         }
+    }
+
+    #[derive(Default, serde::Deserialize, serde::Serialize)]
+    struct Served {
+        heard: Vec<(u32, Option<std::time::Duration>)>,
+    }
+
+    impl View for Served {
+        const NAME: &'static str = "Served";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Web];
+        fn new(_: &mut Window, _: &mut Context<Self>) -> Self {
+            Self::default()
+        }
+    }
+
+    impl Render for Served {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            web("page", "duck://example/town.zip/")
+                .serves(
+                    ["duck://town/"],
+                    cx.listener(|view, socket: &PageSocket, window, cx| {
+                        view.heard.push((socket.socket, window.event_at()));
+                        cx.notify();
+                    }),
+                )
+                .size_full()
+        }
+    }
+
+    #[test]
+    fn a_page_socket_event_is_heard_at_the_host_input_clock() {
+        let mut cx = TestAppContext::new();
+        let view = cx.open::<Served>();
+        cx.advance_input_clock(std::time::Duration::from_millis(7));
+        cx.simulate_web_socket("page", 1, SocketEvent::Text("w".into()));
+        cx.advance_input_clock(std::time::Duration::from_millis(5));
+        cx.simulate_web_socket("page", 1, SocketEvent::Closed);
+        cx.update(&view, |view, _, _| {
+            assert_eq!(
+                view.heard,
+                [
+                    (1, Some(std::time::Duration::from_millis(7))),
+                    (1, Some(std::time::Duration::from_millis(12)))
+                ]
+            );
+        });
     }
 
     #[test]

@@ -35,6 +35,7 @@ fn settle(cx: &mut TestAppContext, event: SocketEvent) -> Vec<WebCommand> {
         handler,
         socket: 1,
         event,
+        at_micros: 0,
     }]);
     let mut seen = commands(cx);
     while report.busy || report.requests > 0 {

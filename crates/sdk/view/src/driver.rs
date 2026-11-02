@@ -333,7 +333,14 @@ impl<V: View> Driver<V> {
                 handler,
                 socket,
                 event,
-            } => self.route(handler, &PageSocket { socket, event }),
+                at_micros,
+            } => {
+                let at = std::time::Duration::from_micros(at_micros);
+                self.app.inner.event_at.set(Some(at));
+                let callback = self.route(handler, &PageSocket { socket, event });
+                self.app.inner.event_at.set(None);
+                callback
+            }
             wire::Event::WebOpen { handler, url } => self.route(handler, &url),
             wire::Event::Media { handler, state } => self.route(handler, &state),
             wire::Event::AnimationFrame {

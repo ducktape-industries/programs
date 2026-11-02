@@ -2920,7 +2920,8 @@
           "Opened": {
             "url": "wss://example.com/room/a"
           }
-        }
+        },
+        "at_micros": 4000
       }
     },
     {
@@ -2929,14 +2930,16 @@
         "socket": 1,
         "event": {
           "Text": "{}"
-        }
+        },
+        "at_micros": 5000
       }
     },
     {
       "WebSocket": {
         "handler": 22,
         "socket": 1,
-        "event": "Closed"
+        "event": "Closed",
+        "at_micros": 6000
       }
     },
     {

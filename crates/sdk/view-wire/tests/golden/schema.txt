@@ -780,6 +780,7 @@ Event enum
     handler: U32
     socket: U32
     event: TypeName("SocketEvent")
+    at_micros: U64
   40 AnimationFrame struct
     elapsed_micros: U64
     requests_through: U64

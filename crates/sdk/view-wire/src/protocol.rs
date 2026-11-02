@@ -269,10 +269,13 @@ pub enum Event {
         handler: u32,
         files: Vec<crate::methods::Picked>,
     },
+    /// What a page's served socket did, to the node's `on_socket`, heard by the host at `at_micros` on the clock `KeyDown`'s is on.
     WebSocket {
         handler: u32,
         socket: u32,
         event: crate::web::SocketEvent,
+        #[serde(default)]
+        at_micros: u64,
     },
     /// The host drew the frame asked for at `at_micros`, answering requests up to `requests_through`: `elapsed_micros` since the draw before when it answered that, else since the asking tick began.
     AnimationFrame {

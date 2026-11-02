@@ -64,8 +64,9 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `recipient.call` and `link.pane`. Level 19: `Place::AddDevice`. Level 20:
 // `Node::Screen`'s `audio`, and the manifest's `group` line. Level 23: `link.read`.
 // Level 24: the manifest's `opens` line. Level 25: `Event::Theme`'s
-// `colours` and `strong`, the reader's look.
-pub const WIRE_LEVEL: u32 = 25;
+// `colours` and `strong`, the reader's look. Level 26: `Event::WebSocket`'s
+// `at_micros`, on the same clock.
+pub const WIRE_LEVEL: u32 = 26;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
