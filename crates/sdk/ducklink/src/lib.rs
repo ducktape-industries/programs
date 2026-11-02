@@ -27,8 +27,7 @@ impl ChainId {
     pub fn of(network: &str, genesis: &[u8]) -> Option<ChainId> {
         let salt = genesis.get(..4)?;
         let hex: String = salt.iter().map(|byte| format!("{byte:02x}")).collect();
-        let label = network.to_ascii_lowercase();
-        format!("{label}#{hex}").parse().ok()
+        format!("{network}#{hex}").parse().ok()
     }
 
     /// the salt's lowercase hex digits, two per byte.
@@ -59,10 +58,7 @@ impl std::str::FromStr for ChainId {
         let Some((label, salt)) = split else {
             return Err(incomplete(text));
         };
-        let labelled = !label.is_empty()
-            && label
-                .bytes()
-                .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'));
+        let labelled = network_label(label).is_ok();
         let salted = SALT_HEX.contains(&salt.len())
             && salt.len() % 2 == 0
             && salt.bytes().all(|byte| byte.is_ascii_hexdigit());
@@ -390,6 +386,22 @@ impl std::fmt::Display for Refused {
     }
 }
 
+pub fn network_label(name: &str) -> Result<(), Refused> {
+    let label = !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'));
+    match label {
+        true => Ok(()),
+        false => Err(Refused::new(
+            INVALID_INPUT,
+            format!(
+                "A network's name is its duck:// label: one or more lowercase letters a-z, digits and -, which `{name}` is not."
+            ),
+        )),
+    }
+}
+
 fn lowercase(text: &str) -> Result<(), Refused> {
     match text.bytes().any(|byte| byte.is_ascii_uppercase()) {
         true => Err(Refused::new(
@@ -489,10 +501,21 @@ mod tests {
         assert_eq!(chain.to_string(), "testkit#b5b6ea90");
         assert_eq!(chain.authority(), "testkit-b5b6ea90");
         assert_eq!(ChainId::of("Test Kit", &[0; 32]), None);
-        let capitalised = ChainId::of("Dachshund", &[0xb5, 0xb6, 0xea, 0x90]).unwrap();
-        assert_eq!(capitalised.to_string(), "dachshund#b5b6ea90");
-        assert_eq!("Dachshund-b5b6ea90".parse::<ChainId>().ok(), None);
+        assert_eq!(ChainId::of("Dachshund", &[0xb5, 0xb6, 0xea, 0x90]), None);
         assert_eq!(ChainId::of("testkit", &[0; 3]), None);
+    }
+
+    #[test]
+    fn a_network_label_is_what_a_chain_id_reads_as_its_label() {
+        let genesis = [0xb5, 0xb6, 0xea, 0x90];
+        for name in ["dachshund", "duck-pond", "pond2"] {
+            assert!(network_label(name).is_ok(), "{name}");
+            assert!(ChainId::of(name, &genesis).is_some(), "{name}");
+        }
+        for name in ["", "Dachshund", "duck pond", "duck.pond", "pond_2", "été"] {
+            assert!(network_label(name).is_err(), "{name}");
+            assert!(ChainId::of(name, &genesis).is_none(), "{name}");
+        }
     }
 
     fn chain() -> ChainId {
