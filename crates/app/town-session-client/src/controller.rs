@@ -41,13 +41,21 @@ pub struct Send {
     pub body: Vec<u8>,
 }
 
+/// Where one own input was pressed and where it is predicted to land, in session ticks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stamp {
+    pressed_at_presentation_tick: u64,
+    lands_at_leader_tick: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Controller {
     account: u64,
     mirror: Mirror,
     keys: Keys,
     receipts: Receipts,
-    event_ticks: BTreeMap<Token, u64>,
+    stamps: BTreeMap<Token, Stamp>,
+    leader_ticks_ahead_of_presentation: u64,
     activated: bool,
     reassert_when_joined: bool,
 }
@@ -58,7 +66,8 @@ impl Controller {
             mirror: Mirror::new(),
             keys: Keys::default(),
             receipts: Receipts::new(account)?,
-            event_ticks: BTreeMap::new(),
+            stamps: BTreeMap::new(),
+            leader_ticks_ahead_of_presentation: 0,
             activated: false,
             reassert_when_joined: false,
         })
@@ -83,14 +92,25 @@ impl Controller {
     }
     fn clear_pending(&mut self) {
         self.receipts.clear();
-        self.event_ticks.clear();
+        self.stamps.clear();
+    }
+    fn own_tick(&self, presentation_tick: u64) -> u64 {
+        presentation_tick.saturating_add(self.leader_ticks_ahead_of_presentation)
+    }
+    fn landed(&mut self, resolved: &receipts::Resolved) {
+        let stamp = self.stamps.remove(&resolved.request.token);
+        if let Some(stamp) = stamp.filter(|_| resolved.result.is_ok()) {
+            self.leader_ticks_ahead_of_presentation = resolved
+                .tick
+                .saturating_sub(stamp.pressed_at_presentation_tick);
+        }
     }
     fn pending_intents(&self) -> Vec<TimedIntent> {
         self.receipts
             .pending()
             .filter_map(|p| {
-                self.event_ticks.get(&p.token).map(|&tick| TimedIntent {
-                    tick,
+                self.stamps.get(&p.token).map(|stamp| TimedIntent {
+                    tick: stamp.lands_at_leader_tick,
                     intent: p.intent,
                 })
             })
@@ -112,9 +132,19 @@ impl Controller {
         if !self.activated && !gesture {
             return Err(Error::NotActivated);
         }
-        let tick = self.mirror.presentation_tick(at_micros)?;
+        let presentation_tick = self.mirror.presentation_tick(at_micros)?;
+        let latest_pending = self.stamps.values().map(|s| s.lands_at_leader_tick).max();
+        let lands_at_leader_tick = self
+            .own_tick(presentation_tick)
+            .max(latest_pending.unwrap_or(0));
         let token = self.receipts.begin(intent, at_micros)?;
-        self.event_ticks.insert(token, tick);
+        self.stamps.insert(
+            token,
+            Stamp {
+                pressed_at_presentation_tick: presentation_tick,
+                lands_at_leader_tick,
+            },
+        );
         self.activated = true;
         self.check_prediction()?;
         Ok(Send {
@@ -170,7 +200,6 @@ impl Controller {
             return Ok(None);
         }
         let token = self.receipts.begin(Intent::STOP, 0)?;
-        // No event_ticks entry: this request is not local motion prediction.
         // No clock origin is invented. Resolution is event-driven only.
         Ok(Some(Send {
             token,
@@ -218,7 +247,7 @@ impl Controller {
                 };
                 let resolved = self.receipts.observed(*tick, inputs, &executed)?;
                 for resolved in resolved {
-                    self.event_ticks.remove(&resolved.request.token);
+                    self.landed(&resolved);
                     self.execution_result(&resolved)?;
                 }
                 self.supersede();
@@ -246,7 +275,7 @@ impl Controller {
     /// additionally ignore callbacks belonging to a different watch/account.
     pub fn queued(&mut self, token: Token, receipt: Queued) -> Result<(), Error> {
         if let Some(resolved) = self.receipts.queued(token, receipt)? {
-            self.event_ticks.remove(&resolved.request.token);
+            self.landed(&resolved);
             self.execution_result(&resolved)?;
         }
         self.supersede();
@@ -280,16 +309,17 @@ impl Controller {
             .collect();
         for token in obsolete {
             self.receipts.cancel(token);
-            self.event_ticks.remove(&token);
+            self.stamps.remove(&token);
         }
     }
     /// Frozen scene rendering while not-ready belongs to the view; do not
     /// sample/extrapolate disconnected authority through this method.
     pub fn sample(&mut self, at_micros: u64) -> Result<Vec<(u64, Pose)>, Error> {
         let mut poses = self.mirror.sample(at_micros)?;
-        let tick = self.mirror.presentation_tick(at_micros)?;
+        let presentation_tick = self.mirror.presentation_tick(at_micros)?;
+        let own_tick = self.own_tick(presentation_tick);
         if let Some(authority) = self.mirror.player(self.account).filter(|p| p.present) {
-            let pose = prediction::sample(authority, &self.pending_intents(), tick)
+            let pose = prediction::sample(authority, &self.pending_intents(), own_tick)
                 .map_err(Error::Prediction)?;
             if let Some((_, local)) = poses.iter_mut().find(|(a, _)| *a == self.account) {
                 *local = pose;

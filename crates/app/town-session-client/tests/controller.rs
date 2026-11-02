@@ -402,3 +402,44 @@ fn higher_other_key_does_not_supersede_and_late_queued_uses_current_watermark() 
     receipt(&mut c, &up, 2);
     assert_eq!(c.pending(), 0);
 }
+#[test]
+fn own_input_is_predicted_at_the_learned_leader_tick_so_its_confirmation_does_not_move_it() {
+    let mut c = ready();
+    let down = c.press("right", false, 5_000).unwrap().unwrap();
+    receipt(&mut c, &down, 0);
+    run(&mut c, 9, vec![sent(98, 0, down.body)], 10_000).unwrap();
+    assert_eq!(c.pending(), 0);
+    let up = c.release("right", 12_000).unwrap().unwrap();
+    receipt(&mut c, &up, 1);
+    let before = c.sample(14_000).unwrap()[0].1;
+    run(&mut c, 15, vec![sent(98, 1, up.body)], 16_000).unwrap();
+    assert_eq!(c.pending(), 0);
+    let after = c.sample(16_000).unwrap()[0].1;
+    assert_eq!(before.position, after.position);
+    assert_eq!(
+        after.position.x,
+        Position::SPAWN.x + 6 * model::AXIAL_PER_TICK
+    );
+    assert!(!after.moving);
+}
+#[test]
+fn a_lead_that_falls_after_a_slow_confirmation_keeps_the_own_player_moving() {
+    let mut c = ready();
+    let down = c.press("right", false, 5_000).unwrap().unwrap();
+    receipt(&mut c, &down, 0);
+    run(&mut c, 45, vec![sent(98, 0, down.body)], 50_000).unwrap();
+    let up = c.release("right", 52_000).unwrap().unwrap();
+    receipt(&mut c, &up, 1);
+    c.sample(52_000).unwrap();
+    run(&mut c, 50, vec![sent(98, 1, up.body)], 53_000).unwrap();
+    assert_eq!(c.pending(), 0);
+    let again = c.press("right", false, 60_000).unwrap().unwrap();
+    receipt(&mut c, &again, 2);
+    let x = |c: &mut Controller, at| c.sample(at).unwrap()[0].1.position.x;
+    let travelled = |ticks: i64| Position::SPAWN.x + ticks * model::AXIAL_PER_TICK;
+    assert_eq!(x(&mut c, 61_000), travelled(6));
+    run(&mut c, 60, vec![sent(98, 2, again.body)], 63_000).unwrap();
+    assert_eq!(c.pending(), 0);
+    assert_eq!(x(&mut c, 63_000), travelled(8));
+    assert_eq!(x(&mut c, 70_000), travelled(15));
+}

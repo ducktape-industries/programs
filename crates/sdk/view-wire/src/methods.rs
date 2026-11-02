@@ -1309,8 +1309,8 @@ pub struct SessionInput {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
 pub enum SessionItem {
-    /// The whole state at `tick`: what came before starts over (the first item, a new
-    /// leader, a commit settled back, or a reconnect).
+    /// The whole state at `tick`, sent when the host can't show it continues what it told
+    /// before (the first item, a new leader, another root, or a reconnect): start over from it.
     Reset {
         tick: u64,
         state: Vec<SessionEntry>,
