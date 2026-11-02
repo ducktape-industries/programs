@@ -19,7 +19,6 @@ fn kind_words(kind: ContextKind) -> &'static str {
     match kind {
         ContextKind::Summary => "summary",
         ContextKind::Post => "messages heard",
-        ContextKind::Light => "light messages",
         ContextKind::Reply => "replies",
         ContextKind::Thinking => "thinking",
         ContextKind::Call => "tool calls",
@@ -30,7 +29,7 @@ fn kind_words(kind: ContextKind) -> &'static str {
 fn part_of(kind: ContextKind) -> usize {
     match kind {
         ContextKind::Summary => 1,
-        ContextKind::Post | ContextKind::Light => 2,
+        ContextKind::Post => 2,
         ContextKind::Reply | ContextKind::Thinking | ContextKind::Call => 3,
         ContextKind::Result => 4,
     }

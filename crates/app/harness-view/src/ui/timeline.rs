@@ -194,12 +194,7 @@ fn entry_row(
         })
     };
     match &frame.body {
-        Body::Post { .. } | Body::Light { .. } => {
-            let (Body::Post { author: who, text } | Body::Light { author: who, text }) =
-                &frame.body
-            else {
-                return div().into_any_element();
-            };
+        Body::Post { author: who, text } => {
             let name = author(who, roster);
             let meta = meta(frame.seq, frame_meta(frame), cx);
             let role = match who {

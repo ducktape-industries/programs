@@ -919,11 +919,6 @@
               "Body__Compaction"
             ],
             [
-              6,
-              "Light",
-              "Body__Light"
-            ],
-            [
               7,
               "Receipt",
               "Body__Receipt"
@@ -981,25 +976,6 @@
               ],
               [
                 "block",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Body__Light",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "author",
-                "Principal"
-              ],
-              [
-                "text",
                 "String"
               ]
             ]
@@ -2019,11 +1995,6 @@
               "ContextKind__Post"
             ],
             [
-              2,
-              "Light",
-              "ContextKind__Light"
-            ],
-            [
               3,
               "Reply",
               "ContextKind__Reply"
@@ -2049,14 +2020,6 @@
     ],
     [
       "ContextKind__Call",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "ContextKind__Light",
       {
         "struct": {
           "fields": "empty"
@@ -3688,11 +3651,6 @@
               59,
               "Ask",
               "Op__Ask"
-            ],
-            [
-              60,
-              "RetireLight",
-              "Op__RetireLight"
             ]
           ]
         }
@@ -4132,29 +4090,6 @@
             "named_fields": [
               [
                 "thread",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Op__RetireLight",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "held",
-                "bool"
-              ],
-              [
-                "after",
-                "Option<Vec<u8>>"
-              ],
-              [
-                "limit",
                 "u64"
               ]
             ]

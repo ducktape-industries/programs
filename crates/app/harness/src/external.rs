@@ -104,11 +104,10 @@ fn recordable(body: &Body) -> Result<(), Error> {
         | Body::Result { .. }
         | Body::Notice { .. } => Ok(()),
         Body::Compaction { .. }
-        | Body::Light { .. }
         | Body::Receipt { .. }
         | Body::Arrived { .. }
         | Body::Read { .. } => Err(invalid(
-            "a recorded frame is a post, a turn, a refusal, a result or a notice: summaries, receipts, arrivals and reads name harness's own calls and blobs, and light inputs are retired",
+            "a recorded frame is a post, a turn, a refusal, a result or a notice: summaries, receipts, arrivals and reads name harness's own calls and blobs",
         )),
     }
 }
