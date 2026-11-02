@@ -38,6 +38,7 @@ pub(crate) struct Doc {
     pub(crate) tail: String,
     pub(crate) rows: Vec<Row>,
     pub(crate) next: u64,
+    pub(crate) sending: Option<String>,
 }
 
 /// Where the caret goes once an edit lands: the row and the offset in its text.
@@ -151,6 +152,7 @@ impl Doc {
             tail: page.tail,
             rows,
             next,
+            sending: None,
         }
     }
 
@@ -263,6 +265,16 @@ impl Doc {
             ..self.opened.clone()
         };
         self.rebase(now, names)
+    }
+
+    pub(crate) fn read_back(&mut self, now: Opened, names: &Names) -> Option<Merged> {
+        let ours =
+            (now.text == self.opened.text) | (self.sending.as_deref() == Some(now.text.as_str()));
+        if ours {
+            self.opened = now;
+            return None;
+        }
+        Some(self.rebase(now, names))
     }
 
     pub(crate) fn changed(&mut self, id: u64, change: &TextChange) -> bool {
@@ -1025,5 +1037,27 @@ mod tests {
         assert_eq!(page.rows[0].field.generation(), kept);
         assert_eq!(page.markdown(), "one\n\nTWO\n");
         assert!(!page.edited());
+    }
+
+    #[test]
+    fn a_read_holding_our_save_still_in_flight_is_ours_and_another_writers_is_merged() {
+        let mut page = doc("# T\n\none\n\ntwo more\n");
+        page.opened.text = "# T\n\none\n".into();
+        let sent = "# T\n\none\n\ntwo\n".to_owned();
+        page.sending = Some(sent.clone());
+        let now = Opened {
+            text: sent.clone(),
+            ..page.opened.clone()
+        };
+        assert!(page.read_back(now, &Names::new()).is_none());
+        assert_eq!(page.opened.text, sent);
+        assert_eq!(page.markdown(), "# T\n\none\n\ntwo more\n");
+        let theirs = Opened {
+            text: "# T\n\nONE\n\ntwo\n".into(),
+            ..page.opened.clone()
+        };
+        let merged = page.read_back(theirs, &Names::new()).expect("their change");
+        assert_eq!(merged.conflicts, 0);
+        assert_eq!(page.markdown(), "# T\n\nONE\n\ntwo more\n");
     }
 }

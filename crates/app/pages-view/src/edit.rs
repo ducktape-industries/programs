@@ -219,14 +219,12 @@ impl Pages {
         cx.land(read, move |view, read, cx| {
             let Ok(Some(now)) = read else { return };
             let Some(doc) = &mut view.doc else { return };
-            let theirs = (doc.opened.path == path) & (now.text != doc.opened.text);
-            if !theirs {
-                if doc.opened.path == path {
-                    doc.opened = now;
-                }
+            if doc.opened.path != path {
                 return;
             }
-            let merged = doc.rebase(now, &view.names);
+            let Some(merged) = doc.read_back(now, &view.names) else {
+                return;
+            };
             view.merged(merged);
             view.saving = match doc_edited(view) {
                 true => Saving::Edited,
@@ -265,9 +263,15 @@ impl Pages {
         let message = format!("Pages: {}", words::page_name(&path));
         self.saving = Saving::Sending;
         let submitted = text.clone();
+        if let Some(doc) = &mut self.doc {
+            doc.sending = Some(text.clone());
+        }
         let work = store::save_merging(cx.host(), opened, text, message, self.names.clone());
         cx.land(work, move |view, answer, cx| {
             let here = view.doc.as_ref().is_some_and(|doc| doc.opened.path == path);
+            if let Some(doc) = view.doc.as_mut().filter(|_| here) {
+                doc.sending = None;
+            }
             if let (Ok((_, sent)), true) = (&answer, here) {
                 let names = view.names.clone();
                 let landed = view
@@ -304,13 +308,12 @@ impl Pages {
             if doc.opened.path != path {
                 return;
             }
-            match now.text == sent {
-                true => doc.opened = now,
-                false => {
-                    doc.opened.text = sent;
-                    let merged = doc.rebase(now, &view.names);
-                    view.merged(merged);
-                }
+            let merged = match doc.opened.text == sent {
+                true => doc.read_back(now, &view.names),
+                false => None,
+            };
+            if let Some(merged) = merged {
+                view.merged(merged);
             }
             view.saving = match (conflicts, doc_edited(view)) {
                 (0, true) => Saving::Edited,
