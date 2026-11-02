@@ -15,7 +15,7 @@ use store::{Item, KeyCodec, Map, PageRequest, PageResponse, Set};
 
 use crate::{
     Asked, Built, CODE_KIND, Change, CodeSection, Entry, Genesis, Holder, Landed, NOTICE, Op,
-    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, role_bound,
+    Provenance, Scheduled, SectionLayout, Sectioned, Source, View, holds, role_bound,
 };
 
 const PROGRAMS: Map<ProgramId, Entry> = Map::new("p/");
@@ -136,15 +136,29 @@ fn belongs(name: &str, holder: &Holder) -> String {
                 "{name} belongs to accounts {listed}: only one of them or the validators' vote changes it, and any of them hands it on (`Own`)"
             )
         }
+        Holder::Group(group) => format!(
+            "{name} belongs to group #{group}: only an account the group lists (ownership `Members`) or the validators' vote changes it, and any of them hands it on (`Own`)"
+        ),
     }
 }
 
 // Whether `account` may change `name`: it holds it, or nobody does and its change claims it.
 fn held_by(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<(), Error> {
-    match holder_of(ctx, name)? {
-        None => Ok(()),
-        Some(holder) if holder.lists(account) => Ok(()),
-        Some(holder) => Err(unauthorized(belongs(name, &holder))),
+    let Some(holder) = holder_of(ctx, name)? else {
+        return Ok(());
+    };
+    if holds(ctx, &holder, account)? {
+        return Ok(());
+    }
+    Err(unauthorized(belongs(name, &holder)))
+}
+
+fn group_exists(ctx: &QueryCtx, group: ownership::GroupId) -> Result<bool, Error> {
+    let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+    let asked = ownership::Query::Group { id: group };
+    match ctx.query::<ownership::Query, ownership::Reply>(role.clone(), &asked)? {
+        ownership::Reply::Group(found) => Ok(found.is_some()),
+        other => Err(unexpected_reply(&role, "Group", &other)),
     }
 }
 
@@ -154,15 +168,23 @@ pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), E
             "a list of no accounts holds nothing: hand {program} to the validators' vote instead"
         )));
     }
+    let names_a_missing_group = match &to {
+        Holder::Group(group) => !group_exists(ctx, *group)?,
+        Holder::Vote | Holder::Account(_) | Holder::Accounts(_) => false,
+    };
+    if names_a_missing_group {
+        return Err(not_found(format!(
+            "ownership keeps no group for {program}'s holder {to:?}"
+        )));
+    }
     if let Some(account) = actor(&ctx.env(), &program)? {
-        match holder_of(ctx, &program)? {
-            Some(holder) if holder.lists(account) => {}
-            Some(holder) => return Err(unauthorized(belongs(&program, &holder))),
-            None => {
-                return Err(not_found(format!(
-                    "nobody holds {program}: the first account to set it holds it"
-                )));
-            }
+        let Some(holder) = holder_of(ctx, &program)? else {
+            return Err(not_found(format!(
+                "nobody holds {program}: the first account to set it holds it"
+            )));
+        };
+        if !holds(ctx, &holder, account)? {
+            return Err(unauthorized(belongs(&program, &holder)));
         }
     }
     OWNERS.put(ctx, &program, &to);

@@ -10,7 +10,9 @@ mod tests;
 pub use program::Programs;
 pub use store::{PageRequest, PageResponse};
 
-use ::program::{AccountNumber, ProgramId, Roles};
+use ::program::{
+    AccountNumber, Error, Principal, ProgramId, QueryCtx, Roles, unauthorized, unexpected_reply,
+};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub use ::program::source::Source;
@@ -56,16 +58,56 @@ pub enum Holder {
     Account(AccountNumber),
     // several accounts, any of which acts as the holder
     Accounts(Vec<AccountNumber>),
+    // an ownership group, any account of which acts as the holder
+    Group(ownership::GroupId),
 }
 
-impl Holder {
-    pub fn lists(&self, account: AccountNumber) -> bool {
-        match self {
-            Holder::Vote => false,
-            Holder::Account(held) => *held == account,
-            Holder::Accounts(held) => held.contains(&account),
+pub(crate) fn holds(
+    ctx: &QueryCtx,
+    holder: &Holder,
+    account: AccountNumber,
+) -> Result<bool, Error> {
+    match holder {
+        Holder::Vote => Ok(false),
+        Holder::Account(held) => Ok(*held == account),
+        Holder::Accounts(held) => Ok(held.contains(&account)),
+        Holder::Group(group) => {
+            let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
+            let asked = ownership::Query::InGroup {
+                group: *group,
+                account,
+            };
+            match ctx.query::<ownership::Query, ownership::Reply>(role.clone(), &asked)? {
+                ownership::Reply::InGroup(listed) => Ok(listed),
+                other => Err(unexpected_reply(&role, "InGroup", &other)),
+            }
         }
     }
+}
+
+pub fn by_the_vote_or_the_names_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
+    let env = ctx.env();
+    if env.authority().is_ok() {
+        return Ok(());
+    }
+    let programs = env.role(abi::role::PROGRAMS)?.clone();
+    let asked = Query::Owner(env.program.clone());
+    let holder = match ctx.query::<Query, Reply>(programs.clone(), &asked)? {
+        Reply::Owner { holder, .. } => holder,
+        other => return Err(unexpected_reply(&programs, "Owner", &other)),
+    };
+    let account = env.sender.as_ref().and_then(Principal::account);
+    let held = match (account, holder) {
+        (Some(account), Some(holder)) => holds(ctx, &holder, account)?,
+        _ => false,
+    };
+    if held {
+        return Ok(());
+    }
+    Err(unauthorized(format!(
+        "only the validators' vote or an account holding the name {} (programs Owner) {what}",
+        env.program
+    )))
 }
 
 pub fn role_bound(roles: &Roles, program: &str) -> bool {
@@ -404,6 +446,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 Holder::Accounts(accounts) => {
                     Value::List(accounts.iter().copied().map(Value::Account).collect())
                 }
+                Holder::Group(group) => Value::text(format!("group #{group}")),
             };
             (
                 format!("Own · {program}"),

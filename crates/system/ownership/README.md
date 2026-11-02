@@ -3,8 +3,31 @@
 the ownership role: who may write each owned key a program holds. The kernel asks it
 once per run that wrote owned keys (`role::ownership::Op::Guard`); it records each new
 key's owner and the policy its owner's defaults choose, and admits a change or delete
-only where the key's policy admits the actor. Its owners' ops: `Create`, `Edit`,
-`Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time (J-011 ⑥),
+only where the key's policy admits the actor. Its owners' ops: `Create`, `CreateFor`, `Edit`,
+`Retire`, `Switch`, `Relink`, `Transfer`, `SetDefault`; and, one-time (J-011 ⑤),
 `Adopt`, which a program sends to record owners for the owned rows it kept before the
 guard (its `AdoptOwners`), each on the policy matching what the access program enforces
 for it today
+
+## Parties
+
+An owner, and each party a `Listed` policy names, is an account, a program (which acts as its
+account), a foreign account, a group or the validators' vote.
+
+- **Group** (`Party::Group(id)`): a named set of accounts with a manager. Any account it lists
+  acts for it: writes the rows it owns, edits, relinks and transfers them and its policies, and
+  writes what a policy listing the group lets it write. `CreateGroup { name, manager, members }`
+  makes one (the sender acts as the manager; each member exists) and returns its id;
+  `SetMembers` adds and removes accounts and `EditGroup` renames it or hands it to another
+  manager, both by the manager. A manager is an account, another group (any of its accounts
+  manages) or the vote. Queries: `Group`, `Members` (a page), `InGroup`.
+- **Vote** (`Party::Vote`): the validators' vote, sent as a valset `Motion::Role` for the
+  ownership role. It acts as every party in these ops: it manages any group, edits any policy
+  and relinks or transfers any row. A frame that writes a guarded row is judged as before.
+
+`CreateFor { owner, name, write }` makes a policy for an owner the sender acts as, so a group's
+rows link to the group's own policies (`Relink` keeps an item on its owner's policies).
+
+Tiers are presets made of groups, not fixed kinds. A network that wants owners and members
+makes `owners` managed by the vote and `members` managed by `owners`; a row owned by `owners`
+and linked to a policy listing `members` is written by both, and managed only by owners.

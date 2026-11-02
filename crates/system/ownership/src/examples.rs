@@ -4,6 +4,8 @@ use abi::role::ownership::{Guard, Write};
 
 use crate::{Adopted, Op, PageRequest, Party, Query, Rows, Rule, Scope, Writers};
 
+const GROUP: u64 = 1;
+
 const POLICY: u64 = 3;
 
 fn files() -> String {
@@ -106,6 +108,63 @@ pub(crate) fn migrate() -> Op {
             first: Some((files(), key())),
             last: None,
         },
+    }
+}
+
+pub(crate) fn create_group() -> Op {
+    Op::CreateGroup {
+        name: "owners".into(),
+        manager: Party::Vote,
+        members: vec![15, 17, 18],
+    }
+}
+
+pub(crate) fn edit_group() -> Op {
+    Op::EditGroup {
+        group: GROUP,
+        name: "owners".into(),
+        manager: Party::Group(GROUP),
+    }
+}
+
+pub(crate) fn set_members() -> Op {
+    Op::SetMembers {
+        group: GROUP,
+        add: vec![21],
+        remove: vec![99],
+    }
+}
+
+pub(crate) fn create_for() -> Op {
+    Op::CreateFor {
+        owner: Party::Group(GROUP),
+        name: "Members push".into(),
+        write: Writers::Listed(vec![Party::Group(GROUP + 1)]),
+    }
+}
+
+pub(crate) fn group() -> Query {
+    Query::Group { id: GROUP }
+}
+
+pub(crate) fn members() -> Query {
+    Query::Members {
+        group: GROUP,
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn in_group() -> Query {
+    Query::InGroup {
+        group: GROUP,
+        account: 18,
+    }
+}
+
+pub(crate) fn admits() -> Query {
+    Query::Admits {
+        policy: POLICY,
+        account: 21,
     }
 }
 

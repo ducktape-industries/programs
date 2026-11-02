@@ -343,6 +343,11 @@
               2,
               "Accounts",
               "Holder__Accounts"
+            ],
+            [
+              3,
+              "Group",
+              "Holder__Group"
             ]
           ]
         }
@@ -367,6 +372,18 @@
           "fields": {
             "unnamed_fields": [
               "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Holder__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
             ]
           }
         }

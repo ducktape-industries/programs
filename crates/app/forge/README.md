@@ -275,6 +275,12 @@ repository's custody row, or a change's authorship row), which with no default o
 their "Only me". So a list set with `access::Op::Set` alone admits no one new to a repository made
 since; its owner also links the row to a policy that lets those writers in (`Create` then
 `Relink`, or a `SetDefault` before the repository is made), as forge-view's Grant does.
+A repository owned by an ownership group (several accounts, or a network's `owners`) is one
+whose custody row (`forge::tables::CUSTODY.key(repo)`) and settings row
+(`forge::tables::SETTINGS_CUSTODY.key(repo)`) its owner transfers to `Party::Group(id)`
+(ownership `Transfer`). Any account the group lists then manages both; to let a second group
+push, one of them makes the group a policy listing it (`CreateFor`) and relinks the custody row
+to it. The `owner` a repository's row keeps stays the account that created it.
 `Status` needs no key: anyone reports a status under their own account.
 Reviews remain appendable on closed/merged changes.
 Closing is terminal; there is no reopen operation. Closing records the exact source

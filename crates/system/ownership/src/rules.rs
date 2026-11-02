@@ -10,8 +10,8 @@ use abi::role::{self, identity, ownership::Guard};
 use store::{Item, Map, Mentions, PageRequest, PageResponse, Set};
 
 use crate::{
-    Adopted, Linked, ONLY_ME, OPEN_POLICY, Party, Policy, PolicyId, Record, Rows, Rule, Scope,
-    ScopeDefault, Writers,
+    Adopted, Group, GroupId, Linked, ONLY_ME, OPEN_POLICY, Party, Policy, PolicyId, Record, Rows,
+    Rule, Scope, ScopeDefault, Writers,
 };
 
 pub(crate) const POLICIES: Map<PolicyId, Policy> = Map::new("policy/");
@@ -27,6 +27,9 @@ pub(crate) const ONLY_ME_POLICIES: Map<Vec<u8>, PolicyId> = Map::new("migrated/"
 pub(crate) const CONVERTED: Map<(ProgramId, String), PolicyId> = Map::new("converted/");
 pub(crate) const FOLLOWS: Map<ProgramId, ProgramId> = Map::new("follows/");
 pub(crate) const MOVED: Map<ProgramId, ProgramId> = Map::new("moved/");
+pub(crate) const GROUPS: Map<GroupId, Group> = Map::new("group/");
+pub(crate) const MEMBERS: Set<(GroupId, AccountNumber)> = Set::new("member/");
+const NEXT_GROUP: Item<GroupId> = Item::new("next-group");
 // the policies a program owns or lists, and the defaults scoped to a program
 const POLICY_NAMING: Mentions<PolicyId> = Mentions::new("named-policy/", "named-policy-walk");
 const DEFAULT_NAMING: Mentions<(Vec<u8>, Vec<u8>)> =
@@ -41,7 +44,7 @@ fn policy_names(policy: &Policy) -> Vec<ProgramId> {
         .chain(listed)
         .filter_map(|party| match party {
             Party::Program(program) => Some(program.clone()),
-            Party::Account(_) | Party::Foreign(_) => None,
+            Party::Account(_) | Party::Foreign(_) | Party::Group(_) | Party::Vote => None,
         })
         .collect()
 }
@@ -102,7 +105,17 @@ fn actor_of(guard: &Guard) -> Party {
 }
 
 fn me(ctx: &ExecCtx) -> Result<Party, Error> {
+    if ctx.env().authority().is_ok() {
+        return Ok(Party::Vote);
+    }
     Ok(Party::Account(ctx.sender_account()?))
+}
+
+fn acts_as(ctx: &QueryCtx, party: &Party, me: &Party) -> Result<bool, Error> {
+    if *me == Party::Vote {
+        return Ok(true);
+    }
+    is(ctx, party, me)
 }
 
 pub(crate) fn guard(ctx: &ExecCtx, guard: Guard) -> Result<(), Error> {
@@ -200,7 +213,19 @@ fn is(ctx: &QueryCtx, party: &Party, actor: &Party) -> Result<bool, Error> {
         | (Party::Account(number), Party::Program(program)) => {
             Ok(account_of(ctx, program)? == Some(*number))
         }
+        (Party::Group(group), actor) => {
+            let account = acting_account(ctx, actor)?;
+            Ok(account.is_some_and(|account| MEMBERS.has(ctx, &(*group, account))))
+        }
         _ => Ok(false),
+    }
+}
+
+fn acting_account(ctx: &QueryCtx, actor: &Party) -> Result<Option<AccountNumber>, Error> {
+    match actor {
+        Party::Account(number) => Ok(Some(*number)),
+        Party::Program(program) => account_of(ctx, program),
+        Party::Foreign(_) | Party::Group(_) | Party::Vote => Ok(None),
     }
 }
 
@@ -226,7 +251,8 @@ fn exists(ctx: &QueryCtx, party: &Party) -> Result<bool, Error> {
                 other => Err(::program::unexpected_reply(&identity, "Profile", &other)),
             }
         }
-        Party::Foreign(_) => Ok(true),
+        Party::Foreign(_) | Party::Vote => Ok(true),
+        Party::Group(group) => Ok(GROUPS.has(ctx, group)),
     }
 }
 
@@ -282,7 +308,7 @@ fn is_built_in(ctx: &QueryCtx, policy: &Policy) -> Result<bool, Error> {
 // `id`, which `me` must own.
 fn mine(ctx: &ExecCtx, id: PolicyId, me: &Party) -> Result<Policy, Error> {
     let policy = policy(ctx, id)?;
-    if !is(ctx, &policy.owner, me)? {
+    if !acts_as(ctx, &policy.owner, me)? {
         return Err(unauthorized(format!(
             "policy {} (#{id}) is {}'s",
             policy.name, policy.owner
@@ -423,7 +449,7 @@ fn owned_record(
     let at = (program.clone(), key.to_vec());
     let record = kept_at(ctx, &at)?
         .ok_or_else(|| not_found(format!("{program} keeps no owned {}", design::preview(key))))?;
-    if !is(ctx, &record.owner, me)? {
+    if !acts_as(ctx, &record.owner, me)? {
         return Err(unauthorized(format!(
             "{program}'s {} is {}'s",
             design::preview(key),
@@ -594,7 +620,7 @@ fn within(mut range: Range, first: Option<Vec<u8>>, last: Option<Vec<u8>>) -> Ra
 fn followed(renamed: &Renames, party: &Party) -> Party {
     match party {
         Party::Program(program) => Party::Program(renamed.id(program)),
-        Party::Account(_) | Party::Foreign(_) => party.clone(),
+        Party::Account(_) | Party::Foreign(_) | Party::Group(_) | Party::Vote => party.clone(),
     }
 }
 
@@ -846,4 +872,146 @@ fn converted(
     let id = made(ctx, by, name, write)?;
     CONVERTED.put(ctx, &row, &id);
     Ok(id)
+}
+
+pub(crate) fn create_for(
+    ctx: &ExecCtx,
+    owner: Party,
+    name: String,
+    write: Writers,
+) -> Result<(), Error> {
+    acted_as(ctx, &owner, &me(ctx)?)?;
+    let id = made(ctx, &owner, name, write)?;
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+fn acted_as(ctx: &QueryCtx, party: &Party, me: &Party) -> Result<(), Error> {
+    if !exists(ctx, party)? {
+        return Err(not_found(format!("there is no {party}")));
+    }
+    if !acts_as(ctx, party, me)? {
+        return Err(unauthorized(format!("{me} does not act as {party}")));
+    }
+    Ok(())
+}
+
+pub(crate) fn create_group(
+    ctx: &ExecCtx,
+    name: String,
+    manager: Party,
+    members: Vec<AccountNumber>,
+) -> Result<(), Error> {
+    manages_groups(&manager)?;
+    acted_as(ctx, &manager, &me(ctx)?)?;
+    let id = NEXT_GROUP.update(ctx, |next| *next += 1)?;
+    GROUPS.put(ctx, &id, &Group { id, name, manager });
+    for account in members {
+        member_added(ctx, id, account)?;
+    }
+    ctx.set_return_data(abi::encode(&id));
+    Ok(())
+}
+
+fn manages_groups(manager: &Party) -> Result<(), Error> {
+    match manager {
+        Party::Account(_) | Party::Group(_) | Party::Vote => Ok(()),
+        Party::Program(_) | Party::Foreign(_) => Err(invalid(format!(
+            "a group's manager is an account, a group or the validators' vote, not {manager}"
+        ))),
+    }
+}
+
+fn group(ctx: &QueryCtx, id: GroupId) -> Result<Group, Error> {
+    GROUPS
+        .get(ctx, &id)?
+        .ok_or_else(|| not_found(format!("no group #{id}")))
+}
+
+fn managed(ctx: &ExecCtx, id: GroupId, me: &Party) -> Result<Group, Error> {
+    let group = group(ctx, id)?;
+    if !acts_as(ctx, &group.manager, me)? {
+        return Err(unauthorized(format!(
+            "group {} (#{id}) is managed by {}",
+            group.name, group.manager
+        )));
+    }
+    Ok(group)
+}
+
+pub(crate) fn edit_group(
+    ctx: &ExecCtx,
+    id: GroupId,
+    name: String,
+    manager: Party,
+) -> Result<(), Error> {
+    let group = managed(ctx, id, &me(ctx)?)?;
+    manages_groups(&manager)?;
+    if !exists(ctx, &manager)? {
+        return Err(not_found(format!("there is no {manager}")));
+    }
+    GROUPS.put(
+        ctx,
+        &id,
+        &Group {
+            name,
+            manager,
+            ..group
+        },
+    );
+    Ok(())
+}
+
+pub(crate) fn set_members(
+    ctx: &ExecCtx,
+    id: GroupId,
+    add: Vec<AccountNumber>,
+    remove: Vec<AccountNumber>,
+) -> Result<(), Error> {
+    managed(ctx, id, &me(ctx)?)?;
+    for account in remove {
+        MEMBERS.remove(ctx, &(id, account));
+    }
+    for account in add {
+        member_added(ctx, id, account)?;
+    }
+    Ok(())
+}
+
+fn member_added(ctx: &ExecCtx, id: GroupId, account: AccountNumber) -> Result<(), Error> {
+    if !exists(ctx, &Party::Account(account))? {
+        return Err(not_found(format!("there is no account {account}")));
+    }
+    MEMBERS.insert(ctx, &(id, account));
+    Ok(())
+}
+
+pub(crate) fn group_of(ctx: &QueryCtx, id: GroupId) -> Result<Option<Group>, Error> {
+    GROUPS.get(ctx, &id)
+}
+
+pub(crate) fn members(
+    ctx: &QueryCtx,
+    group: GroupId,
+    page: &PageRequest,
+) -> Result<PageResponse<AccountNumber>, Error> {
+    Ok(MEMBERS
+        .range_of(ctx, &group, page)?
+        .map(|(_, account)| account))
+}
+
+pub(crate) fn admits_account(
+    ctx: &QueryCtx,
+    id: PolicyId,
+    account: AccountNumber,
+) -> Result<bool, Error> {
+    if !POLICIES.has(ctx, &id) {
+        return Ok(false);
+    }
+    let policy = effective(ctx, id)?;
+    admits(ctx, &policy, &policy.owner, &Party::Account(account))
+}
+
+pub(crate) fn in_group(ctx: &QueryCtx, group: GroupId, account: AccountNumber) -> bool {
+    MEMBERS.has(ctx, &(group, account))
 }

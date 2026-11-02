@@ -1,11 +1,11 @@
 //! The names a network's rooms take: patterns the validators' vote or chat's name holder sets, which
 //! every room a person names, opening or renaming it, must match.
-use ::program::{Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply};
+use ::program::{Error, ExecCtx, QueryCtx, invalid};
 
 use crate::state::ROOM_NAMES;
 
 pub(crate) fn set(ctx: &ExecCtx, patterns: Vec<String>) -> Result<(), Error> {
-    set_by_the_vote_or_the_names_holder(ctx)?;
+    ::programs::by_the_vote_or_the_names_holder(ctx, "sets the names its rooms take")?;
     ROOM_NAMES.put(ctx, &patterns);
     Ok(())
 }
@@ -45,25 +45,4 @@ pub(crate) fn matches(pattern: &str, name: &str) -> bool {
         rest = &rest[at + piece.len()..];
     }
     rest.ends_with(last)
-}
-
-fn set_by_the_vote_or_the_names_holder(ctx: &QueryCtx) -> Result<(), Error> {
-    let env = ctx.env();
-    if env.authority().is_ok() {
-        return Ok(());
-    }
-    let programs = env.role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs::Query::Owner(env.program.clone());
-    let holder = match ctx.query::<::programs::Query, ::programs::Reply>(&programs, &asked)? {
-        ::programs::Reply::Owner { holder, .. } => holder,
-        other => return Err(unexpected_reply(&programs, "Owner", &other)),
-    };
-    let account = env.sender.as_ref().and_then(Principal::account);
-    match (account, holder) {
-        (Some(account), Some(holder)) if holder.lists(account) => Ok(()),
-        _ => Err(unauthorized(format!(
-            "only the validators' vote or an account holding the name {} (programs Owner) sets the names its rooms take",
-            env.program
-        ))),
-    }
 }

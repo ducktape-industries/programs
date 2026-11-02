@@ -2,7 +2,7 @@
 // least `NOTICE` blocks ahead, only the code of a program that fills a role; who holds a name,
 // and what the vote's word does to the changes accounts made.
 
-use ::program::{AccountNumber, Error, Principal};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 
 use super::*;
 use crate::rules::{BY, OWNERS};
@@ -721,4 +721,61 @@ fn a_name_an_accounts_removal_frees_is_held_until_it_lands() {
     assert!(waiting(&store).is_empty());
     assert!(code_at(&store, EARLIEST + 1, "chat").is_some());
     assert_eq!(views_at(&store, EARLIEST + 1), ["lens"]);
+}
+
+const OWNERS_GROUP: ownership::GroupId = 1;
+
+struct Groups;
+
+impl Program for Groups {
+    const NAME: &'static str = "ownership";
+    type Op = ();
+    type Query = ownership::Query;
+    type Reply = ownership::Reply;
+
+    fn execute(_: &ExecCtx, (): ()) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn query(_: &QueryCtx, query: ownership::Query) -> Result<ownership::Reply, Error> {
+        Ok(match query {
+            ownership::Query::InGroup { group, account } => {
+                ownership::Reply::InGroup(group == OWNERS_GROUP && account == CAROL)
+            }
+            ownership::Query::Group { id } => {
+                let owners = ownership::Group {
+                    id,
+                    name: "owners".into(),
+                    manager: ownership::Party::Vote,
+                };
+                ownership::Reply::Group((id == OWNERS_GROUP).then_some(owners))
+            }
+            other => panic!("programs asks ownership only InGroup and Group, not {other:?}"),
+        })
+    }
+}
+
+#[test]
+fn a_group_holds_a_name_for_each_account_ownership_lists_in_it() {
+    let (store, code) = seated();
+    store.sibling::<Groups>(MockHost::role(abi::role::OWNERSHIP), &MockHost::default());
+    assert_eq!(
+        refused(
+            &store,
+            by(DAN),
+            own("forge", Holder::Group(OWNERS_GROUP + 1))
+        ),
+        code::NOT_FOUND,
+        "no such group"
+    );
+    run(&store, by(DAN), own("forge", Holder::Group(OWNERS_GROUP))).unwrap();
+    assert_eq!(owner(&store, "forge"), Some(Holder::Group(OWNERS_GROUP)));
+    assert_eq!(
+        refused(&store, by(DAN), at(EARLIEST, set("forge", code))),
+        code::UNAUTHORIZED,
+        "the old holder"
+    );
+    run(&store, by(CAROL), own("forge", Holder::Group(OWNERS_GROUP))).unwrap();
+    run(&store, by(CAROL), at(EARLIEST, set("forge", code))).unwrap();
+    assert_eq!(waiting(&store), [(EARLIEST, "forge".into(), Some(CAROL))]);
 }

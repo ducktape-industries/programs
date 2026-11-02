@@ -62,6 +62,12 @@ pub async fn access_list(
     if !access_gates(host).await? {
         return Ok(None);
     }
+    if lists_a_group_or_the_vote(write) {
+        return Err(Error::new(
+            ::program::code::INVALID_INPUT,
+            "the access role's lists name no group and no vote, so these writers can't be set there too",
+        ));
+    }
     let set = access::Op::Set {
         program: program.to_owned(),
         key: key.to_owned(),
@@ -101,11 +107,20 @@ pub fn narrower(one: List, other: List) -> List {
     }
 }
 
+fn lists_a_group_or_the_vote(write: &Writers) -> bool {
+    match write {
+        Writers::Listed(parties) => parties
+            .iter()
+            .any(|party| matches!(party, Party::Group(_) | Party::Vote)),
+        Writers::Anyone | Writers::Owner => false,
+    }
+}
+
 pub fn list(write: &Writers) -> List {
     match write {
         Writers::Anyone => List::Anyone,
         Writers::Owner => List::Owner,
-        Writers::Listed(parties) => List::Listed(parties.iter().map(listed).collect()),
+        Writers::Listed(parties) => List::Listed(parties.iter().filter_map(listed).collect()),
     }
 }
 
@@ -117,11 +132,12 @@ pub fn writers(list: &List) -> Writers {
     }
 }
 
-pub fn listed(party: &Party) -> Listed {
+pub fn listed(party: &Party) -> Option<Listed> {
     match party {
-        Party::Account(number) => Listed::Account(*number),
-        Party::Program(program) => Listed::Program(program.clone()),
-        Party::Foreign(foreign) => Listed::Foreign(*foreign),
+        Party::Account(number) => Some(Listed::Account(*number)),
+        Party::Program(program) => Some(Listed::Program(program.clone())),
+        Party::Foreign(foreign) => Some(Listed::Foreign(*foreign)),
+        Party::Group(_) | Party::Vote => None,
     }
 }
 

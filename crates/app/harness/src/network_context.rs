@@ -1,8 +1,7 @@
 //! The network's context every agent is told: the sections a files folder's context.toml names,
 //! whole when a conversation starts or after a summary, and only what changed after that.
-use ::program::{
-    BlobId, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, unexpected_reply,
-};
+use ::program::{BlobId, Error, ExecCtx, Principal, invalid};
+pub(crate) use ::programs::by_the_vote_or_the_names_holder;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::Map;
 
@@ -48,28 +47,6 @@ pub(crate) fn set(ctx: &ExecCtx, root: String) -> Result<(), Error> {
     }
     NETWORK_CONTEXT.put(ctx, &NETWORK.to_owned(), &ContextRoot { root });
     Ok(())
-}
-
-pub(crate) fn by_the_vote_or_the_names_holder(ctx: &QueryCtx, what: &str) -> Result<(), Error> {
-    let env = ctx.env();
-    if env.authority().is_ok() {
-        return Ok(());
-    }
-    let programs = env.role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs::Query::Owner(env.program.clone());
-    let holder =
-        match ctx.query::<::programs::Query, ::programs::Reply>(programs.clone(), &asked)? {
-            ::programs::Reply::Owner { holder, .. } => holder,
-            other => return Err(unexpected_reply(&programs, "Owner", &other)),
-        };
-    let account = env.sender.as_ref().and_then(Principal::account);
-    match (account, holder) {
-        (Some(account), Some(holder)) if holder.lists(account) => Ok(()),
-        _ => Err(unauthorized(format!(
-            "only the validators' vote or an account holding the name {} (programs Owner) {what}",
-            env.program
-        ))),
-    }
 }
 
 pub(crate) fn tell(ctx: &ExecCtx, thread: &mut ThreadRow) -> Result<(), Error> {

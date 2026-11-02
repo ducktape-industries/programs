@@ -15,7 +15,7 @@ use abi::role::ownership::Guard;
 pub use adopt::{Adopted, Rule, adopt, again_next_block, by_itself, owner_of, rule_of, writers_of};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use program::Ownership;
-use rules::{DEFAULTS, LINKED, ONLY_ME_POLICIES, OPEN, OWNED, POLICIES, RECORDS};
+use rules::{DEFAULTS, GROUPS, LINKED, MEMBERS, ONLY_ME_POLICIES, OPEN, OWNED, POLICIES, RECORDS};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ownership";
@@ -23,6 +23,7 @@ pub const OPEN_POLICY: &str = "Open";
 pub const ONLY_ME: &str = "Only me";
 
 pub type PolicyId = u64;
+pub type GroupId = u64;
 
 #[derive(
     Clone,
@@ -40,6 +41,10 @@ pub enum Party {
     Account(AccountNumber),
     Program(ProgramId),
     Foreign(abi::Foreign),
+    // any account the group lists
+    Group(GroupId),
+    // the validators' vote, which acts as every party
+    Vote,
 }
 
 impl fmt::Display for Party {
@@ -48,6 +53,8 @@ impl fmt::Display for Party {
             Party::Account(number) => write!(f, "account {number}"),
             Party::Program(program) => write!(f, "program {program}"),
             Party::Foreign(foreign) => write!(f, "{}", ::program::Foreign::from(*foreign)),
+            Party::Group(group) => write!(f, "group #{group}"),
+            Party::Vote => write!(f, "the validators' vote"),
         }
     }
 }
@@ -69,6 +76,14 @@ pub struct Policy {
     pub retired: bool,
     // the policy a switch moved this one's items to, which governs them from then on
     pub switched_to: Option<PolicyId>,
+}
+
+// A named set of accounts; its manager adds and removes them and renames or hands on the group.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Group {
+    pub id: GroupId,
+    pub name: String,
+    pub manager: Party,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -144,6 +159,30 @@ pub enum Op {
     Migrate { height: u64, rows: Rows },
     #[tool_op(description = "Index the policies and defaults kept before ownership indexed which programs each names (a policy's owner and the parties it lists, a default's program scope), limit of each table's rows after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
     Index { limit: u64 },
+    #[tool_op(description = "Make a group: a name, its manager (an account, a group or the validators' vote, which the sender acts as) and the accounts it starts with, each one that exists. Returns its id. A group owns items and policies and stands in a Listed policy: any account it lists acts for it.", example = crate::examples::create_group)]
+    CreateGroup {
+        name: String,
+        manager: Party,
+        members: Vec<AccountNumber>,
+    },
+    #[tool_op(description = "Rename a group and hand it to a manager that exists (an account, a group or the validators' vote). Its manager, or the vote.", example = crate::examples::edit_group)]
+    EditGroup {
+        group: GroupId,
+        name: String,
+        manager: Party,
+    },
+    #[tool_op(description = "Add accounts that exist to a group and remove others from it. Its manager, or the vote.", example = crate::examples::set_members)]
+    SetMembers {
+        group: GroupId,
+        add: Vec<AccountNumber>,
+        remove: Vec<AccountNumber>,
+    },
+    #[tool_op(description = "Make a policy owned by a party that exists and that the sender acts as (themselves, a group that lists them; the vote acts as every party): a name and who besides the owner may write its items. Returns its id.", example = crate::examples::create_for)]
+    CreateFor {
+        owner: Party,
+        name: String,
+        write: Writers,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -211,6 +250,28 @@ pub enum Query {
     #[reads(ONLY_ME_POLICIES)]
     #[tool_query(description = "An owner's built-in Only me policy, which lets only the owner write and never changes: what their new items link to when no default of theirs applies, made the first time one needs it; null until then.", example = crate::examples::only_me)]
     OnlyMe { owner: Party },
+    #[ask(Reply::Group(Option<crate::Group>))]
+    #[reads(GROUPS)]
+    #[tool_query(description = "One group by id: its name and manager; null for none.", example = crate::examples::group)]
+    Group { id: GroupId },
+    #[ask(Reply::Members(PageResponse<AccountNumber>))]
+    #[reads(MEMBERS)]
+    #[tool_query(description = "A page of a group's accounts, in number order.", example = crate::examples::members)]
+    Members { group: GroupId, page: PageRequest },
+    #[ask(Reply::InGroup(bool))]
+    #[reads(MEMBERS)]
+    #[tool_query(description = "Whether a group lists an account.", example = crate::examples::in_group)]
+    InGroup {
+        group: GroupId,
+        account: AccountNumber,
+    },
+    #[ask(Reply::Admits(bool))]
+    #[reads(POLICIES, MEMBERS)]
+    #[tool_query(description = "Whether a policy lets an account write its items: the account is (or acts for) the owner of the policy its switches end at, or one of the writers it lists; false for no such policy.", example = crate::examples::admits)]
+    Admits {
+        policy: PolicyId,
+        account: AccountNumber,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -222,6 +283,10 @@ pub enum Reply {
     Defaults(PageResponse<ScopeDefault>),
     Open(Option<PolicyId>),
     OnlyMe(Option<PolicyId>),
+    Group(Option<Group>),
+    Members(PageResponse<AccountNumber>),
+    InGroup(bool),
+    Admits(bool),
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -235,6 +300,39 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Create { name, write } => (
             format!("New policy · {name}"),
             vec![field("write", writers(write))],
+        ),
+        Op::CreateFor { owner, name, write } => (
+            format!("New policy · {name}"),
+            vec![field("owner", party(owner)), field("write", writers(write))],
+        ),
+        Op::CreateGroup {
+            name,
+            manager,
+            members,
+        } => (
+            format!("New group · {name}"),
+            vec![
+                field("manager", party(manager)),
+                field("members", accounts(members)),
+            ],
+        ),
+        Op::EditGroup {
+            group,
+            name,
+            manager,
+        } => (
+            format!("Edit group · {name}"),
+            vec![
+                field("group", Value::text(format!("#{group}"))),
+                field("manager", party(manager)),
+            ],
+        ),
+        Op::SetMembers { group, add, remove } => (
+            format!("Members · group #{group}"),
+            vec![
+                field("add", accounts(add)),
+                field("remove", accounts(remove)),
+            ],
         ),
         Op::Edit {
             policy: id,
@@ -343,8 +441,20 @@ fn party(party: &Party) -> describe::Value {
     match party {
         Party::Account(number) => describe::Value::Account(*number),
         Party::Program(program) => describe::Value::Program(program.clone()),
-        Party::Foreign(_) => describe::Value::text(party.to_string()),
+        Party::Foreign(_) | Party::Group(_) | Party::Vote => {
+            describe::Value::text(party.to_string())
+        }
     }
+}
+
+fn accounts(accounts: &[AccountNumber]) -> describe::Value {
+    describe::Value::List(
+        accounts
+            .iter()
+            .copied()
+            .map(describe::Value::Account)
+            .collect(),
+    )
 }
 
 fn writers(write: &Writers) -> describe::Value {
@@ -378,7 +488,11 @@ fn op_variants_only_append() {
             "Adopt",
             "Moved",
             "Migrate",
-            "Index"
+            "Index",
+            "CreateGroup",
+            "EditGroup",
+            "SetMembers",
+            "CreateFor"
         ]
     );
 }

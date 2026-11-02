@@ -14,7 +14,9 @@ change waiting before holders were recorded; for a free id, the first account to
 `Publish` or `SetView` it, from the block that change is scheduled. Only its holder or
 the vote changes or cancels a change to an id, a removal keeps the holder, and `Own {
 program, holder }`, sent by a holding account or the vote, hands it on to an account, a
-list of accounts (any of which acts as the holder) or the vote. The types, rules and
+list of accounts (any of which acts as the holder), an ownership group (any account the
+ownership role's `InGroup` lists acts as the holder) or the vote. Programs that let their
+name's holder set something ask `by_the_vote_or_the_names_holder`. The types, rules and
 `Programs` program are always built; a view links them with `program` off, and the
 `program` feature adds the wasm exports. Its `tests/system.rs` founds ducktape's host
 over the bytes `make wasm-programs` built and drives every system program

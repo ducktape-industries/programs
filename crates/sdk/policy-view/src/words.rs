@@ -45,6 +45,8 @@ pub fn party(party: &Party, names: &BTreeMap<u64, String>) -> String {
             .unwrap_or_else(|| format!("account {number}")),
         Party::Program(program) => program.clone(),
         Party::Foreign(foreign) => ::program::Foreign::from(*foreign).to_string(),
+        Party::Group(group) => format!("group #{group}"),
+        Party::Vote => "the validators' vote".to_owned(),
     }
 }
 

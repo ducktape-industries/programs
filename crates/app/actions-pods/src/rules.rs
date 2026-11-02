@@ -2,8 +2,8 @@
 //! started, then the check claimed, the run's end heard as a stream, its outputs recorded, the check
 //! reported and the run let go. No room, or a run not started, leaves the check queued for `Sweep`.
 use ::program::{
-    BlobId, Cause, Ctx, Error, HashKind, Principal, ProgramId, QueryCtx, code, decoded, invalid,
-    unauthorized, unexpected_reply, wrong_state,
+    BlobId, Cause, Ctx, Error, HashKind, ProgramId, QueryCtx, code, decoded, invalid, unauthorized,
+    unexpected_reply, wrong_state,
 };
 use abi::role::egress::{DEFAULT_WAIT, Delivery, Event, Op as Egress, Request, http};
 use abi::role::programs as role;
@@ -189,7 +189,7 @@ pub(crate) async fn register(ctx: Ctx) -> Result<(), Error> {
 }
 
 pub(crate) async fn set_concurrent(ctx: Ctx, most: u64) -> Result<(), Error> {
-    set_by_the_vote_or_the_names_holder(&ctx)?;
+    ::programs::by_the_vote_or_the_names_holder(&ctx, "sets how many pods it holds at once")?;
     if most == 0 {
         return Err(invalid(
             "a runner holds at least one pod at once, or it runs no check",
@@ -198,28 +198,6 @@ pub(crate) async fn set_concurrent(ctx: Ctx, most: u64) -> Result<(), Error> {
     CONCURRENT.put(&ctx, &most);
     room_changed(&ctx).await;
     Ok(())
-}
-
-fn set_by_the_vote_or_the_names_holder(ctx: &QueryCtx) -> Result<(), Error> {
-    let env = ctx.env();
-    if env.authority().is_ok() {
-        return Ok(());
-    }
-    let programs = env.role(abi::role::PROGRAMS)?.clone();
-    let asked = ::programs::Query::Owner(env.program.clone());
-    let holder =
-        match ctx.query::<::programs::Query, ::programs::Reply>(programs.clone(), &asked)? {
-            ::programs::Reply::Owner { holder, .. } => holder,
-            other => return Err(unexpected_reply(&programs, "Owner", &other)),
-        };
-    let account = env.sender.as_ref().and_then(Principal::account);
-    match (account, holder) {
-        (Some(account), Some(holder)) if holder.lists(account) => Ok(()),
-        _ => Err(unauthorized(format!(
-            "only the validators' vote or an account holding the name {} (programs Owner) sets how many pods it holds at once",
-            env.program
-        ))),
-    }
 }
 
 fn waiting_ahead_of(ctx: &Ctx, check: &CheckRow) -> Result<Vec<u64>, Error> {

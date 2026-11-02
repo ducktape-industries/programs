@@ -87,6 +87,29 @@
       }
     ],
     [
+      "Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "manager",
+                "Party"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Guard",
       {
         "struct": {
@@ -224,6 +247,26 @@
               11,
               "Index",
               "Op__Index"
+            ],
+            [
+              12,
+              "CreateGroup",
+              "Op__CreateGroup"
+            ],
+            [
+              13,
+              "EditGroup",
+              "Op__EditGroup"
+            ],
+            [
+              14,
+              "SetMembers",
+              "Op__SetMembers"
+            ],
+            [
+              15,
+              "CreateFor",
+              "Op__CreateFor"
             ]
           ]
         }
@@ -264,6 +307,52 @@
       }
     ],
     [
+      "Op__CreateFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "write",
+                "Writers"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CreateGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "manager",
+                "Party"
+              ],
+              [
+                "members",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Edit",
       {
         "struct": {
@@ -280,6 +369,29 @@
               [
                 "write",
                 "Writers"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EditGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "manager",
+                "Party"
               ]
             ]
           }
@@ -409,6 +521,29 @@
       }
     ],
     [
+      "Op__SetMembers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
+              ],
+              [
+                "add",
+                "Vec<u64>"
+              ],
+              [
+                "remove",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Switch",
       {
         "struct": {
@@ -505,6 +640,26 @@
               1,
               "Some",
               "(String, Vec<u8>)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Group>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Group"
             ]
           ]
         }
@@ -776,6 +931,29 @@
       }
     ],
     [
+      "PageResponse<u64>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<u64>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party",
       {
         "enum": {
@@ -795,6 +973,16 @@
               2,
               "Foreign",
               "Party__Foreign"
+            ],
+            [
+              3,
+              "Group",
+              "Party__Group"
+            ],
+            [
+              4,
+              "Vote",
+              "Party__Vote"
             ]
           ]
         }
@@ -825,6 +1013,18 @@
       }
     ],
     [
+      "Party__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Party__Program",
       {
         "struct": {
@@ -833,6 +1033,14 @@
               "String"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Party__Vote",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -973,8 +1181,47 @@
               7,
               "OnlyMe",
               "Query__OnlyMe"
+            ],
+            [
+              8,
+              "Group",
+              "Query__Group"
+            ],
+            [
+              9,
+              "Members",
+              "Query__Members"
+            ],
+            [
+              10,
+              "InGroup",
+              "Query__InGroup"
+            ],
+            [
+              11,
+              "Admits",
+              "Query__Admits"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Admits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "policy",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1017,6 +1264,40 @@
       }
     ],
     [
+      "Query__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__InGroup",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "u64"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Linked",
       {
         "struct": {
@@ -1024,6 +1305,25 @@
             "named_fields": [
               [
                 "policy",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Members",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
                 "u64"
               ],
               [
@@ -1181,8 +1481,40 @@
               6,
               "OnlyMe",
               "Reply__OnlyMe"
+            ],
+            [
+              7,
+              "Group",
+              "Reply__Group"
+            ],
+            [
+              8,
+              "Members",
+              "Reply__Members"
+            ],
+            [
+              9,
+              "InGroup",
+              "Reply__InGroup"
+            ],
+            [
+              10,
+              "Admits",
+              "Reply__Admits"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Admits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
         }
       }
     ],
@@ -1199,12 +1531,48 @@
       }
     ],
     [
+      "Reply__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Group>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__InGroup",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Linked",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageResponse<Linked>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Members",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<u64>"
             ]
           }
         }
@@ -1283,6 +1651,14 @@
               [
                 "Index",
                 "bool"
+              ],
+              [
+                "CreateGroup",
+                "u64"
+              ],
+              [
+                "CreateFor",
+                "u64"
               ]
             ]
           }
@@ -1618,6 +1994,19 @@
       {
         "sequence": {
           "elements": "Write",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

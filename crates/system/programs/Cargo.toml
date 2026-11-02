@@ -19,6 +19,7 @@ describe = []
 [dependencies]
 abi = { workspace = true }
 blob = { workspace = true }
+ownership = { path = "../ownership" }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
@@ -28,7 +29,6 @@ store = { path = "../../sdk/store" }
 [dev-dependencies]
 design = { path = "../../sdk/design" }
 access = { path = "../access" }
-ownership = { path = "../ownership" }
 activity = { path = "../../app/activity" }
 awaits = { path = "../awaits" }
 halo = { path = "../halo" }

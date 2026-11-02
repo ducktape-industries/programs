@@ -5,7 +5,7 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx};
 
 use crate::rules::{self, create, edit, relink, retire, set_default, switch, transfer};
-use crate::{Op, PROGRAM, PolicyId, Query, Reply};
+use crate::{GroupId, Op, PROGRAM, PolicyId, Query, Reply};
 
 pub struct Ownership;
 
@@ -14,7 +14,12 @@ impl Program for Ownership {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<PolicyId>("Create"), returns::<bool>("Index")];
+    const RETURNS: &'static [Return] = &[
+        returns::<PolicyId>("Create"),
+        returns::<bool>("Index"),
+        returns::<GroupId>("CreateGroup"),
+        returns::<PolicyId>("CreateFor"),
+    ];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
@@ -46,6 +51,18 @@ impl Program for Ownership {
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
             Op::Migrate { height, rows } => rules::migrate(ctx, height, rows),
             Op::Index { limit } => rules::index(ctx, limit),
+            Op::CreateGroup {
+                name,
+                manager,
+                members,
+            } => rules::create_group(ctx, name, manager, members),
+            Op::EditGroup {
+                group,
+                name,
+                manager,
+            } => rules::edit_group(ctx, group, name, manager),
+            Op::SetMembers { group, add, remove } => rules::set_members(ctx, group, add, remove),
+            Op::CreateFor { owner, name, write } => rules::create_for(ctx, owner, name, write),
         }
     }
 
@@ -69,6 +86,14 @@ impl Program for Ownership {
             }
             Query::Open { owner } => Reply::Open(rules::open(ctx, &owner)?),
             Query::OnlyMe { owner } => Reply::OnlyMe(rules::only_me_of(ctx, &owner)?),
+            Query::Group { id } => Reply::Group(rules::group_of(ctx, id)?),
+            Query::Members { group, page } => Reply::Members(rules::members(ctx, group, &page)?),
+            Query::InGroup { group, account } => {
+                Reply::InGroup(rules::in_group(ctx, group, account))
+            }
+            Query::Admits { policy, account } => {
+                Reply::Admits(rules::admits_account(ctx, policy, account)?)
+            }
         })
     }
 }

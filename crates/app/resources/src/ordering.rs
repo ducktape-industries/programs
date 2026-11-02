@@ -1,11 +1,10 @@
 //! A kind's policy as a placer reads it: classes in order, the group
 //! an account files under, fair share and quotas over the placer's own ledger, and a queue walk.
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
-use abi::role::identity;
 use borsh::{BorshDeserialize, BorshSerialize};
 use store::{Map, Set};
 
-use crate::{AccountNumber, Class, Policy, PolicyId, ProgramId, Waiting};
+use crate::{AccountNumber, Class, Policy, PolicyId, Waiting};
 
 pub const UNITS: &str = "";
 
@@ -38,52 +37,13 @@ pub fn classes(policy: &Policy) -> Vec<Class> {
 
 pub fn admits(ctx: &QueryCtx, policy: &PolicyId, account: AccountNumber) -> Result<bool, Error> {
     let guardian = ctx.env().role(abi::role::OWNERSHIP)?.clone();
-    let mut asked = *policy;
-    loop {
-        let query = ownership::Query::Policy { id: asked };
-        let row = match ctx.query::<ownership::Query, ownership::Reply>(guardian.clone(), &query)? {
-            ownership::Reply::Policy(row) => row,
-            other => return Err(unexpected_reply(&guardian, "Policy", &other)),
-        };
-        let Some(row) = row else {
-            return Ok(false);
-        };
-        if let Some(next) = row.switched_to {
-            asked = next;
-            continue;
-        }
-        if is(ctx, &row.owner, account)? {
-            return Ok(true);
-        }
-        return match row.write {
-            ownership::Writers::Anyone => Ok(true),
-            ownership::Writers::Owner => Ok(false),
-            ownership::Writers::Listed(parties) => {
-                for party in &parties {
-                    if is(ctx, party, account)? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            }
-        };
-    }
-}
-
-pub fn is(ctx: &QueryCtx, party: &ownership::Party, account: AccountNumber) -> Result<bool, Error> {
-    match party {
-        ownership::Party::Account(number) => Ok(*number == account),
-        ownership::Party::Program(program) => Ok(account_of(ctx, program)? == Some(account)),
-        ownership::Party::Foreign(_) => Ok(false),
-    }
-}
-
-pub fn account_of(ctx: &QueryCtx, program: &ProgramId) -> Result<Option<AccountNumber>, Error> {
-    let registry = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let asked = identity::Query::OfProgram(program.clone());
-    match ctx.query::<identity::Query, identity::Reply>(registry.clone(), &asked)? {
-        identity::Reply::Account(account) => Ok(account),
-        other => Err(unexpected_reply(&registry, "OfProgram", &other)),
+    let query = ownership::Query::Admits {
+        policy: *policy,
+        account,
+    };
+    match ctx.query::<ownership::Query, ownership::Reply>(guardian.clone(), &query)? {
+        ownership::Reply::Admits(admitted) => Ok(admitted),
+        other => Err(unexpected_reply(&guardian, "Admits", &other)),
     }
 }
 

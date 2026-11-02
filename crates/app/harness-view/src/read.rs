@@ -400,7 +400,7 @@ async fn owned_writers(
     Ok(match host.query(asked).await? {
         Some(policy) => Writers::Listed {
             at,
-            owner: Some(link::listed(&policy.owner)),
+            owner: link::listed(&policy.owner),
             list: link::list(&policy.write),
         },
         None => Writers::Anyone,

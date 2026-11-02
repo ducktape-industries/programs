@@ -386,7 +386,9 @@ Who may schedule or cancel (putting a blob is open to any account):
   so no second account claims it during the notice; a removal keeps the
   holder. `Own { program, holder }` hands an id to an account, to a list
   of accounts (`Holder::Accounts`, any of which acts as the holder; never
-  an empty list) or to the vote, sent by an account that holds it or by
+  an empty list), to an ownership group (`Holder::Group`, any account the
+  group lists acts as the holder, asked of the ownership role's `InGroup`;
+  a group ownership keeps) or to the vote, sent by an account that holds it or by
   the vote. Another
   account's change is refused `unauthorized`, naming the holder. The
   holder sets, publishes with an empty role list and removes its id; of a

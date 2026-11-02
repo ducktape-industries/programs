@@ -290,6 +290,7 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                     let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
                     format!("Hand {program} to accounts {}", listed.join(", "))
                 }
+                programs::Holder::Group(group) => format!("Hand {program} to group #{group}"),
             },
             Ok(programs::Op::Fold) => "Take in the program changes that have landed".into(),
             Err(_) if op.first() == Some(&0) => {

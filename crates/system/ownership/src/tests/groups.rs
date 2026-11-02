@@ -1,0 +1,189 @@
+// Groups: who manages one, who acts for it, and what a group owns.
+
+use super::*;
+
+fn vote(chain: &MockChain, op: &Op) -> Result<Vec<u8>, Error> {
+    chain.submit(Origin::Program("valset".into()), PROGRAM, op)
+}
+
+fn group_from(output: Vec<u8>) -> GroupId {
+    abi::decode(&output).unwrap()
+}
+
+fn owners(chain: &MockChain, members: Vec<AccountNumber>) -> GroupId {
+    let op = Op::CreateGroup {
+        name: "owners".into(),
+        manager: Party::Vote,
+        members,
+    };
+    group_from(vote(chain, &op).unwrap())
+}
+
+fn listed(chain: &MockChain, group: GroupId) -> Vec<AccountNumber> {
+    let query = Query::Members {
+        group,
+        page: PageRequest::default(),
+    };
+    let Reply::Members(page) = ask(chain, query) else {
+        panic!("Members answers members")
+    };
+    page.items
+}
+
+fn members(group: GroupId, add: Vec<AccountNumber>, remove: Vec<AccountNumber>) -> Op {
+    Op::SetMembers { group, add, remove }
+}
+
+#[test]
+fn a_group_the_vote_manages_changes_only_by_the_vote() {
+    let chain = chain();
+    let owners = owners(&chain, vec![1]);
+    let Reply::Group(group) = ask(&chain, Query::Group { id: owners }) else {
+        panic!("Group answers a group")
+    };
+    let made = Group {
+        id: owners,
+        name: "owners".into(),
+        manager: Party::Vote,
+    };
+    assert_eq!(group, Some(made));
+    let by_a_member = act(&chain, "ada", &members(owners, vec![2], Vec::new())).unwrap_err();
+    assert_eq!(by_a_member.code, code::UNAUTHORIZED);
+    let posing_as_the_vote = Op::CreateGroup {
+        name: "owners".into(),
+        manager: Party::Vote,
+        members: vec![1],
+    };
+    let refused = act(&chain, "ada", &posing_as_the_vote).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    vote(&chain, &members(owners, vec![2], Vec::new())).unwrap();
+    assert_eq!(listed(&chain, owners), [1, 2]);
+    vote(&chain, &members(owners, Vec::new(), vec![1])).unwrap();
+    assert_eq!(listed(&chain, owners), [2]);
+    let Reply::InGroup(ada_in) = ask(
+        &chain,
+        Query::InGroup {
+            group: owners,
+            account: 1,
+        },
+    ) else {
+        panic!("InGroup answers whether")
+    };
+    assert!(!ada_in);
+}
+
+#[test]
+fn a_group_owns_a_row_its_accounts_manage_and_its_policy_lets_another_group_write() {
+    let chain = chain();
+    let owners = owners(&chain, vec![1]);
+    let under_owners = |name: &str| Op::CreateGroup {
+        name: name.into(),
+        manager: Party::Group(owners),
+        members: Vec::new(),
+    };
+    let refused = act(&chain, "bob", &under_owners("members")).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let members_group = group_from(act(&chain, "ada", &under_owners("members")).unwrap());
+    act(&chain, "ada", &members(members_group, vec![2], Vec::new())).unwrap();
+    note(&chain, "ada", "n/repo", Some("made")).unwrap();
+    let handed = Op::Transfer {
+        program: "notes".into(),
+        key: b"n/repo".to_vec(),
+        to: Party::Group(owners),
+    };
+    act(&chain, "ada", &handed).unwrap();
+    assert_eq!(
+        record(&chain, "n/repo").unwrap().owner,
+        Party::Group(owners)
+    );
+    let push = Op::CreateFor {
+        owner: Party::Group(owners),
+        name: "Members push".into(),
+        write: Writers::Listed(vec![Party::Group(members_group)]),
+    };
+    let refused = act(&chain, "bob", &push).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let policy: PolicyId = abi::decode(&act(&chain, "ada", &push).unwrap()).unwrap();
+    let relink = Op::Relink {
+        program: "notes".into(),
+        key: b"n/repo".to_vec(),
+        policy,
+    };
+    assert_eq!(
+        act(&chain, "bob", &relink).unwrap_err().code,
+        code::UNAUTHORIZED
+    );
+    act(&chain, "ada", &relink).unwrap();
+    note(&chain, "bob", "n/repo", Some("pushed")).unwrap();
+    assert_eq!(notes(&chain, "n/repo"), Some(b"pushed".to_vec()));
+    act(&chain, "ada", &members(members_group, Vec::new(), vec![2])).unwrap();
+    let refused = note(&chain, "bob", "n/repo", Some("again")).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    note(&chain, "ada", "n/repo", Some("owner")).unwrap();
+}
+
+#[test]
+fn a_group_names_only_parties_and_accounts_that_exist() {
+    let chain = chain();
+    let with_a_stranger = Op::CreateGroup {
+        name: "team".into(),
+        manager: ADA,
+        members: vec![3],
+    };
+    let refused = act(&chain, "ada", &with_a_stranger).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND);
+    let under_no_group = Op::CreateGroup {
+        name: "team".into(),
+        manager: Party::Group(9),
+        members: Vec::new(),
+    };
+    let refused = act(&chain, "ada", &under_no_group).unwrap_err();
+    assert_eq!(refused.code, code::NOT_FOUND);
+    let under_a_program = Op::CreateGroup {
+        name: "team".into(),
+        manager: Party::Program("notes".into()),
+        members: Vec::new(),
+    };
+    let refused = act(&chain, "ada", &under_a_program).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    let team = group_from(
+        act(
+            &chain,
+            "ada",
+            &Op::CreateGroup {
+                name: "team".into(),
+                manager: ADA,
+                members: vec![1, 2],
+            },
+        )
+        .unwrap(),
+    );
+    let handed = Op::EditGroup {
+        group: team,
+        name: "team".into(),
+        manager: Party::Group(team),
+    };
+    act(&chain, "ada", &handed).unwrap();
+    let to_a_program = Op::EditGroup {
+        group: team,
+        name: "team".into(),
+        manager: Party::Program("notes".into()),
+    };
+    let refused = act(&chain, "bob", &to_a_program).unwrap_err();
+    assert_eq!(refused.code, code::INVALID_INPUT);
+    act(&chain, "bob", &members(team, Vec::new(), vec![1])).unwrap();
+    assert_eq!(listed(&chain, team), [2]);
+    let team_writes = Op::CreateFor {
+        owner: ADA,
+        name: "team".into(),
+        write: Writers::Listed(vec![Party::Group(team)]),
+    };
+    let policy: PolicyId = abi::decode(&act(&chain, "ada", &team_writes).unwrap()).unwrap();
+    let admits = |account| {
+        let Reply::Admits(admitted) = ask(&chain, Query::Admits { policy, account }) else {
+            panic!("Admits answers whether")
+        };
+        admitted
+    };
+    assert_eq!((admits(1), admits(2), admits(3)), (true, true, false));
+}
