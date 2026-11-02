@@ -286,6 +286,7 @@ pub mod exports {
             ProgramCall::Hook(record) => hook::<A>(&ExecCtx::new(env), record),
             ProgramCall::Hooks(records) => hooks::<A>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => A::session(&ExecCtx::new(env), call),
+            ProgramCall::Renamed { from, to } => A::renamed(&ExecCtx::new(env), &from, &to),
         };
         reply.map_err(crate::kernel::refusal_from)
     }
@@ -321,6 +322,9 @@ macro_rules! export_awaiting {
         const _: () = {
             #[unsafe(no_mangle)]
             pub extern "C" fn hooks() {}
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn renamed() {}
         };
     };
 }

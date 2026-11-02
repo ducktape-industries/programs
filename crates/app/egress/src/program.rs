@@ -32,6 +32,10 @@ impl Program for Egress {
         Ok(())
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::rules::renamed(ctx, from, to)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Assigned { key } => Ok(Reply::Requests(assigned(ctx, &key)?)),

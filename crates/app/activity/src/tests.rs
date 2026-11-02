@@ -244,3 +244,29 @@ fn migrate_moves_only_the_counts_inside_its_range() {
         ]
     );
 }
+
+#[test]
+fn a_rename_moves_only_the_counts_of_the_old_id_once_every_count_is_indexed() {
+    let (host, _) = told();
+    let step = || Activity::renamed(&host.exec(MockHost::env(PROGRAM)), "chat", "o/chat");
+    let early = host.refused(step);
+    assert_eq!(early.code, code::WRONG_STATE);
+    loop {
+        Activity::execute(&host.exec(MockHost::env(PROGRAM)), Op::Index { limit: 1 }).unwrap();
+        let done: bool = ::program::abi::decode(&host.take_output()).unwrap();
+        if done {
+            break;
+        }
+    }
+    step().unwrap();
+    assert_eq!(
+        counts(&host),
+        [(5, "forge".to_owned(), 1), (5, "o/chat".to_owned(), 3)]
+    );
+    tell(&host, &record(10, 0, ADA, Some(5), "o/chat"));
+    Activity::renamed(&host.exec(MockHost::env(PROGRAM)), "o/chat", "p/chat").unwrap();
+    assert_eq!(
+        counts(&host),
+        [(5, "forge".to_owned(), 1), (5, "p/chat".to_owned(), 4)]
+    );
+}

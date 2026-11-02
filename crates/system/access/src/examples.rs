@@ -72,3 +72,7 @@ pub(crate) fn lists() -> Query {
         },
     }
 }
+
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 500 }
+}

@@ -1,10 +1,10 @@
 // The rules: who acts as an account, then the ops and queries.
 
 use ::program::{
-    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Resource, Scheme,
-    already_exists, invalid, not_found, unauthorized, wrong_state,
+    Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Renames, Resource, Scheme,
+    already_exists, invalid, named_in, not_found, unauthorized, wrong_state,
 };
-use store::{Item, Map, Set};
+use store::{Item, Map, Mentions, Set};
 
 use crate::{
     Account, AccountNumber, Admission, CONSENT_NAMESPACE, Card, Category, Consent, Control, Key,
@@ -25,6 +25,8 @@ const REMOVAL_AGREEMENTS: Set<(AccountNumber, Vec<u8>, Vec<u8>)> = Set::new("rem
 const READER_KEYS: Map<Vec<u8>, ReaderKey> = Map::new("reader/");
 const READER_KEYS_OF: Set<(AccountNumber, Vec<u8>)> = Set::new("readers/");
 const READER_KEYS_BY: Set<(Vec<u8>, Vec<u8>)> = Set::new("readers-by/");
+// the accounts whose script calls a program or that answer one
+const NAMING: Mentions<AccountNumber> = Mentions::new("named/", "named-walk");
 
 pub(crate) fn account(ctx: &QueryCtx, number: AccountNumber) -> Result<Account, Error> {
     ACCOUNTS
@@ -157,7 +159,58 @@ fn fresh_named_card(ctx: &ExecCtx, name: String) -> Result<Card, Error> {
 
 fn save(ctx: &ExecCtx, mut account: Account) {
     account.card.updated_at = ctx.env().time;
+    if let Control::Program {
+        script: Some(script),
+        ..
+    } = &account.control
+    {
+        NAMING.note(ctx, &script.calls, &account.number);
+    }
     ACCOUNTS.put(ctx, &account.number, &account);
+}
+
+fn answer(ctx: &ExecCtx, number: AccountNumber, settled: Ownership) {
+    if settled == Ownership::Anyone {
+        ANSWERS.remove(ctx, &number);
+        return;
+    }
+    for program in named_in(&settled) {
+        NAMING.note(ctx, &program, &number);
+    }
+    ANSWERS.put(ctx, &number, &settled);
+}
+
+fn names(
+    ctx: &QueryCtx,
+    number: AccountNumber,
+    account: &Account,
+) -> Result<Vec<ProgramId>, Error> {
+    let mut named = match &account.control {
+        Control::Program {
+            script: Some(script),
+            ..
+        } => vec![script.calls.clone()],
+        Control::User { .. } | Control::Program { .. } | Control::System { .. } => Vec::new(),
+    };
+    if let Some(answers) = ANSWERS.get(ctx, &number)? {
+        named.extend(named_in(&answers));
+    }
+    Ok(named)
+}
+
+pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
+    NAMING.walk(ctx, &ACCOUNTS, u64::MAX, |number, account| {
+        names(ctx, *number, account)
+    })?;
+    Ok(())
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let done = NAMING.walk(ctx, &ACCOUNTS, limit, |number, account| {
+        names(ctx, *number, account)
+    })?;
+    ctx.set_return_data(abi::encode(&done));
+    Ok(())
 }
 
 pub(crate) fn register_program(ctx: &ExecCtx, program: ProgramId) -> Result<(), Error> {
@@ -214,7 +267,24 @@ pub(crate) fn migrate(
     first: Option<AccountNumber>,
     last: Option<AccountNumber>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let renamed = Renames::of(from, to);
+    for number in NAMING.naming(ctx, from)? {
+        follow(ctx, &renamed, Some(number), Some(number))?;
+        NAMING.forget(ctx, from, &number);
+    }
+    Ok(())
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<AccountNumber>,
+    last: Option<AccountNumber>,
+) -> Result<(), Error> {
     let mut range = ACCOUNTS.prefix_of(&());
     if let Some(first) = first {
         range.start = ACCOUNTS.key(&first);
@@ -235,6 +305,7 @@ pub(crate) fn migrate(
             to.map(|to| (script, to))
         });
         if let Some((script, to)) = renamed_script {
+            NAMING.note(ctx, &to, &number);
             script.calls = to;
             ACCOUNTS.put(ctx, &number, &account);
         }
@@ -243,7 +314,7 @@ pub(crate) fn migrate(
         };
         let followed = renamed.ownership(&answers);
         if followed != answers {
-            ANSWERS.put(ctx, &number, &followed);
+            answer(ctx, number, followed);
         }
     }
     Ok(())
@@ -712,6 +783,7 @@ pub(crate) fn needs(op: &Op) -> Vec<Need> {
         Op::RegisterProgram { .. }
         | Op::RenameProgram { .. }
         | Op::Migrate { .. }
+        | Op::Index { .. }
         | Op::SetManager { .. }
         | Op::Create { .. }
         | Op::CreateAgent { .. }
@@ -944,10 +1016,11 @@ pub(crate) fn set_ownership(
     let Control::Program { manager, .. } = editable(ctx, number)?.control else {
         return Err(not_managed(number));
     };
-    match ownership.settled(Some(&Party::Account(manager))) {
-        Ownership::Anyone => ANSWERS.remove(ctx, &number),
-        settled => ANSWERS.put(ctx, &number, &settled),
-    }
+    answer(
+        ctx,
+        number,
+        ownership.settled(Some(&Party::Account(manager))),
+    );
     Ok(())
 }
 
@@ -1022,10 +1095,7 @@ pub(crate) fn set_manager(
     MANAGED.remove(ctx, &(was, number));
     MANAGED.insert(ctx, &(manager, number));
     if let Some(answers) = ANSWERS.get(ctx, &number)? {
-        match answers.settled(Some(&Party::Account(manager))) {
-            Ownership::Anyone => ANSWERS.remove(ctx, &number),
-            settled => ANSWERS.put(ctx, &number, &settled),
-        }
+        answer(ctx, number, answers.settled(Some(&Party::Account(manager))));
     }
     if let Some(checker) = ::program::access_checker(&ctx.env().roles).cloned() {
         let cleared = access::Op::Set {

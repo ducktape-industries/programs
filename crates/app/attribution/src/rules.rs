@@ -8,7 +8,7 @@ use ::program::{
 };
 use abi::role::identity::{Kind as Account, Profile, Standing};
 
-use crate::state::{CHANGES, OBJECTS, OF, ObjectKey, REGISTERED, SEQ, TO};
+use crate::state::{CHANGES, FOLLOWS, OBJECTS, OF, ObjectKey, REGISTERED, SEQ, TO};
 use crate::{
     AccountNumber, Actor, Change, Kind, PageRequest, PageResponse, ProgramId, Reason, Relation,
     Relations, Rows, Source, Transfer, Update,
@@ -22,6 +22,32 @@ fn object_key(source: &Source) -> ObjectKey {
         source.object.kind.clone(),
         source.object.id.clone(),
     )
+}
+
+fn placed(ctx: &QueryCtx, asked: &ObjectKey) -> Result<ObjectKey, Error> {
+    let mut at = asked.clone();
+    let mut seen = BTreeSet::new();
+    loop {
+        if !seen.insert(at.0.clone()) {
+            return Ok(asked.clone());
+        }
+        if OBJECTS.has(ctx, &at) {
+            return Ok(at);
+        }
+        match FOLLOWS.get(ctx, &at.0)? {
+            Some(from) => at.0 = from,
+            None => return Ok(asked.clone()),
+        }
+    }
+}
+
+fn move_object(ctx: &ExecCtx, at: &ObjectKey, to: &ObjectKey) -> Result<(), Error> {
+    OBJECTS.remove(ctx, at);
+    for (_, _, _, seq) in OF.scan(ctx, OF.prefix_of(at))? {
+        OF.remove(ctx, &(at.0.clone(), at.1.clone(), at.2.clone(), seq));
+        OF.insert(ctx, &(to.0.clone(), to.1.clone(), to.2.clone(), seq));
+    }
+    Ok(())
 }
 
 fn named(text: &str) -> bool {
@@ -156,7 +182,11 @@ fn attribute_one(ctx: &ExecCtx, program: &ProgramId, update: Update) -> Result<(
         object: update.object.clone(),
     };
     let key = object_key(&source);
-    let previous = OBJECTS.get(ctx, &key)?;
+    let at = placed(ctx, &key)?;
+    let previous = OBJECTS.get(ctx, &at)?;
+    if at != key {
+        move_object(ctx, &at, &key)?;
+    }
     let reported = previous
         .as_ref()
         .is_some_and(|previous| update.revision <= previous.revision);
@@ -213,6 +243,13 @@ pub(crate) fn register(ctx: &ExecCtx, deliver: Vec<u8>) -> Result<(), Error> {
     let program = ctx.env().sending_program()?;
     REGISTERED.put(ctx, &program, &deliver);
     Ok(())
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    FOLLOWS.put(ctx, &to.to_owned(), &from.to_owned());
+    let only = Some(REGISTERED.key(&from.to_owned()));
+    let range = within(REGISTERED.prefix_of(&()), only.clone(), only);
+    registered_renamed(ctx, &Renames::of(from, to), range)
 }
 
 pub(crate) fn migrate(ctx: &ExecCtx, height: u64, rows: Rows) -> Result<(), Error> {
@@ -290,7 +327,12 @@ fn registered_renamed(ctx: &ExecCtx, renamed: &Renames, range: Range) -> Result<
 }
 
 pub(crate) fn relations(ctx: &QueryCtx, source: &Source) -> Result<Option<Relations>, Error> {
-    OBJECTS.get(ctx, &object_key(source))
+    let asked = object_key(source);
+    let row = OBJECTS.get(ctx, &placed(ctx, &asked)?)?;
+    Ok(row.map(|row| Relations {
+        source: source.clone(),
+        ..row
+    }))
 }
 
 pub(crate) fn changes(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<Change>, Error> {
@@ -321,7 +363,7 @@ pub(crate) fn changes_of(
     source: &Source,
     page: &PageRequest,
 ) -> Result<PageResponse<Change>, Error> {
-    OF.range_of(ctx, &object_key(source), page)?
+    OF.range_of(ctx, &placed(ctx, &object_key(source))?, page)?
         .try_map(|(_, _, _, seq)| change(ctx, seq))
 }
 

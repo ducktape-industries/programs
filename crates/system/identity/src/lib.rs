@@ -285,6 +285,8 @@ pub enum Op {
         key: Vec<u8>,
         label: Option<String>,
     },
+    #[tool_op(description = "Index the accounts kept before identity indexed which programs each names (the program its script calls, the programs it answers), limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    Index { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -574,6 +576,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 field("label", optional(label)),
             ],
         ),
+        Op::Index { limit } => (
+            "Index".into(),
+            vec![field("limit", Value::Text(limit.to_string()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -603,6 +609,7 @@ fn op_variants_only_append() {
             "SetStatus",
             "RevokeMany",
             "AddReaderKey",
+            "Index",
         ]
     );
 }

@@ -254,6 +254,10 @@ impl Program for Forge {
         resource(ctx, key)
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::watchers::renamed(ctx, from, to)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         let height = ctx.env().height;
         let bounds = load_bounds(ctx)?;

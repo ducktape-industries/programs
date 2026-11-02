@@ -67,6 +67,7 @@ fn chain_with(roles: Roles) -> MockChain {
     chain.seat::<Notes>("notes");
     chain.seat::<Bot>("bot");
     chain.seat::<Ownership>(PROGRAM);
+    chain.init(PROGRAM, &()).unwrap();
     chain.register("notes", 100);
     chain.register("bot", 101);
     chain.hold(b"ada".to_vec(), 1);
@@ -764,6 +765,37 @@ fn built_ins(chain: &MockChain, owner: Party) -> (Option<PolicyId>, Option<Polic
         panic!("Open answers Open")
     };
     (only, open)
+}
+
+#[test]
+fn a_rename_guards_a_renamed_programs_records_at_its_new_id_from_its_own_step() {
+    let mut chain = chain();
+    for key in ["n/a", "n/b"] {
+        note(&chain, "ada", key, Some("hers")).unwrap();
+    }
+    chain.seat::<Notes>("o/notes");
+    chain.register("o/notes", 104);
+    for key in ["n/a", "n/b"] {
+        let kept = (key.as_bytes().to_vec(), b"hers".to_vec());
+        chain
+            .host("o/notes")
+            .borrow_mut()
+            .state
+            .insert(kept.0, kept.1);
+    }
+    chain.rename("notes", "o/notes").unwrap();
+    assert_eq!(record_of(&chain, "o/notes", "n/a").unwrap().owner, ADA);
+    let his: Writes = vec![("n/a".into(), Some("his".into()))];
+    let refused = chain.submit(by("bob"), "o/notes", &his).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED);
+    let hers: Writes = vec![("n/b".into(), Some("still hers".into()))];
+    chain.submit(by("ada"), "o/notes", &hers).unwrap();
+    assert_eq!(
+        record_of(&chain, "notes", "n/b"),
+        None,
+        "her write moved it"
+    );
+    assert_eq!(record_of(&chain, "o/notes", "n/b").unwrap().owner, ADA);
 }
 
 #[test]

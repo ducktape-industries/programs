@@ -2,7 +2,7 @@
 
 use ::program::{Error, ExecCtx, Program, QueryCtx, hook};
 
-use crate::rules::{acted, keep, migrate, unkept, used};
+use crate::rules::{acted, index, keep, migrate, unkept, used};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Activity;
@@ -17,6 +17,10 @@ impl Program for Activity {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        crate::rules::init(ctx)
+    }
+
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         match op {
             Op::Migrate {
@@ -24,11 +28,16 @@ impl Program for Activity {
                 first,
                 last,
             } => migrate(ctx, height, first, last),
+            Op::Index { limit } => index(ctx, limit),
         }
     }
 
     fn hook(ctx: &ExecCtx, record: hook::Record) -> Result<(), Error> {
         keep(ctx, record)
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::rules::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

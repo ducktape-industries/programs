@@ -97,6 +97,17 @@ fn fills_no_role(ctx: &QueryCtx, name: &str) -> Result<(), Error> {
     Ok(())
 }
 
+fn renamed_away(ctx: &QueryCtx, id: &str, height: u64) -> Result<bool, Error> {
+    let landed = RENAMED
+        .all(ctx)?
+        .into_iter()
+        .any(|((_, from), _)| from == id);
+    let waiting = SCHEDULE.all(ctx)?.into_iter().any(|((at, from), change)| {
+        from == id && at <= height && matches!(change, Change::Rename { .. })
+    });
+    Ok(landed || waiting)
+}
+
 // The holder of `name`: its record, else the vote's for a name that runs, is listed or has a
 // change waiting (one from before records were kept), else none: the name is free.
 pub(crate) fn holder_of(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
@@ -245,6 +256,13 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         return Err(invalid(format!(
             "{id} is under the kernel's owner {}/, whose names are the kernel's own namespaces",
             ::program::abi::KERNEL_OWNER
+        )));
+    }
+    if let Some(id) = landing
+        && renamed_away(ctx, id, scheduled.height)?
+    {
+        return Err(already_exists(format!(
+            "a rename moved {id} to another id, and an id a rename moved away from stays retired: choose a new id"
         )));
     }
     let free = match landing {

@@ -547,6 +547,11 @@
               17,
               "AddReaderKey",
               "Op__AddReaderKey"
+            ],
+            [
+              18,
+              "Index",
+              "Op__Index"
             ]
           ]
         }
@@ -630,6 +635,21 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -2014,6 +2034,10 @@
               [
                 "CreateAgent",
                 "u64"
+              ],
+              [
+                "Index",
+                "bool"
               ]
             ]
           }

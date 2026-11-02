@@ -10,6 +10,10 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 500 }
+}
+
 fn page() -> PageRequest {
     PageRequest {
         after: None,

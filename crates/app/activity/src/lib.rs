@@ -20,7 +20,7 @@ pub const PROGRAM: &str = "ducktape-industries/activity";
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The frames each account acted in, newest first, and how many it sent each program, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its one op follows a program rename."
+    "The frames each account acted in, newest first, and how many it sent each program, as the kernel tells it. Every frame, and every frame by signing key, is the node's to list (/v1/blocks, /v1/activity). Its ops follow a program rename."
 )]
 pub enum Op {
     #[tool_op(description = "Move each renamed program's frame counts (the programs role's Renames at height) to its new id, added to what it has counted there since, over the counts first..=last (each [account, program]; null: from the first, or to the last). Each frame's own record keeps the id it called. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = examples::migrate)]
@@ -29,6 +29,8 @@ pub enum Op {
         first: Option<(AccountNumber, ProgramId)>,
         last: Option<(AccountNumber, ProgramId)>,
     },
+    #[tool_op(description = "Index the frame counts kept before activity indexed them by program, limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    Index { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -104,6 +106,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             }
         }
+        Op::Index { limit } => describe::Description {
+            title: "Index".into(),
+            fields: vec![field("limit", Value::Text(limit.to_string()))],
+        },
     }
 }
 
@@ -111,5 +117,5 @@ describe::export!(Op, describe);
 
 #[test]
 fn op_variants_only_append() {
-    assert_eq!(describe::variants::<Op>(), ["Migrate"]);
+    assert_eq!(describe::variants::<Op>(), ["Migrate", "Index"]);
 }

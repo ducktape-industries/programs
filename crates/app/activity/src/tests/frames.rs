@@ -6,9 +6,10 @@ fn a_frame_is_kept_under_the_account_it_acted_as_and_nowhere_else() {
     let kept: Vec<Vec<u8>> = host.borrow().state.keys().cloned().collect();
     assert!(!kept.is_empty());
     assert!(
-        kept.iter()
-            .all(|key| key.starts_with(b"a/") || key.starts_with(b"u/")),
-        "nothing network-wide or by key: {kept:?}"
+        kept.iter().all(|key| [&b"a/"[..], b"u/", b"n/"]
+            .iter()
+            .any(|at| key.starts_with(at))),
+        "nothing network-wide or by key beside the counts' rename index: {kept:?}"
     );
 }
 

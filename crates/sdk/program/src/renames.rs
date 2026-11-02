@@ -12,6 +12,10 @@ use crate::{Error, Ownership, Party, ProgramId, QueryCtx, invalid, unexpected_re
 pub struct Renames(BTreeMap<ProgramId, ProgramId>);
 
 impl Renames {
+    pub fn of(from: &str, to: &str) -> Renames {
+        Renames(BTreeMap::from([(from.to_owned(), to.to_owned())]))
+    }
+
     pub fn moved(&self, program: &ProgramId) -> Option<&ProgramId> {
         self.0.get(program)
     }
@@ -35,6 +39,16 @@ impl Renames {
             }
             Ownership::Owner | Ownership::Anyone => ownership.clone(),
         }
+    }
+}
+
+pub fn named_in(ownership: &Ownership) -> Vec<ProgramId> {
+    match ownership {
+        Ownership::Listed(parties) => parties
+            .iter()
+            .filter_map(|party| party.program().cloned())
+            .collect(),
+        Ownership::Owner | Ownership::Anyone => Vec::new(),
     }
 }
 

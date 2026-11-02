@@ -239,3 +239,7 @@ pub(crate) fn reader_keys() -> Query {
         },
     }
 }
+
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 500 }
+}

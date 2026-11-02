@@ -1,6 +1,6 @@
 //! Watchers: programs told of every commit files makes, each as a message of its own
 //! (`deliver ++ borsh(SnapshotRow)`) whose refusal never fails the commit.
-use ::program::{Error, ExecCtx, ProgramId, Reply};
+use ::program::{Error, ExecCtx, ProgramId, Renames, Reply};
 
 use crate::SnapshotRow;
 use crate::state::WATCHERS;
@@ -30,7 +30,20 @@ pub(crate) fn migrate(
     first: Option<ProgramId>,
     last: Option<ProgramId>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let only = Some(from.to_owned());
+    follow(ctx, &Renames::of(from, to), only.clone(), only)
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<ProgramId>,
+    last: Option<ProgramId>,
+) -> Result<(), Error> {
     let mut range = WATCHERS.prefix_of(&());
     if let Some(first) = first {
         range.start = WATCHERS.key(&first);

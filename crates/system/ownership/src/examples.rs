@@ -155,3 +155,7 @@ pub(crate) fn open() -> Query {
 pub(crate) fn only_me() -> Query {
     Query::OnlyMe { owner: me() }
 }
+
+pub(crate) fn index() -> Op {
+    Op::Index { limit: 500 }
+}

@@ -71,6 +71,10 @@ impl Program for Files {
         crate::gate::resource(ctx, key)
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::watchers::renamed(ctx, from, to)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::LinkPreviews { paths, page } => Ok(Reply::LinkPreviews(crate::previews::read(

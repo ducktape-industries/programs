@@ -163,6 +163,11 @@
               3,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              4,
+              "Index",
+              "Op__Index"
             ]
           ]
         }
@@ -185,6 +190,21 @@
               [
                 "needs",
                 "Vec<Need>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }

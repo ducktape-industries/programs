@@ -300,7 +300,9 @@ program), so a `Set`, `SetView`, `Publish` or `Rename` that would is refused
 id at its height. It is scheduled under `from`, by `from`'s holder or
 the vote (only the vote for a program that fills a role), and `to`
 must be free. The rename claims `to` for `from`'s holder as it is
-scheduled, and `from` stays held, so nobody takes the old name. From its
+scheduled, and `from` stays held and retired: no `Set`, `Publish`, `SetView`
+or `Rename` lands at `from` at or after the rename's height (`already_exists`),
+so no other program inherits the rows that follow the rename. From its
 height `At` lists `from`'s entry under `to`, its roles and its hook follow,
 and a `Set` of `to` at the same height lands its code under `to` whichever
 of the two the fold applies first. The kernel keeps the program's state,
@@ -311,8 +313,27 @@ answers to `from` after it.
 `Renames(height)` (tag 12, answered at tag 9) lists each landed rename that
 still holds at `height`: its `to` listed and its `from` not. The kernel asks
 it at every block, so a rename identity refused is tried again at the next
-one, and each program's `Migrate` rewrites the ids it stores by it. A
-programs role that refuses it renames nothing.
+one. A programs role that refuses it renames nothing.
+
+The programs that store program ids follow a rename in its own step. From
+the network's `renamed_from` height, the kernel calls `Program::renamed(from,
+to)` from the system on every running program built with this SDK, right
+after identity takes the rename and before any frame of the block. A refusal
+from any of them undoes the step, and the rename waits for the next block.
+scheduler, awaits, access, identity, egress, files, forge, chat and activity
+rewrite their rows in place, reading only the rows that name `from`: a row
+kept under `from` by prefix, and a row that names `from` in its value
+through an index of the programs each row names (`store::Mentions`), noted
+with every write. access, identity, activity, ownership and the scheduler
+keep one; `init` indexes what genesis holds, and on a network that ran
+before the index each walks its older rows in with `Index { limit }` (anyone,
+limit rows a call, returning whether the walk is done). Until it is done,
+the step refuses and the rename waits, so a rename never rewrites part of a
+table. ownership's records and attribution's objects
+stay under the old id and are read through the rename: the guard, `Record`,
+`Relations` and `ChangesOf` answer under the new id at once, and the next
+write to a row moves it. Each program's `Migrate` still rewrites whatever
+hasn't moved yet, so after a rename it is cleanup, not a precondition.
 
 ## Hooks
 

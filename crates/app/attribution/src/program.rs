@@ -33,6 +33,10 @@ impl Program for Attribution {
         Ok(())
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::rules::renamed(ctx, from, to)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::Relations { source } => Ok(Reply::Relations(relations(ctx, &source)?)),

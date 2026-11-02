@@ -33,6 +33,9 @@ pub enum Op {
         first: Option<(u64, EntryId)>,
         last: Option<(u64, EntryId)>,
     },
+    Index {
+        limit: u64,
+    },
 }
 
 pub fn describe(op: &Op) -> describe::Description {
@@ -76,6 +79,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::Index { limit } => ("Index".to_owned(), vec![field("limit", text(*limit))]),
     };
     describe::Description { title, fields }
 }
@@ -86,6 +90,6 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Schedule", "Cancel", "Ran", "Migrate"]
+        ["Schedule", "Cancel", "Ran", "Migrate", "Index"]
     );
 }

@@ -119,6 +119,7 @@ fn chain(bound: bool) -> MockChain {
     }
     let mut chain = MockChain::founded(roles);
     chain.seat::<Scheduler>(PROGRAM);
+    chain.init(PROGRAM, &()).unwrap();
     chain.seat_awaiting::<Planner>("planner");
     chain.seat_awaiting::<Planner>("other");
     chain.seat_awaiting::<Marker>("mark");

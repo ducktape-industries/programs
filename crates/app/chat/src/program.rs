@@ -264,6 +264,10 @@ impl Program for Chat {
         crate::gate::resource(ctx, key)
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::leases::renamed(ctx, from, to)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
             Query::As { reader, query } => {

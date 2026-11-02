@@ -2,7 +2,7 @@
 
 use ::program::{Error, ExecCtx, Need, Program, QueryCtx, Resource};
 
-use crate::rules::{check, list, lists, migrate, moved, resource_of, set, writers_of};
+use crate::rules::{check, index, list, lists, migrate, moved, resource_of, set, writers_of};
 use crate::{Op, PROGRAM, Query, Reply};
 
 pub struct Access;
@@ -17,8 +17,8 @@ impl Program for Access {
         ::program::tools::Tools::of::<Op, Query>()
     }
 
-    fn init(_: &ExecCtx, _: &[u8]) -> Result<(), Error> {
-        Ok(())
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        crate::rules::init(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -35,6 +35,7 @@ impl Program for Access {
                 first,
                 last,
             } => migrate(ctx, height, first, last),
+            Op::Index { limit } => index(ctx, limit),
         }
     }
 
@@ -44,6 +45,10 @@ impl Program for Access {
 
     fn resource(_: &QueryCtx, _: &str) -> Result<Resource, Error> {
         Ok(Resource::default())
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::rules::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

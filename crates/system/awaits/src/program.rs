@@ -35,6 +35,10 @@ impl Program for Awaits {
         }
     }
 
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::rules::renamed(ctx, from, to)
+    }
+
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Ok(match query {
             Query::Ticket { ticket: number } => Reply::Ticket(ticket(ctx, number)?),

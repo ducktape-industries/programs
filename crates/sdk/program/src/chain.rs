@@ -23,6 +23,7 @@ type Entry<Ctx> = Rc<dyn Fn(Ctx, &[u8]) -> Result<(), Error>>;
 type Execute = Rc<dyn Fn(ExecCtx, &[u8]) -> Step>;
 type Lookup = Rc<dyn Fn(QueryCtx, &str) -> Result<(), Error>>;
 type Sender = Result<Option<Principal>, Error>;
+type Follow = Rc<dyn Fn(ExecCtx, &str, &str) -> Result<(), Error>>;
 
 struct Seat {
     host: MockHost,
@@ -31,6 +32,7 @@ struct Seat {
     query: Entry<QueryCtx>,
     access: Entry<QueryCtx>,
     resource: Lookup,
+    renamed: Follow,
 }
 
 enum Call<'a> {
@@ -163,6 +165,26 @@ impl Roster {
             return Err(unauthorized(format!("account {number} is suspended")));
         }
         Ok(number)
+    }
+}
+
+fn recorded_along(records: &BTreeMap<Vec<u8>, Vec<u8>>, program: &str, key: &[u8]) -> bool {
+    let mut program = program.to_owned();
+    let mut seen = std::collections::BTreeSet::new();
+    loop {
+        if !seen.insert(program.clone()) {
+            return false;
+        }
+        if records.contains_key(&ownership::record_key(&program, key)) {
+            return true;
+        }
+        let from = records
+            .get(&ownership::follows_key(&program))
+            .and_then(|from| abi::decode::<ProgramId>(from).ok());
+        match from {
+            Some(from) => program = from,
+            None => return false,
+        }
     }
 }
 
@@ -401,6 +423,7 @@ impl MockChain {
             query: Rc::new(|ctx, request| crate::query::<M>(&ctx, request)),
             access: Rc::new(|ctx, payload| crate::access::<M>(&ctx, payload)),
             resource: Rc::new(|ctx, key| crate::resource::<M>(&ctx, key)),
+            renamed: Rc::new(|ctx, from, to| M::renamed(&ctx, from, to)),
         };
         let roster = self.roster.clone();
         if let Some(identity) = self.roles.get(role::IDENTITY) {
@@ -563,6 +586,18 @@ impl MockChain {
         self.run_frame(env, Call::Init(&params), Waiter::Nobody, 0)
             .outcome
             .map(drop)
+    }
+
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), Error> {
+        let checkpoint = self.checkpoint();
+        for (name, seat) in &self.seats {
+            let ctx = seat.host.exec(self.env(name.clone()));
+            if let Err(refused) = (seat.renamed)(ctx, from, to) {
+                self.restore(checkpoint);
+                return Err(refused);
+            }
+        }
+        Ok(())
     }
 
     /// Gives `program` the account `number`, as identity does when the
@@ -880,7 +915,7 @@ impl MockChain {
                 .into_iter()
                 .filter_map(|(key, touch)| {
                     let kept = state.contains_key(&key);
-                    let recorded = records.contains_key(&ownership::record_key(&env.program, &key));
+                    let recorded = recorded_along(records, &env.program, &key);
                     let created = !touch.existed && kept;
                     let claims = created && touch.claimed.is_some();
                     let changed = touch.existed || kept;

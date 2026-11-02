@@ -14,10 +14,14 @@ impl Program for Ownership {
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
-    const RETURNS: &'static [Return] = &[returns::<PolicyId>("Create")];
+    const RETURNS: &'static [Return] = &[returns::<PolicyId>("Create"), returns::<bool>("Index")];
 
     fn tools() -> Tools {
         Tools::of::<Op, Query>()
+    }
+
+    fn init(ctx: &ExecCtx, _: &[u8]) -> Result<(), Error> {
+        rules::init(ctx)
     }
 
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
@@ -41,7 +45,12 @@ impl Program for Ownership {
             Op::Adopt { items } => rules::adopt(ctx, items),
             Op::Moved { from_key, to_key } => rules::moved(ctx, from_key, to_key),
             Op::Migrate { height, rows } => rules::migrate(ctx, height, rows),
+            Op::Index { limit } => rules::index(ctx, limit),
         }
+    }
+
+    fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+        crate::rules::renamed(ctx, from, to)
     }
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {

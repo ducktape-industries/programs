@@ -230,3 +230,53 @@ fn every_op_and_query_the_kernel_sends_meets_identitys_own_at_one_tag() {
         );
     }
 }
+
+#[test]
+fn a_rename_rewrites_only_the_accounts_naming_it_once_every_account_is_indexed() {
+    let store = memory();
+    create(&store, ALICE, "Alice");
+    register(&store, "harness");
+    register(&store, "files");
+    let scout = create_agent(&store, ALICE, "Scout");
+    let spare = create_agent(&store, ALICE, "Spare");
+    let other = create_agent(&store, ALICE, "Other");
+    let alice = signed(&store, ALICE);
+    run(&store, &alice, run_by(scout, Some("harness"))).unwrap();
+    run(&store, &alice, run_by(other, Some("files"))).unwrap();
+    let narrowed = Op::SetOwnership {
+        account: spare,
+        ownership: Ownership::Listed(vec![Party::Program("harness".into())]),
+    };
+    run(&store, &alice, narrowed).unwrap();
+    let step = || Identity::renamed(&store.exec(root()), "harness", "o/harness");
+    let early = store.refused(step);
+    assert_eq!(early.code, code::WRONG_STATE);
+    let mut walks = 0;
+    loop {
+        walks += 1;
+        Identity::execute(&store.exec(root()), Op::Index { limit: 2 }).unwrap();
+        let done: bool = abi::decode(&store.take_output()).unwrap();
+        if done {
+            break;
+        }
+    }
+    assert!(walks > 1, "the walk takes more than one batch");
+    step().unwrap();
+    let calls = |number| match get(&store, number).control {
+        Control::Program { script, .. } => script.map(|script| script.calls),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(calls(scout).as_deref(), Some("o/harness"));
+    assert_eq!(calls(other).as_deref(), Some("files"));
+    let answers = match query(&store, Query::Answers { account: spare }) {
+        Reply::Answers(answers) => answers,
+        other => panic!("{other:?}"),
+    };
+    assert!(format!("{answers:?}").contains("o/harness"), "{answers:?}");
+    Identity::renamed(&store.exec(root()), "o/harness", "p/harness").unwrap();
+    assert_eq!(
+        calls(scout).as_deref(),
+        Some("p/harness"),
+        "a rename of the new id finds it"
+    );
+}

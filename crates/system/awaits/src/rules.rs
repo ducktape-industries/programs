@@ -3,7 +3,7 @@
 
 use abi::role::awaits::{Answer, Call, FrameId, Ticket, TicketRow};
 use program::kernel::error_from;
-use program::{Error, ExecCtx, ProgramId, QueryCtx, Range, unauthorized, wrong_state};
+use program::{Error, ExecCtx, ProgramId, QueryCtx, Range, Renames, unauthorized, wrong_state};
 use store::{Map, Set};
 
 const TICKETS: Map<Ticket, TicketRow> = Map::new("t/");
@@ -84,7 +84,19 @@ pub(crate) fn migrate(
     first: Option<Ticket>,
     last: Option<Ticket>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    follow(ctx, &Renames::of(from, to), None, None)
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<Ticket>,
+    last: Option<Ticket>,
+) -> Result<(), Error> {
     let mut range = TICKETS.prefix_of(&());
     if let Some(first) = first {
         range.start = TICKETS.key(&first);

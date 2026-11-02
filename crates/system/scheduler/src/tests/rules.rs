@@ -138,6 +138,35 @@ fn due_pages_one_height_in_the_order_entries_were_made_and_no_limit_is_every_row
 }
 
 #[test]
+fn a_rename_moves_the_ids_of_entries_not_run_in_its_own_step() {
+    let chain = chain(true);
+    for height in [3, 4] {
+        chain
+            .submit(by("planner"), PROGRAM, &schedule(height))
+            .unwrap();
+    }
+    let ran = Op::Ran {
+        entry: 0,
+        receipt: receipt(),
+    };
+    chain.submit(Origin::Root, PROGRAM, &ran).unwrap();
+    chain.rename("planner", "o/planner").unwrap();
+    let ids = |id| {
+        let kept = entry(&chain, id).unwrap();
+        (kept.scheduler, kept.target)
+    };
+    assert_eq!(ids(1), ("o/planner".into(), "mark".into()));
+    assert_eq!(
+        ids(0),
+        ("planner".into(), "mark".into()),
+        "it ran as it was"
+    );
+    chain
+        .submit(by("o/planner"), PROGRAM, &Op::Cancel { entry: 1 })
+        .unwrap();
+}
+
+#[test]
 fn migrate_moves_the_ids_of_entries_not_run_and_leaves_a_run_entry_as_it_ran() {
     let mut chain = chain(true);
     chain.seat::<program::Renamer>("programs");

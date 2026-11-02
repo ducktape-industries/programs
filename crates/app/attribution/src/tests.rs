@@ -286,6 +286,34 @@ fn scripted_chain() -> MockChain {
 }
 
 #[test]
+fn a_renamed_programs_objects_answer_under_its_new_id_and_move_on_their_next_report() {
+    let mut chain = chain();
+    report(&chain, update("t1", 1, vec![owner(1)], Vec::new())).unwrap();
+    chain.seat::<Reporter>("o/reporter");
+    chain.register("o/reporter", 905);
+    chain.rename(REPORTER, "o/reporter").unwrap();
+    let moved = |id: &str| Source {
+        program: "o/reporter".into(),
+        ..source(id)
+    };
+    let held = relations(&chain, moved("t1")).unwrap();
+    assert_eq!((held.source, held.revision), (moved("t1"), 1));
+    let send = |op| chain.submit(signed(ADA), "o/reporter", &Report::Send(op));
+    assert!(send(update("t1", 1, vec![owner(1)], Vec::new())).is_err());
+    send(update("t1", 2, vec![owner(1)], Vec::new())).unwrap();
+    assert_eq!(relations(&chain, source("t1")), None, "it moved");
+    assert_eq!(relations(&chain, moved("t1")).unwrap().revision, 2);
+    let asked = Query::ChangesOf {
+        source: moved("t1"),
+        page: PageRequest::default(),
+    };
+    let Reply::Changes(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    assert_eq!(page.items.len(), 1, "its change moved with it");
+}
+
+#[test]
 fn a_program_registers_itself_only() {
     let chain = scripted_chain();
     let Reply::Registered(registered) = chain.query(PROGRAM, &Query::Registered).unwrap() else {

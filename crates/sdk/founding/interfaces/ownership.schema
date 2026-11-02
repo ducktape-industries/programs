@@ -219,6 +219,11 @@
               10,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              11,
+              "Index",
+              "Op__Index"
             ]
           ]
         }
@@ -288,6 +293,21 @@
           "fields": {
             "unnamed_fields": [
               "Guard"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
             ]
           }
         }
@@ -1259,6 +1279,10 @@
               [
                 "Create",
                 "u64"
+              ],
+              [
+                "Index",
+                "bool"
               ]
             ]
           }

@@ -80,6 +80,10 @@ pub trait Program {
         ))
     }
 
+    fn renamed(_ctx: &ExecCtx, _from: &str, _to: &str) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn answer(ctx: &QueryCtx, query: Self::Query) -> Result<Vec<u8>, Error> {
         Ok(abi::encode(&Self::query(ctx, query)?))
     }
@@ -231,6 +235,7 @@ pub mod exports {
             ProgramCall::Hook(record) => hook::<M>(&ExecCtx::new(env), record),
             ProgramCall::Hooks(records) => hooks::<M>(&ExecCtx::new(env), records),
             ProgramCall::Session(call) => M::session(&ExecCtx::new(env), call),
+            ProgramCall::Renamed { from, to } => M::renamed(&ExecCtx::new(env), &from, &to),
             ProgramCall::Resume { .. } => Err(crate::Error::new(
                 crate::code::UNSUPPORTED,
                 "this program awaits nothing",
@@ -288,6 +293,9 @@ macro_rules! export {
         const _: () = {
             #[unsafe(no_mangle)]
             pub extern "C" fn hooks() {}
+
+            #[unsafe(no_mangle)]
+            pub extern "C" fn renamed() {}
         };
     };
 }

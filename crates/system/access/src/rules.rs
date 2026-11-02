@@ -4,15 +4,42 @@
 //! and a delete drops every list at and below its key.
 
 use ::program::{
-    Action, Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Resource,
-    Writers, not_found, unauthorized, unexpected_reply,
+    Action, Error, ExecCtx, Need, Origin, Ownership, Party, ProgramId, QueryCtx, Range, Renames,
+    Resource, Writers, named_in, not_found, unauthorized, unexpected_reply,
 };
 use abi::role::access::{ancestors, writers};
-use store::{KeyCodec, Map, PageRequest, PageResponse};
+use store::{KeyCodec, Map, Mentions, PageRequest, PageResponse};
 
 use crate::Listed;
 
 const LISTS: Map<(ProgramId, String), Ownership> = Map::new("l/");
+// the lists that name each program among their writers
+const NAMING: Mentions<(ProgramId, String)> = Mentions::new("n/", "named-walk");
+
+fn keep(ctx: &ExecCtx, row: &(ProgramId, String), list: &Ownership) {
+    for program in named_in(list) {
+        NAMING.note(ctx, &program, row);
+    }
+    LISTS.put(ctx, row, list);
+}
+
+fn unkeep(ctx: &ExecCtx, row: &(ProgramId, String), list: &Ownership) {
+    for program in named_in(list) {
+        NAMING.forget(ctx, &program, row);
+    }
+    LISTS.remove(ctx, row);
+}
+
+pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
+    NAMING.walk(ctx, &LISTS, u64::MAX, |_, list| Ok(named_in(list)))?;
+    Ok(())
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let done = NAMING.walk(ctx, &LISTS, limit, |_, list| Ok(named_in(list)))?;
+    ctx.set_return_data(abi::encode(&done));
+    Ok(())
+}
 
 pub(crate) fn check(
     ctx: &ExecCtx,
@@ -113,8 +140,8 @@ fn allowed(writers: &Writers) -> String {
 }
 
 fn drop_below(ctx: &ExecCtx, program: &ProgramId, key: &str) -> Result<(), Error> {
-    for (held, _) in at_and_below(ctx, program, key)? {
-        LISTS.remove(ctx, &held);
+    for (held, list) in at_and_below(ctx, program, key)? {
+        unkeep(ctx, &held, &list);
     }
     Ok(())
 }
@@ -142,9 +169,9 @@ pub(crate) fn moved(ctx: &ExecCtx, program: ProgramId, from: &str, to: &str) -> 
     }
     let rows = at_and_below(ctx, &program, from)?;
     for (held, list) in rows {
-        LISTS.remove(ctx, &held);
+        unkeep(ctx, &held, &list);
         let rest = &held.1[from.len()..];
-        LISTS.put(ctx, &(program.clone(), format!("{to}{rest}")), &list);
+        keep(ctx, &(program.clone(), format!("{to}{rest}")), &list);
     }
     Ok(())
 }
@@ -155,7 +182,26 @@ pub(crate) fn migrate(
     first: Option<(ProgramId, String)>,
     last: Option<(ProgramId, String)>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let renamed = Renames::of(from, to);
+    let own = LISTS.scan(ctx, LISTS.prefix_of(&from.to_owned()))?;
+    let mut rows: std::collections::BTreeSet<_> = own.into_iter().map(|(row, _)| row).collect();
+    rows.extend(NAMING.naming(ctx, from)?);
+    for row in rows {
+        follow(ctx, &renamed, Some(row.clone()), Some(row.clone()))?;
+    }
+    Ok(())
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<(ProgramId, String)>,
+    last: Option<(ProgramId, String)>,
+) -> Result<(), Error> {
     let mut range = LISTS.prefix_of(&());
     if let Some(first) = first {
         range.start = LISTS.key(&first);
@@ -167,14 +213,15 @@ pub(crate) fn migrate(
         let followed = renamed.ownership(&list);
         let Some(to) = renamed.moved(&row.0) else {
             if followed != list {
-                LISTS.put(ctx, &row, &followed);
+                unkeep(ctx, &row, &list);
+                keep(ctx, &row, &followed);
             }
             continue;
         };
-        LISTS.remove(ctx, &row);
+        unkeep(ctx, &row, &list);
         let moved = (to.clone(), row.1);
         if !LISTS.has(ctx, &moved) {
-            LISTS.put(ctx, &moved, &followed);
+            keep(ctx, &moved, &followed);
         }
     }
     Ok(())
@@ -193,13 +240,15 @@ pub(crate) fn set(
         false => owner_setting(ctx, &env.actor(), &program, &key)?,
     };
     let row = (program, key);
+    if let Some(held) = LISTS.get(ctx, &row)? {
+        unkeep(ctx, &row, &held);
+    }
     let Some(list) = list else {
-        LISTS.remove(ctx, &row);
         return Ok(());
     };
     let list = list.settled(owner.as_ref());
     known(ctx, &list)?;
-    LISTS.put(ctx, &row, &list);
+    keep(ctx, &row, &list);
     Ok(())
 }
 

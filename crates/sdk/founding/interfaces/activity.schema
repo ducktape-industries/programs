@@ -90,8 +90,28 @@
               0,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              1,
+              "Index",
+              "Op__Index"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
         }
       }
     ],

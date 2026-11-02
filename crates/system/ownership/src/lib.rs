@@ -142,6 +142,8 @@ pub enum Op {
     Moved { from_key: Vec<u8>, to_key: Vec<u8> },
     #[tool_op(description = "Rewrite the program ids ownership stores by the programs role's Renames at height, over one table's rows from first to last (null: from the first, or to the last), a call each: Records (each [program, key]) moves a renamed program's records and their links to its new id, a record kept there already staying, and follows a renamed owner; Policies (each an id) follows a renamed owner, with its list of policies and its built-ins, and each renamed program a policy lists; Defaults (each [owner, scope]) moves a default for a renamed program's scope; Converted (each [program, list]) moves the policies a renamed program's lists were converted to. Anyone: it reads the renames from the programs role, never from its sender, so running it again changes nothing.", example = crate::examples::migrate)]
     Migrate { height: u64, rows: Rows },
+    #[tool_op(description = "Index the policies and defaults kept before ownership indexed which programs each names (a policy's owner and the parties it lists, a default's program scope), limit of each table's rows after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = crate::examples::index)]
+    Index { limit: u64 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -321,6 +323,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::Index { limit } => (
+            "Index".into(),
+            vec![field("limit", Value::text(limit.to_string()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -371,7 +377,8 @@ fn op_variants_only_append() {
             "SetDefault",
             "Adopt",
             "Moved",
-            "Migrate"
+            "Migrate",
+            "Index"
         ]
     );
 }

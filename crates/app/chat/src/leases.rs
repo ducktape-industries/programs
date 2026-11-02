@@ -3,7 +3,7 @@
 //! it, `Busy` names who else is there and `Holders` everyone, and each end is told to watchers.
 use std::collections::BTreeSet;
 
-use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Reply, wrong_state};
+use ::program::{Error, ExecCtx, ProgramId, QueryCtx, Renames, Reply, wrong_state};
 
 use crate::ops::touch_channel_for_policy;
 use crate::rules;
@@ -188,7 +188,20 @@ pub(crate) fn migrate(
     first: Option<ProgramId>,
     last: Option<ProgramId>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let only = Some(from.to_owned());
+    follow(ctx, &Renames::of(from, to), only.clone(), only)
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<ProgramId>,
+    last: Option<ProgramId>,
+) -> Result<(), Error> {
     let mut range = PLACE_WATCHERS.prefix_of(&());
     if let Some(first) = first {
         range.start = PLACE_WATCHERS.key(&first);

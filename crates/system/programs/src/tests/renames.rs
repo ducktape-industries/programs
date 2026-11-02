@@ -86,6 +86,20 @@ fn a_rename_moves_the_entry_its_hook_and_its_holder_to_the_new_id() {
 }
 
 #[test]
+fn an_id_a_rename_moved_away_from_stays_retired() {
+    let (store, blob) = founded();
+    schedule(&store, 5, rename("boot", "o/boot")).unwrap();
+    let waiting = schedule(&store, 8, Change::Set(entry("boot", blob))).unwrap_err();
+    assert_eq!(waiting.code, code::ALREADY_EXISTS);
+    fold_to(&store, 5);
+    let landed = schedule(&store, 8, Change::Set(entry("boot", blob))).unwrap_err();
+    assert_eq!(landed.code, code::ALREADY_EXISTS);
+    let back = schedule(&store, 9, rename("o/boot", "boot")).unwrap_err();
+    assert_eq!(back.code, code::ALREADY_EXISTS);
+    assert_eq!(programs(&store, 9), ["o/boot"]);
+}
+
+#[test]
 fn a_renamed_id_renamed_again_answers_each_old_id_with_the_one_that_runs() {
     let (store, _) = founded();
     schedule(&store, 5, rename("boot", "o/boot")).unwrap();

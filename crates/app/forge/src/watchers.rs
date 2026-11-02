@@ -1,7 +1,7 @@
 //! Watchers: programs told of every ref forge moves, every change it opens, closes or merges,
 //! every dispatch a writer sends and every status a reporter sets, each event a message of its own
 //! (`deliver ++ borsh(Watched)`) whose refusal never fails forge's write.
-use ::program::{Error, ExecCtx, ProgramId, Reply, invalid, not_found};
+use ::program::{Error, ExecCtx, ProgramId, Renames, Reply, invalid, not_found};
 use gitcore::{Kind, Objects};
 
 use crate::contract::{Principal, Revision, Watched};
@@ -24,7 +24,20 @@ pub(crate) fn migrate(
     first: Option<ProgramId>,
     last: Option<ProgramId>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let only = Some(from.to_owned());
+    follow(ctx, &Renames::of(from, to), only.clone(), only)
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<ProgramId>,
+    last: Option<ProgramId>,
+) -> Result<(), Error> {
     let mut range = WATCHERS.prefix_of(&());
     if let Some(first) = first {
         range.start = WATCHERS.key(&first);

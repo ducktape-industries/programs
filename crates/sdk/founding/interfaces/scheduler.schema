@@ -105,6 +105,11 @@
               3,
               "Migrate",
               "Op__Migrate"
+            ],
+            [
+              4,
+              "Index",
+              "Op__Index"
             ]
           ]
         }
@@ -118,6 +123,21 @@
             "named_fields": [
               [
                 "entry",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Index",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
                 "u64"
               ]
             ]
@@ -501,6 +521,10 @@
               [
                 "Schedule",
                 "u64"
+              ],
+              [
+                "Index",
+                "bool"
               ]
             ]
           }
@@ -570,6 +594,12 @@
           },
           "length_width": 4
         }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
       }
     ],
     [

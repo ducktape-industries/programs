@@ -68,6 +68,12 @@ impl Described for Ops {
                 },
                 "",
             ),
+            told(
+                "Index",
+                "Index the entries kept before the scheduler indexed which programs each entry not yet run names (its scheduler and its target), limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.",
+                Op::Index { limit: 500 },
+                "",
+            ),
         ]
     }
 }

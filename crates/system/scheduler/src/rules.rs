@@ -1,15 +1,47 @@
 //! The rules: a program schedules only as itself and only for a later height, only the program
 //! that scheduled an entry cancels it and only before it runs, and only the kernel says it ran.
 use abi::Receipt;
-use program::{Error, ExecCtx, ProgramId, QueryCtx, invalid, not_found, unauthorized, wrong_state};
+use program::{
+    Error, ExecCtx, ProgramId, QueryCtx, Renames, invalid, not_found, unauthorized, wrong_state,
+};
 
-use crate::state::{DUE, ENTRIES, NEXT};
+use crate::state::{DUE, ENTRIES, NAMING, NEXT};
 use crate::{Entry, EntryId, Reply};
 
 fn kept(ctx: &QueryCtx, id: EntryId) -> Result<Entry, Error> {
     ENTRIES
         .get(ctx, &id)?
         .ok_or_else(|| not_found(format!("no entry {id}")))
+}
+
+fn names(entry: &Entry) -> Vec<ProgramId> {
+    match entry.receipt {
+        Some(_) => Vec::new(),
+        None => vec![entry.scheduler.clone(), entry.target.clone()],
+    }
+}
+
+fn noted(ctx: &ExecCtx, entry: &Entry) {
+    for program in names(entry) {
+        NAMING.note(ctx, &program, &entry.id);
+    }
+}
+
+fn forgotten(ctx: &ExecCtx, entry: &Entry) {
+    for program in [&entry.scheduler, &entry.target] {
+        NAMING.forget(ctx, program, &entry.id);
+    }
+}
+
+pub(crate) fn init(ctx: &ExecCtx) -> Result<(), Error> {
+    NAMING.walk(ctx, &ENTRIES, u64::MAX, |_, entry| Ok(names(entry)))?;
+    Ok(())
+}
+
+pub(crate) fn index(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
+    let done = NAMING.walk(ctx, &ENTRIES, limit, |_, entry| Ok(names(entry)))?;
+    ctx.set_return_data(abi::encode(&done));
+    Ok(())
 }
 
 fn unran(entry: &Entry) -> Result<(), Error> {
@@ -44,6 +76,7 @@ pub(crate) fn schedule(
         receipt: None,
     };
     NEXT.put(ctx, &(id + 1));
+    noted(ctx, &entry);
     ENTRIES.put(ctx, &id, &entry);
     DUE.insert(ctx, &(height, id));
     ctx.set_return_data(abi::encode(&id));
@@ -61,6 +94,7 @@ pub(crate) fn cancel(ctx: &ExecCtx, id: EntryId) -> Result<(), Error> {
         )));
     }
     unran(&entry)?;
+    forgotten(ctx, &entry);
     ENTRIES.remove(ctx, &id);
     DUE.remove(ctx, &(entry.height, id));
     Ok(())
@@ -71,6 +105,7 @@ pub(crate) fn ran(ctx: &ExecCtx, id: EntryId, receipt: Receipt) -> Result<(), Er
     let mut entry = kept(ctx, id)?;
     unran(&entry)?;
     DUE.remove(ctx, &(entry.height, id));
+    forgotten(ctx, &entry);
     entry.receipt = Some(receipt);
     ENTRIES.put(ctx, &id, &entry);
     Ok(())
@@ -105,7 +140,23 @@ pub(crate) fn migrate(
     first: Option<(u64, EntryId)>,
     last: Option<(u64, EntryId)>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    let renamed = Renames::of(from, to);
+    for id in NAMING.naming(ctx, from)? {
+        followed(ctx, &renamed, id)?;
+    }
+    Ok(())
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<(u64, EntryId)>,
+    last: Option<(u64, EntryId)>,
+) -> Result<(), Error> {
     let mut range = DUE.prefix_of(&());
     if let Some(first) = first {
         range.start = DUE.key(&first);
@@ -114,15 +165,28 @@ pub(crate) fn migrate(
         range.end = Some([DUE.key(&last), vec![0]].concat());
     }
     for (_, id) in DUE.scan(ctx, range)? {
-        let entry = kept(ctx, id)?;
-        let moved = Entry {
-            scheduler: renamed.id(&entry.scheduler),
-            target: renamed.id(&entry.target),
-            ..entry.clone()
-        };
-        if moved != entry {
-            ENTRIES.put(ctx, &id, &moved);
-        }
+        followed(ctx, renamed, id)?;
+    }
+    Ok(())
+}
+
+fn followed(ctx: &ExecCtx, renamed: &Renames, id: EntryId) -> Result<(), Error> {
+    let Some(entry) = ENTRIES.get(ctx, &id)? else {
+        return Ok(());
+    };
+    if entry.receipt.is_some() {
+        forgotten(ctx, &entry);
+        return Ok(());
+    }
+    let moved = Entry {
+        scheduler: renamed.id(&entry.scheduler),
+        target: renamed.id(&entry.target),
+        ..entry.clone()
+    };
+    if moved != entry {
+        forgotten(ctx, &entry);
+        noted(ctx, &moved);
+        ENTRIES.put(ctx, &id, &moved);
     }
     Ok(())
 }

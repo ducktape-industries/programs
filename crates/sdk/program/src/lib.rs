@@ -48,4 +48,4 @@ pub use refuse::{
     already_exists, capacity, corrupt, decoded, invalid, not_found, stale, unauthorized,
     unexpected_reply, wrong_state,
 };
-pub use renames::Renames;
+pub use renames::{Renames, named_in};

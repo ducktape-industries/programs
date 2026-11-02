@@ -46,6 +46,8 @@ pub enum Op {
         first: Option<(ProgramId, String)>,
         last: Option<(ProgramId, String)>,
     },
+    #[tool_op(description = "Index the lists kept before access indexed which programs each names, limit of them after the last this walk reached. Returns whether the walk is done: until it is, a program's rename holds. Anyone; running it again after the end changes nothing.", returns = bool, example = examples::index)]
+    Index { limit: u64 },
 }
 
 #[derive(
@@ -133,6 +135,10 @@ pub fn describe(op: &Op) -> describe::Description {
                 ],
             )
         }
+        Op::Index { limit } => (
+            "Index".into(),
+            vec![field("limit", Value::Text(limit.to_string()))],
+        ),
     };
     describe::Description { title, fields }
 }
@@ -163,6 +169,6 @@ describe::export!(Op, describe);
 fn op_variants_only_append() {
     assert_eq!(
         describe::variants::<Op>(),
-        ["Check", "Set", "Move", "Migrate"]
+        ["Check", "Set", "Move", "Migrate", "Index"]
     );
 }

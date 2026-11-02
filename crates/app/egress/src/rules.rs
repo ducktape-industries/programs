@@ -3,8 +3,8 @@
 //! A node that declines, or lets a request it held for a default wait expire unheard and signed no `Serve` since, is taken off that service.
 use ::program::kernel::error_from;
 use ::program::{
-    BlobId, Cause, Ctx, Error, ExecCtx, Need, Origin, Ownership, Party, QueryCtx, Reply, Resource,
-    code, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
+    BlobId, Cause, Ctx, Error, ExecCtx, Need, Origin, Ownership, Party, QueryCtx, Renames, Reply,
+    Resource, code, invalid, not_found, unauthorized, unexpected_reply, wrong_state,
 };
 use abi::role::validators;
 use store::{PageRequest, PageResponse};
@@ -108,7 +108,19 @@ pub(crate) fn migrate(
     first: Option<u64>,
     last: Option<u64>,
 ) -> Result<(), Error> {
-    let renamed = ctx.renames(height)?;
+    follow(ctx, &ctx.renames(height)?, first, last)
+}
+
+pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {
+    follow(ctx, &Renames::of(from, to), None, None)
+}
+
+fn follow(
+    ctx: &ExecCtx,
+    renamed: &Renames,
+    first: Option<u64>,
+    last: Option<u64>,
+) -> Result<(), Error> {
     let mut range = REQUESTS.prefix_of(&());
     if let Some(first) = first {
         range.start = REQUESTS.key(&first);
