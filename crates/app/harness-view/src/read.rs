@@ -241,12 +241,16 @@ pub(crate) async fn budget(
     for route in &routes {
         let spec = harness::model_spec(&route.provider, None);
         let kind = spec.kind.clone();
-        let offered = host
+        let offered = match host
             .query_all(|after| resources::ask::Offers {
                 kind: kind.clone(),
                 page: page(after),
             })
-            .await?;
+            .await
+        {
+            Err(refusal) if refusal.code == program::code::UNKNOWN_PROGRAM => Vec::new(),
+            read => read?,
+        };
         let mut providers: Vec<u64> = offered.iter().map(|view| view.offer.provider).collect();
         providers.sort_unstable();
         providers.dedup();

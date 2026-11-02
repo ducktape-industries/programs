@@ -352,6 +352,22 @@ fn with_no_account_offered_the_next_ask_goes_unpinned() {
 }
 
 #[test]
+fn a_network_that_runs_no_resources_reads_the_budget_with_nothing_offered() {
+    let net = Net {
+        budget: one(vec![outlook("5h", 100_000, at(60), None)]),
+        facts: vec![fact("models", "work", Some(ANTHROPIC))],
+        routes: vec![routed(ANTHROPIC, &["models"])],
+        runs_no_resources: true,
+        ..Net::default()
+    };
+    let (cx, _) = seated(net, EDDY);
+    assert!(cx.has_text("10%"), "{:?}", cx.texts());
+    assert!(cx.has_text("Not offered"), "{:?}", cx.texts());
+    let refused = "This network runs no program called ducktape-industries/resources.";
+    assert!(!cx.has_text(refused), "{:?}", cx.texts());
+}
+
+#[test]
 fn a_budget_write_reads_the_budget_again_on_the_phone_too() {
     let (mut cx, shared) = seated(Net::default(), EDDY);
     let none = "No model answer has named its usage windows yet.";

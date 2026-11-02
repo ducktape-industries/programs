@@ -320,6 +320,7 @@ struct Net {
     offers: Vec<resources::OfferView>,
     ranks: Vec<(u64, u32)>,
     choice: resources::Choice,
+    runs_no_resources: bool,
     placed: Vec<harness::PlacedTurn>,
     // the open thread's armed waits
     armed: Vec<harness::WaitRow>,
@@ -484,6 +485,7 @@ impl Default for Net {
             files: Vec::new(),
             failing: Vec::new(),
             kept: Vec::new(),
+            runs_no_resources: false,
         }
     }
 }
@@ -988,6 +990,12 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
     cx.host()
         .handle::<Query<resources::Resources>>(move |query| {
             let net = shared.borrow();
+            if net.runs_no_resources {
+                return Err(view::host::Error::new(
+                    program::code::UNKNOWN_PROGRAM,
+                    resources::PROGRAM,
+                ));
+            }
             Ok(match query {
                 resources::Query::Offers { .. } => {
                     resources::Reply::Offers(page(net.offers.clone()))
