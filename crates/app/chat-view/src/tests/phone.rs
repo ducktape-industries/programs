@@ -1636,7 +1636,11 @@ fn at_offers_people_and_agents_and_no_program() {
     let Some(wire::Node::UniformList { count, .. }) = cx.find("draft-general/mentions") else {
         panic!("the choices are a list: {:?}", cx.texts())
     };
-    assert_eq!(*count, 3, "eddy, reviewer and ada");
+    assert_eq!(
+        *count, 7,
+        "@channel, @all, @here and @agents, then eddy, reviewer and ada"
+    );
+    assert!(cx.find("draft-general/mention/@here").is_some());
     assert!(cx.find("draft-general/mention/<@10>").is_some());
     assert!(cx.find("draft-general/mention/<@9>").is_none());
     cx.simulate_input("draft-general/editor", "@fo");
