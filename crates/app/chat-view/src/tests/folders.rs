@@ -335,7 +335,7 @@ fn a_folders_header_is_its_name_then_its_chevron() {
 }
 
 #[test]
-fn a_folders_title_starts_its_row_and_its_rooms_line_up_with_the_top_level_ones() {
+fn a_folders_title_starts_its_row_and_its_rooms_sit_one_lead_in() {
     let (cx, _) = desk(&[]);
     let name_at = |row: &str| {
         let Some(wire::Node::Container(wire::ContainerNode { children, .. })) = cx.find(row) else {
@@ -348,7 +348,9 @@ fn a_folders_title_starts_its_row_and_its_rooms_line_up_with_the_top_level_ones(
     };
     assert_eq!(name_at("chat-sidebar-channel-general"), Some(1));
     assert_eq!(name_at("chat-sidebar-folder-jobs"), Some(0));
-    assert_eq!(name_at("chat-sidebar-channel-j-097"), Some(1));
+    assert_eq!(name_at("chat-sidebar-channel-j-097"), Some(2));
+    assert_eq!(name_at("chat-sidebar-channel-ci"), Some(2));
+    assert_eq!(name_at("chat-sidebar-channel-deep"), Some(2));
 }
 
 fn field_of(cx: &TestAppContext, key: &str) -> (String, Vec<wire::TextToken>) {

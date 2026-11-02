@@ -726,7 +726,7 @@ fn channel_button(
         .on_click(click)
         .consumes_click()
         .when_some(landing, |row, after| lands(row, after, theme))
-        .children((0..depth.saturating_sub(1)).map(|_| design::lead(div())))
+        .children((0..depth).map(|_| design::lead(div())))
         .child(design::lead(
             design::icon("hash", ladder.icon_row).text_color(if strong {
                 theme.sidebar_muted
