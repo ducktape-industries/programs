@@ -52,7 +52,7 @@ version = "0.1.0"
 
 [workspace.dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-gpui = { package = "gpui-pre", git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "cc1441fd26790b3f3c8aae31c39424e84845cadf", default-features = false }
+gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
@@ -169,7 +169,7 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.gitcore]
 opt-level = 3
-[profile.release.package.gpui-pre]
+[profile.release.package.view-gpui]
 opt-level = 3
 # A picture harness shows a model is decoded, scaled and encoded in a block:
 # the image codecs it links are built for speed.
@@ -227,7 +227,7 @@ opt-level = "z"
 opt-level = "z"
 [profile.notify.package.gitcore]
 opt-level = "z"
-[profile.notify.package.gpui-pre]
+[profile.notify.package.view-gpui]
 opt-level = "z"
 
 # `make wasm-why`: the release bytes with their names, so twiggy can say
@@ -240,4 +240,3 @@ strip = "debuginfo"
 # core's state crate builds on its vendored commonware-storage (an owned reader of the QMDB log),
 # so every build that links it takes the same copy
 commonware-storage = { git = "duck://duckpond-725bcad1/forge/core", rev = "3590ed5f12f475fed4caa4ba93dbc917b0f85e00" }
-gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "cc1441fd26790b3f3c8aae31c39424e84845cadf" }

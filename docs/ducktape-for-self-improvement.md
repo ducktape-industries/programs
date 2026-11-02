@@ -211,9 +211,6 @@ serde = { version = "1", features = ["derive"] }
 [patch."duck://duckpond-725bcad1/forge/core"]
 store = { git = "duck://duckpond-725bcad1/forge/programs", rev = "<commit>" }
 
-[patch.crates-io]
-gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "<the rev programs' Cargo.toml pins>" }
-
 [profile.release]
 opt-level = "z"
 lto = "fat"
@@ -222,7 +219,7 @@ panic = "abort"
 strip = true
 ```
 
-The two `[patch]` tables and `[profile.release]` are copied from this repository's root `Cargo.toml` at the same commit. Cargo reads `[patch]` only from the manifest it builds, so a workspace outside repeats them. The release profile is what makes the bytes a founding's bytes. Copy `rust-toolchain.toml` too: the wasm differs between compilers. And copy `.cargo/config.toml`: its `[net] git-fetch-with-cli = true` has cargo fetch the duck:// dependencies with the git CLI, which runs git-remote-duck; cargo's built-in fetcher doesn't.
+The `[patch]` table and `[profile.release]` are copied from this repository's root `Cargo.toml` at the same commit. Cargo reads `[patch]` only from the manifest it builds, so a workspace outside repeats it. The release profile is what makes the bytes a founding's bytes. Copy `rust-toolchain.toml` too: the wasm differs between compilers. And copy `.cargo/config.toml`: its `[net] git-fetch-with-cli = true` has cargo fetch the duck:// dependencies with the git CLI, which runs git-remote-duck; cargo's built-in fetcher doesn't.
 
 The program's crate, [`examples/tally/Cargo.toml`](../examples/tally/Cargo.toml):
 

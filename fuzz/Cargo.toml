@@ -54,16 +54,12 @@ test = false
 doc = false
 bench = false
 
-# the root's, which this workspace does not inherit: the same graph as the tree
-[patch.crates-io]
-gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "e6e76cf07eabda8c24049dc416d051d2af961b3c" }
-
 # symbols for a stop's stack
 [profile.release]
 debug = 1
 
 # cargo-fuzz turns debug assertions on for the targets' code only, and
-# gpui-pre's code calls a derive gpui-macros (a proc macro, built for the
+# view-gpui's code calls a derive gpui-macros (a proc macro, built for the
 # host) defines only under them: on for the host too.
 [profile.release.build-override]
 debug-assertions = true

@@ -92,6 +92,8 @@ pub use image::ImageData;
 mod aria;
 pub mod click;
 pub use aria::Aria;
+/// The gpui types the wire carries (view-gpui): a host turns them into its own gpui's.
+pub use gpui;
 /// gpui's own accessibility vocabulary, the one `Aria` and [`Event::A11yAction`] speak.
 pub use gpui::accesskit::{Action, ActionData, AriaCurrent, HasPopup, Invalid, Live};
 mod element_id;
@@ -105,7 +107,9 @@ pub use styles::{Interner, Style, StyleId, Styles, entry_fields};
 mod qr;
 pub use qr::{Qr, QrCorrection, QrSize, QrVersion};
 mod rich_text;
-pub use rich_text::{HighlightStyle as RichTextHighlightStyle, Runs as RichTextRuns};
+pub use rich_text::{
+    HighlightStyle as RichTextHighlightStyle, Runs as RichTextRuns, TextRun as RichTextRun,
+};
 mod canvas;
 pub mod list;
 pub use canvas::{

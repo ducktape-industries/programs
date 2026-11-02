@@ -27,18 +27,11 @@ crate-type = ["cdylib"]
 [dependencies]
 view = { path = "../programs/crates/sdk/view" }
 serde = { version = "1", features = ["derive"] }
-
-[patch.crates-io]
-gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "e6e76cf07eabda8c24049dc416d051d2af961b3c" }
 ```
 
-The `[patch.crates-io]` line is this workspace's own, at the rev its
-`Cargo.toml` pins: the SDK builds against the gpui fork's scheduler
-(without it a view does not build for wasm32), and cargo reads `[patch]`
-only from the manifest being built, so a crate outside the workspace
-repeats it. `rmp-serde` needs no patch: view-wire takes programs' own copy
-(`crates/vendor/rmp-serde`) by path. A view inside the workspace
-writes `view.workspace = true` and no patch.
+No `[patch]` is needed: the SDK's gpui types (`crates/vendor/view-gpui`) and
+`rmp-serde` (`crates/vendor/rmp-serde`) come in by path. A view inside the
+workspace writes `view.workspace = true`.
 
 The smallest view, `src/lib.rs`:
 
@@ -141,7 +134,8 @@ Three patterns the views share:
 ## What is gpui and what is ours
 
 The rule: we re-implement only what touches the host or the wire; everything
-else is the gpui fork `Cargo.toml` pins (`gpui-pre`, at the rev it names),
+else is gpui-pre 0.3.10's own data types, taken without its runtime as
+`crates/vendor/view-gpui` (its README.ducktape.md says what differs), and
 re-exported unchanged. The `pub use gpui::{…}` at the top of `src/lib.rs`
 is the gpui list (`px`, `rems`, `Hsla`, `StyleRefinement`, `Styled`,
 `ElementId`, `SharedString`, the `*Event` types, `Role`, ...).

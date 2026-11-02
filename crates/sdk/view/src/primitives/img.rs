@@ -178,9 +178,6 @@ fn image_data(source: ImageSource, lowering: &Lowering<'_>) -> (u64, Option<wire
             Resource::Path(_) => "view image path refused".into(),
             Resource::Uri(_) => "view image URI refused".into(),
         }),
-        GpuiImageSource::Custom(_) => {
-            refusal("custom image loader cannot cross the view boundary".into())
-        }
     }
 }
 

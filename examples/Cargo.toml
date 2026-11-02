@@ -19,9 +19,6 @@ serde = { version = "1", features = ["derive"] }
 [patch."https://github.com/ducktape-industries/ducktape"]
 store = { path = "../crates/sdk/store" }
 
-[patch.crates-io]
-gpui-pre-scheduler = { git = "duck://duckpond-725bcad1/forge/gpui-pre", rev = "e6e76cf07eabda8c24049dc416d051d2af961b3c" }
-
 [profile.release]
 opt-level = "z"
 lto = "fat"
