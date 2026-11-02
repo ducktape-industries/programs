@@ -29,8 +29,10 @@ every other spelling of the same name instead of normalising it. Two spellings o
 be two cache keys and two registry lookups. What a tail means is the program's to say, and a view
 that names one copies that rule beside itself.
 
-The chain id and the program are lowercase and never encoded, and nothing here case-folds
-anything: `A` and `a` in a tail segment are two names.
+The chain id and the program are lowercase and never encoded, and no link is case-folded: `A`
+and `a` in a tail segment are two names. `ChainId::of` alone folds, because it makes a label from
+a network's name rather than reading one written: the network `Dachshund` is the chain
+`dachshund`, and its genesis salt still tells it apart.
 
 - `Link::parse` and `Display` round-trip; `Link::new` builds one from its parts by the same rules.
 - `mint(chain, program, tail)`: a link from a session's chain id text; `minter(chain, program)`

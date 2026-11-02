@@ -27,7 +27,8 @@ impl ChainId {
     pub fn of(network: &str, genesis: &[u8]) -> Option<ChainId> {
         let salt = genesis.get(..4)?;
         let hex: String = salt.iter().map(|byte| format!("{byte:02x}")).collect();
-        format!("{network}#{hex}").parse().ok()
+        let label = network.to_ascii_lowercase();
+        format!("{label}#{hex}").parse().ok()
     }
 
     /// the salt's lowercase hex digits, two per byte.
@@ -488,6 +489,9 @@ mod tests {
         assert_eq!(chain.to_string(), "testkit#b5b6ea90");
         assert_eq!(chain.authority(), "testkit-b5b6ea90");
         assert_eq!(ChainId::of("Test Kit", &[0; 32]), None);
+        let capitalised = ChainId::of("Dachshund", &[0xb5, 0xb6, 0xea, 0x90]).unwrap();
+        assert_eq!(capitalised.to_string(), "dachshund#b5b6ea90");
+        assert_eq!("Dachshund-b5b6ea90".parse::<ChainId>().ok(), None);
         assert_eq!(ChainId::of("testkit", &[0; 3]), None);
     }
 
