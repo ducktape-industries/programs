@@ -358,6 +358,8 @@ fn a_budget_write_reads_the_budget_again_on_the_phone_too() {
     assert!(cx.has_text(none), "{:?}", cx.texts());
     cx.simulate_touch(true);
     cx.run_until_parked();
+    cx.simulate_click("agents-tab-budget");
+    cx.run_until_parked();
     assert!(cx.has_text(none), "{:?}", cx.texts());
     shared.borrow_mut().budget = one(vec![outlook("5h", 970_000, at(60), None)]);
     let changes = cx.host().stream::<Changes<harness::Harness>>();

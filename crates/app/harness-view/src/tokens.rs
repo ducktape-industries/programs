@@ -80,6 +80,7 @@ pub(crate) struct Row {
     pub model: Option<(String, Option<String>)>,
     pub conversation: Option<u64>,
     pub tokens: u64,
+    pub usage: harness::Usage,
 }
 
 /// The rows of the hours in `[from, to)`: every agent's, or one agent's conversations.
@@ -108,7 +109,7 @@ fn all(usage: &harness::Usage) -> u64 {
     usage.input + usage.output + usage.cache_read + usage.cache_write
 }
 
-fn window(now: u64, range: Range) -> (u64, u64) {
+pub(crate) fn window(now: u64, range: Range) -> (u64, u64) {
     let to = now / HOUR * HOUR + HOUR;
     (to - range.hours() * HOUR, to)
 }
@@ -138,6 +139,7 @@ async fn load(
                     hour: row.hour,
                     agent: row.agent,
                     tokens: all(&row.summed.usage),
+                    usage: row.summed.usage,
                     model: Some((row.model, row.provider)),
                     conversation: None,
                 }));
@@ -155,6 +157,7 @@ async fn load(
                     hour: row.hour,
                     agent,
                     tokens: all(&row.summed.usage),
+                    usage: row.summed.usage,
                     model: None,
                     conversation: Some(row.conversation),
                 }));
@@ -217,8 +220,10 @@ impl Agents {
     pub(crate) fn tokens_range(&mut self, range: Range, cx: &mut Context<Self>) {
         self.tokens.range = range;
         self.tokens.picked = None;
+        self.stats.picked = None;
         cx.notify();
         self.read_tokens(cx);
+        self.read_stats(cx);
     }
 
     pub(crate) fn tokens_by(&mut self, by: By, cx: &mut Context<Self>) {

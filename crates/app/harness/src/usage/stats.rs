@@ -361,19 +361,47 @@ pub struct UsageStats {
     pub complete: bool,
 }
 
+impl UsageStat {
+    fn without_spreads(&mut self) {
+        for timing in [
+            &mut self.response_time,
+            &mut self.run_time,
+            &mut self.request_time,
+        ] {
+            timing.spread.clear();
+        }
+    }
+}
+
 impl UsageStats {
     pub(crate) fn kept(mut self, spreads: bool) -> UsageStats {
         if !spreads {
             for row in &mut self.rows.items {
-                let stat = &mut row.stat;
-                for timing in [
-                    &mut stat.response_time,
-                    &mut stat.run_time,
-                    &mut stat.request_time,
-                ] {
-                    timing.spread.clear();
-                }
+                row.stat.without_spreads();
             }
+        }
+        self
+    }
+}
+
+/// One agent's usage summed over a range.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct AgentUsageStat {
+    pub agent: u64,
+    pub stat: UsageStat,
+}
+
+/// A page of agents' sums, and whether every record saved before the sums began is in them.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct UsageByAgent {
+    pub rows: crate::PageResponse<AgentUsageStat>,
+    pub complete: bool,
+}
+
+impl UsageByAgent {
+    pub(crate) fn kept(mut self) -> UsageByAgent {
+        for row in &mut self.rows.items {
+            row.stat.without_spreads();
         }
         self
     }
@@ -723,8 +751,70 @@ pub(crate) fn read(
             listing.slice(&rows)?
         }
     };
-    let complete = FILL_DONE.get(ctx)?.unwrap_or(false) && COMPLETE.get(ctx)?.unwrap_or(false);
-    Ok(UsageStats { rows, complete })
+    Ok(UsageStats {
+        rows,
+        complete: complete(ctx)?,
+    })
+}
+
+fn complete(ctx: &QueryCtx) -> Result<bool, Error> {
+    Ok(FILL_DONE.get(ctx)?.unwrap_or(false) && COMPLETE.get(ctx)?.unwrap_or(false))
+}
+
+fn agent_from(ctx: &QueryCtx, first: u64) -> Result<Option<u64>, Error> {
+    let mut range = Range::prefix(STATS.key(&()));
+    range.start = STATS.key(&first);
+    let found = STATS.scan(ctx, range.limit(1))?;
+    Ok(found.into_iter().next().map(|((agent, ..), _)| agent))
+}
+
+pub(crate) fn by_agent(
+    ctx: &QueryCtx,
+    from: u64,
+    to: u64,
+    page: &PageRequest,
+) -> Result<UsageByAgent, Error> {
+    if from > to {
+        return Err(program::invalid("usage stats start after their end"));
+    }
+    let listing = page.listing(ctx, PageRequest::scope_of(&(from, to)))?;
+    let (first, end) = (from / HOUR * HOUR, to.div_ceil(HOUR) * HOUR);
+    let mut next_agent = match listing.after() {
+        None => Some(0),
+        Some(after) => {
+            let after = <[u8; 8]>::try_from(after)
+                .map_err(|_| program::invalid("a usage-by-agent cursor is an agent's number"))?;
+            u64::from_be_bytes(after).checked_add(1)
+        }
+    };
+    let (mut rows, mut walked, mut last) = (Vec::new(), 0, None);
+    while walked < listing.limit() {
+        let Some(at) = next_agent else {
+            break;
+        };
+        let Some(agent) = agent_from(ctx, at)? else {
+            next_agent = None;
+            break;
+        };
+        walked += 1;
+        last = Some(agent);
+        next_agent = agent.checked_add(1);
+        let mut sums = sums(ctx, agent, UsageFacets::Whole.family(), first, end)?;
+        if let Some(stat) = sums.remove(&UsageFacet::Whole) {
+            rows.push(AgentUsageStat { agent, stat });
+        }
+    }
+    let more = match next_agent {
+        Some(at) => agent_from(ctx, at)?.is_some(),
+        None => false,
+    };
+    let next = last
+        .filter(|_| more)
+        .map(|agent: u64| agent.to_be_bytes().to_vec());
+    Ok(UsageByAgent {
+        rows: listing.page(rows, next),
+        complete: complete(ctx)?,
+    })
 }
 
 pub(crate) fn calls(

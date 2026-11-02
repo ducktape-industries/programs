@@ -7,7 +7,10 @@ use crate::{Body, Frame, PageRequest, PageResponse, Said, ThreadRow, Usage};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use egress::UsageEgress;
 pub use hours::{Summed, ThreadHour, UsageHour};
-pub use stats::{Timing, UsageCause, UsageFacet, UsageFacets, UsageStat, UsageStatRow, UsageStats};
+pub use stats::{
+    AgentUsageStat, Timing, UsageByAgent, UsageCause, UsageFacet, UsageFacets, UsageStat,
+    UsageStatRow, UsageStats,
+};
 #[cfg(test)]
 mod hours_tests;
 use program::{Error, ExecCtx, QueryCtx};

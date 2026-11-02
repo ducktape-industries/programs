@@ -66,8 +66,9 @@ mod tools;
 mod turns;
 mod usage;
 pub use usage::{
-    Summed, ThreadHour, Timing, UsageCause, UsageEgress, UsageFacet, UsageFacets, UsageHour,
-    UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats, UsageTool,
+    AgentUsageStat, Summed, ThreadHour, Timing, UsageByAgent, UsageCause, UsageEgress, UsageFacet,
+    UsageFacets, UsageHour, UsageKind, UsagePage, UsageRecord, UsageStat, UsageStatRow, UsageStats,
+    UsageTool,
 };
 mod unanswered;
 mod waits;
@@ -1619,6 +1620,22 @@ pub enum Query {
     #[reads(state::SEALED_ANSWERS)]
     #[tool_query(description = "The last answer a sealed gateway gave a conversation kept outside harness (Ask): its number in the conversation, the one-time key of the turn it answers, the gateway's status, and its body as the gateway sealed it, or why the gateway gave none (status 502); or null.", example = examples::sealed_answer)]
     SealedAnswer { thread: u64 },
+    #[ask(Reply::UsageByAgent(UsageByAgent))]
+    #[reads(usage::stats::STATS, usage::stats::FILL_DONE, usage::COMPLETE)]
+    #[tool_query(
+        description = "Every agent's usage summed over the UTC hours that meet [from,to) in milliseconds since Unix epoch, one row per agent by account number: the overall sum UsageStats answers for one agent, its timings without their spread of slots. A page walks at most limit agents, so it may hold fewer rows (an agent with nothing in the range is left out) and still have next. complete says every record saved before the stats began is in them. Anyone may."
+    )]
+    UsageByAgent {
+        from: u64,
+        to: u64,
+        page: PageRequest,
+    },
+    #[ask(Reply::FinalErrors(PageResponse<FinalError>))]
+    #[reads(state::FINAL_ERRORS)]
+    #[tool_query(
+        description = "Every agent's conversations whose model asks go unanswered, by agent then conversation: the rows FinalErrors answers for one agent, a page at a time. Anyone may."
+    )]
+    AllFinalErrors { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1676,6 +1693,7 @@ pub enum Reply {
     Gateway(Option<Gateway>),
     Gateways(PageResponse<Gateway>),
     SealedAnswer(Option<SealedAnswer>),
+    UsageByAgent(UsageByAgent),
 }
 
 pub fn attributed_as() -> Vec<u8> {
@@ -2126,6 +2144,8 @@ fn query_variants_only_append() {
             "Gateway",
             "Gateways",
             "SealedAnswer",
+            "UsageByAgent",
+            "AllFinalErrors",
         ]
     );
 }

@@ -1,6 +1,6 @@
 //! A conversation's model asks with no answer in a row (`FINAL_ERRORS`, by agent and thread):
-//! each input that ends unanswered (`turns::give_up`) and each busy retry from its backoff's
-//! ceiling on counts one, the next answered turn or a close clears them, `FinalErrors` reads them.
+//! each unanswered input (`turns::give_up`) and each busy retry from its backoff's ceiling on
+//! counts one; the next answered turn or a close clears them; `FinalErrors`, `AllFinalErrors` read.
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::role::identity::AccountNumber;
 use store::{PageRequest, PageResponse};
@@ -98,4 +98,8 @@ pub(crate) fn of_agent(
     Ok(FINAL_ERRORS
         .range_of(ctx, &agent, page)?
         .map(|(_, error)| error))
+}
+
+pub(crate) fn every(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<FinalError>, Error> {
+    Ok(FINAL_ERRORS.range(ctx, page)?.map(|(_, error)| error))
 }

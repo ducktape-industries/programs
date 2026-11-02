@@ -52,6 +52,53 @@ fn whole(ctx: &program::ExecCtx, from: u64, to: u64) -> UsageStat {
         .unwrap_or_default()
 }
 
+fn by_agent_pages(ctx: &program::ExecCtx, from: u64, to: u64, limit: u64) -> Vec<Vec<(u64, u64)>> {
+    let mut pages = Vec::new();
+    let mut after = None;
+    loop {
+        let page = PageRequest {
+            after,
+            limit: Some(limit),
+        };
+        let read = by_agent(ctx, from, to, &page).unwrap();
+        assert!(read.complete, "no records older than the stats");
+        let rows = read.rows.items.iter();
+        pages.push(rows.map(|row| (row.agent, row.stat.usage.input)).collect());
+        match read.rows.next {
+            None => return pages,
+            next => after = next,
+        }
+    }
+}
+
+#[test]
+fn by_agent_sums_each_agent_over_the_range_a_page_of_agents_at_a_time() {
+    let host = MockHost::default();
+    let ctx = host.exec(MockHost::env(crate::PROGRAM));
+    crate::usage::COMPLETE.put(&ctx, &true);
+    FILL_DONE.put(&ctx, &true);
+    insert(&ctx, model(21, 7, DAY + HOUR, 10, None)).unwrap();
+    insert(&ctx, model(21, 8, 2 * DAY + HOUR, 20, None)).unwrap();
+    insert(&ctx, model(22, 9, 3 * DAY, 40, None)).unwrap();
+    insert(&ctx, model(23, 4, DAY + 2 * HOUR, 80, None)).unwrap();
+    insert(&ctx, model(u64::MAX, 5, DAY, 160, None)).unwrap();
+    assert_eq!(
+        by_agent_pages(&ctx, DAY, 3 * DAY, 10),
+        [vec![(21, 30), (23, 80), (u64::MAX, 160)]],
+        "agent 22 spent nothing in the range"
+    );
+    assert_eq!(
+        by_agent_pages(&ctx, DAY, 3 * DAY, 2),
+        [vec![(21, 30)], vec![(23, 80), (u64::MAX, 160)]],
+        "a page walks two agents, one of them empty"
+    );
+    assert_eq!(
+        by_agent_pages(&ctx, 0, 4 * DAY, 4),
+        [vec![(21, 30), (22, 40), (23, 80), (u64::MAX, 160)]]
+    );
+    assert_eq!(by_agent_pages(&ctx, 5 * DAY, 6 * DAY, 4), [Vec::new()]);
+}
+
 #[test]
 fn a_quantile_reads_within_a_slot_of_the_durations_counted() {
     let mut timing = Timing::default();

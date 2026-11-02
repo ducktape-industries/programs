@@ -19,6 +19,7 @@ mod revoked;
 mod routes;
 mod server_tools;
 mod setup;
+mod stats;
 mod thinking;
 mod tokens;
 mod waits;
@@ -871,6 +872,37 @@ fn seated_before_a_head(net: Net, me: u64) -> (TestAppContext, Shared) {
                     .cloned()
                     .collect(),
             )),
+            harness::Query::AllFinalErrors { .. } => {
+                harness::Reply::FinalErrors(page(net.failing.clone()))
+            }
+            harness::Query::ThreadPlaces { conversations, .. } => {
+                let places = net
+                    .threads
+                    .iter()
+                    .filter(|row| conversations.contains(&row.id))
+                    .map(|row| harness::ThreadPlace {
+                        conversation: row.id,
+                        agent: row.agent,
+                        channel: row.place.strip_prefix("chat/").map(str::to_owned),
+                    });
+                harness::Reply::ThreadPlaces(page(places.collect()))
+            }
+            harness::Query::UsageByAgent { from, to, .. } => {
+                let agents: std::collections::BTreeSet<u64> =
+                    net.usage.iter().map(|record| record.agent).collect();
+                let whole = harness::UsageFacets::Whole;
+                let rows = agents.into_iter().filter_map(|agent| {
+                    let row = usage_stats(&net.usage, agent, from, to, whole, None).pop()?;
+                    Some(harness::AgentUsageStat {
+                        agent,
+                        stat: row.stat,
+                    })
+                });
+                harness::Reply::UsageByAgent(harness::UsageByAgent {
+                    rows: page(rows.collect()),
+                    complete: true,
+                })
+            }
             harness::Query::Tools => harness::Reply::Tools(vec![
                 ToolInfo {
                     name: "forge_log".into(),

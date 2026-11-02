@@ -140,6 +140,12 @@ impl Program for Harness {
             Query::SealedAnswer { thread } => Ok(Reply::SealedAnswer(
                 crate::gateways::sealed_answer(ctx, thread)?,
             )),
+            Query::UsageByAgent { from, to, page } => Ok(Reply::UsageByAgent(
+                crate::usage::stats::by_agent(ctx, from, to, &page)?.kept(),
+            )),
+            Query::AllFinalErrors { page } => {
+                Ok(Reply::FinalErrors(crate::failures::every(ctx, &page)?))
+            }
             Query::PostFacts { messages, page } => Ok(Reply::PostFacts(crate::post_facts::read(
                 ctx, messages, &page,
             )?)),

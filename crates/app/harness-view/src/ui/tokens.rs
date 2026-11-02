@@ -92,7 +92,6 @@ pub(crate) fn render(
         }
         None => controls.child(by_choice(view, ladder, theme, cx)),
     };
-    controls = controls.child(range_choice(view, ladder, theme, cx));
     let block = div().id("tokens").flex().flex_col().gap(space::SM).child(
         div()
             .flex()
@@ -319,7 +318,7 @@ fn by_choice(
     )
 }
 
-fn range_choice(
+pub(crate) fn range_choice(
     view: &Agents,
     ladder: &Ladder,
     theme: &Theme,
@@ -337,7 +336,7 @@ fn range_choice(
     let entity = cx.entity().downgrade();
     design::segmented(
         "tokens-range",
-        "Token use shown",
+        "Stats shown",
         ladder,
         theme,
         picked,

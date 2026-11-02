@@ -9,6 +9,7 @@ mod read;
 mod results;
 mod routes;
 mod setup;
+mod stats;
 mod timeline;
 mod tokens;
 mod ui;
@@ -64,6 +65,8 @@ pub struct Agents {
     usage: usage::State,
     #[serde(default)]
     tokens: tokens::State,
+    #[serde(skip)]
+    stats: stats::State,
     #[serde(skip)]
     context: context::State,
     #[serde(skip)]
@@ -139,6 +142,8 @@ pub(crate) enum Screen {
     Usage(u64),
     #[serde(alias = "SetModel")]
     SetRoute,
+    Stats,
+    Budget,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -456,7 +461,15 @@ impl Agents {
                     self.read_screen(cx);
                 }
             }
-            Screen::List => {}
+            Screen::Stats => {
+                let spent_or_failed = written
+                    .iter()
+                    .any(|wrote| matches!(wrote, Written::Tally(_) | Written::FinalError { .. }));
+                if spent_or_failed {
+                    self.read_stats(cx);
+                }
+            }
+            Screen::List | Screen::Budget => {}
         }
     }
 
@@ -481,6 +494,7 @@ impl Agents {
             self.read_usage(cx);
         }
         self.tokens_ticked(cx);
+        self.stats_ticked(cx);
         if let Some(roster) = self.roster.ready_mut()
             && roster.now != time
         {
@@ -586,7 +600,8 @@ impl Agents {
         let host = cx.host();
         let me = self.me;
         match self.screen {
-            Screen::List => {}
+            Screen::List | Screen::Budget => {}
+            Screen::Stats => self.read_stats(cx),
             Screen::Create => {
                 if let Some(provider) = self.draft.provider.clone() {
                     let models = read::models(host.clone(), provider);
@@ -763,7 +778,7 @@ impl Agents {
     pub(crate) fn parent(&self) -> Screen {
         match self.screen {
             Screen::List => Screen::List,
-            Screen::Agent(_) | Screen::Routes => Screen::List,
+            Screen::Agent(_) | Screen::Routes | Screen::Stats | Screen::Budget => Screen::List,
             Screen::Create => match (self.draft.again, self.draft.created) {
                 (true, Some(agent)) => Screen::Agent(agent),
                 _ => Screen::List,
@@ -820,6 +835,7 @@ impl Agents {
                 }
             }
             Screen::Part(agent, _) => agent.to_string(),
+            Screen::Stats => stats::ROUTE.to_owned(),
             _ => String::new(),
         }
     }
@@ -846,6 +862,10 @@ impl Agents {
                 self.usage_span(span, cx);
             }
             return self.usage_tab(tab, cx);
+        }
+        if route == stats::ROUTE {
+            self.routing = None;
+            return self.go(Screen::Stats, cx);
         }
         let Some((agent, place)) = links::route_target(route) else {
             self.notice = Some(format!(
@@ -1129,6 +1149,8 @@ impl Agents {
             Screen::Create => "Create an agent".to_owned(),
             Screen::Routes => "Routes".to_owned(),
             Screen::SetRoute => "Set a route".to_owned(),
+            Screen::Stats => "Agents · Stats".to_owned(),
+            Screen::Budget => "Agents · Model budget".to_owned(),
             Screen::Agent(agent) | Screen::Part(agent, _) => self.agent_name(agent),
             Screen::Thread(id) | Screen::Usage(id) => match self.transcript.ready() {
                 Some(Some(shown)) => format!(

@@ -25,6 +25,16 @@ fn final_errors(world: &World) -> Vec<FinalError> {
     page.items
 }
 
+fn every_agents(chain: &MockChain) -> Vec<FinalError> {
+    let asked = Query::AllFinalErrors {
+        page: PageRequest::every(),
+    };
+    let Reply::FinalErrors(page) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!()
+    };
+    page.items
+}
+
 fn only(world: &World) -> FinalError {
     let errors = final_errors(world);
     let [error] = &errors[..] else {
@@ -79,6 +89,11 @@ fn a_final_error_is_kept_with_its_notice_and_a_second_in_a_row_counts_two() {
     assert!(second.frame > first.frame, "{second:?}");
     assert!(second.height > first.height, "{second:?}");
     assert_eq!(notice_at(chain, thread, second.frame), second.text);
+    assert_eq!(
+        every_agents(chain),
+        [second],
+        "every agent's read holds the same row"
+    );
 }
 
 #[test]

@@ -285,7 +285,8 @@ the call and is not a 429 (a 5xx, a broken stream, an unreached service) passes 
 (`routes::pass_over`): the next attempts go unpinned to the first served service of the provider
 route not passed over, until the conversation is answered, closed or changes model; once every
 service is passed over the call is placed afresh. The fourth failure spends the allowance: harness
-keeps the last error in paged `FinalErrors` with its notice/frame provenance, retains the
+keeps the last error in paged `FinalErrors` (one agent's; `AllFinalErrors { page }` reads every
+agent's, by agent then conversation) with its notice/frame provenance, retains the
 conversation's context and pending input, and asks again every `DEFAULT_WAIT` blocks (never
 before the model's own wait ends) with no further notice, and at once when a call on a service
 of its route answers, until the model answers. Each recorded `FinalErrors` entry also sends its
@@ -791,13 +792,16 @@ number of hours), one row per facet and bucket of `step` from the hour of `from`
 bucket read as a range is and a page holding at most its limit of buckets, so its work follows the
 limit however long the range.
 `complete` says the records saved before the stats began are in them and the usage index is done.
+`UsageByAgent { from, to, page }` answers every agent's overall sum of the same range, one row per
+agent by account number; a page walks at most its limit of agents, leaving out one with nothing in
+the range, so it may hold fewer and still have `next`. Its timings carry no spread.
 Each timing's spread of slots comes only with `spreads: true` (harness-view asks for it, to read
 percentiles); left out, every spread is empty and its count and total stand.
 `UsageCalls { agent, from, to, facet, page }` answers the records of the range newest first, those
 of one facet or all; a page walks at most its limit of records, so it may hold fewer and still have
 `next`. The stats start at the first record saved by code that keeps them; `FillUsageStats { limit }`
 (open, nonzero limit, resumable) adds the records saved before that, at most `limit` a block,
-scheduling the next block until every record is walked. All three are open to anyone.
+scheduling the next block until every record is walked. All four are open to anyone.
 
 ## Hourly meter
 

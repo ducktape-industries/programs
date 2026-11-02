@@ -10,6 +10,7 @@ pub(crate) mod payload;
 pub(crate) mod phone;
 mod routes;
 mod setup;
+pub(crate) mod stats;
 mod thread;
 mod timeline;
 pub(crate) mod tokens;
@@ -27,7 +28,10 @@ use crate::{Agents, Picture, Screen, State};
 const LIST: f32 = 400.;
 
 pub(crate) fn docked(view: &Agents) -> bool {
-    let opens = matches!(view.screen, Screen::List | Screen::Agent(_));
+    let opens = matches!(
+        view.screen,
+        Screen::List | Screen::Budget | Screen::Stats | Screen::Agent(_)
+    );
     let keeps = LIST + f32::from(space::BLOCK.to_pixels(px(view.rem))) * 3.;
     let side = f32::from(budget::narrowest(budget::SESSION_WEEKLY_SCOPED, view.rem));
     opens && design::docks(view.width, keeps, side)
@@ -44,19 +48,8 @@ pub(crate) fn side_width(view: &Agents) -> f32 {
 fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
     let side = match view.screen {
         Screen::Agent(agent) => agent::body(view, agent, cx, theme, ladder),
-        _ => {
-            let budget = budget::strip(view, cx, theme, ladder)
-                .map(|strip| strip.into_any_element())
-                .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
-                .unwrap_or_else(|| div().into_any_element());
-            div()
-                .flex()
-                .flex_col()
-                .gap(space::BLOCK)
-                .child(budget)
-                .child(tokens::render(view, cx, theme, ladder))
-                .into_any_element()
-        }
+        Screen::Stats => stats::body(view, cx, theme, ladder),
+        _ => budget_or_waiting(view, cx, theme, ladder),
     };
     div()
         .flex_1()
@@ -86,13 +79,32 @@ fn split(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
         .into_any_element()
 }
 
+pub(crate) fn budget_or_waiting(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    budget::strip(view, cx, theme, ladder)
+        .map(|strip| strip.into_any_element())
+        .or_else(|| waiting("budget", &view.budget, cx, theme, ladder))
+        .unwrap_or_else(|| div().into_any_element())
+}
+
 pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let theme = *cx.global::<Theme>();
     let ladder = &design::POINTER;
     let docked = docked(view);
     let screen = match view.screen {
         _ if docked => split(view, cx, &theme, ladder),
-        Screen::List => list::render(view, cx, &theme, ladder),
+        Screen::List | Screen::Budget => list::render(view, cx, &theme, ladder),
+        Screen::Stats => div()
+            .flex()
+            .flex_col()
+            .gap(space::BLOCK)
+            .child(back("stats-back", "Agents".to_owned(), cx, &theme, ladder))
+            .child(stats::body(view, cx, &theme, ladder))
+            .into_any_element(),
         Screen::Create => create::render(view, cx, &theme, ladder),
         Screen::Agent(agent) | Screen::Part(agent, _) => {
             agent::render(view, agent, cx, &theme, ladder)

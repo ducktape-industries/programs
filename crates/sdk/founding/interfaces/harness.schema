@@ -589,6 +589,25 @@
       }
     ],
     [
+      "AgentUsageStat",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "stat",
+                "UsageStat"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Answerer",
       {
         "struct": {
@@ -5330,6 +5349,29 @@
       }
     ],
     [
+      "PageResponse<AgentUsageStat>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<AgentUsageStat>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Answerer>",
       {
         "struct": {
@@ -6754,6 +6796,16 @@
               70,
               "SealedAnswer",
               "Query__SealedAnswer"
+            ],
+            [
+              71,
+              "UsageByAgent",
+              "Query__UsageByAgent"
+            ],
+            [
+              72,
+              "AllFinalErrors",
+              "Query__AllFinalErrors"
             ]
           ]
         }
@@ -6825,6 +6877,21 @@
               [
                 "agent",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__AllFinalErrors",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -7686,6 +7753,29 @@
       }
     ],
     [
+      "Query__UsageByAgent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "from",
+                "u64"
+              ],
+              [
+                "to",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__UsageCalls",
       {
         "struct": {
@@ -8293,6 +8383,11 @@
               59,
               "SealedAnswer",
               "Reply__SealedAnswer"
+            ],
+            [
+              60,
+              "UsageByAgent",
+              "Reply__UsageByAgent"
             ]
           ]
         }
@@ -8797,6 +8892,18 @@
           "fields": {
             "unnamed_fields": [
               "UsagePage"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__UsageByAgent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "UsageByAgent"
             ]
           }
         }
@@ -11208,6 +11315,25 @@
       }
     ],
     [
+      "UsageByAgent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "rows",
+                "PageResponse<AgentUsageStat>"
+              ],
+              [
+                "complete",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "UsageCause",
       {
         "enum": {
@@ -12087,6 +12213,19 @@
       {
         "sequence": {
           "elements": "AgentTool",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<AgentUsageStat>",
+      {
+        "sequence": {
+          "elements": "AgentUsageStat",
           "length_range": {
             "end": 4294967295,
             "start": 0

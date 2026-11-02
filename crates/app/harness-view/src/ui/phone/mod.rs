@@ -18,6 +18,8 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
     let ladder = &TOUCH;
     let (page, sheet) = match view.screen {
         Screen::List => (agents::page(view, cx, &theme, ladder), None),
+        Screen::Budget => (agents::budget(view, cx, &theme, ladder), None),
+        Screen::Stats => (agents::stats(view, cx, &theme, ladder), None),
         Screen::Agent(agent) => (
             agent::page(view, agent, cx, &theme, ladder),
             agent::sheet(view, agent, cx, &theme, ladder),
@@ -53,7 +55,7 @@ pub(crate) fn render(view: &Agents, cx: &mut Context<Agents>) -> AnyElement {
 
 fn depth(view: &Agents) -> usize {
     match view.screen {
-        Screen::List => 0,
+        Screen::List | Screen::Budget | Screen::Stats => 0,
         Screen::Agent(_) | Screen::Routes => 1,
         Screen::Create => match view.draft.again {
             true => 2,

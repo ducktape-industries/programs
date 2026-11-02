@@ -16,7 +16,7 @@ use policy_view::link;
 use program::Writers;
 use view::prelude::*;
 
-fn page(after: Option<Vec<u8>>) -> PageRequest {
+pub(crate) fn page(after: Option<Vec<u8>>) -> PageRequest {
     PageRequest {
         after,
         ..PageRequest::every()
@@ -88,7 +88,11 @@ fn room_of(place: &str) -> Option<&str> {
 
 // each room of `channels` the session has not named yet, named in one read; a DM reads as the
 // person it is with, so it needs no name
-async fn name_rooms(host: &Host, rooms: &Rooms, channels: Vec<&str>) -> Result<(), Error> {
+pub(crate) async fn name_rooms(
+    host: &Host,
+    rooms: &Rooms,
+    channels: Vec<&str>,
+) -> Result<(), Error> {
     let ids: BTreeSet<String> = {
         let named = rooms.borrow();
         let unnamed = channels

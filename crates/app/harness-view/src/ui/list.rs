@@ -37,7 +37,13 @@ pub(super) fn render(
         .gap(space::BLOCK)
         .child(head(view, cx, theme, ladder))
         .children(super::budget::strip(view, cx, theme, ladder))
-        .child(super::tokens::render(view, cx, theme, ladder))
+        .child(stats_button(
+            design::Kind::Outline,
+            false,
+            cx,
+            theme,
+            ladder,
+        ))
         .child(body)
         .into_any_element()
 }
@@ -65,10 +71,30 @@ pub(super) fn pane(
         .child(
             design::button("agents-budget", "Model budget", ladder, theme, budget)
                 .kind(design::Kind::Quiet)
-                .selected(matches!(view.screen, Screen::List)),
+                .selected(matches!(view.screen, Screen::List | Screen::Budget)),
         )
+        .child(stats_button(
+            design::Kind::Quiet,
+            view.screen == Screen::Stats,
+            cx,
+            theme,
+            ladder,
+        ))
         .child(body)
         .into_any_element()
+}
+
+fn stats_button(
+    kind: design::Kind,
+    selected: bool,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let stats = cx.listener(|view: &mut Agents, _: &ClickEvent, _, cx| view.go(Screen::Stats, cx));
+    design::button("agents-stats", "Stats", ladder, theme, stats)
+        .kind(kind)
+        .selected(selected)
 }
 
 fn head(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> view::Div {

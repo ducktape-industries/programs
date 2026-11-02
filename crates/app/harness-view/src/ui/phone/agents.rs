@@ -1,7 +1,7 @@
 //! The root: the reader's agents, the rest of the network's, then the revoked in a closed fold,
 //! each a row with its state and what it is doing; then what else the view holds, the create form
 //! and the models.
-use view::design::Ladder;
+use view::design::{Ladder, Orientation};
 use view::prelude::*;
 
 use super::parts::{badged, glyph, opening_row, scroller, section};
@@ -27,16 +27,91 @@ pub(super) fn page(
         .caption(caption)
         .child(
             scroller("agents-list")
-                .children(crate::ui::budget::strip(view, cx, theme, ladder))
+                .child(tabs(view, cx, theme, ladder))
+                .child(body),
+        )
+        .into_any_element()
+}
+
+pub(super) fn budget(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let caption = network(&view.chain).to_owned();
+    super::page("agents-budget-page", "Agents", view, cx, theme, ladder)
+        .caption(caption)
+        .child(
+            scroller("agents-budget-list")
+                .child(tabs(view, cx, theme, ladder))
+                .child(crate::ui::budget_or_waiting(view, cx, theme, ladder)),
+        )
+        .into_any_element()
+}
+
+pub(super) fn stats(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let caption = network(&view.chain).to_owned();
+    super::page("agents-stats-page", "Agents", view, cx, theme, ladder)
+        .caption(caption)
+        .child(
+            scroller("agents-stats-list")
+                .child(tabs(view, cx, theme, ladder))
                 .child(
                     div()
                         .px(design::space::BLOCK)
                         .py(design::space::SM)
-                        .child(crate::ui::tokens::render(view, cx, theme, ladder)),
-                )
-                .child(body),
+                        .child(crate::ui::stats::body(view, cx, theme, ladder)),
+                ),
         )
         .into_any_element()
+}
+
+const TABS: [(Screen, &str, &str); 3] = [
+    (Screen::List, "Agents", "agents"),
+    (Screen::Budget, "Model budget", "budget"),
+    (Screen::Stats, "Stats", "stats"),
+];
+
+fn tabs(
+    view: &Agents,
+    cx: &mut Context<Agents>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> impl IntoElement + use<> {
+    let at = TABS
+        .iter()
+        .position(|(screen, ..)| *screen == view.screen)
+        .unwrap_or(0);
+    let tabs: Vec<_> = TABS
+        .into_iter()
+        .map(|(screen, label, key)| {
+            let click =
+                cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.go(screen, cx));
+            let picked = screen == view.screen;
+            let id = SharedString::from(format!("agents-tab-{key}"));
+            design::item(
+                design::tab(id, label, picked, ladder, theme, click),
+                Role::Tab,
+                picked,
+            )
+        })
+        .collect();
+    design::strip(
+        design::composite("agents-tabs", Role::TabList, "Agents")
+            .orientation(Orientation::Horizontal)
+            .active(at, TABS.len())
+            .build()
+            .flex()
+            .children(tabs),
+        ladder,
+        theme,
+    )
 }
 
 fn rows(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder) -> AnyElement {
