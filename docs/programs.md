@@ -136,7 +136,7 @@ gathers both enums with `fn tools() -> Tools { Tools::of::<Op, Query>() }`
 (`program::tools::Tools`). `make wasm-schemas` (founding's `schemas`) writes
 `<program>.tools` beside `<program>.schema`, and a founding packs it as the
 `ducktape.tools` section of the program's code: JSON text,
-`{"about": …, "ops": {variant: {"description", "example", "returns"}}, "queries": …}`,
+`{"about": …, "ops": {variant: {"description", "deprecated", "example", "returns"}}, "queries": …}`,
 each example as JSON and each `returns` as the shape of what comes back, which
 a harness or an adapter reads without the program's schema, and which only
 grows by new keys. `borsh_json::tools::check` holds a section to the
@@ -148,6 +148,23 @@ from elsewhere, such as a role's in abi (egress's), is described by a marker
 the program implements `Described` for by hand, gathered as
 `Tools::of::<Ops, Query>()`. A retired variant is deleted (below), so
 neither section lists it.
+
+**A variant nothing should send or write any more is deprecated, not deleted.**
+Rust's `#[deprecated(note = "…")]` on it says why, and what to use instead.
+Its bytes still read and its tag stays taken, so no interface changes. The
+workspace clippy gate fails every new construction of it; code that still
+reads it marks that match arm `#[allow(deprecated)]`. borsh's derives use
+every variant, and an allow on the enum doesn't reach them
+(rust-lang/rust#92313), so the enum is declared in a module of its own under
+`#[allow(deprecated)]` and re-exported. On an op or query,
+`#[derive(Described)]` writes the note as the variant's `deprecated` key in
+`ducktape.tools`, with no example (it refuses a deprecated variant with no note,
+or with an example): `network_schema` shows the note when asked for that
+variant, and leaves it out of the program's index and of the list every
+agent's system prompt carries. What a deprecated op does when one still arrives
+is its program's choice (harness refuses `RetireLight`). A deprecated op or
+query can later be retired with its tag kept (below); a deprecated variant of a
+row's type stays while rows may hold it.
 
 `const FLUSHES: &'static [&'static str]` in `impl Program` names the op
 variants a node shows once it predicts them, before their block: founding's
@@ -228,7 +245,7 @@ table it keeps (`const TABLES: &'static [Table] = &[THREADS.table(), …]`, from
 store's `Map::table` and `Item::table`), and its schema carries them under
 `tables`. A row the old code wrote must still read, so under `tables` a
 variant gone from a row's type is marked `!` even with its tag kept, and no
-line of interfaces-ruled.txt waives it: keep reading the old variant, or
+line of interfaces-ruled.txt waives it: keep reading the old variant (deprecate it, above), or
 remove the rows that hold it before the code that drops it ships. founding's
 `every_table_a_program_keeps_is_declared_in_its_interface` finds each
 `Map::new`/`Item::new` in a program's source and fails on one its `TABLES`

@@ -15,6 +15,7 @@ fn op(variant: &'static str, description: &'static str, value: Op) -> Tool {
         description,
         example: Some(example(value)),
         reply: "",
+        deprecated: None,
     }
 }
 
@@ -24,6 +25,7 @@ fn query(variant: &'static str, description: &'static str, value: Query) -> Tool
         description,
         example: Some(example(value)),
         reply: variant,
+        deprecated: None,
     }
 }
 

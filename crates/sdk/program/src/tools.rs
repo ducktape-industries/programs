@@ -9,13 +9,14 @@ pub const SECTION: &str = "ducktape.tools";
 
 // One variant as `#[tool_op(..)]` or `#[tool_query(..)]` tells it: its description (empty where
 // left out), an example as the borsh of a value of it, and for a query the `Reply` variant
-// `#[ask(..)]` names as its answer.
+// `#[ask(..)]` names as its answer; and the note of its `#[deprecated]`, where it has one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tool {
     pub variant: &'static str,
     pub description: &'static str,
     pub example: Option<Vec<u8>>,
     pub reply: &'static str,
+    pub deprecated: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -66,6 +66,7 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             Some(_) => vec![Need::write(conversation_key(*agent))],
             None => Vec::new(),
         },
+        #[allow(deprecated)]
         Op::Attributed(_)
         | Op::Streamed { .. }
         | Op::StreamedBatch { .. }

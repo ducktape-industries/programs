@@ -1118,6 +1118,7 @@ impl Agents {
 
     pub(crate) fn author_picture(&self, body: &harness::Body, cx: &mut Context<Self>) -> Picture {
         match body {
+            #[allow(deprecated)]
             harness::Body::Post {
                 author: harness::Principal::Account(number),
                 ..

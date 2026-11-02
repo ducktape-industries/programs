@@ -19,6 +19,7 @@ fn told<T: borsh::BorshSerialize>(
         description,
         example: Some(example(value)),
         reply,
+        deprecated: None,
     }
 }
 

@@ -267,9 +267,11 @@ impl Awaiting for Harness {
             Op::StoreTranscripts { after, limit } => {
                 crate::payloads::store_transcripts(&ctx, after, limit)
             }
-            Op::RetireLight { held, after, limit } => {
-                crate::light::retire(&ctx, held, after, limit).await
-            }
+            #[allow(deprecated)]
+            Op::RetireLight { .. } => Err(Error::new(
+                ::program::code::UNSUPPORTED,
+                "harness refuses RetireLight: a stored light input reads as it was written",
+            )),
             Op::ChangeModel {
                 thread,
                 expected,

@@ -54,6 +54,7 @@ fn posts(world: &World) -> Vec<String> {
 fn told(world: &World) -> Vec<String> {
     let told = bodies(world).into_iter();
     told.filter_map(|body| match body {
+        #[allow(deprecated)]
         Body::Post { text, .. } | Body::Light { text, .. } => Some(text),
         _ => None,
     })

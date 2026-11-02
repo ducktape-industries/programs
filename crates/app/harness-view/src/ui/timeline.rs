@@ -194,6 +194,7 @@ fn entry_row(
         })
     };
     match &frame.body {
+        #[allow(deprecated)]
         Body::Post { .. } | Body::Light { .. } => {
             let (Body::Post { author: who, text } | Body::Light { author: who, text }) =
                 &frame.body

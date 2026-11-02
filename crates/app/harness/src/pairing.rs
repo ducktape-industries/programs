@@ -29,6 +29,7 @@ pub(crate) fn owed_by(frame: &Frame) -> Owed {
                 | Said::Cited { .. } => None,
             })
             .collect(),
+        #[allow(deprecated)]
         Body::Post { .. }
         | Body::Light { .. }
         | Body::Refused { .. }
@@ -102,6 +103,7 @@ pub(crate) fn only_tool_results(body: &Body) -> bool {
         | Body::Receipt { .. }
         | Body::Notice { .. }
         | Body::Compaction { .. } => true,
+        #[allow(deprecated)]
         Body::Post { .. }
         | Body::Light { .. }
         | Body::Arrived { .. }
@@ -154,6 +156,7 @@ fn answers(body: &Body, call: &str) -> bool {
         Body::Result { call: done, .. }
         | Body::Refused { call: done, .. }
         | Body::Receipt { call: done, .. } => done == call,
+        #[allow(deprecated)]
         Body::Post { .. }
         | Body::Light { .. }
         | Body::Turn { .. }

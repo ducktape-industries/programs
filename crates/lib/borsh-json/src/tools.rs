@@ -22,10 +22,11 @@ pub struct Told {
     pub description: String,
     pub example: Option<Value>,
     pub returns: Option<Value>,
+    pub deprecated: Option<String>,
 }
 
-// The section's bytes: `{"about", "ops": {variant: {"description", "example", "returns"}},
-// "queries": …}`. An example is the variant's own value as JSON, or one `examples`
+// The section's bytes: `{"about", "ops": {variant: {"description", "deprecated", "example",
+// "returns"}}, "queries": …}`. A deprecated variant carries its note and no example. An example is the variant's own value as JSON, or one `examples`
 // makes where it gives none; `returns` is the shape of what comes back (an op's declared return
 // type, the `Reply` variant answering a query), with the types it reaches.
 pub fn sections<P: program::Program>() -> Result<(Vec<u8>, Vec<u8>), String>
@@ -123,7 +124,11 @@ fn group(
         if !tool.description.is_empty() {
             entry.insert("description".into(), json!(tool.description));
         }
+        if let Some(note) = tool.deprecated {
+            entry.insert("deprecated".into(), json!(note));
+        }
         let example = match &tool.example {
+            _ if tool.deprecated.is_some() => None,
             Some(bytes) => Some(decode(&interface.schema, declaration, root, bytes).map_err(
                 |fault| format!("{root} {}'s example is no {root}: {fault}", tool.variant),
             )?),
@@ -202,6 +207,11 @@ fn told(object: &Map<String, Value>, key: &str) -> Result<BTreeMap<String, Told>
             description: text(entry, "description", &format!("{at}.description"))?,
             example: entry.get("example").cloned(),
             returns: entry.get("returns").cloned(),
+            deprecated: match entry.get("deprecated") {
+                None => None,
+                Some(Value::String(note)) => Some(note.clone()),
+                Some(_) => return Err(format!("{at}.deprecated is no string")),
+            },
         };
         read.insert(name.clone(), told);
     }
@@ -241,6 +251,7 @@ pub fn check(interface: &Interface, described: &Described) -> Vec<String> {
                 Some(example) => {
                     problems.extend(written(interface, declaration, root, name, example))
                 }
+                None if told.deprecated.is_some() => {}
                 None => problems.push(format!("{root} {name} has no example")),
             }
         }

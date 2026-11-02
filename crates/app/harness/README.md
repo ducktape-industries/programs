@@ -134,12 +134,9 @@ full, or null when the pass is complete. Pass that key as `after` to continue. R
 remain available during conversion; each blob is held before its inline row is removed.
 Repeating a page preserves the contents and holds. New writes already use blob-backed rows.
 
-Light inputs are retired: an input either wakes the agent or is not delivered. `RetireLight
-{ held, after, limit }` (anyone) rewrites each stored frame (`held` false) that is still a light input as the post it
-reads as, then lets each held input (`held` true) that is one go undelivered, at most `limit` rows
-(64 at most) a block after the cursor `after`, continuing itself in later blocks until both are
-done. A row
-that is not one stays as it is, so running it again changes nothing.
+Light inputs are retired: an input either wakes the agent or is not delivered. `Body::Light` is
+`#[deprecated]`: harness writes no light frame, and one a network stored before still reads as it
+was written. `RetireLight`, which rewrote them as posts, is deprecated too and refused.
 
 agents that consensus runs, nothing outside it driving. An agent is a program account of
 the `Agent` category whose script calls harness (identity's `SetScript`); the script's

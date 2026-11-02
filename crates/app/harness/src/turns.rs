@@ -125,6 +125,7 @@ fn say_from_input(
     continuation: bool,
 ) -> Result<(), Error> {
     let activity = match &body {
+        #[allow(deprecated)]
         Body::Light { .. } => None,
         _ => activity,
     };
@@ -509,6 +510,7 @@ fn withheld(seq: u64, body: Body) -> Body {
             problem: note,
         },
         Body::Post { author, .. } => Body::Post { author, text: note },
+        #[allow(deprecated)]
         Body::Light { author, .. } => Body::Light { author, text: note },
         Body::Arrived {
             call, tool, failed, ..
@@ -1346,6 +1348,7 @@ fn named(frame: &Frame) -> String {
         | Body::Arrived { call, tool, .. } => {
             format!("the result of {tool} call {call}")
         }
+        #[allow(deprecated)]
         Body::Post { .. }
         | Body::Light { .. }
         | Body::Turn { .. }

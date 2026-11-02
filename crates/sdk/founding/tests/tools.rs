@@ -56,7 +56,9 @@ fn every_example_network_schema_shows_encodes_and_reads_back_as_itself() {
                     continue;
                 };
                 let Some(example) = unfolded.get("example") else {
-                    broken.push(format!("{program} {root} {name}: no example"));
+                    if unfolded.get("deprecated").is_none() {
+                        broken.push(format!("{program} {root} {name}: no example"));
+                    }
                     continue;
                 };
                 let round = encode(&interface.schema, declaration, root, example)

@@ -717,6 +717,7 @@ fn answered(frames: &[Frame]) -> usize {
             | Body::Read { call, .. }
             | Body::Refused { call, .. }
             | Body::Arrived { call, .. } => Some(call.as_str()),
+            #[allow(deprecated)]
             Body::Post { .. }
             | Body::Light { .. }
             | Body::Turn { .. }
@@ -736,6 +737,7 @@ fn answered(frames: &[Frame]) -> usize {
     };
     let waits = |frame: &Frame| match &frame.body {
         Body::Turn { said, .. } => said.iter().any(still_out),
+        #[allow(deprecated)]
         Body::Post { .. }
         | Body::Light { .. }
         | Body::Refused { .. }
@@ -773,6 +775,7 @@ fn copied(ctx: &ExecCtx, from: &ThreadRow, row: &mut ThreadRow, first: u64) -> R
         .filter(|frame| crate::calls::input(ctx, from.id, &frame.body));
     let mut stops = frames.iter().filter_map(|frame| match &frame.body {
         Body::Turn { stop, .. } => Some(*stop),
+        #[allow(deprecated)]
         Body::Post { .. }
         | Body::Light { .. }
         | Body::Refused { .. }

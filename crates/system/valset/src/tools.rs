@@ -14,6 +14,7 @@ fn told(variant: &'static str, description: &'static str, value: Op) -> Tool {
         description,
         example: Some(example(value)),
         reply: "",
+        deprecated: None,
     }
 }
 

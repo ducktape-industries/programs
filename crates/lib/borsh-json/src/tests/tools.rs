@@ -362,3 +362,59 @@ fn an_unfolded_variant_is_asked_and_answered_in_snake_case_over_a_section_packed
         "program poll has no query open; its queries are poll, polls"
     );
 }
+
+#[allow(deprecated)]
+mod lamp {
+    use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+
+    #[derive(Debug, BorshSerialize, BorshDeserialize, BorshSchema, program::Described)]
+    #[tool_about("Lamps anyone switches.")]
+    pub enum LampOp {
+        #[tool_op(description = "Switch a lamp.", example = LampOp::Switch(1))]
+        Switch(u64),
+        #[deprecated(note = "Switch toggles a lamp now.")]
+        #[tool_op(description = "Turn a lamp on.")]
+        On(u64),
+    }
+}
+use lamp::LampOp;
+
+struct Lamp;
+
+impl Program for Lamp {
+    const NAME: &'static str = "lamp";
+    type Op = LampOp;
+    type Query = PollQuery;
+    type Reply = PollReply;
+
+    fn query(_: &QueryCtx, _: PollQuery) -> Result<PollReply, Error> {
+        Ok(PollReply::Poll(None))
+    }
+
+    fn tools() -> Tools {
+        Tools::of::<LampOp, PollQuery>()
+    }
+}
+
+#[test]
+fn a_deprecated_variant_carries_its_note_and_no_example_and_leaves_the_index() {
+    let tools = Lamp::tools();
+    assert_eq!(tools.ops[0].deprecated, None);
+    assert_eq!(tools.ops[1].deprecated, Some("Switch toggles a lamp now."));
+    let lamp = Interface::read(&borsh::to_vec(&interface::<Lamp>()).unwrap()).unwrap();
+    let written = read(&section(&lamp, &tools).unwrap()).unwrap();
+    let on = &written.ops["On"];
+    assert_eq!(on.deprecated.as_deref(), Some("Switch toggles a lamp now."));
+    assert_eq!(on.example, None);
+    let problems = check(&lamp, &written);
+    assert!(
+        !problems.iter().any(|problem| problem.contains("On")),
+        "{problems:?}"
+    );
+    let index = crate::discover::index("lamp", &lamp, &written);
+    assert_eq!(index["ops"], json!({ "switch": "Switch a lamp." }));
+    let unfolded =
+        crate::discover::unfold("lamp", &lamp, &written, crate::discover::Side::Op, "on").unwrap();
+    assert_eq!(unfolded["deprecated"], json!("Switch toggles a lamp now."));
+    assert!(unfolded.get("example").is_none());
+}

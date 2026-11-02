@@ -312,6 +312,7 @@ fn closing_one_ends_what_it_was_forming() {
 fn a_light_input_is_not_recorded() {
     let world = world();
     let thread = opened_outside(&world, ADA, keeper(&world));
+    #[allow(deprecated)]
     let light = Body::Light {
         author: Principal::Account(world.bo),
         text: "👍".into(),

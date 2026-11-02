@@ -7,8 +7,8 @@ use quote::{format_ident, quote};
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Data, DeriveInput, Error, Expr, Fields, Ident, LitStr, Path, Token, Type, braced,
-    parenthesized, parse_macro_input,
+    Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, Ident, Lit, LitStr, Meta, Path,
+    Token, Type, braced, parenthesized, parse_macro_input,
 };
 
 #[proc_macro_derive(Ask, attributes(ask, reads))]
@@ -298,6 +298,39 @@ fn reply_variant_name(attrs: &[Attribute]) -> syn::Result<String> {
     Ok(last.unwrap_or_default())
 }
 
+fn deprecated(attrs: &[Attribute]) -> syn::Result<Option<String>> {
+    let Some(attr) = attrs.iter().find(|attr| attr.path().is_ident("deprecated")) else {
+        return Ok(None);
+    };
+    let mut note = String::new();
+    match &attr.meta {
+        Meta::NameValue(named) => {
+            if let Expr::Lit(ExprLit {
+                lit: Lit::Str(said),
+                ..
+            }) = &named.value
+            {
+                note = said.value();
+            }
+        }
+        Meta::List(_) => attr.parse_nested_meta(|meta| {
+            let said = meta.value()?.parse::<LitStr>()?;
+            if meta.path.is_ident("note") {
+                note = said.value();
+            }
+            Ok(())
+        })?,
+        Meta::Path(_) => {}
+    }
+    match note.trim().is_empty() {
+        true => Err(Error::new_spanned(
+            attr,
+            "a deprecated op or query says why in `#[deprecated(note = \"..\")]`",
+        )),
+        false => Ok(Some(note)),
+    }
+}
+
 fn described(input: &DeriveInput) -> syn::Result<Tokens> {
     let name = &input.ident;
     let Data::Enum(data) = &input.data else {
@@ -344,6 +377,16 @@ fn described(input: &DeriveInput) -> syn::Result<Tokens> {
             None => ToolDescription::default(),
         };
         let reply = reply_variant_name(&variant.attrs)?;
+        let deprecated = match deprecated(&variant.attrs)? {
+            Some(_) if told.example.is_some() => {
+                return Err(Error::new_spanned(
+                    &variant.ident,
+                    "a deprecated variant gives no example",
+                ));
+            }
+            Some(note) => quote!(::core::option::Option::Some(#note)),
+            None => quote!(::core::option::Option::None),
+        };
         let variant = variant.ident.to_string();
         let description = &told.description;
         let example = match &told.example {
@@ -361,6 +404,7 @@ fn described(input: &DeriveInput) -> syn::Result<Tokens> {
                 description: #description,
                 example: #example,
                 reply: #reply,
+                deprecated: #deprecated,
             }
         });
     }

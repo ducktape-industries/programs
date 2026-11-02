@@ -178,12 +178,13 @@ impl Side {
 }
 
 // A program's index: what it is for, and each op and query by name with what it does, null where
-// its code says nothing of one.
+// its code says nothing of one; a deprecated one is left out.
 pub fn index(program: &str, interface: &Interface, told: &Described) -> Value {
     let listed = |side: Side| {
         let group = side.told(told);
         let each = variants(&interface.schema, side.declaration(interface))
             .into_iter()
+            .filter(|name| group.get(name).is_none_or(|one| one.deprecated.is_none()))
             .map(|name| {
                 let description = group
                     .get(&name)
@@ -238,8 +239,13 @@ pub fn unfold(
     if let Some(told) = told.filter(|told| !told.description.trim().is_empty()) {
         answer.insert("description".into(), json!(told.description));
     }
+    let deprecated = told.and_then(|told| told.deprecated.as_deref());
+    if let Some(note) = deprecated {
+        answer.insert("deprecated".into(), json!(note));
+    }
     let example = match told.and_then(|told| told.example.clone()) {
         Some(example) => Some(respelled(schema, declaration, side.word(), example)),
+        None if deprecated.is_some() => None,
         None => variant_example(schema, declaration, name).map_err(corrupt)?,
     };
     if let Some(example) = example {

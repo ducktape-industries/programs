@@ -14,6 +14,7 @@ fn light(chain: &MockChain, thread: u64) -> Vec<String> {
         .into_iter()
         .chain(held(chain, thread))
         .filter_map(|body| match body {
+            #[allow(deprecated)]
             Body::Light { text, .. } => Some(text),
             _ => None,
         })

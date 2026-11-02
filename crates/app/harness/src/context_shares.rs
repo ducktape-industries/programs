@@ -248,6 +248,7 @@ fn pieces(frame: &Frame) -> Vec<Piece> {
                 .collect()
         }
         Body::Post { text, .. } => vec![piece(seq, ContextKind::Post, None, text.len())],
+        #[allow(deprecated)]
         Body::Light { text, .. } => vec![piece(seq, ContextKind::Light, None, text.len())],
         Body::Result { tool, .. }
         | Body::Arrived { tool, .. }

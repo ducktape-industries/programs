@@ -145,59 +145,29 @@ fn conversion_op_preserves_public_frames_for_closed_history() {
 }
 
 #[test]
-fn retire_light_rewrites_stored_light_inputs_as_the_posts_they_read_as() {
+fn a_stored_light_input_still_reads_and_retire_light_is_refused() {
     let world = world();
     let chain = &world.chain;
     let thread = world.opened("m1", "keep all history", Some(WINDOW));
     let host = chain.host(PROGRAM);
     let ctx = host.exec(MockHost::env(PROGRAM));
-    let author = crate::Principal::Account(world.ada);
-    let frame = |seq: u64, light: bool| Frame {
-        seq,
+    #[allow(deprecated)]
+    let light = Frame {
+        seq: 97,
         height: 3,
         time: 4,
-        body: match light {
-            true => Body::Light {
-                author: author.clone(),
-                text: format!("reacted {seq}"),
-            },
-            false => Body::Post {
-                author: author.clone(),
-                text: format!("reacted {seq}"),
-            },
+        body: Body::Light {
+            author: crate::Principal::Account(world.ada),
+            text: "reacted 97".into(),
         },
     };
-    FRAMES.put(&ctx, &(thread, 97), &frame(97, true)).unwrap();
-    let old: Map<(u64, u64), Frame> = Map::new("frame/");
-    old.put(&ctx, &(thread, 98), &frame(98, true));
-    HELD.put(&ctx, &(thread, 99), &frame(99, true).body)
-        .unwrap();
-    let retire = |limit| Op::RetireLight {
+    FRAMES.put(&ctx, &(thread, 97), &light).unwrap();
+    #[allow(deprecated)]
+    let retire = Op::RetireLight {
         held: false,
         after: None,
-        limit,
+        limit: 1,
     };
-    assert!(chain.submit(signed(ADA), PROGRAM, &retire(0)).is_err());
-    chain.submit(signed(ADA), PROGRAM, &retire(1)).unwrap();
-    chain.at(200, 0);
-    assert_eq!(
-        FRAMES.get(&ctx, &(thread, 97)).unwrap(),
-        Some(frame(97, false))
-    );
-    assert_eq!(
-        FRAMES.get(&ctx, &(thread, 98)).unwrap(),
-        Some(frame(98, false))
-    );
-    assert!(!old.has(&ctx, &(thread, 98)));
-    assert_eq!(
-        HELD.get(&ctx, &(thread, 99)).unwrap(),
-        None,
-        "a held light input is let go"
-    );
-    let before = FRAMES.scan(&ctx, FRAMES.prefix_of(&thread)).unwrap();
-    chain.submit(signed(ADA), PROGRAM, &retire(1000)).unwrap();
-    assert_eq!(
-        FRAMES.scan(&ctx, FRAMES.prefix_of(&thread)).unwrap(),
-        before
-    );
+    assert!(chain.submit(signed(ADA), PROGRAM, &retire).is_err());
+    assert_eq!(FRAMES.get(&ctx, &(thread, 97)).unwrap(), Some(light));
 }

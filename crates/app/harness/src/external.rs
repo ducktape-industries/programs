@@ -103,6 +103,7 @@ fn recordable(body: &Body) -> Result<(), Error> {
         | Body::Refused { .. }
         | Body::Result { .. }
         | Body::Notice { .. } => Ok(()),
+        #[allow(deprecated)]
         Body::Compaction { .. }
         | Body::Light { .. }
         | Body::Receipt { .. }
