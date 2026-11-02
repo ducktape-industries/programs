@@ -222,6 +222,16 @@ fn the_phone_files_channels_under_folders_too() {
     assert!(cx.find("chat-rooms-folder-jobs").is_some());
     assert!(cx.find("chat-rooms-channel-j-097").is_some());
     assert!(cx.has_text("j-097 · channel folders"));
+    let inset = |row: &str| cx.style(row).padding.left;
+    assert_eq!(
+        inset("chat-rooms-channel-j-097"),
+        Some((design::space::BLOCK + design::space::SM).into()),
+        "a folder's room sits one SM step in, as on the desktop"
+    );
+    assert_eq!(
+        inset("chat-rooms-channel-general"),
+        Some(design::space::BLOCK.into())
+    );
     cx.simulate_click("chat-rooms-folder-jobs");
     cx.run_until_parked();
     assert!(cx.find("chat-rooms-channel-j-097").is_none());
@@ -335,7 +345,7 @@ fn a_folders_header_is_its_name_then_its_chevron() {
 }
 
 #[test]
-fn a_folders_title_starts_its_row_and_its_rooms_sit_one_lead_in() {
+fn a_folders_title_starts_its_row_and_its_rooms_sit_one_small_step_in() {
     let (cx, _) = desk(&[]);
     let name_at = |row: &str| {
         let Some(wire::Node::Container(wire::ContainerNode { children, .. })) = cx.find(row) else {
@@ -348,9 +358,24 @@ fn a_folders_title_starts_its_row_and_its_rooms_sit_one_lead_in() {
     };
     assert_eq!(name_at("chat-sidebar-channel-general"), Some(1));
     assert_eq!(name_at("chat-sidebar-folder-jobs"), Some(0));
-    assert_eq!(name_at("chat-sidebar-channel-j-097"), Some(2));
-    assert_eq!(name_at("chat-sidebar-channel-ci"), Some(2));
-    assert_eq!(name_at("chat-sidebar-channel-deep"), Some(2));
+    let inset = |row: &str| cx.style(row).padding.left;
+    assert_eq!(
+        inset("chat-sidebar-channel-general"),
+        Some(design::space::SM.into())
+    );
+    assert_eq!(
+        inset("chat-sidebar-folder-jobs"),
+        Some(design::space::SM.into())
+    );
+    for room in ["j-097", "ci", "deep"] {
+        let row = format!("chat-sidebar-channel-{room}");
+        assert_eq!(name_at(&row), Some(1), "{room}'s name follows its # alone");
+        assert_eq!(
+            inset(&row),
+            Some((design::space::SM * 2.).into()),
+            "{room} sits one SM step in"
+        );
+    }
 }
 
 fn field_of(cx: &TestAppContext, key: &str) -> (String, Vec<wire::TextToken>) {

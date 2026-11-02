@@ -1,7 +1,7 @@
 //! The channel and direct-message pane, authored as native GPUI elements.
 
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 use chat::{ChannelInfo, Principal};
 
@@ -584,21 +584,19 @@ fn folder_row(
             (row, glyph)
         }
     };
-    let mut row = row
-        .children((0..folder.depth).map(|_| design::lead(div())))
-        .child(
-            div()
-                .flex_1()
-                .truncate()
-                .text_size(design::text::CAPTION)
-                .font_weight(view::FontWeight::MEDIUM)
-                .text_color(if unread || folder.unread > 0 {
-                    theme.sidebar_foreground
-                } else {
-                    theme.sidebar_muted
-                })
-                .child(folder.name.to_owned()),
-        );
+    let mut row = row.pl(indent(folder.depth)).child(
+        div()
+            .flex_1()
+            .truncate()
+            .text_size(design::text::CAPTION)
+            .font_weight(view::FontWeight::MEDIUM)
+            .text_color(if unread || folder.unread > 0 {
+                theme.sidebar_foreground
+            } else {
+                theme.sidebar_muted
+            })
+            .child(folder.name.to_owned()),
+    );
     let members_only = own.is_some_and(|own| own.channel.members_only());
     if let Some(described) = words::folder_described(members_only, folder.unread) {
         row = row.aria_description(described);
@@ -667,6 +665,10 @@ fn channel_row(
     .into_any_element()
 }
 
+fn indent(depth: usize) -> Rems {
+    design::space::SM * (depth + 1) as f32
+}
+
 #[allow(clippy::too_many_arguments)]
 fn channel_button(
     chat: &Chat,
@@ -726,7 +728,7 @@ fn channel_button(
         .on_click(click)
         .consumes_click()
         .when_some(landing, |row, after| lands(row, after, theme))
-        .children((0..depth).map(|_| design::lead(div())))
+        .pl(indent(depth))
         .child(design::lead(
             design::icon("hash", ladder.icon_row).text_color(if strong {
                 theme.sidebar_muted

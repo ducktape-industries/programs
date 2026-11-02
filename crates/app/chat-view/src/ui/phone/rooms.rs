@@ -240,7 +240,7 @@ fn channel_row(
 }
 
 fn indent(depth: usize) -> Rems {
-    design::space::BLOCK + design::space::XL * depth as f32
+    design::space::BLOCK + design::space::SM * depth as f32
 }
 
 fn folder_row(
