@@ -2939,7 +2939,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre"
 version = "0.3.10"
-source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=28486afb2ab752fa3a21454143e40eb905d308a4#28486afb2ab752fa3a21454143e40eb905d308a4"
+source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=9c3c835b3956893d8450326d025ae9b394b02cc7#9c3c835b3956893d8450326d025ae9b394b02cc7"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -3065,7 +3065,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-scheduler"
 version = "0.3.10"
-source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=28486afb2ab752fa3a21454143e40eb905d308a4#28486afb2ab752fa3a21454143e40eb905d308a4"
+source = "git+duck://duckpond-725bcad1/forge/gpui-pre?rev=9c3c835b3956893d8450326d025ae9b394b02cc7#9c3c835b3956893d8450326d025ae9b394b02cc7"
 dependencies = [
  "async-task",
  "backtrace",
