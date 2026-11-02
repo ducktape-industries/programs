@@ -375,6 +375,10 @@ fn unstamped_live(world: &World, expected: BlobId) -> BlobId {
         .chain
         .put_blob(programs::CODE_KIND, module(&[]))
         .unwrap();
+    live(world, expected, unstamped)
+}
+
+fn live(world: &World, expected: BlobId, code: BlobId) -> BlobId {
     world
         .chain
         .submit(
@@ -384,14 +388,29 @@ fn unstamped_live(world: &World, expected: BlobId) -> BlobId {
                 blocks: 1,
                 change: programs::Change::Set(programs::Entry {
                     program: "worker".into(),
-                    code: unstamped,
+                    code,
                     params: Vec::new(),
                 }),
                 expected: Some(expected),
             },
         )
         .unwrap();
-    unstamped
+    code
+}
+
+#[test]
+fn live_source_in_a_repository_this_forge_does_not_hold_is_left_to_the_vote() {
+    let (world, thread, _, _, _, expected) = fixture();
+    let unheld = stamped(&world.chain, "unheld", &"a".repeat(40));
+    let unheld = live(&world, expected, unheld);
+    let candidate = stamped(&world.chain, "unheld", &"b".repeat(40));
+    turn(
+        &world.chain,
+        11,
+        &[("set", "network_call", set(candidate, unheld))],
+    );
+    answered(&world.chain, thread, "set");
+    assert_eq!(at(&world.chain, 1000), candidate);
 }
 
 #[test]

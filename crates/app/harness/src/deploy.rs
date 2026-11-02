@@ -1,6 +1,6 @@
 //! Agent Sets, direct or as the validators' vote, preserve the source ancestry of the code
 //! running under their name, unless an explicit rollback names an ancestor of it; unstamped live
-//! code takes a stamped candidate, which gives it the ancestry every later Set preserves.
+//! code takes any stamped candidate, and a repository this network's forge doesn't hold is the vote's.
 use ::program::{Error, QueryCtx, code, section, source, unexpected_reply};
 use abi::role::validators::{Motion, Op as Validators};
 
@@ -67,6 +67,9 @@ pub(crate) fn validate(
             ),
         ));
     }
+    if !forge_holds(ctx, &live_source.repo)? {
+        return Ok(());
+    }
     let compared = ctx.query(
         forge::PROGRAM,
         &forge::Query::Compare {
@@ -99,6 +102,17 @@ pub(crate) fn validate(
                 candidate.program, comparison.into, comparison.from
             ),
         )),
+    }
+}
+
+fn forge_holds(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
+    let asked = forge::Query::Repo {
+        repo: repo.to_owned(),
+    };
+    match ctx.query::<_, forge::Reply>(forge::PROGRAM, &asked) {
+        Ok(_) => Ok(true),
+        Err(refused) if refused.code == code::NOT_FOUND => Ok(false),
+        Err(refused) => Err(refused),
     }
 }
 
