@@ -1146,6 +1146,38 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
             },
             storage_fixture::page(true),
         ),
+        exchange::<methods::ChainCatalog>(
+            methods::catalog::CatalogAsk {
+                after: Some("chat".into()),
+                limit: 2,
+            },
+            methods::catalog::CatalogPage {
+                offered: vec![methods::catalog::Offered {
+                    id: "ducktape-industries/town".into(),
+                    title: "Town".into(),
+                    summary: "A field everyone walks".into(),
+                    roles: Vec::new(),
+                    view: false,
+                    founded: false,
+                    required: false,
+                    needs: vec!["ducktape-industries/sessions".into()],
+                    needed_by: Vec::new(),
+                    code: format!("sha256:{}", "ab".repeat(32)),
+                    code_len: 9,
+                    params: vec![1, 2],
+                }],
+                next: Some("ducktape-industries/town".into()),
+            },
+        ),
+        exchange::<methods::OpCatalogPut>(
+            methods::catalog::CatalogPut {
+                codes: vec![methods::catalog::CatalogCode {
+                    code: format!("sha256:{}", "07".repeat(32)),
+                    len: 9,
+                }],
+            },
+            (),
+        ),
         exchange::<methods::ChainSlowBlocks>(
             methods::SlowBlocksAsk::default(),
             methods::SlowBlocksPage::default(),

@@ -1,0 +1,408 @@
+//! Apps: the first-party apps the connected node's catalog offers beside what this network runs,
+//! and adding one later: its code and its missing needs' put from the node's archive, then each
+//! name scheduled by its holder, or by the validators' vote (README).
+use programs::{Change, Holder, NOTICE, Programs};
+use serde::{Deserialize, Serialize};
+use valset::{Motion, Valset};
+use view::methods::catalog::{CatalogAsk, CatalogCode, CatalogPut, Offered};
+use view::methods::{ChainCatalog, Changes, HostSession, OpCatalogPut, Session, Submit, Submitted};
+use view::prelude::*;
+
+#[cfg(test)]
+mod tests;
+mod ui;
+
+pub const PAGE: u32 = 50;
+pub const VOTE_FLOOR: u64 = 1;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Filter {
+    #[default]
+    All,
+    Running,
+    ToAdd,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Way {
+    Held,
+    Vote,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Shelf {
+    pub height: u64,
+    pub offered: Vec<Offered>,
+    pub running: Vec<String>,
+    pub landing: Vec<(String, u64)>,
+    pub voice: bool,
+    pub plan: Option<Plan>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plan {
+    pub id: String,
+    pub adds: Vec<(String, Option<Way>)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Reader {
+    account: Option<u64>,
+    signer: Vec<u8>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct Apps {
+    shelf: Reread<Shelf>,
+    selected: Option<String>,
+    filter: Filter,
+    opened: bool,
+    #[serde(skip)]
+    search: TextField,
+    #[serde(skip)]
+    reader: Reader,
+    #[serde(skip)]
+    adding: Option<String>,
+    #[serde(skip)]
+    problem: Option<String>,
+}
+
+impl View for Apps {
+    const NAME: &'static str = "Apps";
+    const DESCRIPTION: &'static str = "The apps this node offers beside what the network runs, and adding one with what it needs.";
+    const ICON: &'static str = "icons/package.svg";
+    const TINT: Tint = Tint::Green;
+    const GROUP: &'static str = "Monitor";
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Chain,
+        Capability::Program,
+        Capability::Op,
+        Capability::Host,
+    ];
+    const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
+
+    fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.session_changed(session, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
+        })
+        .detach();
+        cx.follow::<Changes<Programs>>((), |view, change, cx| match change {
+            Ok(_) => view.reread(cx),
+            Err(refusal) => cx.log_refused("programs' changes", &refusal),
+        })
+        .detach();
+        self.reread(cx);
+    }
+}
+
+impl Apps {
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.shelf,
+            |view, cx| read_shelf(cx.host(), view.reader.clone(), view.selected.clone()),
+            Self::reread,
+        );
+    }
+
+    fn session_changed(&mut self, session: Session, cx: &mut Context<Self>) {
+        let reader = Reader {
+            account: session.account,
+            signer: design::unhex(&session.signer).unwrap_or_default(),
+        };
+        if reader != self.reader {
+            self.reader = reader;
+            self.reread(cx);
+        }
+    }
+
+    fn select(&mut self, id: String, cx: &mut Context<Self>) {
+        self.opened = true;
+        self.problem = None;
+        if self.selected.as_ref() != Some(&id) {
+            self.selected = Some(id);
+            self.reread(cx);
+        }
+        cx.notify();
+    }
+
+    fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
+        self.filter = filter;
+        cx.notify();
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        self.opened = false;
+        cx.notify();
+    }
+
+    fn add(&mut self, cx: &mut Context<Self>) {
+        let Some(shelf) = self.shelf.ready() else {
+            return;
+        };
+        let Some(plan) = shelf.plan.clone() else {
+            return;
+        };
+        if self.adding.is_some() {
+            return;
+        }
+        let steps = match steps(&shelf.offered, &plan) {
+            Ok(steps) => steps,
+            Err(problem) => {
+                self.problem = Some(problem);
+                cx.notify();
+                return;
+            }
+        };
+        self.adding = Some(plan.id.clone());
+        self.problem = None;
+        let host = cx.host();
+        let codes = plan
+            .adds
+            .iter()
+            .filter_map(|(id, _)| shelf.offered.iter().find(|app| &app.id == id))
+            .map(|app| CatalogCode {
+                code: app.code.clone(),
+                len: app.code_len,
+            })
+            .collect();
+        let work = async move {
+            host.ask::<OpCatalogPut>(CatalogPut { codes }).await?;
+            for (change, way) in steps {
+                let answer = schedule(&host, change, way).await;
+                if let Some(problem) = design::failure(&answer) {
+                    return Ok(Some(problem));
+                }
+            }
+            Ok(None)
+        };
+        cx.land(work, |view, answer: Result<Option<String>, Error>, cx| {
+            view.adding = None;
+            view.problem = match answer {
+                Ok(problem) => problem,
+                Err(refusal) => Some(design::sentence(&refusal)),
+            };
+            cx.notify();
+            view.reread(cx);
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+pub fn adding<'a>(
+    offered: &'a [Offered],
+    running: &[String],
+    id: &str,
+) -> Option<Vec<&'a Offered>> {
+    let app = offered.iter().find(|offered| offered.id == id)?;
+    let adding = offered
+        .iter()
+        .filter(|offered| offered.id == app.id || app.needs.contains(&offered.id))
+        .filter(|offered| !running.contains(&offered.id))
+        .collect();
+    Some(adding)
+}
+
+pub fn change(app: &Offered) -> Option<Change> {
+    let code = code_of(&app.code)?;
+    if app.view {
+        let view = programs::View {
+            name: app.id.clone(),
+            view: code,
+        };
+        return Some(Change::SetView(view));
+    }
+    let entry = programs::Entry {
+        program: app.id.clone(),
+        code,
+        params: app.params.clone(),
+    };
+    Some(match app.roles.is_empty() {
+        true => Change::Set(entry),
+        false => Change::Publish {
+            entry,
+            roles: app.roles.clone(),
+        },
+    })
+}
+
+pub fn op(change: Change, way: Way) -> programs::Op {
+    let blocks = match way {
+        Way::Held => NOTICE,
+        Way::Vote => VOTE_FLOOR,
+    };
+    programs::Op::ScheduleOverIn {
+        blocks,
+        change,
+        expected: None,
+    }
+}
+
+fn code_of(code: &str) -> Option<abi::BlobId> {
+    let (hash, digest) = code.split_once(':')?;
+    let digest = design::unhex(digest)?;
+    match hash {
+        "sha256" => digest.try_into().ok().map(abi::BlobId::Sha256),
+        "sha1" => digest.try_into().ok().map(abi::BlobId::Sha1),
+        _ => None,
+    }
+}
+
+fn steps(offered: &[Offered], plan: &Plan) -> Result<Vec<(Change, Way)>, String> {
+    let mut steps = Vec::with_capacity(plan.adds.len());
+    for (id, way) in &plan.adds {
+        let app = offered.iter().find(|app| &app.id == id);
+        let title = app.map_or(id.as_str(), |app| app.title.as_str());
+        let Some(way) = way else {
+            return Err(format!(
+                "{title} is not yours to add: its name is held by someone else."
+            ));
+        };
+        let Some(change) = app.and_then(change) else {
+            return Err(format!("The node's catalog names no code for {title}."));
+        };
+        steps.push((change, *way));
+    }
+    Ok(steps)
+}
+
+async fn schedule(host: &Host, change: Change, way: Way) -> Result<Submitted, Error> {
+    let op = op(change, way);
+    match way {
+        Way::Held => host.ask::<Submit<Programs>>(op).await,
+        Way::Vote => {
+            let motion = Motion::Role {
+                role: abi::role::PROGRAMS.into(),
+                op: abi::encode(&op),
+            };
+            host.ask::<Submit<Valset>>(valset::Op::Vote(motion)).await
+        }
+    }
+}
+
+fn named(change: &Change) -> Option<&str> {
+    match change {
+        Change::Set(entry) | Change::Publish { entry, .. } => Some(&entry.program),
+        Change::SetView(view) => Some(&view.name),
+        _ => None,
+    }
+}
+
+async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Result<Shelf, Error> {
+    let mut offered = Vec::new();
+    let mut after = None;
+    loop {
+        let page = host
+            .ask::<ChainCatalog>(CatalogAsk { after, limit: PAGE })
+            .await?;
+        offered.extend(page.offered);
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    let (height, programs, views) = host.query(programs::ask::Roster).await?;
+    let running: Vec<String> = programs
+        .into_iter()
+        .map(|entry| entry.program)
+        .chain(views.into_iter().map(|view| view.name))
+        .collect();
+    let pending = host
+        .query_all(|after| programs::ask::Scheduled {
+            page: programs::PageRequest {
+                after,
+                ..programs::PageRequest::every()
+            },
+        })
+        .await?;
+    let landing = pending
+        .iter()
+        .filter(|pending| pending.height > height)
+        .filter_map(|pending| named(&pending.change).map(|name| (name.to_owned(), pending.height)))
+        .collect();
+    let voice = match reader.signer.is_empty() {
+        true => false,
+        false => !host
+            .query(valset::ask::Voices {
+                key: reader.signer.clone(),
+            })
+            .await?
+            .is_empty(),
+    };
+    let picked = selected.or_else(|| {
+        offered
+            .iter()
+            .find(|app| !running.contains(&app.id))
+            .map(|app| app.id.clone())
+    });
+    let mut plan = None;
+    if let Some(id) = picked
+        && let Some(apps) = adding(&offered, &running, &id)
+    {
+        let mut adds = Vec::with_capacity(apps.len());
+        for app in apps {
+            adds.push((app.id.clone(), way(&host, &reader, voice, app).await?));
+        }
+        plan = Some(Plan { id, adds });
+    }
+    Ok(Shelf {
+        height,
+        offered,
+        running,
+        landing,
+        voice,
+        plan,
+    })
+}
+
+async fn way(
+    host: &Host,
+    reader: &Reader,
+    voice: bool,
+    app: &Offered,
+) -> Result<Option<Way>, Error> {
+    let vote = voice.then_some(Way::Vote);
+    if !app.roles.is_empty() {
+        return Ok(vote);
+    }
+    let (_, holder) = host.query(programs::ask::Owner(app.id.clone())).await?;
+    let holder = match (holder, app.id.split_once('/')) {
+        (Some(holder), _) => Some(holder),
+        (None, Some((namespace, _))) => {
+            let asked = programs::ask::Namespace(namespace.to_owned());
+            host.query(asked).await?.1
+        }
+        (None, None) => None,
+    };
+    let held = match holder {
+        Some(holder) => holds(host, reader, &holder).await?,
+        None => reader.account.is_some(),
+    };
+    Ok(if held { Some(Way::Held) } else { vote })
+}
+
+async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Error> {
+    let Some(account) = reader.account else {
+        return Ok(false);
+    };
+    Ok(match holder {
+        Holder::Account(held) => *held == account,
+        Holder::Accounts(held) => held.contains(&account),
+        Holder::Group(group) => {
+            let asked = ownership::ask::InGroup {
+                group: *group,
+                account,
+            };
+            host.query(asked).await?
+        }
+        Holder::Key(key) => {
+            let asked = identity::ask::OfKey { key: key.clone() };
+            host.query(asked).await? == Some(account)
+        }
+        Holder::Vote => false,
+    })
+}
+
+export_view!(Apps);

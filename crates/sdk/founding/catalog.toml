@@ -147,7 +147,7 @@ summary = "vault secrets and who may use them"
 
 [[programs]]
 id = "sessions"
-title = "Sessions"
+title = "Live rooms"
 summary = "live rooms a member node leads"
 roles = ["sessions"]
 
@@ -162,6 +162,12 @@ id = "explorer"
 view = "explorer_view"
 title = "Explorer"
 summary = "blocks, frames and programs"
+
+[[programs]]
+id = "apps"
+view = "apps_view"
+title = "Apps"
+summary = "the apps this node offers, and adding one later"
 
 [[programs]]
 id = "canvas"

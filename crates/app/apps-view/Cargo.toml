@@ -1,0 +1,27 @@
+[package]
+name = "apps-view"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# `abi::encode` wraps the programs op a vote carries; `abi::BlobId` is an app's code.
+abi.workspace = true
+view = { path = "../../sdk/view" }
+# The system programs an app is added through: the roster and who holds a
+# name (programs), the reader's validator voice (valset), an ownership group.
+programs = { path = "../../system/programs" }
+valset = { path = "../../system/valset" }
+ownership = { path = "../../system/ownership" }
+# the account a key acts as, for a name a key holds (identity OfKey)
+identity = { path = "../../system/identity" }
+serde.workspace = true
+
+[package.metadata.ducktape]
+ships = true

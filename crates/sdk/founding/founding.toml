@@ -104,3 +104,7 @@ code = "model-adapter.wasm"
 [[views]]
 name = "explorer"
 code = "explorer_view.wasm"
+
+[[views]]
+name = "apps"
+code = "apps_view.wasm"

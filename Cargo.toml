@@ -151,6 +151,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.explorer-view]
 opt-level = 3
+[profile.release.package.apps-view]
+opt-level = 3
 [profile.release.package.settings-view]
 opt-level = 3
 [profile.release.package.policy-view]

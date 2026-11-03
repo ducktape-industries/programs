@@ -1,0 +1,22 @@
+# apps-view
+
+The Apps page: the first-party apps the connected node's catalog offers (`chain.catalog`), beside
+what this network runs now (programs `Roster`) and what is about to land (programs `Scheduled`).
+On a desktop the shelf (search, a Running / To add filter, the apps grouped) sits beside the picked
+app; on a phone the shelf is a page and each app opens one of its own.
+
+Adding an app adds it with each need it names that does not run yet, in catalog order. The view
+first asks the host to put their code, as the catalog offered it, from the node's archive
+(`op.catalog_put`, answered once the blobs program holds it), then schedules each name:
+
+- by the reader's account, as programs `ScheduleOverIn` 60 blocks out (`programs::NOTICE`), where
+  the app fills no role and the reader holds its name, or the namespace a new name falls under, or
+  nobody holds either, so the reader's change claims it (programs `Owner`, then `Namespace`; a
+  group holder is asked of ownership `InGroup`, a key holder of identity `OfKey`);
+- else by the validators' vote, as valset `Vote(Role { programs, ScheduleOverIn })` one block out,
+  where the reader's key has a voice (valset `Voices`);
+- else not at all: the page says whose it is to add.
+
+A role app is `Publish`ed with its roles, a view-only app `SetView`, the rest `Set`. The view
+ships alone (no `rides`): the founding lists it under `[[views]]` as `apps`, and the catalog offers
+it as a view.

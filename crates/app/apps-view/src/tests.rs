@@ -1,0 +1,262 @@
+use programs::{Holder, Programs};
+use valset::{Motion, Valset};
+use view::methods::catalog::{CatalogCode, CatalogPage, CatalogPut, Offered};
+use view::methods::{ChainCatalog, HostSession, OpCatalogPut, Session, Submit};
+use view::prelude::Query as Asked;
+use view::testing::TestAppContext;
+
+use super::*;
+
+const KEY: &str = "ab";
+
+fn offered(id: &str, needs: &[&str], roles: &[&str], view: bool) -> Offered {
+    Offered {
+        id: id.to_owned(),
+        title: id.rsplit('/').next().unwrap_or(id).to_owned(),
+        summary: format!("{id} summary"),
+        roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+        view,
+        needs: needs.iter().map(|need| (*need).to_owned()).collect(),
+        code: format!("sha256:{}", "07".repeat(32)),
+        code_len: 9,
+        params: vec![1, 2],
+        ..Offered::default()
+    }
+}
+
+fn catalog() -> Vec<Offered> {
+    vec![
+        offered("chat", &[], &[], false),
+        offered("sessions", &[], &["sessions"], false),
+        offered("ducktape-industries/town", &["sessions"], &[], false),
+        offered("explorer", &[], &[], true),
+        offered("ducktape-industries/wake", &[], &[], false),
+    ]
+}
+
+#[test]
+fn an_app_is_added_with_the_needs_it_finds_missing_in_catalog_order() {
+    let catalog = [
+        offered("sessions", &[], &["sessions"], false),
+        offered("ducktape-industries/town", &["sessions"], &[], false),
+        offered("actions", &["actions-pods"], &[], false),
+        offered("actions-pods", &["actions"], &[], false),
+    ];
+    let ids =
+        |added: Vec<&Offered>| -> Vec<String> { added.iter().map(|app| app.id.clone()).collect() };
+    let added = adding(&catalog, &[], "ducktape-industries/town").unwrap();
+    assert_eq!(ids(added), ["sessions", "ducktape-industries/town"]);
+    let running = ["sessions".to_owned()];
+    let added = adding(&catalog, &running, "ducktape-industries/town").unwrap();
+    assert_eq!(ids(added), ["ducktape-industries/town"]);
+    let added = adding(&catalog, &[], "actions-pods").unwrap();
+    assert_eq!(ids(added), ["actions", "actions-pods"]);
+    assert!(adding(&catalog, &[], "board").is_none());
+}
+
+#[test]
+fn a_role_app_is_published_a_view_set_as_a_view_and_the_rest_set() {
+    let code = abi::BlobId::Sha256([7; 32]);
+    let role = change(&offered("sessions", &[], &["sessions"], false)).unwrap();
+    let Change::Publish { entry, roles } = role else {
+        panic!("{role:?}");
+    };
+    assert_eq!(
+        (entry.code, entry.params, roles),
+        (code, vec![1, 2], vec!["sessions".to_owned()])
+    );
+    let view = change(&offered("explorer", &[], &[], true)).unwrap();
+    assert_eq!(
+        view,
+        Change::SetView(programs::View {
+            name: "explorer".into(),
+            view: code
+        })
+    );
+    let set = change(&offered("ducktape-industries/town", &[], &[], false)).unwrap();
+    assert!(matches!(set, Change::Set(entry) if entry.program == "ducktape-industries/town"));
+    let mut unnamed = offered("town", &[], &[], false);
+    unnamed.code = "md5:00".into();
+    assert_eq!(change(&unnamed), None);
+}
+
+fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
+    cx.host().handle::<ChainCatalog>(|ask| {
+        let all = catalog();
+        let from = match &ask.after {
+            Some(after) => all
+                .iter()
+                .position(|app| &app.id == after)
+                .map_or(0, |at| at + 1),
+            None => 0,
+        };
+        let end = (from + 2).min(all.len());
+        Ok(CatalogPage {
+            offered: all[from..end].to_vec(),
+            next: (end < all.len()).then(|| all[end - 1].id.clone()),
+        })
+    });
+    cx.host().handle::<OpCatalogPut>(|_| Ok(()));
+    cx.host().handle::<Asked<Programs>>(move |query| {
+        Ok(match query {
+            programs::Query::Roster => programs::Reply::Roster {
+                height: 10,
+                programs: vec![programs::Entry {
+                    program: "chat".into(),
+                    code: abi::BlobId::Sha256([1; 32]),
+                    params: Vec::new(),
+                }],
+                views: Vec::new(),
+            },
+            programs::Query::Scheduled { .. } => {
+                programs::Reply::Scheduled(programs::PageResponse {
+                    height: 10,
+                    items: Vec::new(),
+                    next: None,
+                })
+            }
+            programs::Query::Owner(_) => programs::Reply::Owner {
+                height: 10,
+                holder: None,
+            },
+            programs::Query::Namespace(_) => programs::Reply::Namespace {
+                height: 10,
+                holder: namespace.clone(),
+            },
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host().handle::<Asked<Valset>>(move |query| {
+        Ok(match query {
+            valset::Query::Voices { .. } => valset::Reply::Voices(match voices {
+                true => vec![vec![9; 32]],
+                false => Vec::new(),
+            }),
+            other => panic!("unexpected query: {other:?}"),
+        })
+    });
+    cx.host()
+        .handle::<Asked<identity::Identity>>(|query| match query {
+            identity::Query::OfKey { key } if key == [5; 32] => {
+                Ok(identity::Reply::Number(Some(21)))
+            }
+            _ => Ok(identity::Reply::Number(None)),
+        });
+    cx.host()
+        .handle::<Submit<Programs>>(|_| Ok(view::testing::applied(Vec::new())));
+    cx.host()
+        .handle::<Submit<Valset>>(|_| Ok(view::testing::applied(Vec::new())));
+}
+
+fn added_by_name(namespace: Option<Holder>, app: &str) -> Vec<programs::Op> {
+    let mut cx = opened(false, namespace, false);
+    cx.simulate_click(&format!("app-{app}"));
+    cx.run_until_parked();
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    assert!(cx.host().requests::<Submit<Valset>>().is_empty());
+    cx.host().requests::<Submit<Programs>>()
+}
+
+#[test]
+fn a_free_name_is_set_by_the_reader_who_then_holds_it() {
+    let explorer = offered("explorer", &[], &[], true);
+    let wake = offered("ducktape-industries/wake", &[], &[], false);
+    assert_eq!(
+        added_by_name(None, "explorer"),
+        vec![op(change(&explorer).unwrap(), Way::Held)]
+    );
+    assert_eq!(
+        added_by_name(None, "ducktape-industries/wake"),
+        vec![op(change(&wake).unwrap(), Way::Held)]
+    );
+}
+
+#[test]
+fn a_name_a_key_holds_is_the_account_that_key_acts_as() {
+    let wake = offered("ducktape-industries/wake", &[], &[], false);
+    let ours = Some(Holder::Key(vec![5; 32]));
+    assert_eq!(
+        added_by_name(ours, "ducktape-industries/wake"),
+        vec![op(change(&wake).unwrap(), Way::Held)]
+    );
+    let cx = opened(false, Some(Holder::Key(vec![6; 32])), false);
+    let mut cx = cx;
+    cx.simulate_click("app-ducktape-industries/wake");
+    cx.run_until_parked();
+    assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
+}
+
+fn opened(voices: bool, namespace: Option<Holder>, touch: bool) -> TestAppContext {
+    let mut cx = TestAppContext::new();
+    let session = cx.host().stream::<HostSession>();
+    node(&cx, voices, namespace);
+    cx.open::<Apps>();
+    session.send(Session {
+        connected: true,
+        signer: KEY.into(),
+        account: Some(21),
+        ..Session::default()
+    });
+    cx.simulate_touch(touch);
+    cx.run_until_parked();
+    cx
+}
+
+#[test]
+fn a_founder_adds_town_with_the_sessions_it_needs_by_name_and_by_vote() {
+    let mut cx = opened(true, Some(Holder::Account(21)), false);
+    assert!(cx.has_text("Add sessions"), "{:?}", cx.texts());
+    cx.simulate_click("app-ducktape-industries/town");
+    cx.run_until_parked();
+    for line in [
+        "Running",
+        "To add",
+        "Views",
+        "2 apps",
+        "Add sessions and town",
+    ] {
+        assert!(cx.has_text(line), "{line}: {:?}", cx.texts());
+    }
+    assert!(cx.host().requests::<Submit<Programs>>().is_empty());
+    cx.simulate_click("apps-add");
+    cx.run_until_parked();
+    let code = CatalogCode {
+        code: format!("sha256:{}", "07".repeat(32)),
+        len: 9,
+    };
+    let put = CatalogPut {
+        codes: vec![code.clone(), code],
+    };
+    assert_eq!(cx.host().requests::<OpCatalogPut>(), vec![put]);
+    let town = offered("ducktape-industries/town", &["sessions"], &[], false);
+    let sessions = offered("sessions", &[], &["sessions"], false);
+    assert_eq!(
+        cx.host().requests::<Submit<Programs>>(),
+        vec![op(change(&town).unwrap(), Way::Held)]
+    );
+    let voted = valset::Op::Vote(Motion::Role {
+        role: abi::role::PROGRAMS.into(),
+        op: abi::encode(&op(change(&sessions).unwrap(), Way::Vote)),
+    });
+    assert_eq!(cx.host().requests::<Submit<Valset>>(), vec![voted]);
+    let asked = cx.host().requests::<ChainCatalog>();
+    assert!(asked.iter().all(|ask| ask.limit == PAGE), "{asked:?}");
+}
+
+#[test]
+fn a_reader_who_holds_neither_name_nor_vote_reads_whose_it_is_to_add() {
+    let cx = opened(false, Some(Holder::Account(99)), false);
+    assert!(cx.has_text("Not you"), "{:?}", cx.texts());
+    assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_phone_opens_an_app_on_its_own_page_and_comes_back() {
+    let mut cx = opened(true, Some(Holder::Account(21)), true);
+    assert!(cx.find("apps-detail").is_none(), "{:?}", cx.texts());
+    cx.simulate_click("app-explorer");
+    cx.run_until_parked();
+    assert!(cx.find("apps-detail").is_some(), "{:?}", cx.texts());
+    assert!(cx.has_text("Add explorer"), "{:?}", cx.texts());
+}

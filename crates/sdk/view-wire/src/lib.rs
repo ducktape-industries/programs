@@ -65,8 +65,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `Node::Screen`'s `audio`, and the manifest's `group` line. Level 23: `link.read`.
 // Level 24: the manifest's `opens` line. Level 25: `Event::Theme`'s
 // `colours` and `strong`, the reader's look. Level 26: `Event::WebSocket`'s
-// `at_micros`, on the same clock.
-pub const WIRE_LEVEL: u32 = 27;
+// `at_micros`, on the same clock. Level 28: `chain.catalog` and `op.catalog_put`.
+pub const WIRE_LEVEL: u32 = 28;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()

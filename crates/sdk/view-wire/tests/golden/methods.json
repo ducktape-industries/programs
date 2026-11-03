@@ -1,19 +1,18 @@
 [
   {
     "kind": "program.query",
-    "request": [
-      7,
-      "q"
-    ],
     "reply": [
       1,
       2,
       3
+    ],
+    "request": [
+      7,
+      "q"
     ]
   },
   {
     "kind": "op.submit",
-    "request": "op",
     "reply": {
       "Applied": {
         "frame": [
@@ -50,7 +49,6 @@
           7,
           7
         ],
-        "until": 1300,
         "output": [
           114,
           101,
@@ -59,52 +57,54 @@
           105,
           112,
           116
-        ]
+        ],
+        "until": 1300
       }
-    }
+    },
+    "request": "op"
   },
   {
     "kind": "chain.status",
-    "request": null,
     "reply": {
-      "chain_id": "local#1",
-      "time": 1,
       "block_time_ms": 500,
+      "chain_id": "local#1",
+      "contract": 1,
+      "epoch": 0,
       "epoch_length": 100,
       "height": 9,
-      "tip": [
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1
+      "identity": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
       ],
       "root": [
         2,
@@ -140,47 +140,46 @@
         2,
         2
       ],
-      "epoch": 0,
-      "identity": [
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3,
-        3
-      ],
-      "contract": 1
-    }
+      "time": 1,
+      "tip": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "request": null
   },
   {
     "kind": "chain.network",
-    "request": null,
     "reply": {
       "height": 9,
       "members": [
@@ -259,13 +258,11 @@
           "signed": null
         }
       ]
-    }
+    },
+    "request": null
   },
   {
     "kind": "invite.create",
-    "request": {
-      "ttl_days": 7
-    },
     "reply": {
       "invite": "duck://invite/x",
       "notes": [
@@ -274,11 +271,13 @@
           "message": "the invite is not indexed yet"
         }
       ]
+    },
+    "request": {
+      "ttl_days": 7
     }
   },
   {
     "kind": "program.changes",
-    "request": null,
     "reply": {
       "height": 9,
       "keys": [
@@ -291,23 +290,20 @@
           98
         ]
       ]
-    }
+    },
+    "request": null
   },
   {
     "kind": "program.changes",
-    "request": null,
-    "reply": null
+    "reply": null,
+    "request": null
   },
   {
     "kind": "chain.blocks",
-    "request": {
-      "before": 10,
-      "limit": 2,
-      "most": 1
-    },
     "reply": {
       "blocks": [
         {
+          "epoch": 0,
           "height": 9,
           "id": [
             4,
@@ -377,8 +373,6 @@
             5,
             5
           ],
-          "time": 1,
-          "epoch": 0,
           "proposer": [
             6,
             6,
@@ -413,76 +407,9 @@
             6,
             6
           ],
+          "time": 1,
           "txs": [
             {
-              "hash": [
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7,
-                7
-              ],
-              "signer": [
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8,
-                8
-              ],
               "anchor": {
                 "height": 8,
                 "id": [
@@ -520,19 +447,44 @@
                   3
                 ]
               },
-              "target": "chat",
-              "size": 1,
+              "hash": [
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7,
+                7
+              ],
               "payload": [
                 9
               ],
               "receipt": {
-                "program": "chat",
-                "outcome": {
-                  "Rejected": {
-                    "code": "unauthorized",
-                    "message": "not a member"
-                  }
-                },
                 "events": [
                   [
                     1
@@ -540,7 +492,8 @@
                 ],
                 "nested": [
                   {
-                    "program": "identity",
+                    "events": [],
+                    "nested": [],
                     "outcome": {
                       "Applied": {
                         "output": [
@@ -548,20 +501,68 @@
                         ]
                       }
                     },
-                    "events": [],
-                    "nested": []
+                    "program": "identity"
                   }
-                ]
-              }
+                ],
+                "outcome": {
+                  "Rejected": {
+                    "code": "unauthorized",
+                    "message": "not a member"
+                  }
+                },
+                "program": "chat"
+              },
+              "signer": [
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8,
+                8
+              ],
+              "size": 1,
+              "target": "chat"
             }
           ]
         }
       ],
       "listed_from": 3
+    },
+    "request": {
+      "before": 10,
+      "limit": 2,
+      "most": 1
     }
   },
   {
     "kind": "chain.block",
+    "reply": null,
     "request": {
       "by": {
         "Id": [
@@ -600,18 +601,12 @@
         ]
       },
       "most": 0
-    },
-    "reply": null
+    }
   },
   {
     "kind": "chain.block",
-    "request": {
-      "by": {
-        "Height": 9
-      },
-      "most": 4294967295
-    },
     "reply": {
+      "epoch": 0,
       "height": 9,
       "id": [
         4,
@@ -681,79 +676,10 @@
         5,
         5
       ],
-      "time": 1,
-      "epoch": 0,
       "proposer": null,
+      "time": 1,
       "txs": [
         {
-          "hash": [
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7
-          ],
-          "signer": [
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8
-          ],
           "anchor": {
             "height": 7,
             "id": [
@@ -791,98 +717,95 @@
               2
             ]
           },
-          "target": "chat",
-          "size": 5000,
+          "hash": [
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7
+          ],
           "payload": null,
-          "receipt": null
+          "receipt": null,
+          "signer": [
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          "size": 5000,
+          "target": "chat"
         }
       ]
+    },
+    "request": {
+      "by": {
+        "Height": 9
+      },
+      "most": 4294967295
     }
   },
   {
     "kind": "chain.tx",
-    "request": {
-      "tx": {
-        "At": {
-          "height": 9,
-          "position": 0
-        }
-      },
-      "most": 4294967295
-    },
     "reply": {
       "height": 9,
       "position": 0,
       "time": 1,
       "tx": {
-        "hash": [
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7,
-          7
-        ],
-        "signer": [
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8,
-          8
-        ],
         "anchor": {
           "height": 7,
           "id": [
@@ -920,19 +843,98 @@
             2
           ]
         },
-        "target": "chat",
-        "size": 2,
+        "hash": [
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7,
+          7
+        ],
         "payload": [
           9,
           9
         ],
-        "receipt": null
+        "receipt": null,
+        "signer": [
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ],
+        "size": 2,
+        "target": "chat"
+      }
+    },
+    "request": {
+      "most": 4294967295,
+      "tx": {
+        "At": {
+          "height": 9,
+          "position": 0
+        }
       }
     }
   },
   {
     "kind": "chain.tx",
+    "reply": null,
     "request": {
+      "most": 0,
       "tx": {
         "Hash": [
           7,
@@ -968,91 +970,93 @@
           7,
           7
         ]
-      },
-      "most": 0
-    },
-    "reply": null
+      }
+    }
   },
   {
     "kind": "blob.get",
-    "request": "sha256:00",
     "reply": [
       98,
       108,
       111,
       98
-    ]
+    ],
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:01",
     "reply": {
       "size": 512,
       "view": {
-        "size": 256,
-        "manifest": null
+        "manifest": null,
+        "size": 256
       }
-    }
+    },
+    "request": "sha256:01"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:02",
     "reply": {
       "size": 128,
       "view": null
-    }
+    },
+    "request": "sha256:02"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha1:03",
-    "reply": null
+    "reply": null,
+    "request": "sha1:03"
   },
   {
     "kind": "link.read",
-    "request": {
-      "link": "duck://local-0a1b2c3d/egress/photos/a.png",
-      "offset": 0,
-      "limit": 4
-    },
     "reply": {
-      "status": 206,
-      "content_type": "image/png",
-      "total": 1024,
       "body": [
         137,
         80,
         78,
         71
       ],
-      "next": 4
+      "content_type": "image/png",
+      "next": 4,
+      "status": 206,
+      "total": 1024
+    },
+    "request": {
+      "limit": 4,
+      "link": "duck://local-0a1b2c3d/egress/photos/a.png",
+      "offset": 0
     }
   },
   {
     "kind": "host.session",
-    "request": null,
     "reply": {
-      "connected": true,
-      "chain_id": "local#1",
-      "signer": "ab01",
       "account": 3,
-      "endpoint": "http://127.0.0.1:1"
-    }
+      "chain_id": "local#1",
+      "connected": true,
+      "endpoint": "http://127.0.0.1:1",
+      "signer": "ab01"
+    },
+    "request": null
   },
   {
     "kind": "recipient.list",
-    "request": null,
     "reply": [
       {
-        "connected": true,
-        "chain_id": "local#1",
-        "signer": "ab01",
         "account": 5,
-        "endpoint": "http://127.0.0.1:1"
+        "chain_id": "local#1",
+        "connected": true,
+        "endpoint": "http://127.0.0.1:1",
+        "signer": "ab01"
       }
-    ]
+    ],
+    "request": null
   },
   {
     "kind": "recipient.call",
+    "reply": [
+      3,
+      4
+    ],
     "request": {
       "account": 5,
       "kind": "program.query",
@@ -1060,214 +1064,185 @@
         1,
         2
       ]
-    },
-    "reply": [
-      3,
-      4
-    ]
+    }
   },
   {
     "kind": "host.visible",
-    "request": null,
-    "reply": true
+    "reply": true,
+    "request": null
   },
   {
     "kind": "host.float",
-    "request": {
-      "width": 320,
-      "height": 200,
-      "min_width": 240,
-      "min_height": 150,
-      "on_top": true
-    },
     "reply": {
       "floating": true,
       "on_top": true
+    },
+    "request": {
+      "height": 200,
+      "min_height": 150,
+      "min_width": 240,
+      "on_top": true,
+      "width": 320
     }
   },
   {
     "kind": "host.float",
-    "request": {
-      "width": 320,
-      "height": 200,
-      "min_width": 240,
-      "min_height": 150,
-      "on_top": false
-    },
     "reply": {
       "floating": true,
       "on_top": false
+    },
+    "request": {
+      "height": 200,
+      "min_height": 150,
+      "min_width": 240,
+      "on_top": false,
+      "width": 320
     }
   },
   {
     "kind": "host.unfloat",
-    "request": null,
-    "reply": null
+    "reply": null,
+    "request": null
   },
   {
     "kind": "host.placement",
-    "request": null,
     "reply": {
       "floating": false,
       "on_top": false
-    }
+    },
+    "request": null
   },
   {
     "kind": "host.badge",
-    "request": 3,
-    "reply": null
+    "reply": null,
+    "request": 3
   },
   {
     "kind": "host.title",
-    "request": "general",
-    "reply": null
+    "reply": null,
+    "request": "general"
   },
   {
     "kind": "host.show",
-    "request": "Account",
-    "reply": null
+    "reply": null,
+    "request": "Account"
   },
   {
     "kind": "host.show",
-    "request": "CameraSettings",
-    "reply": null
+    "reply": null,
+    "request": "CameraSettings"
   },
   {
     "kind": "host.show",
-    "request": "MicrophoneSettings",
-    "reply": null
+    "reply": null,
+    "request": "MicrophoneSettings"
   },
   {
     "kind": "host.show",
-    "request": "AddDevice",
-    "reply": null
+    "reply": null,
+    "request": "AddDevice"
   },
   {
     "kind": "camera.devices",
-    "request": null,
     "reply": [
       {
-        "id": "0",
-        "name": "FaceTime HD Camera",
         "default": true,
-        "facing": "Front"
+        "facing": "Front",
+        "id": "0",
+        "name": "FaceTime HD Camera"
       },
       {
+        "default": false,
+        "facing": "Back",
         "id": "1",
-        "name": "Back Camera",
-        "default": false,
-        "facing": "Back"
+        "name": "Back Camera"
       },
       {
-        "id": "2",
-        "name": "USB Camera",
         "default": false,
-        "facing": "External"
+        "facing": "External",
+        "id": "2",
+        "name": "USB Camera"
       }
-    ]
+    ],
+    "request": null
   },
   {
     "kind": "microphone.devices",
-    "request": null,
     "reply": {
       "inputs": [
         {
-          "id": "Built-in Microphone",
-          "name": "Built-in Microphone",
           "default": true,
-          "kind": "Other"
+          "id": "Built-in Microphone",
+          "kind": "Other",
+          "name": "Built-in Microphone"
         },
         {
-          "id": "AirPods",
-          "name": "AirPods",
           "default": false,
-          "kind": "Headphones"
+          "id": "AirPods",
+          "kind": "Headphones",
+          "name": "AirPods"
         }
       ],
       "outputs": [
         {
-          "id": "Speaker",
-          "name": "Speaker",
           "default": true,
-          "kind": "Speaker"
+          "id": "Speaker",
+          "kind": "Speaker",
+          "name": "Speaker"
         },
         {
+          "default": false,
           "id": "Earpiece",
-          "name": "iPhone",
-          "default": false,
-          "kind": "Earpiece"
+          "kind": "Earpiece",
+          "name": "iPhone"
         },
         {
-          "id": "Headphones",
-          "name": "Headphones",
           "default": false,
-          "kind": "Headphones"
+          "id": "Headphones",
+          "kind": "Headphones",
+          "name": "Headphones"
         }
       ]
+    },
+    "request": null
+  },
+  {
+    "kind": "microphone.chime",
+    "reply": null,
+    "request": "Headphones"
+  },
+  {
+    "kind": "microphone.chime",
+    "reply": null,
+    "request": null
+  },
+  {
+    "kind": "file.pick",
+    "reply": [
+      {
+        "file": 1,
+        "name": "tape.png",
+        "size": 3
+      },
+      {
+        "file": 2,
+        "name": "film.mov",
+        "size": 1073741824
+      }
+    ],
+    "request": {
+      "multiple": true
     }
   },
   {
-    "kind": "microphone.chime",
-    "request": "Headphones",
-    "reply": null
-  },
-  {
-    "kind": "microphone.chime",
-    "request": null,
-    "reply": null
-  },
-  {
     "kind": "file.pick",
-    "request": {
-      "multiple": true
-    },
-    "reply": [
-      {
-        "name": "tape.png",
-        "size": 3,
-        "file": 1
-      },
-      {
-        "name": "film.mov",
-        "size": 1073741824,
-        "file": 2
-      }
-    ]
-  },
-  {
-    "kind": "file.pick",
+    "reply": [],
     "request": {
       "multiple": false
-    },
-    "reply": []
+    }
   },
   {
     "kind": "op.put",
-    "request": {
-      "blobs": [
-        {
-          "kind": "chunk",
-          "body": {
-            "Picked": {
-              "file": 1,
-              "offset": 0,
-              "len": 1048576
-            }
-          }
-        },
-        {
-          "kind": "chunk",
-          "body": {
-            "Bytes": [
-              116,
-              97,
-              112,
-              101
-            ]
-          }
-        }
-      ]
-    },
     "reply": {
       "Held": [
         [
@@ -1339,14 +1314,20 @@
           34
         ]
       ]
-    }
-  },
-  {
-    "kind": "op.put",
+    },
     "request": {
       "blobs": [
         {
-          "kind": "chunk",
+          "body": {
+            "Picked": {
+              "file": 1,
+              "len": 1048576,
+              "offset": 0
+            }
+          },
+          "kind": "chunk"
+        },
+        {
           "body": {
             "Bytes": [
               116,
@@ -1354,216 +1335,236 @@
               112,
               101
             ]
-          }
+          },
+          "kind": "chunk"
         }
       ]
-    },
+    }
+  },
+  {
+    "kind": "op.put",
     "reply": {
       "Sent": 12
+    },
+    "request": {
+      "blobs": [
+        {
+          "body": {
+            "Bytes": [
+              116,
+              97,
+              112,
+              101
+            ]
+          },
+          "kind": "chunk"
+        }
+      ]
     }
   },
   {
     "kind": "file.release",
+    "reply": null,
     "request": [
       1,
       2
-    ],
-    "reply": null
-  },
-  {
-    "kind": "file.read",
-    "request": {
-      "file": 1,
-      "offset": 1,
-      "len": 2
-    },
-    "reply": [
-      97,
-      112
     ]
   },
   {
-    "kind": "socket.open",
+    "kind": "file.read",
+    "reply": [
+      97,
+      112
+    ],
     "request": {
-      "socket": 1,
-      "url": "wss://venus.web.telegram.org/apiws",
-      "protocols": [
-        "binary"
-      ]
-    },
-    "reply": {
-      "Opened": {
-        "protocol": "binary"
-      }
+      "file": 1,
+      "len": 2,
+      "offset": 1
     }
   },
   {
     "kind": "socket.open",
+    "reply": {
+      "Opened": {
+        "protocol": "binary"
+      }
+    },
     "request": {
-      "socket": 1,
-      "url": "wss://venus.web.telegram.org/apiws",
       "protocols": [
         "binary"
-      ]
-    },
+      ],
+      "socket": 1,
+      "url": "wss://venus.web.telegram.org/apiws"
+    }
+  },
+  {
+    "kind": "socket.open",
     "reply": {
       "Binary": [
         239,
         1,
         2
       ]
+    },
+    "request": {
+      "protocols": [
+        "binary"
+      ],
+      "socket": 1,
+      "url": "wss://venus.web.telegram.org/apiws"
     }
   },
   {
     "kind": "socket.open",
-    "request": {
-      "socket": 1,
-      "url": "wss://venus.web.telegram.org/apiws",
-      "protocols": [
-        "binary"
-      ]
-    },
     "reply": {
       "Text": "hello"
+    },
+    "request": {
+      "protocols": [
+        "binary"
+      ],
+      "socket": 1,
+      "url": "wss://venus.web.telegram.org/apiws"
     }
   },
   {
     "kind": "socket.open",
-    "request": {
-      "socket": 1,
-      "url": "wss://venus.web.telegram.org/apiws",
-      "protocols": [
-        "binary"
-      ]
-    },
     "reply": {
       "Closed": {
         "code": 1000,
         "reason": "bye"
       }
+    },
+    "request": {
+      "protocols": [
+        "binary"
+      ],
+      "socket": 1,
+      "url": "wss://venus.web.telegram.org/apiws"
     }
   },
   {
     "kind": "socket.send",
+    "reply": null,
     "request": {
-      "socket": 1,
       "body": [
         1,
         2,
         3
-      ]
-    },
-    "reply": null
+      ],
+      "socket": 1
+    }
   },
   {
     "kind": "voice.open",
-    "request": {
-      "call": 1,
-      "input": null,
-      "output": "speaker-2",
-      "channel": "oai-events"
-    },
     "reply": {
       "Offer": {
         "sdp": "v=0"
       }
+    },
+    "request": {
+      "call": 1,
+      "channel": "oai-events",
+      "input": null,
+      "output": "speaker-2"
     }
   },
   {
     "kind": "voice.open",
-    "request": {
-      "call": 1,
-      "input": null,
-      "output": null,
-      "channel": "oai-events"
-    },
     "reply": {
       "Event": "{\"type\":\"session.started\"}"
+    },
+    "request": {
+      "call": 1,
+      "channel": "oai-events",
+      "input": null,
+      "output": null
     }
   },
   {
     "kind": "voice.open",
+    "reply": "Connected",
     "request": {
       "call": 1,
+      "channel": "oai-events",
       "input": null,
-      "output": null,
-      "channel": "oai-events"
-    },
-    "reply": "Connected"
+      "output": null
+    }
   },
   {
     "kind": "voice.open",
-    "request": {
-      "call": 1,
-      "input": null,
-      "output": null,
-      "channel": "oai-events"
-    },
     "reply": {
       "Microphone": {
         "problem": "denied"
       }
+    },
+    "request": {
+      "call": 1,
+      "channel": "oai-events",
+      "input": null,
+      "output": null
     }
   },
   {
     "kind": "voice.open",
-    "request": {
-      "call": 1,
-      "input": null,
-      "output": null,
-      "channel": "oai-events"
-    },
     "reply": {
       "Closed": {
         "reason": "remote_hangup"
       }
+    },
+    "request": {
+      "call": 1,
+      "channel": "oai-events",
+      "input": null,
+      "output": null
     }
   },
   {
     "kind": "voice.answer",
+    "reply": null,
     "request": {
       "call": 1,
       "sdp": "v=0"
-    },
-    "reply": null
+    }
   },
   {
     "kind": "voice.send",
+    "reply": null,
     "request": {
       "call": 1,
       "event": "{}"
-    },
-    "reply": null
+    }
   },
   {
     "kind": "voice.mute",
+    "reply": null,
     "request": {
       "call": 1,
       "muted": true
-    },
-    "reply": null
+    }
   },
   {
     "kind": "host.random",
-    "request": 4,
     "reply": [
       9,
       8,
       7,
       6
-    ]
+    ],
+    "request": 4
   },
   {
     "kind": "store.secret_get",
-    "request": "dc/2",
     "reply": [
       1,
       2,
       3
-    ]
+    ],
+    "request": "dc/2"
   },
   {
     "kind": "store.secret_set",
+    "reply": null,
     "request": [
       "dc/2",
       [
@@ -1571,142 +1572,133 @@
         2,
         3
       ]
-    ],
-    "reply": null
+    ]
   },
   {
     "kind": "vault.call",
-    "request": "{\"route\":\"shared\"}",
-    "reply": "{\"items\":[],\"next\":null}"
+    "reply": "{\"items\":[],\"next\":null}",
+    "request": "{\"route\":\"shared\"}"
   },
   {
     "kind": "host.debug",
-    "request": null,
-    "reply": true
+    "reply": true,
+    "request": null
   },
   {
     "kind": "perf.views",
+    "reply": {
+      "app_memory": null,
+      "next": null,
+      "recording": false,
+      "views": []
+    },
     "request": {
       "after": null,
       "limit": 0
-    },
-    "reply": {
-      "recording": false,
-      "app_memory": null,
-      "views": [],
-      "next": null
     }
   },
   {
     "kind": "perf.views",
-    "request": {
-      "after": {
-        "program": "chat",
-        "instance": 1
-      },
-      "limit": 2
-    },
     "reply": {
-      "recording": true,
       "app_memory": 536870912,
+      "next": {
+        "instance": 2,
+        "program": "monitor"
+      },
+      "recording": true,
       "views": [
         {
-          "seat": {
-            "program": "monitor",
-            "instance": 2
-          },
-          "memory": 8388608,
-          "fuel": {
-            "n": 3,
-            "sum": 9000,
-            "max": 4000
-          },
-          "tick_micros": {
-            "n": 3,
-            "sum": 600,
-            "max": 300
+          "events_bytes": {
+            "max": 0,
+            "n": 0,
+            "sum": 0
           },
           "frame_bytes": {
+            "max": 0,
             "n": 0,
-            "sum": 0,
-            "max": 0
+            "sum": 0
           },
-          "events_bytes": {
-            "n": 0,
-            "sum": 0,
-            "max": 0
-          },
-          "render_micros": {
-            "n": 0,
-            "sum": 0,
-            "max": 0
+          "fuel": {
+            "max": 4000,
+            "n": 3,
+            "sum": 9000
           },
           "host_calls": [
             {
               "kind": "chain.status",
               "micros": {
+                "max": 50000,
                 "n": 2,
-                "sum": 80000,
-                "max": 50000
+                "sum": 80000
               }
             }
-          ]
-        },
-        {
-          "seat": {
-            "program": "town",
-            "instance": 3
-          },
-          "memory": null,
-          "fuel": {
+          ],
+          "memory": 8388608,
+          "render_micros": {
+            "max": 0,
             "n": 0,
-            "sum": 0,
-            "max": 0
+            "sum": 0
+          },
+          "seat": {
+            "instance": 2,
+            "program": "monitor"
           },
           "tick_micros": {
+            "max": 300,
+            "n": 3,
+            "sum": 600
+          }
+        },
+        {
+          "events_bytes": {
+            "max": 0,
             "n": 0,
-            "sum": 0,
-            "max": 0
+            "sum": 0
           },
           "frame_bytes": {
+            "max": 0,
             "n": 0,
-            "sum": 0,
-            "max": 0
+            "sum": 0
           },
-          "events_bytes": {
+          "fuel": {
+            "max": 0,
             "n": 0,
-            "sum": 0,
-            "max": 0
+            "sum": 0
           },
+          "host_calls": [],
+          "memory": null,
           "render_micros": {
+            "max": 0,
             "n": 0,
-            "sum": 0,
-            "max": 0
+            "sum": 0
           },
-          "host_calls": []
+          "seat": {
+            "instance": 3,
+            "program": "town"
+          },
+          "tick_micros": {
+            "max": 0,
+            "n": 0,
+            "sum": 0
+          }
         }
-      ],
-      "next": {
-        "program": "monitor",
-        "instance": 2
-      }
+      ]
+    },
+    "request": {
+      "after": {
+        "instance": 1,
+        "program": "chat"
+      },
+      "limit": 2
     }
   },
   {
     "kind": "perf.record",
-    "request": null,
-    "reply": true
+    "reply": true,
+    "request": null
   },
   {
     "kind": "key.sign",
-    "request": {
-      "purpose": "seal-device/v1",
-      "message": [
-        1,
-        2,
-        3
-      ]
-    },
     "reply": [
       7,
       7,
@@ -1772,14 +1764,22 @@
       7,
       7,
       7
-    ]
+    ],
+    "request": {
+      "message": [
+        1,
+        2,
+        3
+      ],
+      "purpose": "seal-device/v1"
+    }
   },
   {
     "kind": "file.preview",
+    "reply": true,
     "request": {
       "files": [
         {
-          "name": "second.png",
           "blobs": [
             [
               17,
@@ -1815,17 +1815,17 @@
               17,
               17
             ]
-          ]
+          ],
+          "name": "second.png"
         }
       ],
       "selected": 0
-    },
-    "reply": true
+    }
   },
   {
     "kind": "sound.play",
+    "reply": null,
     "request": {
-      "name": "quack.wav",
       "blobs": [
         [
           17,
@@ -1861,14 +1861,14 @@
           17,
           17
         ]
-      ]
-    },
-    "reply": null
+      ],
+      "name": "quack.wav"
+    }
   },
   {
     "kind": "clipboard.image",
+    "reply": null,
     "request": {
-      "name": "tape.png",
       "blobs": [
         [
           17,
@@ -1904,14 +1904,14 @@
           17,
           17
         ]
-      ]
-    },
-    "reply": null
+      ],
+      "name": "tape.png"
+    }
   },
   {
     "kind": "file.save",
+    "reply": true,
     "request": {
-      "name": "tape.png",
       "blobs": [
         [
           17,
@@ -1947,80 +1947,81 @@
           17,
           17
         ]
-      ]
-    },
-    "reply": true
+      ],
+      "name": "tape.png"
+    }
   },
   {
     "kind": "file.save",
+    "reply": false,
     "request": {
-      "name": "tape.png",
-      "blobs": []
-    },
-    "reply": false
+      "blobs": [],
+      "name": "tape.png"
+    }
   },
   {
     "kind": "clipboard.files",
-    "request": null,
     "reply": {
       "files": [
         {
+          "file": 3,
           "name": "image.png",
-          "size": 3,
-          "file": 3
+          "size": 3
         }
       ],
       "text": ""
-    }
+    },
+    "request": null
   },
   {
     "kind": "host.methods",
-    "request": null,
     "reply": {
-      "level": 1,
       "kinds": [
         "link.open",
         "host.methods"
-      ]
-    }
+      ],
+      "level": 1
+    },
+    "request": null
   },
   {
     "kind": "link.open",
-    "request": "duck://chat/room",
-    "reply": null
+    "reply": null,
+    "request": "duck://chat/room"
   },
   {
     "kind": "link.window",
-    "request": "duck://chat/room",
-    "reply": null
+    "reply": null,
+    "request": "duck://chat/room"
   },
   {
     "kind": "link.pane",
-    "request": "duck://chat/room",
-    "reply": null
+    "reply": null,
+    "request": "duck://chat/room"
   },
   {
     "kind": "host.route",
-    "request": null,
-    "reply": "tx/00ff"
+    "reply": "tx/00ff",
+    "request": null
   },
   {
     "kind": "host.id",
-    "request": "msg",
-    "reply": "msg-1"
+    "reply": "msg-1",
+    "request": "msg"
   },
   {
     "kind": "clock.ticks",
-    "request": 1000,
-    "reply": null
+    "reply": null,
+    "request": 1000
   },
   {
     "kind": "host.log",
-    "request": "hello",
-    "reply": null
+    "reply": null,
+    "request": "hello"
   },
   {
     "kind": "host.widget",
+    "reply": null,
     "request": {
       "Focus": {
         "target": [
@@ -2029,92 +2030,84 @@
           }
         ]
       }
-    },
-    "reply": null
-  },
-  {
-    "kind": "clipboard.read",
-    "request": null,
-    "reply": {
-      "text": "copied"
     }
   },
   {
+    "kind": "clipboard.read",
+    "reply": {
+      "text": "copied"
+    },
+    "request": null
+  },
+  {
     "kind": "clipboard.write",
-    "request": "copied",
-    "reply": null
+    "reply": null,
+    "request": "copied"
   },
   {
     "kind": "notify.post",
+    "reply": "Banner",
     "request": {
-      "title": "alice mentioned you",
-      "body": "@bob hi",
-      "tag": "room",
-      "link": "duck://chat/room",
-      "kind": "Notice",
-      "until": 0,
-      "end_link": "",
+      "answers": [],
       "attention": false,
-      "answers": []
-    },
-    "reply": "Banner"
-  },
-  {
-    "kind": "notify.post",
-    "request": {
-      "title": "alice mentioned you",
       "body": "@bob hi",
-      "tag": "room",
-      "link": "duck://chat/room",
-      "kind": "Notice",
-      "until": 0,
       "end_link": "",
-      "attention": false,
-      "answers": []
-    },
-    "reply": "Logged"
-  },
-  {
-    "kind": "notify.post",
-    "request": {
+      "kind": "Notice",
+      "link": "duck://chat/room",
+      "tag": "room",
       "title": "alice mentioned you",
-      "body": "@bob hi",
-      "tag": "room",
-      "link": "duck://chat/room",
-      "kind": "Notice",
-      "until": 0,
-      "end_link": "",
-      "attention": false,
-      "answers": []
-    },
-    "reply": "Blocked"
+      "until": 0
+    }
   },
   {
     "kind": "notify.post",
+    "reply": "Logged",
     "request": {
-      "title": "alice is calling",
+      "answers": [],
+      "attention": false,
+      "body": "@bob hi",
+      "end_link": "",
+      "kind": "Notice",
+      "link": "duck://chat/room",
+      "tag": "room",
+      "title": "alice mentioned you",
+      "until": 0
+    }
+  },
+  {
+    "kind": "notify.post",
+    "reply": "Blocked",
+    "request": {
+      "answers": [],
+      "attention": false,
+      "body": "@bob hi",
+      "end_link": "",
+      "kind": "Notice",
+      "link": "duck://chat/room",
+      "tag": "room",
+      "title": "alice mentioned you",
+      "until": 0
+    }
+  },
+  {
+    "kind": "notify.post",
+    "reply": "Banner",
+    "request": {
+      "answers": [],
+      "attention": false,
       "body": "Huddle with 3 people",
-      "tag": "call/c-1",
-      "link": "duck://local/huddle/call/c-1",
-      "kind": "Call",
-      "until": 1700000045,
       "end_link": "duck://local/huddle/call/c-1/leave",
-      "attention": false,
-      "answers": []
-    },
-    "reply": "Banner"
+      "kind": "Call",
+      "link": "duck://local/huddle/call/c-1",
+      "tag": "call/c-1",
+      "title": "alice is calling",
+      "until": 1700000045
+    }
   },
   {
     "kind": "notify.post",
+    "reply": "Banner",
     "request": {
-      "title": "tech asks you in #j-212",
-      "body": "Which cache size?",
-      "tag": "ask/j-212/12",
-      "link": "duck://local/chat/j-212/12",
-      "kind": "Notice",
-      "until": 0,
-      "end_link": "",
-      "attention": true,
       "answers": [
         {
           "key": "pick:0",
@@ -2126,108 +2119,113 @@
           "label": "Answer…",
           "typed": true
         }
-      ]
-    },
-    "reply": "Banner"
-  },
-  {
-    "kind": "notify.answered",
-    "request": null,
-    "reply": {
+      ],
+      "attention": true,
+      "body": "Which cache size?",
+      "end_link": "",
+      "kind": "Notice",
+      "link": "duck://local/chat/j-212/12",
       "tag": "ask/j-212/12",
-      "key": "words",
-      "text": "256 MB"
+      "title": "tech asks you in #j-212",
+      "until": 0
     }
   },
   {
+    "kind": "notify.answered",
+    "reply": {
+      "key": "words",
+      "tag": "ask/j-212/12",
+      "text": "256 MB"
+    },
+    "request": null
+  },
+  {
     "kind": "store.get",
-    "request": "reads/alice",
     "reply": [
       1,
       2
+    ],
+    "request": "reads/alice"
+  },
+  {
+    "kind": "store.set",
+    "reply": null,
+    "request": [
+      "reads/alice",
+      null
     ]
   },
   {
     "kind": "store.set",
-    "request": [
-      "reads/alice",
-      null
-    ],
-    "reply": null
-  },
-  {
-    "kind": "store.set",
+    "reply": null,
     "request": [
       "reads/alice",
       [
         1,
         2
       ]
-    ],
-    "reply": null
+    ]
   },
   {
     "kind": "notify.seen",
-    "request": "#design",
-    "reply": null
+    "reply": null,
+    "request": "#design"
   },
   {
     "kind": "notify.needs",
+    "reply": null,
     "request": {
       "items": [
         {
-          "key": "ask/57",
-          "title": "tech asks: Which cache size?",
-          "body": "Going with 128 MB unless you pick",
-          "link": "duck://local/chat/j-212/12",
-          "opened_at": 1700000000,
-          "waits_on": 21,
           "also_closes": [
             17
-          ]
+          ],
+          "body": "Going with 128 MB unless you pick",
+          "key": "ask/57",
+          "link": "duck://local/chat/j-212/12",
+          "opened_at": 1700000000,
+          "title": "tech asks: Which cache size?",
+          "waits_on": 21
         }
       ]
-    },
-    "reply": null
+    }
   },
   {
     "kind": "notify.needs",
+    "reply": null,
     "request": {
       "items": []
-    },
-    "reply": null
+    }
   },
   {
     "kind": "store.changes",
-    "request": null,
-    "reply": "reads/alice"
+    "reply": "reads/alice",
+    "request": null
   },
   {
     "kind": "store.list",
-    "request": "rooms/",
     "reply": [
       "rooms/collapsed"
-    ]
+    ],
+    "request": "rooms/"
   },
   {
     "kind": "host.showing",
-    "request": "general",
-    "reply": null
+    "reply": null,
+    "request": "general"
   },
   {
     "kind": "host.screen",
-    "request": null,
     "reply": [
       "dm-3-5",
       "general"
-    ]
+    ],
+    "request": null
   },
   {
     "kind": "chain.heads",
-    "request": null,
     "reply": {
       "height": 9,
-      "time": 1,
       "id": [
         4,
         4,
@@ -2261,20 +2259,14 @@
         4,
         4,
         4
-      ]
-    }
+      ],
+      "time": 1
+    },
+    "request": null
   },
   {
     "kind": "program.describe",
-    "request": [
-      "chat",
-      [
-        1,
-        2
-      ]
-    ],
     "reply": {
-      "title": "Post in #design",
       "fields": [
         {
           "label": "from",
@@ -2303,20 +2295,20 @@
             ]
           }
         }
-      ]
-    }
-  },
-  {
-    "kind": "program.describe",
+      ],
+      "title": "Post in #design"
+    },
     "request": [
       "chat",
       [
         1,
         2
       ]
-    ],
+    ]
+  },
+  {
+    "kind": "program.describe",
     "reply": {
-      "title": "Post in #design",
       "fields": [
         {
           "label": "from",
@@ -2445,186 +2437,193 @@
           "label": "quantity",
           "value": {
             "Amount": {
-              "value": 1000,
-              "decimals": 2
+              "decimals": 2,
+              "value": 1000
             }
           }
         }
+      ],
+      "title": "Post in #design"
+    },
+    "request": [
+      "chat",
+      [
+        1,
+        2
       ]
-    }
+    ]
   },
   {
     "kind": "program.describe",
+    "reply": null,
     "request": [
       "chat",
       [
         3
       ]
-    ],
-    "reply": null
+    ]
   },
   {
     "kind": "live.publish",
+    "reply": "Waiting",
     "request": {
-      "track": {
-        "room": "lobby",
-        "name": "presence/3"
-      },
       "mode": "Datagram",
-      "priority": 128
-    },
-    "reply": "Waiting"
-  },
-  {
-    "kind": "live.publish",
-    "request": {
+      "priority": 128,
       "track": {
-        "room": "lobby",
-        "name": "presence/3"
-      },
-      "mode": "Datagram",
-      "priority": 128
-    },
-    "reply": {
-      "Subscribers": 2
+        "name": "presence/3",
+        "room": "lobby"
+      }
     }
   },
   {
     "kind": "live.publish",
-    "request": {
-      "track": {
-        "room": "lobby",
-        "name": "doc"
-      },
-      "mode": "Stream",
-      "priority": 128
+    "reply": {
+      "Subscribers": 2
     },
+    "request": {
+      "mode": "Datagram",
+      "priority": 128,
+      "track": {
+        "name": "presence/3",
+        "room": "lobby"
+      }
+    }
+  },
+  {
+    "kind": "live.publish",
     "reply": {
       "Cut": {
         "group": 4
+      }
+    },
+    "request": {
+      "mode": "Stream",
+      "priority": 128,
+      "track": {
+        "name": "doc",
+        "room": "lobby"
       }
     }
   },
   {
     "kind": "live.send",
+    "reply": null,
     "request": {
-      "track": {
-        "room": "lobby",
-        "name": "doc"
-      },
-      "group": 4,
-      "object": 0,
       "body": [
         1,
         2
       ],
-      "end": true
-    },
-    "reply": null
-  },
-  {
-    "kind": "live.subscribe",
-    "request": {
+      "end": true,
+      "group": 4,
+      "object": 0,
       "track": {
-        "room": "lobby",
-        "name": "doc"
-      },
-      "from": "Latest"
-    },
-    "reply": "Waiting"
-  },
-  {
-    "kind": "live.subscribe",
-    "request": {
-      "track": {
-        "room": "lobby",
-        "name": "doc"
-      },
-      "from": "Latest"
-    },
-    "reply": {
-      "Opened": {
-        "by": 3,
-        "mode": "Stream",
-        "latest": 4
+        "name": "doc",
+        "room": "lobby"
       }
     }
   },
   {
     "kind": "live.subscribe",
+    "reply": "Waiting",
     "request": {
+      "from": "Latest",
       "track": {
-        "room": "lobby",
-        "name": "presence/3"
-      },
-      "from": "Next"
-    },
-    "reply": {
-      "Opened": {
-        "by": 3,
-        "mode": "Datagram",
-        "latest": null
+        "name": "doc",
+        "room": "lobby"
       }
     }
   },
   {
     "kind": "live.subscribe",
-    "request": {
-      "track": {
-        "room": "lobby",
-        "name": "doc"
-      },
-      "from": "Latest"
+    "reply": {
+      "Opened": {
+        "by": 3,
+        "latest": 4,
+        "mode": "Stream"
+      }
     },
+    "request": {
+      "from": "Latest",
+      "track": {
+        "name": "doc",
+        "room": "lobby"
+      }
+    }
+  },
+  {
+    "kind": "live.subscribe",
+    "reply": {
+      "Opened": {
+        "by": 3,
+        "latest": null,
+        "mode": "Datagram"
+      }
+    },
+    "request": {
+      "from": "Next",
+      "track": {
+        "name": "presence/3",
+        "room": "lobby"
+      }
+    }
+  },
+  {
+    "kind": "live.subscribe",
     "reply": {
       "Object": {
-        "group": 4,
-        "object": 1,
         "body": [
           7
-        ]
+        ],
+        "group": 4,
+        "object": 1
+      }
+    },
+    "request": {
+      "from": "Latest",
+      "track": {
+        "name": "doc",
+        "room": "lobby"
       }
     }
   },
   {
     "kind": "live.subscribe",
-    "request": {
-      "track": {
-        "room": "lobby",
-        "name": "doc"
-      },
-      "from": "Latest"
-    },
     "reply": {
       "GroupEnd": {
-        "group": 4,
-        "complete": false
+        "complete": false,
+        "group": 4
+      }
+    },
+    "request": {
+      "from": "Latest",
+      "track": {
+        "name": "doc",
+        "room": "lobby"
       }
     }
   },
   {
     "kind": "live.tracks",
-    "request": "lobby",
-    "reply": "Waiting"
+    "reply": "Waiting",
+    "request": "lobby"
   },
   {
     "kind": "live.tracks",
-    "request": "lobby",
     "reply": {
       "Announce": {
-        "name": "presence/3",
         "by": 3,
         "mode": "Datagram",
+        "name": "presence/3",
         "up": true
       }
-    }
+    },
+    "request": "lobby"
   },
   {
     "kind": "session.watch",
-    "request": "plaza",
     "reply": {
       "Reset": {
-        "tick": 4,
+        "at_micros": 1000,
         "state": [
           {
             "key": [
@@ -2638,16 +2637,16 @@
             ]
           }
         ],
-        "at_micros": 1000
+        "tick": 4
       }
-    }
+    },
+    "request": "plaza"
   },
   {
     "kind": "session.watch",
-    "request": "plaza",
     "reply": {
       "Tick": {
-        "tick": 9,
+        "at_micros": 2000,
         "inputs": [
           {
             "account": 5,
@@ -2657,16 +2656,16 @@
             "account": 5,
             "event": {
               "Sent": {
-                "seq": 3,
+                "body": [
+                  1
+                ],
                 "key": [
                   7,
                   7,
                   7,
                   7
                 ],
-                "body": [
-                  1
-                ]
+                "seq": 3
               }
             }
           },
@@ -2675,6 +2674,7 @@
             "event": "Left"
           }
         ],
+        "tick": 9,
         "writes": [
           {
             "key": [
@@ -2694,34 +2694,27 @@
             ],
             "value": null
           }
-        ],
-        "at_micros": 2000
+        ]
       }
-    }
+    },
+    "request": "plaza"
   },
   {
     "kind": "session.watch",
-    "request": "plaza",
     "reply": {
       "Rejected": {
         "reason": "bad_signature"
       }
-    }
+    },
+    "request": "plaza"
   },
   {
     "kind": "session.watch",
-    "request": "plaza",
-    "reply": "Reopening"
+    "reply": "Reopening",
+    "request": "plaza"
   },
   {
     "kind": "session.send",
-    "request": {
-      "room": "plaza",
-      "body": [
-        1,
-        0
-      ]
-    },
     "reply": {
       "key": [
         7,
@@ -2730,119 +2723,350 @@
         7
       ],
       "seq": 3
+    },
+    "request": {
+      "body": [
+        1,
+        0
+      ],
+      "room": "plaza"
     }
   },
   {
     "kind": "program.watch",
-    "request": [
-      7,
-      "q"
-    ],
     "reply": [
       1,
       2,
       3
+    ],
+    "request": [
+      7,
+      "q"
     ]
   },
   {
     "kind": "program.watch",
+    "reply": null,
     "request": [
       7,
       "q"
-    ],
-    "reply": null
+    ]
   },
   {
     "kind": "chain.traffic",
-    "request": {
-      "halo_after": null,
-      "halo_limit": 0,
-      "peer_after": null,
-      "peer_limit": 0,
-      "egress_after": null,
-      "egress_limit": 0
-    },
     "reply": {
-      "node_key": [
-        2
-      ],
-      "observed_at_ms": 1000,
-      "node_started_at_ms": 100,
-      "node_started_at_height": 1,
-      "tip_height": 9,
+      "blobs": {
+        "fetching": {
+          "cancelled": 7,
+          "completed": 3,
+          "failed": 5,
+          "in_flight": 2,
+          "started": 1,
+          "superseded": 6,
+          "unserved": 4
+        },
+        "serving": {
+          "cancelled": 7,
+          "completed": 3,
+          "failed": 5,
+          "in_flight": 2,
+          "started": 1,
+          "superseded": 6,
+          "unserved": 4
+        }
+      },
+      "egress": {
+        "next": null,
+        "rows": [],
+        "total": {
+          "bytes_received": 10,
+          "bytes_sent": 9,
+          "cancelled": 6,
+          "client_errors": 7,
+          "completed": 4,
+          "failed": 5,
+          "in_flight": 2,
+          "requests": 1,
+          "response_heads": 3,
+          "server_errors": 8
+        }
+      },
       "halo": {
+        "next": null,
+        "rows": [],
         "total": {
           "bytes_received": 1,
           "bytes_sent": 2,
-          "streams_opened": 3,
-          "streams_active": 4,
+          "datagram_failures": 10,
+          "datagrams_dropped": 11,
           "datagrams_received": 5,
           "datagrams_sent": 6,
           "open_failures": 7,
           "read_failures": 8,
-          "write_failures": 9,
-          "datagram_failures": 10,
-          "datagrams_dropped": 11
-        },
-        "rows": [],
-        "next": null
-      },
-      "peers": {
-        "total": 4,
-        "rows": [],
-        "next": null
-      },
-      "blobs": {
-        "fetching": {
-          "started": 1,
-          "in_flight": 2,
-          "completed": 3,
-          "unserved": 4,
-          "failed": 5,
-          "superseded": 6,
-          "cancelled": 7
-        },
-        "serving": {
-          "started": 1,
-          "in_flight": 2,
-          "completed": 3,
-          "unserved": 4,
-          "failed": 5,
-          "superseded": 6,
-          "cancelled": 7
+          "streams_active": 4,
+          "streams_opened": 3,
+          "write_failures": 9
         }
       },
       "http": {
-        "requests": 1,
-        "in_flight": 2,
-        "response_heads": 3,
-        "client_errors": 4,
-        "server_errors": 5,
-        "completed": 6,
         "body_errors": 7,
-        "cancelled": 8
+        "cancelled": 8,
+        "client_errors": 4,
+        "completed": 6,
+        "in_flight": 2,
+        "requests": 1,
+        "response_heads": 3,
+        "server_errors": 5
       },
-      "egress": {
-        "total": {
-          "requests": 1,
-          "in_flight": 2,
-          "response_heads": 3,
-          "completed": 4,
-          "failed": 5,
-          "cancelled": 6,
-          "client_errors": 7,
-          "server_errors": 8,
-          "bytes_sent": 9,
-          "bytes_received": 10
-        },
+      "node_key": [
+        2
+      ],
+      "node_started_at_height": 1,
+      "node_started_at_ms": 100,
+      "observed_at_ms": 1000,
+      "peers": {
+        "next": null,
         "rows": [],
-        "next": null
-      }
+        "total": 4
+      },
+      "tip_height": 9
+    },
+    "request": {
+      "egress_after": null,
+      "egress_limit": 0,
+      "halo_after": null,
+      "halo_limit": 0,
+      "peer_after": null,
+      "peer_limit": 0
     }
   },
   {
     "kind": "chain.traffic",
+    "reply": {
+      "blobs": {
+        "fetching": {
+          "cancelled": 7,
+          "completed": 3,
+          "failed": 5,
+          "in_flight": 2,
+          "started": 1,
+          "superseded": 6,
+          "unserved": 4
+        },
+        "serving": {
+          "cancelled": 7,
+          "completed": 3,
+          "failed": 5,
+          "in_flight": 2,
+          "started": 1,
+          "superseded": 6,
+          "unserved": 4
+        }
+      },
+      "egress": {
+        "next": "other",
+        "rows": [
+          {
+            "counts": {
+              "bytes_received": 10,
+              "bytes_sent": 9,
+              "cancelled": 6,
+              "client_errors": 7,
+              "completed": 4,
+              "failed": 5,
+              "in_flight": 2,
+              "requests": 1,
+              "response_heads": 3,
+              "server_errors": 8
+            },
+            "service": "beta"
+          },
+          {
+            "counts": {
+              "bytes_received": 10,
+              "bytes_sent": 9,
+              "cancelled": 6,
+              "client_errors": 7,
+              "completed": 4,
+              "failed": 5,
+              "in_flight": 2,
+              "requests": 1,
+              "response_heads": 3,
+              "server_errors": 8
+            },
+            "service": "gamma"
+          },
+          {
+            "counts": {
+              "bytes_received": 10,
+              "bytes_sent": 9,
+              "cancelled": 6,
+              "client_errors": 7,
+              "completed": 4,
+              "failed": 5,
+              "in_flight": 2,
+              "requests": 1,
+              "response_heads": 3,
+              "server_errors": 8
+            },
+            "service": "node"
+          },
+          {
+            "counts": {
+              "bytes_received": 10,
+              "bytes_sent": 9,
+              "cancelled": 6,
+              "client_errors": 7,
+              "completed": 4,
+              "failed": 5,
+              "in_flight": 2,
+              "requests": 1,
+              "response_heads": 3,
+              "server_errors": 8
+            },
+            "service": "other"
+          }
+        ],
+        "total": {
+          "bytes_received": 10,
+          "bytes_sent": 9,
+          "cancelled": 6,
+          "client_errors": 7,
+          "completed": 4,
+          "failed": 5,
+          "in_flight": 2,
+          "requests": 1,
+          "response_heads": 3,
+          "server_errors": 8
+        }
+      },
+      "halo": {
+        "next": {
+          "lane": "blocks",
+          "peer": [
+            4
+          ]
+        },
+        "rows": [
+          {
+            "counts": {
+              "bytes_received": 1,
+              "bytes_sent": 2,
+              "datagram_failures": 10,
+              "datagrams_dropped": 11,
+              "datagrams_received": 5,
+              "datagrams_sent": 6,
+              "open_failures": 7,
+              "read_failures": 8,
+              "streams_active": 4,
+              "streams_opened": 3,
+              "write_failures": 9
+            },
+            "key": {
+              "lane": "blocks",
+              "peer": [
+                3
+              ]
+            }
+          },
+          {
+            "counts": {
+              "bytes_received": 1,
+              "bytes_sent": 2,
+              "datagram_failures": 10,
+              "datagrams_dropped": 11,
+              "datagrams_received": 5,
+              "datagrams_sent": 6,
+              "open_failures": 7,
+              "read_failures": 8,
+              "streams_active": 4,
+              "streams_opened": 3,
+              "write_failures": 9
+            },
+            "key": {
+              "lane": "blocks",
+              "peer": [
+                4
+              ]
+            }
+          }
+        ],
+        "total": {
+          "bytes_received": 1,
+          "bytes_sent": 2,
+          "datagram_failures": 10,
+          "datagrams_dropped": 11,
+          "datagrams_received": 5,
+          "datagrams_sent": 6,
+          "open_failures": 7,
+          "read_failures": 8,
+          "streams_active": 4,
+          "streams_opened": 3,
+          "write_failures": 9
+        }
+      },
+      "http": {
+        "body_errors": 7,
+        "cancelled": 8,
+        "client_errors": 4,
+        "completed": 6,
+        "in_flight": 2,
+        "requests": 1,
+        "response_heads": 3,
+        "server_errors": 5
+      },
+      "node_key": [
+        2
+      ],
+      "node_started_at_height": 1,
+      "node_started_at_ms": 100,
+      "observed_at_ms": 1000,
+      "peers": {
+        "next": [
+          4
+        ],
+        "rows": [
+          {
+            "local": true,
+            "paths": [],
+            "status": {
+              "key": [
+                2
+              ],
+              "signed": null
+            }
+          },
+          {
+            "local": false,
+            "paths": [
+              "Direct",
+              "Relayed"
+            ],
+            "status": {
+              "key": [
+                3
+              ],
+              "signed": 8
+            }
+          },
+          {
+            "local": false,
+            "paths": null,
+            "status": {
+              "key": [
+                4
+              ],
+              "signed": null
+            }
+          }
+        ],
+        "total": 4
+      },
+      "tip_height": 9
+    },
     "request": {
+      "egress_after": "alpha",
+      "egress_limit": 4,
       "halo_after": {
         "lane": "blocks",
         "peer": [
@@ -2853,449 +3077,265 @@
       "peer_after": [
         1
       ],
-      "peer_limit": 3,
-      "egress_after": "alpha",
-      "egress_limit": 4
-    },
-    "reply": {
-      "node_key": [
-        2
-      ],
-      "observed_at_ms": 1000,
-      "node_started_at_ms": 100,
-      "node_started_at_height": 1,
-      "tip_height": 9,
-      "halo": {
-        "total": {
-          "bytes_received": 1,
-          "bytes_sent": 2,
-          "streams_opened": 3,
-          "streams_active": 4,
-          "datagrams_received": 5,
-          "datagrams_sent": 6,
-          "open_failures": 7,
-          "read_failures": 8,
-          "write_failures": 9,
-          "datagram_failures": 10,
-          "datagrams_dropped": 11
-        },
-        "rows": [
-          {
-            "key": {
-              "lane": "blocks",
-              "peer": [
-                3
-              ]
-            },
-            "counts": {
-              "bytes_received": 1,
-              "bytes_sent": 2,
-              "streams_opened": 3,
-              "streams_active": 4,
-              "datagrams_received": 5,
-              "datagrams_sent": 6,
-              "open_failures": 7,
-              "read_failures": 8,
-              "write_failures": 9,
-              "datagram_failures": 10,
-              "datagrams_dropped": 11
-            }
-          },
-          {
-            "key": {
-              "lane": "blocks",
-              "peer": [
-                4
-              ]
-            },
-            "counts": {
-              "bytes_received": 1,
-              "bytes_sent": 2,
-              "streams_opened": 3,
-              "streams_active": 4,
-              "datagrams_received": 5,
-              "datagrams_sent": 6,
-              "open_failures": 7,
-              "read_failures": 8,
-              "write_failures": 9,
-              "datagram_failures": 10,
-              "datagrams_dropped": 11
-            }
-          }
-        ],
-        "next": {
-          "lane": "blocks",
-          "peer": [
-            4
-          ]
-        }
-      },
-      "peers": {
-        "total": 4,
-        "rows": [
-          {
-            "status": {
-              "key": [
-                2
-              ],
-              "signed": null
-            },
-            "local": true,
-            "paths": []
-          },
-          {
-            "status": {
-              "key": [
-                3
-              ],
-              "signed": 8
-            },
-            "local": false,
-            "paths": [
-              "Direct",
-              "Relayed"
-            ]
-          },
-          {
-            "status": {
-              "key": [
-                4
-              ],
-              "signed": null
-            },
-            "local": false,
-            "paths": null
-          }
-        ],
-        "next": [
-          4
-        ]
-      },
-      "blobs": {
-        "fetching": {
-          "started": 1,
-          "in_flight": 2,
-          "completed": 3,
-          "unserved": 4,
-          "failed": 5,
-          "superseded": 6,
-          "cancelled": 7
-        },
-        "serving": {
-          "started": 1,
-          "in_flight": 2,
-          "completed": 3,
-          "unserved": 4,
-          "failed": 5,
-          "superseded": 6,
-          "cancelled": 7
-        }
-      },
-      "http": {
-        "requests": 1,
-        "in_flight": 2,
-        "response_heads": 3,
-        "client_errors": 4,
-        "server_errors": 5,
-        "completed": 6,
-        "body_errors": 7,
-        "cancelled": 8
-      },
-      "egress": {
-        "total": {
-          "requests": 1,
-          "in_flight": 2,
-          "response_heads": 3,
-          "completed": 4,
-          "failed": 5,
-          "cancelled": 6,
-          "client_errors": 7,
-          "server_errors": 8,
-          "bytes_sent": 9,
-          "bytes_received": 10
-        },
-        "rows": [
-          {
-            "service": "beta",
-            "counts": {
-              "requests": 1,
-              "in_flight": 2,
-              "response_heads": 3,
-              "completed": 4,
-              "failed": 5,
-              "cancelled": 6,
-              "client_errors": 7,
-              "server_errors": 8,
-              "bytes_sent": 9,
-              "bytes_received": 10
-            }
-          },
-          {
-            "service": "gamma",
-            "counts": {
-              "requests": 1,
-              "in_flight": 2,
-              "response_heads": 3,
-              "completed": 4,
-              "failed": 5,
-              "cancelled": 6,
-              "client_errors": 7,
-              "server_errors": 8,
-              "bytes_sent": 9,
-              "bytes_received": 10
-            }
-          },
-          {
-            "service": "node",
-            "counts": {
-              "requests": 1,
-              "in_flight": 2,
-              "response_heads": 3,
-              "completed": 4,
-              "failed": 5,
-              "cancelled": 6,
-              "client_errors": 7,
-              "server_errors": 8,
-              "bytes_sent": 9,
-              "bytes_received": 10
-            }
-          },
-          {
-            "service": "other",
-            "counts": {
-              "requests": 1,
-              "in_flight": 2,
-              "response_heads": 3,
-              "completed": 4,
-              "failed": 5,
-              "cancelled": 6,
-              "client_errors": 7,
-              "server_errors": 8,
-              "bytes_sent": 9,
-              "bytes_received": 10
-            }
-          }
-        ],
-        "next": "other"
-      }
+      "peer_limit": 3
     }
   },
   {
     "kind": "chain.storage",
+    "reply": {
+      "blobs": {
+        "dead_bytes": 4,
+        "framed_bytes": 7,
+        "framed_files": 6,
+        "live_bytes": 3,
+        "records": 5,
+        "segment_bytes": 2,
+        "segments": 1
+      },
+      "disk": null,
+      "namespaces": {
+        "next": null,
+        "rows": [],
+        "total": 7
+      },
+      "node_key": [
+        2
+      ],
+      "observed_at_ms": 1000,
+      "tip_height": 9,
+      "workspace": [
+        {
+          "allocated_bytes": 120,
+          "name": "blobs"
+        },
+        {
+          "allocated_bytes": null,
+          "name": "state"
+        }
+      ]
+    },
     "request": {
       "namespace_after": null,
       "namespace_limit": 0
-    },
-    "reply": {
-      "node_key": [
-        2
-      ],
-      "observed_at_ms": 1000,
-      "tip_height": 9,
-      "disk": null,
-      "workspace": [
-        {
-          "name": "blobs",
-          "allocated_bytes": 120
-        },
-        {
-          "name": "state",
-          "allocated_bytes": null
-        }
-      ],
-      "blobs": {
-        "segments": 1,
-        "segment_bytes": 2,
-        "live_bytes": 3,
-        "dead_bytes": 4,
-        "records": 5,
-        "framed_files": 6,
-        "framed_bytes": 7
-      },
-      "namespaces": {
-        "total": 7,
-        "rows": [],
-        "next": null
-      }
     }
   },
   {
     "kind": "chain.storage",
-    "request": {
-      "namespace_after": "blobs",
-      "namespace_limit": 2
-    },
     "reply": {
-      "node_key": [
-        2
-      ],
-      "observed_at_ms": 1000,
-      "tip_height": 9,
-      "disk": {
-        "total_bytes": 900,
-        "free_bytes": 400,
-        "available_bytes": 300
-      },
-      "workspace": [
-        {
-          "name": "blobs",
-          "allocated_bytes": 120
-        },
-        {
-          "name": "state",
-          "allocated_bytes": 80
-        }
-      ],
       "blobs": {
-        "segments": 1,
-        "segment_bytes": 2,
-        "live_bytes": 3,
         "dead_bytes": 4,
-        "records": 5,
+        "framed_bytes": 7,
         "framed_files": 6,
-        "framed_bytes": 7
+        "live_bytes": 3,
+        "records": 5,
+        "segment_bytes": 2,
+        "segments": 1
+      },
+      "disk": {
+        "available_bytes": 300,
+        "free_bytes": 400,
+        "total_bytes": 900
       },
       "namespaces": {
-        "total": 7,
+        "next": "chat",
         "rows": [
           {
+            "key_bytes": 24,
+            "keys": 3,
             "namespace": "blobs",
             "programs": [],
-            "keys": 3,
-            "key_bytes": 24,
             "value_bytes": 120
           },
           {
+            "key_bytes": 96,
+            "keys": 12,
             "namespace": "chat",
             "programs": [
               "chat",
               "chat-v2"
             ],
-            "keys": 12,
-            "key_bytes": 96,
             "value_bytes": 480
           }
         ],
-        "next": "chat"
-      }
-    }
-  },
-  {
-    "kind": "chain.slow_blocks",
-    "request": {
-      "since": 0,
-      "before": null,
-      "limit": 0
-    },
-    "reply": {
-      "observed_at_ms": 0,
-      "node_started_at_ms": 0,
-      "node_started_at_height": 0,
-      "tip_height": 0,
-      "block_time_ms": 0,
-      "oldest_remembered": null,
-      "blocks": [],
-      "next_before": null
-    }
-  },
-  {
-    "kind": "chain.slow_blocks",
-    "request": {
-      "since": 2,
-      "before": 10,
-      "limit": 3
-    },
-    "reply": {
+        "total": 7
+      },
+      "node_key": [
+        2
+      ],
       "observed_at_ms": 1000,
-      "node_started_at_ms": 1,
-      "node_started_at_height": 1,
-      "tip_height": 12,
+      "tip_height": 9,
+      "workspace": [
+        {
+          "allocated_bytes": 120,
+          "name": "blobs"
+        },
+        {
+          "allocated_bytes": 80,
+          "name": "state"
+        }
+      ]
+    },
+    "request": {
+      "namespace_after": "blobs",
+      "namespace_limit": 2
+    }
+  },
+  {
+    "kind": "chain.catalog",
+    "reply": {
+      "next": "ducktape-industries/town",
+      "offered": [
+        {
+          "code": "sha256:abababababababababababababababababababababababababababababababab",
+          "code_len": 9,
+          "founded": false,
+          "id": "ducktape-industries/town",
+          "needed_by": [],
+          "needs": [
+            "ducktape-industries/sessions"
+          ],
+          "params": [
+            1,
+            2
+          ],
+          "required": false,
+          "roles": [],
+          "summary": "A field everyone walks",
+          "title": "Town",
+          "view": false
+        }
+      ]
+    },
+    "request": {
+      "after": "chat",
+      "limit": 2
+    }
+  },
+  {
+    "kind": "op.catalog_put",
+    "reply": null,
+    "request": {
+      "codes": [
+        {
+          "code": "sha256:0707070707070707070707070707070707070707070707070707070707070707",
+          "len": 9
+        }
+      ]
+    }
+  },
+  {
+    "kind": "chain.slow_blocks",
+    "reply": {
+      "block_time_ms": 0,
+      "blocks": [],
+      "next_before": null,
+      "node_started_at_height": 0,
+      "node_started_at_ms": 0,
+      "observed_at_ms": 0,
+      "oldest_remembered": null,
+      "tip_height": 0
+    },
+    "request": {
+      "before": null,
+      "limit": 0,
+      "since": 0
+    }
+  },
+  {
+    "kind": "chain.slow_blocks",
+    "reply": {
       "block_time_ms": 50,
-      "oldest_remembered": 3,
       "blocks": [
         {
-          "height": 9,
-          "total_ms": 300,
           "behind_ms": 0,
           "commands": 0,
           "commands_ms": 0,
-          "executing_ms": 0,
+          "commit_step": {
+            "ms": 50,
+            "program": "chat",
+            "step": "merkleize"
+          },
           "committing_ms": 0,
-          "verifying_ms": 0,
-          "publishing_ms": 0,
-          "recording_ms": 0,
-          "proposer_ms": 0,
+          "executing_ms": 0,
+          "height": 9,
           "history_ms": 0,
+          "proposer_ms": 0,
+          "publishing_ms": 0,
           "receipting_ms": 0,
+          "recording_ms": 0,
           "seating_ms": 0,
-          "snapshot_ms": 0,
           "slowest": {
             "ms": 100,
-            "program": "chat",
             "position": 1,
+            "program": "chat",
             "tx": "abcd"
           },
-          "commit_step": {
-            "step": "merkleize",
-            "program": "chat",
-            "ms": 50
-          }
+          "snapshot_ms": 0,
+          "total_ms": 300,
+          "verifying_ms": 0
         },
         {
+          "behind_ms": 0,
+          "commands": 0,
+          "commands_ms": 0,
+          "commit_step": null,
+          "committing_ms": 0,
+          "executing_ms": 0,
           "height": 8,
-          "total_ms": 200,
-          "behind_ms": 0,
-          "commands": 0,
-          "commands_ms": 0,
-          "executing_ms": 0,
-          "committing_ms": 0,
-          "verifying_ms": 0,
-          "publishing_ms": 0,
-          "recording_ms": 0,
-          "proposer_ms": 0,
           "history_ms": 0,
+          "proposer_ms": 0,
+          "publishing_ms": 0,
           "receipting_ms": 0,
+          "recording_ms": 0,
           "seating_ms": 0,
-          "snapshot_ms": 0,
           "slowest": null,
-          "commit_step": null
+          "snapshot_ms": 0,
+          "total_ms": 200,
+          "verifying_ms": 0
         },
         {
-          "height": 7,
-          "total_ms": 80,
           "behind_ms": 0,
           "commands": 0,
           "commands_ms": 0,
-          "executing_ms": 0,
-          "committing_ms": 0,
-          "verifying_ms": 0,
-          "publishing_ms": 0,
-          "recording_ms": 0,
-          "proposer_ms": 0,
-          "history_ms": 0,
-          "receipting_ms": 0,
-          "seating_ms": 0,
-          "snapshot_ms": 0,
-          "slowest": null,
           "commit_step": {
-            "step": "sync",
+            "ms": 20,
             "program": null,
-            "ms": 20
-          }
+            "step": "sync"
+          },
+          "committing_ms": 0,
+          "executing_ms": 0,
+          "height": 7,
+          "history_ms": 0,
+          "proposer_ms": 0,
+          "publishing_ms": 0,
+          "receipting_ms": 0,
+          "recording_ms": 0,
+          "seating_ms": 0,
+          "slowest": null,
+          "snapshot_ms": 0,
+          "total_ms": 80,
+          "verifying_ms": 0
         }
       ],
-      "next_before": 7
+      "next_before": 7,
+      "node_started_at_height": 1,
+      "node_started_at_ms": 1,
+      "observed_at_ms": 1000,
+      "oldest_remembered": 3,
+      "tip_height": 12
+    },
+    "request": {
+      "before": 10,
+      "limit": 3,
+      "since": 2
     }
   },
   {
     "kind": "chain.facts",
-    "request": {
-      "before": 10,
-      "limit": 2
-    },
     "reply": {
       "blocks": [
         {
+          "epoch": 0,
           "height": 9,
           "id": [
             4,
@@ -3365,8 +3405,6 @@
             5,
             5
           ],
-          "time": 1,
-          "epoch": 0,
           "proposer": [
             6,
             6,
@@ -3401,227 +3439,156 @@
             6,
             6
           ],
+          "time": 1,
           "txs": 3
         }
       ],
       "listed_from": 0
+    },
+    "request": {
+      "before": 10,
+      "limit": 2
     }
   },
   {
     "kind": "chain.txs",
+    "reply": {
+      "next": {
+        "height": 9,
+        "position": 1
+      },
+      "txs": [
+        {
+          "anchor": {
+            "height": 8,
+            "id": [
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3,
+              3
+            ]
+          },
+          "applied": false,
+          "hash": [
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7
+          ],
+          "height": 9,
+          "position": 1,
+          "signer": [
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
+          "size": 1,
+          "target": "chat",
+          "time": 1
+        }
+      ]
+    },
     "request": {
       "before": {
         "height": 9,
         "position": 2
       },
+      "limit": 1,
       "oldest": 0,
-      "target": "chat",
-      "limit": 1
-    },
-    "reply": {
-      "txs": [
-        {
-          "height": 9,
-          "position": 1,
-          "time": 1,
-          "hash": [
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7
-          ],
-          "signer": [
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8
-          ],
-          "anchor": {
-            "height": 8,
-            "id": [
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3,
-              3
-            ]
-          },
-          "target": "chat",
-          "size": 1,
-          "applied": false
-        }
-      ],
-      "next": {
-        "height": 9,
-        "position": 1
-      }
+      "target": "chat"
     }
   },
   {
     "kind": "chain.txs",
-    "request": {
-      "before": null,
-      "oldest": 9,
-      "target": null,
-      "limit": 1
-    },
     "reply": {
+      "next": null,
       "txs": [
         {
-          "height": 9,
-          "position": 0,
-          "time": 1,
-          "hash": [
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7,
-            7
-          ],
-          "signer": [
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8,
-            8
-          ],
           "anchor": {
             "height": 8,
             "id": [
@@ -3659,25 +3626,96 @@
               3
             ]
           },
-          "target": "chat",
+          "applied": null,
+          "hash": [
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7,
+            7
+          ],
+          "height": 9,
+          "position": 0,
+          "signer": [
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8,
+            8
+          ],
           "size": 1,
-          "applied": null
+          "target": "chat",
+          "time": 1
         }
-      ],
-      "next": null
+      ]
+    },
+    "request": {
+      "before": null,
+      "limit": 1,
+      "oldest": 9,
+      "target": null
     }
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -3707,28 +3745,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "None",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -3758,28 +3796,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Blue",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -3809,28 +3847,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Teal",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -3860,28 +3898,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Green",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -3911,28 +3949,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Lime",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -3962,28 +4000,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Amber",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -4013,28 +4051,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Orange",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -4064,28 +4102,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Red",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -4115,28 +4153,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Pink",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -4166,28 +4204,28 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Violet",
-          "width": null
-        }
+          "width": null,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   },
   {
     "kind": "blob.manifest",
-    "request": "sha256:00",
     "reply": {
       "size": 2048,
       "view": {
-        "size": 1024,
         "manifest": {
-          "wire_id": "0123abcd",
-          "name": "Chat",
-          "description": "Rooms and threads.",
           "capabilities": [
             "Chain",
             "Program",
@@ -4217,15 +4255,20 @@
             "Recipient",
             "Session"
           ],
+          "description": "Rooms and threads.",
+          "icon": "icons/chat.svg",
           "min_width": 480,
+          "name": "Chat",
           "targets": [
             "chat"
           ],
-          "icon": "icons/chat.svg",
           "tint": "Blue",
-          "width": 1200
-        }
+          "width": 1200,
+          "wire_id": "0123abcd"
+        },
+        "size": 1024
       }
-    }
+    },
+    "request": "sha256:00"
   }
 ]

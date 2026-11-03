@@ -25,6 +25,7 @@ use crate::WidgetCommand;
 pub use describe::{Description, Field, Value};
 pub use program::Program;
 
+pub mod catalog;
 mod perf;
 mod slow_blocks;
 pub mod storage;
@@ -1766,6 +1767,9 @@ methods! {
     // ids, in a bundle of their own. The answer waits as long as the
     // network takes to hold the bundle.
     OpPut, "op.put", PutBlobs, Putting;
+    /// `op.catalog_put`: the named apps' code put from the node's archive, a blobs put the
+    /// reader's key signs as `op.put`'s; answered once the blobs program holds it.
+    OpCatalogPut, "op.catalog_put", catalog::CatalogPut, ();
     FileRelease, "file.release", Vec<u64>, ();
     FileSave, "file.save", SaveFile, bool;
     ClipboardFiles, "clipboard.files", (), Pasted;
@@ -1807,6 +1811,8 @@ methods! {
     ChainSlowBlocks, "chain.slow_blocks", SlowBlocksAsk, SlowBlocksPage;
     ChainStorage, "chain.storage", storage::StorageAsk, storage::StoragePage;
     ChainTraffic, "chain.traffic", traffic::Ask, traffic::Page;
+    /// `chain.catalog`: a page of the apps the connected node's catalog offers.
+    ChainCatalog, "chain.catalog", catalog::CatalogAsk, catalog::CatalogPage;
     ChainTxs, "chain.txs", TxRange, TxPage;
     FilePreview, "file.preview", PreviewFiles, bool;
     SoundPlay, "sound.play", SaveFile, ();
