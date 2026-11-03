@@ -1224,6 +1224,7 @@ Node enum
     style: U32
     marks: Seq(TypeName("TextMark"))
     edge_claims: Seq(TypeName("EdgeClaim"))
+    conceal: Seq(TypeName("TextConceal"))
   12 Space: Unit
   13 Overlay struct
     id: TypeName("WireRepr")
@@ -1592,6 +1593,12 @@ TextChange struct
   preedit: Option(TypeName("TextRange"))
   tokens: Seq(TypeName("TextToken"))
   marks: Option(Seq(TypeName("TextMark")))
+TextConceal struct
+  span: TypeName("TextRange")
+  hidden: Seq(TypeName("TextHidden"))
+TextHidden struct
+  range: TypeName("TextRange")
+  shown: Str
 TextInput struct
   autocorrect: Bool
   autocapitalize: TypeName("Autocapitalize")

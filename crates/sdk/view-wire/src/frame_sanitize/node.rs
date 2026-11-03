@@ -219,10 +219,12 @@ fn sanitize_fields(
             style,
             marks,
             edge_claims,
+            conceal,
             ..
         } => {
             crate::validate_field(value, *cursor, tokens, claims)?;
             crate::validate_marks(value, marks)?;
+            crate::validate_conceal(value, tokens, conceal)?;
             crate::validate_edge_claims(edge_claims)?;
             walk.style(*style)?;
         }

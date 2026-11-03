@@ -8,13 +8,12 @@ use std::rc::Rc;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{
-    Anchor, AnchoredPositionMode, Deferred, Div, Edges, FontWeight, Point, Stateful, UniformList,
-    wire,
+    Anchor, AnchoredPositionMode, Deferred, Div, Edges, Point, Stateful, UniformList, wire,
 };
 
 // What the composer hears: the host's text moved, a key it claimed went
-// down, or a control was pressed (`bold`, `italic`, `code`, `quote`,
-// `send`, `restore`, `mention:<token>`, `note-whole`, `note-dismiss`).
+// down, or a control was pressed (`bold`, `italic`, `code`, `code-block`, `link`,
+// `quote`, `send`, `restore`, `mention:<token>`, `note-whole`, `note-dismiss`).
 #[derive(Clone, Debug)]
 pub enum Event {
     Changed(wire::TextChange),
@@ -77,34 +76,45 @@ impl Draft {
     }
 }
 
-/// Dresses a mark's sign as what it does: bold, italic, code, quote.
-type Face = fn(Div) -> Div;
+/// Each format control: its tag, which names its icon too, and its label.
+const FORMATS: [(&str, &str); 5] = [
+    ("bold", "Bold"),
+    ("italic", "Italic"),
+    ("code", "Code"),
+    ("link", "Link"),
+    ("quote", "Quote"),
+];
 
 #[derive(IntoElement)]
 struct Mark {
     id: ElementId,
-    sign: SharedString,
+    tag: &'static str,
     label: SharedString,
-    face: Face,
+    pressed: bool,
+    ladder: Ladder,
     on_click: Option<Click>,
 }
 
 impl RenderOnce for Mark {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        let sign = (self.face)(div()).child(self.sign);
+        let (toggled, color) = match self.pressed {
+            true => (view::Toggled::True, theme.foreground),
+            false => (view::Toggled::False, theme.muted),
+        };
         let mut mark = div()
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label)
+            .aria_toggled(toggled)
             .aria_disabled(self.on_click.is_none())
             .flex()
             .items_center()
             .justify_center()
-            .size(design::size::CONTROL)
-            .text_size(design::text::BODY)
-            .text_color(theme.muted)
-            .child(sign);
+            .size(self.ladder.control)
+            .text_color(color)
+            .when(self.pressed, |mark| mark.bg(theme.surface_raised))
+            .child(design::icon(self.tag, self.ladder.icon));
         if let Some(on_click) = self.on_click {
             mark = mark
                 .hover(move |style| style.bg(theme.surface_raised).text_color(theme.foreground))
@@ -266,6 +276,31 @@ pub(crate) fn to_channel<V: 'static>(
         cx.global::<Theme>(),
         toggle,
     )
+}
+
+pub(crate) fn format_bar<V: 'static>(
+    draft: &Draft,
+    key: &str,
+    editable: bool,
+    editor_id: &str,
+    handle: &Handle<V>,
+    cx: &Context<V>,
+    ladder: &Ladder,
+) -> Div {
+    let pressed = draft.formats();
+    let presses = presses(editable, editor_id, handle, cx);
+    let mut bar = div().flex().items_center().gap(px(2.));
+    for (tag, label) in FORMATS {
+        bar = bar.child(Mark {
+            id: ElementId::Name(format!("{key}/{tag}").into()),
+            tag,
+            label: label.into(),
+            pressed: pressed.contains(&tag),
+            ladder: *ladder,
+            on_click: presses.as_ref().map(|presses| picks(presses, tag.into())),
+        });
+    }
+    bar
 }
 
 pub(crate) fn picks(presses: &Presses, tag: String) -> Click {
@@ -531,30 +566,35 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .when(tick.is_some(), |toolbar| toolbar.flex_wrap())
         .items_center()
         .gap(px(2.));
-    let faces: [(&str, &str, &str, Face); 4] = [
-        ("B", "Bold", "bold", |sign| {
-            sign.font_weight(FontWeight::BOLD)
-        }),
-        ("I", "Italic", "italic", |sign| sign.italic()),
-        ("</>", "Code", "code", |sign| {
-            sign.font_family(design::fonts::FAMILY_MONO)
-                .text_size(design::text::CAPTION)
-        }),
-        ("“", "Quote", "quote", |sign| sign.text_size(px(16.))),
-    ];
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
         toolbar = toolbar.child(attach_control(key, attach, cx.global::<Theme>()));
     }
-    for (sign, label, tag, face) in faces {
-        toolbar = toolbar.child(Mark {
-            id: ElementId::Name(format!("{key}/{tag}").into()),
-            sign: sign.into(),
-            label: label.into(),
-            face,
-            on_click: press(editable, tag.into(), &editor_id, &handle, cx),
-        });
-    }
+    let selects = !draft.field.selection().is_empty();
+    let formats = (selects & draft.note.is_empty()).then(|| {
+        let theme = cx.global::<Theme>();
+        format_bar(
+            draft,
+            key,
+            editable,
+            &editor_id,
+            &handle,
+            cx,
+            &design::POINTER,
+        )
+        .id(ElementId::Name(format!("{key}/formats").into()))
+        .role(Role::Toolbar)
+        .aria_label("Format")
+        .absolute()
+        .bottom_full()
+        .left_0()
+        .mb(design::space::XXS)
+        .p(design::space::XXS)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.background)
+        .shadow_md()
+    });
     let sendable = editable && draft.can_send();
     let mut ends = div()
         .flex_grow(1.)
@@ -600,6 +640,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .bg(cx.global::<Theme>().background)
         .pb(design::space::XXS)
         .children(rows)
+        .children(formats)
         .children(notice);
     let theme = *cx.global::<Theme>();
     let column = match attaches {

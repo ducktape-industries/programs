@@ -265,6 +265,66 @@ pub fn carry_marks(marks: &[TextMark], edits: impl IntoIterator<Item = Edit>) ->
     marks
 }
 
+/// Markup over `span` of a field's text: while no end of the selection lies in `span`, its
+/// ends included, the host lays out each hidden range as its `shown` text, and while one
+/// does, as itself. Either way the host draws the markup faint.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextConceal {
+    pub span: TextRange,
+    pub hidden: Vec<TextHidden>,
+}
+
+/// Markup a [`TextConceal`] hides, and what the host draws in its place: nothing when empty.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextHidden {
+    pub range: TextRange,
+    pub shown: String,
+}
+
+impl TextConceal {
+    pub fn revealed_by(&self, selection: TextRange) -> bool {
+        let in_span = |offset: u32| (self.span.start..=self.span.end).contains(&offset);
+        in_span(selection.start) | in_span(selection.end)
+    }
+}
+
+impl Edit {
+    pub fn carry_conceal(self, conceal: &TextConceal) -> Option<TextConceal> {
+        let edits_markup = conceal.hidden.iter().any(|hidden| {
+            (self.range.start < hidden.range.end) & (self.range.end > hidden.range.start)
+        });
+        if edits_markup {
+            return None;
+        }
+        let carried = |range: TextRange| TextRange {
+            start: self.map_after(range.start),
+            end: self.map(range.end),
+        };
+        let span = carried(conceal.span);
+        let hidden = (conceal.hidden.iter())
+            .map(|hidden| TextHidden {
+                range: carried(hidden.range),
+                shown: hidden.shown.clone(),
+            })
+            .collect();
+        (span.start < span.end).then_some(TextConceal { span, hidden })
+    }
+}
+
+pub fn carry_conceal(
+    conceal: &[TextConceal],
+    edits: impl IntoIterator<Item = Edit>,
+) -> Vec<TextConceal> {
+    let mut conceal = conceal.to_vec();
+    for edit in edits {
+        conceal = conceal
+            .iter()
+            .filter_map(|piece| edit.carry_conceal(piece))
+            .collect();
+    }
+    conceal
+}
+
 /// Where the caret must stand for an [`EdgeClaim`] to take its key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Edge {
@@ -315,6 +375,44 @@ pub fn validate_marks(value: &str, marks: &[TextMark]) -> Result<(), &'static st
         }
     }
     Ok(())
+}
+
+pub fn validate_conceal(
+    value: &str,
+    tokens: &[TextToken],
+    conceal: &[TextConceal],
+) -> Result<(), &'static str> {
+    let on_text = |range: TextRange| {
+        (range.start < range.end)
+            & value.is_char_boundary(range.start as usize)
+            & value.is_char_boundary(range.end as usize)
+    };
+    let mut hidden: Vec<TextRange> = Vec::new();
+    for piece in conceal {
+        if !on_text(piece.span) {
+            return Err("concealed span is off its text");
+        }
+        for markup in &piece.hidden {
+            let within =
+                (markup.range.start >= piece.span.start) & (markup.range.end <= piece.span.end);
+            if !(on_text(markup.range) & within) {
+                return Err("concealed markup is off its span");
+            }
+            hidden.push(markup.range);
+        }
+    }
+    let over_a_token = hidden.iter().any(|markup| {
+        (tokens.iter())
+            .any(|token| (markup.start < token.range.end) & (markup.end > token.range.start))
+    });
+    if over_a_token {
+        return Err("concealed markup is over a token");
+    }
+    hidden.sort_by_key(|range| range.start);
+    match hidden.windows(2).any(|pair| pair[1].start < pair[0].end) {
+        true => Err("concealed markup overlaps"),
+        false => Ok(()),
+    }
 }
 
 pub fn validate_edge_claims(claims: &[EdgeClaim]) -> Result<(), &'static str> {
@@ -692,6 +790,90 @@ mod tests {
         assert_eq!(
             validate_marks("ab", &[mark(1, 5, Mark::Code)]),
             Err("field mark is off its text")
+        );
+    }
+
+    fn bold(start: u32, end: u32) -> TextConceal {
+        TextConceal {
+            span: TextRange { start, end },
+            hidden: vec![
+                TextHidden {
+                    range: TextRange {
+                        start,
+                        end: start + 2,
+                    },
+                    shown: String::new(),
+                },
+                TextHidden {
+                    range: TextRange {
+                        start: end - 2,
+                        end,
+                    },
+                    shown: String::new(),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn a_concealed_span_is_revealed_by_a_selection_end_in_it_or_at_its_ends() {
+        let span = bold(2, 10);
+        assert!(span.revealed_by(TextRange::caret(2)));
+        assert!(span.revealed_by(TextRange::caret(10)));
+        assert!(span.revealed_by(TextRange { start: 0, end: 5 }));
+        assert!(!span.revealed_by(TextRange::caret(1)));
+        assert!(!span.revealed_by(TextRange::caret(11)));
+        assert!(!span.revealed_by(TextRange { start: 0, end: 1 }));
+    }
+
+    #[test]
+    fn concealed_markup_moves_with_the_text_and_goes_when_its_markup_is_edited() {
+        let span = bold(2, 10);
+        assert_eq!(typed(5, 1).carry_conceal(&span), Some(bold(2, 11)));
+        assert_eq!(typed(2, 1).carry_conceal(&span), Some(bold(3, 11)));
+        assert_eq!(typed(10, 1).carry_conceal(&span), Some(bold(2, 10)));
+        assert_eq!(typed(3, 1).carry_conceal(&span), None);
+        let deleted = Edit {
+            range: TextRange { start: 8, end: 10 },
+            len: 0,
+        };
+        assert_eq!(deleted.carry_conceal(&span), None);
+        assert_eq!(
+            carry_conceal(&[span], [typed(0, 2), typed(6, 1)]),
+            vec![bold(4, 13)]
+        );
+    }
+
+    #[test]
+    fn concealed_markup_lies_inside_its_span_off_every_token_and_over_no_other() {
+        let token = |start: u32, end: u32| TextToken {
+            range: TextRange { start, end },
+            id: "<@1>".into(),
+        };
+        let text = "a **bc** d";
+        assert_eq!(
+            validate_conceal(text, &[token(9, 10)], &[bold(2, 8)]),
+            Ok(())
+        );
+        assert_eq!(
+            validate_conceal(text, &[token(2, 3)], &[bold(2, 8)]),
+            Err("concealed markup is over a token")
+        );
+        assert_eq!(
+            validate_conceal(text, &[], &[bold(2, 8), bold(3, 6)]),
+            Err("concealed markup overlaps")
+        );
+        let outside = TextConceal {
+            span: TextRange { start: 4, end: 6 },
+            hidden: bold(2, 8).hidden,
+        };
+        assert_eq!(
+            validate_conceal(text, &[], &[outside]),
+            Err("concealed markup is off its span")
+        );
+        assert_eq!(
+            validate_conceal(text, &[], &[bold(2, 12)]),
+            Err("concealed span is off its text")
         );
     }
 }

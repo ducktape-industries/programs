@@ -28,6 +28,7 @@ fn field(key: &str, value: &str, placeholder: &str) -> Node {
         on_submit: None,
         style: StyleId(0),
         marks: Default::default(),
+        conceal: Default::default(),
         edge_claims: Default::default(),
     }
 }

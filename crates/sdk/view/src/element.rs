@@ -764,6 +764,7 @@ impl Element for Input {
             id,
             multiline: this.multiline,
             marks: field.marks.into(),
+            conceal: field.conceal.into(),
             edge_claims: edge_claims.into(),
             value: field.text,
             cursor: field.cursor,

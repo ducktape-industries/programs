@@ -28,6 +28,11 @@ first or last row), and a `TextChange` carries the marks where the host's edits
 left them (wire level 21). A host below 21 sends no marks: `TextChange.marks` is
 `None`, and the view carries its own across the change's edit.
 
+A `Node::Field` also carries `conceal` (wire level 29): markup spans whose hidden
+ranges the host lays out as their `shown` text while no end of the selection lies
+in the span, and as themselves while one does, drawn faint either way. The host
+carries them across its own edits as it carries marks.
+
 `InputOptions.caret_only` (wire level 22) asks the host to show a focused
 field by its caret alone, with no ring around it, as a document's blocks are.
 

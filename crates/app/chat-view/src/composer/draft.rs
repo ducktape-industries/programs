@@ -3,8 +3,8 @@
 //! text, its undo and its clipboard; the draft follows it and asks for
 //! edits.
 
-use super::{Attaching, Outcome, Target, Upload};
-use chat::message::Attachment;
+use super::{Attaching, Outcome, Target, Upload, preview};
+use chat::message::{Attachment, Markup};
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 use view::{
@@ -177,6 +177,8 @@ pub struct Draft {
     // what the last frame drew of it, which a change the host shows alone leaves standing
     #[serde(skip)]
     pub drawn_as: Option<Drawn>,
+    #[serde(skip)]
+    pub looks_restyled: u64,
 }
 
 /// The part of a draft its composer draws, but for the text the host shows.
@@ -187,17 +189,39 @@ pub struct Drawn {
     typed: Option<(char, String)>,
     menu_index: usize,
     menu_dismissed: bool,
+    looks_restyled: u64,
+    selects: bool,
+    formats: Vec<&'static str>,
 }
 
-/// What a formatting mark wraps its selection in.
-fn markers(tag: &str) -> Option<(&'static str, &'static str)> {
+fn markers(tag: &str) -> Option<(&'static str, &'static str, usize)> {
     match tag {
-        "bold" => Some(("**", "**")),
-        "italic" => Some(("*", "*")),
-        "code" => Some(("```\n", "\n```")),
-        "quote" => Some(("> ", "")),
+        "bold" => Some(("**", "**", 0)),
+        "italic" => Some(("*", "*", 0)),
+        "code" => Some(("`", "`", 0)),
+        "code-block" => Some(("```\n", "\n```", 0)),
+        "link" => Some(("[", "]()", 1)),
+        "quote" => Some(("> ", "", 0)),
         _ => None,
     }
+}
+
+fn unwrap_run(
+    field: &TextField,
+    target: &ElementId,
+    run: &Markup,
+    selection: Range<usize>,
+) -> Vec<wire::WidgetCommand> {
+    let opening = (run.markers.first().cloned()).unwrap_or(run.span.start..run.span.start);
+    let content_end = (run.markers.get(1)).map_or(run.span.end, |closing| closing.start);
+    let caret = selection.end.clamp(opening.end, content_end) - opening.len();
+    (run.markers.iter().rev())
+        .map(|marker| {
+            let is_opening = marker.start == opening.start;
+            let cursor = if is_opening { caret } else { marker.start };
+            field.replace(target.clone(), marker.clone(), String::new(), None, cursor)
+        })
+        .collect()
 }
 
 pub(crate) fn matching_choices<'a>(
@@ -280,6 +304,7 @@ impl Draft {
         }
         text.push_str(remaining);
         self.field.reset_with_tokens(text, tokens);
+        self.restyle();
         self.cleared.clear();
         self.menu_index = 0;
         self.menu_dismissed = false;
@@ -316,7 +341,25 @@ impl Draft {
             typed: self.typed(),
             menu_index: self.menu_index,
             menu_dismissed: self.menu_dismissed,
+            looks_restyled: self.looks_restyled,
+            selects: !self.field.selection().is_empty(),
+            formats: self.formats(),
         }
+    }
+
+    pub(crate) fn formats(&self) -> Vec<&'static str> {
+        preview::formats_at(&self.field.text(), self.field.selection())
+    }
+
+    fn restyle(&mut self) {
+        let look = preview::look(&self.field.text(), &self.field.tokens());
+        let carried = (look.marks == self.field.marks()) & (look.conceal == self.field.conceal());
+        if carried {
+            return;
+        }
+        self.field.set_marks(look.marks);
+        self.field.set_conceal(look.conceal);
+        self.looks_restyled += 1;
     }
 
     /// The host's word on the field. Typing closes a dismissed menu's
@@ -332,6 +375,7 @@ impl Draft {
         if !self.field.apply(change) {
             return;
         }
+        self.restyle();
         if let Some(edit) = change.edit {
             self.menu_index = 0;
             self.menu_dismissed = false;
@@ -451,6 +495,8 @@ impl Draft {
             [
                 ("b", false),
                 ("i", false),
+                ("e", false),
+                ("k", false),
                 ("c", true),
                 ("9", true),
                 ("v", false),
@@ -486,8 +532,10 @@ impl Draft {
             return match (&key.key, key.modifiers.shift) {
                 (Key::Character(key), false) if key == "b" => Some("bold".into()),
                 (Key::Character(key), false) if key == "i" => Some("italic".into()),
+                (Key::Character(key), false) if key == "e" => Some("code".into()),
+                (Key::Character(key), false) if key == "k" => Some("link".into()),
                 (Key::Character(key), false) if key == "v" => Some("paste".into()),
-                (Key::Character(key), true) if key == "c" => Some("code".into()),
+                (Key::Character(key), true) if key == "c" => Some("code-block".into()),
                 (Key::Character(key), true) if key == "9" => Some("quote".into()),
                 _ => None,
             };
@@ -522,6 +570,13 @@ impl Draft {
         if tag == "attach" || tag == "paste" || tag.starts_with("remove:") {
             return (Vec::new(), Outcome::Action(tag.to_owned()));
         }
+        let picked = self.field.selection();
+        let picks_lines =
+            (self.field.text().get(picked)).is_some_and(|picked| picked.contains('\n'));
+        let tag = match tag {
+            "code" if picks_lines => "code-block",
+            tag => tag,
+        };
         let last = self
             .menu(choices)
             .map_or(0, |(matches, _)| matches.len().saturating_sub(1));
@@ -621,9 +676,12 @@ impl Draft {
                 None => Vec::new(),
             },
             _ => match (markers(tag), tag.strip_prefix("mention:")) {
-                (Some((open, close)), _) => {
+                (Some((open, close, caret_back)), _) => {
                     let range = field.selection();
-                    if range.is_empty() {
+                    let pressed = preview::pressed_run(&field.text(), range.clone(), tag);
+                    if let Some(run) = pressed {
+                        unwrap_run(field, &target, &run, range)
+                    } else if range.is_empty() {
                         let caret = range.start + open.len();
                         vec![field.replace(target, range, format!("{open}{close}"), None, caret)]
                     } else {
@@ -643,7 +701,7 @@ impl Draft {
                                 range.end..range.end,
                                 close,
                                 None,
-                                range.end + close.len(),
+                                range.end + close.len() - caret_back,
                             ));
                         }
                         edits
@@ -947,6 +1005,19 @@ mod tests {
         host::selects(&draft.field, 7..7);
         let (italic, _) = draft.act("italic", "c/editor", &roster());
         assert_eq!(replaces(&italic), [(7..7, "**", None, 8)]);
+    }
+
+    #[test]
+    fn formatting_inside_its_own_run_takes_the_markup_away() {
+        let mut draft = Draft::from_body("a **bold** b", &roster());
+        host::selects(&draft.field, 4..8);
+        let (bold, _) = draft.act("bold", "c/editor", &roster());
+        assert_eq!(replaces(&bold), [(8..10, "", None, 8), (2..4, "", None, 6)]);
+        let (italic, _) = draft.act("italic", "c/editor", &roster());
+        assert_eq!(
+            replaces(&italic),
+            [(4..4, "*", None, 5), (8..8, "*", None, 9)]
+        );
     }
 
     #[test]

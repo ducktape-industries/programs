@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::Principal;
 
+mod markup;
+pub use markup::{Markup, MarkupKind, markup};
+
 /// inline formatting applied to a [`Span`]. mentions are structured so
 /// hook parsing stays deterministic.
 #[derive(

@@ -231,7 +231,9 @@ fn replaces(cx: &TestAppContext) -> Vec<Replace> {
 
 #[test]
 fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
-    let (root, styles) = drawn_styled(&Draft::default());
+    let draft = Draft::from_body("hello", &roster());
+    host::selects(&draft.field, 0..5);
+    let (root, styles) = drawn_styled(&draft);
     let mut marks = Vec::new();
     let mut body_size = None;
     let mut editor_bounds = None;
@@ -256,8 +258,8 @@ fn every_mark_is_the_same_square_and_the_field_writes_at_body_size() {
     });
     assert_eq!(
         marks.len(),
-        5,
-        "attach, bold, italic, code and quote are control-high squares"
+        6,
+        "attach and, over a selection, bold, italic, code, link and quote are control-high squares"
     );
     assert_eq!(
         body_size,
@@ -308,17 +310,21 @@ fn toolbar_mention_and_restore_actions_have_reachable_aria_routes() {
         to_channel: false,
     });
     let root = lowered(&draft, "c", &choices);
-    for (key, label) in [
-        ("c/bold", "Bold"),
-        ("c/italic", "Italic"),
-        ("c/code", "Code"),
-        ("c/quote", "Quote"),
-        ("c/restore", "Restore"),
+    let picked = caret("hello", 0);
+    host::selects(&picked.field, 0..5);
+    let over_a_selection = lowered(&picked, "c", &choices);
+    for (tree, key, label) in [
+        (&over_a_selection, "c/bold", "Bold"),
+        (&over_a_selection, "c/italic", "Italic"),
+        (&over_a_selection, "c/code", "Code"),
+        (&over_a_selection, "c/link", "Link"),
+        (&over_a_selection, "c/quote", "Quote"),
+        (&root, "c/restore", "Restore"),
     ] {
         let Some(wire::Node::Container(wire::ContainerNode {
             interactivity: Some(interactivity),
             ..
-        })) = node(&root, key)
+        })) = node(tree, key)
         else {
             panic!("missing composer action {key}");
         };
@@ -578,6 +584,8 @@ fn enter_sends_when_no_name_matches_the_name_being_typed() {
 fn a_mark_pressed_asks_the_host_for_the_edit_and_hands_the_keys_back() {
     let mut cx = TestAppContext::new();
     let view = cx.open::<ComposerView>();
+    view.read(|view| host::selects(&view.draft.field, 0..5));
+    cx.simulate_bounds("c", (0., 0.), (400., 100.));
     cx.simulate_click("c/bold");
     view.read(|view| assert!(view.events.iter().any(|event| event == "action:bold")));
     // the press focused the mark; the keys go back to the editor, named
@@ -599,14 +607,15 @@ fn a_mark_pressed_asks_the_host_for_the_edit_and_hands_the_keys_back() {
     let field = wire::ElementIdWire::Name("c/editor".into());
     assert_eq!(
         replaces(&cx),
-        [(field, 0, 5..5, "****".into(), None)],
-        "a caret at the end of `hello` gets an empty pair"
+        [
+            (field.clone(), 0, 0..0, "**".into(), None),
+            (field, 0, 5..5, "**".into(), None)
+        ],
+        "the selected `hello` is wrapped"
     );
     view.read(|view| {
         assert!(view.events.iter().any(|event| event == "changed"));
-        assert_eq!(view.draft.field.text(), "hello****");
-        assert_eq!(view.draft.field.selection(), 7..7);
-        assert_eq!(host::revision(&view.draft.field), 1);
+        assert_eq!(view.draft.field.text(), "**hello**");
     });
 }
 

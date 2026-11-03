@@ -2,7 +2,7 @@
 //! text: this copy follows every [`TextChange`] the host sends and asks for
 //! edits against the host's `revision`, so no key waits on the view and
 //! nothing typed is lost.
-use crate::wire::{self, TextChange, TextMark, TextRange, TextToken};
+use crate::wire::{self, TextChange, TextConceal, TextMark, TextRange, TextToken};
 use gpui::ElementId;
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, Ref, RefCell};
@@ -53,6 +53,8 @@ pub(crate) struct State {
     pub(crate) revision: u64,
     #[serde(default)]
     pub(crate) marks: Vec<TextMark>,
+    #[serde(default)]
+    pub(crate) conceal: Vec<TextConceal>,
 }
 
 impl Default for TextField {
@@ -79,6 +81,7 @@ impl std::fmt::Debug for TextField {
             .field("generation", &state.generation)
             .field("revision", &state.revision)
             .field("marks", &state.marks)
+            .field("conceal", &state.conceal)
             .finish()
     }
 }
@@ -105,6 +108,7 @@ impl State {
             generation: fresh_generation(),
             revision: 0,
             marks: Vec::new(),
+            conceal: Vec::new(),
         }
     }
 }
@@ -134,6 +138,15 @@ impl TextField {
 
     pub fn set_marks(&self, marks: Vec<TextMark>) {
         self.0.borrow_mut().marks = marks;
+    }
+
+    /// The markup the host hides outside the caret's span, where it now lies.
+    pub fn conceal(&self) -> Vec<TextConceal> {
+        self.0.borrow().conceal.clone()
+    }
+
+    pub fn set_conceal(&self, conceal: Vec<TextConceal>) {
+        self.0.borrow_mut().conceal = conceal;
     }
 
     /// The document this field holds, by number: it moves on `reset`.
@@ -188,6 +201,7 @@ impl TextField {
             Some(marks) => marks.clone(),
             None => wire::carry_marks(&state.marks, change.edit),
         };
+        state.conceal = wire::carry_conceal(&state.conceal, change.edit);
         state.revision = change.revision;
         true
     }

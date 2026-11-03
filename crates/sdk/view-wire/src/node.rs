@@ -251,7 +251,8 @@ pub enum Node {
     /// before it. A key in `claims` reaches the view as [`Event::KeyDown`]
     /// on `on_key` instead of editing; the engine's own keys cannot be
     /// claimed ([`KeyClaim::engine_owned`]). Enter in a one-line field is
-    /// `on_submit`, as [`Event::Message`].
+    /// `on_submit`, as [`Event::Message`]. `conceal` is markup the host hides
+    /// outside the caret's span ([`TextConceal`]), carried over its own edits.
     Field {
         id: ElementIdWire,
         multiline: bool,
@@ -272,6 +273,8 @@ pub enum Node {
         marks: Box<[TextMark]>,
         #[serde(default)]
         edge_claims: Box<[EdgeClaim]>,
+        #[serde(default)]
+        conceal: Box<[TextConceal]>,
     },
     /// Nothing: what an empty view renders as, and what stands in for a
     /// subtree the host cut.

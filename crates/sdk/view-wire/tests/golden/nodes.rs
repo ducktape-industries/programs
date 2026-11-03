@@ -461,6 +461,7 @@ fn first_nodes() -> Vec<Node> {
             claims: Default::default(),
             marks: Default::default(),
             edge_claims: Default::default(),
+            conceal: Default::default(),
             options: Box::new(view_wire::InputOptions {
                 invalid: Some(Invalid::True),
                 required: true,
@@ -843,6 +844,13 @@ fn full_nodes() -> Vec<Node> {
                     edge: view_wire::Edge::LastRow,
                 },
             ]),
+            conceal: Box::new([view_wire::TextConceal {
+                span: TextRange { start: 0, end: 2 },
+                hidden: vec![view_wire::TextHidden {
+                    range: TextRange { start: 0, end: 1 },
+                    shown: "┃".into(),
+                }],
+            }]),
             options: Box::new(view_wire::InputOptions {
                 label: "notes".into(),
                 description: Some("must not be empty".into()),

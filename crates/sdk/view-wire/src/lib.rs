@@ -66,7 +66,8 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // Level 24: the manifest's `opens` line. Level 25: `Event::Theme`'s
 // `colours` and `strong`, the reader's look. Level 26: `Event::WebSocket`'s
 // `at_micros`, on the same clock. Level 28: `chain.catalog` and `op.catalog_put`.
-pub const WIRE_LEVEL: u32 = 28;
+// Level 29: `Node::Field`'s `conceal`.
+pub const WIRE_LEVEL: u32 = 29;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -82,8 +83,9 @@ pub use sanitization::SanitizeReport;
 
 pub mod text;
 pub use text::{
-    CHIP, Edge, EdgeClaim, Edit, KeyClaim, Mark, TextChange, TextMark, TextRange, TextToken,
-    carry_marks, changed_span, rebase, validate_edge_claims, validate_field, validate_marks,
+    CHIP, Edge, EdgeClaim, Edit, KeyClaim, Mark, TextChange, TextConceal, TextHidden, TextMark,
+    TextRange, TextToken, carry_conceal, carry_marks, changed_span, rebase, validate_conceal,
+    validate_edge_claims, validate_field, validate_marks,
 };
 
 mod image;
