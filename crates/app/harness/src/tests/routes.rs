@@ -103,7 +103,10 @@ fn a_route_lists_each_registered_service_once_and_the_anthropic_wire_only_for_an
     let Reply::ProviderRoute(Some(row)) = chain.query(PROGRAM, &asked).unwrap() else {
         panic!("the route is set")
     };
-    assert_eq!((row.owner, row.services.len()), (world.ada, 1));
+    assert_eq!(
+        (row.owner.clone(), row.services.len()),
+        (ownership::Party::Account(world.ada), 1)
+    );
     let listed = Query::ProviderRoutes {
         page: PageRequest::every(),
     };
@@ -409,4 +412,120 @@ fn a_route_named_for_a_label_speaks_the_wire_of_the_provider_it_names_first() {
         }
     );
     assert!(windowed, "{learnt:?}");
+}
+
+#[test]
+fn a_transferred_route_is_its_new_owners_to_report_and_set() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    let services = [(SERVICE, Wire::Harness)];
+    routed(chain, "openai", &services).unwrap();
+    let transfer = ownership::Op::Transfer {
+        program: PROGRAM.into(),
+        key: crate::tables::PROVIDER_ROUTES.key(&"openai".to_owned()),
+        to: ownership::Party::Account(world.bo),
+    };
+    chain
+        .submit(signed(ADA), ownership::PROGRAM, &transfer)
+        .unwrap();
+    let asked = Query::ProviderRoute {
+        provider: "openai".into(),
+    };
+    let owner = |chain: &MockChain| {
+        let Reply::ProviderRoute(Some(row)) = chain.query(PROGRAM, &asked).unwrap() else {
+            panic!("the route is set")
+        };
+        row.owner
+    };
+    let bo = ownership::Party::Account(world.bo);
+    assert_eq!(owner(chain), bo);
+    assert!(
+        routed(chain, "openai", &services).is_err(),
+        "Ada's no longer"
+    );
+    let set = Op::SetRoute {
+        provider: "openai".into(),
+        services: vec![RouteService {
+            service: SERVICE.into(),
+            wire: Wire::Harness,
+        }],
+    };
+    chain.submit(signed(BO), PROGRAM, &set).unwrap();
+    assert_eq!(owner(chain), bo);
+}
+
+#[test]
+fn a_route_and_a_kept_service_given_to_a_group_still_serve_its_members() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    bo_relays(chain);
+    managed(chain, BO, BO_RELAY, true).unwrap();
+    let relays = ownership::Op::CreateGroup {
+        name: "relays".into(),
+        manager: ownership::Party::Account(world.bo),
+        members: vec![world.bo, world.ada],
+    };
+    let made = chain
+        .submit(signed(BO), ownership::PROGRAM, &relays)
+        .unwrap();
+    let group = ownership::Party::Group(abi::decode(&made).unwrap());
+    let given = [
+        (
+            egress::PROGRAM,
+            egress::tables::SERVICES.key(&BO_RELAY.to_owned()),
+            BO,
+        ),
+        (
+            PROGRAM,
+            crate::tables::PROVIDER_ROUTES.key(&"eddy".to_owned()),
+            ADA,
+        ),
+    ];
+    for (program, key, by) in given {
+        let transfer = ownership::Op::Transfer {
+            program: program.into(),
+            key,
+            to: group.clone(),
+        };
+        chain
+            .submit(signed(by), ownership::PROGRAM, &transfer)
+            .unwrap();
+    }
+    let listed = Query::ProviderRoutes {
+        page: PageRequest::every(),
+    };
+    let Reply::ProviderRoutes(page) = chain.query(PROGRAM, &listed).unwrap() else {
+        panic!("routes answer as a page")
+    };
+    let eddy = page.items.iter().find(|row| row.provider == "eddy");
+    assert_eq!(eddy.map(|row| &row.owner), Some(&group));
+    let read = configured(chain, world.agent);
+    let routed_so = matches!(&read, Configured::Routed { provider, .. } if provider == "eddy");
+    assert!(routed_so, "{read:?}");
+    let thread = world.mention("m1", "hello");
+    chain.at(2, 0);
+    assert!(!kept_from(&world, thread), "{:?}", notices(chain, thread));
+}
+
+#[test]
+fn a_transferred_service_is_kept_by_its_new_owner() {
+    let mut world = world();
+    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
+    let chain = &world.chain;
+    bo_relay_served(chain);
+    let transfer = ownership::Op::Transfer {
+        program: egress::PROGRAM.into(),
+        key: egress::tables::SERVICES.key(&BO_RELAY.to_owned()),
+        to: ownership::Party::Account(world.ada),
+    };
+    chain
+        .submit(signed(BO), ownership::PROGRAM, &transfer)
+        .unwrap();
+    assert!(
+        managed(chain, BO, BO_RELAY, true).is_err(),
+        "Bo no longer owns it"
+    );
+    managed(chain, ADA, BO_RELAY, true).unwrap();
 }

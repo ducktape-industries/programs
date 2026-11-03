@@ -26,6 +26,15 @@ pub mod tables {
 
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
+// A registered service as Service and Services answer it, owned as ownership records its row.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct RegisteredService {
+    pub name: String,
+    pub owner: ownership::Party,
+    pub nodes: Vec<Vec<u8>>,
+    pub registered: u64,
+}
+
 pub const PROGRAM: &str = "egress";
 pub const BOX: &str = "box-";
 
@@ -140,11 +149,11 @@ pub enum Query {
     #[reads(state::NODES)]
     #[tool_query(description = "Every serving node, a page at a time.", example = crate::tools::nodes)]
     Nodes { page: PageRequest },
-    #[ask(Reply::Service(Option<ServiceRow>))]
+    #[ask(Reply::Service(Option<RegisteredService>))]
     #[reads(state::SERVICES)]
-    #[tool_query(description = "One registered service: its owner, the nodes assigned to it and the block it was registered, or null.", example = crate::tools::service)]
+    #[tool_query(description = "One registered service: its owner (the party ownership records as its row's owner, which a Transfer moves; for a row ownership never recorded, the account that registered it), the nodes assigned to it and the block it was registered, or null.", example = crate::tools::service)]
     Service { name: String },
-    #[ask(Reply::Services(PageResponse<ServiceRow>))]
+    #[ask(Reply::Services(PageResponse<RegisteredService>))]
     #[reads(state::SERVICES)]
     #[tool_query(description = "Every registered service, a page at a time.", example = crate::tools::services)]
     Services { page: PageRequest },
@@ -169,8 +178,8 @@ pub enum Reply {
     Serving(Vec<Vec<u8>>),
     Request(Option<RequestRow>),
     Nodes(PageResponse<NodeRow>),
-    Service(Option<ServiceRow>),
-    Services(PageResponse<ServiceRow>),
+    Service(Option<RegisteredService>),
+    Services(PageResponse<RegisteredService>),
     Sender(Option<AccountNumber>),
     Route(Option<Route>),
     Placed(Option<(u64, u32)>),

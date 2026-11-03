@@ -2,9 +2,9 @@ use super::*;
 
 fn with_a_second_service() -> Net {
     let mut net = Net::default();
-    net.services.push(egress::ServiceRow {
+    net.services.push(egress::RegisteredService {
         name: "models-b".into(),
-        owner: ADA,
+        owner: ownership::Party::Account(ADA),
         nodes: vec![vec![3]],
         registered: 6,
     });

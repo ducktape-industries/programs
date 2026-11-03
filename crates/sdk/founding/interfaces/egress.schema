@@ -221,6 +221,25 @@
       }
     ],
     [
+      "Foreign",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "account",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Head",
       {
         "struct": {
@@ -672,6 +691,26 @@
       }
     ],
     [
+      "Option<RegisteredService>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "RegisteredService"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<RequestRow>",
       {
         "enum": {
@@ -706,26 +745,6 @@
               1,
               "Some",
               "Route"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Option<ServiceRow>",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "None",
-              "()"
-            ],
-            [
-              1,
-              "Some",
-              "ServiceRow"
             ]
           ]
         }
@@ -814,7 +833,7 @@
       }
     ],
     [
-      "PageResponse<ServiceRow>",
+      "PageResponse<RegisteredService>",
       {
         "struct": {
           "fields": {
@@ -825,7 +844,7 @@
               ],
               [
                 "items",
-                "Vec<ServiceRow>"
+                "Vec<RegisteredService>"
               ],
               [
                 "next",
@@ -833,6 +852,97 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Party",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Party__Account"
+            ],
+            [
+              1,
+              "Program",
+              "Party__Program"
+            ],
+            [
+              2,
+              "Foreign",
+              "Party__Foreign"
+            ],
+            [
+              3,
+              "Group",
+              "Party__Group"
+            ],
+            [
+              4,
+              "Vote",
+              "Party__Vote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Party__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Foreign"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Vote",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1047,6 +1157,33 @@
       }
     ],
     [
+      "RegisteredService",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "owner",
+                "Party"
+              ],
+              [
+                "nodes",
+                "Vec<Vec<u8>>"
+              ],
+              [
+                "registered",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -1196,7 +1333,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<ServiceRow>"
+              "Option<RegisteredService>"
             ]
           }
         }
@@ -1208,7 +1345,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<ServiceRow>"
+              "PageResponse<RegisteredService>"
             ]
           }
         }
@@ -1447,33 +1584,6 @@
       }
     ],
     [
-      "ServiceRow",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ],
-              [
-                "owner",
-                "u64"
-              ],
-              [
-                "nodes",
-                "Vec<Vec<u8>>"
-              ],
-              [
-                "registered",
-                "u64"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "StreamEnd",
       {
         "enum": {
@@ -1593,6 +1703,19 @@
       }
     ],
     [
+      "Vec<RegisteredService>",
+      {
+        "sequence": {
+          "elements": "RegisteredService",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<RequestRow>",
       {
         "sequence": {
@@ -1610,19 +1733,6 @@
       {
         "sequence": {
           "elements": "Selector",
-          "length_range": {
-            "end": 4294967295,
-            "start": 0
-          },
-          "length_width": 4
-        }
-      }
-    ],
-    [
-      "Vec<ServiceRow>",
-      {
-        "sequence": {
-          "elements": "ServiceRow",
           "length_range": {
             "end": 4294967295,
             "start": 0

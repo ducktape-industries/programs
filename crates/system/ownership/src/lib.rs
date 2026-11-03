@@ -3,6 +3,7 @@
 //! admits a change only where the key's policy admits the actor. `program` adds the wasm exports.
 mod adopt;
 mod examples;
+mod owners;
 mod program;
 mod rules;
 #[cfg(test)]
@@ -14,7 +15,9 @@ use ::program::{AccountNumber, ProgramId};
 use abi::role::ownership::Guard;
 pub use adopt::{Adopted, Rule, adopt, again_next_block, by_itself, owner_of, rule_of, writers_of};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+pub use owners::{acts_for, recorded_owner};
 pub use program::Ownership;
+pub use rules::acting_account;
 use rules::{DEFAULTS, GROUPS, LINKED, MEMBERS, ONLY_ME_POLICIES, OPEN, OWNED, POLICIES, RECORDS};
 pub use store::{PageRequest, PageResponse};
 

@@ -235,7 +235,9 @@ egress service that reaches the provider's models, in the order harness tries th
 with the wire it speaks; the first account to set a provider's route owns it, an owned
 row of the kind `harness.route` whose ownership policy decides each later `SetRoute` and
 `RemoveRoute`; `Query::ProviderRoute { provider }` and `Query::ProviderRoutes` read
-them), with the context window harness learned from the vendor for each model a provider
+them, each with the party ownership records as its owner, which an ownership `Transfer`
+hands on, or its first setter where ownership keeps no record; a kept service serves the
+agents of the accounts that act for its owner, a group's members included), with the context window harness learned from the vendor for each model a provider
 serves. `ListModels { provider }` asks the provider for its own list of models through the
 first service of its route that answers (model-adapter's `Models` ask: Anthropic's
 `/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the

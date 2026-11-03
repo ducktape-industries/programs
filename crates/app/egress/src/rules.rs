@@ -15,8 +15,8 @@ use crate::state::{
 };
 use crate::{
     AccountNumber, Answer, CROSSPOND, DEFAULT_WAIT, Delivery, Event, HTTP, NodeRow, Op, PROGRAM,
-    RELAY, RESERVED, Request, RequestRow, ServiceRow, StreamEnd, box_key, box_service, http,
-    names_a_key,
+    RELAY, RESERVED, RegisteredService, Request, RequestRow, ServiceRow, StreamEnd, box_key,
+    box_service, http, names_a_key,
 };
 
 fn members(ctx: &QueryCtx) -> Result<Vec<Vec<u8>>, Error> {
@@ -95,7 +95,13 @@ pub(crate) fn unregister(ctx: &ExecCtx, name: String) -> Result<(), Error> {
             "service {name} has nodes assigned: assign it no nodes first"
         )));
     }
-    RETIRED.put(ctx, &name, &row.owner);
+    let owner = owner_of(ctx, &row)?;
+    let Some(reserved_to) = ownership::acting_account(ctx, &owner)? else {
+        return Err(wrong_state(format!(
+            "service {name} is {owner}'s, and an unregistered name stays reserved to one account: Transfer it to an account to unregister it"
+        )));
+    };
+    RETIRED.put(ctx, &name, &reserved_to);
     SERVICES.remove(ctx, &name);
     crate::state::ROUTES.remove(ctx, &name);
     crate::state::UNLABELLED.remove(ctx, &name);
@@ -165,10 +171,37 @@ pub(crate) fn resource(ctx: &QueryCtx, key: &str) -> Result<Resource, Error> {
     let Some(name) = key.strip_prefix("services/") else {
         return Ok(Resource::default());
     };
-    let owner = SERVICES.get(ctx, &name.to_owned())?.map(|row| row.owner);
+    let owner = match SERVICES.get(ctx, &name.to_owned())? {
+        Some(row) => listed(owner_of(ctx, &row)?),
+        None => None,
+    };
     Ok(Resource {
-        owner: owner.map(Party::Account),
+        owner,
         default: Some(Ownership::Owner),
+    })
+}
+
+fn owner_of(ctx: &QueryCtx, row: &ServiceRow) -> Result<ownership::Party, Error> {
+    let recorded = ownership::recorded_owner(ctx, SERVICES.key(&row.name))?;
+    Ok(recorded.unwrap_or(ownership::Party::Account(row.owner)))
+}
+
+fn listed(owner: ownership::Party) -> Option<Party> {
+    match owner {
+        ownership::Party::Account(number) => Some(Party::Account(number)),
+        ownership::Party::Program(program) => Some(Party::Program(program)),
+        ownership::Party::Foreign(foreign) => Some(Party::Foreign(foreign)),
+        ownership::Party::Group(_) | ownership::Party::Vote => None,
+    }
+}
+
+fn answered(ctx: &QueryCtx, row: ServiceRow) -> Result<RegisteredService, Error> {
+    let owner = owner_of(ctx, &row)?;
+    Ok(RegisteredService {
+        name: row.name,
+        owner,
+        nodes: row.nodes,
+        registered: row.registered,
     })
 }
 
@@ -738,13 +771,18 @@ pub(crate) fn nodes(ctx: &QueryCtx, page: &PageRequest) -> Result<PageResponse<N
     Ok(NODES.range(ctx, page)?.map(|(_, row)| row))
 }
 
-pub(crate) fn service(ctx: &QueryCtx, name: &str) -> Result<Option<ServiceRow>, Error> {
-    SERVICES.get(ctx, &name.to_owned())
+pub(crate) fn service(ctx: &QueryCtx, name: &str) -> Result<Option<RegisteredService>, Error> {
+    SERVICES
+        .get(ctx, &name.to_owned())?
+        .map(|row| answered(ctx, row))
+        .transpose()
 }
 
 pub(crate) fn services(
     ctx: &QueryCtx,
     page: &PageRequest,
-) -> Result<PageResponse<ServiceRow>, Error> {
-    Ok(SERVICES.range(ctx, page)?.map(|(_, row)| row))
+) -> Result<PageResponse<RegisteredService>, Error> {
+    SERVICES
+        .range(ctx, page)?
+        .try_map(|(_, row)| answered(ctx, row))
 }

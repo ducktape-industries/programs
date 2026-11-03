@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
-use egress::ServiceRow;
+use egress::RegisteredService;
 use harness::{
     AgentSetup, Asking, Awaited, BlobId, Body, ConversationModel, FinalError, Frame, PageResponse,
     Partial, ProviderModel, ProviderRouteRow, Session, SessionStatus, Spoken, Tally, ThreadRow,
@@ -61,6 +61,13 @@ impl Roster {
             .get(&number)
             .cloned()
             .unwrap_or_else(|| format!("account {number}"))
+    }
+
+    pub fn party(&self, party: &ownership::Party) -> String {
+        match party {
+            ownership::Party::Account(number) => self.name(*number),
+            party => party.to_string(),
+        }
     }
 
     pub fn card(&self, agent: u64) -> Option<&Card> {
@@ -1063,7 +1070,7 @@ pub(crate) async fn routes(host: Host, me: Option<u64>) -> Result<Vec<Route>, Er
 // a service the routes form offers, with how many member nodes serve it now.
 #[derive(PartialEq)]
 pub(crate) struct Offer {
-    pub row: ServiceRow,
+    pub row: RegisteredService,
     pub serving: usize,
 }
 

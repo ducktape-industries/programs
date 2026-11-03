@@ -221,7 +221,7 @@ fn is(ctx: &QueryCtx, party: &Party, actor: &Party) -> Result<bool, Error> {
     }
 }
 
-fn acting_account(ctx: &QueryCtx, actor: &Party) -> Result<Option<AccountNumber>, Error> {
+pub fn acting_account(ctx: &QueryCtx, actor: &Party) -> Result<Option<AccountNumber>, Error> {
     match actor {
         Party::Account(number) => Ok(Some(*number)),
         Party::Program(program) => account_of(ctx, program),

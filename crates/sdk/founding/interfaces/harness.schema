@@ -2903,6 +2903,29 @@
       }
     ],
     [
+      "KeptRoute",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "provider",
+                "String"
+              ],
+              [
+                "first_set_by",
+                "u64"
+              ],
+              [
+                "services",
+                "Vec<RouteService>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "KeptSystem",
       {
         "struct": {
@@ -6013,6 +6036,97 @@
       }
     ],
     [
+      "Party",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "Party__Account"
+            ],
+            [
+              1,
+              "Program",
+              "Party__Program"
+            ],
+            [
+              2,
+              "Foreign",
+              "Party__Foreign"
+            ],
+            [
+              3,
+              "Group",
+              "Party__Group"
+            ],
+            [
+              4,
+              "Vote",
+              "Party__Vote"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Party__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Foreign",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Foreign"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Group",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Program",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Party__Vote",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Pick",
       {
         "struct": {
@@ -6475,7 +6589,7 @@
               ],
               [
                 "owner",
-                "u64"
+                "Party"
               ],
               [
                 "services",
@@ -10267,7 +10381,7 @@
               ],
               [
                 "provider-route/",
-                "ProviderRouteRow"
+                "KeptRoute"
               ],
               [
                 "provider-window/",

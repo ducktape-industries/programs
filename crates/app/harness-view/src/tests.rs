@@ -118,7 +118,7 @@ fn anthropic_route() -> Vec<RouteService> {
 fn route_row() -> ProviderRouteRow {
     ProviderRouteRow {
         provider: ANTHROPIC.into(),
-        owner: ADA,
+        owner: ownership::Party::Account(ADA),
         services: anthropic_route(),
     }
 }
@@ -305,7 +305,7 @@ struct Net {
     contexts: Vec<(u64, harness::ContextReport)>,
     partials: Vec<(u64, Partial)>,
     serving: Vec<(String, usize)>,
-    services: Vec<egress::ServiceRow>,
+    services: Vec<egress::RegisteredService>,
     answers: Vec<(u64, identity::Ownership)>,
     /// chat's rooms: (channel id, name)
     rooms: Vec<(String, String)>,
@@ -460,9 +460,9 @@ impl Default for Net {
             contexts: Vec::new(),
             partials: Vec::new(),
             serving: vec![("anthropic".into(), 1)],
-            services: vec![egress::ServiceRow {
+            services: vec![egress::RegisteredService {
                 name: "anthropic".into(),
-                owner: ADA,
+                owner: ownership::Party::Account(ADA),
                 nodes: vec![vec![1], vec![2]],
                 registered: 5,
             }],
@@ -2557,7 +2557,7 @@ fn budgeted() -> Net {
         ],
         routes: vec![ProviderRouteRow {
             provider: "anthropic".into(),
-            owner: ADA,
+            owner: ownership::Party::Account(ADA),
             services: ["models", "zk-claude"]
                 .map(|service| RouteService {
                     service: service.into(),

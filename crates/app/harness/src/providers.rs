@@ -4,7 +4,9 @@
 use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found, unauthorized, unexpected_reply};
 use store::{PageRequest, PageResponse};
 
-use crate::state::{MANAGED_SERVICES, PROVIDER_ROUTES, PROVIDER_WINDOWS, SHARED_SERVICES};
+use crate::state::{
+    KeptRoute, MANAGED_SERVICES, PROVIDER_ROUTES, PROVIDER_WINDOWS, SHARED_SERVICES,
+};
 use crate::{AccountNumber, ProviderRouteRow, RouteService, ServiceKept, Window, Wire};
 
 pub(crate) struct Reach {
@@ -26,14 +28,28 @@ pub(crate) fn spoken(provider: &str) -> &str {
 }
 
 pub(crate) fn route(ctx: &QueryCtx, provider: &str) -> Result<Option<ProviderRouteRow>, Error> {
-    PROVIDER_ROUTES.get(ctx, &provider.to_owned())
+    PROVIDER_ROUTES
+        .get(ctx, &provider.to_owned())?
+        .map(|kept| answered(ctx, kept))
+        .transpose()
 }
 
 pub(crate) fn routes(
     ctx: &QueryCtx,
     page: &PageRequest,
 ) -> Result<PageResponse<ProviderRouteRow>, Error> {
-    Ok(PROVIDER_ROUTES.range(ctx, page)?.map(|(_, row)| row))
+    PROVIDER_ROUTES
+        .range(ctx, page)?
+        .try_map(|(_, kept)| answered(ctx, kept))
+}
+
+fn answered(ctx: &QueryCtx, kept: KeptRoute) -> Result<ProviderRouteRow, Error> {
+    let recorded = ownership::recorded_owner(ctx, PROVIDER_ROUTES.key(&kept.provider))?;
+    Ok(ProviderRouteRow {
+        provider: kept.provider,
+        owner: recorded.unwrap_or(ownership::Party::Account(kept.first_set_by)),
+        services: kept.services,
+    })
 }
 
 pub(crate) fn window(ctx: &QueryCtx, provider: &str, name: &str) -> Result<Window, Error> {
@@ -101,20 +117,20 @@ pub(crate) fn set_route(
             "a provider is reached through at least one service",
         ));
     }
-    let owner = match PROVIDER_ROUTES.get(ctx, &provider)? {
-        Some(row) => row.owner,
+    let first_set_by = match PROVIDER_ROUTES.get(ctx, &provider)? {
+        Some(kept) => kept.first_set_by,
         None => ctx.sender_account()?,
     };
-    let row = ProviderRouteRow {
+    let row = KeptRoute {
         provider: provider.clone(),
-        owner,
+        first_set_by,
         services: listed,
     };
     PROVIDER_ROUTES.put(ctx, &provider, &row);
     crate::budget::routed_only(ctx)
 }
 
-fn service_owner(ctx: &QueryCtx, service: &str) -> Result<Option<AccountNumber>, Error> {
+fn service_owner(ctx: &QueryCtx, service: &str) -> Result<Option<ownership::Party>, Error> {
     let program = crate::turns::bound(ctx)?;
     let asked = egress::Query::Service {
         name: service.into(),
@@ -136,7 +152,11 @@ pub(crate) fn refused_to<'a>(
             continue;
         }
         let owner = service_owner(ctx, service)?;
-        if owner == Some(manager) {
+        let managers_own = match &owner {
+            Some(owner) => ownership::acts_for(ctx, owner, manager)?,
+            None => false,
+        };
+        if managers_own {
             continue;
         }
         let shared =
@@ -145,7 +165,7 @@ pub(crate) fn refused_to<'a>(
         if named {
             continue;
         }
-        let owner = owner.map_or("no account".to_owned(), |owner| format!("account {owner}"));
+        let owner = owner.map_or("no account".to_owned(), |owner| owner.to_string());
         return Ok(Some(format!(
             "service {service} serves only the agents its owner ({owner}) manages, and this agent's manager is account {manager}: the model was not asked"
         )));
@@ -158,9 +178,10 @@ fn owned_by_sender(ctx: &ExecCtx, service: &str, only: &str) -> Result<(), Error
         return Err(not_found(format!("no egress service {service}")));
     };
     let sender = ctx.sender_account()?;
-    if sender != owner {
+    let senders_own = ownership::acts_for(ctx, &owner, sender)?;
+    if !senders_own {
         return Err(unauthorized(format!(
-            "service {service} is account {owner}'s: only its owner {only}"
+            "service {service} is {owner}'s: only its owner {only}"
         )));
     }
     Ok(())

@@ -275,8 +275,8 @@ fn services(
                 let name = offer.row.name.clone();
                 let place = picked.iter().position(|(service, _)| *service == name);
                 let owner = roster.map_or_else(
-                    || format!("account {}", offer.row.owner),
-                    |roster| roster.name(offer.row.owner),
+                    || offer.row.owner.to_string(),
+                    |roster| roster.party(&offer.row.owner),
                 );
                 let (now, tone) = serving_words(offer.serving, theme);
                 let below = match place {

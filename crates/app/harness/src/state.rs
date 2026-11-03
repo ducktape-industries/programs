@@ -10,8 +10,8 @@ use store::{Item, KeyCodec, Kind, Map, Owned, Set};
 
 use crate::pictures::{Hidden, Picture, PicturePart, PictureWords};
 use crate::{
-    Body, Booking, CallRow, FinalError, Frame, Gateway, Partial, Place, ProviderModel,
-    ProviderRouteRow, Sealed, SealedAnswer, Tally, ThreadRow, WaitRow, Window,
+    Body, Booking, CallRow, FinalError, Frame, Gateway, Partial, Place, ProviderModel, Sealed,
+    SealedAnswer, Tally, ThreadRow, WaitRow, Window,
 };
 
 pub(crate) const POST_ORIGINS: Map<String, (u64, String)> = Map::new("post-origin/");
@@ -27,7 +27,7 @@ pub(crate) const ACTIVITY_CHANNELS: Set<(u64, String)> = Set::new("activity-chan
 
 pub const CONVERSATIONS: Map<AccountNumber, Owned<Conversations>> = Map::new("conversations/");
 // Each provider's route is its owner's, of the kind `harness.route`: only its owner's ops write it.
-pub const PROVIDER_ROUTES: Map<String, Owned<ProviderRouteRow>> = Map::new("provider-route/");
+pub const PROVIDER_ROUTES: Map<String, Owned<KeptRoute>> = Map::new("provider-route/");
 pub const MANAGED_SERVICES: Set<String> = Set::new("managed-service/");
 pub const SHARED_SERVICES: Set<(String, AccountNumber)> = Set::new("shared-service/");
 // the context window a turn learned for a provider's model: any agent's turn writes it, so it lives
@@ -201,7 +201,15 @@ impl Kind for Conversations {
     const KIND: &'static str = "harness.agent-conversation";
 }
 
-impl Kind for ProviderRouteRow {
+// a provider's route as harness keeps it, with the account that set it first
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct KeptRoute {
+    pub provider: String,
+    pub first_set_by: AccountNumber,
+    pub services: Vec<crate::RouteService>,
+}
+
+impl Kind for KeptRoute {
     const KIND: &'static str = "harness.route";
 }
 

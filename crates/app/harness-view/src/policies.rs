@@ -184,10 +184,10 @@ pub(crate) fn route_words(view: &Agents, route: &Route) -> String {
         true => item::about(&route.standing, view.reader().as_ref()),
         false => {
             let named = view.roster.ready().map_or_else(
-                || format!("account {}", route.row.owner),
-                |roster| roster.name(route.row.owner),
+                || route.row.owner.to_string(),
+                |roster| roster.party(&route.row.owner),
             );
-            match view.me == Some(route.row.owner) {
+            match view.reader().as_ref() == Some(&route.row.owner) {
                 true => format!("{named} (you)"),
                 false => named,
             }

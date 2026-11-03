@@ -104,5 +104,140 @@ fn a_service_is_its_registrants_and_its_policy_decides_who_assigns() {
     else {
         panic!("the service is registered");
     };
-    assert_eq!((row.owner, row.nodes), (owner, vec![ADA.to_vec()]));
+    assert_eq!(
+        (row.owner, row.nodes),
+        (ownership::Party::Account(owner), vec![ADA.to_vec()])
+    );
+}
+
+fn account_of_key(chain: &MockChain, key: &[u8]) -> AccountNumber {
+    let asked = identity::Query::OfKey { key: key.to_vec() };
+    let identity::Reply::Number(Some(account)) = chain.query(identity::PROGRAM, &asked).unwrap()
+    else {
+        panic!("the key acts as an account");
+    };
+    account
+}
+
+fn service_owner(chain: &MockChain) -> ownership::Party {
+    let asked = Query::Service {
+        name: SERVICE.into(),
+    };
+    let Reply::Service(Some(row)) = chain.query(PROGRAM, &asked).unwrap() else {
+        panic!("the service is registered");
+    };
+    row.owner
+}
+
+#[test]
+fn a_transferred_service_is_its_new_owners_to_report_assign_route_and_keep() {
+    let chain = owned_chain();
+    let register = Op::Register {
+        service: SERVICE.into(),
+    };
+    submit(&chain, OWNER, &register).unwrap();
+    let other = account_of_key(&chain, OTHER);
+    let transfer = ownership::Op::Transfer {
+        program: PROGRAM.into(),
+        key: SERVICES.key(&SERVICE.to_owned()),
+        to: ownership::Party::Account(other),
+    };
+    chain
+        .submit(
+            Origin::Signed(OWNER.to_vec()),
+            ownership::PROGRAM,
+            &transfer,
+        )
+        .unwrap();
+    let other_party = ownership::Party::Account(other);
+    assert_eq!(service_owner(&chain), other_party);
+    let listed = Query::Services {
+        page: PageRequest::every(),
+    };
+    let Reply::Services(page) = chain.query(PROGRAM, &listed).unwrap() else {
+        panic!("Services answers a page");
+    };
+    assert_eq!(page.items[0].owner, other_party);
+    let refused = submit(&chain, OWNER, &assign(&[ADA])).unwrap_err();
+    assert_eq!(refused.code, code::UNAUTHORIZED, "its last owner");
+    submit(&chain, OTHER, &assign(&[ADA])).unwrap();
+    let unrouted = Op::Route {
+        service: SERVICE.into(),
+        route: None,
+    };
+    let refused = submit(&chain, OWNER, &unrouted).unwrap_err();
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "access asks the new owner"
+    );
+    submit(&chain, OTHER, &unrouted).unwrap();
+    submit(&chain, OTHER, &assign(&[])).unwrap();
+    let unregister = Op::Unregister {
+        service: SERVICE.into(),
+    };
+    submit(&chain, OTHER, &unregister).unwrap();
+    let refused = submit(&chain, OWNER, &register).unwrap_err();
+    assert_eq!(
+        refused.code,
+        code::UNAUTHORIZED,
+        "reserved to the new owner"
+    );
+    submit(&chain, OTHER, &register).unwrap();
+    assert_eq!(service_owner(&chain), other_party);
+}
+
+#[test]
+fn a_service_given_to_a_group_is_listed_as_the_groups_and_stays_registered() {
+    let chain = owned_chain();
+    let register = Op::Register {
+        service: SERVICE.into(),
+    };
+    submit(&chain, OWNER, &register).unwrap();
+    let anyone = access::Op::Set {
+        program: PROGRAM.into(),
+        key: service_key(SERVICE),
+        list: Some(::program::Ownership::Anyone),
+    };
+    chain
+        .submit(Origin::Signed(OWNER.to_vec()), "access", &anyone)
+        .unwrap();
+    let owner = account_of_key(&chain, OWNER);
+    let keepers = ownership::Op::CreateGroup {
+        name: "keepers".into(),
+        manager: ownership::Party::Account(owner),
+        members: vec![owner],
+    };
+    let made = chain
+        .submit(Origin::Signed(OWNER.to_vec()), ownership::PROGRAM, &keepers)
+        .unwrap();
+    let group = ownership::Party::Group(abi::decode(&made).unwrap());
+    let transfer = ownership::Op::Transfer {
+        program: PROGRAM.into(),
+        key: SERVICES.key(&SERVICE.to_owned()),
+        to: group.clone(),
+    };
+    chain
+        .submit(
+            Origin::Signed(OWNER.to_vec()),
+            ownership::PROGRAM,
+            &transfer,
+        )
+        .unwrap();
+    assert_eq!(service_owner(&chain), group);
+    let listed = Query::Services {
+        page: PageRequest::every(),
+    };
+    let Reply::Services(page) = chain.query(PROGRAM, &listed).unwrap() else {
+        panic!("Services answers a page");
+    };
+    assert_eq!(page.items[0].owner, group);
+    submit(&chain, OWNER, &assign(&[ADA])).unwrap();
+    submit(&chain, OWNER, &assign(&[])).unwrap();
+    let unregister = Op::Unregister {
+        service: SERVICE.into(),
+    };
+    let refused = submit(&chain, OWNER, &unregister).unwrap_err();
+    assert_eq!(refused.code, code::WRONG_STATE, "{refused:?}");
+    assert_eq!(service_owner(&chain), group);
 }

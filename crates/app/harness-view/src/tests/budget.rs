@@ -521,7 +521,7 @@ fn the_login_a_gate_names_shows_under_its_account_and_a_swap_says_what_it_was() 
 fn routed(provider: &str, services: &[&str]) -> ProviderRouteRow {
     ProviderRouteRow {
         provider: provider.into(),
-        owner: ADA,
+        owner: ownership::Party::Account(ADA),
         services: services
             .iter()
             .map(|service| RouteService {

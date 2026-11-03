@@ -204,7 +204,7 @@ pub(crate) fn routed(
     config: Config,
     provider: String,
 ) -> Result<Configured, Error> {
-    let Some(route) = crate::providers::route(ctx, &provider)? else {
+    let Some(route) = crate::state::PROVIDER_ROUTES.get(ctx, &provider)? else {
         return Ok(Configured::NoRoute {
             snapshot,
             config,

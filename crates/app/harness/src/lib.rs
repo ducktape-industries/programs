@@ -392,7 +392,7 @@ pub struct ProviderModel {
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct ProviderRouteRow {
     pub provider: String,
-    pub owner: AccountNumber,
+    pub owner: ownership::Party,
     pub services: Vec<RouteService>,
 }
 
