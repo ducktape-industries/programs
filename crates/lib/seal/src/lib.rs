@@ -1,6 +1,6 @@
-//! Sealing for chat: a room's epoch key wrapped to each device with HPKE base mode (RFC 9180) and
-//! each message body under XChaCha20-Poly1305. It draws no randomness and keeps nothing: the
-//! caller brings the random bytes and holds the keys.
+//! Sealing for chat's rooms and the browser's sync: a key wrapped to each device with HPKE base
+//! mode (RFC 9180) and each body under XChaCha20-Poly1305. It draws no randomness and keeps
+//! nothing: the caller brings the random bytes and holds the keys.
 mod hpke;
 #[cfg(test)]
 mod tests;

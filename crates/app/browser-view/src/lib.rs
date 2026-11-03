@@ -1,10 +1,11 @@
 //! Browser: web pages in tabs, each one page of the app's browser engine, with an address bar that
 //! opens an address or searches Google, bookmarks, find, zoom, back, forward, reload and stop.
-//! The tabs, the bookmarks and the pages visited stay on this device.
+//! The tabs, the bookmarks and the pages visited sync between your devices, sealed (`sync.rs`).
 mod address;
 mod find;
 mod marks;
 mod suggest;
+mod sync;
 #[cfg(test)]
 mod tests;
 
@@ -60,6 +61,20 @@ pub struct Browser {
     reading_marks: Option<Task<()>>,
     #[serde(skip)]
     focus: Option<FocusHandle>,
+    #[serde(skip)]
+    me: Option<u64>,
+    #[serde(skip)]
+    synced: Vec<sync::Shared>,
+    #[serde(skip)]
+    sync_said: Option<&'static str>,
+    #[serde(skip)]
+    syncing: Option<Task<()>>,
+    #[serde(skip)]
+    sync_again: bool,
+    #[serde(skip)]
+    sync_ready: Option<sync::Ready>,
+    #[serde(skip)]
+    sync_sent: Option<sync::Shared>,
 }
 
 /// One tab: where its page is, as the page last said, and what it says in the page's place.
@@ -117,7 +132,7 @@ struct Kept {
 
 impl View for Browser {
     const NAME: &'static str = "Browser";
-    const DESCRIPTION: &'static str = "Web pages in tabs, with Google search, bookmarks, find and zoom. The tabs, bookmarks and pages you visit stay on this device.";
+    const DESCRIPTION: &'static str = "Web pages in tabs, with Google search, bookmarks, find and zoom. The tabs, bookmarks and pages you visit sync between your devices, sealed so only they read them.";
     const ICON: &'static str = "icons/globe.svg";
     const TINT: Tint = Tint::Teal;
     const CAPABILITIES: &'static [Capability] = &[
@@ -125,6 +140,8 @@ impl View for Browser {
         Capability::Web,
         Capability::Browse,
         Capability::Store,
+        Capability::Program,
+        Capability::Op,
     ];
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
@@ -179,6 +196,11 @@ impl View for Browser {
                 view.apply_zooms();
                 cx.notify();
             });
+        })
+        .detach();
+        cx.follow::<HostSession>((), |view, session, cx| match session {
+            Ok(session) => view.signed_in(session.account, cx),
+            Err(refusal) => cx.log_refused("the session", &refusal),
         })
         .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
@@ -258,10 +280,11 @@ impl Browser {
         self.select(at);
     }
 
-    fn keep(&self, cx: &mut Context<Self>) {
+    fn keep(&mut self, cx: &mut Context<Self>) {
         if !self.kept_read {
             return;
         }
+        self.sync(cx);
         let tabs = self
             .tabs
             .iter()
@@ -448,9 +471,89 @@ impl Browser {
         cx.notify();
     }
 
-    fn keep_marks(&self, cx: &mut Context<Self>) {
+    fn keep_marks(&mut self, cx: &mut Context<Self>) {
         if self.marks_read {
             cx.store().set(MARKS, &self.marks);
+            self.sync(cx);
+        }
+    }
+
+    fn signed_in(&mut self, account: Option<u64>, cx: &mut Context<Self>) {
+        if account == self.me {
+            return;
+        }
+        self.me = account;
+        self.synced.clear();
+        self.sync_said = None;
+        self.sync_ready = None;
+        self.sync_sent = None;
+        self.sync(cx);
+    }
+
+    fn shared(&self) -> sync::Shared {
+        let tabs = (self.tabs.iter())
+            .filter(|tab| !tab.url.is_empty())
+            .map(|tab| Visit {
+                url: tab.url.clone(),
+                title: tab.title.clone(),
+            })
+            .collect();
+        sync::Shared {
+            tabs,
+            recent: self.recent.clone(),
+            bookmarks: self.marks.bookmarks.clone(),
+            stamp: self.marks.stamp,
+        }
+    }
+
+    fn sync(&mut self, cx: &mut Context<Self>) {
+        let loading = self.tabs.iter().any(|tab| tab.loading);
+        let read = self.kept_read & self.marks_read & !loading;
+        let Some(me) = self.me.filter(|_| read) else {
+            return;
+        };
+        if self.syncing.is_some() {
+            self.sync_again = true;
+            return;
+        }
+        let shared = self.shared();
+        if self.sync_sent.as_ref() == Some(&shared) {
+            return;
+        }
+        let run = sync::sync(cx.host(), me, self.sync_ready.clone(), shared.clone());
+        self.syncing = Some(cx.land(run, move |view, synced, cx| {
+            view.syncing = None;
+            let synced = synced.map(|(ready, synced)| {
+                view.sync_ready = ready;
+                synced
+            });
+            let landed = matches!(
+                synced,
+                Ok(sync::Synced::With(_) | sync::Synced::Waiting | sync::Synced::Refused(_))
+            );
+            view.sync_sent = landed.then_some(shared);
+            view.synced(synced, cx);
+            if std::mem::take(&mut view.sync_again) {
+                view.sync(cx);
+            }
+            cx.notify();
+        }));
+    }
+
+    fn synced(&mut self, synced: Result<sync::Synced, Error>, cx: &mut Context<Self>) {
+        match synced {
+            Ok(sync::Synced::With(others)) => {
+                for other in &others {
+                    self.marks.merge(&other.bookmarks, other.stamp);
+                }
+                cx.store().set(MARKS, &self.marks);
+                self.synced = others;
+                self.sync_said = None;
+            }
+            Ok(sync::Synced::Waiting) => self.sync_said = Some(sync::WAITING),
+            Ok(sync::Synced::Moved) => self.sync_again = true,
+            Ok(sync::Synced::Refused(why)) => self.sync_said = Some(why),
+            Err(refusal) => cx.log_refused("the sync between your devices", &refusal),
         }
     }
 
@@ -748,6 +851,7 @@ impl Browser {
             .into_any_element(),
             None if tab.url.is_empty() => div()
                 .children(self.pinned_list(ladder, theme, cx))
+                .children(self.elsewhere_list(ladder, theme, cx))
                 .child(self.recent_list(ladder, theme, cx))
                 .into_any_element(),
             None => return None,

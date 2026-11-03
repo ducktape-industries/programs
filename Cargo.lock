@@ -493,6 +493,10 @@ name = "browser-view"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "files",
+ "identity",
+ "ownership",
+ "seal",
  "serde",
  "view",
 ]

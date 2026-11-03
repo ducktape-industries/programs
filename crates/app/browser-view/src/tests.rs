@@ -549,3 +549,36 @@ fn a_site_keeps_its_zoom_in_every_tab_of_it() {
     let kept: Marks = cx.host().kept(MARKS).expect("kept");
     assert!(kept.zooms.is_empty());
 }
+
+#[test]
+fn another_devices_tabs_show_on_the_new_tab_page_and_its_bookmarks_merge() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    let bookmark = marks::Bookmark {
+        url: "https://example.com/".into(),
+        title: "Example".into(),
+        stamp: 4,
+        kept: true,
+    };
+    let theirs = sync::Shared {
+        tabs: vec![visit("https://rust-lang.org/", "Rust")],
+        recent: Vec::new(),
+        bookmarks: vec![bookmark],
+        stamp: 4,
+    };
+    cx.update(&browser, |browser, _, cx| {
+        browser.synced(Ok(sync::Synced::With(vec![theirs])), cx);
+        cx.notify();
+        assert!(browser.marks.marked("https://example.com/"));
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("On your other devices"), "{:?}", cx.texts());
+    assert!(cx.has_text("Rust"), "{:?}", cx.texts());
+    cx.update(&browser, |browser, _, cx| {
+        browser.synced(Ok(sync::Synced::Waiting), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text(sync::WAITING), "{:?}", cx.texts());
+}

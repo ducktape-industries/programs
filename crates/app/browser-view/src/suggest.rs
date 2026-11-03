@@ -58,8 +58,12 @@ impl Browser {
             })
         });
         let visited = self.recent.iter().cloned().map(Suggestion::Visited);
+        let elsewhere = (self.synced.iter())
+            .flat_map(|shared| shared.tabs.iter().chain(&shared.recent))
+            .cloned()
+            .map(Suggestion::Visited);
         let mut rows = vec![Suggestion::Typed(typed)];
-        for row in tabs.chain(marked).chain(visited) {
+        for row in tabs.chain(marked).chain(visited).chain(elsewhere) {
             let Some(visit) = row.visit() else {
                 continue;
             };
