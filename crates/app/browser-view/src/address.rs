@@ -1,17 +1,18 @@
 //! What the address bar makes of what is typed: an address a page opens (https, a duck link, or
-//! http on this machine), an http one off this machine, which no page opens, or words that are no
-//! address. There is no search.
+//! http on this machine), an http one off this machine, which no page opens, a typed address with a
+//! user name in it, or words, which Google searches.
 use serde::{Deserialize, Serialize};
+
+const SEARCH: &str = "https://www.google.com/search?q=";
 
 /// What typed text is to the address bar.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Address {
-    /// An address a page opens: https, a duck link, or http on this machine, with no user name
-    /// or password.
+    /// An address a page opens: https, a duck link, http on this machine, or a Google search.
     Open(String),
     /// An http address off this machine, which no page opens.
     NotHttps(String),
-    /// Words that name no address.
+    /// An address with a user name or password in it, or one of a scheme no page opens.
     NotAnAddress(String),
 }
 
@@ -20,7 +21,7 @@ pub fn classify(typed: &str) -> Address {
     let lower = typed.to_ascii_lowercase();
     let spaced = typed.chars().any(char::is_whitespace);
     if spaced {
-        return Address::NotAnAddress(typed.to_owned());
+        return Address::Open(search(typed));
     }
     if let Some(rest) = lower.strip_prefix("http://") {
         return match (names_a_user(rest), on_this_machine(rest)) {
@@ -42,11 +43,27 @@ pub fn classify(typed: &str) -> Address {
             false => Address::Open(typed.to_owned()),
         };
     }
-    let bare_host = !lower.contains("://") && names_a_host(typed);
-    match bare_host {
-        true => Address::Open(format!("https://{typed}")),
-        false => Address::NotAnAddress(typed.to_owned()),
+    if lower.contains("://") {
+        return Address::NotAnAddress(typed.to_owned());
     }
+    match names_a_host(typed) {
+        true => Address::Open(format!("https://{typed}")),
+        false => Address::Open(search(typed)),
+    }
+}
+
+pub fn search(words: &str) -> String {
+    let mut url = String::from(SEARCH);
+    for byte in words.trim().bytes() {
+        match byte {
+            b' ' => url.push('+'),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                url.push(char::from(byte))
+            }
+            other => url.push_str(&format!("%{other:02X}")),
+        }
+    }
+    url
 }
 
 pub fn shown(url: &str, touch: bool) -> String {
@@ -57,6 +74,11 @@ pub fn shown(url: &str, touch: bool) -> String {
             host_part(rest).to_owned()
         }
     }
+}
+
+pub fn site(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    host_part(rest).to_ascii_lowercase()
 }
 
 fn host_part(rest: &str) -> &str {

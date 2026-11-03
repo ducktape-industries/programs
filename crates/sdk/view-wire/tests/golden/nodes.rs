@@ -346,6 +346,13 @@ fn first_nodes() -> Vec<Node> {
                     text: "{}".into(),
                 },
                 WebCommand::SocketClose(1),
+                WebCommand::Find {
+                    text: "duck".into(),
+                    forward: false,
+                },
+                WebCommand::StopFinding,
+                WebCommand::Zoom(125),
+                WebCommand::Print,
             ],
             on_state: Some(17),
             serves: vec!["wss://example.com/room/".into()],

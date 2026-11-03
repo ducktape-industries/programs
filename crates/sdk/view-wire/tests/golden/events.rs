@@ -378,6 +378,11 @@ pub fn every_event() -> Vec<Event> {
                 loading: true,
                 can_go_back: true,
                 can_go_forward: true,
+                icon: vec![0x89, b'P', b'N', b'G'],
+                found: Some(view_wire::Found {
+                    matches: 3,
+                    active: 1,
+                }),
             },
         },
         Event::Media {

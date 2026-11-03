@@ -804,6 +804,9 @@ FontStyle enum
   0 Normal: Unit
   1 Italic: Unit
   2 Oblique: Unit
+Found struct
+  matches: U32
+  active: U32
 Frame struct
   tooltip_responses: Seq(TypeName("TooltipResponse"))
   styles: Seq(Bytes)
@@ -1710,12 +1713,20 @@ WebCommand enum
     socket: U32
     text: Str
   7 SocketClose: NewType(U32)
+  8 Find struct
+    text: Str
+    forward: Bool
+  9 StopFinding: Unit
+  10 Zoom: NewType(U16)
+  11 Print: Unit
 WebState struct
   url: Str
   title: Str
   loading: Bool
   can_go_back: Bool
   can_go_forward: Bool
+  icon: Bytes
+  found: Option(TypeName("Found"))
 WidgetCommand enum
   0 Replace struct
     target: Seq(TypeName("WireRepr"))

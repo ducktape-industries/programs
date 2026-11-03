@@ -33,6 +33,12 @@ ranges the host lays out as their `shown` text while no end of the selection lie
 in the span, and as themselves while one does, drawn faint either way. The host
 carries them across its own edits as it carries marks.
 
+A web pane takes `WebCommand::Find` (its text, forward or back), `StopFinding`,
+`Zoom` (the page's zoom in percent) and `Print` (wire level 30), and its
+`WebState` tells `icon`, the site's icon as the host drew it into a PNG (empty
+while the page has none), and `found`, the last find's matches and the active
+one, from 1. A host below 30 takes none of these commands and tells neither.
+
 `InputOptions.caret_only` (wire level 22) asks the host to show a focused
 field by its caret alone, with no ring around it, as a document's blocks are.
 

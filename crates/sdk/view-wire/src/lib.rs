@@ -67,7 +67,7 @@ pub const WIRE_ID: &str = include!(concat!(env!("OUT_DIR"), "/wire_id.rs"));
 // `colours` and `strong`, the reader's look. Level 26: `Event::WebSocket`'s
 // `at_micros`, on the same clock. Level 28: `chain.catalog` and `op.catalog_put`.
 // Level 29: `Node::Field`'s `conceal`.
-pub const WIRE_LEVEL: u32 = 29;
+pub const WIRE_LEVEL: u32 = 30;
 
 pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -123,7 +123,7 @@ pub use list::{
 mod widget;
 pub use widget::{WidgetCommand, WidgetTarget};
 pub mod web;
-pub use web::{SocketEvent, WebCommand, WebState};
+pub use web::{Found, SocketEvent, WebCommand, WebState};
 pub mod media;
 pub use media::{MediaState, MediaStatus, MicCommand, Playback, TrackState};
 

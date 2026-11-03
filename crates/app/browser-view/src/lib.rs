@@ -1,6 +1,10 @@
-//! Browser: web pages in tabs, each one page of the app's browser engine, with an address bar,
-//! back, forward, reload and stop. The open tabs and the pages visited stay on this device.
+//! Browser: web pages in tabs, each one page of the app's browser engine, with an address bar that
+//! opens an address or searches Google, bookmarks, find, zoom, back, forward, reload and stop.
+//! The tabs, the bookmarks and the pages visited stay on this device.
 mod address;
+mod find;
+mod marks;
+mod suggest;
 #[cfg(test)]
 mod tests;
 
@@ -9,13 +13,20 @@ use serde::{Deserialize, Serialize};
 use view::design::{self, Ladder, space};
 use view::prelude::*;
 use view::wire::TextChange;
+use view::wire::keyboard::{Key, Named};
 use view::{Div, Stateful};
 
-pub use address::{Address, classify, shown};
+pub use address::{Address, classify, search, shown, site};
+use marks::{Marks, ZoomStep};
+use std::sync::Arc;
 
 const KEPT: &str = "tabs";
 
 const RECENT: usize = 50;
+
+const MARKS: &str = "marks";
+
+const PAGE_TOOLS: u32 = 30;
 
 /// The browser: its tabs, the one shown, and the pages visited on this device, newest first.
 #[derive(Default, Serialize, Deserialize)]
@@ -29,8 +40,24 @@ pub struct Browser {
     typed: bool,
     listing: bool,
     kept_read: bool,
+    #[serde(default)]
+    marks: Marks,
+    #[serde(default)]
+    marks_read: bool,
+    #[serde(default)]
+    closed: Vec<Visit>,
+    #[serde(default)]
+    suggested: Option<usize>,
+    #[serde(default)]
+    finding: bool,
+    #[serde(default)]
+    find: TextField,
+    #[serde(default)]
+    host_level: u32,
     #[serde(skip)]
     reading: Option<Task<()>>,
+    #[serde(skip)]
+    reading_marks: Option<Task<()>>,
     #[serde(skip)]
     focus: Option<FocusHandle>,
 }
@@ -45,6 +72,14 @@ struct Tab {
     can_go_back: bool,
     can_go_forward: bool,
     notice: Option<Address>,
+    #[serde(default)]
+    found: Option<view::wire::Found>,
+    #[serde(default)]
+    icon: Vec<u8>,
+    #[serde(default)]
+    zoom: u16,
+    #[serde(skip)]
+    picture: Option<Arc<view::Image>>,
     #[serde(skip)]
     nav: WebHandle,
 }
@@ -82,8 +117,7 @@ struct Kept {
 
 impl View for Browser {
     const NAME: &'static str = "Browser";
-    const DESCRIPTION: &'static str =
-        "Web pages in tabs. The tabs and the pages you visit stay on this device.";
+    const DESCRIPTION: &'static str = "Web pages in tabs, with Google search, bookmarks, find and zoom. The tabs, bookmarks and pages you visit stay on this device.";
     const ICON: &'static str = "icons/globe.svg";
     const TINT: Tint = Tint::Teal;
     const CAPABILITIES: &'static [Capability] = &[
@@ -116,6 +150,37 @@ impl View for Browser {
                 cx.notify();
             }));
         }
+        if !self.marks_read {
+            let read = cx.store().get::<Marks>(MARKS);
+            self.reading_marks = Some(cx.land(read, |view, marks, cx| {
+                view.reading_marks = None;
+                match marks {
+                    Ok(marks) => {
+                        view.marks_read = true;
+                        let marks = marks.unwrap_or_default();
+                        view.marks.merge(&marks.bookmarks, marks.stamp);
+                        let unzoomed_here: Vec<_> = (marks.zooms.into_iter())
+                            .filter(|kept| view.marks.zooms.iter().all(|z| z.site != kept.site))
+                            .collect();
+                        view.marks.zooms.extend(unzoomed_here);
+                        view.keep_marks(cx);
+                        view.apply_zooms();
+                    }
+                    Err(refusal) => cx.log_refused("the bookmarks", &refusal),
+                }
+                cx.notify();
+            }));
+        }
+        let hosted = cx.host().hosted();
+        cx.spawn(async move |this, cx| {
+            let hosted = hosted.await;
+            let _ = this.update(cx, |view: &mut Browser, cx| {
+                view.host_level = hosted.map_or(0, |hosted| hosted.level);
+                view.apply_zooms();
+                cx.notify();
+            });
+        })
+        .detach();
         cx.follow::<HostRoute>((), |view, route, cx| match route {
             Ok(route) => view.routed(&route, cx),
             Err(refusal) => cx.log_refused("the links opened here", &refusal),
@@ -140,6 +205,14 @@ impl Browser {
     }
 
     fn select(&mut self, at: usize) {
+        if self.finding {
+            if let Some(tab) = self.tabs.get_mut(self.at) {
+                tab.nav.stop_finding();
+                tab.found = None;
+            }
+            self.finding = false;
+        }
+        self.suggested = None;
         self.at = at.min(self.tabs.len().saturating_sub(1));
         self.listing = false;
         self.editing = false;
@@ -230,11 +303,21 @@ impl Browser {
     }
 
     fn submit(&mut self, cx: &mut Context<Self>) {
-        let typed = self.address.text().trim().to_owned();
+        let chosen = (self.suggested).and_then(|at| self.suggestions().into_iter().nth(at));
+        if let Some(suggestion) = chosen {
+            return self.take(suggestion, cx);
+        }
+        let typed = self.address.text().to_owned();
+        self.open_typed(&typed, cx);
+    }
+
+    fn open_typed(&mut self, typed: &str, cx: &mut Context<Self>) {
+        let typed = typed.trim().to_owned();
         if typed.is_empty() {
             return;
         }
         self.editing = false;
+        self.suggested = None;
         let Some(tab) = self.tabs.get_mut(self.at) else {
             return;
         };
@@ -249,6 +332,7 @@ impl Browser {
             }
             refused => tab.notice = Some(refused),
         }
+        self.typed = false;
         self.keep(cx);
         cx.notify();
     }
@@ -267,6 +351,16 @@ impl Browser {
         tab.loading = state.loading;
         tab.can_go_back = state.can_go_back;
         tab.can_go_forward = state.can_go_forward;
+        tab.found = state.found;
+        if tab.icon != state.icon {
+            tab.icon = state.icon.clone();
+            tab.picture = (!tab.icon.is_empty()).then(|| {
+                Arc::new(view::Image::from_bytes(
+                    view::ImageFormat::Png,
+                    tab.icon.clone(),
+                ))
+            });
+        }
         let landed = !state.loading && !state.url.is_empty();
         if landed {
             self.visited(Visit {
@@ -278,6 +372,7 @@ impl Browser {
         if retype {
             self.show_address(&state.url);
         }
+        self.apply_zoom(at);
         self.keep(cx);
         cx.notify();
     }
@@ -323,7 +418,13 @@ impl Browser {
         let Some(at) = self.tabs.iter().position(|tab| tab.id == id) else {
             return;
         };
-        self.tabs.remove(at);
+        let tab = self.tabs.remove(at);
+        if !tab.url.is_empty() {
+            self.closed.push(Visit {
+                url: tab.url,
+                title: tab.title,
+            });
+        }
         if self.tabs.is_empty() {
             self.add_tab(String::new());
         }
@@ -333,6 +434,75 @@ impl Browser {
         };
         self.select(shown);
         self.keep(cx);
+        cx.notify();
+    }
+
+    fn reopen(&mut self, cx: &mut Context<Self>) {
+        let Some(visit) = self.closed.pop() else {
+            return;
+        };
+        let at = self.add_tab(visit.url);
+        self.tabs[at].title = visit.title;
+        self.select(at);
+        self.keep(cx);
+        cx.notify();
+    }
+
+    fn keep_marks(&self, cx: &mut Context<Self>) {
+        if self.marks_read {
+            cx.store().set(MARKS, &self.marks);
+        }
+    }
+
+    fn toggle_mark(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.shown().filter(|tab| !tab.url.is_empty()) else {
+            return;
+        };
+        let (url, title) = (tab.url.clone(), tab.title.clone());
+        self.marks.toggle(&url, &title);
+        self.keep_marks(cx);
+        cx.notify();
+    }
+
+    fn unpin(&mut self, url: &str, cx: &mut Context<Self>) {
+        if self.marks.marked(url) {
+            self.marks.toggle(url, "");
+            self.keep_marks(cx);
+        }
+        cx.notify();
+    }
+
+    fn apply_zoom(&mut self, at: usize) {
+        if self.host_level < PAGE_TOOLS {
+            return;
+        }
+        let Some(tab) = self.tabs.get_mut(at).filter(|tab| !tab.url.is_empty()) else {
+            return;
+        };
+        let wanted = self.marks.zoom(&site(&tab.url));
+        let asked = match tab.zoom {
+            0 => 100,
+            asked => asked,
+        };
+        if wanted != asked {
+            tab.nav.zoom(wanted);
+            tab.zoom = wanted;
+        }
+    }
+
+    fn apply_zooms(&mut self) {
+        for at in 0..self.tabs.len() {
+            self.apply_zoom(at);
+        }
+    }
+
+    fn zoom_step(&mut self, step: ZoomStep, cx: &mut Context<Self>) {
+        let Some(url) = self.shown().map(|tab| tab.url.clone()) else {
+            return;
+        };
+        self.marks.step_zoom(&site(&url), step);
+        self.apply_zooms();
+        self.keep_marks(cx);
         cx.notify();
     }
 
@@ -375,7 +545,19 @@ impl Browser {
     }
 
     fn takes(&self, key: BrowserKey) -> bool {
-        key != BrowserKey::CloseTab || self.tabs.len() > 1
+        let has_page = self.shown().is_some_and(|tab| !tab.url.is_empty());
+        let page_tools = has_page && self.host_level >= PAGE_TOOLS;
+        match key {
+            BrowserKey::CloseTab => self.tabs.len() > 1,
+            BrowserKey::Reopen => !self.closed.is_empty(),
+            BrowserKey::Bookmark => has_page,
+            BrowserKey::Find
+            | BrowserKey::ZoomIn
+            | BrowserKey::ZoomOut
+            | BrowserKey::ZoomReset
+            | BrowserKey::Print => page_tools,
+            _ => true,
+        }
     }
 
     fn consumed_keys(&self) -> Vec<&'static str> {
@@ -385,7 +567,7 @@ impl Browser {
             .collect()
     }
 
-    fn key(&mut self, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let pressed = (BROWSER_KEYS.iter())
             .find(|(written, key)| self.takes(*key) && window.is_key(&event.keystroke, written))
             .map(|(_, key)| *key);
@@ -400,6 +582,13 @@ impl Browser {
                     self.close(id, cx);
                 }
             }
+            Some(BrowserKey::Reopen) => self.reopen(cx),
+            Some(BrowserKey::Find) => self.open_find(window, cx),
+            Some(BrowserKey::ZoomIn) => self.zoom_step(ZoomStep::In, cx),
+            Some(BrowserKey::ZoomOut) => self.zoom_step(ZoomStep::Out, cx),
+            Some(BrowserKey::ZoomReset) => self.zoom_step(ZoomStep::Reset, cx),
+            Some(BrowserKey::Print) => self.navigate(WebHandle::print, cx),
+            Some(BrowserKey::Bookmark) => self.toggle_mark(cx),
             None => {}
         }
     }
@@ -413,9 +602,16 @@ enum BrowserKey {
     PreviousTab,
     NextTab,
     CloseTab,
+    Reopen,
+    Find,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    Print,
+    Bookmark,
 }
 
-const BROWSER_KEYS: [(&str, BrowserKey); 10] = [
+const BROWSER_KEYS: [(&str, BrowserKey); 20] = [
     ("secondary-r", BrowserKey::Reload),
     ("secondary-[", BrowserKey::Back),
     ("secondary-]", BrowserKey::Forward),
@@ -426,6 +622,16 @@ const BROWSER_KEYS: [(&str, BrowserKey); 10] = [
     ("secondary-{", BrowserKey::PreviousTab),
     ("secondary-}", BrowserKey::NextTab),
     ("secondary-w", BrowserKey::CloseTab),
+    ("secondary-shift-t", BrowserKey::Reopen),
+    ("secondary-f", BrowserKey::Find),
+    ("secondary-=", BrowserKey::ZoomIn),
+    ("secondary-+", BrowserKey::ZoomIn),
+    ("secondary-shift-=", BrowserKey::ZoomIn),
+    ("secondary-shift-+", BrowserKey::ZoomIn),
+    ("secondary--", BrowserKey::ZoomOut),
+    ("secondary-0", BrowserKey::ZoomReset),
+    ("secondary-p", BrowserKey::Print),
+    ("secondary-d", BrowserKey::Bookmark),
 ];
 
 impl Render for Browser {
@@ -451,11 +657,11 @@ impl Render for Browser {
             .bg(theme.background)
             .text_color(theme.foreground)
             .text_type(ladder.body);
+        let find = self.finding.then(|| self.find_bar(&ladder, &theme, cx));
         if !ladder.touch {
-            return root
-                .child(self.tab_bar(&ladder, &theme, cx))
-                .child(self.bar(&ladder, &theme, cx))
-                .child(body);
+            let tab_bar = self.tab_bar(&ladder, &theme, cx);
+            let bar = self.bar(&ladder, &theme, cx);
+            return root.child(tab_bar).child(bar).children(find).child(body);
         }
         let goes_back = self.listing || self.shown().is_some_and(|tab| tab.can_go_back);
         let back = cx.listener(|view: &mut Browser, _: &BackEvent, _, cx| view.back(cx));
@@ -466,6 +672,7 @@ impl Render for Browser {
                 .child(body.hidden()),
             false => root
                 .child(self.header(&ladder, &theme, cx))
+                .children(find)
                 .child(body)
                 .child(self.toolbar(&ladder, &theme, cx)),
         }
@@ -474,7 +681,7 @@ impl Render for Browser {
 
 impl Browser {
     fn pages(&self, cx: &mut Context<Self>) -> Div {
-        let covered = self.shown().is_some_and(|tab| tab.notice.is_some());
+        let covered = self.shown().is_some_and(|tab| tab.notice.is_some()) || self.suggesting();
         let pieces: Vec<Div> = self
             .tabs
             .iter()
@@ -520,6 +727,7 @@ impl Browser {
     ) -> Option<Stateful<Div>> {
         let tab = self.shown()?;
         let content = match &tab.notice {
+            _ if self.suggesting() => self.suggestion_list(ladder, theme, cx).into_any_element(),
             Some(Address::NotHttps(url)) => design::empty_state(
                 "not-https",
                 "shield",
@@ -533,12 +741,15 @@ impl Browser {
                 "refused",
                 "link-2-off",
                 "Can't open this address",
-                "Type an https address, or a host like example.com. There is no search.",
+                "It names a user or a password, or a scheme no page opens here.",
                 ladder,
                 theme,
             )
             .into_any_element(),
-            None if tab.url.is_empty() => self.recent_list(ladder, theme, cx).into_any_element(),
+            None if tab.url.is_empty() => div()
+                .children(self.pinned_list(ladder, theme, cx))
+                .child(self.recent_list(ladder, theme, cx))
+                .into_any_element(),
             None => return None,
         };
         let cover = div()
@@ -560,7 +771,7 @@ impl Browser {
                 "no-recent",
                 "clock",
                 "Nothing visited yet",
-                "Type an address, or a host like example.com.",
+                "Type an address, or words to search Google.",
                 ladder,
                 theme,
             );
@@ -596,6 +807,88 @@ impl Browser {
         div().child(head).children(rows)
     }
 
+    fn pinned_list(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Option<Div> {
+        let rows: Vec<Div> = (self.marks.pinned())
+            .map(|bookmark| {
+                let url = bookmark.url.clone();
+                let title = match bookmark.title.is_empty() {
+                    true => url.clone(),
+                    false => bookmark.title.clone(),
+                };
+                let go = cx.listener({
+                    let url = url.clone();
+                    move |view: &mut Browser, _: &ClickEvent, _, cx| view.go(&url, cx)
+                });
+                let unpin = cx.listener({
+                    let url = url.clone();
+                    move |view: &mut Browser, _: &ClickEvent, _, cx| view.unpin(&url, cx)
+                });
+                let unpin = design::icon_button(
+                    SharedString::from(format!("unpin-{url}")),
+                    design::icon("x", ladder.icon_row),
+                    "Remove bookmark",
+                    ladder,
+                    theme,
+                    unpin,
+                );
+                let words = design::row_words(design::row_title(title.clone(), ladder, theme))
+                    .child(design::row_caption(url.clone(), ladder, theme));
+                let row = design::row(SharedString::from(format!("pinned-{url}")), ladder, theme)
+                    .flex_1()
+                    .min_w_0()
+                    .min_h(ladder.row_tall)
+                    .role(Role::Button)
+                    .aria_label(title)
+                    .focusable()
+                    .cursor_pointer()
+                    .on_click(go)
+                    .child(design::lead(
+                        design::icon("star", ladder.icon_row).text_color(theme.muted),
+                    ))
+                    .child(words);
+                div().flex().items_center().child(row).child(unpin)
+            })
+            .collect();
+        if rows.is_empty() {
+            return None;
+        }
+        let head = design::section_head("pinned", "Bookmarks", ladder, theme);
+        Some(div().child(head).children(rows))
+    }
+
+    fn page_marks(
+        &self,
+        ladder: &Ladder,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let Some(tab) = self.shown().filter(|tab| !tab.url.is_empty()) else {
+            return Vec::new();
+        };
+        let mut marks = Vec::new();
+        let zoom = self.marks.zoom(&site(&tab.url));
+        let zoomed = zoom != 100 && self.host_level >= PAGE_TOOLS;
+        if zoomed {
+            let reset = cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| {
+                view.zoom_step(ZoomStep::Reset, cx)
+            });
+            let percent = div().text_type(ladder.caption).child(format!("{zoom}%"));
+            let reset =
+                design::icon_button("zoom-reset", percent, "Reset zoom", ladder, theme, reset);
+            marks.push(reset.into_any_element());
+        }
+        let marked = self.marks.marked(&tab.url);
+        let star = design::icon("star", ladder.icon);
+        let (star, label) = match marked {
+            true => (star.text_color(theme.accent), "Remove bookmark"),
+            false => (star, "Bookmark this page"),
+        };
+        let toggle = cx.listener(|view: &mut Browser, _: &ClickEvent, _, cx| view.toggle_mark(cx));
+        let star = design::icon_button("bookmark", star, label, ladder, theme, toggle);
+        marks.push(star.into_any_element());
+        marks
+    }
+
     fn tab_bar(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         let tabs: Vec<Stateful<Div>> = self
             .tabs
@@ -618,7 +911,13 @@ impl Browser {
                 );
                 let label = tab.label();
                 let tab_id = SharedString::from(format!("tab-{id}"));
-                let tab = design::tab(tab_id, label, chosen, ladder, theme, pick).flex_none();
+                let tab = match tab.picture.clone() {
+                    Some(picture) => design::tab(tab_id, "", chosen, ladder, theme, pick)
+                        .child(img(picture).size(ladder.icon_row).mr(space::XS).flex_none())
+                        .child(label),
+                    None => design::tab(tab_id, label, chosen, ladder, theme, pick),
+                }
+                .flex_none();
                 div()
                     .id(SharedString::from(format!("tab-entry-{id}")))
                     .flex_none()
@@ -670,6 +969,7 @@ impl Browser {
             .border_color(theme.border)
             .children(self.controls(ladder, theme, cx))
             .child(field)
+            .children(self.page_marks(ladder, theme, cx))
     }
 
     fn controls(&self, ladder: &Ladder, theme: &Theme, cx: &mut Context<Self>) -> [AnyElement; 3] {
@@ -741,11 +1041,31 @@ impl Browser {
             .autocorrect(false)
             .autocapitalize(Autocapitalize::None)
             .suggestions(false)
+            .claims(
+                [Named::ArrowUp, Named::ArrowDown, Named::Escape].map(|key| view::wire::KeyClaim {
+                    key: Key::Named(key),
+                    modifiers: Default::default(),
+                    command: false,
+                }),
+            )
+            .on_key(
+                cx.listener(|view: &mut Browser, event: &KeyDownEvent, window, cx| {
+                    match (
+                        window.is_key(&event.keystroke, "up"),
+                        window.is_key(&event.keystroke, "down"),
+                    ) {
+                        (true, _) => view.suggest_step(false, cx),
+                        (_, true) => view.suggest_step(true, cx),
+                        _ => view.unsuggest(cx),
+                    }
+                }),
+            )
             .on_change(
                 cx.listener(|view: &mut Browser, change: &TextChange, _, cx| {
                     let typed = change.edit.is_some();
                     if typed {
                         view.typed = true;
+                        view.suggested = None;
                         cx.notify();
                     }
                 }),

@@ -64,6 +64,21 @@ impl WebHandle {
     pub fn close(&self, socket: u32) {
         self.push(wire::WebCommand::SocketClose(socket));
     }
+    pub fn find(&self, text: impl Into<String>, forward: bool) {
+        self.push(wire::WebCommand::Find {
+            text: text.into(),
+            forward,
+        });
+    }
+    pub fn stop_finding(&self) {
+        self.push(wire::WebCommand::StopFinding);
+    }
+    pub fn zoom(&self, percent: u16) {
+        self.push(wire::WebCommand::Zoom(percent));
+    }
+    pub fn print(&self) {
+        self.push(wire::WebCommand::Print);
+    }
 }
 
 /// A web page the host draws in this element's box, opened on `url` the

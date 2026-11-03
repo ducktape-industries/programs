@@ -30,7 +30,7 @@ fn visit(url: &str, title: &str) -> Visit {
 }
 
 #[test]
-fn a_bare_host_opens_as_https_and_words_open_nothing() {
+fn a_bare_host_opens_as_https_and_words_search_google() {
     let open = |url: &str| Address::Open(url.into());
     assert_eq!(classify("example.com"), open("https://example.com"));
     assert_eq!(
@@ -55,11 +55,15 @@ fn a_bare_host_opens_as_https_and_words_open_nothing() {
         classify("http://127.example.com/"),
         Address::NotHttps("http://127.example.com/".into())
     );
+    for words in ["rust borrow checker", "example", "a..b", "me@example.com"] {
+        assert_eq!(classify(words), open(&search(words)), "{words}");
+    }
+    assert_eq!(
+        search("rust & c++"),
+        "https://www.google.com/search?q=rust+%26+c%2B%2B"
+    );
     for words in [
-        "rust borrow checker",
-        "example",
         "ftp://example.com",
-        "a..b",
         "duck://",
         "duck://user@duckpond-725bcad1/egress/share/",
         "https://user:pass@example.com/",
@@ -91,9 +95,9 @@ fn a_typed_host_opens_its_https_page_in_the_tab() {
 }
 
 #[test]
-fn words_open_no_page_and_say_why() {
+fn an_address_no_page_opens_says_why() {
     let mut cx = opened();
-    typed(&mut cx, "rust borrow checker");
+    typed(&mut cx, "ftp://example.com");
     assert!(cx.has_text("Can't open this address"), "{:?}", cx.texts());
     typed(&mut cx, "http://neverssl.com/");
     assert!(
@@ -364,4 +368,184 @@ fn after_a_load_the_address_follows_the_page_where_it_lands() {
             assert_eq!(browser.address.text(), landed)
         });
     }
+}
+
+fn commands(cx: &TestAppContext, name: &str) -> Vec<wire::WebCommand> {
+    let wire::Node::Web { commands, .. } = cx.node(name).clone() else {
+        panic!("{name:?} is no web piece: {:?}", cx.texts());
+    };
+    commands
+}
+
+fn landed(cx: &mut TestAppContext, page: &str, url: &str, title: &str) {
+    cx.simulate_web_state(
+        page,
+        WebState {
+            url: url.into(),
+            title: title.into(),
+            ..WebState::default()
+        },
+    );
+    cx.run_until_parked();
+}
+
+#[test]
+fn words_search_google_in_the_tab() {
+    let mut cx = opened();
+    typed(&mut cx, "rust borrow checker");
+    assert_eq!(
+        page_at(&cx, "page-0"),
+        "https://www.google.com/search?q=rust+borrow+checker"
+    );
+}
+
+#[test]
+fn typing_suggests_the_open_tabs_and_pages_visited_that_hold_it() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    landed(&mut cx, "page-0", "https://example.com/", "Example");
+    cx.simulate_web_open("page-0", "https://rust-lang.org/");
+    cx.run_until_parked();
+    landed(&mut cx, "page-1", "https://rust-lang.org/", "Rust");
+    cx.simulate_input("address", "exam");
+    cx.run_until_parked();
+    assert!(cx.has_text("Search Google for exam"), "{:?}", cx.texts());
+    assert!(
+        cx.has_text("Open tab \u{b7} https://example.com/"),
+        "{:?}",
+        cx.texts()
+    );
+    let rust = "Open tab \u{b7} https://rust-lang.org/";
+    assert!(!cx.has_text(rust), "{:?}", cx.texts());
+    cx.simulate_focus("address");
+    cx.simulate_field_key("address", "down");
+    cx.simulate_field_key("address", "down");
+    cx.run_until_parked();
+    cx.simulate_submit("address");
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, _| {
+        assert_eq!(browser.at, 0, "the open tab shows in its place");
+        assert_eq!(browser.tabs.len(), 2);
+    });
+    cx.simulate_input("address", "rust");
+    cx.simulate_field_key("address", "escape");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Search Google for rust"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_bookmarked_page_is_pinned_on_a_new_tab_and_kept() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    landed(&mut cx, "page-0", "https://example.com/", "Example");
+    cx.simulate_click("bookmark");
+    cx.run_until_parked();
+    let kept: Marks = cx.host().kept(MARKS).expect("kept");
+    assert_eq!(kept.pinned().count(), 1);
+    cx.simulate_click("new-tab");
+    cx.run_until_parked();
+    assert!(cx.has_text("Bookmarks"), "{:?}", cx.texts());
+    cx.simulate_click("pinned-https://example.com/");
+    cx.run_until_parked();
+    assert_eq!(page_at(&cx, "page-1"), "https://example.com/");
+    cx.simulate_click("bookmark");
+    cx.run_until_parked();
+    let kept: Marks = cx.host().kept(MARKS).expect("kept");
+    assert_eq!(kept.pinned().count(), 0, "the star again removes it");
+}
+
+#[test]
+fn bookmarks_merge_by_their_newest_stamp() {
+    let mut ours = Marks::default();
+    ours.toggle("https://a.example/", "A");
+    ours.toggle("https://b.example/", "B");
+    let mut theirs = ours.clone();
+    theirs.toggle("https://a.example/", "A");
+    theirs.toggle("https://c.example/", "C");
+    ours.toggle("https://b.example/", "B");
+    ours.merge(&theirs.bookmarks, theirs.stamp);
+    let pinned: Vec<&str> = ours.pinned().map(|mark| mark.url.as_str()).collect();
+    assert_eq!(pinned, ["https://c.example/"]);
+    ours.toggle("https://a.example/", "A");
+    let newest = ours.pinned().next().map(|mark| mark.url.as_str());
+    assert_eq!(newest, Some("https://a.example/"));
+}
+
+#[test]
+fn a_closed_tab_reopens_with_its_key() {
+    let mut cx = TestAppContext::new();
+    let browser = cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    cx.simulate_web_open("page-0", "https://example.org/new");
+    cx.run_until_parked();
+    cx.simulate_focus("browser");
+    cx.simulate_key_down("browser", "secondary-w");
+    cx.run_until_parked();
+    cx.simulate_key_down("browser", "secondary-shift-t");
+    cx.run_until_parked();
+    cx.update(&browser, |browser, _, _| {
+        assert_eq!(browser.tabs.len(), 2);
+        assert_eq!(browser.address.text(), "https://example.org/new");
+    });
+}
+
+#[test]
+fn find_asks_the_page_and_says_what_it_found() {
+    let mut cx = opened();
+    typed(&mut cx, "example.com");
+    cx.simulate_focus("browser");
+    cx.simulate_key_down("browser", "secondary-f");
+    cx.run_until_parked();
+    cx.simulate_input("find", "duck");
+    cx.run_until_parked();
+    let find = wire::WebCommand::Find {
+        text: "duck".into(),
+        forward: true,
+    };
+    let asked = commands(&cx, "page-0");
+    assert!(asked.contains(&find), "{asked:?}");
+    cx.simulate_web_state(
+        "page-0",
+        WebState {
+            url: "https://example.com".into(),
+            found: Some(wire::Found {
+                matches: 4,
+                active: 2,
+            }),
+            ..WebState::default()
+        },
+    );
+    cx.run_until_parked();
+    assert!(cx.has_text("2 of 4"), "{:?}", cx.texts());
+    cx.simulate_field_key("find", "escape");
+    cx.run_until_parked();
+    assert!(commands(&cx, "page-0").contains(&wire::WebCommand::StopFinding));
+    assert!(!cx.has_text("2 of 4"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_site_keeps_its_zoom_in_every_tab_of_it() {
+    let mut cx = TestAppContext::new();
+    cx.open::<Browser>();
+    cx.run_until_parked();
+    typed(&mut cx, "example.com");
+    cx.simulate_focus("browser");
+    cx.simulate_key_down("browser", "secondary-=");
+    cx.run_until_parked();
+    assert!(commands(&cx, "page-0").contains(&wire::WebCommand::Zoom(110)));
+    assert!(cx.has_text("110%"), "{:?}", cx.texts());
+    cx.simulate_web_open("page-0", "https://example.com/other");
+    cx.run_until_parked();
+    landed(&mut cx, "page-1", "https://example.com/other", "Other");
+    assert!(commands(&cx, "page-1").contains(&wire::WebCommand::Zoom(110)));
+    cx.simulate_click("zoom-reset");
+    cx.run_until_parked();
+    assert!(commands(&cx, "page-1").contains(&wire::WebCommand::Zoom(100)));
+    let kept: Marks = cx.host().kept(MARKS).expect("kept");
+    assert!(kept.zooms.is_empty());
 }

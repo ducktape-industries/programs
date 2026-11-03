@@ -23,6 +23,24 @@ pub enum WebCommand {
         text: String,
     },
     SocketClose(u32),
+    /// Marks every match of `text` and makes the next one (`forward`) or the one before active.
+    Find {
+        text: String,
+        forward: bool,
+    },
+    /// Marks no match any more.
+    StopFinding,
+    /// The page's zoom, in percent of its own size.
+    Zoom(u16),
+    /// The system's print dialog for the page.
+    Print,
+}
+
+/// How the page's last [`WebCommand::Find`] went: its matches, and the active one, from 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Found {
+    pub matches: u32,
+    pub active: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,4 +64,8 @@ pub struct WebState {
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    #[serde(default, with = "crate::codec::bin")]
+    pub icon: Vec<u8>,
+    #[serde(default)]
+    pub found: Option<Found>,
 }

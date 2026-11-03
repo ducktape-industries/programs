@@ -556,7 +556,18 @@
                 },
                 {
                   "SocketClose": 1
-                }
+                },
+                {
+                  "Find": {
+                    "text": "duck",
+                    "forward": false
+                  }
+                },
+                "StopFinding",
+                {
+                  "Zoom": 125
+                },
+                "Print"
               ],
               "on_state": 17,
               "serves": [
@@ -2874,7 +2885,17 @@
           "title": "Example",
           "loading": true,
           "can_go_back": true,
-          "can_go_forward": true
+          "can_go_forward": true,
+          "icon": [
+            137,
+            80,
+            78,
+            71
+          ],
+          "found": {
+            "matches": 3,
+            "active": 1
+          }
         }
       }
     },
@@ -3837,7 +3858,9 @@
       "Back",
       "Forward",
       "Reload",
-      "Stop"
+      "Stop",
+      "StopFinding",
+      "Print"
     ],
     "WhiteSpace": [
       "Normal",
