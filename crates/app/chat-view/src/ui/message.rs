@@ -504,7 +504,7 @@ fn action_strip(
         .bg(theme.background)
         .border_1()
         .border_color(theme.border)
-        .occlude()
+        .block_mouse_except_scroll()
         .on_hover(strip_hover);
     let cell = |button: AnyElement, key: &str, enabled: bool| {
         cell(&format!("chat-message-{id}-{key}"), enabled, button)

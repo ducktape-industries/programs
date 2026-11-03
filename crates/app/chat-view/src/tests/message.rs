@@ -13,8 +13,8 @@ fn the_action_strip_hangs_over_the_rows_top_and_stays_under_the_pointer() {
     cx.simulate_hover("chat-message-m1-row", true);
     let strip = cx.interactivity("chat-message-m1-actions");
     assert!(
-        strip.occlude,
-        "the strip occludes the row above its overhang"
+        strip.block_mouse_except_scroll && !strip.occlude,
+        "the strip blocks the row above its overhang and lets the wheel through"
     );
     assert!(
         strip.on_hover.is_some(),
