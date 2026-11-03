@@ -99,6 +99,7 @@ fn app_row(
         .child(design::row_caption(app.summary.clone(), ladder, theme));
     let row = design::row(id("app", &app.id), ladder, theme)
         .min_h(ladder.row_tall)
+        .flex_shrink_0()
         .child(words)
         .child(design::status(id("app-state", &app.id), word, tone, theme));
     let row = match is_picked {
@@ -178,6 +179,7 @@ fn shelf_side(
     let changed = cx.listener(|_: &mut Apps, _: &view::wire::TextChange, _, cx| cx.notify());
     let input = Input::new("apps-search", &view.search, "Search apps").on_change(changed);
     let mut find = div()
+        .flex_shrink_0()
         .flex()
         .flex_col()
         .gap(design::space::SM)
@@ -224,6 +226,7 @@ fn shelf_side(
         }
         side = side.child(
             div()
+                .flex_shrink_0()
                 .flex()
                 .justify_between()
                 .px(design::space::BLOCK)
