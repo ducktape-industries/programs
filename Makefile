@@ -218,7 +218,7 @@ wasm-modules: wasm-programs wasm-describes wasm-schemas wasm-views wasm-notifier
 wasm-founding: wasm-modules
 	@rm -rf $(WASM_OUT)/founding $(WASM_OUT)/founding.tar.gz
 	@echo "source: $(or $(SOURCE_COMMIT),none: the checkout has changes git sees)"
-	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(WASM_OUT) $(WASM_OUT)/founding
+	@$(CARGO) run --locked --release -p founding -- $(STAMP) $(if $(PACKED),--packed $(PACKED)) $(WASM_OUT) $(WASM_OUT)/founding
 	@cd $(WASM_OUT)/founding && find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 	@tar --sort=name --format=gnu --owner=0 --group=0 --numeric-owner --mtime=@$$(git show -s --format=%ct HEAD) \
 	  -cf $(WASM_OUT)/founding.tar -C $(WASM_OUT) founding && gzip -n $(WASM_OUT)/founding.tar

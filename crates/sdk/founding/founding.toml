@@ -3,6 +3,7 @@ time = 0                      # the genesis block's time, unix milliseconds: `da
 epoch_length = 64
 block_time_ms = 1000
 hooks = ["ducktape-industries/activity"]
+namespaces = ["ducktape-industries", "ducktape-labs"]
 
 [[validators]]
 key = "KEY"                   # this node's key: `ducktape identity`

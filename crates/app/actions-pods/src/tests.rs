@@ -313,6 +313,7 @@ fn listed(chain: &MockChain, build: &[u8]) {
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
+        namespaces: Vec::new(),
     };
     chain.init(programs::PROGRAM, &genesis).unwrap();
 }

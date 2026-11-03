@@ -72,6 +72,7 @@ pub(crate) fn listed(chain: &MockChain, codes: &[(&str, Vec<u8>)]) {
         views: Vec::new(),
         hooks: Vec::new(),
         roles: ::program::Roles::default(),
+        namespaces: Vec::new(),
     };
     chain.init(programs::PROGRAM, &genesis).unwrap();
 }

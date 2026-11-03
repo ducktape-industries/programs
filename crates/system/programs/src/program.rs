@@ -5,8 +5,9 @@ use ::program::tools::Tools;
 use ::program::{Error, ExecCtx, Program, QueryCtx, decoded};
 
 use crate::rules::{
-    BY, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, own, renames_at,
-    roles_at, roster, schedule_over, schedule_over_in, sections, sources, to_land, views_at,
+    BY, NAMESPACES, Roster, at, cancel, fold, holder_of, hooks_at, init, landed_page, own,
+    own_namespace, renames_at, roles_at, roster, schedule_over, schedule_over_in, sections,
+    sources, to_land, views_at,
 };
 use crate::{Genesis, Op, PROGRAM, PageResponse, Pending, Query, Reply};
 
@@ -42,6 +43,7 @@ impl Program for Programs {
                 expected,
             } => schedule_over_in(ctx, blocks, change, expected),
             Op::Fold => Ok(()),
+            Op::OwnNamespace { namespace, holder } => own_namespace(ctx, namespace, holder),
         }
     }
 
@@ -106,6 +108,10 @@ impl Program for Programs {
             Query::Renames(height) => Reply::Renames(renames_at(ctx, height)?),
             Query::Sections { page } => Reply::Sections(sections(ctx, height, &page)?),
             Query::Landed { page } => Reply::Landed(landed_page(ctx, &page)?),
+            Query::Namespace(namespace) => Reply::Namespace {
+                height,
+                holder: NAMESPACES.get(ctx, &namespace)?,
+            },
         })
     }
 }

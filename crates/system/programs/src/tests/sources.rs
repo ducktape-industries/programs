@@ -58,6 +58,7 @@ fn each_program_says_the_commit_its_code_was_built_from() {
         views: Vec::new(),
         hooks: Vec::new(),
         roles: Roles::default(),
+        namespaces: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
     let Reply::Sources { programs, .. } = chain.query(PROGRAM, &Query::Sources).unwrap() else {

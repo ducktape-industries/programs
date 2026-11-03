@@ -1,6 +1,8 @@
 //! Writes founding's program lists (`lists.rs`, which lib.rs includes) and its schema table
 //! (`interfaces.rs`, which schema.rs includes) from the crates' own folders: src/derive.rs.
 
+#[path = "src/catalog.rs"]
+mod catalog;
 #[path = "src/derive.rs"]
 mod derive;
 
@@ -29,6 +31,19 @@ fn run() -> Result<(), String> {
         ));
     }
     let lists = derive::lists(&found, &founded)?;
+    let catalog = text(&here.join("catalog.toml"))?;
+    catalog::written(&catalog, &text(&here.join("founding.toml"))?, true)?;
+    let offers = catalog::offers(&catalog)?;
+    let unbuilt = offers.iter().find(|offer| {
+        let built_here = offer.view.is_none() && offer.packed.is_none();
+        built_here && !found.programs.contains(catalog::crate_of(&offer.id))
+    });
+    if let Some(offer) = unbuilt {
+        return Err(format!(
+            "catalog.toml offers {}, which is no program crate under crates/system or crates/app",
+            offer.id
+        ));
+    }
     let programs: Vec<String> = found.programs.iter().cloned().collect();
     fs::write(out.join("lists.rs"), derive::rust(&lists))
         .map_err(|why| format!("lists.rs: {why}"))?;
@@ -40,7 +55,13 @@ fn run() -> Result<(), String> {
     for manifest in &found.manifests {
         println!("cargo::rerun-if-changed={}", manifest.display());
     }
-    for file in ["founding.toml", "Cargo.toml", "src/derive.rs"] {
+    for file in [
+        "founding.toml",
+        "catalog.toml",
+        "Cargo.toml",
+        "src/derive.rs",
+        "src/catalog.rs",
+    ] {
         println!("cargo::rerun-if-changed={file}");
     }
     Ok(())

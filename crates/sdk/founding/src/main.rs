@@ -1,13 +1,13 @@
-//! `founding [--commit ID] RELEASE OUT [PROGRAM...]`: writes the founding bundle `make wasm-publish`
-//! releases, or, given programs, only each one's packed code (`make wasm-program`). With a commit,
-//! each program's code is stamped as built from it (`ducktape.source`).
+//! `founding [--commit ID] [--packed DIR] RELEASE OUT [PROGRAM...]`: writes the founding bundle,
+//! with the programs packed outside this repository from DIR in it and its catalog, or, given programs, only each
+//! one's packed code (`make wasm-program`). With a commit, each code is stamped as built from it.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use founding::Source;
 
-const USAGE: &str = "usage: founding [--commit ID] RELEASE_DIR OUT_DIR [PROGRAM...]";
+const USAGE: &str = "usage: founding [--commit ID] [--packed DIR] RELEASE_DIR OUT_DIR [PROGRAM...]";
 
 fn main() -> ExitCode {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -25,12 +25,16 @@ fn main() -> ExitCode {
         }
         rest => (None, rest),
     };
+    let (packed, args) = match args {
+        [flag, dir, rest @ ..] if flag.as_os_str() == "--packed" => (Some(dir.as_path()), rest),
+        rest => (None, rest),
+    };
     let [release, out, programs @ ..] = args else {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
     };
     let written = match programs {
-        [] => founding::bundle(release, out, source.as_ref()),
+        [] => founding::bundle(release, out, source.as_ref(), packed),
         named => each(release, out, named, source.as_ref()),
     };
     match written {

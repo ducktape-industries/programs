@@ -15,7 +15,13 @@ change waiting before holders were recorded; for a free id, the first account to
 the vote changes or cancels a change to an id, a removal keeps the holder, and `Own {
 program, holder }`, sent by a holding account or the vote, hands it on to an account, a
 list of accounts (any of which acts as the holder), an ownership group (any account the
-ownership role's `InGroup` lists acts as the holder) or the vote. Programs that let their
+ownership role's `InGroup` lists acts as the holder), a key (the account identity's
+`OfKey` names for it acts as the holder) or the vote. A namespace, the owner of
+`owner/name` ids, may be held too (`Query::Namespace`): genesis holds each founding
+`namespaces` entry by the founder's key, else by the vote. A free id under a held namespace
+is set by its namespace's holder alone, which then holds it, and `OwnNamespace { namespace,
+holder }`, sent by its holder or the vote (the vote alone for an unheld one), hands it on.
+Programs that let their
 name's holder set something ask `by_the_vote_or_the_names_holder`. The types, rules and
 `Programs` program are always built; a view links them with `program` off, and the
 `program` feature adds the wasm exports. Its `tests/system.rs` founds ducktape's host

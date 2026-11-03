@@ -225,6 +225,7 @@ impl Net {
             time: TIME,
             member_cap,
             queries: abi::role::validators::QueryPolicy::Signed,
+            namespaces: Vec::new(),
         };
         let (host, applied) = Host::found(context, "net", dir, block_id(0), genesis)
             .await

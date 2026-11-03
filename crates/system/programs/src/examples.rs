@@ -91,6 +91,17 @@ pub(crate) fn owner() -> Query {
     Query::Owner(chat())
 }
 
+pub(crate) fn own_namespace() -> Op {
+    Op::OwnNamespace {
+        namespace: "ducktape-industries".to_owned(),
+        holder: Holder::Accounts(vec![17, 21]),
+    }
+}
+
+pub(crate) fn namespace() -> Query {
+    Query::Namespace("ducktape-industries".to_owned())
+}
+
 pub(crate) fn programs_at() -> Query {
     Query::ProgramsAt { at_height: AT }
 }

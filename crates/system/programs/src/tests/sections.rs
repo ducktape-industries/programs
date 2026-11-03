@@ -70,6 +70,7 @@ fn each_program_says_where_its_sections_lie_and_a_reader_finds_each_payload_ther
         views: Vec::new(),
         hooks: Vec::new(),
         roles: Roles::default(),
+        namespaces: Vec::new(),
     };
     chain.init(PROGRAM, &genesis).unwrap();
     let Reply::Sections(page) = chain
@@ -163,6 +164,7 @@ fn sections_pages_and_rejects_truncated_section_bodies() {
                 views: Vec::new(),
                 hooks: Vec::new(),
                 roles: Roles::default(),
+                namespaces: Vec::new(),
             },
         )
         .unwrap();

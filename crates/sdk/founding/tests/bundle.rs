@@ -137,7 +137,7 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
     let built = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     release(built.path());
-    founding::bundle(built.path(), out.path(), None).unwrap();
+    founding::bundle(built.path(), out.path(), None, None).unwrap();
 
     for (program, view) in founding::PROGRAMS {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
@@ -217,7 +217,19 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         let hook = hook.as_str().unwrap();
         assert!(founded.contains(&hook), "{hook} hooks but is not founded");
     }
+    let text = fs::read_to_string(out.path().join("catalog.toml")).unwrap();
+    let catalog: toml::Table = toml::from_str(&text).unwrap();
+    let offered = catalog["programs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|entry| ["code", "params"].map(|key| entry.get(key)))
+        .flatten()
+        .map(|path| path.as_str().unwrap().to_string());
+    named.extend(offered);
+    named.push("catalog.toml".into());
     named.sort();
+    named.dedup();
     let mut held: Vec<String> = fs::read_dir(out.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -232,7 +244,13 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
     let out = tempfile::tempdir().unwrap();
     release(built.path());
     let source = stamp(COMMIT);
-    founding::bundle(built.path(), out.path(), Some(&source)).unwrap();
+    founding::bundle(built.path(), out.path(), Some(&source), None).unwrap();
+    let offered: Vec<String> = founding::catalog::offers(founding::CATALOG)
+        .unwrap()
+        .iter()
+        .filter(|offer| offer.packed.is_none())
+        .map(founding::catalog::Offer::code)
+        .collect();
     let viewed = founding::PROGRAMS.iter().map(|(program, _)| *program);
     for program in viewed.chain(founding::UNVIEWED.iter().copied()) {
         let bundled = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
@@ -262,7 +280,8 @@ fn one_program_packs_to_the_bytes_the_bundle_holds_for_it() {
             section(&packed, founding::NOTIFY_SECTION),
             Vec::from_iter(notify)
         );
-        assert!(!out.path().join(format!("{program}.wasm")).exists());
+        let file = format!("{program}.wasm");
+        assert_eq!(out.path().join(&file).exists(), offered.contains(&file));
     }
     assert_eq!(founding::modules("explorer_view"), None);
     assert!(founding::pack(built.path(), "explorer_view", None).is_err());

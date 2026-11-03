@@ -180,9 +180,16 @@ is a development build.
 `make wasm-founding` packs a founding, `founding.tar.gz`: each program with its describe module,
 its schema and any view embedded (`crates/sdk/founding`), stamped with the commit it was built
 from (`ducktape.source`, which the programs role's `Sources` reads back; a checkout with changes
-git sees stamps none), `forge.params`, and a
+git sees stamps none), `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
-address are filled. A network is founded from one built at a commit on forge
+address are filled, and `catalog.toml`: every program and view a founder may pick, at founding
+or later from the app (`crates/sdk/founding/catalog.toml`, each with its title, line, needs and,
+written in, its code file, params and roles), every one it offers packed beside the founded ones.
+`make wasm-founding PACKED=<dir>` adds the offers packed outside this repository (`packed`
+names the repository: programs-lab's programs, chief-main's board) from their packed bodies in
+that dir; without `PACKED` they are left out of the bundle's catalog. `actions-pods.params`
+holds the runner's labels a founding gives it (`["pods"]`). Its
+`namespaces` are held by the founder's key from genesis. A network is founded from one built at a commit on forge
 `dev`; core's `docs/found-a-network.md` walks a founding through every step.
 A local network (qa's kit) builds its founding with `make wasm-founding`
 too, at the programs commit it pins.

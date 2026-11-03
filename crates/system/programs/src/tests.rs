@@ -3,6 +3,7 @@
 
 mod access;
 mod landed;
+mod namespaces;
 mod over;
 mod renames;
 mod sections;
@@ -98,6 +99,7 @@ fn genesis(programs: Vec<Entry>, views: Vec<View>, hooks: Vec<String>) -> Genesi
         views,
         hooks,
         roles,
+        namespaces: Vec::new(),
     }
 }
 

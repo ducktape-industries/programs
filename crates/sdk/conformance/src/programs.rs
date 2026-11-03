@@ -82,6 +82,7 @@ fn founded<F: Fixture>() -> MockHost {
         views: vec![lens()],
         hooks: vec!["a".into()],
         roles: roles(),
+        namespaces: Vec::new(),
     };
     init::<F::Program>(&host, &program(), &genesis);
     host

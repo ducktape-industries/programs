@@ -120,6 +120,7 @@ fn fixture() -> (World, u64, String, String, String, BlobId) {
                 views: Vec::new(),
                 hooks: Vec::new(),
                 roles,
+                namespaces: Vec::new(),
             },
         )
         .unwrap();

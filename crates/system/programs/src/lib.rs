@@ -60,6 +60,9 @@ pub enum Holder {
     Accounts(Vec<AccountNumber>),
     // an ownership group, any account of which acts as the holder
     Group(ownership::GroupId),
+    // the account a key acts as (identity OfKey), so a founding names its founder before the
+    // founder's account is made
+    Key(Vec<u8>),
 }
 
 pub(crate) fn holds(
@@ -80,6 +83,14 @@ pub(crate) fn holds(
             match ctx.query::<ownership::Query, ownership::Reply>(role.clone(), &asked)? {
                 ownership::Reply::InGroup(listed) => Ok(listed),
                 other => Err(unexpected_reply(&role, "InGroup", &other)),
+            }
+        }
+        Holder::Key(key) => {
+            let role = ctx.env().role(abi::role::IDENTITY)?.clone();
+            let asked = identity::Query::OfKey { key: key.clone() };
+            match ctx.query::<identity::Query, identity::Reply>(role.clone(), &asked)? {
+                identity::Reply::Number(number) => Ok(number == Some(account)),
+                other => Err(unexpected_reply(&role, "OfKey", &other)),
             }
         }
     }
@@ -218,6 +229,8 @@ pub enum Op {
     },
     #[tool_op(description = "Take in every change that has landed by now, so Landed lists it. programs books one with the scheduler at the height of each change it schedules. Anyone.", example = crate::examples::fold)]
     Fold,
+    #[tool_op(description = "Hand a namespace on: who alone makes a new name under namespace/ (an account, several accounts, an ownership group, the account a key acts as, or the validators' vote), and holds each name it makes there. Its holder or the vote; a namespace nobody holds, the vote alone.", example = crate::examples::own_namespace)]
+    OwnNamespace { namespace: String, holder: Holder },
 }
 
 #[derive(
@@ -266,7 +279,7 @@ pub enum Query {
     // Who holds a name at the query's own height: its record, else the vote for a name that runs,
     // is listed or has a change waiting, else none (free: an account's first set claims it).
     #[ask(Reply::Owner { height: u64, holder: Option<Holder> })]
-    #[tool_query(description = "Who holds a name: an account, several accounts or the validators' vote; null while it is free, and then the first account to set it holds it.", example = crate::examples::owner)]
+    #[tool_query(description = "Who holds a name: an account, several accounts, an ownership group, the account a key acts as or the validators' vote; null while it is free, and then the first account to set it holds it, or under a held namespace (Namespace) only that namespace's holder sets it and holds it.", example = crate::examples::owner)]
     Owner(ProgramId),
     // The programs that run at block `at_height`, as the kernel's `At` answers: 0 is genesis, not
     // now. `Roster` answers at the query's own height.
@@ -290,6 +303,9 @@ pub enum Query {
     #[ask(Reply::Landed(PageResponse<Landed>))]
     #[tool_query(description = "The changes that have landed, newest first, a page at a time: each one's height, the time of the block that took it in, what it did to which name, the code it put and the code it replaced, who scheduled it (null for the vote) and in which block, and what its code says it was built from. A change is listed once a fold takes it in, in the block it lands.", example = crate::examples::landed)]
     Landed { page: PageRequest },
+    #[ask(Reply::Namespace { height: u64, holder: Option<Holder> })]
+    #[tool_query(description = "Who holds a namespace (the owner part of an owner/name id), and so alone makes new names under it: null while nobody does, and then any account makes one; with the query's height.", example = crate::examples::namespace)]
+    Namespace(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -319,6 +335,10 @@ pub enum Reply {
     Renames(Vec<(ProgramId, ProgramId)>),
     Sections(PageResponse<Sectioned>),
     Landed(PageResponse<Landed>),
+    Namespace {
+        height: u64,
+        holder: Option<Holder>,
+    },
 }
 
 // A program that runs, its code, and what that code says it was built from.
@@ -439,25 +459,38 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Fold => ("Take in the changes that landed".to_owned(), Vec::new()),
-        Op::Own { program, holder } => {
-            let holder = match holder {
-                Holder::Vote => Value::text("the validators' vote"),
-                Holder::Account(account) => Value::Account(*account),
-                Holder::Accounts(accounts) => {
-                    Value::List(accounts.iter().copied().map(Value::Account).collect())
-                }
-                Holder::Group(group) => Value::text(format!("group #{group}")),
-            };
-            (
-                format!("Own · {program}"),
-                vec![
-                    field("program", Value::Program(program.clone())),
-                    field("holder", holder),
-                ],
-            )
-        }
+        Op::Own { program, holder } => (
+            format!("Own · {program}"),
+            vec![
+                field("program", Value::Program(program.clone())),
+                field("holder", holder_value(holder)),
+            ],
+        ),
+        Op::OwnNamespace { namespace, holder } => (
+            format!("Own namespace · {namespace}/"),
+            vec![
+                field("namespace", Value::text(format!("{namespace}/"))),
+                field("holder", holder_value(holder)),
+            ],
+        ),
     };
     describe::Description { title, fields }
+}
+
+fn holder_value(holder: &Holder) -> describe::Value {
+    use describe::Value;
+    match holder {
+        Holder::Vote => Value::text("the validators' vote"),
+        Holder::Account(account) => Value::Account(*account),
+        Holder::Accounts(accounts) => {
+            Value::List(accounts.iter().copied().map(Value::Account).collect())
+        }
+        Holder::Group(group) => Value::text(format!("group #{group}")),
+        Holder::Key(key) => {
+            let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+            Value::text(format!("the account of key {hex}"))
+        }
+    }
 }
 
 describe::export!(Op, describe);
@@ -472,7 +505,8 @@ fn op_variants_only_append() {
             "Own",
             "ScheduleOver",
             "ScheduleOverIn",
-            "Fold"
+            "Fold",
+            "OwnNamespace"
         ]
     );
 }

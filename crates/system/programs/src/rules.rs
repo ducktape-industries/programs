@@ -24,6 +24,9 @@ const HOOKS: Set<ProgramId> = Set::new("h/");
 // Who holds each name that has a record: written by a name's first change (`schedule`), by
 // genesis, and by `own`; a removal leaves it.
 pub(crate) const OWNERS: Map<ProgramId, Holder> = Map::new("o/");
+// Who holds each namespace that has a record: written by genesis and by `own_namespace`. A new
+// name under a held namespace is made by its holder alone, and held by it.
+pub(crate) const NAMESPACES: Map<String, Holder> = Map::new("ns/");
 pub(crate) const ROLES: Map<String, ProgramId> = Map::new("r/");
 type At = (u64, ProgramId);
 pub(crate) const SCHEDULE: Map<At, Change> = Map::new("s/");
@@ -51,6 +54,10 @@ pub(crate) fn init(ctx: &ExecCtx, genesis: Genesis) {
     }
     for (role, program) in genesis.roles.iter() {
         ROLES.put(ctx, &role.to_owned(), program);
+    }
+    for namespace in genesis.namespaces {
+        let holder = namespace.holder.map_or(Holder::Vote, Holder::Key);
+        NAMESPACES.put(ctx, &namespace.name, &holder);
     }
     FOLDED.put(ctx, &0);
 }
@@ -139,7 +146,17 @@ fn belongs(name: &str, holder: &Holder) -> String {
         Holder::Group(group) => format!(
             "{name} belongs to group #{group}: only an account the group lists (ownership `Members`) or the validators' vote changes it, and any of them hands it on (`Own`)"
         ),
+        Holder::Key(_) => format!(
+            "{name} belongs to the account its holder's key acts as: only that account or the validators' vote changes it, and either hands it on (`Own`)"
+        ),
     }
+}
+
+fn namespace_holder(ctx: &QueryCtx, name: &str) -> Result<Option<Holder>, Error> {
+    let Some((namespace, _)) = name.split_once('/') else {
+        return Ok(None);
+    };
+    NAMESPACES.get(ctx, &namespace.to_owned())
 }
 
 // Whether `account` may change `name`: it holds it, or nobody does and its change claims it.
@@ -153,6 +170,25 @@ fn held_by(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<(), Err
     Err(unauthorized(belongs(name, &holder)))
 }
 
+fn made_in_its_namespace(ctx: &QueryCtx, name: &str, account: AccountNumber) -> Result<(), Error> {
+    if holder_of(ctx, name)?.is_some() {
+        return Ok(());
+    }
+    let Some(holder) = namespace_holder(ctx, name)? else {
+        return Ok(());
+    };
+    if holds(ctx, &holder, account)? {
+        return Ok(());
+    }
+    let namespace = name
+        .split_once('/')
+        .map_or(name, |(namespace, _)| namespace);
+    Err(unauthorized(format!(
+        "{name} is a new name under {namespace}/, which only its holder makes: {}",
+        belongs(&format!("{namespace}/"), &holder)
+    )))
+}
+
 fn group_exists(ctx: &QueryCtx, group: ownership::GroupId) -> Result<bool, Error> {
     let role = ctx.env().role(abi::role::OWNERSHIP)?.clone();
     let asked = ownership::Query::Group { id: group };
@@ -162,21 +198,49 @@ fn group_exists(ctx: &QueryCtx, group: ownership::GroupId) -> Result<bool, Error
     }
 }
 
-pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), Error> {
-    if to == Holder::Accounts(Vec::new()) {
+fn handable(ctx: &QueryCtx, name: &str, to: &Holder) -> Result<(), Error> {
+    if *to == Holder::Accounts(Vec::new()) {
         return Err(invalid(format!(
-            "a list of no accounts holds nothing: hand {program} to the validators' vote instead"
+            "a list of no accounts holds nothing: hand {name} to the validators' vote instead"
         )));
     }
-    let names_a_missing_group = match &to {
+    let names_a_missing_group = match to {
         Holder::Group(group) => !group_exists(ctx, *group)?,
-        Holder::Vote | Holder::Account(_) | Holder::Accounts(_) => false,
+        Holder::Vote | Holder::Account(_) | Holder::Accounts(_) | Holder::Key(_) => false,
     };
     if names_a_missing_group {
         return Err(not_found(format!(
-            "ownership keeps no group for {program}'s holder {to:?}"
+            "ownership keeps no group for {name}'s holder {to:?}"
         )));
     }
+    Ok(())
+}
+
+pub(crate) fn own_namespace(ctx: &ExecCtx, namespace: String, to: Holder) -> Result<(), Error> {
+    let named = !namespace.is_empty() && !namespace.contains('/');
+    if !named {
+        return Err(invalid(format!(
+            "{namespace:?} is no namespace: a namespace is the owner part of an owner/name id, with no /"
+        )));
+    }
+    let shown = format!("{namespace}/");
+    handable(ctx, &shown, &to)?;
+    if let Some(account) = actor(&ctx.env(), &shown)? {
+        let Some(holder) = NAMESPACES.get(ctx, &namespace)? else {
+            return Err(unauthorized(format!(
+                "nobody holds {shown}: only the validators' vote hands out a namespace nobody holds"
+            )));
+        };
+        if !holds(ctx, &holder, account)? {
+            return Err(unauthorized(belongs(&shown, &holder)));
+        }
+    }
+    NAMESPACES.put(ctx, &namespace, &to);
+    Ok(())
+}
+
+pub(crate) fn own(ctx: &ExecCtx, program: ProgramId, to: Holder) -> Result<(), Error> {
+    handable(ctx, &program, &to)?;
     if let Some(account) = actor(&ctx.env(), &program)? {
         let Some(holder) = holder_of(ctx, &program)? else {
             return Err(not_found(format!(
@@ -209,6 +273,9 @@ fn by_account(ctx: &QueryCtx, scheduled: &Scheduled, account: AccountNumber) -> 
         fills_no_role(ctx, name)?;
     }
     held_by(ctx, name, account)?;
+    if let Some(landing) = scheduled.change.lands() {
+        made_in_its_namespace(ctx, landing, account)?;
+    }
     let earliest = ctx.env().height.checked_add(NOTICE);
     if earliest.is_none_or(|earliest| scheduled.height < earliest) {
         let min = earliest.map_or_else(|| "past the last".into(), |h| h.to_string());
@@ -406,7 +473,11 @@ fn schedule(ctx: &ExecCtx, scheduled: Scheduled) -> Result<(), Error> {
         return Ok(());
     }
     if !OWNERS.has(ctx, &key.1) {
-        OWNERS.put(ctx, &key.1, &by.map_or(Holder::Vote, Holder::Account));
+        let claimed = match by {
+            Some(account) => namespace_holder(ctx, &key.1)?.unwrap_or(Holder::Account(account)),
+            None => Holder::Vote,
+        };
+        OWNERS.put(ctx, &key.1, &claimed);
     }
     if let Change::Rename { to, .. } = &scheduled.change {
         let holder = holder_of(ctx, &key.1)?.unwrap_or(Holder::Vote);

@@ -20,6 +20,7 @@ describe = []
 abi = { workspace = true }
 blob = { workspace = true }
 ownership = { path = "../ownership" }
+identity = { path = "../identity" }
 describe = { path = "../../sdk/describe" }
 borsh = { workspace = true }
 program = { path = "../../sdk/program" }
@@ -42,7 +43,6 @@ crosspond = { path = "../crosspond" }
 node = { workspace = true }
 forge = { path = "../../app/forge" }
 gitcore = { path = "../../lib/gitcore" }
-identity = { path = "../identity" }
 valset = { path = "../valset" }
 commonware-cryptography = { workspace = true, features = ["std"] }
 commonware-runtime = { workspace = true }

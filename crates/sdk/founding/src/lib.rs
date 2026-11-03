@@ -1,8 +1,9 @@
 //! Packs what `make wasm-modules` builds into a founding: each program with its describe module,
-//! its schema, any view and any notifier embedded, forge's, halo's and files' params, and a
+//! its schema, any view and any notifier embedded, forge's, halo's, files' and actions-pods' params, and a
 //! founding file `ducktape init` reads.
 
 pub mod agents;
+pub mod catalog;
 
 #[cfg(test)]
 mod derive;
@@ -38,6 +39,7 @@ pub const FLUSHES_SECTION: &str = "ducktape.flushes";
 // The repository this packer is built in, which every program it stamps names.
 pub const REPO: &str = "programs";
 pub const FOUNDING: &str = include_str!("../founding.toml");
+pub const CATALOG: &str = include_str!("../catalog.toml");
 
 include!(concat!(env!("OUT_DIR"), "/lists.rs"));
 
@@ -79,6 +81,13 @@ pub fn files_roots() -> Vec<files::paths::Root> {
     ]
 }
 
+pub fn runner_labels() -> actions_pods::Config {
+    actions_pods::Config {
+        labels: vec!["pods".into()],
+        services: Vec::new(),
+    }
+}
+
 /// The lanes halo serves from the first block, given ids in order from 0. blobs' lane is
 /// `Critical`: a node that lags fetches the blobs a block names at that class before it can
 /// apply the block, and it is pinned, so no vote pauses or closes it: a node cut off from
@@ -101,12 +110,32 @@ pub fn halo_lanes() -> Genesis {
     }
 }
 
-pub fn bundle(release: &Path, out: &Path, source: Option<&Source>) -> Result<()> {
+pub fn bundle(
+    release: &Path,
+    out: &Path,
+    source: Option<&Source>,
+    outside: Option<&Path>,
+) -> Result<()> {
     fs::create_dir_all(out)?;
     let viewed = PROGRAMS.iter().map(|(program, _)| *program);
-    for program in viewed.chain(UNVIEWED.iter().copied()) {
-        let packed = pack(release, program, source)?;
-        fs::write(out.join(format!("{program}.wasm")), packed)?;
+    let founded: Vec<&str> = viewed.chain(UNVIEWED.iter().copied()).collect();
+    let offered = catalog::offers(CATALOG)?;
+    let unfounded = offered
+        .iter()
+        .filter(|offer| offer.view.is_none() && offer.packed.is_none())
+        .map(|offer| catalog::crate_of(&offer.id))
+        .filter(|program| !founded.contains(program));
+    let packed: Vec<&str> = founded.iter().copied().chain(unfounded).collect();
+    for program in packed {
+        let code = pack(release, program, source)?;
+        fs::write(out.join(format!("{program}.wasm")), code)?;
+    }
+    if let Some(dir) = outside {
+        for offer in offered.iter().filter(|offer| offer.packed.is_some()) {
+            let bytes = fs::read(dir.join(offer.code()))?;
+            validate(&bytes)?;
+            fs::write(out.join(offer.code()), bytes)?;
+        }
     }
     for view in VIEWS {
         let bytes = read(release, view, "wasm")?;
@@ -116,7 +145,15 @@ pub fn bundle(release: &Path, out: &Path, source: Option<&Source>) -> Result<()>
     fs::write(out.join("forge.params"), abi::encode(&forge_bounds()))?;
     fs::write(out.join("halo.params"), abi::encode(&halo_lanes()))?;
     fs::write(out.join("files.params"), abi::encode(&files_roots()))?;
+    fs::write(
+        out.join("actions-pods.params"),
+        abi::encode(&runner_labels()),
+    )?;
     fs::write(out.join("founding.toml"), FOUNDING)?;
+    fs::write(
+        out.join("catalog.toml"),
+        catalog::written(CATALOG, FOUNDING, outside.is_some())?,
+    )?;
     agents::bundle(out)?;
     Ok(())
 }

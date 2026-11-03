@@ -917,6 +917,7 @@ impl Network {
                     views,
                     hooks: state.hooks.iter().map(|hook| hook.name.clone()).collect(),
                     roles: state.chain.env(programs::PROGRAM).roles,
+                    namespaces: Vec::new(),
                 },
             )
             .expect("the programs role founds with the seated programs");

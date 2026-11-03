@@ -260,6 +260,22 @@ pub(crate) fn named(names: &Names, account: u64) -> String {
         .unwrap_or_else(|| format!("account {account}"))
 }
 
+fn holder_words(holder: &programs::Holder) -> String {
+    match holder {
+        programs::Holder::Vote => "the validators' vote".to_owned(),
+        programs::Holder::Account(account) => format!("account {account}"),
+        programs::Holder::Accounts(accounts) => {
+            let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
+            format!("accounts {}", listed.join(", "))
+        }
+        programs::Holder::Group(group) => format!("group #{group}"),
+        programs::Holder::Key(key) => {
+            let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+            format!("the account of key {hex}")
+        }
+    }
+}
+
 pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
     match motion {
         Motion::Promote { key } => format!("Promote {} to validator", key_words(key)),
@@ -281,17 +297,12 @@ pub(crate) fn words(motion: &Motion, roster: &[Entry]) -> String {
                 "Cancel {program}'s change at block {}",
                 design::grouped(height)
             ),
-            Ok(programs::Op::Own { program, holder }) => match holder {
-                programs::Holder::Vote => format!("Hand {program} to the validators' vote"),
-                programs::Holder::Account(account) => {
-                    format!("Hand {program} to account {account}")
-                }
-                programs::Holder::Accounts(accounts) => {
-                    let listed: Vec<String> = accounts.iter().map(u64::to_string).collect();
-                    format!("Hand {program} to accounts {}", listed.join(", "))
-                }
-                programs::Holder::Group(group) => format!("Hand {program} to group #{group}"),
-            },
+            Ok(programs::Op::Own { program, holder }) => {
+                format!("Hand {program} to {}", holder_words(&holder))
+            }
+            Ok(programs::Op::OwnNamespace { namespace, holder }) => {
+                format!("Hand namespace {namespace}/ to {}", holder_words(&holder))
+            }
             Ok(programs::Op::Fold) => "Take in the program changes that have landed".into(),
             Err(_) if op.first() == Some(&0) => {
                 "A plain Schedule the programs role no longer takes".into()
