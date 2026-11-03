@@ -22,6 +22,7 @@ use view::{Div, Stateful};
 pub fn list(
     chat: &Chat,
     pane: Pane,
+    beneath: Pixels,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -39,18 +40,29 @@ pub fn list(
     if messages.is_empty()
         && let Some(nothing) = nothing_yet(chat, pane, theme)
     {
-        return content.child(nothing).child(crate::activity::draw(
-            chat,
-            pane,
-            theme,
-            ladder,
-            cx,
-            |row| row.px_4(),
-            |chat, author, cx| message::still_face(chat, author, cx, theme),
-        ));
+        return content
+            .pb(beneath)
+            .child(nothing)
+            .child(crate::activity::draw(
+                chat,
+                pane,
+                theme,
+                ladder,
+                cx,
+                |row| row.px_4(),
+                |chat, author, cx| message::still_face(chat, author, cx, theme),
+            ));
     }
     let timeline = pane == Pane::Timeline;
+    let selecting = timeline && chat.copy.is_some_and(|copy| copy.pane == pane);
+    let editing = super::menu::editing(chat, pane, cx);
+    let rows_under_the_list = selecting || editing.is_some();
+    let inset = match rows_under_the_list {
+        true => px(0.),
+        false => beneath,
+    };
     content
+        .when(rows_under_the_list, |el| el.pb(beneath))
         .when(!messages.is_empty(), |el| {
             el.child(
                 div()
@@ -59,22 +71,20 @@ pub fn list(
                     .flex_col()
                     .flex_1()
                     .min_h(px(0.))
-                    .child(rows(chat, pane, messages.clone(), cx, theme, ladder))
-                    .when_some(jump_to_latest(chat, pane, cx, theme, ladder), |el, jump| {
-                        el.child(jump)
-                    })
+                    .child(rows(chat, pane, messages.clone(), inset, cx, theme, ladder))
+                    .when_some(
+                        jump_to_latest(chat, pane, inset, cx, theme, ladder),
+                        |el, jump| el.child(jump),
+                    )
                     .when_some(older(chat, theme).filter(|_| timeline), |el, older| {
                         el.child(older)
                     }),
             )
         })
-        .when(
-            timeline && chat.copy.is_some_and(|copy| copy.pane == pane),
-            |el| el.child(selection_bar(chat, cx, theme, ladder)),
-        )
-        .when_some(super::menu::editing(chat, pane, cx), |el, editing| {
-            el.child(editing)
+        .when(selecting, |el| {
+            el.child(selection_bar(chat, cx, theme, ladder))
         })
+        .when_some(editing, |el, editing| el.child(editing))
 }
 
 fn nothing_yet(chat: &Chat, pane: Pane, theme: &Theme) -> Option<AnyElement> {
@@ -227,6 +237,7 @@ fn rows(
     chat: &Chat,
     pane: Pane,
     _messages: Rc<[ChatMessage]>,
+    inset: Pixels,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -362,7 +373,8 @@ fn rows(
     .with_sizing_behavior(ListSizingBehavior::Auto)
     .flex_1()
     .min_h(px(0.))
-    .w_full();
+    .w_full()
+    .pb(inset);
     grid.flex().flex_col().flex_1().min_h(px(0.)).child(list)
 }
 
@@ -410,6 +422,7 @@ fn marked(
 fn jump_to_latest(
     chat: &Chat,
     pane: Pane,
+    inset: Pixels,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -427,7 +440,8 @@ fn jump_to_latest(
         .absolute()
         .left_0()
         .right_0()
-        .bottom_3()
+        .bottom(inset)
+        .pb_3()
         .flex()
         .justify_center()
         .child(div().bg(theme.background).shadow_lg().child(super::button(

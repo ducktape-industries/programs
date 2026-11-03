@@ -44,7 +44,14 @@ pub fn thread(
     if let Some(room) = &chat.room
         && let Some(thread_state) = &room.thread
     {
-        pane = pane.child(timeline::list(chat, crate::Pane::Thread, cx, theme, ladder));
+        pane = pane.child(timeline::list(
+            chat,
+            crate::Pane::Thread,
+            px(0.),
+            cx,
+            theme,
+            ladder,
+        ));
         if thread_state.replies.is_loading() {
             pane = pane.child(
                 div()

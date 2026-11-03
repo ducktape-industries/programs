@@ -985,3 +985,18 @@ fn a_refusal_notice_goes_when_the_room_changes() {
         "the text to restore stays"
     );
 }
+
+#[test]
+fn the_room_composer_floats_at_the_timeline_foot_and_its_last_row_scrolls_up_clear_of_it() {
+    let (mut cx, _) = opened();
+    let band = cx.style("chat-room-composer");
+    assert_eq!(band.inset.bottom, Some(px(0.).into()));
+    assert_eq!(band.inset.left, Some(px(0.).into()));
+    assert!(
+        cx.interactivity("chat-room-compose")
+            .block_mouse_except_scroll
+    );
+    cx.simulate_bounds("chat-room-composer", (260., 600.), (840., 160.));
+    let rows = cx.style("chat-message-rows");
+    assert_eq!(rows.padding.bottom, Some(px(160.).into()));
+}

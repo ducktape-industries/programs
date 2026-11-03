@@ -709,6 +709,9 @@ pub struct Layout {
     pub(crate) pane: Option<Place>,
     #[serde(skip)]
     pub(crate) tallest: f32,
+    /// the room composer's height: the timeline's last rows scroll up from under it
+    #[serde(skip)]
+    pub(crate) composer: f32,
 }
 
 impl Default for Layout {
@@ -722,6 +725,7 @@ impl Default for Layout {
             press: (0., 0.),
             pane: None,
             tallest: 0.,
+            composer: 0.,
         }
     }
 }

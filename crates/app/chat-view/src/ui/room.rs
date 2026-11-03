@@ -34,11 +34,18 @@ pub fn render(
             false => pane.child(search_results(chat, cx, theme, ladder)),
         };
     };
+    let over_the_timeline = chat.search.query.is_empty() && chat.write_gate().is_none();
+    let beneath = match over_the_timeline {
+        true => px(chat.layout.composer),
+        false => px(0.),
+    };
     let body = match chat.search.query.is_empty() {
-        true => timeline::list(chat, Pane::Timeline, cx, theme, ladder).into_any_element(),
+        true => timeline::list(chat, Pane::Timeline, beneath, cx, theme, ladder).into_any_element(),
         false => search_results(chat, cx, theme, ladder).into_any_element(),
     };
-    pane.child(header(chat, room, cx, theme, ladder))
+    let compose = compose(chat, room, cx, theme, ladder);
+    let pane = pane
+        .child(header(chat, room, cx, theme, ladder))
         .children(super::find::bar(chat, cx, theme, ladder))
         .children(names_unread(chat, theme))
         .children(notice(chat, cx, theme, ladder))
@@ -46,9 +53,34 @@ pub fn render(
         .children(super::widget::pinned(chat, cx, theme, ladder))
         .children(
             super::filters::chips(chat, cx, theme, ladder).filter(|_| chat.search.query.is_empty()),
-        )
-        .child(body)
-        .child(compose(chat, room, cx, theme, ladder))
+        );
+    match over_the_timeline {
+        true => pane.child(
+            div()
+                .id("chat-room-under-composer")
+                .relative()
+                .flex_1()
+                .min_h(px(0.))
+                .flex()
+                .flex_col()
+                .child(body)
+                .child(floating(compose, cx)),
+        ),
+        false => pane.child(body).child(compose),
+    }
+}
+
+fn floating(compose: AnyElement, cx: &mut Context<Chat>) -> impl IntoElement {
+    let placed = cx.listener(|chat, bounds: &Bounds<Pixels>, _window, cx| {
+        chat.layout.composer = f32::from(bounds.size.height);
+        cx.notify();
+    });
+    sensor("chat-room-composer", compose)
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .on_bounds(placed)
 }
 
 fn names_unread(chat: &Chat, theme: &Theme) -> Option<impl IntoElement> {
@@ -166,16 +198,20 @@ fn compose(
         thread: None,
     };
     let editable = chat.session.connected;
+    let rules = crate::ui::rules::line(chat, cx, theme, ladder)
+        .map(|line| div().flex().child(div().bg(theme.background).child(line)));
     div()
+        .id("chat-room-compose")
         .p_3()
-        .children(crate::ui::rules::line(chat, cx, theme, ladder))
-        .child(composer(
+        .block_mouse_except_scroll()
+        .children(rules)
+        .child(div().shadow_md().child(composer(
             chat,
             target,
             &chat.composer_hint(room),
             editable,
             cx,
-        ))
+        )))
         .into_any_element()
 }
 
