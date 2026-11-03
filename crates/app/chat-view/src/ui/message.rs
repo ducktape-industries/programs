@@ -52,6 +52,7 @@ pub(crate) struct Seen {
     quotes: Vec<Option<chat::MsgRow>>,
     links: Vec<Option<u64>>,
     code_cards: (Vec<Option<crate::code_cards::Read>>, Vec<String>),
+    canvases: Vec<Option<crate::canvas_cards::Read>>,
     fold: crate::folds::Fold,
     opened: Vec<String>,
 }
@@ -124,6 +125,7 @@ impl Seen {
                 .map(|link| chat.link_seen(link))
                 .collect(),
             code_cards: chat.code_cards_seen(&message.id, &message.blocks),
+            canvases: chat.canvases_seen(&message.blocks),
             fold: chat.fold_of(pane, message),
             opened: chat.opened_under(&format!("chat-message-{}-", message.id)),
         }

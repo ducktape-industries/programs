@@ -166,9 +166,9 @@ impl Chat {
             page: chat::PageRequest::first(1),
         };
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&ask)) {
-            self.quotes.invalidate();
+            self.quotes.refresh = true;
             if !self.quotes.wanted.is_empty() {
-                cx.notify();
+                self.read_quotes(cx);
             }
         }
     }
@@ -255,8 +255,16 @@ impl Chat {
         if settled {
             return;
         }
+        self.read_quotes(cx);
+    }
+
+    fn read_quotes(&mut self, cx: &mut Context<Self>) {
+        if self.quotes.pending {
+            return;
+        }
         self.quotes.refresh = false;
         self.quotes.pending = true;
+        let wanted = self.quotes.wanted.clone();
         let generation = self.quotes.generation;
         let host = cx.host();
         let limit = self.screenful() as u64;
@@ -273,21 +281,21 @@ impl Chat {
                     return;
                 }
                 chat.quotes.pending = false;
-                match read {
-                    Ok(rows) => {
-                        chat.quotes.rows = rows.into_iter().collect();
-                    }
-                    Err(_) => {
-                        chat.quotes.rows = chat
-                            .quotes
-                            .wanted
-                            .iter()
-                            .cloned()
-                            .map(|source| (source, None))
-                            .collect();
-                    }
+                let rows: BTreeMap<_, _> = match read {
+                    Ok(rows) => rows.into_iter().collect(),
+                    Err(_) => (chat.quotes.wanted.iter().cloned())
+                        .map(|source| (source, None))
+                        .collect(),
+                };
+                let rows_moved = chat.quotes.rows != rows;
+                chat.quotes.rows = rows;
+                let written_while_reading = chat.quotes.refresh;
+                if written_while_reading {
+                    chat.read_quotes(cx);
                 }
-                cx.notify();
+                if rows_moved {
+                    cx.notify();
+                }
             },
         )
         .detach();

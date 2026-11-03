@@ -19,6 +19,7 @@ mod archived;
 mod asks;
 mod attachments;
 mod bursts;
+mod canvas_cards;
 mod channel_meta;
 mod citations;
 mod code_cards;

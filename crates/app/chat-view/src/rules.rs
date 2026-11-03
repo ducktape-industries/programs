@@ -100,9 +100,12 @@ impl Chat {
         if self.rules.path != path {
             return;
         }
+        let rules_moved = self.rules.file != file || self.rules.read.as_ref() != Some(&read);
         self.rules.file = file;
         self.rules.read = Some(read);
-        cx.notify();
+        if rules_moved {
+            cx.notify();
+        }
     }
 }
 

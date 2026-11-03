@@ -17,6 +17,7 @@ const UNSEEN: &str = "Open the canvas to see it.";
 #[derive(Default)]
 pub(crate) struct CanvasCards {
     read: BTreeMap<String, Read>,
+    wanted: BTreeSet<String>,
     asking: bool,
     stale: bool,
     moved: Option<view::Task<()>>,
@@ -33,6 +34,15 @@ pub(crate) enum Read {
 }
 
 impl Chat {
+    pub(crate) fn canvases_seen(&self, blocks: &[chat::Block]) -> Vec<Option<Read>> {
+        let chain = &self.session.chain_id;
+        chat::every_block(blocks)
+            .flat_map(|block| crate::markup::canvases(block, chain))
+            .filter_map(|url| crate::markup::canvas_path(&url))
+            .map(|path| self.canvas_cards.read.get(&path).cloned())
+            .collect()
+    }
+
     pub(crate) fn settle_canvas_cards(&mut self, cx: &mut Context<Self>) {
         let chain = self.session.chain_id.clone();
         let sealed = self.room.as_ref().is_some_and(|room| self.sealed(&room.id));
@@ -47,7 +57,9 @@ impl Chat {
         self.canvas_cards
             .read
             .retain(|path, _| wanted.contains(path));
-        if wanted.is_empty() {
+        let nothing_wanted = wanted.is_empty();
+        self.canvas_cards.wanted = wanted;
+        if nothing_wanted {
             self.canvas_cards.moved = None;
             return;
         }
@@ -55,22 +67,26 @@ impl Chat {
             let follow = cx.follow::<Changes<files::Files>>((), |chat, change, cx| match change {
                 Ok(_) => {
                     chat.canvas_cards.stale = true;
-                    cx.notify();
+                    chat.read_canvas_cards(cx);
                 }
                 Err(refusal) => cx.log_refused(words::FILES_MOVED, &refusal),
             });
             self.canvas_cards.moved = Some(follow);
         }
+        self.read_canvas_cards(cx);
+    }
+
+    fn read_canvas_cards(&mut self, cx: &mut Context<Self>) {
         if self.canvas_cards.asking {
             return;
         }
         let stale = std::mem::take(&mut self.canvas_cards.stale);
-        let asked: Vec<(String, Option<BlobId>)> = wanted
-            .into_iter()
-            .filter_map(|path| match self.canvas_cards.read.get(&path) {
-                None => Some((path, None)),
-                Some(Read::Shown { index, .. }) if stale => Some((path, *index)),
-                Some(Read::Failed) if stale => Some((path, None)),
+        let cards = &self.canvas_cards;
+        let asked: Vec<(String, Option<BlobId>)> = (cards.wanted.iter())
+            .filter_map(|path| match cards.read.get(path) {
+                None => Some((path.clone(), None)),
+                Some(Read::Shown { index, .. }) if stale => Some((path.clone(), *index)),
+                Some(Read::Failed) if stale => Some((path.clone(), None)),
                 Some(_) => None,
             })
             .collect();
@@ -87,13 +103,22 @@ impl Chat {
         cx.land(
             async move { Ok(read_cards(host, asked).await) },
             |chat, answered, cx| {
-                chat.canvas_cards.asking = false;
+                let cards = &mut chat.canvas_cards;
+                cards.asking = false;
+                let mut cards_moved = false;
                 for (path, read) in answered.unwrap_or_default() {
-                    if let Some(read) = read {
-                        chat.canvas_cards.read.insert(path, read);
+                    let Some(read) = read.filter(|_| cards.wanted.contains(&path)) else {
+                        continue;
+                    };
+                    if cards.read.get(&path) != Some(&read) {
+                        cards.read.insert(path, read);
+                        cards_moved = true;
                     }
                 }
-                cx.notify();
+                chat.read_canvas_cards(cx);
+                if cards_moved {
+                    cx.notify();
+                }
             },
         )
         .detach();

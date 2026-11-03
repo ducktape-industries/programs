@@ -260,7 +260,8 @@ through chat's paginated `Quotes` batch query. Author/excerpt data is reader-sco
 never draft persistence or destination storage. Missing, deleted and unreadable sources say
 unavailable; they never substitute nearby text. A resolved quote draws as a card
 (`quoting::card`): its author, the link to the source, over the source's own blocks drawn as
-any message's are, whole: the message's own fold is the only one it has. Source changes reread previews without hiding the previous result while the query is pending;
+any message's are, whole: the message's own fold is the only one it has. Source changes reread previews without hiding the previous result while the query is pending,
+and draw again only when a source reads back changed;
 account, signer, endpoint or chain changes discard them and stale in-flight answers. No timer
 or per-reference network request drives previews.
 
@@ -281,7 +282,7 @@ card (`canvas_cards::card`): the file's name and its first frame's name over tha
 picture, as the canvas view last kept them (`canvas_files`: an index at
 `/shared/grida/.previews/<room>.json`, a picture per frame beside it). The view reads each card
 on screen when it first shows and again when files moves, reading the index whole only when its
-file changed. A press opens the file, which the canvas view shows in its viewer. A canvas no
+file changed; a files block draws the view again only when its read moves a card. A press opens the file, which the canvas view shows in its viewer. A canvas no
 viewer has drawn yet says to open it.
 
 ## Which conversation wrote an agent's post

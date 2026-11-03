@@ -88,6 +88,23 @@ fn quote_preview_send_remove_and_original_link_work_in_both_shells() {
             }));
         cx.host().answer_held::<Ask<::chat::Chat>>();
         cx.run_until_parked();
+        let quotes_asked = |queries: Vec<Query>| {
+            (queries.iter())
+                .filter(|query| matches!(query, Query::Quotes { .. }))
+                .count()
+        };
+        let asked = quotes_asked(cx.host().requests::<Ask<::chat::Chat>>());
+        let elsewhere = chat::tables::MESSAGES.key(&("dm-7-8".to_owned(), 1u64));
+        (cx.host().stream::<Changes<::chat::Chat>>()).send(block(50, vec![elsewhere]));
+        cx.run_until_parked();
+        assert!(
+            quotes_asked(cx.host().requests::<Ask<::chat::Chat>>()) > asked,
+            "a message write reads the quoted rows again"
+        );
+        assert!(
+            !cx.reports().iter().any(|tick| tick.rendered),
+            "quoted rows read back as they were draw nothing"
+        );
 
         cx.simulate_click("draft-general/quote-remove");
         assert!(view.read(|chat| chat.drafts["draft-general"].quote.is_none()));
