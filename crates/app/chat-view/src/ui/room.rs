@@ -271,6 +271,19 @@ fn header(
         .flex_col()
         .gap(design::space::XXS)
         .child(title)
+        .children(
+            chat.room_description()
+                .and_then(|text| text.lines().next())
+                .map(|line| {
+                    div()
+                        .id("chat-room-description")
+                        .min_w_0()
+                        .truncate()
+                        .text_size(design::text::SECONDARY)
+                        .text_color(theme.muted)
+                        .child(line.to_owned())
+                }),
+        )
         .children(unanswered)
         .children(seal_line)
         .children(super::widget::line(chat, theme, ladder));

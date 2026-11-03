@@ -85,6 +85,23 @@ fn separate_description_and_instructions_can_be_set_and_cleared_on_both_shells()
 }
 
 #[test]
+fn the_room_header_shows_the_descriptions_first_line_under_the_title() {
+    let (mut cx, _view, _held) = details(false, 7);
+    assert!(cx.find("chat-room-description").is_none());
+    cx.simulate_input(
+        "chat-details-description",
+        "Project discussion\nSecond line",
+    );
+    cx.simulate_click("chat-details-set-description");
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-description").is_some());
+    assert!(cx.has_text("Project discussion"));
+    cx.simulate_click("chat-details-clear-description");
+    cx.run_until_parked();
+    assert!(cx.find("chat-room-description").is_none());
+}
+
+#[test]
 fn readers_see_empty_fields_without_metadata_edit_controls() {
     for touch in [false, true] {
         let (cx, _view, _) = details(touch, 10);
