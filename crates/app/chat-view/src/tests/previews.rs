@@ -140,6 +140,10 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         changes.send(block(2, vec![b"unrelated".to_vec()]));
         cx.run_until_parked();
         assert!(
+            !cx.reports().iter().any(|tick| tick.rendered),
+            "a write starts its read without drawing the view"
+        );
+        assert!(
             cx.texts()
                 .iter()
                 .any(|text| text.contains("forge supplied this label 0")),
@@ -186,6 +190,10 @@ fn previews_read_destination_labels_keep_targets_and_fall_back() {
         cx.host().answer_held::<NamedQuery>();
         changes.send(None);
         cx.run_until_parked();
+        assert!(
+            !cx.reports().iter().any(|tick| tick.rendered),
+            "labels read back unchanged draw nothing"
+        );
         assert!(
             cx.texts()
                 .iter()

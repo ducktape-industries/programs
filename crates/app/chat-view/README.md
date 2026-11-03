@@ -542,7 +542,8 @@ starting a refresh preserves resolved labels until its answer replaces them. Cha
 visible references retains their common labels and drops removed references. Refused or
 missing results fall back to the original link. Writes during a read queue one follow-up
 read rather than invalidating its answer. Program deployments reload destination schemas.
-Phone and desktop use the same labels; redraws do not request them.
+Phone and desktop use the same labels; redraws do not request them, and a destination write
+reads them without drawing: the view draws again only when an answer changes a label.
 `program_schema.rs` supplies code-keyed schema reads for previews and widgets.
 
 What a bare link holds is read with `link.read` once while the link is shown (`previews.rs`),

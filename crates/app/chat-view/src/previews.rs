@@ -159,14 +159,17 @@ impl Chat {
             }
             let each = program.clone();
             let follow = cx.follow::<NamedChanges>(program.clone(), move |chat, change, cx| {
-                if change.is_ok() {
-                    for (program, source) in &mut chat.previews.sources {
-                        let affected = each == programs::PROGRAM || *program == each;
-                        if affected {
-                            source.refresh = true;
-                        }
-                    }
-                    cx.notify();
+                let Ok(change) = change else { return };
+                let deployed = change.is_some() && each == programs::PROGRAM;
+                let affected: Vec<String> = chat
+                    .previews
+                    .sources
+                    .keys()
+                    .filter(|program| deployed || **program == each)
+                    .cloned()
+                    .collect();
+                for program in affected {
+                    chat.refresh_previews(program, cx);
                 }
             });
             self.previews.following.insert(program, follow);
@@ -235,6 +238,16 @@ impl Chat {
         )
     }
 
+    fn refresh_previews(&mut self, program: String, cx: &mut Context<Self>) {
+        let Some(source) = self.previews.sources.get_mut(&program) else {
+            return;
+        };
+        source.refresh = true;
+        if source.reading.is_none() {
+            self.read_previews(program, cx);
+        }
+    }
+
     fn read_previews(&mut self, program: String, cx: &mut Context<Self>) {
         let Some(source) = self.previews.sources.get_mut(&program) else {
             return;
@@ -253,15 +266,24 @@ impl Chat {
                 let Some(source) = chat.previews.sources.get_mut(&program) else {
                     return;
                 };
-                source.reading = None;
-                if source.revision == revision {
-                    source.labels = match labels {
-                        Ok(Labels::Read(labels)) => labels,
-                        Ok(Labels::Unlabelled) => unlabelled(&program, &source.paths),
-                        Ok(Labels::Failed) | Err(_) => BTreeMap::new(),
-                    };
+                if source.revision != revision {
+                    return;
                 }
-                cx.notify();
+                source.reading = None;
+                let labels = match labels {
+                    Ok(Labels::Read(labels)) => labels,
+                    Ok(Labels::Unlabelled) => unlabelled(&program, &source.paths),
+                    Ok(Labels::Failed) | Err(_) => BTreeMap::new(),
+                };
+                let labels_moved = source.labels != labels;
+                source.labels = labels;
+                let written_while_reading = source.refresh;
+                if written_while_reading {
+                    chat.read_previews(program, cx);
+                }
+                if labels_moved {
+                    cx.notify();
+                }
             },
         );
         if let Some(source) = self.previews.sources.get_mut(&keeping) {
