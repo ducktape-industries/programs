@@ -29,7 +29,7 @@ crosspond asks no one to carry a packet: the nodes' relay (core `noded` `crosspo
 
 1. The validator set is not empty and names each key once; the certificate is a simplex finalization over that set. Its epoch must be no earlier than the trusted one, else `stale`.
 2. The certificate's payload is the sha256 of the header's block.
-3. The block's height lies in its epoch (from `epoch × epoch_length` to the next epoch's first, exclusive), and its last frame is the `Settled` record of the height below. Any finalized block is taken, so a packet proves a block after it commits, not at the next epoch.
+3. The block's height lies in its epoch (from `epoch × epoch_length` to the next epoch's first, exclusive), and its last frame is the `Settled` record of a height below it: an epoch's first block settles the close before it, and any other block may settle the newest height its proposer had applied. Any finalized block is taken, so a packet proves once a block settles a height at or past it, a few blocks after it commits, not at the next epoch.
 4. The sha256 of the borsh of `roots` is the root that record settles.
 5. The validators are the ones the other network recorded at `validators/<epoch>`, by an op proof under its `$network` root.
 6. A quorum of those validators signed: n − (n − 1)/3 of n, each signature an ed25519 one under `<name>_FINALIZE` over the proposal.

@@ -72,9 +72,9 @@ fn ed25519_simplex_finalize(
         )));
     }
     let settled = block.settled()?;
-    if settled.height.checked_add(1) != Some(block.height) {
+    if settled.height >= block.height {
         return Err(invalid(format!(
-            "the block at height {} settles height {}, not the one before it",
+            "the block at height {} settles height {}, not one below it",
             block.height, settled.height
         )));
     }
