@@ -1,5 +1,6 @@
 //! Desk: the asks waiting on the reader, one stack per asking thread, answered a card at a time
 //! and posted as one reply in the ask's thread. Chat's notifier, not this view, pushes each ask.
+mod answered;
 mod saved;
 mod stacks;
 mod ui;
@@ -101,13 +102,19 @@ pub struct Desk {
     pub(crate) saved_menu: Option<saved::RowMenu>,
     #[serde(skip)]
     pub(crate) saved_refused: Option<String>,
+    #[serde(skip)]
+    pub(crate) answered: Option<answered::Listing>,
+    #[serde(skip)]
+    pub(crate) answered_cursor: usize,
+    #[serde(skip)]
+    pub(crate) screenful: u64,
     #[serde(default)]
     pub(crate) side: Option<f32>,
 }
 
 impl View for Desk {
     const NAME: &'static str = "Desk";
-    const DESCRIPTION: &'static str = "The asks waiting on you, a thread at a time: pick an answer, answer in your own words or ask back; and the messages you saved.";
+    const DESCRIPTION: &'static str = "The asks waiting on you, a thread at a time: pick an answer, answer in your own words or ask back; the asks you answered; and the messages you saved.";
     const ICON: &'static str = "icons/inbox.svg";
     const CAPABILITIES: &'static [Capability] = &[
         Capability::Chain,
@@ -156,6 +163,7 @@ impl Render for Desk {
             self.touch = window.touch();
             self.reread(cx);
         }
+        self.screenful = answered::screenful(window);
         match self.touch {
             true => ui::phone::render(self, cx).into_any_element(),
             false => ui::render(self, window, cx).into_any_element(),
@@ -189,6 +197,8 @@ impl Desk {
             self.saved_menu = None;
             self.saved_refused = None;
             self.saved_cursor = 0;
+            self.answered = None;
+            self.answered_cursor = 0;
         }
         self.read_names(cx);
         self.read_rooms(cx);
@@ -196,6 +206,9 @@ impl Desk {
         self.reread(cx);
         if self.tab == saved::Tab::Saved {
             self.read_saved(cx);
+        }
+        if self.tab == saved::Tab::Answered {
+            self.read_answered(cx);
         }
         cx.notify();
     }
@@ -239,6 +252,15 @@ impl Desk {
             shown && change.is_none_or(|change| change.touches::<chat::Chat, _>(&saved));
         if saved_again {
             self.read_saved(cx);
+        }
+        let answered = chat::ask::Answered {
+            account: me,
+            page: PageRequest::every(),
+        };
+        let answered_again = self.tab == saved::Tab::Answered
+            && change.is_none_or(|change| change.touches::<chat::Chat, _>(&answered));
+        if answered_again {
+            self.reread_answered(cx);
         }
     }
 

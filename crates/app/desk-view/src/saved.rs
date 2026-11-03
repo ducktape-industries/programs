@@ -9,12 +9,14 @@ use crate::Desk;
 pub(crate) const SAVED_MENU: &str = "desk-saved-menu";
 pub(crate) const SAVED_LIST: &str = "desk-saved-list";
 
-/// The desk's two tabs.
+/// The desk's three tabs.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) enum Tab {
     /// The asks waiting on the reader.
     #[default]
     Waiting,
+    /// The asks the reader answered.
+    Answered,
     /// The messages the reader saved.
     Saved,
 }
@@ -23,6 +25,7 @@ impl Tab {
     pub(crate) fn at(index: usize) -> Tab {
         match index {
             0 => Tab::Waiting,
+            1 => Tab::Answered,
             _ => Tab::Saved,
         }
     }
@@ -30,7 +33,8 @@ impl Tab {
     pub(crate) fn index(self) -> usize {
         match self {
             Tab::Waiting => 0,
-            Tab::Saved => 1,
+            Tab::Answered => 1,
+            Tab::Saved => 2,
         }
     }
 }
@@ -111,6 +115,9 @@ impl Desk {
         self.saved_refused = None;
         if tab == Tab::Saved {
             self.read_saved(cx);
+        }
+        if tab == Tab::Answered {
+            self.reread_answered(cx);
         }
     }
 

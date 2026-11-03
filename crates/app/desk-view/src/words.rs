@@ -3,6 +3,13 @@ pub(crate) const DESK: &str = "Desk";
 pub(crate) const WAITING_ON_YOU: &str = "Waiting on you";
 pub(crate) const RESIZE_LIST: &str = "Resize the list";
 pub(crate) const SAVED: &str = "Saved";
+pub(crate) const ANSWERED: &str = "Answered";
+pub(crate) const ANSWERED_ASKS: &str = "Answered asks";
+pub(crate) const LOADING_ANSWERED: &str = "Loading what you answered…";
+pub(crate) const NOTHING_ANSWERED: &str = "Nothing answered";
+pub(crate) const NOTHING_ANSWERED_DETAIL: &str =
+    "Once you answer an ask, here or in its thread, it is listed here, the newest first.";
+pub(crate) const SHOW_MORE: &str = "Show more";
 pub(crate) const SAVED_MESSAGES: &str = "Saved messages";
 pub(crate) const SAVED_ACTIONS: &str = "Saved message actions";
 pub(crate) const LOADING_SAVED: &str = "Loading what you saved…";
@@ -98,6 +105,14 @@ pub(crate) fn in_reply_to(author: &str) -> String {
 
 pub(crate) fn waited(ago: &str) -> String {
     format!("{ago} waiting")
+}
+
+pub(crate) fn answered_ago(ago: &str) -> String {
+    format!("Answered {ago}")
+}
+
+pub(crate) fn asked_in(author: &str, place: &str) -> String {
+    format!("{author} asked in {place}")
 }
 
 pub(crate) fn saved_ago(ago: &str) -> String {

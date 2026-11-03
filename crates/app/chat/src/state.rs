@@ -88,6 +88,14 @@ pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("
 pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
 pub const SAVED: Set<(AccountNumber, u64, ChannelId, Seq)> = Set::new("saved/");
 pub const SAVED_AT: Map<(AccountNumber, ChannelId, Seq), u64> = Map::new("saved-at/");
+pub const ANSWERS: Map<(AccountNumber, u64, ChannelId, Seq), Answered> = Map::new("answers/");
+
+/// The asks one reply answered, and the root of the thread it answered them in.
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Answered {
+    pub(crate) thread: Seq,
+    pub(crate) asks: Vec<Seq>,
+}
 
 pub(crate) const TABLES: &[::program::schema::Table] = &[
     CHANNELS.table(),
@@ -121,6 +129,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ATTACHED.table(),
     ROOM_NAMES.table(),
     SAVED_AT.table(),
+    ANSWERS.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a

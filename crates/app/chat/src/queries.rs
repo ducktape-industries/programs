@@ -384,6 +384,13 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         Reply::Saved(page) => (page.items.iter_mut())
             .map(|saved| &mut saved.message)
             .collect(),
+        Reply::Answered(page) => (page.items.iter_mut())
+            .flat_map(|answer| {
+                (answer.root.iter_mut())
+                    .chain(&mut answer.asks)
+                    .chain(std::iter::once(&mut answer.answer))
+            })
+            .collect(),
         Reply::Channels(_)
         | Reply::Channel(_)
         | Reply::Members(_)

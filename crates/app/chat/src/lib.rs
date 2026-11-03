@@ -24,6 +24,8 @@
 //! [`program::MockHost`] exactly as the host does. The `program` feature adds
 //! its wasm exports.
 mod adopt;
+mod answers;
+pub use answers::Answer;
 pub mod asking;
 mod attached;
 pub mod attributed;
@@ -95,11 +97,12 @@ pub use text::{
 /// of `program.changes` plays back in a test to say which a block touched.
 pub mod tables {
     pub use crate::state::{
-        ACCOUNT_DEVICES, ANSWERED, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS, DEVICES,
-        EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS, MENTIONED,
-        MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS, POSTED,
-        POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES, ROOM_WORDS,
-        ROOTS, SAVED, SAVED_AT, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS, WRAPS_BY_EPOCH,
+        ACCOUNT_DEVICES, ANSWERED, ANSWERS, ASK_THREADS, CHANNEL_META, CHANNELS, DEVICE_COUNTS,
+        DEVICES, EMOJIS, FOREIGNERS, HEADS, INDEX_BUILT, LEASES, LISTENERS, LISTENING, MEMBERS,
+        MENTIONED, MESSAGE_IDS, MESSAGES, NOTICES, OPEN_ASKS, PARTICIPANTS, PEERS, PLACE_WATCHERS,
+        POSTED, POSTED_IN, POSTED_IN_FILLED, REACTIONS, REPLIES, ROOM_EPOCHS, ROOM_NAMES,
+        ROOM_WORDS, ROOTS, SAVED, SAVED_AT, SEALED_BODIES, WAITING_SINCE, WORDS, WRAPS,
+        WRAPS_BY_EPOCH,
     };
 }
 
@@ -380,6 +383,8 @@ pub enum Op {
     FoldReactions { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "Set each thread root's reply_count to its live replies, for roots kept from before a reply's delete lowered it: reads the next limit replies after after (null: the first), recounts the root of each, and walks on by itself, a run a block, until the last. Anyone may; once counted, a run changes nothing. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::count_replies)]
     CountReplies { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Note the asks accounts answered before chat kept them (Answered): reads the next limit messages after after (null: the first), and for each ask among them and each account it names that is not its asker and no longer holds it open, notes the first reply that account wrote after it in its thread that is no notice and asks its asker nothing back; walks on by itself, a run a block, until the last. Anyone may; running it again notes nothing new. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_answered)]
+    FillAnswered { after: Option<Vec<u8>>, limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -792,6 +797,13 @@ pub enum Query {
         channel_id: String,
         page: PageRequest,
     },
+    #[ask(Reply::Answered(PageResponse<Answer>))]
+    #[reads(state::ANSWERS, state::MESSAGES, state::CHANNELS, state::MEMBERS)]
+    #[tool_query(description = "The asks account answered, one item per reply of theirs that answered asks put to them, the newest answer first, a page at a time: each with its thread's root, the asks it answered and the reply. A reply answers every ask open for its author in its thread unless it asks that ask's asker back, as Asks closes them; asks answered before chat kept the list come in once FillAnswered has walked. A room its reader may not read is left out; an archived room's stay.", example = examples::answered)]
+    Answered {
+        account: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -848,6 +860,7 @@ pub enum Reply {
     Concerned(PageResponse<AccountNumber>),
     Saved(PageResponse<SavedMessage>),
     SavedIn(PageResponse<u64>),
+    Answered(PageResponse<Answer>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -1478,6 +1491,7 @@ fn op_variants_only_append() {
             "SaveMessage",
             "FoldReactions",
             "CountReplies",
+            "FillAnswered",
         ]
     );
 }

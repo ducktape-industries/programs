@@ -1,5 +1,6 @@
 //! The desk under a pointer, and the parts the phone draws alike: the threads that ask the reader
 //! something, blocked first then oldest, and a picked thread's asks as cards turned one at a time.
+pub(crate) mod answered;
 pub(crate) mod phone;
 pub(crate) mod saved;
 
@@ -905,6 +906,7 @@ fn listed_page(
     let tabs = tabs(desk, cx, theme, ladder);
     let shown = match desk.tab {
         Tab::Waiting => waiting(desk, side_by_side, cx, theme, ladder),
+        Tab::Answered => answered::list(desk, cx, theme, ladder),
         Tab::Saved => saved::list(desk, cx, theme, ladder),
     };
     page.child(tabs).child(shown).into_any_element()
@@ -969,6 +971,10 @@ fn tabs(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> 
         desk.pick_tab(Tab::Waiting, cx);
         cx.notify();
     });
+    let to_answered = cx.listener(|desk, _: &ClickEvent, _, cx| {
+        desk.pick_tab(Tab::Answered, cx);
+        cx.notify();
+    });
     let to_saved = cx.listener(|desk, _: &ClickEvent, _, cx| {
         desk.pick_tab(Tab::Saved, cx);
         cx.notify();
@@ -993,6 +999,16 @@ fn tabs(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> 
             theme.surface_raised,
         ))
     });
+    let answered_chosen = chosen == Tab::Answered;
+    let answered = design::tab(
+        "desk-tab-answered",
+        words::ANSWERED,
+        answered_chosen,
+        ladder,
+        theme,
+        to_answered,
+    )
+    .flex_none();
     let saved_chosen = chosen == Tab::Saved;
     let saved = design::tab(
         "desk-tab-saved",
@@ -1006,7 +1022,7 @@ fn tabs(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> 
     let bar = design::composite("desk-tabs", Role::TabList, words::DESK)
         .orientation(design::Orientation::Horizontal)
         .wrap()
-        .active(chosen.index(), 2)
+        .active(chosen.index(), 3)
         .on_move(cx.processor(|desk, index: usize, _, cx| {
             desk.pick_tab(Tab::at(index), cx);
             cx.notify();
@@ -1018,6 +1034,7 @@ fn tabs(desk: &Desk, cx: &mut Context<Desk>, theme: &Theme, ladder: &Ladder) -> 
         .build();
     design::strip(bar, ladder, theme)
         .child(design::item(waiting, Role::Tab, waiting_chosen))
+        .child(design::item(answered, Role::Tab, answered_chosen))
         .child(design::item(saved, Role::Tab, saved_chosen))
         .into_any_element()
 }

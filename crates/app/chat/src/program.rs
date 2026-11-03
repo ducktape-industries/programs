@@ -236,6 +236,7 @@ impl Program for Chat {
                 crate::custom_emoji::fold_reactions(ctx, after, limit)
             }
             Op::CountReplies { after, limit } => crate::ops::count_replies(ctx, after, limit),
+            Op::FillAnswered { after, limit } => crate::answers::fill_answered(ctx, after, limit),
             Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::SaveMessage {
                 channel_id,
@@ -544,6 +545,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             let seqs = crate::saved::saved_in(ctx, reader, account, channel_id, &page)?;
             (Reply::SavedIn(seqs), vec![])
         }
+        Query::Answered { account, page } => (
+            Reply::Answered(crate::answers::answered(ctx, reader, account, &page)?),
+            vec![],
+        ),
         Query::As { .. } => {
             return Err(invalid(
                 "an As inside an As is refused: a proxy names one reader",

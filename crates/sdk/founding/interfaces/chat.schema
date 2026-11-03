@@ -130,6 +130,56 @@
       }
     ],
     [
+      "Answer",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "root",
+                "Option<MsgRow>"
+              ],
+              [
+                "asks",
+                "Vec<MsgRow>"
+              ],
+              [
+                "answer",
+                "MsgRow"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "thread",
+                "u64"
+              ],
+              [
+                "asks",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "AskPlace",
       {
         "struct": {
@@ -1464,6 +1514,11 @@
               55,
               "CountReplies",
               "Op__CountReplies"
+            ],
+            [
+              56,
+              "FillAnswered",
+              "Op__FillAnswered"
             ]
           ]
         }
@@ -1727,6 +1782,25 @@
               [
                 "base_rev",
                 "Option<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__FillAnswered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -2874,6 +2948,29 @@
       }
     ],
     [
+      "PageResponse<Answer>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Answer>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<AskPlace>",
       {
         "struct": {
@@ -3700,6 +3797,11 @@
               48,
               "SavedIn",
               "Query__SavedIn"
+            ],
+            [
+              49,
+              "Answered",
+              "Query__Answered"
             ]
           ]
         }
@@ -3711,6 +3813,25 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Answered",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
               [
                 "page",
                 "PageRequest"
@@ -4917,6 +5038,11 @@
               47,
               "SavedIn",
               "Reply__SavedIn"
+            ],
+            [
+              48,
+              "Answered",
+              "Reply__Answered"
             ]
           ]
         }
@@ -4929,6 +5055,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<Profile>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Answered",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Answer>"
             ]
           }
         }
@@ -5488,6 +5626,10 @@
               ],
               [
                 "CountReplies",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "FillAnswered",
                 "Option<Vec<u8>>"
               ]
             ]
@@ -6070,6 +6212,10 @@
               [
                 "saved-at/",
                 "u64"
+              ],
+              [
+                "answers/",
+                "Answered"
               ]
             ]
           }
@@ -6264,6 +6410,19 @@
       {
         "sequence": {
           "elements": "AccountChoice",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Answer>",
+      {
+        "sequence": {
+          "elements": "Answer",
           "length_range": {
             "end": 4294967295,
             "start": 0

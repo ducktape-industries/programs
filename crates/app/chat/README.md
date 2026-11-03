@@ -401,6 +401,18 @@ longest first, a page at a time read straight off `WAITING_SINCE`: `asks` the op
 members only and `account` unseated), is left out; an archived room's asks come back with the room.
 Asks posted before the index was kept are not in it.
 
+chat also keeps, for each account, every reply of theirs that answered asks put to them
+(`ANSWERS`, by the account and the reply's time, newest first): the reply that closes asks, as
+above, notes them there. `Query::Answered { account, page }` answers one
+`Answer { channel_id, thread, root, asks, answer }` per such reply, the newest answer first, a page
+at a time read straight off `ANSWERS`: `asks` the asks it answered and `answer` the reply. A room
+its reader may not read is left out; an archived room's answers stay. `FillAnswered { after,
+limit }`, anyone's to send, notes the asks answered before chat kept them: it reads the next
+`limit` messages after `after`, and for each ask among them and each account it names that is not
+its asker and no longer holds it open, notes the first reply that account wrote after it in its
+thread that is no notice and asks its asker nothing back. It walks on by itself a run a block until
+the last, and running it again notes nothing new.
+
 ## Notices
 
 A module's status line (a pod ended, a check failed, a change merged) is a notice: `Notify {

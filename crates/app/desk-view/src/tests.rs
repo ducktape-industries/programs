@@ -103,6 +103,15 @@ fn desk_with(
     sealed: Vec<(String, u64)>,
     saved: Vec<chat::SavedMessage>,
 ) -> (TestAppContext, Entity<Desk>) {
+    desk_answering(places, sealed, saved, two_answers())
+}
+
+fn desk_answering(
+    places: Vec<AskPlace>,
+    sealed: Vec<(String, u64)>,
+    saved: Vec<chat::SavedMessage>,
+    answers: Vec<Vec<chat::Answer>>,
+) -> (TestAppContext, Entity<Desk>) {
     let mut cx = TestAppContext::new();
     cx.host().handle::<HostId>(|kind| Ok(format!("{kind}-1")));
     cx.host().handle::<Ask<identity::Identity>>(|_| {
@@ -126,6 +135,7 @@ fn desk_with(
             Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
             Query::Sealing { .. } => Reply::Sealing(sealed.clone()),
             Query::Saved { .. } => Reply::Saved(page(saved.clone())),
+            Query::Answered { page, .. } => Reply::Answered(a_page_of(&answers, page.after)),
             query => panic!("unexpected chat query: {query:?}"),
         })
     });
@@ -138,6 +148,49 @@ fn desk_with(
     });
     cx.run_until_parked();
     (cx, view)
+}
+
+fn a_page_of(
+    pages: &[Vec<chat::Answer>],
+    after: Option<Vec<u8>>,
+) -> chat::PageResponse<chat::Answer> {
+    let at = after.map_or(0, |cursor| usize::from(cursor[0]));
+    let next = (at + 1 < pages.len()).then(|| vec![(at + 1) as u8]);
+    chat::PageResponse {
+        height: 1,
+        items: pages.get(at).cloned().unwrap_or_default(),
+        next,
+    }
+}
+
+fn answer(ask: MsgRow, seq: u64, text: &str) -> chat::Answer {
+    let blocks = chat::parse_message(text);
+    chat::Answer {
+        channel_id: "general".into(),
+        thread: 3,
+        root: None,
+        asks: vec![ask],
+        answer: MsgRow {
+            text: chat::plain_text(&blocks),
+            blocks,
+            thread: Some(3),
+            time: seq * 1_000,
+            ..row(seq, 7)
+        },
+    }
+}
+
+fn two_answers() -> Vec<Vec<chat::Answer>> {
+    let cache = ask_row(
+        3,
+        8,
+        "Which cache size should the node use?",
+        ["64 MB", "128 MB"],
+    );
+    vec![
+        vec![answer(second_ask(9), 6, "SSD")],
+        vec![answer(cache, 5, "128 MB")],
+    ]
 }
 
 fn posted_in_thread(cx: &TestAppContext) -> Vec<Vec<chat::Block>> {
@@ -589,4 +642,59 @@ fn a_saved_row_names_its_mentions_and_finds_a_file_in_a_fold() {
         cx.texts()
     );
     assert!(cx.has_text("notes.txt"), "{:?}", cx.texts());
+}
+
+#[test]
+fn the_answered_tab_lists_answers_newest_first_a_page_at_a_time() {
+    let (mut cx, _view) = desk_with(Vec::new(), Vec::new(), Vec::new());
+    cx.simulate_click("desk-tab-answered");
+    cx.run_until_parked();
+    assert!(cx.has_text("Which disk?"), "{:?}", cx.texts());
+    assert!(cx.has_text("Your answer: SSD"));
+    assert!(
+        !cx.has_text("Which cache size should the node use?"),
+        "the older answer waits for the next page"
+    );
+    cx.simulate_click("desk-answered-more");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Which cache size should the node use?"),
+        "{:?}",
+        cx.texts()
+    );
+    assert!(cx.has_text("Your answer: 128 MB"));
+    assert!(cx.find("desk-answered-more").is_none(), "the listing ended");
+    export(&mut cx, "desk-answered-desktop");
+}
+
+#[test]
+fn nothing_answered_says_so() {
+    let (mut cx, _view) = desk_answering(Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    cx.simulate_click("desk-tab-answered");
+    cx.run_until_parked();
+    assert!(cx.has_text("Nothing answered"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_phone_shows_the_answered_tab() {
+    let (mut cx, _view) = desk_with(vec![ask_place()], Vec::new(), Vec::new());
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
+    cx.simulate_click("desk-tab-answered");
+    cx.run_until_parked();
+    assert!(cx.has_text("Your answer: SSD"), "{:?}", cx.texts());
+    export(&mut cx, "desk-answered-phone");
+}
+
+#[test]
+fn a_page_whose_answers_are_all_out_of_reach_still_offers_the_next() {
+    let pages = vec![Vec::new(), two_answers().remove(1)];
+    let (mut cx, _view) = desk_answering(Vec::new(), Vec::new(), Vec::new(), pages);
+    cx.simulate_click("desk-tab-answered");
+    cx.run_until_parked();
+    assert!(!cx.has_text("Nothing answered"), "{:?}", cx.texts());
+    cx.simulate_click("desk-answered-more");
+    cx.run_until_parked();
+    assert!(cx.has_text("Your answer: 128 MB"), "{:?}", cx.texts());
 }

@@ -200,6 +200,13 @@ pub(crate) fn count_replies() -> Op {
     }
 }
 
+pub(crate) fn fill_answered() -> Op {
+    Op::FillAnswered {
+        after: None,
+        limit: 100,
+    }
+}
+
 pub(crate) fn set_room_names() -> Op {
     Op::SetRoomNames {
         patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],
@@ -752,6 +759,13 @@ pub(crate) fn saved_in() -> Query {
     Query::SavedIn {
         account: 21,
         channel_id: room(),
+        page: twenty(),
+    }
+}
+
+pub(crate) fn answered() -> Query {
+    Query::Answered {
+        account: 18,
         page: twenty(),
     }
 }

@@ -262,6 +262,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
+        Op::FillAnswered { .. } => {
+            return Description {
+                title: "Note the asks answered before chat kept them".to_owned(),
+                fields: vec![],
+            };
+        }
         Op::FoldReactions { .. } => {
             return Description {
                 title: "Fold reactions kept under a custom emoji's bare name into :name:"

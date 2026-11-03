@@ -64,7 +64,7 @@ pub(crate) fn deleted(ctx: &ExecCtx, old: &MsgRow) -> Result<(), Error> {
     forget(ctx, old, root, &put_to(old))
 }
 
-fn put_to(row: &MsgRow) -> Vec<AccountNumber> {
+pub(crate) fn put_to(row: &MsgRow) -> Vec<AccountNumber> {
     asking::read(&row.blocks)
         .map(|ask| ask.to)
         .unwrap_or_default()
@@ -104,6 +104,7 @@ fn forget(ctx: &ExecCtx, row: &MsgRow, root: u64, to: &[AccountNumber]) -> Resul
 fn close(ctx: &ExecCtx, replier: AccountNumber, reply: &MsgRow, root: u64) -> Result<(), Error> {
     let asked_back = put_to(reply);
     let thread = (replier, reply.channel_id.clone(), root);
+    let mut answered = Vec::new();
     for (key, _) in OPEN_ASKS.scan(ctx, OPEN_ASKS.prefix_of(&thread))? {
         let (_, channel_id, _, seq) = &key;
         let asker = message(ctx, channel_id, *seq)?.author;
@@ -111,8 +112,10 @@ fn close(ctx: &ExecCtx, replier: AccountNumber, reply: &MsgRow, root: u64) -> Re
             matches!(asker, Principal::Account(number) if asked_back.contains(&number));
         if !asks_the_asker_back {
             OPEN_ASKS.remove(ctx, &key);
+            answered.push(*seq);
         }
     }
+    crate::answers::note(ctx, replier, reply, root, &answered)?;
     rewait(ctx, replier, &reply.channel_id, root)
 }
 

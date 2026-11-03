@@ -1,7 +1,7 @@
 # desk-view
 
-Desk: the asks waiting on you and the messages you saved, as their own view (a tab on the desktop
-and the phone), under two tabs: Waiting on you and Saved.
+Desk: the asks waiting on you, the asks you answered and the messages you saved, as their own view
+(a tab on the desktop and the phone), under three tabs: Waiting on you, Answered and Saved.
 
 It reads chat's `Asks` for the reader: every thread holding an ask put to them that they have not
 answered, with its open asks and its newest replies. Each thread is a stack, blocked stacks first,
@@ -25,4 +25,9 @@ bookmark, or Remove from saved in the menu a right press opens beside Open in th
 link, takes it out (`SaveMessage`); Undo stands in its place until the tab is left. A deleted
 message keeps its row. Saved has no badge and no push.
 
-Empty, Waiting on you says "Nothing waiting" and Saved "Nothing saved".
+Answered lists the asks the reader answered (chat's `Answered`), the newest answer first, read a
+screenful a page: each row shows who asked, the room, when it was answered, each question and the
+reader's answer, and opens the answer in its thread. Show more reads the next page while the
+listing goes on, and a chat block that touches it reads again the pages read so far.
+
+Empty, Waiting on you says "Nothing waiting", Answered "Nothing answered" and Saved "Nothing saved".
