@@ -59,7 +59,8 @@ matches when every field it names holds one of them, compared as a template writ
 Templates: `{a.b.0.c}` is the value at that path in the row (in the reply for `stat`): a string as
 it is, a number or bool as JSON, null or missing as nothing. `{path|name}` writes an account
 number as the name chat knows for it. `{path|ago}` writes a time in
-milliseconds as how long before the chain's newest block it was (`5m`). `{me}` is the reader's account number, in templates and in
+milliseconds as how long before the chain's newest block it was (`5m`); a widget redraws as the minute
+turns only when one it shows writes something else. `{me}` is the reader's account number, in templates and in
 the source query's strings (a string that is `{me}` alone becomes the number).
 
 `on_press.open`: a `duck://` or `https://` result opens through the host; anything else is a chat

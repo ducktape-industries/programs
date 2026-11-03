@@ -901,6 +901,26 @@ fn ago_counts_from_the_chains_newest_block() {
     assert_eq!(widget::fill("{at|ago}", &row, &before), "");
 }
 
+#[test]
+fn a_turning_minute_redraws_only_an_ago_it_moves() {
+    let shape = widget::parse(BOARDED).unwrap().view;
+    let later = NOW + 60_000;
+    assert!(shape.ages(&Value::Null, &jobs(), NOW, later));
+    let old: Vec<Value> = jobs().into_iter().filter(|job| job["id"] == 84).collect();
+    assert!(!shape.ages(&Value::Null, &old, NOW, later));
+    let done: Vec<Value> = jobs()
+        .into_iter()
+        .map(|mut job| {
+            job["status"] = "done".into();
+            job
+        })
+        .collect();
+    assert!(!shape.ages(&Value::Null, &done, NOW, later));
+    let plain = BOARDED.replace("{updated.time|ago}", "{updated.time}");
+    let plain = widget::parse(&plain).unwrap().view;
+    assert!(!plain.ages(&Value::Null, &jobs(), NOW, later));
+}
+
 // `CHAT_SCREEN_EXPORT=1` writes the board widget's frames for the app's
 // node-less renderer: the desktop's side pane and the phone's details page,
 // light and dark, listed in `board-manifest.json`.

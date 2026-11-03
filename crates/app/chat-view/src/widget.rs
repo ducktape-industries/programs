@@ -309,6 +309,37 @@ fn placeholder(inside: &str, value: &Value, scope: &Scope) -> String {
     }
 }
 
+// Each `{…}` of a template, as `fill` reads it.
+fn placeholders(template: &str) -> impl Iterator<Item = &str> {
+    let mut rest = template;
+    std::iter::from_fn(move || {
+        let open = rest.find('{')?;
+        let after = &rest[open + 1..];
+        let close = after.find('}')?;
+        rest = &after[close + 1..];
+        Some(&after[..close])
+    })
+}
+
+// Whether a `|ago` of the template over `value` reads otherwise at `now`
+// than at `then`.
+fn ages_in(template: &str, value: &Value, then: u64, now: u64) -> bool {
+    let scope = |now| Scope {
+        me: None,
+        names: None,
+        count: None,
+        now: Some(now),
+        room: None,
+    };
+    let ago = |inside: &&str| {
+        let filter = inside.split_once('|').map(|(_, filter)| filter.trim());
+        filter == Some("ago")
+    };
+    placeholders(template).filter(ago).any(|inside| {
+        placeholder(inside, value, &scope(then)) != placeholder(inside, value, &scope(now))
+    })
+}
+
 // The source's query as the reader asks it: a string that is `{me}` alone
 // becomes their number, and `{me}` inside a string their number's digits.
 pub(crate) fn with_me(query: &Value, me: Option<u64>) -> Value {
@@ -398,6 +429,23 @@ impl Shape {
             .filter(|row| self.only.is_empty() || holds(&self.only, row))
             .filter(|row| self.except.is_empty() || !holds(&self.except, row))
             .collect()
+    }
+
+    // Whether a `|ago` the view fills reads otherwise at `now` than at
+    // `then`: what a turning minute redraws.
+    pub(crate) fn ages(&self, reply: &Value, rows: &[Value], then: u64, now: u64) -> bool {
+        let rows = self.rows(rows);
+        let mut on_rows = [&self.item, &self.lead, &self.chip, &self.trail, &self.badge]
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .chain(self.columns.iter().map(|column| column.value.as_str()));
+        let mut on_reply = [&self.value, &self.label]
+            .into_iter()
+            .flatten()
+            .map(String::as_str);
+        on_rows.any(|template| rows.iter().any(|row| ages_in(template, row, then, now)))
+            || on_reply.any(|template| ages_in(template, reply, then, now))
     }
 
     // A column per `group_by` value: those `order` names first, in its

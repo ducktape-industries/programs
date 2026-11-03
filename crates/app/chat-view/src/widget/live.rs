@@ -36,6 +36,9 @@ pub(crate) struct Widgets {
     pub(crate) flipped: BTreeSet<(String, String)>,
     // the room the widgets were read for: `{room}` reads anew in another
     room: Option<String>,
+    // the block time the minute last turned at, which a shown `|ago` was
+    // drawn against
+    ticked: Option<u64>,
 }
 
 // What `|ago` says no finer than once the time is past a minute: a new
@@ -64,6 +67,21 @@ pub(crate) struct Live {
     // the program whose blocks ask again: the source once its schema
     // reads, else programs, whose block may deploy it
     follows: Option<String>,
+}
+
+impl Live {
+    // Whether what it shows fills a `|ago` otherwise at `now` than at `then`.
+    fn ages(&self, then: u64, now: u64) -> bool {
+        match &self.shown {
+            Shown::Ready {
+                widget,
+                reply,
+                rows,
+                ..
+            } => widget.view.ages(reply, rows, then, now),
+            Shown::Loading | Shown::Failed { .. } => false,
+        }
+    }
 }
 
 #[derive(Default, Clone, PartialEq, Debug)]
@@ -152,15 +170,17 @@ impl Chat {
         }
     }
 
-    // The chain's newest block time: a frame when the minute turns while a
-    // widget shows.
+    // The chain's newest block time: a frame when the minute turns and a
+    // shown `|ago` reads otherwise than it did as the minute last turned.
     pub(crate) fn widgets_ticked(&mut self, time: u64, cx: &mut Context<Self>) {
-        let turned = self
-            .widgets
-            .now
-            .is_none_or(|now| now / MINUTE != time / MINUTE);
         self.widgets.now = Some(time);
-        if turned && !self.widgets.files.is_empty() {
+        let ticked = self.widgets.ticked;
+        if ticked.is_some_and(|ticked| ticked / MINUTE == time / MINUTE) {
+            return;
+        }
+        self.widgets.ticked = Some(time);
+        let ages = |live: &Live| ticked.is_none_or(|then| live.ages(then, time));
+        if self.widgets.files.values().any(ages) {
             cx.notify();
         }
     }
