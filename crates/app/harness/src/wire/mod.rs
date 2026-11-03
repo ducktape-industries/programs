@@ -231,13 +231,8 @@ pub(crate) fn fold(partial: &mut Partial, data: &[u8]) {
                 anthropic::fold(partial, &data);
             }
         }
-        Wire::Harness => {
+        Wire::Harness | Wire::Adapted => {
             if let Some(data) = model_wire::event_data(data) {
-                harness::fold(partial, &data);
-            }
-        }
-        Wire::Adapted => {
-            for data in adapted(data) {
                 harness::fold(partial, &data);
             }
         }
@@ -247,31 +242,15 @@ pub(crate) fn fold(partial: &mut Partial, data: &[u8]) {
 pub(crate) fn last_pass(wire: Wire, data: &[u8]) -> Option<u64> {
     match wire {
         Wire::AnthropicMessages => anthropic::last_pass(&model_wire::event_data(data)?),
-        Wire::Harness => harness::last_pass(&model_wire::event_data(data)?),
-        Wire::Adapted => adapted(data)
-            .iter()
-            .filter_map(|data| harness::last_pass(data))
-            .next_back(),
+        Wire::Harness | Wire::Adapted => harness::last_pass(&model_wire::event_data(data)?),
     }
 }
 
 pub(crate) fn stop_details(wire: Wire, data: &[u8]) -> Option<String> {
     match wire {
         Wire::AnthropicMessages => anthropic::stop_details(&model_wire::event_data(data)?),
-        Wire::Harness => harness::stop_details(&model_wire::event_data(data)?),
-        Wire::Adapted => adapted(data)
-            .iter()
-            .filter_map(|data| harness::stop_details(data))
-            .next_back(),
+        Wire::Harness | Wire::Adapted => harness::stop_details(&model_wire::event_data(data)?),
     }
-}
-
-fn adapted(data: &[u8]) -> Vec<String> {
-    let text = String::from_utf8_lossy(data);
-    let events = text.split("\n\n");
-    events
-        .filter_map(|event| model_wire::event_data(event.as_bytes()))
-        .collect()
 }
 
 pub(crate) fn folded(partial: Partial) -> Answered {

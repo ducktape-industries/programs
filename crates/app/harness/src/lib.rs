@@ -1,7 +1,6 @@
 //! The `harness` program: agents that consensus runs. An agent is a program account whose script
 //! calls harness and names its configuration in files (`config.rs`); what it hears reaches harness
 //! through `attribution`, its model through the egress role (`wire/`, the account by `routes.rs`).
-mod adapted;
 mod adopt;
 mod agents;
 mod bookings;
@@ -255,7 +254,7 @@ mod op {
             service: String,
             accounts: Vec<AccountNumber>,
         },
-        #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers lists them (through model-adapter, so not a service of the Harness wire), and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
+        #[tool_op(description = "Ask a provider for the models its route reaches: the first service of its route that answers the harness wire's GET /models lists them, and the list replaces the one ProviderModels read before. Anyone may. Returns how many it lists.", returns = u64, example = examples::list_models)]
         ListModels { provider: String },
         #[tool_op(
             description = "Add the conversations bound to a chat channel before ChannelTallies began to it, at most limit conversations a block, and split each branch made before then into what it copied and what it spent, at most limit of its frames a block, continuing in later blocks until done. Anyone may."
@@ -325,11 +324,12 @@ impl Place {
 pub enum Wire {
     AnthropicMessages,
     Harness,
+    /// Retired: SetRoute refuses it; a route or frame stored with it speaks the harness wire.
     Adapted,
 }
 
 impl Wire {
-    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness, Wire::Adapted];
+    pub const ALL: &'static [Wire] = &[Wire::AnthropicMessages, Wire::Harness];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -339,7 +339,7 @@ impl Wire {
         }
     }
 
-    pub fn lanes(self) -> bool {
+    pub fn speaks_harness_wire(self) -> bool {
         matches!(self, Wire::Harness | Wire::Adapted)
     }
 }

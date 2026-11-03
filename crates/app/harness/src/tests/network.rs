@@ -149,12 +149,7 @@ fn a_query_of_another_program_is_asked_of_that_program_itself_and_its_reply_read
     let stat = tool_use("q_files", "network_query", input);
     model_says(chain, json!([stat]), "tool_use");
     chain.at(4, 0);
-    let asked: Vec<_> = chain
-        .reads()
-        .into_iter()
-        .filter(|(_, open)| open.target != model_adapter::PROGRAM)
-        .map(|(_, open)| open)
-        .collect();
+    let asked: Vec<_> = chain.reads().into_iter().map(|(_, open)| open).collect();
     assert_eq!(asked.len(), 1, "one read is asked: {asked:?}");
     assert_eq!(
         asked[0].target,

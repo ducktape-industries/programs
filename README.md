@@ -45,7 +45,6 @@ that link core alongside the SDK use that same revision so their ABI types agree
 - [crates/app/forge](crates/app/forge/README.md)
 - [crates/app/forge-view](crates/app/forge-view/README.md)
 - [crates/app/model-routing](crates/app/model-routing/README.md)
-- [crates/app/model-adapter](crates/app/model-adapter/README.md)
 - [crates/app/actions](crates/app/actions/README.md)
 - [crates/app/actions-pods](crates/app/actions-pods/README.md)
 - [crates/app/activity](crates/app/activity/README.md)

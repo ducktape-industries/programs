@@ -611,9 +611,8 @@ fn placed_state(chain: &MockChain, call: &str) -> Option<CallState> {
 
 fn asks_a_program(open: &::program::OpenRead) -> bool {
     let asks_harness = open.target == harness();
-    let asks_the_model_adapter = open.target == model_adapter::PROGRAM;
     let unanswered = open.answered.is_none();
-    !asks_harness && !asks_the_model_adapter && unanswered
+    !asks_harness && unanswered
 }
 
 fn looks_at_a_picture(open: &::program::OpenRead) -> bool {

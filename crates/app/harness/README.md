@@ -238,8 +238,8 @@ row of the kind `harness.route` whose ownership policy decides each later `SetRo
 them, each with the party ownership records as its owner, which an ownership `Transfer`
 hands on, or its first setter where ownership keeps no record; a kept service serves the
 agents of the accounts that act for its owner, a group's members included), with the context window harness learned from the vendor for each model a provider
-serves. `ListModels { provider }` asks the provider for its own list of models through the
-first service of its route that answers (model-adapter's `Models` ask: Anthropic's
+serves. `ListModels { provider }` asks the provider for its own list of models as the harness
+wire's `GET /models` of the first service of its route that answers (the service asks Anthropic's
 `/v1/models`, the Codex catalog or OpenAI's `/models`), anyone may, and the list replaces the
 one `Query::ProviderModels { provider, page }` read before (`provider-model/`, beside the
 route), so a create form or a founding picks a model by its id. A configuration that names no provider (`Configured::Unprovided`, its
@@ -257,14 +257,10 @@ as the conversation's agent, preferring (`Pin::Prefer`) the offer that last answ
 conversation. Each offer is one account a model gateway holds, reached through an egress
 service: the call goes to that service pinned to the offer's account (model-wire `pinned`), so
 the gateway neither falls over nor hides that account's 429.
-A service of wire `adapted` reaches a provider model-adapter speaks, named by the route's provider
-(`anthropic` or `openai`, or the word before its first dot, so a route `anthropic.21` someone
-keeps for their own account speaks Anthropic): harness writes the harness wire as for wire `harness`, asks
-model-adapter in the frame for the provider's request line and headers (`Head`, from the header
-part) and through `$reads` for its body (`Body`, whose read blob is the egress body, let go once
-egress answers), and folds each streamed provider event back with `Translate` (a whole answer
-with `Read`, usage headers with `Budget`), so the node serving it relays bytes and speaks no
-provider's wire.
+A service of wire `harness` speaks the harness wire (programs `docs/harness-wire.md`) and adapts
+it to its provider itself, with model-wire's `adapt` steps: harness sends every model the same
+request and folds the same events, whoever serves it. The wire `adapted` is retired: `SetRoute`
+refuses it, and a frame or summary stored under it still reads as the harness wire it carried.
 harness ends the placement with the call: an answer passes it, a 429 reports it `Missed` so
 resources passes that account over until its gateway beats it ready, and any other failure
 fails it. A failed call is asked again at the next block, placed again: after a 429 on another

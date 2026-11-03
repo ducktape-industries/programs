@@ -19,7 +19,6 @@ pub(crate) async fn batch(ctx: &Ctx, thread: u64, events: Vec<Event>) -> Result<
             "only the program bound to the egress role streams a model's reply",
         ));
     }
-    let events = crate::adapted::translated(ctx, thread, events)?;
     let mut remaining = events.as_slice();
     let mut pending = Vec::new();
     while !remaining.is_empty() {

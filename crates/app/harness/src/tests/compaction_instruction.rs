@@ -165,10 +165,8 @@ fn overflow_recovery_uses_the_current_instruction_only_on_the_summary() {
 
 #[test]
 fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
-    for wire in [Wire::Harness, Wire::AnthropicMessages, Wire::Adapted] {
-        let mut world = world();
-        let seated = model_adapter::PROGRAM;
-        world.chain.seat::<model_adapter::ModelAdapter>(seated);
+    for wire in [Wire::Harness, Wire::AnthropicMessages] {
+        let world = world();
         let chain = &world.chain;
         let route = set_route(&[(SERVICE, wire)]);
         chain.submit(signed(ADA), PROGRAM, &route).unwrap();
@@ -183,7 +181,7 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
         let (request, head) = open_request(chain);
         let expected = match wire {
             Wire::Harness => model_wire::TURN,
-            Wire::AnthropicMessages | Wire::Adapted => "/v1/messages",
+            _ => "/v1/messages",
         };
         assert_eq!(path(&head), expected);
         let said = reply(
@@ -198,13 +196,13 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
         let (request, head) = open_request(chain);
         let expected = match wire {
             Wire::Harness => model_wire::SUMMARY,
-            Wire::AnthropicMessages | Wire::Adapted => "/v1/messages",
+            _ => "/v1/messages",
         };
         assert_eq!(path(&head), expected);
         let sent = body(chain, &request);
         let instruction = match wire {
             Wire::Harness => &sent["compaction_instruction"],
-            Wire::AnthropicMessages | Wire::Adapted => &sent["compaction"]["instructions"],
+            _ => &sent["compaction"]["instructions"],
         };
         assert_eq!(instruction, " \nKeep \"decisions\" — 雪\n ");
         assert!(matches!(
@@ -224,20 +222,9 @@ fn claude_summaries_apply_the_exact_instruction_on_every_wire() {
             path(&head),
             match wire {
                 Wire::Harness => model_wire::TURN,
-                Wire::AnthropicMessages | Wire::Adapted => "/v1/messages",
+                _ => "/v1/messages",
             }
         );
-        if wire == Wire::Adapted {
-            let beta = model_wire::anthropic::COMPACTION_BETA.to_owned();
-            let beta = ("anthropic-beta".to_owned(), beta);
-            assert!(
-                head.headers.contains(&beta),
-                "a sealed summary asks for its beta"
-            );
-            let sent = body(chain, &request);
-            let identity = model_wire::adapt::CLAUDE_AGENT_IDENTITY;
-            assert_eq!(sent["system"][0]["text"], identity);
-        }
         assert!(!body(chain, &request).to_string().contains("decisions"));
     }
 }

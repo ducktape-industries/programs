@@ -103,6 +103,12 @@ pub(crate) fn set_route(
                 "a provider is reached through registered egress services, not http or relay",
             ));
         }
+        let retired = entry.wire == Wire::Adapted;
+        if retired {
+            return Err(invalid(
+                "the adapted wire is retired: a provider's service speaks the harness wire",
+            ));
+        }
         if entry.wire == Wire::AnthropicMessages && !anthropic {
             return Err(invalid(format!(
                 "the Anthropic Messages wire reaches anthropic only, not {provider}"

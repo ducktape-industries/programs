@@ -14,6 +14,7 @@ use serde_json::Value;
 pub const TURN: &str = "/turn";
 pub const SUMMARY: &str = "/summary";
 pub const MODELS: &str = "/models/";
+pub const LISTED: &str = "/models";
 pub const SEALED_TURN: &str = "/sealed-turn";
 pub const USAGE_HEADER: &str = "x-harness-usage";
 

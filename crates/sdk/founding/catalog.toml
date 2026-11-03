@@ -97,7 +97,6 @@ id = "harness"
 title = "Agents"
 summary = "runs agents and their turns"
 needs = [
-    "ducktape-industries/model-adapter",
     "chat",
     "files",
     "ducktape-industries/wake",
@@ -105,11 +104,6 @@ needs = [
     "model-routing",
     "ducktape-industries/resources",
 ]
-
-[[programs]]
-id = "ducktape-industries/model-adapter"
-title = "Models"
-summary = "speaks each provider's wire"
 
 [[programs]]
 id = "actions"

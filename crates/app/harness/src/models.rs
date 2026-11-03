@@ -1,16 +1,13 @@
-//! A provider's own list of the models its route reaches: asked through the first service of the
-//! route that answers it, spelled and read by model-adapter, and kept per provider, replacing the
-//! list asked before.
+//! A provider's own list of the models its route reaches: the harness wire's `GET /models` asked of
+//! the first service of the route that answers it, and kept per provider, replacing the list asked
+//! before.
 use ::program::{Ctx, Error, QueryCtx, not_found, wrong_state};
 use abi::role::egress::{self, http};
-use model_adapter::{Ask, Query, Reply};
-use model_wire::{Offered, Target};
+use model_wire::{LISTED, Offered};
 use store::{PageRequest, PageResponse};
 
+use crate::ProviderModel;
 use crate::state::{PROVIDER_MODELS, PROVIDER_ROUTES};
-use crate::{ProviderModel, Wire};
-
-const HEADER: &[u8] = b"{\"model\":\"\",\"max_tokens\":0,\"messages\":[";
 
 pub(crate) fn listed(
     ctx: &QueryCtx,
@@ -26,12 +23,12 @@ pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
         return Err(not_found(format!("no route for provider {provider}")));
     };
     let mut refusals = Vec::new();
-    let spelled = route
+    let speaking = route
         .services
         .iter()
-        .filter(|entry| entry.wire != Wire::Harness);
-    for entry in spelled {
-        match asked(ctx, &provider, &entry.service).await {
+        .filter(|entry| entry.wire.speaks_harness_wire());
+    for entry in speaking {
+        match asked(ctx, &entry.service).await {
             Ok(offered) => {
                 let count = kept(ctx, &provider, offered);
                 ctx.set_return_data(abi::encode(&count));
@@ -46,31 +43,14 @@ pub(crate) async fn list(ctx: &Ctx, provider: String) -> Result<(), Error> {
     )))
 }
 
-async fn asked(ctx: &Ctx, provider: &str, service: &str) -> Result<Vec<Offered>, String> {
-    let provider = crate::providers::spoken(provider);
-    let target = serde_json::to_vec(&Target::Unnamed).map_err(|error| error.to_string())?;
-    let spell = Query::Head {
-        provider: provider.to_owned(),
-        ask: Ask::Models,
-        header: HEADER.to_vec(),
-        sealed: false,
-        target,
-    };
-    let head = match adapter(ctx, spell)? {
-        Reply::Head(head) => head,
-        other => return Err(format!("model-adapter answered {other:?}")),
-    };
-    let method = match head.method.as_str() {
-        "GET" => http::Method::Get,
-        _ => http::Method::Post,
-    };
+async fn asked(ctx: &Ctx, service: &str) -> Result<Vec<Offered>, String> {
     let request = egress::Op::Request {
         request: egress::Request::Http {
             service: service.to_owned(),
             head: http::Head {
-                method,
-                target: head.target,
-                headers: head.headers,
+                method: http::Method::Get,
+                target: LISTED.to_owned(),
+                headers: Vec::new(),
             },
             body: Vec::new(),
         },
@@ -85,29 +65,11 @@ async fn asked(ctx: &Ctx, provider: &str, service: &str) -> Result<Vec<Offered>,
     let answer = ctx.call_raw(role, abi::encode(&request)).await;
     let answer = answer.map_err(|error| error.to_string())?;
     let response: http::Response = abi::decode(&answer).map_err(|error| error.to_string())?;
-    let read = Query::Read {
-        provider: provider.to_owned(),
-        ask: Ask::Models,
-        model: String::new(),
-        status: response.status,
-        headers: response.headers,
-        body: response.body,
-        now: ctx.env().time / 1000,
-    };
-    let read = match adapter(ctx, read)? {
-        Reply::Read(read) => read,
-        other => return Err(format!("model-adapter answered {other:?}")),
-    };
-    if read.status != 200 {
-        let said = String::from_utf8_lossy(&read.body);
-        return Err(format!("status {}: {said}", read.status));
+    if response.status != 200 {
+        let said = String::from_utf8_lossy(&response.body);
+        return Err(format!("status {}: {said}", response.status));
     }
-    serde_json::from_slice(&read.body).map_err(|error| error.to_string())
-}
-
-fn adapter(ctx: &Ctx, query: Query) -> Result<Reply, String> {
-    let asked = ctx.query::<Query, Reply>(model_adapter::PROGRAM, &query);
-    asked.map_err(|error| error.to_string())
+    serde_json::from_slice(&response.body).map_err(|error| error.to_string())
 }
 
 fn kept(ctx: &Ctx, provider: &str, offered: Vec<Offered>) -> u64 {

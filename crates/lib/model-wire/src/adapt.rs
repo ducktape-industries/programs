@@ -6,18 +6,13 @@ use serde_json::{Value, json};
 
 use crate::anthropic::{self, Ask as AnthropicAsk};
 use crate::{
-    Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Target,
-    Usage, UserBlock, codex, event_data, sse, summary_sse,
+    Block, Class, Event, Failure, Message, Model, Request, Stop, Summarized, SummaryEvent, Usage,
+    UserBlock, codex, event_data, sse, summary_sse,
 };
 
 pub const SUMMARIZE: &str = "Summarize this conversation so far for yourself, to continue it from the summary alone: what was asked, what was decided and done, what is open, and every detail the rest of the work needs. Answer with the summary only.";
 pub const CLAUDE_AGENT_IDENTITY: &str =
     "You are a Claude agent, built on Anthropic's Claude Agent SDK.";
-pub const USER_AGENT: &str = "ducktape-model-adapter";
-
-pub const GATEWAY_ACCOUNT: &str = "x-gateway-account";
-pub const GATEWAY_PREFER: &str = "x-gateway-prefer";
-pub const GATEWAY_POOL: &str = "x-gateway-pool";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -80,14 +75,21 @@ impl Folding {
         }
     }
 
-    fn event(&mut self, data: &str) -> Vec<Event> {
+    pub fn event(&mut self, data: &str) -> Vec<Event> {
         match self {
             Folding::Anthropic(fold) => fold.event(data),
             Folding::Codex(fold) => fold.event(data),
         }
     }
 
-    fn reported_usage(&self) -> Option<Usage> {
+    pub fn end(&mut self) -> Option<Event> {
+        match self {
+            Folding::Anthropic(fold) => fold.end(),
+            Folding::Codex(fold) => fold.end(),
+        }
+    }
+
+    pub fn reported_usage(&self) -> Option<Usage> {
         match self {
             Folding::Anthropic(_) => None,
             Folding::Codex(fold) => fold.reported_usage(),
@@ -112,7 +114,6 @@ pub fn head(
     ask: &Ask,
     request: &Request,
     sealed: bool,
-    target: &Target,
 ) -> Result<Head, Failure> {
     let posted = |target: &str, headers, streams| Head {
         method: "POST".to_owned(),
@@ -120,7 +121,7 @@ pub fn head(
         headers,
         streams,
     };
-    let mut head = match (provider, ask) {
+    let head = match (provider, ask) {
         (Provider::Anthropic, Ask::Turn | Ask::Summary) => {
             let mut headers = anthropic::model_headers();
             headers.push(("content-type".to_owned(), "application/json".to_owned()));
@@ -132,7 +133,7 @@ pub fn head(
             posted(anthropic::MESSAGES, headers, *ask == Ask::Turn)
         }
         (Provider::Codex, Ask::Turn | Ask::Summary) => {
-            posted(codex::RESPONSES, codex_headers(request), true)
+            posted(codex::RESPONSES, codex::headers(request), true)
         }
         (Provider::Anthropic, Ask::Model { name }) => Head {
             method: "GET".to_owned(),
@@ -159,7 +160,6 @@ pub fn head(
             streams: false,
         },
     };
-    head.headers.extend(pinned(target));
     Ok(head)
 }
 
@@ -182,7 +182,7 @@ pub fn body(provider: Provider, ask: &Ask, request: &Request) -> Result<Vec<u8>,
 pub fn spell(provider: Provider, ask: &Ask, request: &Request) -> Result<Spelled, Failure> {
     let sealed = carries_sealed(provider, request);
     Ok(Spelled {
-        head: head(provider, ask, request, sealed, &request.target)?,
+        head: head(provider, ask, request, sealed)?,
         body: body(provider, ask, request)?,
     })
 }
@@ -205,30 +205,15 @@ pub fn carries_sealed(provider: Provider, request: &Request) -> bool {
     })
 }
 
-fn pinned(target: &Target) -> Option<(String, String)> {
-    match target {
-        Target::Pinned { account, .. } => Some((GATEWAY_ACCOUNT.to_owned(), account.clone())),
-        Target::Preferred { account, .. } => Some((GATEWAY_PREFER.to_owned(), account.clone())),
-        Target::Unnamed | Target::Unpinned => None,
-    }
-}
-
-pub fn budget(provider: Provider, headers: &[(String, String)]) -> Vec<(String, String)> {
+pub fn budget(
+    provider: Provider,
+    headers: &[(String, String)],
+    account: Option<String>,
+    pool: Option<Vec<String>>,
+) -> Vec<(String, String)> {
     let mut budget = crate::budget_of(provider.word(), headers);
-    let named = |name: &str| {
-        let found = headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name));
-        found.map(|(_, value)| value.trim().to_owned())
-    };
-    budget.account = named(GATEWAY_ACCOUNT);
-    budget.pool = named(GATEWAY_POOL).map(|pool| {
-        let members = pool
-            .split(',')
-            .map(str::trim)
-            .filter(|label| !label.is_empty());
-        members.map(str::to_owned).collect()
-    });
+    budget.account = account;
+    budget.pool = pool;
     budget.headers()
 }
 
@@ -353,13 +338,7 @@ impl From<Result<Summarized, Failure>> for SummaryEvent {
     }
 }
 
-fn codex_headers(asked: &Request) -> Vec<(String, String)> {
-    let mut headers = codex::headers(asked);
-    headers.push(("user-agent".to_owned(), USER_AGENT.to_owned()));
-    headers
-}
-
-fn unblank(asked: &Request) -> Result<(), Failure> {
+pub fn unblank(asked: &Request) -> Result<(), Failure> {
     let blank = asked
         .compaction_instruction
         .as_ref()
@@ -397,7 +376,7 @@ fn summary_turn(asked: &Request) -> Result<Request, Failure> {
     Ok(asked)
 }
 
-fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, Failure> {
+pub fn summary_of(ended: Option<Event>, usage: Option<Usage>) -> Result<Summarized, Failure> {
     let reply = match ended {
         Some(Event::Reply(reply)) => reply,
         Some(Event::Failed(failure)) => return Err(failure),

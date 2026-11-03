@@ -380,12 +380,10 @@ fn a_kept_service_named_for_nobody_again_keeps_the_account_out() {
 
 #[test]
 fn a_route_named_for_a_label_speaks_the_wire_of_the_provider_it_names_first() {
-    let mut world = world();
-    let seated = model_adapter::PROGRAM;
-    world.chain.seat::<model_adapter::ModelAdapter>(seated);
+    let world = world();
     let chain = &world.chain;
     let labelled = "anthropic.ada";
-    routed(chain, labelled, &[(SERVICE, Wire::Adapted)]).unwrap();
+    routed(chain, labelled, &[(SERVICE, Wire::Harness)]).unwrap();
     provided(chain, labelled);
     let thread = world.mention("m1", "hello");
     chain.at(2, 0);
@@ -395,7 +393,7 @@ fn a_route_named_for_a_label_speaks_the_wire_of_the_provider_it_names_first() {
     chain.answer_reads().unwrap();
     chain.at(3, 0);
     let (request, head) = open_request(chain);
-    assert_eq!(path(&head), "/v1/messages");
+    assert_eq!(path(&head), model_wire::TURN);
     let said = reply(json!([{ "type": "text", "text": "Hi." }]), "end_turn", 1000);
     answer(chain, request.id, Answer::Output(said));
     chain.at(4, 0);

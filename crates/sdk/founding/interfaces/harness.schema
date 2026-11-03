@@ -442,37 +442,6 @@
       }
     ],
     [
-      "Adapting",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "provider",
-                "String"
-              ],
-              [
-                "ask",
-                "Ask"
-              ],
-              [
-                "model",
-                "String"
-              ],
-              [
-                "next_seq",
-                "u64"
-              ],
-              [
-                "fold",
-                "Vec<u8>"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
       "AgentCard",
       {
         "struct": {
@@ -635,75 +604,6 @@
               ]
             ]
           }
-        }
-      }
-    ],
-    [
-      "Ask",
-      {
-        "enum": {
-          "tag_width": 1,
-          "variants": [
-            [
-              0,
-              "Turn",
-              "Ask__Turn"
-            ],
-            [
-              1,
-              "Summary",
-              "Ask__Summary"
-            ],
-            [
-              2,
-              "Model",
-              "Ask__Model"
-            ],
-            [
-              3,
-              "Models",
-              "Ask__Models"
-            ]
-          ]
-        }
-      }
-    ],
-    [
-      "Ask__Model",
-      {
-        "struct": {
-          "fields": {
-            "named_fields": [
-              [
-                "name",
-                "String"
-              ]
-            ]
-          }
-        }
-      }
-    ],
-    [
-      "Ask__Models",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Ask__Summary",
-      {
-        "struct": {
-          "fields": "empty"
-        }
-      }
-    ],
-    [
-      "Ask__Turn",
-      {
-        "struct": {
-          "fields": "empty"
         }
       }
     ],
@@ -10766,10 +10666,6 @@
               [
                 "summary-stream/",
                 "SummaryStream"
-              ],
-              [
-                "adapting/",
-                "Adapting"
               ],
               [
                 "usage/",
