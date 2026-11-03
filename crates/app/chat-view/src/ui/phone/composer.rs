@@ -39,6 +39,7 @@ pub(super) fn band(
     let original = editing.as_ref().and(original(chat, pane));
     let target = editing.unwrap_or(post);
     let key = target.key();
+    let above = crate::ui::join::above(chat, &target, cx, theme, ladder);
     let offers_channel = matches!(
         &target,
         Target::Post {
@@ -103,6 +104,7 @@ pub(super) fn band(
         .border_t_1()
         .border_color(theme.border)
         .bg(theme.background)
+        .children(above)
         .children(mentions(
             chat, draft, &choices, &key, presses, theme, ladder,
         ))

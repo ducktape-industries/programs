@@ -218,6 +218,7 @@ fn a_post_the_room_shows_before_its_receipt_is_shown_once() {
             ])),
             // the receipt reads everything again, the roster too
             Query::Members { .. } => Reply::Members(page(Vec::new())),
+            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
             query => panic!("unexpected chat query: {query:?}"),
@@ -800,7 +801,10 @@ fn the_desktop_mention_menu_is_a_list_box_every_frame_passes() {
     let Some(wire::Node::UniformList { count, .. }) = cx.find("draft-general/mentions") else {
         panic!("the choices are a list: {:?}", cx.texts())
     };
-    assert_eq!(*count, 3, "eddy, reviewer and ada");
+    assert_eq!(
+        *count, 7,
+        "@channel, @here, @all, @agents, then eddy, reviewer and ada"
+    );
     let menu = cx.interactivity("draft-general/mention-menu");
     assert_eq!(menu.role, Some(view::Role::ListBox));
     let ada = cx.interactivity("draft-general/mention/<@10>");

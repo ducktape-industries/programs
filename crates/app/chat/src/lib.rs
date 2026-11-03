@@ -39,6 +39,7 @@ mod emoji;
 mod examples;
 mod gate;
 mod index;
+mod joined;
 mod leases;
 mod linked;
 mod listen;
@@ -149,7 +150,7 @@ pub fn device_statement(
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(description = "Open a channel you own. channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless channel_id is a program's own.", example = examples::create)]
+    #[tool_op(description = "Open a channel you own, and join it (a seat). channel_id has no '/', and an id with ':' belongs to the program its prefix names; `dm-` ids open only through CreateDmChannel. Open lets anyone post; MembersOnly lets you and its members. Once the network names its rooms (SetRoomNames), name matches one of its patterns, unless channel_id is a program's own.", example = examples::create)]
     CreateChannel {
         channel_id: String,
         name: String,
@@ -197,7 +198,7 @@ pub enum Op {
         seq: u64,
         emoji: String,
     },
-    #[tool_op(description = "Seat or unseat a principal in a channel's members. Unseating someone who may then no longer post there ends their holds in it. Its owner, or whom the owner lists; never a direct room.", example = examples::seat)]
+    #[tool_op(description = "Seat or unseat a principal in a channel's members: a seat is having joined the room. Anyone seats anyone in a room open to every poster (an invite); seating in a members-only room, and unseating another, are its owner's, or whom the owner lists. Unseating takes off what the room's notify level was for the principal, and ends the holds of someone who may then no longer post there. Join is how an account joins or leaves by itself. Never a direct room.", example = examples::seat)]
     SetMembership {
         channel_id: String,
         principal: Principal,
@@ -218,12 +219,9 @@ pub enum Op {
     },
     #[tool_op(description = "Remove one meta key. Whoever may rename the channel.", example = examples::remove_meta)]
     RemoveChannelMeta { channel_id: String, key: String },
-    #[tool_op(description = "Hear every new message of a channel (or stop). Listening takes off what SetNotices cut there.", example = examples::listen)]
+    #[tool_op(description = "Set your notify level for a channel to All: every new message tells you (or stop: back to Mentions, the default). In a room open to every poster it joins you too. It takes off what SetNotices set there.", example = examples::listen)]
     Listen { channel_id: String, listening: bool } = 14,
-    /// What of `channel_id` still tells the sender (`None`: what chat tells
-    /// by default). It stops their listening there, as `Listen` takes this
-    /// off: the two are one choice.
-    #[tool_op(description = "Cut what a channel tells you to Mentions (mentions, and direct rooms) or Off; null goes back to chat's default. It stops your listening there.", example = examples::notices)]
+    #[tool_op(description = "Set your notify level for a channel below All: Mentions, the default (null too), tells you what mentions you or calls the room (@channel, @here, @all), what is written to you in a direct room, and replies in threads you are in; Off tells you nothing. It stops your listening there.", example = examples::notices)]
     SetNotices {
         channel_id: String,
         notices: Option<Notices>,
@@ -385,6 +383,18 @@ pub enum Op {
     CountReplies { after: Option<Vec<u8>>, limit: u64 },
     #[tool_op(description = "Note the asks accounts answered before chat kept them (Answered): reads the next limit messages after after (null: the first), and for each ask among them and each account it names that is not its asker and no longer holds it open, notes the first reply that account wrote after it in its thread that is no notice and asks its asker nothing back; walks on by itself, a run a block, until the last. Anyone may; running it again notes nothing new. Returns the key the next run starts after, or null when that was the last.", returns = Option<Vec<u8>>, example = examples::fill_answered)]
     FillAnswered { after: Option<Vec<u8>>, limit: u64 },
+    #[tool_op(description = "Join a channel (take a seat), or leave it (joined: false): any account, for itself. A room open to every poster takes anyone; a members-only room seats only whom its owner, or whom the owner lists, seats (SetMembership). Leaving is always yours, and takes off your notify level there. Never a direct room.", example = examples::join)]
+    Join { channel_id: String, joined: bool },
+    #[tool_op(description = "CreateChannelWithMeta that also seats each of invited at once, beside you: they have joined the room as it opens.", example = examples::create_inviting)]
+    CreateChannelInviting {
+        channel_id: String,
+        name: String,
+        post_policy: PostPolicy,
+        meta: BTreeMap<String, String>,
+        invited: Vec<Principal>,
+    },
+    #[tool_op(description = "Join every user account (identity's Kind User; agents join where they post or listen) to each room open to every poster, and each room's owner to its own, leaving archived and direct rooms unjoined, and count every non-direct room's seats for MemberCounts: the next limit rooms after where chat's own walk stopped, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::join_everyone)]
+    JoinEveryone { limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -515,7 +525,7 @@ pub enum Query {
         state::PARTICIPANTS,
         state::MENTIONED
     )]
-    #[tool_query(description = "Where an account is in a channel, for its notices: the seq it came into the room at, and into each thread of roots it is in.", example = examples::followed)]
+    #[tool_query(description = "Where an account is in a channel, for its notices: 0 when it has joined the room (sits there), and the seq it came into each thread of roots it is in at.", example = examples::followed)]
     Followed {
         channel_id: String,
         account: AccountNumber,
@@ -776,7 +786,7 @@ pub enum Query {
         state::MENTIONED,
         state::LISTENERS
     )]
-    #[tool_query(description = "Every account a room's messages after seq after may be meant for, by ReadCounts' rule, in number order a page at a time: a direct room's peers; otherwise each message's mentioned accounts and notice concerns, each replied thread's root author, mentions and repliers, the room's listeners and, for a timeline post, its posters, owner and (members-only) members. Some may find nothing meant for them; none it leaves out does.", example = examples::concerned)]
+    #[tool_query(description = "Every account a room's messages after seq after may be meant for, by ReadCounts' rule, in number order a page at a time: a direct room's peers; otherwise each message's mentioned accounts and notice concerns, each replied thread's root author, mentions and repliers, the room's listeners and, for a message that calls the room (@channel, @here, @all), its members. Some may find nothing meant for them; none it leaves out does.", example = examples::concerned)]
     Concerned {
         channel_id: String,
         after: u64,
@@ -804,6 +814,10 @@ pub enum Query {
         account: AccountNumber,
         page: PageRequest,
     },
+    #[ask(Reply::MemberCounts(Vec<u64>))]
+    #[reads(state::SEAT_COUNTS)]
+    #[tool_query(description = "How many have joined (sit in) each of channel_ids, in the order asked: what a list of rooms shows beside each. A room chat does not hold counts 0.", example = examples::member_counts)]
+    MemberCounts { channel_ids: Vec<String> },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -861,6 +875,7 @@ pub enum Reply {
     Saved(PageResponse<SavedMessage>),
     SavedIn(PageResponse<u64>),
     Answered(PageResponse<Answer>),
+    MemberCounts(Vec<u64>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for
@@ -914,8 +929,6 @@ pub struct AccountChoice {
     Eq,
 )]
 pub struct Followed {
-    /// In the room: its first message in the timeline, or 0 for a seat in a
-    /// members-only room or the room's opening.
     pub room: Option<u64>,
     /// Each thread asked about that it is in, by root: the first message it
     /// wrote or was mentioned in there.
@@ -955,7 +968,7 @@ pub enum PostPolicy {
     Eq,
 )]
 pub enum Notices {
-    /// What mentions it, and what is written to it in a direct room.
+    /// The default: mentions, room mentions, direct rooms and threads it is in.
     Mentions,
     /// Nothing.
     Off,
@@ -1492,6 +1505,9 @@ fn op_variants_only_append() {
             "FoldReactions",
             "CountReplies",
             "FillAnswered",
+            "Join",
+            "CreateChannelInviting",
+            "JoinEveryone",
         ]
     );
 }

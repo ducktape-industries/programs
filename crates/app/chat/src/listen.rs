@@ -1,9 +1,6 @@
-//! Who hears each channel. `Listen` starts or stops an account hearing every new message
-//! there, and each message relates to the accounts that listened since before it was posted.
-//! `SetNotices` is the other way: what of a channel still tells an account that cut it. The two
-//! are one choice, so each takes the other off. Short of either, an account is in a room once it
-//! writes in its timeline, sits in it (members-only) or opened it, and in a thread once it wrote
-//! the root, replied or was mentioned there ([`followed`]), from that message on.
+//! Who hears each channel: each account's notify level there, All (`Listen`), Mentions (the
+//! default) or Off (`SetNotices`), one choice; and where it is ([`followed`]): in the room once it
+//! joined (sits there), in a thread once it wrote the root, replied or was mentioned there.
 use std::collections::BTreeSet;
 
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unauthorized, unexpected_reply};
@@ -11,8 +8,8 @@ use abi::role::identity as role;
 
 use crate::attributed::mentioned;
 use crate::state::{
-    CHANNELS, LISTENERS, LISTENING, MEMBERS, MENTIONED, NOTICES, PARTICIPANTS, POSTED, Stored,
-    WATCHERS, WATCHING, channel, stored,
+    LISTENERS, LISTENING, MEMBERS, MENTIONED, NOTICES, PARTICIPANTS, POSTED, Stored, WATCHERS,
+    WATCHING, channel, stored,
 };
 use crate::{
     AccountChoice, AccountNumber, Followed, MsgRow, Notices, PageRequest, PageResponse, Principal,
@@ -24,7 +21,7 @@ pub(crate) fn listen(
     channel_id: &str,
     listening: bool,
 ) -> Result<(), Error> {
-    channel(ctx, channel_id)?;
+    let room = channel(ctx, channel_id)?;
     let by_channel = (channel_id.to_owned(), account);
     let by_account = (account, channel_id.to_owned());
     if !listening {
@@ -33,6 +30,9 @@ pub(crate) fn listen(
         return Ok(());
     }
     NOTICES.remove(ctx, &by_account);
+    if crate::rules::seats_by_anyone(&room, listening) {
+        crate::ops::seat(ctx, channel_id, Principal::Account(account))?;
+    }
     if LISTENERS.has(ctx, &by_channel) {
         return Ok(());
     }
@@ -64,6 +64,12 @@ pub(crate) fn set_notices(
         None => NOTICES.remove(ctx, &by_account),
     }
     Ok(())
+}
+
+pub(crate) fn forget(ctx: &ExecCtx, account: AccountNumber, channel_id: &str) {
+    LISTENERS.remove(ctx, &(channel_id.to_owned(), account));
+    LISTENING.remove(ctx, &(account, channel_id.to_owned()));
+    NOTICES.remove(ctx, &(account, channel_id.to_owned()));
 }
 
 pub(crate) fn choose_for_many(
@@ -201,16 +207,8 @@ pub(crate) fn followed(
     roots: &[u64],
 ) -> Result<Followed, Error> {
     let me = Principal::Account(account);
-    let row = CHANNELS.get(ctx, &channel_id)?;
-    let seated = match &row {
-        Some(row) if row.owner == me => true,
-        Some(row) if row.members_only() => MEMBERS.has(ctx, &(channel_id.clone(), me.clone())),
-        _ => false,
-    };
-    let room = match seated {
-        true => Some(0),
-        false => POSTED.get(ctx, &(channel_id.clone(), me.clone()))?,
-    };
+    let seated = MEMBERS.has(ctx, &(channel_id.clone(), me.clone()));
+    let room = seated.then_some(0);
     let mut threads = Vec::new();
     for &root in roots {
         let Some(row) = stored(ctx, &(channel_id.clone(), root))?.map(Stored::row) else {
@@ -243,9 +241,6 @@ pub(crate) fn room_agents(ctx: &QueryCtx, row: &MsgRow) -> Result<Vec<AccountNum
     let mut in_room: BTreeSet<AccountNumber> = listeners(ctx, row)?.into_iter().collect();
     for ((_, who), _) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))? {
         in_room.extend(who.account());
-    }
-    if let Some(room) = CHANNELS.get(ctx, &id)? {
-        in_room.extend(room.owner.account());
     }
     let mut agents = Vec::new();
     for account in in_room {

@@ -34,6 +34,11 @@ pub(super) fn screen(
         chat.begin_create();
         cx.notify();
     });
+    let browse = cx.listener(|chat, _: &ClickEvent, window, cx| {
+        chat.begin_browse(cx);
+        window.focus(crate::ui::browse::FIELD);
+        cx.notify();
+    });
     let reader = chat.my_account().and_then(|me| chat.faces.of(me, cx));
     let page = design::page(
         "chat-rooms-page",
@@ -57,6 +62,14 @@ pub(super) fn screen(
         ladder,
         theme,
         create,
+    ))
+    .trailing(design::icon_button(
+        "chat-rooms-browse",
+        design::icon("compass", ladder.icon),
+        words::BROWSE_CHANNELS,
+        ladder,
+        theme,
+        browse,
     ))
     .trailing(crate::folds::gear("chat-rooms-settings", ladder, theme, cx));
     if !chat.session.connected && chat.session_heard {

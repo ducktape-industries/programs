@@ -881,6 +881,46 @@
       }
     ],
     [
+      "JoinWalk",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "After",
+              "JoinWalk__After"
+            ],
+            [
+              1,
+              "Done",
+              "JoinWalk__Done"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "JoinWalk__After",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u8>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "JoinWalk__Done",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Kind",
       {
         "enum": {
@@ -1519,6 +1559,21 @@
               56,
               "FillAnswered",
               "Op__FillAnswered"
+            ],
+            [
+              57,
+              "Join",
+              "Op__Join"
+            ],
+            [
+              58,
+              "CreateChannelInviting",
+              "Op__CreateChannelInviting"
+            ],
+            [
+              59,
+              "JoinEveryone",
+              "Op__JoinEveryone"
             ]
           ]
         }
@@ -1671,6 +1726,37 @@
               [
                 "post_policy",
                 "PostPolicy"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__CreateChannelInviting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ],
+              [
+                "post_policy",
+                "PostPolicy"
+              ],
+              [
+                "meta",
+                "BTreeMap<String, String>"
+              ],
+              [
+                "invited",
+                "Vec<Principal>"
               ]
             ]
           }
@@ -1874,6 +1960,40 @@
                 "after",
                 "Option<Vec<u8>>"
               ],
+              [
+                "limit",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Join",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_id",
+                "String"
+              ],
+              [
+                "joined",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__JoinEveryone",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
               [
                 "limit",
                 "u64"
@@ -3802,6 +3922,11 @@
               49,
               "Answered",
               "Query__Answered"
+            ],
+            [
+              50,
+              "MemberCounts",
+              "Query__MemberCounts"
             ]
           ]
         }
@@ -4204,6 +4329,21 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__MemberCounts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "channel_ids",
+                "Vec<String>"
               ]
             ]
           }
@@ -5043,6 +5183,11 @@
               48,
               "Answered",
               "Reply__Answered"
+            ],
+            [
+              49,
+              "MemberCounts",
+              "Reply__MemberCounts"
             ]
           ]
         }
@@ -5302,6 +5447,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MemberCounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
             ]
           }
         }
@@ -5631,6 +5788,10 @@
               [
                 "FillAnswered",
                 "Option<Vec<u8>>"
+              ],
+              [
+                "JoinEveryone",
+                "bool"
               ]
             ]
           }
@@ -6114,6 +6275,10 @@
                 "MemberRow"
               ],
               [
+                "seat-count/",
+                "u64"
+              ],
+              [
                 "client/",
                 "String"
               ],
@@ -6136,6 +6301,10 @@
               [
                 "posted-in-filled",
                 "()"
+              ],
+              [
+                "joined-everyone",
+                "JoinWalk"
               ],
               [
                 "mentioned/",

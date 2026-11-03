@@ -14,12 +14,17 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     Ok(match op {
         Op::RenameChannel { channel_id, .. }
         | Op::SetChannelArchived { channel_id, .. }
-        | Op::SetMembership { channel_id, .. }
         | Op::SetChannelMeta { channel_id, .. }
         | Op::RemoveChannelMeta { channel_id, .. }
         | Op::Break { channel_id, .. }
         | Op::SetPostPolicy { channel_id, .. }
         | Op::Link { channel_id, .. } => vec![Need::write(channel_id.clone())],
+        Op::SetMembership {
+            channel_id, member, ..
+        } => match CHANNELS.get(ctx, channel_id)? {
+            Some(room) if crate::rules::seats_by_anyone(&room, *member) => Vec::new(),
+            _ => vec![Need::write(channel_id.clone())],
+        },
         Op::FromPeer { channel_id, write } => crate::linked::needs(ctx, channel_id, write)?,
         Op::EditMessage {
             channel_id, seq, ..
@@ -62,7 +67,10 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CountReplies { .. }
         | Op::FillAnswered { .. }
         | Op::SetRoomNames { .. }
-        | Op::SaveMessage { .. } => Vec::new(),
+        | Op::SaveMessage { .. }
+        | Op::Join { .. }
+        | Op::CreateChannelInviting { .. }
+        | Op::JoinEveryone { .. } => Vec::new(),
     })
 }
 

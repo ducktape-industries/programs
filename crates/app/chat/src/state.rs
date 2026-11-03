@@ -34,6 +34,7 @@ pub const MESSAGES: Map<(ChannelId, Seq), Stored> = Map::new("stored/");
 // delete writes the tombstone there and the channel's row, never the author's id.
 pub const MESSAGE_IDS: Map<String, Owned<(ChannelId, Seq), Authored>> = Map::new("message-id/");
 pub const MEMBERS: Map<(ChannelId, Principal), MemberRow> = Map::new("member/");
+pub const SEAT_COUNTS: Map<ChannelId, u64> = Map::new("seat-count/");
 pub const CLIENTS: Map<(ChannelId, Seq), String> = Map::new("client/");
 /// Who chose which emoji: `(channel, seq, emoji, principal)`.
 pub const REACTIONS: Set<(ChannelId, Seq, String, Principal)> = Set::new("reaction/");
@@ -55,6 +56,14 @@ pub const POSTED: Map<(ChannelId, Principal), Seq> = Map::new("posted/");
 // the channels each account wrote in the timeline of, beside `POSTED`: `(account, channel)`
 pub const POSTED_IN: Set<(AccountNumber, ChannelId)> = Set::new("posted-in/");
 pub const POSTED_IN_FILLED: Item<()> = Item::new("posted-in-filled");
+pub const JOINED_EVERYONE: Item<JoinWalk> = Item::new("joined-everyone");
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
+pub enum JoinWalk {
+    After(Vec<u8>),
+    Done,
+}
+
 // each principal's first mention in each thread's replies (its root says its own):
 // `(channel, root, principal)` → the seq of the reply that mentioned it
 pub const MENTIONED: Map<(ChannelId, Seq, Principal), Seq> = Map::new("mentioned/");
@@ -104,12 +113,14 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MESSAGES.table(),
     MESSAGE_IDS.table(),
     MEMBERS.table(),
+    SEAT_COUNTS.table(),
     CLIENTS.table(),
     ANSWERED.table(),
     PARTICIPANTS.table(),
     LISTENERS.table(),
     POSTED.table(),
     POSTED_IN_FILLED.table(),
+    JOINED_EVERYONE.table(),
     MENTIONED.table(),
     OPEN_ASKS.table(),
     ASK_THREADS.table(),

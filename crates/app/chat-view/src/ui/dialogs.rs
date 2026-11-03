@@ -8,10 +8,11 @@ use crate::words;
 use crate::{ChannelCreate, Chat};
 use view::design::Ladder;
 
-const CARD_MAX_WIDTH: f32 = 480.;
+pub(crate) const CARD_MAX_WIDTH: f32 = 480.;
 
 pub(crate) const INSET: Pixels = px(24.);
 pub(crate) const DM_PICK_FIELD: &str = "chat-dm-pick-search";
+pub(crate) const INVITE_FIELD: &str = "chat-create-invite";
 
 pub fn channel_create(
     chat: &Chat,
@@ -49,6 +50,22 @@ pub fn channel_create(
         .child(caption("Channel name", theme))
         .child(name_field(create, can_submit, cx, theme))
         .children(notes(chat, create, theme))
+        .child(caption(words::INVITE_PEOPLE, theme))
+        .child(invites(
+            chat,
+            create,
+            invite_input(create)
+                .h(design::size::CONTROL)
+                .px_2()
+                .py_1()
+                .border_1()
+                .border_color(theme.border_strong)
+                .bg(theme.surface)
+                .into_any_element(),
+            cx,
+            theme,
+            ladder,
+        ))
         .child(
             div()
                 .flex()
@@ -74,6 +91,88 @@ pub fn channel_create(
         );
     Some(card.into_any_element())
 }
+
+pub(crate) fn invite_input(create: &ChannelCreate) -> Input {
+    Input::new(INVITE_FIELD, &create.invite_query, words::INVITE_PEOPLE)
+        .placeholder(words::SEARCH_PEOPLE)
+        .disabled(create.busy)
+}
+
+pub(crate) fn invites(
+    chat: &Chat,
+    create: &ChannelCreate,
+    field: AnyElement,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let names = chat.names.ready();
+    let mut invited = Vec::new();
+    for peer in &create.invited {
+        let name = names.map_or_else(|| crate::names::unnamed(peer), |names| names.member(peer));
+        let gone = peer.clone();
+        let remove = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            if let Some(create) = &mut chat.create {
+                create.invited.retain(|peer| peer != &gone);
+            }
+            cx.notify();
+        });
+        let id = format!("chat-create-invited-{}", crate::names::peer_key(peer));
+        let chosen = design::button(id, name, ladder, theme, remove)
+            .selected(true)
+            .enabled(!create.busy);
+        invited.push(chosen.into_any_element());
+    }
+    let query = create.invite_query.text();
+    let matched = match query.trim().is_empty() {
+        true => Vec::new(),
+        false => chat.dm_choices(&query),
+    };
+    let mut offers = Vec::new();
+    for choice in matched {
+        if create.invited.contains(&choice.peer) {
+            continue;
+        }
+        let id = format!(
+            "chat-create-invite-{}",
+            crate::names::peer_key(&choice.peer)
+        );
+        let peer = choice.peer;
+        let add = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
+            if let Some(create) = &mut chat.create {
+                if !create.invited.contains(&peer) {
+                    create.invited.push(peer.clone());
+                }
+                create.invite_query.reset("");
+            }
+            cx.notify();
+        });
+        let offer = design::button(id, choice.name, ladder, theme, add).enabled(!create.busy);
+        offers.push(offer.into_any_element());
+    }
+    let chosen = (!invited.is_empty()).then(|| div().flex().flex_wrap().gap_1().children(invited));
+    let offered = (!offers.is_empty()).then(|| {
+        div()
+            .id("chat-create-invite-offers")
+            .max_h(px(OFFERS_TALLEST))
+            .overflow_y_scroll()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .children(offers)
+    });
+    div()
+        .id("chat-create-invites")
+        .flex()
+        .flex_col()
+        .gap_2()
+        .children(chosen)
+        .child(field)
+        .children(offered)
+        .into_any_element()
+}
+
+const OFFERS_TALLEST: f32 = 160.;
 
 fn caption(text: &'static str, theme: &Theme) -> impl IntoElement {
     div()

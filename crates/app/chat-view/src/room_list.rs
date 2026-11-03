@@ -400,15 +400,6 @@ impl DmChoice {
     }
 }
 
-pub(crate) fn listed_for_involved(info: &ChannelInfo) -> bool {
-    let listed = info.meta.get(chat::LISTED);
-    listed.is_some_and(|listed| listed == chat::INVOLVED)
-}
-
-pub(crate) fn seats_decide(info: &ChannelInfo) -> bool {
-    info.channel.members_only() || listed_for_involved(info)
-}
-
 impl Chat {
     pub(crate) fn room_list(&self) -> RoomList<'_> {
         let mut list = self.held_rooms();
@@ -420,15 +411,7 @@ impl Chat {
         let Some(seats) = &self.seated else {
             return true;
         };
-        let seated = seats.contains(&info.channel.id);
-        let owns = self.me().is_some_and(|me| me == info.channel.owner);
-        let pulled_in = seated || owns;
-        let admitted = |me: Principal| info.channel.admits(&me, seated);
-        let may_post = !info.channel.members_only() || self.me().is_some_and(admitted);
-        match listed_for_involved(info) {
-            true => pulled_in,
-            false => may_post,
-        }
+        seats.contains(&info.channel.id)
     }
 
     // `channels` as the list draws them: each under the folders its name

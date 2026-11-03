@@ -47,7 +47,17 @@ pub(super) fn screen(
             .p(design::space::BLOCK)
             .child(name_field(create, account, cx, theme, ladder))
             .children(why)
-            .child(policy(create, cx, theme, ladder)),
+            .child(policy(create, cx, theme, ladder))
+            .child(crate::ui::dialogs::invites(
+                chat,
+                create,
+                design::field(crate::ui::dialogs::invite_input(create), ladder, theme)
+                    .label(words::INVITE_PEOPLE)
+                    .into_any_element(),
+                cx,
+                theme,
+                ladder,
+            )),
     )
     .into_any_element()
 }

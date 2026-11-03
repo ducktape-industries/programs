@@ -1,5 +1,5 @@
 //! A room open to every poster whose meta says `listed = involved` seats whoever posts there and
-//! whoever a message there mentions, posted or edited in; any other room seats no one so.
+//! whoever a message there mentions, posted or edited in; any other open room only its posters.
 use std::collections::BTreeSet;
 
 use super::*;
@@ -48,11 +48,11 @@ fn an_edit_that_adds_a_mention_seats_the_one_it_mentions() {
 }
 
 #[test]
-fn a_room_without_the_meta_seats_no_one_who_posts_or_is_mentioned() {
+fn a_room_without_the_meta_seats_its_poster_and_no_one_it_mentions() {
     let mut chat = Chat::with_channel(PostPolicy::Open);
     let before = seated(&chat);
     chat.post(&BO, "m1", "hi <@3>", None);
-    assert_eq!(seated(&chat), before);
+    assert_eq!(seated(&chat), with(&before, &[2]));
 }
 
 #[test]

@@ -15,6 +15,10 @@ pub(crate) fn id(what: &str, id: &str) -> Result<(), Error> {
     Ok(())
 }
 
+pub(crate) fn seats_by_anyone(channel: &ChannelRow, member: bool) -> bool {
+    member && !channel.members_only()
+}
+
 pub(crate) fn namespace(id: &str, env: &Env) -> Result<(), Error> {
     let Some(prefix) = crate::namespace::program(id) else {
         return Ok(());

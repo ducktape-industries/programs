@@ -115,7 +115,7 @@ fn preparing_an_existing_room_does_not_change_membership_or_hearing() {
     );
     assert!(!grant(&chat, "general", Some(1)).publish.is_empty());
     assert!(!crate::state::MEMBERS.has(&chat.reads(), &("general".into(), CY)));
-    assert!(!crate::state::MEMBERS.has(&chat.reads(), &("general".into(), ADA)));
+    assert!(crate::state::MEMBERS.has(&chat.reads(), &("general".into(), ADA)));
 }
 
 #[test]

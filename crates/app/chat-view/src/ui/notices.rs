@@ -1,7 +1,6 @@
 //! What a room's details offer for its notices, alike on the desktop's pane and the phone's page:
 //! the reader's own radio group, then a row for each agent they manage (and one for all of them)
 //! whose button names its choice and opens the four, a menu at it or, under a finger, a sheet.
-use chat::Notices;
 use chat::view::Names;
 use view::design::Ladder;
 use view::prelude::*;
@@ -10,17 +9,12 @@ use view::{Div, Stateful};
 use crate::notifier::Choice;
 use crate::{Chat, DetailsSheet, NoticesMenu, words};
 
-pub(crate) const OFFERED: &[Choice] = &[
-    Choice::Every,
-    Choice::Default,
-    Choice::Cut(Notices::Mentions),
-    Choice::Cut(Notices::Off),
-];
+pub(crate) const OFFERED: &[Choice] = &[Choice::All, Choice::Mentions, Choice::Off];
 
 pub(crate) const MENU: &str = "chat-notices-menu";
 
 fn offered(dm: bool) -> &'static [Choice] {
-    const DIRECT: &[Choice] = &[Choice::Default, Choice::Cut(Notices::Off)];
+    const DIRECT: &[Choice] = &[Choice::Mentions, Choice::Off];
     if dm { DIRECT } else { OFFERED }
 }
 
@@ -33,7 +27,7 @@ pub(crate) fn choices(
     ladder: &Ladder,
 ) -> Stateful<Div> {
     let chosen = chat.choice(room).map(|choice| match choice {
-        Choice::Every | Choice::Cut(Notices::Mentions) if dm => Choice::Default,
+        Choice::All if dm => Choice::Mentions,
         choice => choice,
     });
     let rows = offered(dm)
@@ -321,10 +315,9 @@ fn radios(group: Group, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) 
 
 fn slug(choice: Choice) -> &'static str {
     match choice {
-        Choice::Every => "every",
-        Choice::Default => "default",
-        Choice::Cut(Notices::Mentions) => "mentions",
-        Choice::Cut(Notices::Off) => "off",
+        Choice::All => "all",
+        Choice::Mentions => "mentions",
+        Choice::Off => "off",
     }
 }
 

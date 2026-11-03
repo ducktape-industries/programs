@@ -106,7 +106,7 @@ fn list(chain: &MockChain, key: &[u8], at: String, list: Ownership) -> Result<()
 }
 
 #[test]
-fn a_channel_is_its_openers_to_rename_archive_and_seat_until_it_lists_others() {
+fn a_channel_is_its_openers_to_rename_archive_and_unseat_until_it_lists_others() {
     let chain = chain();
     let unauthorized = Err(code::UNAUTHORIZED.to_owned());
     assert_eq!(run(&chain, BO, &rename("mine")), unauthorized);
@@ -115,18 +115,19 @@ fn a_channel_is_its_openers_to_rename_archive_and_seat_until_it_lists_others() {
         archived: true,
     };
     assert_eq!(run(&chain, BO, &archive), unauthorized);
-    let seat = Op::SetMembership {
+    let seat = |member| Op::SetMembership {
         channel_id: "general".into(),
         principal: crate::Principal::Account(3),
-        member: true,
+        member,
     };
-    assert_eq!(run(&chain, BO, &seat), unauthorized);
+    run(&chain, BO, &seat(true)).unwrap();
+    assert_eq!(run(&chain, BO, &seat(false)), unauthorized);
     run(&chain, ADA, &rename("General")).unwrap();
     let bo = Ownership::Listed(vec![Party::Account(2)]);
     assert_eq!(list(&chain, BO, "general".into(), bo.clone()), unauthorized);
     list(&chain, ADA, "general".into(), bo).unwrap();
     run(&chain, BO, &rename("Bo's")).unwrap();
-    run(&chain, BO, &seat).unwrap();
+    run(&chain, BO, &seat(false)).unwrap();
 }
 
 #[test]

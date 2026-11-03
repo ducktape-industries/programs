@@ -53,11 +53,9 @@ pub fn why(
         Some(Why::Mention)
     } else if let Some(mention) = room_mention {
         Some(Why::RoomMention(mention))
-    } else if cut == Some(Notices::Mentions) {
-        None
     } else if row.thread.and_then(thread_since).is_some_and(after) {
         Some(Why::Thread)
-    } else if listening || (row.thread.is_none() && followed.room.is_some_and(after)) {
+    } else if listening {
         Some(Why::Room)
     } else {
         None

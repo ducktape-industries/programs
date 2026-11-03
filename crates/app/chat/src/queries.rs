@@ -423,7 +423,8 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Emojis(_)
         | Reply::Concerned(_)
         | Reply::Attached(_)
-        | Reply::SavedIn(_) => vec![],
+        | Reply::SavedIn(_)
+        | Reply::MemberCounts(_) => vec![],
     }
 }
 

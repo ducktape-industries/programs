@@ -283,6 +283,10 @@ pub(crate) async fn seated(
     .await
 }
 
+pub(crate) async fn member_counts(host: Host, channel_ids: Vec<String>) -> Result<Vec<u64>, Error> {
+    host.query(ask::MemberCounts { channel_ids }).await
+}
+
 pub(crate) async fn members(host: Host, channel_id: String) -> Result<Vec<MemberRow>, Error> {
     host.query_all(|after| ask::Members {
         channel_id: channel_id.clone(),

@@ -626,6 +626,14 @@ impl Chat {
                 self.load_seated(true, cx);
             }
         }
+        let counted = ask::MemberCounts {
+            channel_ids: Vec::new(),
+        };
+        let recounted = change.is_some_and(|change| change.touches::<chat::Chat, _>(&counted));
+        let browsing_recounted = self.browse.is_some() && recounted;
+        if browsing_recounted {
+            self.load_member_counts(cx);
+        }
         let emojis = ask::Emojis {
             page: PageRequest::every(),
         };

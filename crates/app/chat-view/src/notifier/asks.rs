@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::message::message_body;
 use chat::view::Names;
-use chat::{AskPlace, Block, MsgRow, Notices, PageRequest, Principal, asking};
+use chat::{AskPlace, Block, MsgRow, PageRequest, Principal, asking};
 use view::prelude::*;
 use view::store;
 
@@ -173,7 +173,7 @@ impl Reader {
                 waiting += i64::from(!asked_back);
                 let at = (place.channel_id.clone(), row.seq);
                 let choice = choices.get(&place.channel_id).copied().unwrap_or_default();
-                let off = matches!(choice, Choice::Cut(Notices::Off));
+                let off = matches!(choice, Choice::Off);
                 let quiet = off || place_on_screen(&self.screen, row);
                 let tell = !first && !quiet && !told.contains(&at);
                 if tell {

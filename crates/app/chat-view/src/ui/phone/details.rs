@@ -94,7 +94,8 @@ pub(super) fn screen(
                 .into_iter()
                 .flatten(),
         )
-        .children(owner_actions(chat, info, cx, theme, ladder));
+        .children(owner_actions(chat, info, cx, theme, ladder))
+        .children(leave_row(chat, cx, theme, ladder));
     let caption = match dm {
         true => chat.room_name(&room.id),
         false => format!("#{}", info.channel.name),
@@ -363,6 +364,29 @@ fn owner_actions(
             )
             .into_any_element(),
     ]
+}
+
+fn leave_row(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.joined_here() {
+        return None;
+    }
+    let leave = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.join_room(false, cx)
+    });
+    let row = action_row("chat-details-leave", "log-out", theme, ladder)
+        .on_click(leave)
+        .child(design::row_words(design::row_title(
+            words::LEAVE_CHANNEL,
+            ladder,
+            theme,
+        )));
+    Some(row.into_any_element())
 }
 
 fn action_row(

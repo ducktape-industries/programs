@@ -1089,11 +1089,7 @@ fn notification_reason(
     choice: Choice,
     reader_in_app: bool,
 ) -> Option<Why> {
-    let (listening, cut) = match choice {
-        Choice::Every => (true, None),
-        Choice::Default => (false, None),
-        Choice::Cut(notices) => (false, Some(notices)),
-    };
+    let (listening, cut) = choice.listening_and_cut();
     chat::notice::why(row, me, followed, listening, cut, reader_in_app)
 }
 
@@ -1125,36 +1121,36 @@ pub(crate) fn tag(me: u64, room: &str, name: &str, names: &Names) -> String {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Choice {
-    Every,
+    All,
     #[default]
-    Default,
-    Cut(Notices),
+    Mentions,
+    Off,
 }
 
 impl Choice {
-    pub(crate) fn op(self, channel_id: String) -> chat::Op {
+    pub(crate) fn listening_and_cut(self) -> (bool, Option<Notices>) {
         match self {
-            Choice::Every => chat::Op::Listen {
+            Choice::All => (true, None),
+            Choice::Mentions => (false, None),
+            Choice::Off => (false, Some(Notices::Off)),
+        }
+    }
+
+    pub(crate) fn op(self, channel_id: String) -> chat::Op {
+        match self.listening_and_cut() {
+            (true, _) => chat::Op::Listen {
                 channel_id,
                 listening: true,
             },
-            Choice::Default => chat::Op::SetNotices {
+            (false, notices) => chat::Op::SetNotices {
                 channel_id,
-                notices: None,
-            },
-            Choice::Cut(notices) => chat::Op::SetNotices {
-                channel_id,
-                notices: Some(notices),
+                notices,
             },
         }
     }
 
     pub(crate) fn op_for(self, accounts: Vec<u64>, channel_id: String) -> chat::Op {
-        let (listening, notices) = match self {
-            Choice::Every => (true, None),
-            Choice::Default => (false, None),
-            Choice::Cut(notices) => (false, Some(notices)),
-        };
+        let (listening, notices) = self.listening_and_cut();
         chat::Op::ChooseForMany {
             accounts,
             channel_id,
@@ -1165,9 +1161,9 @@ impl Choice {
 
     pub(crate) fn of(listening: bool, notices: Option<Notices>) -> Choice {
         match (listening, notices) {
-            (true, _) => Choice::Every,
-            (false, None) => Choice::Default,
-            (false, Some(notices)) => Choice::Cut(notices),
+            (true, _) => Choice::All,
+            (false, Some(Notices::Off)) => Choice::Off,
+            (false, Some(Notices::Mentions) | None) => Choice::Mentions,
         }
     }
 }
@@ -1189,10 +1185,10 @@ pub(crate) async fn choices(host: Host, me: u64) -> Result<BTreeMap<String, Choi
             page: page(after),
         })
         .await?;
-    let every = every.into_iter().map(|room| (room, Choice::Every));
+    let every = every.into_iter().map(|room| (room, Choice::All));
     let cut = cut
         .into_iter()
-        .map(|(room, notices)| (room, Choice::Cut(notices)));
+        .map(|(room, notices)| (room, Choice::of(false, Some(notices))));
     Ok(every.chain(cut).collect())
 }
 

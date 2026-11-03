@@ -7,9 +7,6 @@ use chat::ChannelRow;
 use crate::notifier::Choice;
 #[cfg(not(feature = "notifier"))]
 use crate::session::Gate;
-#[cfg(not(feature = "notifier"))]
-use chat::Notices;
-
 pub(crate) const SEND: &str = "Send";
 pub(crate) const CANCEL: &str = "Cancel";
 pub(crate) const DELETE: &str = "Delete";
@@ -22,6 +19,30 @@ pub(crate) const ANSWER_ON_NOTICE: &str = "Answer…";
 pub(crate) const ASK_BACK_ON_NOTICE: &str = "Ask back…";
 pub(crate) const PEOPLE: &str = "People";
 pub(crate) const NEW_CHANNEL: &str = "New channel";
+pub(crate) const JOIN: &str = "Join";
+pub(crate) const JOINED: &str = "Joined";
+pub(crate) const LEAVE_CHANNEL: &str = "Leave channel";
+pub(crate) const BROWSE_CHANNELS: &str = "Browse channels";
+pub(crate) const FIND_CHANNEL: &str = "Find a channel";
+pub(crate) const SEARCH_CHANNELS: &str = "Search channels";
+pub(crate) const NO_CHANNEL_MATCHES: &str = "No open channel matches.";
+pub(crate) const INVITE_PEOPLE: &str = "Invite people";
+pub(crate) const INVITE_AND_SEND: &str = "Invite and send";
+pub(crate) const SEND_WITHOUT_INVITING: &str = "Send without inviting";
+pub(crate) const DONE: &str = "Done";
+
+pub(crate) fn reading(room: &str) -> String {
+    format!("You’re reading #{room}. Join to keep it in your list; posting here joins you too.")
+}
+
+pub(crate) fn not_in_room(names: &str, room: &str) -> String {
+    format!("Not in #{room}: {names}. Invite them? The mention reaches them either way.")
+}
+
+pub(crate) fn members(count: u64) -> String {
+    view::design::plural(count, "member", "members")
+}
+
 pub(crate) const TODAY: &str = "Today";
 pub(crate) const YESTERDAY: &str = "Yesterday";
 pub(crate) const NOTICE_MARK: &str = "●";
@@ -278,24 +299,25 @@ pub(crate) const MIXED: &str = "Mixed";
 #[cfg(not(feature = "notifier"))]
 pub(crate) fn choice(choice: Choice, dm: bool) -> (&'static str, &'static str) {
     match choice {
-        Choice::Every => ("All messages", "Every new message, in every thread too"),
-        Choice::Default if dm => ("On", "Every message"),
-        Choice::Default => (
-            "Default",
-            "Mentions, threads you are in, and the room once you write in it, open it or sit in it",
+        Choice::All => ("All", "Every new message, in every thread too"),
+        Choice::Mentions if dm => ("On", "Every message"),
+        Choice::Mentions => (
+            "Mentions",
+            "The default: @you, @channel, @here, @all and threads you're in",
         ),
-        Choice::Cut(Notices::Mentions) => ("Mentions only", "Only what mentions you"),
-        Choice::Cut(Notices::Off) => ("Off", "Nothing from here"),
+        Choice::Off => ("Off", "Nothing from here"),
     }
 }
 
 #[cfg(not(feature = "notifier"))]
 pub(crate) fn managed_choice(choice: Choice) -> (&'static str, &'static str) {
     match choice {
-        Choice::Every => ("All messages", "Every new message, in every thread too"),
-        Choice::Default => ("Default", "Mentions, and replies in threads it is in"),
-        Choice::Cut(Notices::Mentions) => ("Mentions only", "Only what mentions it"),
-        Choice::Cut(Notices::Off) => ("Off", "Nothing from here"),
+        Choice::All => ("All", "Every new message, in every thread too"),
+        Choice::Mentions => (
+            "Mentions",
+            "The default: mentions, @channel and threads it is in",
+        ),
+        Choice::Off => ("Off", "Nothing from here"),
     }
 }
 

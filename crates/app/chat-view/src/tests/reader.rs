@@ -159,6 +159,7 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
                     Reply::Roots(page(vec![row(1, 7, "hello"), row(2, 9, "hi from gary")]))
                 }
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
+                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
                 query => panic!("unexpected chat query: {query:?}"),

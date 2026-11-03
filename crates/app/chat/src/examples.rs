@@ -207,6 +207,33 @@ pub(crate) fn fill_answered() -> Op {
     }
 }
 
+pub(crate) fn join() -> Op {
+    Op::Join {
+        channel_id: room(),
+        joined: true,
+    }
+}
+
+pub(crate) fn create_inviting() -> Op {
+    Op::CreateChannelInviting {
+        channel_id: room(),
+        name: room(),
+        post_policy: PostPolicy::Open,
+        meta: BTreeMap::new(),
+        invited: vec![crate::Principal::Account(18)],
+    }
+}
+
+pub(crate) fn join_everyone() -> Op {
+    Op::JoinEveryone { limit: 10 }
+}
+
+pub(crate) fn member_counts() -> Query {
+    Query::MemberCounts {
+        channel_ids: vec![room()],
+    }
+}
+
 pub(crate) fn set_room_names() -> Op {
     Op::SetRoomNames {
         patterns: vec!["jobs/j-*".into(), "draft/*".into(), "general".into()],

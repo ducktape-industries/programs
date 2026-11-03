@@ -242,6 +242,23 @@ impl Chat {
     }
 
     pub(crate) fn post_draft(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
+        if let Some(pending) = self.invite_ask.take() {
+            self.post_now(pending.target, pending.send, cx);
+        }
+        let missing = self.unseated_mentions(&target, &send.body);
+        if !missing.is_empty() {
+            self.invite_ask = Some(crate::InviteAsk {
+                target,
+                send,
+                missing,
+            });
+            cx.notify();
+            return;
+        }
+        self.post_now(target, send, cx);
+    }
+
+    pub(crate) fn post_now(&mut self, target: Target, send: Send, cx: &mut Context<Self>) {
         let key = target.key();
         let me = self.me();
         let Some(draft) = self.drafts.get_mut(&key) else {

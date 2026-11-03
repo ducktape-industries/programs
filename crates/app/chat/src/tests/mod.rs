@@ -19,6 +19,7 @@ mod foreign;
 mod gate;
 mod in_channel;
 mod involved;
+mod joined;
 mod leases;
 mod linked;
 mod live;

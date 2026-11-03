@@ -861,10 +861,11 @@ impl Chat {
         create.error.clear();
         create.busy = true;
         let members_only = create.members_only;
+        let invited = create.invited.clone();
         let host = cx.host();
         let created = async move {
             let channel_id = host.ask::<HostId>("channel".into()).await?;
-            let op = new_channel(channel_id.clone(), name, members_only);
+            let op = new_channel(channel_id.clone(), name, members_only, invited);
             let submitted = host.ask::<Submit<::chat::Chat>>(op).await?;
             Ok::<_, Error>((channel_id, submitted))
         };
@@ -891,14 +892,28 @@ impl Chat {
     }
 }
 
-fn new_channel(channel_id: String, name: String, members_only: bool) -> Op {
+fn new_channel(
+    channel_id: String,
+    name: String,
+    members_only: bool,
+    invited: Vec<Principal>,
+) -> Op {
     let post_policy = match members_only {
         true => PostPolicy::MembersOnly,
         false => PostPolicy::Open,
     };
-    Op::CreateChannel {
-        channel_id,
-        name,
-        post_policy,
+    match invited.is_empty() {
+        true => Op::CreateChannel {
+            channel_id,
+            name,
+            post_policy,
+        },
+        false => Op::CreateChannelInviting {
+            channel_id,
+            name,
+            post_policy,
+            meta: BTreeMap::new(),
+            invited,
+        },
     }
 }

@@ -229,7 +229,6 @@ impl Chat {
             return;
         };
         let asked: Vec<String> = (self.channels.ready().into_iter().flatten())
-            .filter(|info| crate::room_list::seats_decide(info))
             .filter(|info| !chat::is_direct(&info.channel.id))
             .map(|info| info.channel.id.clone())
             .collect();
@@ -253,7 +252,12 @@ impl Chat {
                     cx.notify();
                 }
             }
-            Err(refusal) => cx.log_refused("the rooms the reader is seated in", &refusal),
+            Err(refusal) => {
+                if chat.seated.take().is_some() {
+                    cx.notify();
+                }
+                cx.log_refused("the rooms the reader is seated in", &refusal)
+            }
         })
         .detach();
     }

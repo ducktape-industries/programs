@@ -65,7 +65,7 @@ fn reshapes(n: u64) -> Vec<Op> {
         Op::SetMembership {
             channel_id: channel_id(),
             principal: Principal::Account(3),
-            member: n.is_multiple_of(2),
+            member: false,
         },
         Op::SetChannelArchived {
             channel_id: channel_id(),

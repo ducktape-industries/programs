@@ -65,6 +65,7 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                     })
                 }
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
+                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::Reactors { .. } => Reply::Reactors(Vec::new()),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
@@ -313,6 +314,7 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
                 Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| head),
+                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::Asks { .. } => Reply::Asks(page(Vec::new())),
                 query => panic!("unexpected chat query: {query:?}"),
             })
@@ -563,6 +565,7 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
                     next: None,
                 }),
                 Query::Members { .. } => Reply::Members(page(Vec::new())),
+                Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
                 Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
                 Query::Listening { .. } => Reply::Listening(page(Vec::new())),
                 Query::InTimeline { .. } => Reply::InTimeline(Vec::new()),

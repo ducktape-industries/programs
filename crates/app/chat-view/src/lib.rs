@@ -47,6 +47,8 @@ mod find;
 #[cfg(not(feature = "notifier"))]
 mod folds;
 #[cfg(not(feature = "notifier"))]
+mod joining;
+#[cfg(not(feature = "notifier"))]
 mod kept;
 mod links;
 #[cfg(not(feature = "notifier"))]

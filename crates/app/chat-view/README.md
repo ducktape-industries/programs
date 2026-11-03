@@ -10,15 +10,21 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
 ## Panes and screens
 - Rooms: the desktop sidebar (`ui/sidebar.rs`) and the phone's rooms page
   (`ui/phone/rooms.rs`) list the same rooms (`Chat::room_list`) as one tree:
-  every channel its room's own rules list for the reader, then their direct
-  rooms. Whether the reader opened, listens to or wrote in a room decides
-  nothing there, and no "N more" row
+  every channel the reader joined (chat's `Seated`, one read for every room),
+  then their direct rooms. Whether the reader opened, listens to or wrote in a
+  room decides nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
-  listed room its name files there. Archived rooms leave both lists. A members-only
-  room is listed only where the reader may post (seated, or its owner), and a
-  room whose meta says `listed = involved` (a job's, a change's) only once the
-  reader sits in it or owns it: chat seats whoever posts or is mentioned
-  there (chat's `Seated`, one read for every such room). Search
+  listed room its name files there. Archived rooms leave both lists. While
+  `Seated` is refused nothing is hidden. Browse channels (the sidebar's compass,
+  the phone's rooms page; `ui/browse.rs`, `joining.rs`) lists every channel open
+  to every poster that is not archived, found by name, with how many joined it
+  (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
+  An open room the reader reads without having joined shows Join in its header
+  and a strip over its composer (`ui/join.rs`); posting there joins too, and
+  details offer Leave channel. The create form invites people
+  (`CreateChannelInviting`). A send that mentions an account the open room has
+  not seated waits on an ask over the composer: Invite and send (`SetMembership`
+  for each, then the send) or Send without inviting. Search
   finds any room too: it lists the rooms whose names hold the words above the message hits
   (`Chat::found_rooms`; archived and direct rooms never). In both lists, a `/`
   in a channel's name files it under
@@ -450,11 +456,12 @@ open, and the panes post nothing. It hands the host's notification centre a mess
 else, in a timeline or thread they have not read, that is meant for them, as chat's
 `notice::why` decides: in a direct room of theirs; a mention of them, in any room; a reply in a
 thread they are in (they wrote its root, replied in it, or were mentioned in it, before this reply);
-or in the timeline of a room they are in (they wrote in it before, opened it, or hold a seat in it,
-for a members-only room). Where the reader is in a room chat keeps on chain, so every device and
-every server that runs the notifier tells the same: each read of a room's new messages asks it
-(`Query::Followed`) for the room and the threads those messages reply in. What the reader chose
-for a room in its details goes over all of that: every message there, mentions only, or nothing.
+or in the timeline of a room whose level they set to All. Where the reader is in a room chat keeps
+on chain, so every device and every server that runs the notifier tells the same: each read of a
+room's new messages asks it (`Query::Followed`) for the room and the threads those messages reply
+in. The level the reader chose for a room in its details goes over all of that: All, every message
+there; Mentions, the default, their mentions, room mentions, direct rooms and their threads; or
+Off, nothing.
 
 A host that carries notices for many accounts (`crates/pushd`) runs it ONCE for all of them: the
 manifest declares `recipient`, `recipient.list` streams the accounts, and each one is a reader of

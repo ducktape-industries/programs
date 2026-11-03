@@ -52,7 +52,8 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::SetNotices { channel_id, .. }
         | Op::Watch { channel_id, .. }
         | Op::ChooseForMany { channel_id, .. }
-        | Op::SaveMessage { channel_id, .. } => (channel_id, Takes::Any),
+        | Op::SaveMessage { channel_id, .. }
+        | Op::Join { channel_id, .. } => (channel_id, Takes::Any),
         Op::AddReaction {
             channel_id, emoji, ..
         } => (channel_id, Takes::Emoji(emoji)),
@@ -84,7 +85,9 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::FoldReactions { .. }
         | Op::CountReplies { .. }
         | Op::FillAnswered { .. }
-        | Op::SetRoomNames { .. } => return None,
+        | Op::SetRoomNames { .. }
+        | Op::CreateChannelInviting { .. }
+        | Op::JoinEveryone { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }

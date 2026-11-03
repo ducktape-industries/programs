@@ -169,6 +169,29 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![field("member", principal_description(who))],
         ),
+        Op::Join { channel_id, joined } => (
+            if *joined {
+                "Join channel"
+            } else {
+                "Leave channel"
+            },
+            channel_id,
+            vec![],
+        ),
+        Op::CreateChannelInviting {
+            channel_id,
+            name,
+            post_policy,
+            meta,
+            invited,
+        } => {
+            let mut fields = created(name, post_policy);
+            fields.push(field("meta", entries(meta)));
+            for who in invited {
+                fields.push(field("invited", principal_description(who)));
+            }
+            ("Create channel", channel_id, fields)
+        }
         Op::CreateChannelWithMeta {
             channel_id,
             name,
@@ -272,6 +295,12 @@ pub fn describe(op: &Op) -> Description {
             return Description {
                 title: "Fold reactions kept under a custom emoji's bare name into :name:"
                     .to_owned(),
+                fields: vec![],
+            };
+        }
+        Op::JoinEveryone { .. } => {
+            return Description {
+                title: "Join every account to the rooms open to every poster".to_owned(),
                 fields: vec![],
             };
         }
@@ -463,9 +492,9 @@ pub fn describe(op: &Op) -> Description {
     let mut all = channel_description_fields(channel);
     all.extend(fields);
     let shown = match op {
-        Op::CreateChannel { name, .. } | Op::CreateChannelWithMeta { name, .. } => {
-            format!("#{name}")
-        }
+        Op::CreateChannel { name, .. }
+        | Op::CreateChannelWithMeta { name, .. }
+        | Op::CreateChannelInviting { name, .. } => format!("#{name}"),
         _ => room_title(channel),
     };
     Description {

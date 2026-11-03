@@ -1,0 +1,172 @@
+//! Joining is taking a seat: anyone joins an open room or is invited into it, posting there joins,
+//! leaving is always one's own and takes off the notify level, and JoinEveryone joins every
+//! user to each open, unarchived room once, walking from where chat's own walk stopped.
+use super::*;
+use crate::Notices;
+use crate::state::{LISTENING, NOTICES};
+
+fn join(channel_id: &str, joined: bool) -> Op {
+    Op::Join {
+        channel_id: channel_id.into(),
+        joined,
+    }
+}
+
+fn seats(chat: &Chat, channel_id: &str) -> Vec<Principal> {
+    let asked = Query::Members {
+        channel_id: channel_id.into(),
+        page: PageRequest::every(),
+    };
+    let Reply::Members(members) = chat.ask(asked) else {
+        panic!("Members answers members");
+    };
+    members.items.into_iter().map(|row| row.principal).collect()
+}
+
+fn counts(chat: &Chat, channel_ids: &[&str]) -> Vec<u64> {
+    let asked = Query::MemberCounts {
+        channel_ids: channel_ids.iter().map(|id| (*id).to_owned()).collect(),
+    };
+    let Reply::MemberCounts(counts) = chat.ask(asked) else {
+        panic!("MemberCounts answers counts");
+    };
+    counts
+}
+
+fn accounts(numbers: &[u64]) -> Vec<Principal> {
+    numbers
+        .iter()
+        .map(|number| Principal::Account(*number))
+        .collect()
+}
+
+#[test]
+fn anyone_joins_an_open_room_and_leaves_it_and_its_count_follows() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    assert_eq!(seats(&chat, "general"), [ADA], "its opener joined it");
+    chat.ok(&BO, join("general", true));
+    chat.ok(&BO, join("general", true));
+    assert_eq!(seats(&chat, "general"), [ADA, BO]);
+    assert_eq!(counts(&chat, &["general", "nowhere"]), [2, 0]);
+    chat.ok(&BO, join("general", false));
+    chat.ok(&ADA, join("general", false));
+    assert_eq!(seats(&chat, "general"), [], "its owner leaves too");
+    assert_eq!(counts(&chat, &["general"]), [0]);
+}
+
+#[test]
+fn a_members_only_room_takes_whom_its_owner_seats_and_anyone_in_it_leaves() {
+    let mut chat = Chat::with_channel(PostPolicy::MembersOnly);
+    assert_eq!(chat.refused(&BO, join("general", true)), code::UNAUTHORIZED);
+    let seat = Op::SetMembership {
+        channel_id: "general".into(),
+        principal: BO,
+        member: true,
+    };
+    chat.ok(&ADA, seat);
+    assert_eq!(seats(&chat, "general"), [ADA, BO]);
+    chat.ok(&BO, join("general", false));
+    assert_eq!(seats(&chat, "general"), [ADA]);
+}
+
+#[test]
+fn anyone_invites_another_into_an_open_room() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let invite = Op::SetMembership {
+        channel_id: "general".into(),
+        principal: CY,
+        member: true,
+    };
+    chat.ok(&BO, invite);
+    assert_eq!(seats(&chat, "general"), [ADA, CY]);
+}
+
+#[test]
+fn posting_in_an_open_room_joins_its_author() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.post(&BO, "m1", "hi", None);
+    chat.post(&CY, "m2", "a reply", Some(1));
+    assert_eq!(seats(&chat, "general"), [ADA, BO, CY]);
+}
+
+#[test]
+fn listening_joins_an_open_room_and_leaving_takes_off_the_notify_level() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let listen = Op::Listen {
+        channel_id: "general".into(),
+        listening: true,
+    };
+    chat.ok(&BO, listen);
+    assert_eq!(seats(&chat, "general"), [ADA, BO], "All joins it");
+    chat.ok(&BO, join("general", false));
+    assert!(!LISTENING.has(&chat.reads(), &(2, "general".to_owned())));
+    let off = Op::SetNotices {
+        channel_id: "general".into(),
+        notices: Some(Notices::Off),
+    };
+    chat.ok(&CY, off);
+    chat.ok(&CY, join("general", false));
+    let cut = NOTICES.get(&chat.reads(), &(3, "general".to_owned()));
+    assert_eq!(cut.unwrap(), None);
+}
+
+#[test]
+fn a_room_opened_inviting_seats_its_opener_and_each_invited() {
+    let mut chat = Chat::default();
+    let open = Op::CreateChannelInviting {
+        channel_id: "team".into(),
+        name: "team".into(),
+        post_policy: PostPolicy::MembersOnly,
+        meta: Default::default(),
+        invited: vec![BO, CY],
+    };
+    chat.ok(&ADA, open);
+    assert_eq!(seats(&chat, "team"), [ADA, BO, CY]);
+    assert_eq!(counts(&chat, &["team"]), [3]);
+}
+
+#[test]
+fn join_everyone_seats_each_user_in_each_open_unarchived_room_walking_on_from_where_it_stopped() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    chat.ok(&BO, create("team", PostPolicy::MembersOnly));
+    chat.ok(&CY, create("old", PostPolicy::Open));
+    let archive = Op::SetChannelArchived {
+        channel_id: "old".into(),
+        archived: true,
+    };
+    chat.ok(&CY, archive);
+    chat.ok(&CY, create("zoo", PostPolicy::Open));
+    let everyone = Op::JoinEveryone { limit: 2 };
+    chat.ok(&BO, everyone.clone());
+    let users = accounts(&[1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(
+        seats(&chat, "general"),
+        users,
+        "each user, and no agent or program's own account"
+    );
+    assert_eq!(
+        seats(&chat, "old"),
+        [CY],
+        "an archived room is left as it is"
+    );
+    assert_eq!(seats(&chat, "zoo"), [CY], "past this run's page");
+    chat.ok(&ADA, everyone.clone());
+    assert_eq!(seats(&chat, "team"), [BO], "members-only keeps its seats");
+    assert_eq!(
+        seats(&chat, "zoo"),
+        users,
+        "the next run goes on where chat's walk stopped"
+    );
+    assert_eq!(
+        counts(&chat, &["general", "old", "team", "zoo"]),
+        [7, 1, 1, 7],
+        "an archived room is counted too"
+    );
+    chat.ok(&BO, join("general", false));
+    chat.ok(&ADA, everyone.clone());
+    chat.ok(&ADA, everyone);
+    assert!(
+        !seats(&chat, "general").contains(&BO),
+        "a run after the last does nothing"
+    );
+}

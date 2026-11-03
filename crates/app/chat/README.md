@@ -65,6 +65,23 @@ seat in, in the order asked, so a reader that lists its rooms learns its seats i
 room's owner posts there seated or not, so whether someone may post is `ChannelRow::admits` with
 what `Seated` says.
 
+## Joining
+
+A seat is joining a room: a reader's room list is the rooms they sit in. `Join { channel_id,
+joined }` takes or gives up the sender's own seat: anyone joins a room open to every poster, a
+members-only room seats only whom its owner, or whom the owner lists, seats with `SetMembership`,
+and leaving is always the sender's own, taking off their listening and notices there. A room
+open to every poster is read before joining it. There anyone may seat another account too
+(`SetMembership` with `member: true`, an invite), while unseating someone else stays the
+owner's. Posting there seats the poster (a notice does not). `CreateChannel` seats its creator,
+and `CreateChannelInviting` also each of `invited`. `Query::MemberCounts { channel_ids }` answers
+how many sit in each, in the order asked. `JoinEveryone { limit }` is the one-time move to this
+rule: it seats every user account (identity's `Kind::User`; agents join where they post or
+listen, so `@agents` still reaches the agents a room has) in each room open to every poster that
+is neither archived nor direct, each room's owner in its own, and counts every non-direct room's
+seats. Chat keeps where the walk stopped, so a run goes on from there, a run a block until the
+last, then marks itself done.
+
 ## Room names
 
 A network may name the rooms it keeps. `SetRoomNames { patterns }` sets the list: each pattern
@@ -142,7 +159,8 @@ there, once, in the op that posts or edits it, so a room someone was pulled into
 in, and `Seated` answers it. A members-only room seats no one so, since a seat there lets its holder
 post; seats taken while the room was open stay if it goes members-only, and so let those accounts
 post there. A reader's
-sidebar lists such a room once they sit in it or own it; anyone else reaches it by a link or search.
+sidebar lists such a room once they sit in it, as it lists every room; anyone else reaches it by a
+link, a search or Browse channels.
 
 ### `rules`
 
@@ -296,15 +314,16 @@ marks the room shows; a direct room answers only its peers. Desk's Saved tab rea
 
 `notice::why` says whether a message is meant for an account, and why: it is in a direct room of
 theirs, mentions them, replies in a thread they are in (they wrote its root, replied, or were
-mentioned there before it), or is in the timeline of a room they are in (`Query::Followed`). What
-they chose for the room goes over it: listening is every message, `SetNotices` mentions only (and
-direct rooms) or nothing. chat-view's notifier tells by it.
+mentioned there before it), or is in the timeline of a room they listen to. What they chose for
+the room goes over it, one of three levels: All (`Listen`) is every message; Mentions, the default
+(`SetNotices` with `Mentions` or none), is their mentions, room mentions that reach a room they
+sit in or listen to (`Query::Followed`), direct rooms and threads they are in; Off is nothing.
+chat-view's notifier tells by it.
 
 `Query::Concerned { channel_id, after, page }` names, a page at a time, the accounts the messages
 after `after` in a room may concern: a direct room's two peers; else each new message's mentions
 and the accounts its notices concern, each replied thread's root author, mentions and
-participants, the room's listeners, and for timeline posts the room's posters, its owner and a
-members-only room's members. It holds every account `notice::why` could say yes for, so a
+participants, the room's listeners, and for a message that calls the room's people its members. It holds every account `notice::why` could say yes for, so a
 notifier that tells many accounts at once reads each room once and asks `why` only for those.
 
 `Query::Unread { account, rooms }` counts by it: for each `(channel_id, since)`, the messages after
@@ -356,14 +375,15 @@ a count (`Unread`, `ReadCounts` and the queries built on them), which can't tell
 `@channel`. `@agents` calls no person: a top-level post with it relates each agent (a program
 account) that listens to the room, holds a seat there or owns it, and relates to it in no other
 way, as `agents` (`attributed::AGENTS`), and harness wakes every agent such a post from a person
-reaches, each once (harness README). `Query::Concerned` names the room's posters, owner and members for a
-message that calls its people, in a thread as well.
+reaches, each once (harness README). `Query::Concerned` names the room's members for a message
+that calls its people, in a thread as well.
 
 ## Who hears a room
 
-Each account chooses what a room tells it: every message (`Listen`), or what `SetNotices` cuts it
-to (`Mentions`, `Off`, or chat's default with none). The two are one choice, and each takes the
-other off. An account's manager in identity chooses for it, or for several accounts at once, with
+Each account chooses what a room tells it, one level of three: All, every message (`Listen`);
+Mentions, chat's default (`SetNotices` with `Mentions` or none); or Off (`SetNotices` with `Off`).
+The two ops write one choice, and each takes the other off; listening in a room open to every
+poster joins it, and leaving a room clears the choice. An account's manager in identity chooses for it, or for several accounts at once, with
 `ChooseForMany { accounts, channel_id, listening, notices }`: one choice for every account named, each the sender or one it manages, all written or none; a
 choice both listening and cut is refused. `Query::Chosen` reads one account's choice for a room,
 and `Query::ChosenBy { channel_id, accounts }` several in one read, in the order asked. chat-view's

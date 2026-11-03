@@ -198,6 +198,7 @@ fn compose(
         thread: None,
     };
     let editable = chat.session.connected;
+    let above = super::join::above(chat, &target, cx, theme, ladder);
     let rules = crate::ui::rules::line(chat, cx, theme, ladder)
         .map(|line| div().flex().child(div().bg(theme.background).child(line)));
     div()
@@ -205,6 +206,7 @@ fn compose(
         .p_3()
         .block_mouse_except_scroll()
         .children(rules)
+        .children(above)
         .child(div().shadow_md().child(composer(
             chat,
             target,
@@ -328,6 +330,13 @@ fn header(
         .items_center()
         .gap(design::space::SM)
         .children(super::widget::side_button(chat, cx, theme, ladder))
+        .children(chat.reading_unjoined().then(|| {
+            let join = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+                cx.notify();
+                chat.join_room(true, cx)
+            });
+            button("chat-room-join", words::JOIN, ladder, theme, join).kind(design::Kind::Primary)
+        }))
         .child(button(
             "chat-room-details",
             if direct {

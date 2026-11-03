@@ -67,13 +67,19 @@ pub fn thread(
                 channel: room.id.clone(),
                 thread: Some(thread_state.root),
             };
-            pane = pane.child(div().p(design::space::BLOCK).child(room::composer(
-                chat,
-                target,
-                words::REPLY_IN_THREAD,
-                chat.session.connected && !thread_state.replies.is_loading(),
-                cx,
-            )));
+            let above = super::join::above(chat, &target, cx, theme, ladder);
+            pane = pane.child(
+                div()
+                    .p(design::space::BLOCK)
+                    .children(above)
+                    .child(room::composer(
+                        chat,
+                        target,
+                        words::REPLY_IN_THREAD,
+                        chat.session.connected && !thread_state.replies.is_loading(),
+                        cx,
+                    )),
+            );
         }
     } else {
         pane = pane.child(empty_state(
@@ -146,9 +152,33 @@ pub fn details(
                 design::section(theme)
                     .child(section(words::MEMBERS, theme))
                     .children(member_adder(&details.member_draft, cx, theme, ladder))
-                    .children(members(chat, true, cx, theme)),
+                    .children(members(chat, true, cx, theme))
+                    .children(leave(chat, cx, theme, ladder)),
             ),
     }
+}
+
+fn leave(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<AnyElement> {
+    if !chat.joined_here() {
+        return None;
+    }
+    let leave = cx.listener(|chat, _: &ClickEvent, _window, cx| {
+        cx.notify();
+        chat.join_room(false, cx)
+    });
+    let button = design::button(
+        "chat-details-leave",
+        words::LEAVE_CHANNEL,
+        ladder,
+        theme,
+        leave,
+    );
+    Some(div().pt_2().child(button).into_any_element())
 }
 
 fn agents_section(

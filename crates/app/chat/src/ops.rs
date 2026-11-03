@@ -3,7 +3,7 @@
 //! the store as it found it.
 use std::collections::BTreeMap;
 
-use ::program::{Error, ExecCtx, already_exists, invalid, wrong_state};
+use ::program::{Error, ExecCtx, already_exists, invalid, unauthorized, wrong_state};
 
 use crate::attributed::report;
 use crate::listen::note;
@@ -12,7 +12,7 @@ use crate::rules;
 use crate::state::PEERS;
 use crate::state::{
     ANSWERED, CHANNEL_META, CHANNELS, HEADS, MEMBERS, MESSAGE_IDS, PARTICIPANTS, REACTIONS,
-    REPLIES, ROOTS, channel, message, newest_first, put_message, rooted, toggle,
+    REPLIES, ROOTS, SEAT_COUNTS, channel, message, newest_first, put_message, rooted, toggle,
 };
 use crate::{
     AccountNumber, Block, ChannelRow, Foreign, MemberRow, MsgRow, Notice, PageRequest, Peer,
@@ -37,7 +37,24 @@ pub(crate) fn create_channel(
     if !meta.is_empty() {
         CHANNEL_META.put(ctx, &id, &meta);
     }
+    seat(ctx, &id, sender.clone())?;
     crate::live::refresh(ctx, &id)
+}
+
+pub(crate) fn create_channel_inviting(
+    ctx: &ExecCtx,
+    sender: &Principal,
+    id: String,
+    name: String,
+    post_policy: PostPolicy,
+    meta: BTreeMap<String, String>,
+    invited: Vec<Principal>,
+) -> Result<(), Error> {
+    create_channel(ctx, sender, id.clone(), name, post_policy, meta)?;
+    for principal in invited {
+        seat(ctx, &id, principal)?;
+    }
+    Ok(())
 }
 
 fn room(
@@ -212,28 +229,80 @@ pub(crate) fn set_membership(
 ) -> Result<(), Error> {
     let channel = channel(ctx, id)?;
     rules::not_dm(&channel)?;
-    touch_channel_for_policy(ctx, &channel);
-    if member {
-        return seat(ctx, id, principal);
+    if !rules::seats_by_anyone(&channel, member) {
+        touch_channel_for_policy(ctx, &channel);
     }
-    MEMBERS.remove(ctx, &(id.to_owned(), principal.clone()));
-    crate::live::membership(ctx, id, &principal)?;
-    let still_posts = rules::writable(ctx, &channel, &principal).is_ok();
-    match still_posts {
-        true => Ok(()),
-        false => crate::leases::vacate(ctx, id, Some(&principal)),
+    match member {
+        true => seat(ctx, id, principal),
+        false => unseat(ctx, &channel, principal),
     }
 }
 
-fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), Error> {
+pub(crate) fn join(ctx: &ExecCtx, sender: Principal, id: &str, joined: bool) -> Result<(), Error> {
+    let channel = channel(ctx, id)?;
+    rules::not_dm(&channel)?;
+    if !joined {
+        return unseat(ctx, &channel, sender);
+    }
+    if !rules::seats_by_anyone(&channel, joined) {
+        return Err(unauthorized(format!(
+            "{id} is members-only: its owner, or whom the owner lists, seats who joins it"
+        )));
+    }
+    seat(ctx, id, sender)
+}
+
+pub(crate) fn seat(ctx: &ExecCtx, id: &str, principal: Principal) -> Result<(), Error> {
+    let key = (id.to_owned(), principal.clone());
+    if MEMBERS.has(ctx, &key) {
+        return Ok(());
+    }
     crate::linked::heard(ctx, &principal);
     let row = MemberRow {
         principal: principal.clone(),
         height: ctx.env().height,
         time: ctx.env().time,
     };
-    MEMBERS.put(ctx, &(id.to_owned(), principal.clone()), &row);
+    MEMBERS.put(ctx, &key, &row);
+    count_seats(ctx, &key.0, |seats| seats + 1)?;
     crate::live::membership(ctx, id, &principal)
+}
+
+fn count_seats(ctx: &ExecCtx, id: &str, change: fn(u64) -> u64) -> Result<(), Error> {
+    let id = id.to_owned();
+    let seats = match SEAT_COUNTS.get(ctx, &id)? {
+        Some(seats) => change(seats),
+        None => MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))?.len() as u64,
+    };
+    SEAT_COUNTS.put(ctx, &id, &seats);
+    Ok(())
+}
+
+fn unseat(ctx: &ExecCtx, channel: &ChannelRow, principal: Principal) -> Result<(), Error> {
+    let key = (channel.id.clone(), principal.clone());
+    if MEMBERS.has(ctx, &key) {
+        MEMBERS.remove(ctx, &key);
+        count_seats(ctx, &key.0, |seats| seats - 1)?;
+    }
+    if let Principal::Account(account) = &principal {
+        crate::listen::forget(ctx, *account, &channel.id);
+    }
+    crate::live::membership(ctx, &channel.id, &principal)?;
+    let still_posts = rules::writable(ctx, channel, &principal).is_ok();
+    match still_posts {
+        true => Ok(()),
+        false => crate::leases::vacate(ctx, &channel.id, Some(&principal)),
+    }
+}
+
+fn join_by_posting(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
+    let room = channel(ctx, &row.channel_id)?;
+    let is_a_notice = row.notice().is_some();
+    let joins = rules::seats_by_anyone(&room, true) && !is_a_notice;
+    match joins {
+        true => seat(ctx, &row.channel_id, row.author.clone()),
+        false => Ok(()),
+    }
 }
 
 fn seat_involved(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
@@ -429,6 +498,7 @@ fn store_placed(
     }
     note(ctx, &row);
     seat_involved(ctx, &row)?;
+    join_by_posting(ctx, &row)?;
     crate::open_asks::posted(ctx, &row)?;
     report(ctx, sender, None, &row)?;
     MESSAGE_IDS.put(ctx, &message_id, &(channel_id.clone(), seq));

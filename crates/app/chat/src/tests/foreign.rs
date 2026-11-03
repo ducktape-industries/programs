@@ -271,7 +271,7 @@ fn a_foreign_user_posts_in_an_open_room_and_in_a_members_only_room_once_its_owne
         panic!("Members answers a page of members");
     };
     let seated: Vec<Principal> = page.items.into_iter().map(|row| row.principal).collect();
-    assert_eq!(seated, [Principal::Foreign(CHIEF)]);
+    assert_eq!(seated, [Principal::Account(1), Principal::Foreign(CHIEF)]);
 }
 
 #[test]

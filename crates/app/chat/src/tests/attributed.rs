@@ -374,7 +374,7 @@ fn followed(chain: &MockChain, channel: &str, account: u64, roots: &[u64]) -> Fo
 }
 
 #[test]
-fn where_an_account_is_comes_from_what_it_wrote_and_what_mentioned_it() {
+fn where_an_account_is_comes_from_its_seat_and_what_mentioned_it() {
     let chain = chain();
     open_general(&chain);
     post(&chain, BO, "general", "m1", "a topic");
@@ -398,8 +398,12 @@ fn where_an_account_is_comes_from_what_it_wrote_and_what_mentioned_it() {
         at(Some(0), vec![(1, 2), (6, 6)]),
         "Ada opened it"
     );
-    assert_eq!(general(2), at(Some(1), vec![(1, 1), (6, 6)]));
-    assert_eq!(general(3), at(Some(4), vec![(1, 3), (6, 7)]));
+    assert_eq!(
+        general(2),
+        at(Some(0), vec![(1, 1), (6, 6)]),
+        "posting joined Bo"
+    );
+    assert_eq!(general(3), at(Some(0), vec![(1, 3), (6, 7)]));
 
     let team = crate::Op::CreateChannel {
         channel_id: "team".into(),
@@ -654,8 +658,8 @@ fn unread_counts_what_is_meant_after_the_cursor_as_the_choice_allows() {
     let general = |to, meant| vec![("general".to_owned(), to, meant)];
     assert_eq!(
         unread(&chain, 3, &[("general", 1)]),
-        general(7, 3),
-        "a reply in Cy's thread, a root after Cy came in, a mention"
+        general(7, 2),
+        "a reply in Cy's thread and a mention: a root tells only who listens"
     );
     assert_eq!(unread(&chain, 3, &[("general", 5)]), general(7, 1));
     assert_eq!(unread(&chain, 3, &[("general", 7)]), general(7, 0));
@@ -665,7 +669,11 @@ fn unread_counts_what_is_meant_after_the_cursor_as_the_choice_allows() {
         "in the order asked, a room no channel has counting nothing"
     );
     set_notices(&chain, CY, "general", Some(Notices::Mentions));
-    assert_eq!(unread(&chain, 3, &[("general", 1)]), general(7, 1));
+    assert_eq!(
+        unread(&chain, 3, &[("general", 1)]),
+        general(7, 2),
+        "Mentions is the default"
+    );
     set_notices(&chain, CY, "general", Some(Notices::Off));
     assert_eq!(unread(&chain, 3, &[("general", 1)]), general(7, 0));
     listen(&chain, CY, "general", true).unwrap();

@@ -93,6 +93,9 @@ pub struct Chat {
     pub(crate) search: Search,
     pub(crate) create: Option<ChannelCreate>,
     pub(crate) dm_pick: Option<DmPick>,
+    pub(crate) browse: Option<Browse>,
+    #[serde(skip)]
+    pub(crate) invite_ask: Option<InviteAsk>,
     pub(crate) details: Option<Details>,
     pub(crate) layout: Layout,
     pub(crate) reads: Reads,
@@ -279,6 +282,8 @@ pub enum Page {
     // New message, whom a direct message goes to (the phone's own page;
     // the desktop's dialog)
     NewMessage,
+    // Browse channels (the phone's own page; the desktop's dialog)
+    Browse,
     Room,
     Thread,
     Details,
@@ -300,6 +305,9 @@ impl Chat {
         }
         if self.dm_pick.is_some() {
             pages.push(Page::NewMessage);
+        }
+        if self.browse.is_some() {
+            pages.push(Page::Browse);
         }
         if let Some(room) = &self.room {
             pages.push(Page::Room);
@@ -358,6 +366,7 @@ impl Chat {
         if self.menu.take().is_some()
             || self.create.take().is_some()
             || self.dm_pick.take().is_some()
+            || self.browse.take().is_some()
         {
             return;
         }
@@ -375,7 +384,7 @@ impl Chat {
             Page::Room => self.close_room(),
             Page::Search => self.search_clear(),
             // a dialog above: closed first
-            Page::New | Page::NewMessage | Page::Rooms => {}
+            Page::New | Page::NewMessage | Page::Browse | Page::Rooms => {}
         }
     }
 
@@ -628,6 +637,10 @@ pub struct Hits {
 pub struct ChannelCreate {
     pub(crate) name: TextField,
     pub(crate) members_only: bool,
+    #[serde(default)]
+    pub(crate) invite_query: TextField,
+    #[serde(skip)]
+    pub(crate) invited: Vec<chat::Principal>,
     pub(crate) error: String,
     #[serde(skip)]
     pub(crate) busy: bool,
@@ -657,6 +670,19 @@ impl DmPick {
             _ => None,
         };
     }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+pub struct Browse {
+    pub(crate) query: TextField,
+    #[serde(skip)]
+    pub(crate) counts: BTreeMap<String, u64>,
+}
+
+pub struct InviteAsk {
+    pub(crate) target: crate::composer::Target,
+    pub(crate) send: crate::composer::Send,
+    pub(crate) missing: Vec<chat::Principal>,
 }
 
 #[derive(Default)]

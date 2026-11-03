@@ -101,7 +101,11 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .child(section_header(
             "chat-sidebar-channels-header",
             words::CHANNELS,
-            new_channel(chat, cx, theme),
+            div()
+                .flex()
+                .gap_1()
+                .child(browse_channels(cx, theme))
+                .child(new_channel(chat, cx, theme)),
             theme,
         ));
     // which rooms are the reader's waits on who reads
@@ -393,6 +397,21 @@ fn new_channel(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme) -> impl IntoE
         None => ("plus", words::NEW_CHANNEL),
     };
     header_button("chat-sidebar-new-channel", glyph, name, toggle, theme)
+}
+
+fn browse_channels(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {
+    let open = cx.listener(|chat, _: &ClickEvent, window, cx| {
+        chat.begin_browse(cx);
+        window.focus(super::browse::FIELD);
+        cx.notify();
+    });
+    header_button(
+        "chat-sidebar-browse",
+        "compass",
+        words::BROWSE_CHANNELS,
+        open,
+        theme,
+    )
 }
 
 fn new_dm(cx: &mut Context<Chat>, theme: &Theme) -> impl IntoElement {

@@ -39,6 +39,7 @@ mod gallery;
 mod held;
 mod history;
 mod in_channel;
+mod joining;
 mod latest;
 mod link_reads;
 mod measure;
@@ -486,7 +487,7 @@ fn chat_reply(query: Query) -> Reply {
         Query::Listening { .. } => Reply::Listening(page(Vec::new())),
         Query::Notices { .. } => Reply::Notices(page(Vec::new())),
         Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
-        Query::Seated { .. } => Reply::Seated(Vec::new()),
+        Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
         Query::ChosenBy { accounts, .. } => Reply::ChosenBy(
             accounts
                 .into_iter()

@@ -26,6 +26,7 @@ fn a_pane_posts_nothing_and_takes_a_read_rooms_notices_down() {
             )),
             Query::Members { .. } => Reply::Members(page(Vec::new())),
             query @ Query::MessagesAround { .. } => chat_reply(query),
+            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             query => panic!("unexpected chat query: {query:?}"),
         })
     }));
@@ -81,6 +82,7 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
             Query::Roots { .. } => Reply::Roots(page(vec![row(3, 8, "a message")])),
             Query::Members { .. } => Reply::Members(page(Vec::new())),
             query @ Query::MessagesAround { .. } => chat_reply(query),
+            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
             query => panic!("unexpected chat query: {query:?}"),
@@ -191,6 +193,7 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
             Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 3)])),
             Query::Roots { .. } => Reply::Roots(page(Vec::new())),
             Query::Members { .. } => Reply::Members(page(Vec::new())),
+            Query::Seated { channel_ids, .. } => Reply::Seated(channel_ids),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
             query => panic!("unexpected chat query: {query:?}"),
@@ -235,8 +238,8 @@ fn the_details_choose_a_rooms_notices() {
         cx.interactivity(&id).aria.toggled
     };
     assert_eq!(checked(&cx, "mentions"), Some(view::Toggled::True));
-    assert_eq!(checked(&cx, "default"), Some(view::Toggled::False));
-    assert!(cx.has_text("All messages"));
+    assert_eq!(checked(&cx, "all"), Some(view::Toggled::False));
+    assert!(cx.has_text("Every new message, in every thread too"));
 
     let sent = |cx: &TestAppContext| cx.host().requests::<Submit<::chat::Chat>>();
     let before = sent(&cx).len();
@@ -257,7 +260,7 @@ fn the_details_choose_a_rooms_notices() {
         })
     );
 
-    cx.simulate_click("chat-details-notices-every");
+    cx.simulate_click("chat-details-notices-all");
     cx.simulate_click("chat-details-notices-off");
     cx.run_until_parked();
     let sent = sent(&cx);
@@ -348,7 +351,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
     );
     assert_eq!(
         said(&cx, "agent-11").as_deref(),
-        Some("What scout hears: Default")
+        Some("What scout hears: Mentions")
     );
     assert_eq!(
         said(&cx, "agents-all").as_deref(),
@@ -373,7 +376,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
     cx.run_until_parked();
     cx.simulate_bounds("chat-notices-menu-anchor", (700., 480.), (140., 32.));
     cx.run_until_parked();
-    cx.simulate_click("chat-notices-menu/every");
+    cx.simulate_click("chat-notices-menu/all");
     cx.run_until_parked();
     let general = || "general".to_owned();
     assert_eq!(
@@ -383,7 +386,7 @@ fn the_details_choose_what_the_readers_agents_hear() {
                 accounts: vec![8, 11],
                 channel_id: general(),
                 listening: false,
-                notices: Some(chat::Notices::Mentions),
+                notices: None,
             },
             chat::Op::ChooseForMany {
                 accounts: vec![11],

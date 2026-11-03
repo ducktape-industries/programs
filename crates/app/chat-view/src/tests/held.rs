@@ -228,7 +228,7 @@ fn a_view_moved_into_new_code_keeps_what_the_reader_set() {
 }
 
 #[test]
-fn a_members_only_room_is_listed_only_where_the_reader_may_post() {
+fn a_room_is_listed_only_once_the_reader_joined_it() {
     let (mut cx, view) = phone();
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         let members_only = |id: &str, owner: u64| {
@@ -265,12 +265,12 @@ fn a_members_only_room_is_listed_only_where_the_reader_may_post() {
     };
     assert_eq!(
         listed(&cx, "rooms"),
-        ["general", "team", "mine"],
-        "seated in team, owner of mine though not seated"
+        ["team"],
+        "joined team alone: owning mine is no seat"
     );
     cx.simulate_touch(false);
     cx.simulate_resize(1200., 800.);
-    assert_eq!(listed(&cx, "sidebar"), ["general", "team", "mine"]);
+    assert_eq!(listed(&cx, "sidebar"), ["team"]);
 }
 
 #[test]
@@ -313,7 +313,7 @@ fn a_refused_seated_read_hides_no_members_only_room() {
 }
 
 #[test]
-fn a_room_listed_for_the_involved_shows_only_once_the_reader_sits_in_it_or_owns_it() {
+fn a_room_listed_for_the_involved_shows_once_the_reader_sits_in_it() {
     let (mut cx, view) = phone();
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         let involved = |id: &str, owner: u64| {
@@ -349,14 +349,10 @@ fn a_room_listed_for_the_involved_shows_only_once_the_reader_sits_in_it_or_owns_
             .filter(|room| cx.find(&format!("chat-{tree}-channel-{room}")).is_some())
             .collect()
     };
-    assert_eq!(
-        listed(&cx, "rooms"),
-        ["general", "j-001", "j-003"],
-        "seated in j-001, owner of j-003"
-    );
+    assert_eq!(listed(&cx, "rooms"), ["j-001"], "seated in j-001 alone");
     cx.simulate_touch(false);
     cx.simulate_resize(1200., 800.);
-    assert_eq!(listed(&cx, "sidebar"), ["general", "j-001", "j-003"]);
+    assert_eq!(listed(&cx, "sidebar"), ["j-001"]);
 }
 
 fn foldered_network(cx: &TestAppContext) {

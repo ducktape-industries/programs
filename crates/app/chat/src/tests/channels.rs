@@ -231,7 +231,8 @@ fn members_are_seated_and_unseated() {
     }) else {
         panic!("members answer members");
     };
-    assert_eq!(members.items[0].principal, BO);
+    let seated: Vec<Principal> = members.items.into_iter().map(|row| row.principal).collect();
+    assert_eq!(seated, [ADA, BO], "its opener joined as it opened it");
     chat.ok(&ADA, membership(BO, false));
     assert!(!is_member(&chat, "general", BO));
     assert_eq!(

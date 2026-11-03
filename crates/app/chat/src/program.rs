@@ -18,7 +18,7 @@ use crate::queries::{
     text_search, thread,
 };
 use crate::reader::Reader;
-use crate::state::MEMBERS;
+use crate::state::{MEMBERS, SEAT_COUNTS};
 use crate::{Op, Query, Reply};
 
 pub struct Chat;
@@ -237,6 +237,25 @@ impl Program for Chat {
             }
             Op::CountReplies { after, limit } => crate::ops::count_replies(ctx, after, limit),
             Op::FillAnswered { after, limit } => crate::answers::fill_answered(ctx, after, limit),
+            Op::Join { channel_id, joined } => {
+                crate::ops::join(ctx, sender.clone(), &channel_id, joined)
+            }
+            Op::CreateChannelInviting {
+                channel_id,
+                name,
+                post_policy,
+                meta,
+                invited,
+            } => crate::ops::create_channel_inviting(
+                ctx,
+                &sender,
+                channel_id,
+                name,
+                post_policy,
+                meta,
+                invited,
+            ),
+            Op::JoinEveryone { limit } => crate::joined::join_everyone(ctx, limit),
             Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::SaveMessage {
                 channel_id,
@@ -544,6 +563,13 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let seqs = crate::saved::saved_in(ctx, reader, account, channel_id, &page)?;
             (Reply::SavedIn(seqs), vec![])
+        }
+        Query::MemberCounts { channel_ids } => {
+            let mut counts = Vec::new();
+            for id in &channel_ids {
+                counts.push(SEAT_COUNTS.get(ctx, id)?.unwrap_or(0));
+            }
+            (Reply::MemberCounts(counts), vec![])
         }
         Query::Answered { account, page } => (
             Reply::Answered(crate::answers::answered(ctx, reader, account, &page)?),

@@ -180,15 +180,15 @@ impl World {
                 }
                 Query::Listening { .. } => Reply::Listening(page(
                     (world.choices.borrow().iter())
-                        .filter(|(_, choice)| **choice == Choice::Every)
+                        .filter(|(_, choice)| **choice == Choice::All)
                         .map(|(room, _)| room.clone())
                         .collect(),
                 )),
                 Query::Notices { .. } => Reply::Notices(page(
                     (world.choices.borrow().iter())
                         .filter_map(|(room, choice)| match choice {
-                            Choice::Cut(notices) => Some((room.clone(), *notices)),
-                            Choice::Every | Choice::Default => None,
+                            Choice::Off => Some((room.clone(), Notices::Off)),
+                            Choice::All | Choice::Mentions => None,
                         })
                         .collect(),
                 )),
@@ -351,7 +351,7 @@ fn what_is_meant_for_me_and_why() {
     let me = Mark::Mention(Principal::Account(3));
     let nowhere = Followed::default();
     let why = |row: &MsgRow, followed: &Followed| {
-        notification_reason(row, 3, followed, Choice::Default, false)
+        notification_reason(row, 3, followed, Choice::Mentions, false)
     };
 
     let mention = row("design", 7, 5, said("@me", vec![me.clone()]));
@@ -389,8 +389,13 @@ fn what_is_meant_for_me_and_why() {
         room: Some(8),
         threads: vec![(10, 11)],
     };
-    assert_eq!(why(&plain(9), &there), Some(Why::Room));
-    assert_eq!(why(&plain(8), &there), None, "from before I came in");
+    assert_eq!(
+        why(&plain(9), &there),
+        None,
+        "a root in my room tells only at All"
+    );
+    let all = notification_reason(&plain(9), 3, &there, Choice::All, false);
+    assert_eq!(all, Some(Why::Room));
     let post = notice(&plain(9), Why::Room, 3, "design", chain, &names);
     assert_eq!(post.title, "account 5 in #design");
 
@@ -419,18 +424,18 @@ fn a_choice_goes_over_where_i_am() {
         notification_reason(row, 3, followed, choice, false)
     };
 
-    let every = Choice::Every;
+    let every = Choice::All;
     assert_eq!(why(&plain, &nowhere, every), Some(Why::Room));
     assert_eq!(why(&stranger, &nowhere, every), Some(Why::Room));
     assert_eq!(why(&mine, &there, every), Some(Why::Thread));
 
-    let mentions = Choice::Cut(Notices::Mentions);
+    let mentions = Choice::Mentions;
     assert_eq!(why(&plain, &there, mentions), None);
-    assert_eq!(why(&mine, &there, mentions), None);
+    assert_eq!(why(&mine, &there, mentions), Some(Why::Thread));
     assert_eq!(why(&mention, &there, mentions), Some(Why::Mention));
     assert_eq!(why(&direct, &there, mentions), Some(Why::Direct));
 
-    let off = Choice::Cut(Notices::Off);
+    let off = Choice::Off;
     for row in [&plain, &mine, &mention, &direct] {
         assert_eq!(why(row, &there, off), None, "{row:?}");
     }
@@ -586,10 +591,14 @@ fn a_room_i_am_in_tells_me_of_its_timeline() {
     world.followed.borrow_mut().insert(
         "general".into(),
         Followed {
-            room: Some(2),
+            room: Some(0),
             threads: Vec::new(),
         },
     );
+    world
+        .choices
+        .borrow_mut()
+        .insert("general".into(), Choice::All);
     let mut notifier = world.notifier();
     world.start(&mut notifier);
     world.post(
@@ -600,9 +609,12 @@ fn a_room_i_am_in_tells_me_of_its_timeline() {
             row("random", 2, 8, said("anyone?", vec![])),
         ],
     );
-    assert_eq!(titles(&notifier), ["reviewer in #General"]);
+    assert_eq!(
+        titles(&notifier),
+        ["reviewer in #General", "reviewer in #General/thread/1"]
+    );
     assert_eq!(posts(&notifier)[0].body, "how are you");
-    assert_eq!(meant(&mut notifier), 1);
+    assert_eq!(meant(&mut notifier), 2);
 }
 
 #[test]
@@ -664,12 +676,12 @@ fn a_choice_counts_its_room_again() {
     world.post(&mut notifier, vec![mention("general", 2)]);
     assert_eq!(meant(&mut notifier), 1);
 
-    world.choose(&mut notifier, "general", Choice::Cut(Notices::Off));
+    world.choose(&mut notifier, "general", Choice::Off);
     assert_eq!(meant(&mut notifier), 0);
     world.post(&mut notifier, vec![mention("general", 3)]);
     assert_eq!(posts(&notifier).len(), 1, "nothing from a room cut off");
 
-    world.choose(&mut notifier, "general", Choice::Every);
+    world.choose(&mut notifier, "general", Choice::All);
     assert_eq!(meant(&mut notifier), 2);
     assert_eq!(posts(&notifier).len(), 1);
     world.post(&mut notifier, vec![row("general", 4, 8, say_hi())]);
@@ -1245,7 +1257,7 @@ fn an_ask_in_a_room_cut_to_off_or_on_screen_is_counted_and_not_told() {
     world.rooms.borrow_mut().push(room("ops", "ops", 0));
     let mut notifier = world.notifier();
     world.start(&mut notifier);
-    world.choose(&mut notifier, "general", Choice::Cut(Notices::Off));
+    world.choose(&mut notifier, "general", Choice::Off);
     notifier
         .host()
         .stream::<HostScreen>()
@@ -1352,8 +1364,8 @@ fn a_room_mention_calls_whoever_is_in_the_room_and_here_only_from_the_app() {
     let why = |row: &MsgRow, followed: &Followed, choice, in_app| {
         notification_reason(row, 3, followed, choice, in_app)
     };
-    let mentions = Choice::Cut(Notices::Mentions);
-    let off = Choice::Cut(Notices::Off);
+    let mentions = Choice::Mentions;
+    let off = Choice::Off;
     let at_channel = Why::RoomMention(chat::RoomMention::Channel);
     let channel = called(chat::RoomMention::Channel);
     assert_eq!(why(&channel, &there, mentions, false), Some(at_channel));
@@ -1373,7 +1385,7 @@ fn a_room_mention_calls_whoever_is_in_the_room_and_here_only_from_the_app() {
     let here = called(chat::RoomMention::Here);
     assert_eq!(why(&here, &there, mentions, true), Some(at_here));
     assert_eq!(why(&here, &there, mentions, false), None);
-    assert_eq!(why(&here, &there, Choice::Default, false), Some(Why::Room));
+    assert_eq!(why(&here, &there, Choice::All, false), Some(Why::Room));
     let agents = called(chat::RoomMention::Agents);
     assert_eq!(why(&agents, &there, mentions, true), None);
 }
@@ -1401,7 +1413,7 @@ fn here_reaches_the_reader_at_the_screen_only_for_what_arrives_while_it_runs() {
         ..Reader::default()
     };
     let at_here = Why::RoomMention(chat::RoomMention::Here);
-    assert_eq!(told(&at_screen), [(11, Why::Room), (12, at_here)]);
+    assert_eq!(told(&at_screen), [(12, at_here)]);
     let recipient = Reader::default();
-    assert_eq!(told(&recipient), [(11, Why::Room), (12, Why::Room)]);
+    assert_eq!(told(&recipient), []);
 }

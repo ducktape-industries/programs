@@ -7,8 +7,7 @@ use store::{PageRequest, PageResponse};
 
 use crate::attributed::{mentioned, room_mentions};
 use crate::state::{
-    CHANNELS, HEADS, LISTENERS, MEMBERS, MENTIONED, PARTICIPANTS, POSTED, Stored, stored,
-    stored_between,
+    HEADS, LISTENERS, MEMBERS, MENTIONED, PARTICIPANTS, Stored, stored, stored_between,
 };
 use crate::{AccountNumber, MsgRow, Principal, dm_peers, foreign_dm_peers};
 
@@ -51,18 +50,15 @@ fn accounts(
         .map(Stored::row)
         .collect();
     let mut roots = BTreeSet::new();
-    let mut room_wide = false;
+    let mut calls_the_room = false;
     for row in &rows {
         if let Some(notice) = row.notice() {
             accounts.extend(notice.concerns.iter().copied());
         }
         accounts.extend(mentioned(&row.blocks));
-        room_wide |= room_mentions(&row.blocks).any(|mention| mention.reaches_people(true));
-        match row.thread {
-            Some(root) => {
-                roots.insert(root);
-            }
-            None => room_wide = true,
+        calls_the_room |= room_mentions(&row.blocks).any(|mention| mention.reaches_people(true));
+        if let Some(root) = row.thread {
+            roots.insert(root);
         }
     }
     for root in roots {
@@ -81,17 +77,9 @@ fn accounts(
     for ((_, account), _) in LISTENERS.scan(ctx, LISTENERS.prefix_of(&id))? {
         accounts.insert(account);
     }
-    if room_wide {
-        for ((_, who), _) in POSTED.scan(ctx, POSTED.prefix_of(&id))? {
+    if calls_the_room {
+        for ((_, who), _) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))? {
             accounts.extend(account_of(&who));
-        }
-        if let Some(room) = CHANNELS.get(ctx, &id)? {
-            accounts.extend(account_of(&room.owner));
-            if room.members_only() {
-                for ((_, who), _) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id))? {
-                    accounts.extend(account_of(&who));
-                }
-            }
         }
     }
     Ok(accounts)
