@@ -29,6 +29,13 @@ pub enum Way {
     Vote,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Adds {
+    By(Way),
+    NotYours,
+    AtFounding,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Shelf {
     pub height: u64,
@@ -42,7 +49,8 @@ pub struct Shelf {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
     pub id: String,
-    pub adds: Vec<(String, Option<Way>)>,
+    pub adds: Vec<(String, Adds)>,
+    pub refused: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -255,15 +263,23 @@ fn steps(offered: &[Offered], plan: &Plan) -> Result<Vec<(Change, Way)>, String>
     for (id, way) in &plan.adds {
         let app = offered.iter().find(|app| &app.id == id);
         let title = app.map_or(id.as_str(), |app| app.title.as_str());
-        let Some(way) = way else {
-            return Err(format!(
-                "{title} is not yours to add: its name is held by someone else."
-            ));
+        let way = match *way {
+            Adds::By(way) => way,
+            Adds::NotYours => {
+                return Err(format!(
+                    "{title} is not yours to add: its name is held by someone else."
+                ));
+            }
+            Adds::AtFounding => {
+                return Err(format!(
+                    "{title} is added only when a network is founded: a new name has to name its owner."
+                ));
+            }
         };
         let Some(change) = app.and_then(change) else {
             return Err(format!("The node's catalog names no code for {title}."));
         };
-        steps.push((change, *way));
+        steps.push((change, way));
     }
     Ok(steps)
 }
@@ -342,10 +358,18 @@ async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Res
         && let Some(apps) = adding(&offered, &running, &id)
     {
         let mut adds = Vec::with_capacity(apps.len());
+        let mut refused = None;
         for app in apps {
-            adds.push((app.id.clone(), way(&host, &reader, voice, app).await?));
+            match way(&host, &reader, voice, app).await {
+                Ok(way) => adds.push((app.id.clone(), way)),
+                Err(refusal) => {
+                    refused = Some(design::sentence(&refusal));
+                    adds.clear();
+                    break;
+                }
+            }
         }
-        plan = Some(Plan { id, adds });
+        plan = Some(Plan { id, adds, refused });
     }
     Ok(Shelf {
         height,
@@ -357,20 +381,22 @@ async fn read_shelf(host: Host, reader: Reader, selected: Option<String>) -> Res
     })
 }
 
-async fn way(
-    host: &Host,
-    reader: &Reader,
-    voice: bool,
-    app: &Offered,
-) -> Result<Option<Way>, Error> {
-    let vote = voice.then_some(Way::Vote);
+async fn way(host: &Host, reader: &Reader, voice: bool, app: &Offered) -> Result<Adds, Error> {
+    let (_, holder) = host.query(programs::ask::Owner(app.id.clone())).await?;
+    let namespace = app.id.split_once('/').map(|(namespace, _)| namespace);
+    if holder.is_none() && namespace.is_none() {
+        return Ok(Adds::AtFounding);
+    }
+    let vote = match voice {
+        true => Adds::By(Way::Vote),
+        false => Adds::NotYours,
+    };
     if !app.roles.is_empty() {
         return Ok(vote);
     }
-    let (_, holder) = host.query(programs::ask::Owner(app.id.clone())).await?;
-    let holder = match (holder, app.id.split_once('/')) {
+    let holder = match (holder, namespace) {
         (Some(holder), _) => Some(holder),
-        (None, Some((namespace, _))) => {
+        (None, Some(namespace)) => {
             let asked = programs::ask::Namespace(namespace.to_owned());
             host.query(asked).await?.1
         }
@@ -380,7 +406,7 @@ async fn way(
         Some(holder) => holds(host, reader, &holder).await?,
         None => reader.account.is_some(),
     };
-    Ok(if held { Some(Way::Held) } else { vote })
+    Ok(if held { Adds::By(Way::Held) } else { vote })
 }
 
 async fn holds(host: &Host, reader: &Reader, holder: &Holder) -> Result<bool, Error> {

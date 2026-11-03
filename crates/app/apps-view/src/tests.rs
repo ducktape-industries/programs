@@ -115,9 +115,9 @@ fn node(cx: &TestAppContext, voices: bool, namespace: Option<Holder>) {
                     next: None,
                 })
             }
-            programs::Query::Owner(_) => programs::Reply::Owner {
+            programs::Query::Owner(name) => programs::Reply::Owner {
                 height: 10,
-                holder: None,
+                holder: (name == "sessions").then_some(Holder::Vote),
             },
             programs::Query::Namespace(_) => programs::Reply::Namespace {
                 height: 10,
@@ -159,17 +159,17 @@ fn added_by_name(namespace: Option<Holder>, app: &str) -> Vec<programs::Op> {
 }
 
 #[test]
-fn a_free_name_is_set_by_the_reader_who_then_holds_it() {
-    let explorer = offered("explorer", &[], &[], true);
+fn a_free_name_in_a_namespace_is_set_by_the_reader_and_a_new_bare_name_waits_for_founding() {
     let wake = offered("ducktape-industries/wake", &[], &[], false);
-    assert_eq!(
-        added_by_name(None, "explorer"),
-        vec![op(change(&explorer).unwrap(), Way::Held)]
-    );
     assert_eq!(
         added_by_name(None, "ducktape-industries/wake"),
         vec![op(change(&wake).unwrap(), Way::Held)]
     );
+    let mut cx = opened(true, None, false);
+    cx.simulate_click("app-explorer");
+    cx.run_until_parked();
+    assert!(cx.has_text("Nobody now"), "{:?}", cx.texts());
+    assert!(cx.find("apps-add").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -255,8 +255,8 @@ fn a_reader_who_holds_neither_name_nor_vote_reads_whose_it_is_to_add() {
 fn a_phone_opens_an_app_on_its_own_page_and_comes_back() {
     let mut cx = opened(true, Some(Holder::Account(21)), true);
     assert!(cx.find("apps-detail").is_none(), "{:?}", cx.texts());
-    cx.simulate_click("app-explorer");
+    cx.simulate_click("app-ducktape-industries/wake");
     cx.run_until_parked();
     assert!(cx.find("apps-detail").is_some(), "{:?}", cx.texts());
-    assert!(cx.has_text("Add explorer"), "{:?}", cx.texts());
+    assert!(cx.has_text("Add wake"), "{:?}", cx.texts());
 }

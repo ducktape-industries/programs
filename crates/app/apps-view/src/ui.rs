@@ -5,8 +5,9 @@ use view::methods::catalog::Offered;
 use view::prelude::*;
 use view::{Div, FontWeight, Stateful};
 
-use crate::{Apps, Filter, Plan, Shelf, Way};
+use crate::{Adds, Apps, Filter, Plan, Shelf, Way};
 
+const AT_FOUNDING: &str = "A new name without a namespace has to name its owner, so it is added when a network is founded.";
 const NOT_YOURS: &str = "Apps are added by whoever holds the network's names or a validator's vote. You hold neither here.";
 
 fn id(prefix: &str, app: &str) -> ElementId {
@@ -241,29 +242,37 @@ fn shelf_side(
 }
 
 fn who(plan: &Plan) -> (&'static str, &'static str) {
-    let ways: Vec<Option<Way>> = plan.adds.iter().map(|(_, way)| *way).collect();
-    if ways.iter().any(Option::is_none) {
+    let adds: Vec<Adds> = plan.adds.iter().map(|(_, adds)| *adds).collect();
+    if adds.contains(&Adds::AtFounding) {
+        return ("Nobody now", "a new name comes only at founding");
+    }
+    if adds.contains(&Adds::NotYours) {
         return ("Not you", "its holder, or the validators' vote");
     }
-    match ways.iter().all(|way| *way == Some(Way::Held)) {
+    match adds.iter().all(|adds| *adds == Adds::By(Way::Held)) {
         true => ("You", "you hold its name"),
         false => ("You", "by your validator vote"),
     }
 }
 
-fn way_words(shelf: &Shelf, app: &str, way: Option<Way>) -> String {
+fn way_words(shelf: &Shelf, app: &str, way: Adds) -> String {
     let roles = shelf
         .offered
         .iter()
         .find(|offered| offered.id == app)
         .is_some_and(|offered| !offered.roles.is_empty());
     match (way, roles) {
-        (Some(Way::Held), _) => "set by you, as you hold its name".to_owned(),
-        (Some(Way::Vote), true) => {
+        (Adds::By(Way::Held), _) => "set by you, as you hold its name".to_owned(),
+        (Adds::By(Way::Vote), true) => {
             "published by your validator vote, since it fills a role".to_owned()
         }
-        (Some(Way::Vote), false) => "set by your validator vote".to_owned(),
-        (None, _) => "not yours to add: its holder or the validators' vote adds it".to_owned(),
+        (Adds::By(Way::Vote), false) => "set by your validator vote".to_owned(),
+        (Adds::NotYours, _) => {
+            "not yours to add: its holder or the validators' vote adds it".to_owned()
+        }
+        (Adds::AtFounding, _) => {
+            "added only when a network is founded: a new name has to name its owner".to_owned()
+        }
     }
 }
 
@@ -290,6 +299,14 @@ fn adding_section(
     let Some(plan) = plan else {
         return section.child(design::quiet("Reading…", theme));
     };
+    if let Some(refused) = &plan.refused {
+        return section.child(
+            div()
+                .text_type(ladder.secondary)
+                .text_color(theme.danger)
+                .child(refused.clone()),
+        );
+    }
     let waiting: Vec<(&str, u64)> = plan
         .adds
         .iter()
@@ -318,7 +335,10 @@ fn adding_section(
             theme,
         ));
     }
-    let mine = plan.adds.iter().all(|(_, way)| way.is_some());
+    if plan.adds.iter().any(|(_, way)| *way == Adds::AtFounding) {
+        return section.child(design::quiet(AT_FOUNDING, theme));
+    }
+    let mine = plan.adds.iter().all(|(_, way)| matches!(way, Adds::By(_)));
     if !mine {
         return section.child(design::quiet(NOT_YOURS, theme));
     }
@@ -374,7 +394,11 @@ fn detail(
             .note("not running yet"),
     };
     let mut cells = vec![needs.into_any_element()];
-    if let Some(plan) = shelf.plan.as_ref().filter(|plan| plan.id == app.id) {
+    if let Some(plan) = shelf
+        .plan
+        .as_ref()
+        .filter(|plan| plan.id == app.id && plan.refused.is_none())
+    {
         let names: Vec<&str> = plan.adds.iter().map(|(id, _)| title(shelf, id)).collect();
         let count = match names.len() {
             1 => "1 app".to_owned(),
@@ -391,7 +415,7 @@ fn detail(
                 .note(why)
                 .into_any_element(),
         );
-        let runs = match plan.adds.iter().all(|(_, way)| *way == Some(Way::Held)) {
+        let runs = match plan.adds.iter().all(|(_, way)| *way == Adds::By(Way::Held)) {
             true => format!("{} blocks", programs::NOTICE),
             false => "Next block".to_owned(),
         };

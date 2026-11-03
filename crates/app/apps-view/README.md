@@ -9,13 +9,18 @@ Adding an app adds it with each need it names that does not run yet, in catalog 
 first asks the host to put their code, as the catalog offered it, from the node's archive
 (`op.catalog_put`, answered once the blobs program holds it), then schedules each name:
 
+- not after founding, where nobody holds the name and it has no namespace: programs refuses a new
+  id that names no owner, by vote too;
 - by the reader's account, as programs `ScheduleOverIn` 60 blocks out (`programs::NOTICE`), where
   the app fills no role and the reader holds its name, or the namespace a new name falls under, or
-  nobody holds either, so the reader's change claims it (programs `Owner`, then `Namespace`; a
+  nobody holds that namespace, so the reader's change claims it (programs `Owner`, then `Namespace`; a
   group holder is asked of ownership `InGroup`, a key holder of identity `OfKey`);
 - else by the validators' vote, as valset `Vote(Role { programs, ScheduleOverIn })` one block out,
   where the reader's key has a voice (valset `Voices`);
 - else not at all: the page says whose it is to add.
+
+A holder read the node refuses (a programs without `Namespace`) shows under Adding, not over the
+shelf.
 
 A role app is `Publish`ed with its roles, a view-only app `SetView`, the rest `Set`. The view
 ships alone (no `rides`): the founding lists it under `[[views]]` as `apps`, and the catalog offers
