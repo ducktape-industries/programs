@@ -201,11 +201,12 @@ impl Kind for Conversations {
     const KIND: &'static str = "harness.agent-conversation";
 }
 
-// a provider's route as harness keeps it, with the account that set it first
+// a provider's route as harness keeps it, with the account that set it first: its owner where
+// ownership keeps no record
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct KeptRoute {
     pub provider: String,
-    pub first_set_by: AccountNumber,
+    pub owner: AccountNumber,
     pub services: Vec<crate::RouteService>,
 }
 

@@ -47,7 +47,7 @@ fn answered(ctx: &QueryCtx, kept: KeptRoute) -> Result<ProviderRouteRow, Error> 
     let recorded = ownership::recorded_owner(ctx, PROVIDER_ROUTES.key(&kept.provider))?;
     Ok(ProviderRouteRow {
         provider: kept.provider,
-        owner: recorded.unwrap_or(ownership::Party::Account(kept.first_set_by)),
+        owner: recorded.unwrap_or(ownership::Party::Account(kept.owner)),
         services: kept.services,
     })
 }
@@ -117,13 +117,13 @@ pub(crate) fn set_route(
             "a provider is reached through at least one service",
         ));
     }
-    let first_set_by = match PROVIDER_ROUTES.get(ctx, &provider)? {
-        Some(kept) => kept.first_set_by,
+    let owner = match PROVIDER_ROUTES.get(ctx, &provider)? {
+        Some(kept) => kept.owner,
         None => ctx.sender_account()?,
     };
     let row = KeptRoute {
         provider: provider.clone(),
-        first_set_by,
+        owner,
         services: listed,
     };
     PROVIDER_ROUTES.put(ctx, &provider, &row);
