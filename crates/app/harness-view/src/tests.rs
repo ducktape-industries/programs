@@ -1179,7 +1179,7 @@ fn no_node_shows_on_the_agent_and_in_the_thread() {
 }
 
 #[test]
-fn a_stuck_thread_shows_its_state_and_what_waits() {
+fn a_busy_thread_with_held_input_is_working_and_shows_what_waits() {
     let mut net = Net::default();
     net.threads[0].held = 2;
     net.held = vec![
@@ -1199,27 +1199,23 @@ fn a_stuck_thread_shows_its_state_and_what_waits() {
         ),
     ];
     let (mut cx, _) = seated(net, EDDY);
-    assert!(cx.has_text("Stuck"), "{:?}", cx.texts());
+    assert!(cx.has_text("Working"), "{:?}", cx.texts());
     cx.simulate_click("agent-12");
     cx.run_until_parked();
     cx.simulate_click("agent-tab-conversations");
     cx.run_until_parked();
     cx.simulate_click("thread-7");
     cx.run_until_parked();
-    let since = format!(
-        "since {} · a harness upgrade or a faulting frame leaves a thread like this",
-        view::design::clock(LAST_TIME)
-    );
     for text in [
-        "Stuck",
-        "Still waiting for the model · 2 messages waiting",
-        since.as_str(),
+        "Working",
+        "Waiting for the model · 2 messages waiting",
         "Waiting · they follow when the turn ends",
         "Is the rollback done?",
         "Still there?",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
+    assert!(!cx.has_text("Stuck"), "{:?}", cx.texts());
 }
 
 #[test]
@@ -2597,6 +2593,15 @@ fn screens() -> Vec<(&'static str, TestAppContext, (u32, u32))> {
     let stuck = || {
         let mut stuck = Net::default();
         stuck.threads[0].held = 1;
+        stuck.failing = vec![harness::FinalError {
+            thread: 7,
+            text: "overloaded_error: Overloaded".into(),
+            frame: 4,
+            height: 9010,
+            time: 0,
+            since: 9001,
+            count: 3,
+        }];
         stuck.held = vec![(
             7,
             Body::Post {

@@ -17,7 +17,7 @@ use crate::words::{
     armed_words, closes, context_short, context_words, conversation_label, first_line, held_author,
     mentions, open_label, opened_words, quoted, status, usage_words, waiting_words,
 };
-use crate::{Agents, Arm, State, links, thread_state};
+use crate::{Agents, Arm, links};
 
 pub(super) fn render(
     view: &Agents,
@@ -197,7 +197,7 @@ fn strip(
     let window = shown.reach().and_then(|reached| reached.window.tokens());
     let threshold = shown.threshold();
     let status = status(shown);
-    let stuck = thread_state(row) == State::Stuck && !row.closed;
+    let failing = !row.closed && shown.failing.is_some();
     let wait = waiting_words(shown);
     let lost = wait.as_ref().is_some_and(|(_, lost)| *lost);
     let badge = match status.state {
@@ -262,7 +262,7 @@ fn strip(
         .py(space::XXS)
         .border_1()
         .border_color(theme.border)
-        .bg(if stuck || lost {
+        .bg(if failing || lost {
             theme.warning_soft
         } else {
             theme.surface

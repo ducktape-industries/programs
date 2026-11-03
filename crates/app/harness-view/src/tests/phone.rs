@@ -340,7 +340,7 @@ fn the_conversation_sheet_copies_its_link_opens_its_usage_and_closes_on_a_second
 }
 
 #[test]
-fn a_stuck_conversation_says_nothing_recovers_it_and_what_waits() {
+fn a_busy_conversation_on_a_phone_is_working_and_shows_what_waits() {
     let mut net = Net::default();
     net.threads[0].held = 2;
     net.held = vec![(
@@ -356,17 +356,14 @@ fn a_stuck_conversation_says_nothing_recovers_it_and_what_waits() {
         &["agent-12", "agent-tab-conversations", "thread-7"],
     );
     for text in [
-        "Stuck",
-        "Still waiting for the model",
-        "2 waiting",
+        "Working",
+        "Waiting for the model · 2 messages waiting",
         "Waiting · follow when the turn ends",
         "Is the rollback done?",
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    assert!(!cx.has_text("Nothing recovers a stuck conversation today. Its manager can close it."));
-    tap(&mut cx, &["thread-details"]);
-    assert!(cx.has_text("Nothing recovers a stuck conversation today. Its manager can close it."));
+    assert!(!cx.has_text("Stuck"), "{:?}", cx.texts());
 }
 
 #[test]

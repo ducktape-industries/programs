@@ -114,11 +114,11 @@ pub(crate) fn agent_sentence(card: &Card, roster: &Roster) -> String {
     }
 }
 
-// the conversation an agent is busiest in: one stuck, else one working, the newest first
+// the conversation an agent is busiest in: one failing, else one working, the newest first
 fn busiest(card: &Card) -> Option<&Spoken> {
     let open = card.asking.iter().filter(|said| !said.thread.closed);
     open.clone()
-        .find(|said| thread_state(&said.thread) == State::Stuck)
+        .find(|said| card.failing.contains(&said.thread.id))
         .or_else(|| {
             open.clone()
                 .find(|said| thread_state(&said.thread) == State::Working)
@@ -523,12 +523,10 @@ pub(crate) fn thread_words(thread: &harness::ThreadRow) -> Option<String> {
             "closed at block {}",
             design::grouped(thread.last_height)
         )),
-        (false, State::Stuck) => Some(format!(
-            "{} · {} waiting",
-            asking_lower(thread.asking),
-            thread.held
-        )),
-        (false, State::Working) => Some(asking_lower(thread.asking)),
+        (false, State::Working) => Some(match thread.held {
+            0 => asking_lower(thread.asking),
+            held => format!("{} · {held} waiting", asking_lower(thread.asking)),
+        }),
         (false, _) => None,
     }
 }
@@ -584,19 +582,15 @@ pub(crate) fn status(shown: &Transcript) -> Status {
     }
     let state = conversation_state(shown);
     let (words, caption) = match thread_state(row) {
-        State::Stuck => (
-            format!(
-                "Still {} · {} waiting",
-                asking_lower(row.asking),
-                design::plural(row.held, "message", "messages")
-            ),
-            format!(
-                "since {} · a harness upgrade or a faulting frame leaves a thread like this",
-                design::clock(row.last_time)
-            ),
-        ),
         State::Working => (
-            asking(row.asking),
+            match row.held {
+                0 => asking(row.asking),
+                held => format!(
+                    "{} · {} waiting",
+                    asking(row.asking),
+                    design::plural(held, "message", "messages")
+                ),
+            },
             match turns {
                 0 => frames,
                 turns => format!(
@@ -605,7 +599,7 @@ pub(crate) fn status(shown: &Transcript) -> Status {
                 ),
             },
         ),
-        State::Idle | State::NoNode | State::Unconfigured => (
+        _ => (
             idle_words(shown),
             format!(
                 "{frames} · last at {}, {}",

@@ -50,6 +50,17 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
             next => after = next,
         }
     }
+    let failing = failing_now(&host, &rooms).await?;
+    Ok(Stats {
+        from,
+        to,
+        agents,
+        complete,
+        failing,
+    })
+}
+
+pub(crate) async fn failing_now(host: &Host, rooms: &Rooms) -> Result<Vec<Failing>, Error> {
     let errors = host
         .query_all(|after| harness::ask::AllFinalErrors { page: page(after) })
         .await?;
@@ -65,8 +76,8 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
         }
     };
     let channels = places.iter().filter_map(|place| place.channel.as_deref());
-    name_rooms(&host, &rooms, channels.collect()).await?;
-    let failing = errors
+    name_rooms(host, rooms, channels.collect()).await?;
+    Ok(errors
         .into_iter()
         .filter_map(|error| {
             let place = places
@@ -78,14 +89,7 @@ async fn load(host: Host, rooms: Rooms, (from, to): (u64, u64)) -> Result<Stats,
                 error,
             })
         })
-        .collect();
-    Ok(Stats {
-        from,
-        to,
-        agents,
-        complete,
-        failing,
-    })
+        .collect())
 }
 
 impl Agents {

@@ -223,11 +223,9 @@ pub(crate) fn applied(answer: Result<Submitted, Error>) -> Result<Vec<u8>, Strin
 }
 
 pub(crate) fn thread_state(thread: &ThreadRow) -> State {
-    let asking = !thread.closed && thread.asking != Asking::Idle;
-    match (asking, thread.held) {
-        (false, _) => State::Idle,
-        (true, 0) => State::Working,
-        (true, _) => State::Stuck,
+    match !thread.closed && thread.asking != Asking::Idle {
+        true => State::Working,
+        false => State::Idle,
     }
 }
 
@@ -238,12 +236,15 @@ pub(crate) fn agent_state(card: &read::Card) -> State {
         (true, Some(0)) => return State::NoNode,
         _ => {}
     }
-    let states = card.asking.iter().map(|said| thread_state(&said.thread));
-    states.fold(State::Idle, |state, next| match (state, next) {
-        (State::Stuck, _) | (_, State::Stuck) => State::Stuck,
-        (State::Working, _) | (_, State::Working) => State::Working,
-        _ => State::Idle,
-    })
+    let working = card
+        .asking
+        .iter()
+        .any(|said| thread_state(&said.thread) == State::Working);
+    match (!card.failing.is_empty(), working) {
+        (true, _) => State::Stuck,
+        (false, true) => State::Working,
+        (false, false) => State::Idle,
+    }
 }
 
 fn shown_mut(slot: &mut Loadable<Option<Transcript>>) -> Option<&mut Transcript> {
@@ -419,7 +420,11 @@ impl Agents {
         let roster = written.iter().any(|wrote| {
             matches!(
                 wrote,
-                Written::Thread(_) | Written::Agent(_) | Written::Topic(_) | Written::Route
+                Written::Thread(_)
+                    | Written::Agent(_)
+                    | Written::Topic(_)
+                    | Written::Route
+                    | Written::FinalError { .. }
             )
         });
         if roster {

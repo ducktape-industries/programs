@@ -48,6 +48,7 @@ pub(crate) struct Card {
     pub newest: Option<Spoken>,
     // each open conversation asking, newest first
     pub asking: Vec<Spoken>,
+    pub failing: Vec<u64>,
     // member nodes that serve its model's service, once its configuration names a model
     pub serving: Option<usize>,
     // "suspended" or "revoked", for an agent that is
@@ -130,6 +131,7 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
     let cards = host
         .query_all(|after| harness::ask::Cards { page: page(after) })
         .await?;
+    let failing = crate::stats::failing_now(&host, &rooms).await?;
     let spoken = cards
         .iter()
         .flat_map(|card| card.newest.iter().chain(&card.asking));
@@ -151,6 +153,11 @@ pub(crate) async fn roster(host: Host, rooms: Rooms, now: Rc<Cell<u64>>) -> Resu
                 last_time: (card.open + card.closed > 0).then_some(card.last_time),
                 newest: card.newest,
                 asking: card.asking,
+                failing: failing
+                    .iter()
+                    .filter(|failing| failing.agent == number)
+                    .map(|failing| failing.error.thread)
+                    .collect(),
                 serving: card.serving.map(|serving| serving as usize),
                 setup: card.setup,
             }

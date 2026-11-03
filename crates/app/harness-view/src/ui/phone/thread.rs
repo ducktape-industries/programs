@@ -9,13 +9,11 @@ use super::parts::{actions, fact, notice, scroller};
 use crate::read::Transcript;
 use crate::ui::{closed_badge, meter, state_badge, thread_gone, timeline as drawn, waiting};
 use crate::words::{
-    all_tokens, armed_words, asking_lower, closes, context_words, conversation_label, first_line,
-    frame_meta, full, held_author, mentions, no_node_words, open_label, quoted, snapshot_words,
-    status, usage_words, waiting_words,
+    all_tokens, armed_words, closes, context_words, conversation_label, first_line, frame_meta,
+    full, held_author, mentions, no_node_words, open_label, quoted, snapshot_words, status,
+    usage_words, waiting_words,
 };
-use crate::{Agents, Arm, Screen, Sheet, State, links, thread_state};
-
-const STUCK: &str = "Nothing recovers a stuck conversation today. Its manager can close it.";
+use crate::{Agents, Arm, Screen, Sheet, links};
 
 const METER: f32 = 80.;
 
@@ -76,8 +74,6 @@ fn thread(
 ) -> AnyElement {
     let details = crate::ui::opened(view, "thread-details", false);
     let roster = view.roster.ready();
-    let row = &shown.thread;
-    let stuck = !row.closed && thread_state(row) == State::Stuck;
     let stopped = shown
         .reach()
         .and_then(|_| no_node_words(shown.serving.unwrap_or_default()));
@@ -150,9 +146,6 @@ fn thread(
             page.children(
                 armed_words(shown).map(|words| notice("thread-armed", words, false, theme, ladder)),
             )
-            .when(stuck, |page| {
-                page.child(notice("thread-stuck", STUCK, false, theme, ladder))
-            })
         })
         .children(stopped.map(|words| notice("thread-no-node", words, true, theme, ladder)))
         .children(problem.map(|problem| notice("thread-problem", problem, true, theme, ladder)))
@@ -166,7 +159,7 @@ fn strip(shown: &Transcript, theme: &Theme, ladder: &Ladder) -> impl IntoElement
     let window = shown.reach().and_then(|reached| reached.window.tokens());
     let threshold = shown.threshold();
     let status = status(shown);
-    let stuck = !row.closed && thread_state(row) == State::Stuck;
+    let failing = !row.closed && shown.failing.is_some();
     let badge = match status.state {
         Some(state) => state_badge("thread-state", state, theme, ladder),
         None => closed_badge("thread-state", theme, ladder),
@@ -178,18 +171,11 @@ fn strip(shown: &Transcript, theme: &Theme, ladder: &Ladder) -> impl IntoElement
             .text_color(theme.muted)
             .child(words)
     };
-    let (words, meter, fill) = match stuck {
-        true => (
-            format!("Still {}", asking_lower(row.asking)),
-            None,
-            Some(tail(format!("{} waiting", row.held))),
-        ),
-        false => (
-            status.words,
-            meter(row.context, window, threshold, METER, theme),
-            full(row.context, window).map(|pct| tail(format!("{pct}%"))),
-        ),
-    };
+    let (words, meter, fill) = (
+        status.words,
+        meter(row.context, window, threshold, METER, theme),
+        full(row.context, window).map(|pct| tail(format!("{pct}%"))),
+    );
     div()
         .id("thread-strip")
         .flex()
@@ -199,7 +185,7 @@ fn strip(shown: &Transcript, theme: &Theme, ladder: &Ladder) -> impl IntoElement
         .px(space::BLOCK)
         .border_b_1()
         .border_color(theme.border)
-        .bg(match stuck {
+        .bg(match failing {
             true => theme.warning_soft,
             false => theme.surface,
         })
@@ -219,7 +205,7 @@ fn strip(shown: &Transcript, theme: &Theme, ladder: &Ladder) -> impl IntoElement
                 .truncate()
                 .text_type(ladder.small)
                 .font_weight(FontWeight::MEDIUM)
-                .when(stuck, |words| words.text_color(theme.warning))
+                .when(failing, |words| words.text_color(theme.warning))
                 .child(words),
         )
         .children(meter)

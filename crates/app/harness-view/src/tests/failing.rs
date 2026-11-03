@@ -1,6 +1,6 @@
 //! A conversation whose inputs end in final errors wears a quiet Failing badge, on its row and in
 //! its header, on desktop and phone, from harness's `FinalErrors`; a closed one never does, and an
-//! answered turn takes it off.
+//! answered turn takes it off. Its agent reads Stuck while one does; held input alone never says so.
 use super::*;
 
 fn failing(thread: u64, count: u64) -> harness::FinalError {
@@ -79,4 +79,27 @@ fn the_failing_badge_comes_on_when_a_final_error_is_written() {
     }));
     cx.run_until_parked();
     assert!(cx.find("thread-7-failing").is_some(), "{:?}", cx.texts());
+}
+
+#[test]
+fn an_agent_is_stuck_only_while_harness_lists_one_of_its_conversations_in_final_errors() {
+    let net = Net {
+        failing: vec![failing(7, 2)],
+        ..Net::default()
+    };
+    let (mut cx, shared) = seated(net, EDDY);
+    let changes = cx.host().stream::<Changes<harness::Harness>>();
+    assert!(cx.has_text("Stuck"), "{:?}", cx.texts());
+    shared.borrow_mut().failing.clear();
+    let answered = Written::FinalError {
+        agent: SCOUT,
+        thread: 7,
+    };
+    changes.send(Some(Change {
+        height: 10,
+        keys: vec![answered.key()],
+    }));
+    cx.run_until_parked();
+    assert!(!cx.has_text("Stuck"), "{:?}", cx.texts());
+    assert!(cx.has_text("Working"), "{:?}", cx.texts());
 }
