@@ -19,12 +19,6 @@ pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>,
         let value = crate::gather::answer(ctx, thread, call)?;
         return Ok(escaped(&value.to_string()).into_bytes());
     }
-    let read = tools::find(&row.tool)
-        .and_then(|entry| match entry.act {
-            tools::Act::Read(read) => Some(read),
-            tools::Act::Run(_) => None,
-        })
-        .ok_or_else(|| invalid(format!("{} is not a read tool", row.tool)))?;
     let input: Value = serde_json::from_str(&row.input)
         .map_err(|_| invalid(format!("call {call}'s input is no longer kept")))?;
     let seat = Seat {
@@ -33,7 +27,17 @@ pub(crate) fn answer(ctx: &QueryCtx, thread: u64, call: &str) -> Result<Vec<u8>,
         call,
         shown: None,
     };
-    let value = read(ctx, &seat, input)?;
+    let unread = || invalid(format!("{} is not a read tool", row.tool));
+    let value = match tools::resolve(ctx, owner.agent, &row.tool).map_err(invalid)? {
+        Some(tools::Resolved::Native(entry)) => match entry.act {
+            tools::Act::Read(read) => read(ctx, &seat, input)?,
+            tools::Act::Run(_) => return Err(unread()),
+        },
+        Some(tools::Resolved::File(file)) if file.reads() => {
+            tools::file::answer(ctx, &seat, *file, input)?
+        }
+        Some(tools::Resolved::File(_)) | None => return Err(unread()),
+    };
     Ok(escaped(&value.to_string()).into_bytes())
 }
 

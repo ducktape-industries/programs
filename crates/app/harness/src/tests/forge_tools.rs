@@ -283,6 +283,7 @@ fn narrow(blob_bytes: u64) -> World {
         ..super::forge_commit::bounds(10_000)
     };
     seated.chain.init(forge::PROGRAM, &bounds).unwrap();
+    super::forge_commit::tool_files(&mut seated);
     let register = identity::Op::RegisterProgram {
         program: forge::PROGRAM.into(),
     };
@@ -795,12 +796,12 @@ fn a_files_grep_for_several_patterns_names_each_hit_s_patterns_and_folds_ascii_c
     let chain = &world.chain;
     let thread = world.opened("m1", "several patterns in files", Some(WINDOW));
     commit(chain, ADA, "/shared/notes.md", "Alpha\nbeta GAMMA\n");
-    let folded = json!({ "patterns": ["alpha", "gamma"], "ignore_case": true, "prefix": "/shared/", "mode": "lines" });
-    let exact = json!({ "patterns": ["alpha", "GAMMA"], "prefix": "/shared/", "mode": "lines" });
-    let one =
-        json!({ "pattern": "ALPHA", "ignore_case": true, "prefix": "/shared/", "mode": "lines" });
-    let plain = json!({ "pattern": "Alpha", "prefix": "/shared/" });
-    let counted = json!({ "pattern": "a", "prefix": "/shared/", "mode": "count" });
+    let folded = json!({ "patterns": ["alpha", "gamma"], "ignore_case": true, "prefix": "/shared/notes", "mode": "lines" });
+    let exact =
+        json!({ "patterns": ["alpha", "GAMMA"], "prefix": "/shared/notes", "mode": "lines" });
+    let one = json!({ "pattern": "ALPHA", "ignore_case": true, "prefix": "/shared/notes", "mode": "lines" });
+    let plain = json!({ "pattern": "Alpha", "prefix": "/shared/notes" });
+    let counted = json!({ "pattern": "a", "prefix": "/shared/notes", "mode": "count" });
     turn(
         chain,
         3,

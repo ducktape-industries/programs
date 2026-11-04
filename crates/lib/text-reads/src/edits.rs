@@ -1,21 +1,33 @@
 //! Span edits of a text, as `files_edit` and `forge_commit` take them: each replaces a span,
 //! inserts text before or after one, or appends at the end, a span found exactly once, in order.
 use ::program::{Error, invalid, not_found};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-#[derive(Deserialize)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct EditArg {
-    replace: Option<String>,
-    with: Option<String>,
-    after: Option<String>,
-    before: Option<String>,
-    insert: Option<String>,
-    append: Option<String>,
+pub struct EditArg {
+    pub replace: Option<String>,
+    pub with: Option<String>,
+    pub after: Option<String>,
+    pub before: Option<String>,
+    pub insert: Option<String>,
+    pub append: Option<String>,
 }
 
-pub(crate) enum Step {
+pub enum Step {
     Replace {
         span: String,
         with: String,
@@ -78,7 +90,7 @@ impl EditArg {
     }
 }
 
-pub(crate) fn steps(edits: Vec<EditArg>) -> Result<Vec<Step>, Error> {
+pub fn steps(edits: Vec<EditArg>) -> Result<Vec<Step>, Error> {
     edits
         .into_iter()
         .enumerate()
@@ -86,7 +98,7 @@ pub(crate) fn steps(edits: Vec<EditArg>) -> Result<Vec<Step>, Error> {
         .collect()
 }
 
-pub(crate) fn edit_schema() -> Value {
+pub fn edit_schema() -> Value {
     json!({
         "type": "object",
         "description": "one edit: replace with with, after or before with insert, or append alone",
@@ -126,7 +138,7 @@ fn unique(text: &str, span: &str, path: &str, n: usize) -> Result<usize, Error> 
     }
 }
 
-pub(crate) fn applied(mut text: String, steps: Vec<Step>, path: &str) -> Result<String, Error> {
+pub fn applied(mut text: String, steps: Vec<Step>, path: &str) -> Result<String, Error> {
     for (index, step) in steps.into_iter().enumerate() {
         let n = index + 1;
         match step {

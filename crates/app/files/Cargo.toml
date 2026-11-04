@@ -19,4 +19,5 @@ ownership = { path = "../../system/ownership" }
 program = { path = "../../sdk/program" }
 programs = { path = "../../system/programs" }
 store = { path = "../../sdk/store" }
+text-reads = { path = "../../lib/text-reads" }
 unicode-normalization = { workspace = true }

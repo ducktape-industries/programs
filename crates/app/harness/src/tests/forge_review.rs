@@ -110,39 +110,6 @@ fn founded(world: &World) -> Oid {
     main
 }
 
-fn ruled(world: &mut World, branch: &str, room: &str) {
-    world.chain.seat::<ownership::Ownership>(ownership::PROGRAM);
-    world
-        .chain
-        .seat::<forge_review_chat::ForgeReviewChat>(forge_review_chat::PROGRAM);
-    registered(world, forge_review_chat::PROGRAM);
-    world.chain.init(forge_review_chat::PROGRAM, &()).unwrap();
-    let rule = forge_review_chat::Rule {
-        branch: branch.into(),
-        room: room.into(),
-    };
-    let rules = forge_review_chat::Op::SetRules { rules: vec![rule] };
-    world
-        .chain
-        .submit(signed(ADA), forge_review_chat::PROGRAM, &rules)
-        .unwrap();
-}
-
-fn mirroring(world: &mut World, rooms: &[&str]) {
-    ruled(world, "j-{}/", "j-{}");
-    for room in rooms {
-        let create = chat::Op::CreateChannel {
-            channel_id: (*room).into(),
-            name: (*room).into(),
-            post_policy: chat::PostPolicy::Open,
-        };
-        world
-            .chain
-            .submit(signed(ADA), chat::PROGRAM, &create)
-            .unwrap();
-    }
-}
-
 fn notices_in(world: &World, thread: u64) -> Vec<String> {
     let chain = &world.chain;
     let bodies = frames(chain, thread).into_iter().chain(held(chain, thread));
@@ -297,226 +264,6 @@ fn a_reviewer_hears_forges_request_and_each_new_head_once_it_answers_forge() {
         (told(&open), told(&head), heard.len()),
         (1, 1, 2),
         "{heard:?}"
-    );
-}
-
-#[test]
-fn review_requests_and_later_notices_use_each_changes_room_instead_of_its_mirror() {
-    let mut world = forged(10_000);
-    let main = founded(&world);
-    mirroring(&mut world, &["j-375", "j-376"]);
-    answering(
-        &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
-    );
-    let bind = Op::OpenThread {
-        agent: world.agent,
-        place: Place::Channel {
-            channel: "j-375".into(),
-        },
-    };
-    let made = world.chain.submit(signed(ADA), PROGRAM, &bind).unwrap();
-    let bound: u64 = abi::decode(&made).unwrap();
-    let zero = Hash::Sha1.zero();
-    let branches = ["j-375/fix", "j-375/drop", "j-376/fix", "feature"];
-    let heads = branches.map(|branch| {
-        let (head, pack) = step(Some(main), branch);
-        push(&world, pack, zero, head, branch);
-        head
-    });
-    let [fixed, dropped, unbound, unruled] = branches.map(|branch| opened(&world, branch));
-    let (tip, pack) = step(Some(heads[0]), "a second look");
-    push(&world, pack, heads[0], tip, branches[0]);
-    let review = forge::Op::ReviewSubmit {
-        repo: REPO.into(),
-        n: fixed,
-        review: forge::ReviewDraft {
-            commit_oid: tip.to_string(),
-            base_oid: Some(main.to_string()),
-            verdict: forge::Verdict::Comment,
-            body: "Reads right.".into(),
-            comments: Vec::new(),
-        },
-    };
-    let merge = forge::Op::SquashMerge {
-        repo: REPO.into(),
-        change: Some(fixed),
-        from: forge::Revision::Ref(format!("refs/heads/{}", branches[0]).into_bytes()),
-        into: b"refs/heads/main".to_vec(),
-        expected_from: tip.to_string(),
-        expected_into: main.to_string(),
-        message: None,
-    };
-    let close = forge::Op::ChangeClose {
-        repo: REPO.into(),
-        n: dropped,
-    };
-    for op in [review, merge, close] {
-        world
-            .chain
-            .submit(signed(ADA), forge::PROGRAM, &op)
-            .unwrap();
-    }
-    let own = world
-        .threads()
-        .into_iter()
-        .find(|row| row.place == format!("chat/forge:{REPO}:{fixed}"))
-        .unwrap();
-    let here = notices_in(&world, own.id);
-    let opening = "opened, review requested";
-    let head = format!("new head {tip}");
-    assert_eq!(
-        [
-            told(&here, fixed, opening),
-            told(&here, fixed, &head),
-            told(&here, fixed, "commented"),
-            told(&here, fixed, "merged into main"),
-            notices_in(&world, bound).len(),
-            here.len(),
-        ],
-        [1, 1, 1, 1, 0, 4],
-        "{here:#?}"
-    );
-    let elsewhere: Vec<String> = world
-        .threads()
-        .into_iter()
-        .filter(|row| row.id != own.id)
-        .flat_map(|row| notices_in(&world, row.id))
-        .collect();
-    assert_eq!(
-        [
-            told(&elsewhere, unbound, opening),
-            told(&elsewhere, unruled, opening),
-            told(&elsewhere, dropped, opening),
-            told(&elsewhere, dropped, "closed"),
-            elsewhere.len(),
-        ],
-        [1, 1, 1, 1, 4],
-        "{elsewhere:#?}"
-    );
-}
-
-#[test]
-fn a_conversation_bound_to_the_changes_own_room_hears_it_before_the_room_it_is_mirrored_into() {
-    let mut world = forged(10_000);
-    let main = founded(&world);
-    mirroring(&mut world, &["j-375"]);
-    answering(
-        &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
-    );
-    let bind = |channel: String| -> u64 {
-        let open = Op::OpenThread {
-            agent: world.agent,
-            place: Place::Channel { channel },
-        };
-        let made = world.chain.submit(signed(ADA), PROGRAM, &open).unwrap();
-        abi::decode(&made).unwrap()
-    };
-    let job = bind("j-375".into());
-    let branch = "j-375/fix";
-    let (head, pack) = step(Some(main), branch);
-    push(&world, pack, Hash::Sha1.zero(), head, branch);
-    let n = opened(&world, branch);
-    let own = world
-        .threads()
-        .into_iter()
-        .find(|row| {
-            row.place
-                == Place::Channel {
-                    channel: forge::room_of(REPO, n),
-                }
-                .key()
-        })
-        .unwrap()
-        .id;
-    let (tip, pack) = step(Some(head), "a second look");
-    push(&world, pack, head, tip, branch);
-    let new_head = format!("new head {tip}");
-    let (in_own, in_job) = (notices_in(&world, own), notices_in(&world, job));
-    assert_eq!(
-        [
-            told(&in_own, n, &new_head),
-            told(&in_job, n, &new_head),
-            told(&in_job, n, "opened, review requested"),
-        ],
-        [1, 0, 0],
-        "{in_own:#?}\n{in_job:#?}"
-    );
-}
-
-#[test]
-fn a_change_is_heard_in_the_conversation_that_opened_it_unless_its_own_room_is_bound() {
-    let mut world = tooled();
-    ruled(&mut world, "dev", "j-mirror");
-    answering(
-        &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
-    );
-    let mirror = job_room(&world, "j-mirror");
-    let job = job_room(&world, "j-9");
-    let (n, dev) = opened_by_tool(&world, job);
-    commented(&world, n, &dev, "Reads right.");
-    let own = bound_to(
-        &world,
-        chat::namespace::id(forge::PROGRAM, &format!("{REPO}:{n}")),
-    );
-    commented(&world, n, &dev, "One more look.");
-    let (in_job, in_own) = (notices_in(&world, job), notices_in(&world, own));
-    let elsewhere = notices_outside(&world, &[job, own]);
-    assert_eq!(
-        [
-            told(&in_job, n, "commented"),
-            in_job.len(),
-            told(&in_own, n, "commented"),
-            in_own.len(),
-            notices_in(&world, mirror).len(),
-            elsewhere.len(),
-        ],
-        [1, 1, 1, 1, 0, 0],
-        "{in_job:#?}\n{in_own:#?}\n{elsewhere:#?}"
-    );
-}
-
-#[test]
-fn a_change_whose_opener_ended_is_heard_by_its_heir_then_where_it_was_before() {
-    let mut world = tooled();
-    ruled(&mut world, "dev", "j-mirror");
-    answering(
-        &world,
-        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
-    );
-    let mirror = job_room(&world, "j-mirror");
-    let job = job_room(&world, "j-9");
-    let (n, dev) = opened_by_tool(&world, job);
-    let close = |thread: u64| {
-        world
-            .chain
-            .submit(signed(ADA), PROGRAM, &Op::Close { thread })
-            .unwrap();
-    };
-    close(job);
-    let heir = bound_to(&world, "j-9".into());
-    commented(&world, n, &dev, "For the heir.");
-    close(heir);
-    commented(&world, n, &dev, "For the mirror.");
-    close(mirror);
-    commented(&world, n, &dev, "For the current one.");
-    let (in_job, in_heir) = (notices_in(&world, job), notices_in(&world, heir));
-    let in_mirror = notices_in(&world, mirror);
-    let elsewhere = notices_outside(&world, &[job, heir, mirror]);
-    assert_eq!(
-        [
-            in_job.len(),
-            told(&in_heir, n, "commented"),
-            in_heir.len(),
-            told(&in_mirror, n, "commented"),
-            in_mirror.len(),
-            told(&elsewhere, n, "commented"),
-            elsewhere.len(),
-        ],
-        [0, 1, 1, 1, 1, 1, 1],
-        "{in_job:#?}\n{in_heir:#?}\n{in_mirror:#?}\n{elsewhere:#?}"
     );
 }
 
@@ -695,4 +442,23 @@ fn a_notice_outside_forges_namespace_does_not_create_a_reviewer_conversation() {
         .unwrap();
     assert_eq!(world.threads().len(), 1);
     assert_eq!(notices_in(&world, canonical).len(), 1);
+}
+
+#[test]
+fn a_change_is_heard_in_the_conversation_that_opened_it() {
+    let world = tooled();
+    answering(
+        &world,
+        Ownership::Listed(vec![Party::Program(forge::PROGRAM.into())]),
+    );
+    let job = job_room(&world, "j-9");
+    let (n, dev) = opened_by_tool(&world, job);
+    commented(&world, n, &dev, "Reads right.");
+    let in_job = notices_in(&world, job);
+    let elsewhere = notices_outside(&world, &[job]);
+    assert_eq!(
+        [told(&in_job, n, "commented"), in_job.len(), elsewhere.len()],
+        [1, 1, 0],
+        "{in_job:#?}\n{elsewhere:#?}"
+    );
 }

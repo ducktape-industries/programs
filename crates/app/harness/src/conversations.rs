@@ -6,13 +6,12 @@ use ::program::{
     unexpected_reply, wrong_state,
 };
 use abi::role::identity::AccountNumber;
-use forge_review_chat::{Query as MirrorQuery, Reply as MirrorReply};
 use store::PageRequest;
 
 use crate::agents::{Agent, agent_named, managed, thread};
 use crate::state::{
     ALSO, BOUND, BY_AGENT, Binding, CONVERSATIONS, COUNT, CURRENT, Conversations, FRAMES, HEIRS,
-    OPENERS, PLACES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
+    PLACES, THREADS, TOPICS, VACATED, WITHHELD, newest_first,
 };
 use crate::state::{ANSWERED, LANES};
 use crate::{Asking, Body, Context, Frame, Place, Said, ThreadRow};
@@ -73,12 +72,6 @@ pub(crate) fn route(
     if let Some(found) = bound_at(ctx, agent.number, places)? {
         return Ok(found);
     }
-    if let Some(found) = opener(ctx, agent.number, places)? {
-        return Ok(found);
-    }
-    if let Some((row, _)) = bound_at(ctx, agent.number, &mirrored(ctx, &place)?)? {
-        return Ok((row, place));
-    }
     let row = conversation(ctx, agent, &place)?;
     Ok((row, place))
 }
@@ -126,51 +119,6 @@ pub(crate) fn review_requested(
     }
     let row = open(ctx, agent, key.clone(), &Opening::Bound(place))?;
     Ok(Some((row, key)))
-}
-
-pub(crate) fn opened_change(ctx: &ExecCtx, agent: AccountNumber, thread: u64, repo: &str, n: u64) {
-    let room = Place::Channel {
-        channel: forge::room_of(repo, n),
-    };
-    OPENERS.put(ctx, &(agent, room.key()), &thread);
-}
-
-fn opener(
-    ctx: &QueryCtx,
-    agent: AccountNumber,
-    places: &[String],
-) -> Result<Option<(ThreadRow, String)>, Error> {
-    for key in places {
-        let Some(id) = OPENERS.get(ctx, &(agent, key.clone()))? else {
-            continue;
-        };
-        if let Some(row) = reaching(ctx, id)? {
-            return Ok(Some((row, key.clone())));
-        }
-    }
-    Ok(None)
-}
-
-fn mirrored(ctx: &QueryCtx, place: &str) -> Result<Vec<String>, Error> {
-    let room = place
-        .strip_prefix(chat::PROGRAM)
-        .and_then(|rest| rest.strip_prefix('/'))
-        .and_then(forge::change_of_room);
-    let Some((repo, n)) = room else {
-        return Ok(Vec::new());
-    };
-    let asked = MirrorQuery::Room {
-        repo: repo.to_owned(),
-        n,
-    };
-    let into = match ctx.query(forge_review_chat::PROGRAM, &asked) {
-        Ok(MirrorReply::Room(into)) => into,
-        Ok(_) | Err(_) => None,
-    };
-    Ok(into
-        .map(|channel| Place::Channel { channel }.key())
-        .into_iter()
-        .collect())
 }
 
 pub(crate) fn bound_at(
@@ -283,14 +231,6 @@ pub(crate) fn heir(ctx: &QueryCtx, id: u64) -> Result<Option<ThreadRow>, Error> 
         from = next;
     }
     Ok(None)
-}
-
-pub(crate) fn reaching(ctx: &QueryCtx, id: u64) -> Result<Option<ThreadRow>, Error> {
-    match THREADS.get(ctx, &id)? {
-        Some(row) if !row.closed => Ok(Some(row)),
-        Some(_) => heir(ctx, id),
-        None => Ok(None),
-    }
 }
 
 pub(crate) fn carry_to_heir(ctx: &ExecCtx, id: u64) -> Result<(), Error> {
@@ -442,17 +382,15 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
             place.words()
         )));
     }
-    if binding(ctx, &row)?.is_none() {
-        return Err(wrong_state(format!(
-            "conversation {id} is bound to no place: a canonical conversation hears every place \
-             no other conversation is bound to already"
-        )));
-    }
     if !crate::gate::sent_by_agent(ctx, row.agent) {
         crate::gate::stewarded(ctx, row.agent)?;
     }
     let agent = agent_named(ctx, row.agent)?;
-    single(ctx, &agent, "binding to a place")?;
+    let hears_already =
+        binding(ctx, &row)?.is_none() || crate::agents::keeps_one(ctx, &agent.path);
+    if hears_already {
+        return Ok(());
+    }
     located(ctx, &agent, &place)?;
     let key = (row.agent, place.key());
     if let Some(bound) = BOUND.get(ctx, &key)? {
@@ -510,16 +448,6 @@ pub(crate) fn in_place(
             held_elsewhere(ctx, row, &channel, thread)?;
         }
         if places.is_empty() || places.iter().any(|place| place.channel() == channel) {
-            continue;
-        }
-        let room = Place::Channel {
-            channel: channel.clone(),
-        };
-        let opened = match OPENERS.get(ctx, &(row.agent, room.key()))? {
-            Some(id) => reaching(ctx, id)?.is_some_and(|found| found.id == row.id),
-            None => false,
-        };
-        if opened {
             continue;
         }
         if posting {

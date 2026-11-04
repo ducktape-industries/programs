@@ -1,0 +1,41 @@
+description = "Read one change of a repository: its title, description, branches, heads and reviews. Default review history fits the text reply boundary; follow next as cursor, appending partial review body slices by body_offset. whole explicitly returns the full requested review page. A merged change's target_head is the target as the merge found it; merged_as is the commit the merge made."
+name = "forge_change"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "review page size, chosen on the first call; normal forge page if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.number]
+type = "integer"
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[input.whole]
+description = "return the entire requested review page without the default serialized history boundary"
+optional = true
+type = "boolean"
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.change]
+cursor = "$cursor"
+limit = "$limit"
+number = "$number"
+repo = "$repo"
+whole = "$whole"

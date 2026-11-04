@@ -54,188 +54,10 @@ impl Program for Forge {
     /// account. Every op names its repository; an accepted one marks it
     /// active.
     fn execute(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
-        let repo = op.repo().map(str::to_owned);
-        let actor = &Principal::Account(ctx.sender_account()?);
-        let governed = crate::ops::governed(ctx, &op).map(str::to_owned);
-        let changes_settings = crate::ops::changes_settings(&op);
-        crate::ops::writable(ctx, &op)?;
-        let reply = match op {
-            Op::RequireReview { repo, required } => {
-                load_repo(ctx, &repo)?;
-                if required {
-                    crate::state::REVIEW_REQUIRED.insert(ctx, &repo);
-                } else {
-                    crate::state::REVIEW_REQUIRED.remove(ctx, &repo);
-                }
-                Ok(None)
-            }
-            Op::RequireStatus {
-                repo,
-                context,
-                reporter,
-                required,
-            } => {
-                crate::checks::set_required(ctx, &repo, context, reporter, required).map(|()| None)
-            }
-            Op::Watch { deliver } => return watch(ctx, deliver),
-            Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
-            Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
-            Op::Push {
-                repo,
-                request,
-                pack,
-            } => push(ctx, &repo, &request, pack).map(|()| None),
-            Op::Merge {
-                repo,
-                into,
-                from,
-                expected_into,
-                expected_from,
-                result,
-                change,
-            } => {
-                let merge = MergeRequest {
-                    into,
-                    from,
-                    expected_into,
-                    expected_from,
-                    result,
-                    change,
-                };
-                merge_heads(ctx, actor, &repo, merge).map(Some)
-            }
-            Op::ChangeOpen {
-                repo,
-                from,
-                into,
-                title,
-                body,
-                reviewers,
-            } => {
-                let draft = Draft {
-                    from,
-                    into,
-                    title,
-                    body,
-                    reviewers,
-                };
-                open(ctx, actor, &repo, draft).map(Some)
-            }
-            Op::ChangeEdit {
-                repo,
-                n,
-                title,
-                body,
-                reviewers,
-            } => {
-                let fields = Edit {
-                    title,
-                    body,
-                    reviewers,
-                };
-                edit(ctx, &repo, n, fields).map(Some)
-            }
-            Op::ChangeClose { repo, n } => close(ctx, actor, &repo, n).map(Some),
-            Op::ReviewSubmit { repo, n, review } => {
-                submit_review(ctx, actor, &repo, n, review).map(Some)
-            }
-            Op::Stage { repo, pack } => stage(ctx, &repo, pack).map(|()| None),
-            Op::SquashMerge {
-                repo,
-                into,
-                from,
-                expected_into,
-                expected_from,
-                message,
-                change,
-            } => {
-                let request = SquashRequest {
-                    into,
-                    from,
-                    expected_into,
-                    expected_from,
-                    message,
-                    change,
-                };
-                squash(ctx, actor, &repo, request).map(Some)
-            }
-            Op::Rebase {
-                repo,
-                n,
-                onto,
-                expected_head,
-            } => {
-                let request = RebaseRequest {
-                    n,
-                    onto,
-                    expected_head,
-                };
-                rebase(ctx, actor, &repo, request).map(Some)
-            }
-            Op::ChangeRepoint { repo, n, from } => repoint(ctx, &repo, n, from).map(Some),
-            Op::DeleteBranch {
-                repo,
-                branch,
-                expected,
-            } => delete_branch(ctx, &repo, &branch, &expected).map(|()| None),
-            Op::Protect {
-                repo,
-                branch,
-                protected,
-            } => protect(ctx, &repo, &branch, protected).map(|()| None),
-            Op::Status {
-                repo,
-                commit,
-                context,
-                state,
-                url,
-            } => {
-                let report = Report {
-                    commit,
-                    context,
-                    state,
-                    url,
-                };
-                status(ctx, actor, &repo, report).map(|()| None)
-            }
-            Op::SetTrain { .. } => {
-                return Err(::program::wrong_state(
-                    "merge scheduling is retired; merge the exact reviewed source and target heads",
-                ));
-            }
-            Op::AdoptOwners { kind, after, limit } => {
-                crate::adopt::adopt_owners(ctx, &kind, after, limit).map(|()| None)
-            }
-            Op::Migrate {
-                height,
-                first,
-                last,
-            } => crate::watchers::migrate(ctx, height, first, last).map(|()| None),
-            Op::Archive { repo, archived } => {
-                crate::ops::archive(ctx, &repo, archived).map(|()| None)
-            }
-            Op::Dispatch {
-                repo,
-                event_type,
-                payload,
-                at,
-            } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at)
-                .map(|()| None),
-            Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
-            Op::ArchiveEndedRooms { limit } => {
-                crate::ended::archive_ended_rooms(ctx, limit).map(|()| None)
-            }
-        }?;
-        if let Some(repo) = &governed {
-            crate::state::kept(ctx, repo, changes_settings)?;
+        if let Some(output) = ran(ctx, op)? {
+            ctx.set_return_data(output);
         }
-        if let Some(reply) = reply {
-            ctx.set_return_data(abi::encode(&reply));
-        }
-        match repo {
-            Some(repo) => touch(ctx, &repo, ctx.env().height),
-            None => Ok(()),
-        }
+        Ok(())
     }
 
     /// Git's own wire: the ref advertisement and upload-pack answer with
@@ -268,6 +90,10 @@ impl Program for Forge {
         let listing =
             |page: &PageRequest| listing(ctx, page.bounded(bounds.page_size as u64), scope.clone());
         Ok(match &query {
+            Query::Tool(tool) => Reply::Tool {
+                height,
+                json: crate::tool::answer(ctx, tool.clone())?.to_string(),
+            },
             Query::LinkPreviews { paths, page } => {
                 Reply::LinkPreviews(crate::previews::read(ctx, paths.clone(), page)?)
             }
@@ -419,3 +245,185 @@ impl Program for Forge {
 
 #[cfg(feature = "program")]
 ::program::export!(Forge);
+
+pub(crate) fn ran(ctx: &ExecCtx, op: Op) -> Result<Option<Vec<u8>>, Error> {
+    let repo = op.repo().map(str::to_owned);
+    let actor = &Principal::Account(ctx.sender_account()?);
+    let governed = crate::ops::governed(ctx, &op).map(str::to_owned);
+    let changes_settings = crate::ops::changes_settings(&op);
+    crate::ops::writable(ctx, &op)?;
+    let mut pushed = None;
+    let reply = match op {
+        Op::RequireReview { repo, required } => {
+            load_repo(ctx, &repo)?;
+            if required {
+                crate::state::REVIEW_REQUIRED.insert(ctx, &repo);
+            } else {
+                crate::state::REVIEW_REQUIRED.remove(ctx, &repo);
+            }
+            Ok(None)
+        }
+        Op::RequireStatus {
+            repo,
+            context,
+            reporter,
+            required,
+        } => crate::checks::set_required(ctx, &repo, context, reporter, required).map(|()| None),
+        Op::Watch { deliver } => return watch(ctx, deliver).map(|()| None),
+        Op::Tool(tool) => return crate::tool::run(ctx, tool).map(|said| Some(abi::encode(&said))),
+        Op::Create { repo, hash } => create(ctx, actor, &repo, hash).map(|()| None),
+        Op::Configure { repo, settings } => configure(ctx, &repo, settings).map(|()| None),
+        Op::Push {
+            repo,
+            request,
+            pack,
+        } => push(ctx, &repo, &request, pack).map(|report| {
+            pushed = Some(report);
+            None
+        }),
+        Op::Merge {
+            repo,
+            into,
+            from,
+            expected_into,
+            expected_from,
+            result,
+            change,
+        } => {
+            let merge = MergeRequest {
+                into,
+                from,
+                expected_into,
+                expected_from,
+                result,
+                change,
+            };
+            merge_heads(ctx, actor, &repo, merge).map(Some)
+        }
+        Op::ChangeOpen {
+            repo,
+            from,
+            into,
+            title,
+            body,
+            reviewers,
+        } => {
+            let draft = Draft {
+                from,
+                into,
+                title,
+                body,
+                reviewers,
+            };
+            open(ctx, actor, &repo, draft).map(Some)
+        }
+        Op::ChangeEdit {
+            repo,
+            n,
+            title,
+            body,
+            reviewers,
+        } => {
+            let fields = Edit {
+                title,
+                body,
+                reviewers,
+            };
+            edit(ctx, &repo, n, fields).map(Some)
+        }
+        Op::ChangeClose { repo, n } => close(ctx, actor, &repo, n).map(Some),
+        Op::ReviewSubmit { repo, n, review } => {
+            submit_review(ctx, actor, &repo, n, review).map(Some)
+        }
+        Op::Stage { repo, pack } => stage(ctx, &repo, pack).map(|()| None),
+        Op::SquashMerge {
+            repo,
+            into,
+            from,
+            expected_into,
+            expected_from,
+            message,
+            change,
+        } => {
+            let request = SquashRequest {
+                into,
+                from,
+                expected_into,
+                expected_from,
+                message,
+                change,
+            };
+            squash(ctx, actor, &repo, request).map(Some)
+        }
+        Op::Rebase {
+            repo,
+            n,
+            onto,
+            expected_head,
+        } => {
+            let request = RebaseRequest {
+                n,
+                onto,
+                expected_head,
+            };
+            rebase(ctx, actor, &repo, request).map(Some)
+        }
+        Op::ChangeRepoint { repo, n, from } => repoint(ctx, &repo, n, from).map(Some),
+        Op::DeleteBranch {
+            repo,
+            branch,
+            expected,
+        } => delete_branch(ctx, &repo, &branch, &expected).map(|()| None),
+        Op::Protect {
+            repo,
+            branch,
+            protected,
+        } => protect(ctx, &repo, &branch, protected).map(|()| None),
+        Op::Status {
+            repo,
+            commit,
+            context,
+            state,
+            url,
+        } => {
+            let report = Report {
+                commit,
+                context,
+                state,
+                url,
+            };
+            status(ctx, actor, &repo, report).map(|()| None)
+        }
+        Op::SetTrain { .. } => {
+            return Err(::program::wrong_state(
+                "merge scheduling is retired; merge the exact reviewed source and target heads",
+            ));
+        }
+        Op::AdoptOwners { kind, after, limit } => {
+            crate::adopt::adopt_owners(ctx, &kind, after, limit).map(|()| None)
+        }
+        Op::Migrate {
+            height,
+            first,
+            last,
+        } => crate::watchers::migrate(ctx, height, first, last).map(|()| None),
+        Op::Archive { repo, archived } => crate::ops::archive(ctx, &repo, archived).map(|()| None),
+        Op::Dispatch {
+            repo,
+            event_type,
+            payload,
+            at,
+        } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at).map(|()| None),
+        Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
+        Op::ArchiveEndedRooms { limit } => {
+            crate::ended::archive_ended_rooms(ctx, limit).map(|()| None)
+        }
+    }?;
+    if let Some(repo) = &governed {
+        crate::state::kept(ctx, repo, changes_settings)?;
+    }
+    if let Some(repo) = repo {
+        touch(ctx, &repo, ctx.env().height)?;
+    }
+    Ok(pushed.or_else(|| reply.map(|reply| abi::encode(&reply))))
+}

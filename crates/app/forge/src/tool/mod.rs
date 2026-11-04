@@ -1,35 +1,65 @@
-//! Tools over `forge`, the network's git server: repositories, history, trees and files read,
-//! found and searched, the commits the agent pushes (`commit.rs`) and the changes it opens,
-//! comments on and closes (`changes.rs`).
+//! The forge_* tools reads, answered by forge itself: repositories, history, trees and files
+//! read, found and searched, and changes listed and read, each as the JSON the tool shows.
+mod answers;
 mod changes;
 mod commit;
 mod reviews;
 
-pub(crate) use changes::{ChangeClose, ChangeComment, ChangeOpen};
-pub(crate) use commit::Commit;
+pub use changes::ToolOp;
+pub use changes::ToolSaid;
+pub(crate) use changes::{needs, run};
+
+pub const FILES: [(&str, &str); 12] = [
+    ("forge_repos", include_str!("../../tools/forge_repos.toml")),
+    ("forge_log", include_str!("../../tools/forge_log.toml")),
+    ("forge_tree", include_str!("../../tools/forge_tree.toml")),
+    ("forge_read", include_str!("../../tools/forge_read.toml")),
+    ("forge_find", include_str!("../../tools/forge_find.toml")),
+    ("forge_grep", include_str!("../../tools/forge_grep.toml")),
+    (
+        "forge_changes",
+        include_str!("../../tools/forge_changes.toml"),
+    ),
+    (
+        "forge_change",
+        include_str!("../../tools/forge_change.toml"),
+    ),
+    (
+        "forge_change_open",
+        include_str!("../../tools/forge_change_open.toml"),
+    ),
+    (
+        "forge_change_comment",
+        include_str!("../../tools/forge_change_comment.toml"),
+    ),
+    (
+        "forge_change_close",
+        include_str!("../../tools/forge_change_close.toml"),
+    ),
+    (
+        "forge_commit",
+        include_str!("../../tools/forge_commit.toml"),
+    ),
+];
+pub use commit::{CommitArgs, CopyArg, FileArg};
 
 use std::cmp::Ordering;
 use std::collections::VecDeque;
 
-use ::program::{Error, ExecCtx, QueryCtx, invalid, not_found};
-use forge::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
-use serde::Deserialize;
+use crate::{ChangeFilter, ChangeState, Content, EntryKind, Query, Reply, Revision};
+use ::program::{Error, QueryCtx, invalid, not_found};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use serde_json::{Value, json};
 use store::{PageRequest, PageResponse};
 
-use super::files::{
-    Mode, Sought, answers, grep_limit_schema, ignore_case_schema, matched, mode_schema,
-    patterns_schema, sought,
-};
-use super::{
-    LISTED, ReadTool, Run, Seat, Tool, cursor_schema, lines, next, object, page, principal,
-    symbols, unexpected,
-};
+use ::program::unexpected_reply;
+use answers::{LISTED, lines, next, page, principal, symbols};
+use text_reads::sought::{Mode, Sought, answers, matched, sought};
 
-fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<forge::ByteRange>, Error> {
+fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<crate::ByteRange>, Error> {
     match (offset, length) {
         (None, None) => Ok(None),
-        (offset, Some(len)) => Ok(Some(forge::ByteRange {
+        (offset, Some(len)) => Ok(Some(crate::ByteRange {
             offset: offset.unwrap_or(0),
             len,
         })),
@@ -38,15 +68,7 @@ fn range(offset: Option<u64>, length: Option<u64>) -> Result<Option<forge::ByteR
 }
 
 fn ask(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
-    ctx.query(forge::PROGRAM, &query)
-}
-
-fn repo_schema() -> Value {
-    json!({ "type": "string", "description": "a repository name, as forge_repos lists them" })
-}
-
-fn rev_schema() -> Value {
-    json!({ "type": "string", "description": "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted" })
+    <crate::program::Forge as ::program::Program>::query(ctx, query)
 }
 
 fn is_oid(rev: &str) -> bool {
@@ -75,7 +97,7 @@ fn head_of(ctx: &QueryCtx, repo: &str) -> Result<Revision, Error> {
     let asked = Query::Repo { repo: repo.into() };
     match ask(ctx, asked)? {
         Reply::Repo { repo, .. } => Ok(Revision::Ref(repo.repo.settings.head)),
-        other => Err(unexpected(forge::PROGRAM, "Repo", &other)),
+        other => Err(unexpected_reply(crate::PROGRAM, "Repo", &other)),
     }
 }
 
@@ -98,7 +120,7 @@ fn commit_of(ctx: &QueryCtx, repo: &str, rev: Revision) -> Result<String, Error>
     };
     match ask(ctx, asked)? {
         Reply::Log { tip, .. } => Ok(tip),
-        other => Err(unexpected(forge::PROGRAM, "Log", &other)),
+        other => Err(unexpected_reply(crate::PROGRAM, "Log", &other)),
     }
 }
 
@@ -142,7 +164,7 @@ fn listed(
         };
         match ask(ctx, asked)? {
             Reply::Tree { page, .. } => Ok(page),
-            other => Err(unexpected(forge::PROGRAM, "Tree", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Tree", &other)),
         }
     })?;
     Ok(entries
@@ -177,8 +199,8 @@ fn blob_of(
     ctx: &QueryCtx,
     repo: &str,
     id: &str,
-    range: Option<forge::ByteRange>,
-) -> Result<forge::BlobView, Error> {
+    range: Option<crate::ByteRange>,
+) -> Result<crate::BlobView, Error> {
     let asked = Query::Blob {
         repo: repo.into(),
         oid: id.into(),
@@ -186,14 +208,14 @@ fn blob_of(
     };
     match ask(ctx, asked)? {
         Reply::Blob { blob, .. } => Ok(blob),
-        other => Err(unexpected(forge::PROGRAM, "Blob", &other)),
+        other => Err(unexpected_reply(crate::PROGRAM, "Blob", &other)),
     }
 }
 
 fn served(ctx: &QueryCtx, repo: &str) -> Result<u64, Error> {
     match ask(ctx, Query::Repo { repo: repo.into() })? {
         Reply::Repo { bounds, .. } => Ok(bounds.blob_bytes),
-        other => Err(unexpected(forge::PROGRAM, "Repo", &other)),
+        other => Err(unexpected_reply(crate::PROGRAM, "Repo", &other)),
     }
 }
 
@@ -212,7 +234,7 @@ fn text_of(
             let mut bytes = Vec::new();
             while (bytes.len() as u64) < blob.size {
                 let at = bytes.len() as u64;
-                let range = forge::ByteRange {
+                let range = crate::ByteRange {
                     offset: at,
                     len: most,
                 };
@@ -240,24 +262,17 @@ fn state_name(state: ChangeState) -> &'static str {
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct ReposArgs {
-    cursor: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct ReposArgs {
+    pub cursor: Option<String>,
 }
 
 pub(crate) struct Repos;
 
-impl Tool for Repos {
-    const NAME: &'static str = "forge_repos";
-    const DESCRIPTION: &'static str =
-        "List the network's git repositories: name, owner and default branch.";
-    type Args = ReposArgs;
-
-    fn schema() -> Value {
-        object(json!({ "cursor": cursor_schema() }), &[])
-    }
-
-    fn run(ctx: &ExecCtx, _: &Seat, args: ReposArgs) -> Result<Run, Error> {
+impl Repos {
+    pub(crate) fn run(ctx: &QueryCtx, args: ReposArgs) -> Result<Value, Error> {
         match ask(
             ctx,
             Query::Repos {
@@ -277,43 +292,27 @@ impl Tool for Repos {
                         })
                     })
                     .collect();
-                Ok(Run::Done(
-                    json!({ "repos": repos, "next": next(&page.next) }),
-                ))
+                Ok(json!({ "repos": repos, "next": next(&page.next) }))
             }
-            other => Err(unexpected(forge::PROGRAM, "Repos", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Repos", &other)),
         }
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct LogArgs {
-    repo: String,
-    rev: Option<String>,
-    limit: Option<u64>,
-    cursor: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct LogArgs {
+    pub repo: String,
+    pub rev: Option<String>,
+    pub limit: Option<u64>,
+    pub cursor: Option<String>,
 }
 
 pub(crate) struct Log;
 
-impl Tool for Log {
-    const NAME: &'static str = "forge_log";
-    const DESCRIPTION: &'static str = "A repository's commit history from a branch or commit, newest first: id, author, time and summary line.";
-    type Args = LogArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(),
-                "rev": rev_schema(),
-                "limit": { "type": "integer", "minimum": 1, "description": "at most this many commits; as many as forge answers in one page if omitted" },
-                "cursor": cursor_schema(),
-            }),
-            &["repo"],
-        )
-    }
-
-    fn run(ctx: &ExecCtx, _: &Seat, args: LogArgs) -> Result<Run, Error> {
+impl Log {
+    pub(crate) fn run(ctx: &QueryCtx, args: LogArgs) -> Result<Value, Error> {
         let mut page = page(&args.cursor)?;
         page.limit = args.limit;
         let asked = Query::Log {
@@ -337,43 +336,27 @@ impl Tool for Log {
                         })
                     })
                     .collect();
-                Ok(Run::Done(
-                    json!({ "tip": tip, "commits": commits, "next": next(&page.next) }),
-                ))
+                Ok(json!({ "tip": tip, "commits": commits, "next": next(&page.next) }))
             }
-            other => Err(unexpected(forge::PROGRAM, "Log", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Log", &other)),
         }
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct TreeArgs {
-    repo: String,
-    rev: Option<String>,
-    path: Option<String>,
-    cursor: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct TreeArgs {
+    pub repo: String,
+    pub rev: Option<String>,
+    pub path: Option<String>,
+    pub cursor: Option<String>,
 }
 
 pub(crate) struct Tree;
 
-impl Tool for Tree {
-    const NAME: &'static str = "forge_tree";
-    const DESCRIPTION: &'static str = "List a directory of a repository at a branch or commit: each entry's name, object id and kind. forge_read reads a file by its id.";
-    type Args = TreeArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(),
-                "rev": rev_schema(),
-                "path": { "type": "string", "description": "a directory inside the repository, like src/; its root if omitted" },
-                "cursor": cursor_schema(),
-            }),
-            &["repo"],
-        )
-    }
-
-    fn run(ctx: &ExecCtx, _: &Seat, args: TreeArgs) -> Result<Run, Error> {
+impl Tree {
+    pub(crate) fn run(ctx: &QueryCtx, args: TreeArgs) -> Result<Value, Error> {
         let rev = chosen(ctx, &args.repo, &args.rev)?;
         let at = commit_of(ctx, &args.repo, rev)?;
         let path = args.path.unwrap_or_default();
@@ -396,57 +379,34 @@ impl Tool for Tree {
                         })
                     })
                     .collect();
-                Ok(Run::Done(
-                    json!({ "commit": at, "entries": entries, "next": next(&page.next) }),
-                ))
+                Ok(json!({ "commit": at, "entries": entries, "next": next(&page.next) }))
             }
-            other => Err(unexpected(forge::PROGRAM, "Tree", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Tree", &other)),
         }
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct ReadArgs {
-    repo: String,
-    id: Option<String>,
-    rev: Option<String>,
-    path: Option<String>,
-    offset: Option<u64>,
-    length: Option<u64>,
-    lines: Option<(u64, u64)>,
-    symbol: Option<String>,
-    symbols: Option<bool>,
-    heading: Option<String>,
-    whole: Option<bool>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct ReadArgs {
+    pub repo: String,
+    pub id: Option<String>,
+    pub rev: Option<String>,
+    pub path: Option<String>,
+    pub offset: Option<u64>,
+    pub length: Option<u64>,
+    pub lines: Option<(u64, u64)>,
+    pub symbol: Option<String>,
+    pub symbols: Option<bool>,
+    pub heading: Option<String>,
+    pub whole: Option<bool>,
 }
 
 pub(crate) struct Read;
 
-impl ReadTool for Read {
-    const NAME: &'static str = "forge_read";
-    const DESCRIPTION: &'static str = "Read a file of a repository as text, by its path at a branch or commit, or by its object id (from forge_tree): the whole file (one longer than harness answers whole comes back as its size, line count and outline, a Rust file's items or a markdown file's headings with their lines, the answer naming the bound; whole: true reads it whole), some of its lines, one Rust item by name (symbol: a fn, struct, enum, union, trait, type, const, static, mod, macro_rules! or impl, at the top, in an inline mod or in an impl or trait, like main, Config::new or impl Display for Config, generics left out, from its attributes and doc comment to its end; found by a token scan, so an item a macro makes or one inside a fn body is not), the file's Rust items with their lines (symbols), the section a markdown heading opens, or a byte range of it. A name several items share is refused naming each with its lines; a name no item has is refused naming the items whose last part it is, or, when there are none, pointing to symbols. Forge refuses a range longer than it serves at once; a file larger than that reads by lines or by ranges, and as oversize whole. Such a file's range is judged on its own bytes: \"binary in this range\".";
-    type Args = ReadArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(),
-                "path": { "type": "string", "description": "the file's path in the repository, like src/main.rs, read at rev; give this or id" },
-                "rev": rev_schema(),
-                "id": { "type": "string", "description": "instead of path: the file's object id" },
-                "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "[from, to], counted from 1, both included; replies under 4096 bytes cut long slices at UTF-8 boundaries and report slice_bytes, line_bytes and next_offset for a byte-range continuation" },
-                "offset": { "type": "integer", "minimum": 0, "description": "the first byte to read; give a length with it" },
-                "length": { "type": "integer", "minimum": 1, "description": "how many bytes; the whole file if both are omitted" },
-                "symbol": { "type": "string", "description": "instead of lines: one Rust item by name, like main, Config::new or impl Display for Config" },
-                "symbols": { "type": "boolean", "description": "instead of the text: each Rust item of the file, by the name symbol takes, with its lines" },
-                "heading": { "type": "string", "description": "instead of lines: a markdown heading line of the file, like \"## Step 2\"; reads from it to the next heading of its level or a higher one, fenced code skipped" },
-                "whole": { "type": "boolean", "description": "read a long file whole rather than its outline; alone, without lines, symbol, symbols, heading or a byte range" },
-            }),
-            &["repo"],
-        )
-    }
-
-    fn read(ctx: &QueryCtx, _: &Seat, args: ReadArgs) -> Result<Value, Error> {
+impl Read {
+    pub(crate) fn run(ctx: &QueryCtx, args: ReadArgs) -> Result<Value, Error> {
         let (id, path) = match (args.id, args.path) {
             (Some(id), None) => {
                 if args.rev.is_some() {
@@ -539,7 +499,7 @@ impl ReadTool for Read {
         match ask(ctx, asked)? {
             Reply::Blob { blob, .. } => {
                 let is_text = matches!(blob.content, Content::Text | Content::Oversize);
-                let outlined = !ranged && !whole && is_text && blob.size > super::WHOLE_UP_TO;
+                let outlined = !ranged && !whole && is_text && blob.size > answers::WHOLE_UP_TO;
                 if outlined {
                     let served_whole = blob.content == Content::Text;
                     let text = if served_whole {
@@ -571,37 +531,24 @@ impl ReadTool for Read {
                 }
                 Ok(value)
             }
-            other => Err(unexpected(forge::PROGRAM, "Blob", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Blob", &other)),
         }
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct ChangesArgs {
-    repo: String,
-    state: Option<String>,
-    cursor: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct ChangesArgs {
+    pub repo: String,
+    pub state: Option<String>,
+    pub cursor: Option<String>,
 }
 
 pub(crate) struct Changes;
 
-impl Tool for Changes {
-    const NAME: &'static str = "forge_changes";
-    const DESCRIPTION: &'static str = "List a repository's changes (proposals to merge one branch into another): number, title, state, author and review counts.";
-    type Args = ChangesArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(),
-                "state": { "type": "string", "enum": ["open", "closed", "merged"] },
-                "cursor": cursor_schema(),
-            }),
-            &["repo"],
-        )
-    }
-
-    fn run(ctx: &ExecCtx, _: &Seat, args: ChangesArgs) -> Result<Run, Error> {
+impl Changes {
+    pub(crate) fn run(ctx: &QueryCtx, args: ChangesArgs) -> Result<Value, Error> {
         let state = match args.state.as_deref() {
             None => None,
             Some("open") => Some(ChangeState::Open),
@@ -640,44 +587,28 @@ impl Tool for Changes {
                         })
                     })
                     .collect();
-                Ok(Run::Done(
-                    json!({ "changes": changes, "next": next(&page.next) }),
-                ))
+                Ok(json!({ "changes": changes, "next": next(&page.next) }))
             }
-            other => Err(unexpected(forge::PROGRAM, "Changes", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Changes", &other)),
         }
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct ChangeArgs {
-    repo: String,
-    number: u64,
-    cursor: Option<String>,
-    limit: Option<u64>,
-    whole: Option<bool>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct ChangeArgs {
+    pub repo: String,
+    pub number: u64,
+    pub cursor: Option<String>,
+    pub limit: Option<u64>,
+    pub whole: Option<bool>,
 }
 
 pub(crate) struct Change;
 
-impl Tool for Change {
-    const NAME: &'static str = "forge_change";
-    const DESCRIPTION: &'static str = "Read one change of a repository: its title, description, branches, heads and reviews. Default review history fits the text reply boundary; follow next as cursor, appending partial review body slices by body_offset. whole explicitly returns the full requested review page. A merged change's target_head is the target as the merge found it; merged_as is the commit the merge made.";
-    type Args = ChangeArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(), "number": { "type": "integer" },
-                "cursor": cursor_schema(),
-                "limit": { "type": "integer", "minimum": 1, "description": "review page size, chosen on the first call; normal forge page if omitted" },
-                "whole": { "type": "boolean", "description": "return the entire requested review page without the default serialized history boundary" },
-            }),
-            &["repo", "number"],
-        )
-    }
-
-    fn run(ctx: &ExecCtx, _: &Seat, args: ChangeArgs) -> Result<Run, Error> {
+impl Change {
+    pub(crate) fn run(ctx: &QueryCtx, args: ChangeArgs) -> Result<Value, Error> {
         let window = reviews::Window::read(&args)?;
         let asked = Query::Change {
             repo: args.repo,
@@ -717,13 +648,9 @@ impl Tool for Change {
                     "merged_as": change.merge_oid,
                     "reviews": reviews,
                 });
-                Ok(Run::Done(window.reply(
-                    value,
-                    following,
-                    args.whole.unwrap_or(false),
-                )?))
+                Ok(window.reply(value, following, args.whole.unwrap_or(false))?)
             }
-            other => Err(unexpected(forge::PROGRAM, "Change", &other)),
+            other => Err(unexpected_reply(crate::PROGRAM, "Change", &other)),
         }
     }
 }
@@ -811,40 +738,21 @@ fn kind_name(kind: EntryKind) -> String {
     format!("{kind:?}").to_lowercase()
 }
 
-fn prefix_schema() -> Value {
-    json!({ "type": "string", "description": "search only paths starting with this, like crates/app/forge/; the whole repository if omitted" })
-}
-
-#[derive(Deserialize)]
-pub(crate) struct FindArgs {
-    repo: String,
-    rev: Option<String>,
-    prefix: Option<String>,
-    limit: Option<u64>,
-    cursor: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct FindArgs {
+    pub repo: String,
+    pub rev: Option<String>,
+    pub prefix: Option<String>,
+    pub limit: Option<u64>,
+    pub cursor: Option<String>,
 }
 
 pub(crate) struct Find;
 
-impl ReadTool for Find {
-    const NAME: &'static str = "forge_find";
-    const DESCRIPTION: &'static str = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. The walk reads each directory it passes through, so a narrow prefix answers a large repository sooner.";
-    type Args = FindArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(),
-                "rev": rev_schema(),
-                "prefix": prefix_schema(),
-                "limit": { "type": "integer", "minimum": 1, "description": format!("at most this many entries; {LISTED} if omitted") },
-                "cursor": cursor_schema(),
-            }),
-            &["repo"],
-        )
-    }
-
-    fn read(ctx: &QueryCtx, _: &Seat, args: FindArgs) -> Result<Value, Error> {
+impl Find {
+    pub(crate) fn run(ctx: &QueryCtx, args: FindArgs) -> Result<Value, Error> {
         let (at, after) = match find_resumed(&args.cursor)? {
             Some((commit, path)) => (commit, Some(path)),
             None => {
@@ -872,19 +780,21 @@ impl ReadTool for Find {
     }
 }
 
-#[derive(Deserialize)]
-pub(crate) struct GrepArgs {
-    repo: String,
-    rev: Option<String>,
-    pattern: Option<String>,
-    patterns: Option<Vec<String>>,
-    ignore_case: Option<bool>,
-    prefix: Option<String>,
-    glob: Option<String>,
-    exclude: Option<String>,
-    mode: Option<Mode>,
-    limit: Option<u64>,
-    cursor: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct GrepArgs {
+    pub repo: String,
+    pub rev: Option<String>,
+    pub pattern: Option<String>,
+    pub patterns: Option<Vec<String>>,
+    pub ignore_case: Option<bool>,
+    pub prefix: Option<String>,
+    pub glob: Option<String>,
+    pub exclude: Option<String>,
+    pub mode: Option<Mode>,
+    pub limit: Option<u64>,
+    pub cursor: Option<String>,
 }
 
 pub(crate) struct Grep;
@@ -938,32 +848,9 @@ fn cursor(commit: &str, path: &str, place: Place) -> Vec<u8> {
     format!("{commit}\0{path}\0{}\0{line}", place.offset).into_bytes()
 }
 
-impl ReadTool for Grep {
-    const NAME: &'static str = "forge_grep";
-    const DESCRIPTION: &'static str = "Search the text files of a repository at a branch or commit for literal strings, in path order. mode picks the answer: files (the default) each path holding a hit, once; count each such path with its number of hits; lines each matching line with its path and line number, one longer than 500 bytes cut to the 500 from its first match, line_bytes then naming its length. A page holds at most limit answers (20 if omitted). Give pattern, or patterns to find several in one read (each line then names the ones it holds), and ignore_case to match ASCII letters in either case. A pattern holding newlines matches across lines (CRLF counts as one newline): its hit is the line it starts on, with every line it spans. A file larger than forge serves in one read is searched a range at a time. Binary files, and a big file's ranges that are binary in themselves, are counted in skipped; a hit after such a range gives its byte offset in place of a line number. It reads the blobs under the prefix, at most 1 MiB of them a page, so a page may hold few answers or none and still have next, and a file a page ends inside is counted on each page that reads part of it: go on with cursor while next is there, and every page reads the commit the first one named. A narrow prefix reads less; a prefix no path starts with is refused. glob and exclude narrow it by path: each is a pattern (`*` any run of characters but /, `**` any run of folders, `?` one character but /) matched against a path's last name when it holds no / and against its whole path in the repository when it does. glob names the files to read, exclude the files and folders to skip; a file either leaves out is not read and counts toward no page.";
-    type Args = GrepArgs;
-
-    fn schema() -> Value {
-        object(
-            json!({
-                "repo": repo_schema(),
-                "rev": rev_schema(),
-                "pattern": { "type": "string", "description": "the literal text to find; a newline in it matches across lines" },
-                "patterns": patterns_schema(),
-                "ignore_case": ignore_case_schema(),
-                "prefix": prefix_schema(),
-                "glob": { "type": "string", "description": "read only the files this path pattern names, like *.rs or crates/*/src/**" },
-                "exclude": { "type": "string", "description": "skip the files and folders this path pattern names, like *.json or examples" },
-                "mode": mode_schema(),
-                "limit": grep_limit_schema(),
-                "cursor": cursor_schema(),
-            }),
-            &["repo"],
-        )
-    }
-
-    fn read(ctx: &QueryCtx, _: &Seat, args: GrepArgs) -> Result<Value, Error> {
-        let sought = sought(Self::NAME, args.pattern, args.patterns, args.ignore_case)?;
+impl Grep {
+    pub(crate) fn run(ctx: &QueryCtx, args: GrepArgs) -> Result<Value, Error> {
+        let sought = sought("forge_grep", args.pattern, args.patterns, args.ignore_case)?;
         let resume = resumed(&args.cursor)?;
         let limit = answers(args.limit)?;
         let at = match &resume {
@@ -976,7 +863,7 @@ impl ReadTool for Grep {
         let prefix = args.prefix.unwrap_or_default();
         let prefix = prefix.trim_start_matches('/');
         let dir = prefix.rsplit_once('/').map_or("", |(dir, _)| dir);
-        let spans = ::files::grep::Spans::new(&sought.patterns, sought.fold);
+        let spans = text_reads::grep::Spans::new(&sought.patterns, sought.fold);
         let kept = spans.kept();
         let mut search = Search {
             ctx,
@@ -1061,7 +948,7 @@ struct Search<'a> {
     prefix: &'a str,
     glob: Option<&'a str>,
     exclude: Option<&'a str>,
-    spans: ::files::grep::Spans<(Option<u64>, u64)>,
+    spans: text_reads::grep::Spans<(Option<u64>, u64)>,
     kept: usize,
     sought: &'a Sought,
     mode: Mode,
@@ -1207,7 +1094,7 @@ impl Search<'_> {
             if self.stops_at(path, resume) {
                 return Ok(());
             }
-            let range = forge::ByteRange {
+            let range = crate::ByteRange {
                 offset: at,
                 len: most,
             };
@@ -1267,7 +1154,7 @@ impl Search<'_> {
         self.record(path, found);
     }
 
-    fn record(&mut self, path: &str, found: Vec<::files::grep::Match<(Option<u64>, u64)>>) {
+    fn record(&mut self, path: &str, found: Vec<text_reads::grep::Match<(Option<u64>, u64)>>) {
         let mut prev = None;
         for each in found {
             if self.next.is_some() {
@@ -1306,5 +1193,32 @@ impl Search<'_> {
             self.hits.push(matched(path.to_owned(), hits));
             self.counted = 0;
         }
+    }
+}
+
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub enum ToolQuery {
+    Repos(ReposArgs),
+    Log(LogArgs),
+    Tree(TreeArgs),
+    Read(ReadArgs),
+    Find(FindArgs),
+    Grep(GrepArgs),
+    Changes(ChangesArgs),
+    Change(ChangeArgs),
+}
+
+pub(crate) fn answer(ctx: &QueryCtx, query: ToolQuery) -> Result<Value, Error> {
+    match query {
+        ToolQuery::Repos(args) => Repos::run(ctx, args),
+        ToolQuery::Log(args) => Log::run(ctx, args),
+        ToolQuery::Tree(args) => Tree::run(ctx, args),
+        ToolQuery::Read(args) => Read::run(ctx, args),
+        ToolQuery::Find(args) => Find::run(ctx, args),
+        ToolQuery::Grep(args) => Grep::run(ctx, args),
+        ToolQuery::Changes(args) => Changes::run(ctx, args),
+        ToolQuery::Change(args) => Change::run(ctx, args),
     }
 }

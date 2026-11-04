@@ -489,3 +489,16 @@ pub(crate) fn link_preview() -> Query {
         lines: 3,
     }
 }
+
+pub(crate) fn tool() -> Query {
+    Query::Tool(crate::tool::ToolQuery::Repos(crate::tool::ReposArgs {
+        cursor: None,
+    }))
+}
+
+pub(crate) fn tool_op() -> Op {
+    Op::Tool(crate::tool::ToolOp::ChangeClose {
+        repo: repo(),
+        number: 1,
+    })
+}

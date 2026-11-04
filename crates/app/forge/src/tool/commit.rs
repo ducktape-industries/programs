@@ -1,25 +1,24 @@
-//! `forge_commit`, the agent's one write to forge: files written whole, edited by span or copied by
-//! id from what forge holds, and paths removed, over the parent's trees or a 3-way merge with another
-//! commit, as one git commit pushed as one pack blob as the agent's account; a new repo is created.
+//! forge_commit, answered by forge: files written whole, edited by span or copied from what forge
+//! holds, and paths removed, over the parent tree or a 3-way merge, as one commit pushed as the
+//! sender; a repository not there yet is created.
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use ::program::{
     BlobId, Error, ExecCtx, HashKind, capacity, code, invalid, not_found, stale, wrong_state,
 };
 use abi::role::identity::AccountNumber;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use files::{EntryInfo, Node};
-use forge::{Bounds, EntryKind, Query, Reply, Repo, Settings};
 use gitcore::merge::{Clash, Conflict};
 use gitcore::wire::pktline::{self, Pkt};
 use gitcore::{Hash, Kind, Mode, Object, Oid, Signature, Tree, TreeEntry, pack};
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{ask, commit_of, every, revision};
-use crate::agents::profile;
-use crate::tools::edits::{EditArg, applied, edit_schema, steps};
-use crate::tools::files::{beneath, read_all, resolved, snapshot, stat};
-use crate::tools::{Run, Seat, Tool, Write, object, unexpected};
+use ::program::unexpected_reply;
+use files::client::{beneath, read_all, resolved, snapshot, stat};
+use text_reads::edits::{EditArg, applied, steps};
 
 type Objects = BTreeMap<Oid, Object>;
 
@@ -40,7 +39,7 @@ pub(crate) fn oid(hash: Hash, hex: &str) -> Result<Oid, Error> {
 pub(crate) fn found(ctx: &ExecCtx, name: &str) -> Result<Option<(Repo, Bounds)>, Error> {
     match ask(ctx, Query::Repo { repo: name.into() }) {
         Ok(Reply::Repo { repo, bounds, .. }) => Ok(Some((repo.repo, bounds))),
-        Ok(other) => Err(unexpected(forge::PROGRAM, "Repo", &other)),
+        Ok(other) => Err(unexpected_reply(crate::PROGRAM, "Repo", &other)),
         Err(missing) if missing.code == code::NOT_FOUND => Ok(None),
         Err(refused) => Err(refused),
     }
@@ -74,7 +73,7 @@ impl Reading<'_> {
             };
             match ask(self.ctx, asked)? {
                 Reply::Refs { page, .. } => Ok(page),
-                other => Err(unexpected(forge::PROGRAM, "Refs", &other)),
+                other => Err(unexpected_reply(crate::PROGRAM, "Refs", &other)),
             }
         })?;
         refs.into_iter()
@@ -100,7 +99,7 @@ impl Reading<'_> {
             };
             match ask(self.ctx, asked)? {
                 Reply::Tree { page, .. } => Ok(page),
-                other => Err(unexpected(forge::PROGRAM, "Tree", &other)),
+                other => Err(unexpected_reply(crate::PROGRAM, "Tree", &other)),
             }
         })?;
         entries
@@ -241,21 +240,27 @@ fn rebuilt(
     kept(objects, reading.hash, Kind::Tree, tree.serialize()).map(Some)
 }
 
-fn signature(ctx: &ExecCtx, agent: AccountNumber) -> Result<Signature, Error> {
-    let name: String = profile(ctx, agent)?
+fn signature(ctx: &ExecCtx, account: AccountNumber) -> Result<Signature, Error> {
+    use abi::role::identity::{Query, Reply};
+    let identity = &ctx.env().role(abi::role::IDENTITY)?.clone();
+    let profile = match ctx.query::<Query, Reply>(identity, &Query::Profile(account))? {
+        Reply::Profile(profile) => profile,
+        other => return Err(unexpected_reply(identity, "Profile", &other)),
+    };
+    let name: String = profile
         .map(|profile| profile.name)
         .unwrap_or_default()
         .chars()
         .filter(|c| !matches!(c, '<' | '>') && !c.is_control())
         .collect();
     let name = match name.trim() {
-        "" => format!("account {agent}"),
+        "" => format!("account {account}"),
         name => name.to_owned(),
     };
     let env = ctx.env();
     Ok(Signature {
         name: name.into_bytes(),
-        email: format!("{agent}@{}", String::from_utf8_lossy(&env.chain_id)).into_bytes(),
+        email: format!("{account}@{}", String::from_utf8_lossy(&env.chain_id)).into_bytes(),
         time: (env.time / 1000) as i64,
         offset_minutes: 0,
     })
@@ -358,7 +363,7 @@ fn sourced(
     let mut puts = Vec::new();
     for entry in beneath(ctx, &prefix, at)? {
         let Some(inside) = entry.path.strip_prefix(&prefix) else {
-            return Err(unexpected(files::PROGRAM, "Find", &entry.path));
+            return Err(unexpected_reply(files::PROGRAM, "Find", &entry.path));
         };
         if let Some(put) = put_of(ctx, under(path, inside), &entry, at)? {
             puts.push(put);
@@ -369,7 +374,7 @@ fn sourced(
 
 struct Edited {
     path: String,
-    steps: Vec<crate::tools::edits::Step>,
+    steps: Vec<text_reads::edits::Step>,
 }
 
 struct Copied {
@@ -485,7 +490,7 @@ fn sized(bounds: &Bounds, puts: &[Put]) -> Result<(), Error> {
 
 fn held_blob(ctx: &ExecCtx, hash: Hash, hex: &str) -> Result<Oid, Error> {
     let id = oid(hash, hex)?;
-    match ctx.blob_stat(forge::blob_id_of(&id)) {
+    match ctx.blob_stat(crate::blob_id_of(&id)) {
         Some(header) if header.kind == "blob" => Ok(id),
         Some(header) => Err(invalid(format!(
             "{hex} is a git {}, not a blob: copy a directory by its path",
@@ -527,7 +532,7 @@ fn copied_entry(
                     "there is no repository {repo} to copy from"
                 )));
             };
-            let hash = forge::hash_of(held.hash);
+            let hash = crate::hash_of(held.hash);
             if hash != target.hash {
                 return Err(invalid(format!(
                     "{repo} and {} name objects by different hashes: copy between repositories of one hash",
@@ -536,7 +541,7 @@ fn copied_entry(
             }
             let rev = match &copy.rev {
                 Some(rev) => revision(rev),
-                None => forge::Revision::Ref(held.settings.head),
+                None => crate::Revision::Ref(held.settings.head),
             };
             let at = oid(hash, &commit_of(ctx, repo, rev)?)?;
             let made = target.made;
@@ -573,7 +578,7 @@ struct Stored<'a>(&'a ExecCtx);
 
 impl gitcore::Objects for Stored<'_> {
     fn get(&self, id: &Oid) -> gitcore::Result<Option<Object>> {
-        let Some(blob) = self.0.blob_get(forge::blob_id_of(id)) else {
+        let Some(blob) = self.0.blob_get(crate::blob_id_of(id)) else {
             return Ok(None);
         };
         let kind = Kind::parse(blob.kind.as_bytes())?;
@@ -581,7 +586,7 @@ impl gitcore::Objects for Stored<'_> {
     }
 
     fn has(&self, id: &Oid) -> gitcore::Result<bool> {
-        Ok(self.0.blob_stat(forge::blob_id_of(id)).is_some())
+        Ok(self.0.blob_stat(crate::blob_id_of(id)).is_some())
     }
 }
 
@@ -629,7 +634,7 @@ fn merging(
         Err(refused) => return Err(refused),
     };
     let theirs = oid(hash, &hex)?;
-    match ctx.blob_stat(forge::blob_id_of(&theirs)) {
+    match ctx.blob_stat(crate::blob_id_of(&theirs)) {
         Some(header) if header.kind == "commit" => {}
         Some(header) => {
             return Err(invalid(format!(
@@ -694,7 +699,7 @@ fn settled(merged: &Merged, puts: &[Put], removed: &[String]) -> Result<(), Erro
     if left.is_empty() {
         return Ok(());
     }
-    Err(wrong_state(forge::merge_conflict_message(
+    Err(wrong_state(crate::merge_conflict_message(
         "the merge leaves unresolved conflicts, so nothing was pushed; resolve these source ranges in files or remove their paths",
         left,
         merged.text_bytes,
@@ -795,89 +800,49 @@ fn counted(bounds: &Bounds, objects: usize) -> Result<(), Error> {
     Ok(())
 }
 
-#[derive(Deserialize)]
-pub(crate) struct FileArg {
-    path: String,
-    content: Option<String>,
-    source: Option<String>,
-    executable: Option<bool>,
-    edits: Option<Vec<EditArg>>,
-    copy: Option<CopyArg>,
-    blob: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct FileArg {
+    pub path: String,
+    pub content: Option<String>,
+    pub source: Option<String>,
+    pub executable: Option<bool>,
+    pub edits: Option<Vec<EditArg>>,
+    pub copy: Option<CopyArg>,
+    pub blob: Option<String>,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct CopyArg {
-    repo: Option<String>,
-    rev: Option<String>,
-    path: String,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct CopyArg {
+    pub repo: Option<String>,
+    pub rev: Option<String>,
+    pub path: String,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct CommitArgs {
-    repo: String,
-    branch: Option<String>,
-    from: Option<String>,
-    merge: Option<String>,
-    files: Vec<FileArg>,
-    #[serde(default)]
-    remove: Vec<String>,
-    message: String,
-    base: Option<String>,
-    snapshot: Option<String>,
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, BorshSerialize, BorshDeserialize, BorshSchema,
+)]
+pub struct CommitArgs {
+    pub repo: String,
+    pub branch: Option<String>,
+    pub from: Option<String>,
+    pub merge: Option<String>,
+    pub files: Vec<FileArg>,
+    pub remove: Option<Vec<String>>,
+    pub message: String,
+    pub base: Option<String>,
+    pub snapshot: Option<String>,
 }
 
 pub(crate) struct Commit;
 
-impl Tool for Commit {
-    const NAME: &'static str = "forge_commit";
-    const DESCRIPTION: &'static str = "Commit files to a forge repository as one git commit on a branch, as your account, and push it. Each item of files is written whole, from inline content or from a files source, or edited by span: a source file lands at its path, and a source directory lands under its path with every file beneath it, each in its files mode; an item with edits changes part of a text file the branch holds (each span must occur exactly once in it, as in files_edit), keeps its mode, and is refused naming where a span occurs when it is not there once. An item may instead land what forge already holds, with none of its bytes passing through you: copy names a path at a rev of this repository or of another of the same hash, a file landing with its mode and a directory as its whole tree (replacing any directory at path), and blob names a git blob id forge holds; a move is a copy plus a remove. Every source is read at one files snapshot, the newest if omitted, so a workspace kept in files commits without re-sending it. A source directory adds and replaces files and never deletes; remove deletes paths (a directory with everything in it). Paths are inside the repository, like src/main.rs. A repository that does not exist yet is created, owned by you, and stays even if forge refuses the commit. An existing one takes the push only if its write list in the access program allows your account or harness: its owner alone unless the owner lists others, and a refusal says unauthorized. The commit goes on top of the branch's newest commit, and a new branch starts from from (a branch, ref or commit id), or from the default branch; with base, only while the branch is still at base, and a branch that moved since the edits read it is refused, never overwritten. With merge (a branch, ref or commit id), the commit is a merge commit: the branch's head is its first parent and merge's commit, which forge must hold and the branch must not hold yet, its second; its tree is the two merged three ways from their merge base, as forge's SquashMerge merges and within its bounds, and files, edits and remove apply to that merged tree as the resolution. A path both sides changed that does not merge cleanly must be written, edited or removed, or the atomic refusal gives a sentence, then a JSON object on the next line with a conflicts list, then one plain line per conflict. Text hunks name their path, kind (both-changed or add-add) and base/target/change ranges (start and count, using git unified-diff empty-side positions), each with text, that side's lines in the hunk, whole lines up to forge's blob_bytes across the refusal, a side cut short marked truncated (read the rest at its range); nontext conflicts name their path and reason (binary, mode, entry-kind, deleted or too-large), with no ranges. No merge objects are stored on refusal. When files resolves the paths, edits apply to the transient merged tree, where text clashes are between <<<<<<< ours, ======= and >>>>>>> theirs lines; any other clash holds the branch's side whole. A commit still holding a <<<<<<< ours or >>>>>>> theirs line in a resolved text path is refused naming it. With merge, files may be empty. Forge takes a bounded number of objects (each file and each changed directory is one) and of bytes per file in one push; a larger commit is refused, so split it. The answer names the commit, which is the branch's head after the push, its parent, and with merge the merged commit.";
-    const WRITES: bool = true;
-    type Args = CommitArgs;
-
-    fn schema() -> Value {
-        let mut copy = object(
-            json!({
-                "repo": { "type": "string", "description": "the repository to copy from; this one if omitted" },
-                "rev": { "type": "string", "description": "a branch, ref or commit id there; omitted, this branch's head, or the other repository's default branch" },
-                "path": { "type": "string", "description": "a file or a directory there, like src/lib.rs or crates/app" },
-            }),
-            &["path"],
-        );
-        copy["description"] = json!(
-            "instead of content: what forge already holds at a path, landed at path without its bytes passing through you: a file keeps its mode, and a directory lands as its whole tree, replacing any directory at path"
-        );
-        let file = object(
-            json!({
-                "path": { "type": "string", "description": "where it lands in the repository, like src/main.rs; for a source directory, the directory its files land under, \"\" for the root" },
-                "content": { "type": "string", "description": "the whole file, inline" },
-                "source": { "type": "string", "description": "instead of content: an absolute files path, a file or a directory, read at snapshot" },
-                "executable": { "type": "boolean", "description": "with content or blob only: whether the file is executable; a source or a copy keeps its mode" },
-                "edits": { "type": "array", "items": edit_schema(), "description": "instead of content or source: edits of the text file the branch holds at path, applied in order" },
-                "copy": copy,
-                "blob": { "type": "string", "description": "instead of content: the id of a git blob forge holds, landed at path as it is" },
-            }),
-            &["path"],
-        );
-        object(
-            json!({
-                "repo": { "type": "string", "description": "a repository name, as forge_repos lists them; a new name creates it" },
-                "branch": { "type": "string", "description": "the branch to commit on, like main; the repository's default branch if omitted" },
-                "from": { "type": "string", "description": "for a branch that does not exist yet: the branch (dev), ref or commit id it starts at; the default branch if omitted" },
-                "merge": { "type": "string", "description": "a branch, ref or commit id forge holds to merge in: the commit gets it as its second parent, and its tree is the 3-way merge of the two that files, edits and remove resolve" },
-                "files": { "type": "array", "items": file, "description": "the files to write or edit, each with content, a source, a copy, a blob or edits" },
-                "remove": { "type": "array", "items": { "type": "string" }, "description": "paths to delete" },
-                "message": { "type": "string", "description": "the commit message" },
-                "base": { "type": "string", "description": "the commit id the branch must still be at, from forge_log; the commit is refused if the branch moved since. Omitted, it goes on top of the newest" },
-                "snapshot": { "type": "string", "description": "the files snapshot (64 hex digits) every source is read at, from a files read; omitted, the newest" },
-            }),
-            &["repo", "files", "message"],
-        )
-    }
-
-    fn run(ctx: &ExecCtx, seat: &Seat, args: CommitArgs) -> Result<Run, Error> {
-        let changes_nothing =
-            args.merge.is_none() && args.files.is_empty() && args.remove.is_empty();
+impl Commit {
+    pub(crate) fn run(ctx: &ExecCtx, args: CommitArgs) -> Result<Value, Error> {
+        let remove = args.remove.clone().unwrap_or_default();
+        let changes_nothing = args.merge.is_none() && args.files.is_empty() && remove.is_empty();
         if changes_nothing {
             return Err(invalid(
                 "a commit writes or removes at least one file, or merges another commit",
@@ -892,7 +857,7 @@ impl Tool for Commit {
             && puts.is_empty()
             && edited.is_empty()
             && copied.is_empty()
-            && args.remove.is_empty();
+            && remove.is_empty();
         if sources_change_nothing {
             return Err(invalid(
                 "the sources hold no files and nothing is removed, so the commit changes nothing",
@@ -903,7 +868,7 @@ impl Tool for Commit {
             Some((repo, _)) => (repo.hash, repo.settings.head.clone()),
             None => (HashKind::Sha1, Settings::default().head),
         };
-        let hash = forge::hash_of(kind);
+        let hash = crate::hash_of(kind);
         let none = Objects::new();
         let reading = Reading {
             ctx,
@@ -986,7 +951,7 @@ impl Tool for Commit {
             });
         }
         if let Some(merged) = &merged {
-            settled(merged, &puts, &args.remove)?;
+            settled(merged, &puts, &remove)?;
             unmarked(ctx, merged, &puts)?;
         }
         if let Some((_, bounds)) = &held {
@@ -1012,7 +977,7 @@ impl Tool for Commit {
                 )));
             }
         }
-        for path in &args.remove {
+        for path in &remove {
             if gone_by_the_merge(merged.as_ref(), &reading, base_tree, path)? {
                 continue;
             }
@@ -1027,7 +992,7 @@ impl Tool for Commit {
             Some(tree) => tree,
             None => kept(&mut objects, hash, Kind::Tree, Vec::new())?,
         };
-        let author = signature(ctx, seat.agent)?;
+        let author = signature(ctx, ctx.sender_account()?)?;
         let mut message = args.message.into_bytes();
         if !message.ends_with(b"\n") {
             message.push(b'\n');
@@ -1051,32 +1016,24 @@ impl Tool for Commit {
         }
 
         let pack = pack::write(objects.into_values(), hash).map_err(|e| invalid(e.to_string()))?;
-        let pack = ctx.blob_put(HashKind::Sha256, forge::PACK_KIND, pack)?;
+        let pack = ctx.blob_put(HashKind::Sha256, crate::PACK_KIND, pack)?;
         let old = head.unwrap_or_else(|| hash.zero());
-        let push = forge::Op::Push {
-            repo: args.repo.clone(),
+        if held.is_none() {
+            let create = crate::Op::Create {
+                repo: args.repo.clone(),
+                hash: kind,
+            };
+            crate::program::ran(ctx, create)?;
+        }
+        let push = crate::Op::Push {
+            repo: args.repo,
             request: request(old, commit, &branch),
             pack: Some(pack),
         };
-        let create = held.is_none().then_some(forge::Op::Create {
-            repo: args.repo,
-            hash: kind,
-        });
-        let writes = create
-            .into_iter()
-            .chain([push])
-            .map(|op| Write {
-                target: forge::PROGRAM.into(),
-                payload: abi::encode(&op),
-                rollback: false,
-            })
-            .collect();
+        let output = crate::program::ran(ctx, push)?.unwrap_or_default();
         let (commit, parent) = (commit.to_hex(), parent.map(|parent| parent.to_hex()));
         let second = second.map(|second| second.to_hex());
-        let read = Box::new(move |output: &[u8]| {
-            reported(output, &commit, parent.as_deref(), second.as_deref())
-        });
-        Ok(Run::Read { writes, read })
+        reported(&output, &commit, parent.as_deref(), second.as_deref())
     }
 }
 
@@ -1113,8 +1070,8 @@ pub(crate) fn moved(output: &[u8]) -> Result<String, Error> {
             None => return Err(stale(format!("forge did not move the branch: {line}"))),
         }
     }
-    Err(unexpected(
-        forge::PROGRAM,
+    Err(unexpected_reply(
+        crate::PROGRAM,
         "Push",
         &String::from_utf8_lossy(output),
     ))

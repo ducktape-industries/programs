@@ -1,0 +1,30 @@
+answer = "nil"
+description = "Comment on a change of a forge repository, as your account: a review with the verdict Comment, pinned to the change's current head. A closed or merged change still takes one."
+name = "forge_change_comment"
+
+[input.body]
+description = "the comment, in Markdown"
+type = "string"
+
+[input.number]
+description = "the change's number, as forge_changes lists them"
+type = "integer"
+
+[input.number.schema]
+minimum = 1
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[returns]
+json = "$forge.json"
+
+[[step]]
+as = "forge"
+op = "forge"
+
+[step.body.tool.change_comment]
+body = "$body"
+number = "$number"
+repo = "$repo"

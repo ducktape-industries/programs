@@ -1,0 +1,43 @@
+description = "Find every file and directory of a repository at a branch or commit whose path starts with a prefix, in path order: each one's path, kind and object id. A page holds limit entries (20 if omitted), and `next` reads on at the same commit. The walk reads each directory it passes through, so a narrow prefix answers a large repository sooner."
+name = "forge_find"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many entries; 20 if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.prefix]
+description = "search only paths starting with this, like crates/app/forge/; the whole repository if omitted"
+optional = true
+type = "string"
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[input.rev]
+description = "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
+optional = true
+type = "string"
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.find]
+cursor = "$cursor"
+limit = "$limit"
+prefix = "$prefix"
+repo = "$repo"
+rev = "$rev"

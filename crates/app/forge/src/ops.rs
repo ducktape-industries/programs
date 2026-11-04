@@ -162,12 +162,14 @@ pub(crate) fn governed<'o>(ctx: &QueryCtx, op: &'o Op) -> Option<&'o str> {
         | Op::AdoptOwners { .. }
         | Op::Migrate { .. }
         | Op::Collect { .. }
-        | Op::ArchiveEndedRooms { .. } => None,
+        | Op::ArchiveEndedRooms { .. }
+        | Op::Tool(_) => None,
     }
 }
 
 pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
     let needs = match op {
+        Op::Tool(tool) => return crate::tool::needs(ctx, tool),
         Op::RequireReview { repo, .. }
         | Op::RequireStatus { repo, .. }
         | Op::Configure { repo, .. }
@@ -245,7 +247,7 @@ pub(crate) fn push(
     name: &str,
     request: &[u8],
     pack: Option<BlobId>,
-) -> Result<(), Error> {
+) -> Result<Vec<u8>, Error> {
     let mut repo = load_repo(ctx, name)?;
     let pack = match pack {
         Some(id) => held_pack(ctx, id)?,
@@ -288,8 +290,7 @@ pub(crate) fn push(
         }
     }
     save_repo(ctx, name, &repo)?;
-    ctx.set_return_data(outcome.report);
-    Ok(())
+    Ok(outcome.report)
 }
 
 fn named_refs(

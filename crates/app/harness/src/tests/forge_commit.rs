@@ -2,10 +2,12 @@
 //! agent's, and the next one goes on top; a stale base, a repository someone else owns and a
 //! commit over forge's bounds are refused in the tool's words, and a new repository's first
 //! commit over them in forge's.
+use ::program::schema::interface;
 use ::program::{Ownership, Party};
 use forge::{Bounds, CommitInfo, Revision, TreeInfo};
 
 use super::*;
+use crate::schema::tests::{code_with, listed};
 
 const TIME_MS: u64 = 1_760_000_000_000;
 
@@ -34,7 +36,27 @@ fn seated(with: &Bounds) -> World {
     let mut world = world();
     world.chain.seat::<forge::Forge>(forge::PROGRAM);
     world.chain.init(forge::PROGRAM, with).unwrap();
+    tool_files(&mut world);
     world
+}
+
+pub(super) fn tool_files(world: &mut World) {
+    world.chain.seat::<programs::Programs>(programs::PROGRAM);
+    let codes = [
+        (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
+        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
+        (files::PROGRAM, code_with(&interface::<files::Files>())),
+        (PROGRAM, code_with(&interface::<Harness>())),
+    ];
+    listed(&world.chain, &codes);
+    for (name, text) in forge::tool::FILES {
+        commit(
+            &world.chain,
+            ADA,
+            &format!("/shared/tools/{name}.toml"),
+            text,
+        );
+    }
 }
 
 fn turn(chain: &MockChain, height: u64, calls: &[(&str, Value)]) {
@@ -277,7 +299,7 @@ fn a_commit_over_forges_bounds_is_refused_in_the_tools_words() {
 }
 
 #[test]
-fn a_first_commit_over_forges_bounds_fails_and_leaves_its_new_repository_empty() {
+fn a_first_commit_over_forges_bounds_fails_and_leaves_no_repository() {
     let world = forged(4);
     let chain = &world.chain;
     let thread = world.opened("m1", "write a lot", Some(WINDOW));
@@ -290,18 +312,13 @@ fn a_first_commit_over_forges_bounds_fails_and_leaves_its_new_repository_empty()
     let (text, failed) = result_of(chain, thread, "c1");
     assert!(failed && text.starts_with(code::CAPACITY), "{text}");
     assert!(text.contains("too many objects"), "{text}");
-    let forge::Reply::Repo { repo, .. } = ask(
-        chain,
-        forge::Query::Repo {
-            repo: "notes".into(),
-        },
-    ) else {
-        panic!()
+    let asked = forge::Query::Repo {
+        repo: "notes".into(),
     };
-    assert_eq!(
-        (repo.repo.owner, repo.repo.refs_count),
-        (Principal::Account(world.agent), 0)
-    );
+    let missing = chain
+        .query::<_, forge::Reply>(forge::PROGRAM, &asked)
+        .unwrap_err();
+    assert_eq!(missing.code, code::NOT_FOUND, "{}", missing.message);
 }
 
 #[test]

@@ -2,11 +2,12 @@
 //! wire types to `ops.rs`/`commit.rs`, which write, and `queries.rs`, which reads. Who writes a
 //! path is the policy of its nearest guard at or above it (`guards.rs`), else anyone.
 mod adopt;
+pub mod client;
 mod commit;
 mod cursor;
 mod examples;
 mod gate;
-pub mod grep;
+pub use text_reads::grep;
 mod guards;
 mod hold;
 mod objects;
@@ -31,6 +32,7 @@ pub use objects::{Access, CHUNK, FILE, FileObj, SNAPSHOT, SnapshotObj, TREE, Tre
 pub use program::Files;
 pub use state::{PathGuard, guard_key};
 pub use store::{PageRequest, PageResponse};
+pub use text_reads::grep::Fold;
 
 pub mod tables {
     pub use crate::state::{GUARDED, PINS};
@@ -194,12 +196,6 @@ pub struct Hit {
     pub path: String,
     pub line: u64,
     pub text: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub enum Fold {
-    Exact,
-    Ascii,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -7,8 +7,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{chunked, commit, committed, message_schema, read_all, resolved, snapshot, stat};
-use crate::tools::edits::{EditArg, applied, edit_schema, steps};
 use crate::tools::{Run, Seat, Tool, object};
+use text_reads::edits::{EditArg, applied, edit_schema, steps};
 
 #[derive(Deserialize)]
 pub(crate) struct EditArgs {

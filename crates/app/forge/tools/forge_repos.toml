@@ -1,0 +1,17 @@
+description = "List the network's git repositories: name, owner and default branch."
+name = "forge_repos"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.repos]
+cursor = "$cursor"

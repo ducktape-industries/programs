@@ -4,10 +4,10 @@
 use ::program::{Error, invalid, not_found};
 use serde_json::{Value, json};
 
-use super::{WHOLE_UP_TO, symbols};
+use crate::{WHOLE_UP_TO, symbols};
 
 #[derive(Debug)]
-pub(crate) struct Picked {
+pub struct Picked {
     pub text: String,
     pub first: u64,
     pub last: u64,
@@ -29,7 +29,7 @@ fn picked(all: &[&str], first: u64, last: u64) -> Picked {
     }
 }
 
-pub(crate) fn range(text: &str, from: u64, to: u64) -> Result<Picked, Error> {
+pub fn range(text: &str, from: u64, to: u64) -> Result<Picked, Error> {
     if from == 0 || to < from {
         return Err(invalid(
             "lines is [from, to], counted from 1, with to at least from",
@@ -40,7 +40,7 @@ pub(crate) fn range(text: &str, from: u64, to: u64) -> Result<Picked, Error> {
     Ok(picked(&all, from.min(total + 1), to.min(total)))
 }
 
-pub(crate) fn reply(all: &str, picked: Picked, mut value: Value) -> Result<Value, Error> {
+pub fn reply(all: &str, picked: Picked, mut value: Value) -> Result<Value, Error> {
     value["lines"] = json!([picked.first, picked.last]);
     value["total_lines"] = json!(picked.total);
     let text = picked.text;
@@ -140,14 +140,14 @@ fn headings(all: &[&str]) -> Vec<(usize, usize)> {
     found
 }
 
-pub(crate) enum Outline {
+pub enum Outline {
     Items,
     Headings,
     Plain,
 }
 
 impl Outline {
-    pub(crate) fn of(path: Option<&str>) -> Outline {
+    pub fn of(path: Option<&str>) -> Outline {
         let Some(path) = path else {
             return Outline::Items;
         };
@@ -159,7 +159,7 @@ impl Outline {
     }
 }
 
-pub(crate) fn outline(text: &str, kind: Outline, slices: &str) -> Value {
+pub fn outline(text: &str, kind: Outline, slices: &str) -> Value {
     let all: Vec<&str> = text.split_inclusive('\n').collect();
     let mut value = json!({
         "total_lines": all.len(),
@@ -185,7 +185,7 @@ pub(crate) fn outline(text: &str, kind: Outline, slices: &str) -> Value {
     value
 }
 
-pub(crate) fn section(text: &str, heading: &str) -> Result<Picked, Error> {
+pub fn section(text: &str, heading: &str) -> Result<Picked, Error> {
     let wanted = heading.trim_end();
     let Some(depth) = level(wanted) else {
         return Err(invalid(

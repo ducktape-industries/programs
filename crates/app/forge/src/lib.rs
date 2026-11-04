@@ -45,6 +45,7 @@ mod ops;
 mod queries;
 mod reads;
 mod state;
+pub mod tool;
 mod watchers;
 
 mod program;
@@ -108,6 +109,7 @@ fn op_variants_only_append() {
             "Collect",
             "RequireStatus",
             "ArchiveEndedRooms",
+            "Tool",
         ]
     );
 }

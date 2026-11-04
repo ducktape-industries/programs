@@ -4,20 +4,8 @@ use super::*;
 
 const PATH: &str = "/shared/review.md";
 
-fn bounded(blob_bytes: u64, merge_cost: u64) -> World {
-    let mut world = super::world();
-    world.chain.seat::<forge::Forge>(forge::PROGRAM);
-    let bounds = forge::Bounds {
-        blob_bytes,
-        merge_cost,
-        ..super::forge_commit::bounds(10_000)
-    };
-    world.chain.init(forge::PROGRAM, &bounds).unwrap();
-    world
-}
-
 fn world() -> World {
-    bounded(1 << 20, 100_000)
+    super::world()
 }
 
 fn changed(chain: &MockChain, changes: Vec<files::Change>) -> BlobId {
@@ -233,19 +221,6 @@ fn a_long_patch_is_reachable_by_diff_lines_or_an_explicit_whole_read() {
 }
 
 #[test]
-fn a_small_change_after_a_files_chunk_is_compared_without_the_unchanged_prefix() {
-    let world = bounded(2 * files::CHUNK_SIZE, 100_000);
-    let chain = &world.chain;
-    let prefix = format!("{}é🦆\n", "x".repeat(files::CHUNK_SIZE as usize - 2));
-    let from = put(chain, format!("{prefix}old\n").as_bytes(), false, &[]);
-    let to = put(chain, format!("{prefix}new\n").as_bytes(), false, &[]);
-    let thread = world.opened("m1", "review after a chunk", Some(WINDOW));
-    turn(chain, 3, &[("d1", "files_diff", input(&from, &to))]);
-    let answer = answered(chain, thread, "d1");
-    assert_eq!(answer["patch"]["text"], json!("@@ -2 +2 @@\n-old\n+new\n"));
-}
-
-#[test]
 fn a_diff_refuses_directories_bad_snapshot_ids_and_unknown_snapshots() {
     let world = world();
     let chain = &world.chain;
@@ -286,10 +261,12 @@ fn a_pruned_older_chunk_is_refused_instead_of_reading_the_head() {
 }
 
 #[test]
-fn a_side_over_forges_blob_bytes_is_answered_too_large_without_reading_it() {
-    let world = bounded(64, 100_000);
+fn a_side_over_files_patch_side_bound_is_answered_too_large_without_reading_it() {
+    let world = world();
     let chain = &world.chain;
-    let large = "line\n".repeat(13);
+    let lines = files::client::PATCH_SIDE_BYTES as usize / 5 + 1;
+    let large = "line\n".repeat(lines);
+    let size = large.len();
     let from = put(chain, b"small\n", false, &[]);
     let to = put(chain, large.as_bytes(), false, &[]);
     let chunk = chain.put_blob(files::CHUNK, large.into_bytes()).unwrap();
@@ -299,24 +276,30 @@ fn a_side_over_forges_blob_bytes_is_answered_too_large_without_reading_it() {
     let answer = answered(chain, thread, "large");
     assert_eq!(answer["oversize"], json!("too large"));
     assert_eq!(answer["changed"], json!(true));
-    assert_eq!(answer["after"]["size"], json!(65));
+    assert_eq!(answer["after"]["size"], json!(size));
     assert_eq!(answer["patch"], Value::Null);
 }
 
 #[test]
-fn an_edit_past_forges_merge_cost_is_too_different_while_a_one_sided_edit_is_patched() {
-    let world = bounded(1 << 20, 4);
+fn an_edit_past_files_patch_cost_is_too_different_while_a_one_sided_edit_is_patched() {
+    let world = world();
     let chain = &world.chain;
+    let rows = |mark: &str| -> String {
+        (0..files::client::PATCH_COST)
+            .map(|n| format!("{mark}{n}\n"))
+            .collect()
+    };
     let empty = put(chain, b"", false, &[]);
-    let from = put(chain, b"a\nb\nc\nd\ne\n", false, &[]);
-    let to = put(chain, b"v\nw\nx\ny\nz\n", false, &[]);
+    let small = put(chain, b"a\nb\nc\nd\ne\n", false, &[]);
+    let from = put(chain, rows("a").as_bytes(), false, &[]);
+    let to = put(chain, rows("z").as_bytes(), false, &[]);
     let thread = world.opened("m1", "review a rewrite", Some(WINDOW));
     turn(
         chain,
         3,
         &[
             ("rewrite", "files_diff", input(&from, &to)),
-            ("added", "files_diff", input(&empty, &from)),
+            ("added", "files_diff", input(&empty, &small)),
         ],
     );
     let rewrite = answered(chain, thread, "rewrite");

@@ -15,6 +15,40 @@ pub fn describe(op: &Op) -> Description {
     };
     let change = |n: &u64| field("change", Value::Text(format!("#{n}")));
     let (verb, repo, fields) = match op {
+        Op::Tool(crate::tool::ToolOp::ChangeOpen {
+            repo,
+            from,
+            into,
+            title,
+            ..
+        }) => (
+            "Open a change",
+            repo,
+            vec![
+                field("from", Value::text(from)),
+                field("into", Value::text(into)),
+                field("title", Value::text(title)),
+            ],
+        ),
+        Op::Tool(crate::tool::ToolOp::ChangeComment { repo, number, body }) => (
+            "Comment on a change",
+            repo,
+            vec![change(number), field("comment", Value::text(body))],
+        ),
+        Op::Tool(crate::tool::ToolOp::Commit(args)) => (
+            "Commit",
+            &args.repo,
+            vec![
+                field(
+                    "branch",
+                    Value::text(args.branch.as_deref().unwrap_or("the head branch")),
+                ),
+                field("message", Value::text(&args.message)),
+            ],
+        ),
+        Op::Tool(crate::tool::ToolOp::ChangeClose { repo, number }) => {
+            ("Close a change", repo, vec![change(number)])
+        }
         Op::Create { repo, hash } => (
             "Create",
             repo,

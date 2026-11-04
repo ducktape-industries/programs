@@ -1,0 +1,90 @@
+description = """Read a file of a repository as text, by its path at a branch or commit, or by its object id (from forge_tree): the whole file (one longer than forge answers whole comes back as its size, line count and outline, a Rust file's items or a markdown file's headings with their lines, the answer naming the bound; whole: true reads it whole), some of its lines, one Rust item by name (symbol: a fn, struct, enum, union, trait, type, const, static, mod, macro_rules! or impl, at the top, in an inline mod or in an impl or trait, like main, Config::new or impl Display for Config, generics left out, from its attributes and doc comment to its end; found by a token scan, so an item a macro makes or one inside a fn body is not), the file's Rust items with their lines (symbols), the section a markdown heading opens, or a byte range of it. A name several items share is refused naming each with its lines; a name no item has is refused naming the items whose last part it is, or, when there are none, pointing to symbols. Forge refuses a range longer than it serves at once; a file larger than that reads by lines or by ranges, and as oversize whole. Such a file's range is judged on its own bytes: "binary in this range"."""
+name = "forge_read"
+
+[input.heading]
+description = 'instead of lines: a markdown heading line of the file, like "## Step 2"; reads from it to the next heading of its level or a higher one, fenced code skipped'
+optional = true
+type = "string"
+
+[input.id]
+description = "instead of path: the file's object id"
+optional = true
+type = "string"
+
+[input.length]
+description = "how many bytes; the whole file if both are omitted"
+optional = true
+type = "integer"
+
+[input.length.schema]
+minimum = 1
+
+[input.lines]
+description = "[from, to], counted from 1, both included; replies under 4096 bytes cut long slices at UTF-8 boundaries and report slice_bytes, line_bytes and next_offset for a byte-range continuation"
+optional = true
+type = "array"
+
+[input.lines.schema]
+maxItems = 2
+minItems = 2
+
+[input.lines.schema.items]
+minimum = 1
+type = "integer"
+
+[input.offset]
+description = "the first byte to read; give a length with it"
+optional = true
+type = "integer"
+
+[input.offset.schema]
+minimum = 0
+
+[input.path]
+description = "the file's path in the repository, like src/main.rs, read at rev; give this or id"
+optional = true
+type = "string"
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[input.rev]
+description = "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
+optional = true
+type = "string"
+
+[input.symbol]
+description = "instead of lines: one Rust item by name, like main, Config::new or impl Display for Config"
+optional = true
+type = "string"
+
+[input.symbols]
+description = "instead of the text: each Rust item of the file, by the name symbol takes, with its lines"
+optional = true
+type = "boolean"
+
+[input.whole]
+description = "read a long file whole rather than its outline; alone, without lines, symbol, symbols, heading or a byte range"
+optional = true
+type = "boolean"
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.read]
+heading = "$heading"
+id = "$id"
+length = "$length"
+lines = "$lines"
+offset = "$offset"
+path = "$path"
+repo = "$repo"
+rev = "$rev"
+symbol = "$symbol"
+symbols = "$symbols"
+whole = "$whole"

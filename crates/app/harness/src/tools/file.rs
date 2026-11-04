@@ -51,6 +51,8 @@ struct Field {
     description: String,
     #[serde(default)]
     optional: bool,
+    #[serde(default)]
+    schema: Map<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -71,8 +73,34 @@ struct Step {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Returns {
-    text: String,
+    text: Option<String>,
+    json: Option<String>,
 }
+
+#[derive(Clone)]
+enum Returned {
+    Text(String),
+    Json(String),
+}
+
+impl Returned {
+    fn said(&self) -> &str {
+        match self {
+            Returned::Text(text) | Returned::Json(text) => text,
+        }
+    }
+}
+
+fn returned(returns: Option<Returns>) -> Result<Option<Returned>, String> {
+    match returns.map(|returns| (returns.text, returns.json)) {
+        None => Ok(None),
+        Some((Some(text), None)) => Ok(Some(Returned::Text(text))),
+        Some((None, Some(json))) => Ok(Some(Returned::Json(json))),
+        Some(_) => Err("[returns] holds text or json, one of them".to_owned()),
+    }
+}
+
+const CONVERSATION: &str = "conversation";
 
 const TYPES: [&str; 6] = ["string", "integer", "number", "boolean", "object", "array"];
 
@@ -131,7 +159,7 @@ pub(crate) struct FileTool {
     input: BTreeMap<String, Field>,
     steps: Vec<Checked>,
     flow: flow::Block,
-    returns: Option<String>,
+    returns: Option<Returned>,
     pub answer: super::Answer,
 }
 
@@ -141,8 +169,10 @@ impl FileTool {
             .input
             .iter()
             .map(|(name, field)| {
-                let property = json!({ "type": field.kind, "description": field.description });
-                (name.clone(), property)
+                let mut property = field.schema.clone();
+                property.insert("type".into(), json!(field.kind));
+                property.insert("description".into(), json!(field.description));
+                (name.clone(), Value::Object(property))
             })
             .collect();
         let required: Vec<&str> = self
@@ -168,7 +198,7 @@ impl FileTool {
             .input
             .iter()
             .filter_map(|(field, wanted)| match fields.get(field) {
-                None if wanted.optional => None,
+                None | Some(Value::Null) if wanted.optional => None,
                 None => Some(format!("field {field} is missing")),
                 Some(value) if !wanted.fits(value) => {
                     Some(format!("field {field} is no {}", wanted.kind))
@@ -450,6 +480,11 @@ fn checked(
                 "input {field}: an input's name is a letter or _, then letters, digits and _"
             ));
         }
+        if field == CONVERSATION {
+            return Err(format!(
+                "input {field}: ${CONVERSATION} is the conversation that calls the tool"
+            ));
+        }
         if !TYPES.contains(&wanted.kind.as_str()) {
             return Err(format!(
                 "input {field}: type {} is none of {}",
@@ -465,16 +500,18 @@ fn checked(
         return Err("it has no [[step]]".to_owned());
     }
     let mut known: BTreeSet<String> = written.input.keys().cloned().collect();
+    known.insert(CONVERSATION.to_owned());
     let mut steps = Vec::new();
     let flow = flow::checked(ctx, written.step, &mut known, schemas, &mut steps, true)?;
-    if let Some(returns) = &written.returns {
+    let returns = returned(written.returns)?;
+    if let Some(returns) = &returns {
         if steps.iter().any(Checked::streams) {
             return Err(
                 "its last step streams, and a stream's end is the call's result: there is no [returns]"
                     .to_owned(),
             );
         }
-        references(&Value::String(returns.text.clone()), &known)
+        references(&Value::String(returns.said().to_owned()), &known)
             .map_err(|why| format!("returns: {why}"))?;
     }
     Ok(FileTool {
@@ -485,7 +522,7 @@ fn checked(
         input: written.input,
         steps,
         flow,
-        returns: written.returns.map(|returns| returns.text),
+        returns,
         answer: written.answer,
     })
 }
@@ -754,30 +791,98 @@ struct Walk {
 // the tool's steps from the first, as the agent: a query answers in place, an op is a write
 // whose output the next steps read
 pub(crate) fn run(ctx: &ExecCtx, seat: &Seat, tool: FileTool, input: Value) -> Result<Run, Error> {
-    let Value::Object(bound) = input else {
+    walk(ctx, started(seat, tool, input)?)
+}
+
+impl FileTool {
+    pub(crate) fn reads(&self) -> bool {
+        self.steps
+            .iter()
+            .all(|step| matches!(step.sends, Sends::Query(_)))
+    }
+}
+
+// a tool whose every step is a query reads as a read tool does, off the block path
+pub(crate) fn answer(
+    ctx: &QueryCtx,
+    seat: &Seat,
+    tool: FileTool,
+    input: Value,
+) -> Result<Value, Error> {
+    let mut walk = started(seat, tool, input)?;
+    while let Some(index) = walk
+        .cursor
+        .next(&mut walk.bound, &walk.absent)
+        .map_err(invalid)?
+    {
+        let label = walk.tool.steps[index].label(index + 1);
+        let body = walk.tool.steps[index]
+            .body
+            .as_ref()
+            .map(|body| filled(body, &walk.bound, &walk.absent))
+            .transpose()
+            .map_err(|why| invalid(format!("{label}: {why}")))?;
+        queried(ctx, &mut walk, index, &label, body)?;
+    }
+    Ok(finished(&walk))
+}
+
+fn queried(
+    ctx: &QueryCtx,
+    walk: &mut Walk,
+    index: usize,
+    label: &str,
+    body: Option<Value>,
+) -> Result<(), Error> {
+    let step = &walk.tool.steps[index];
+    let Sends::Query(interface) = &step.sends else {
+        return Err(invalid(format!("{label}: a read sends queries alone")));
+    };
+    let payload = interface
+        .encode_query(&body.unwrap_or_default())
+        .map_err(|fault| invalid(format!("{label}: {fault}")))?;
+    let answer = crate::reading::raw_for(ctx, walk.agent, step.program.clone(), payload).map_err(
+        |error| match walk.tool.steps.len() {
+            1 => error,
+            _ => labelled(label, error),
+        },
+    )?;
+    let reply = interface.decode_reply(&answer).map_err(|fault| {
+        let why = format!("{label}: the reply does not read: {fault}");
+        Error::new(code::CORRUPT, why)
+    })?;
+    let name = step.bind.clone();
+    bind(&mut walk.bound, name, reply);
+    Ok(())
+}
+
+fn started(seat: &Seat, tool: FileTool, input: Value) -> Result<Walk, Error> {
+    let Value::Object(mut bound) = input else {
         return Err(invalid(format!(
             "{} input: expected an object of its fields",
             tool.name
         )));
     };
+    bound.retain(|name, value| {
+        let optional = tool.input.get(name).is_some_and(|field| field.optional);
+        !(optional && value.is_null())
+    });
     let absent = tool
         .input
         .iter()
         .filter(|(name, field)| field.optional && !bound.contains_key(name.as_str()))
         .map(|(name, _)| name.clone())
         .collect();
-    walk(
-        ctx,
-        Walk {
-            cursor: flow::Cursor::new(tool.flow.clone()),
-            tool,
-            bound,
-            absent,
-            thread: seat.thread,
-            call: seat.call.to_owned(),
-            agent: seat.agent,
-        },
-    )
+    bound.insert(CONVERSATION.to_owned(), json!(seat.thread));
+    Ok(Walk {
+        cursor: flow::Cursor::new(tool.flow.clone()),
+        tool,
+        bound,
+        absent,
+        thread: seat.thread,
+        call: seat.call.to_owned(),
+        agent: seat.agent,
+    })
 }
 
 fn labelled(label: &str, error: Error) -> Error {
@@ -819,20 +924,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
             None => None,
         };
         match &step.sends {
-            Sends::Query(interface) => {
-                let payload = interface
-                    .encode_query(&body.unwrap_or_default())
-                    .map_err(|fault| invalid(format!("{label}: {fault}")))?;
-                let answer =
-                    crate::reading::raw_for(ctx, walk.agent, step.program.clone(), payload)
-                        .map_err(|error| labelled(&label, error))?;
-                let reply = interface.decode_reply(&answer).map_err(|fault| {
-                    let why = format!("{label}: the reply does not read: {fault}");
-                    Error::new(code::CORRUPT, why)
-                })?;
-                let name = step.bind.clone();
-                bind(&mut walk.bound, name, reply);
-            }
+            Sends::Query(_) => queried(ctx, &mut walk, index, &label, body)?,
             Sends::Op(interface) => {
                 let payload = interface
                     .encode_op(&body.unwrap_or_default())
@@ -843,7 +935,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     rollback: false,
                 };
                 let interface = interface.clone();
-                let step = label.clone();
+                let step = (walk.tool.steps.len() > 1).then(|| label.clone());
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
                     if let Some(path) = keep {
                         let response = answered(output).map_err(|error| labelled(&label, error))?;
@@ -899,7 +991,7 @@ fn walk(ctx: &ExecCtx, mut walk: Walk) -> Result<Run, Error> {
                     body: parts,
                 };
                 let writes = super::service::whole(ctx, request)?;
-                let step = label.clone();
+                let step = Some(label.clone());
                 let then = move |ctx: &ExecCtx, output: &[u8]| {
                     if let Some(path) = keep {
                         let response = answered(output).map_err(|error| labelled(&label, error))?;
@@ -1086,7 +1178,7 @@ fn stored(
         then(ctx, snapshot)
     };
     Ok(Run::Step {
-        step: label,
+        step: Some(label),
         writes: vec![write],
         then: Box::new(committed),
     })
@@ -1164,15 +1256,22 @@ fn finished(walk: &Walk) -> Value {
     let bound: Map<String, Value> = steps
         .filter_map(|name| Some((name.clone(), walk.bound.get(name)?.clone())))
         .collect();
-    let Some(text) = &walk.tool.returns else {
+    let Some(returns) = &walk.tool.returns else {
         let mut answer = Map::new();
         answer.insert("ok".into(), json!(true));
         answer.extend(bound);
         return Value::Object(answer);
     };
-    let said = pieces(text).and_then(|pieces| written(&pieces, &walk.bound));
-    match said {
-        Ok(text) => json!({ "ok": true, "text": text }),
+    let said = pieces(returns.said()).and_then(|pieces| written(&pieces, &walk.bound));
+    let answered = match returns {
+        Returned::Text(_) => said.map(|text| json!({ "ok": true, "text": text })),
+        Returned::Json(_) => said.and_then(|text| {
+            serde_json::from_str(&text)
+                .map_err(|_| "json: what it names is no JSON text".to_owned())
+        }),
+    };
+    match answered {
+        Ok(value) => value,
         Err(why) => json!({ "ok": true, "unsaid": format!("returns: {why}"), "steps": bound }),
     }
 }

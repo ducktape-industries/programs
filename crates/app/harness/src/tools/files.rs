@@ -7,12 +7,11 @@ mod edit;
 pub(crate) use diff::Diff;
 pub(crate) use edit::Edit;
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use ::program::{BlobId, Error, ExecCtx, HashKind, QueryCtx, invalid};
 use abi::role::identity::AccountNumber;
-use files::{Change, Content, EntryInfo, Fold, Node, Ownership, Party, Query, Reply};
+use files::{Change, Content, EntryInfo, Node, Ownership, Party, Query, Reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use store::PageRequest;
@@ -21,17 +20,10 @@ use super::{
     LISTED, ReadTool, Run, Seat, Tool, blob, cursor_schema, lines, next, object, page, principal,
     unexpected,
 };
-
-fn named_snapshot(text: &str) -> Result<BlobId, Error> {
-    let digest: [u8; 32] = design::unhex(text)
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| invalid("a snapshot is 64 hex digits"))?;
-    Ok(BlobId::Sha256(digest))
-}
-
-pub(super) fn snapshot(text: &Option<String>) -> Result<Option<BlobId>, Error> {
-    text.as_deref().map(named_snapshot).transpose()
-}
+pub(crate) use files::client::{named_snapshot, read_all, resolved, snapshot, stat};
+pub(super) use text_reads::sought::{
+    Mode, grep_limit_schema, ignore_case_schema, matched, mode_schema, patterns_schema, sought,
+};
 
 pub(super) fn snapshot_schema() -> Value {
     json!({ "type": "string", "description": "a snapshot id (64 hex digits) to read at; omitted, the newest" })
@@ -54,92 +46,6 @@ fn limit_schema(what: &str) -> Value {
 
 fn ask(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
     ctx.query(files::PROGRAM, &query)
-}
-
-// The snapshot `at` names, or files' newest while none is named; `None` while files holds
-// nothing yet.
-pub(crate) fn resolved(ctx: &QueryCtx, at: Option<BlobId>) -> Result<Option<BlobId>, Error> {
-    if at.is_some() {
-        return Ok(at);
-    }
-    match ask(ctx, Query::Head)? {
-        Reply::Head(head) => Ok(head.map(|row| row.id)),
-        other => Err(unexpected(files::PROGRAM, "Head", &other)),
-    }
-}
-
-// What is at `path` in the snapshot `at`, or `None` while nothing is.
-pub(crate) fn stat(
-    ctx: &QueryCtx,
-    path: &str,
-    at: Option<&BlobId>,
-) -> Result<Option<EntryInfo>, Error> {
-    let asked = Query::Stat {
-        path: path.into(),
-        at: at.cloned(),
-    };
-    match ask(ctx, asked)? {
-        Reply::Stat { entry, .. } => Ok(entry),
-        other => Err(unexpected(files::PROGRAM, "Stat", &other)),
-    }
-}
-
-// Every byte of the file at `path` in the snapshot `at`: files answers a read as far as it
-// serves at once, and the next read goes on from there to the file's end.
-pub(crate) fn read_all(ctx: &QueryCtx, path: &str, at: Option<&BlobId>) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::new();
-    loop {
-        let asked = Query::Read {
-            path: path.into(),
-            at: at.cloned(),
-            offset: bytes.len() as u64,
-            len: u64::MAX,
-        };
-        let Reply::Contents(contents) = ask(ctx, asked)? else {
-            return Err(invalid("files answered a read with something else"));
-        };
-        if !contents.eof && contents.bytes.is_empty() {
-            return Err(invalid(format!(
-                "files answered no bytes of {path} at offset {} before its end",
-                bytes.len()
-            )));
-        }
-        bytes.extend(contents.bytes);
-        if contents.eof {
-            return Ok(bytes);
-        }
-    }
-}
-
-// Every entry whose path starts with `prefix` in the snapshot `at`, every page of them.
-pub(crate) fn beneath(
-    ctx: &QueryCtx,
-    prefix: &str,
-    at: Option<&BlobId>,
-) -> Result<Vec<EntryInfo>, Error> {
-    let mut entries = Vec::new();
-    let mut request = PageRequest::every();
-    loop {
-        let asked = Query::Find {
-            prefix: prefix.into(),
-            at: at.cloned(),
-            page: request,
-        };
-        let listed = match ask(ctx, asked)? {
-            Reply::Listing {
-                entries: listed, ..
-            } => listed,
-            other => return Err(unexpected(files::PROGRAM, "Find", &other)),
-        };
-        entries.extend(listed.items);
-        let Some(after) = listed.next else {
-            return Ok(entries);
-        };
-        request = PageRequest {
-            after: Some(after),
-            ..PageRequest::every()
-        };
-    }
 }
 
 fn entry(entry: &EntryInfo) -> Value {
@@ -370,136 +276,6 @@ pub(crate) struct GrepArgs {
     mode: Option<Mode>,
     limit: Option<u64>,
     cursor: Option<String>,
-}
-
-pub(super) struct Sought {
-    pub(super) patterns: Vec<String>,
-    pub(super) fold: Fold,
-    pub(super) named: bool,
-}
-
-pub(super) fn sought(
-    tool: &str,
-    pattern: Option<String>,
-    patterns: Option<Vec<String>>,
-    ignore_case: Option<bool>,
-) -> Result<Sought, Error> {
-    let named = patterns.is_some();
-    let patterns: Vec<String> = pattern
-        .into_iter()
-        .chain(patterns.into_iter().flatten())
-        .collect();
-    if patterns.is_empty() {
-        return Err(invalid(format!("{tool} looks for a pattern or patterns")));
-    }
-    if patterns.iter().any(String::is_empty) {
-        return Err(invalid(format!(
-            "{tool} looks for a pattern that is not empty"
-        )));
-    }
-    let fold = match ignore_case.unwrap_or(false) {
-        true => Fold::Ascii,
-        false => Fold::Exact,
-    };
-    Ok(Sought {
-        patterns,
-        fold,
-        named,
-    })
-}
-
-pub(super) fn named(patterns: &[String], indices: &[u32]) -> Value {
-    let names: Vec<&String> = indices
-        .iter()
-        .filter_map(|index| patterns.get(*index as usize))
-        .collect();
-    json!(names)
-}
-
-pub(super) fn patterns_schema() -> Value {
-    json!({ "type": "array", "items": { "type": "string" }, "description": "instead of pattern or beside it: several literal texts to find in one read; each hit then names the ones its line holds" })
-}
-
-pub(super) fn ignore_case_schema() -> Value {
-    json!({ "type": "boolean", "description": "match ASCII letters in either case, A-Z as a-z; every other character matches only as written; false if omitted" })
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(super) enum Mode {
-    #[default]
-    Files,
-    Count,
-    Lines,
-}
-
-pub(super) const LINE_BYTES: usize = 500;
-
-pub(super) fn mode_schema() -> Value {
-    json!({ "type": "string", "enum": ["files", "count", "lines"], "description": format!("files: each path holding a hit, once (the default); count: each such path with its number of hits; lines: each matching line with its path and line number, one longer than {LINE_BYTES} bytes cut to the {LINE_BYTES} from its first match, line_bytes then naming its length") })
-}
-
-pub(super) fn grep_limit_schema() -> Value {
-    json!({ "type": "integer", "minimum": 1, "description": format!("at most this many answers a page: paths in files and count, lines in lines; {LISTED} if omitted") })
-}
-
-pub(super) fn answers(limit: Option<u64>) -> Result<usize, Error> {
-    match limit.unwrap_or(LISTED) {
-        0 => Err(invalid("a limit is a number of answers from 1")),
-        limit => Ok(usize::try_from(limit).unwrap_or(usize::MAX)),
-    }
-}
-
-pub(super) fn matched(path: String, hits: Option<u64>) -> Value {
-    match hits {
-        Some(hits) => json!({ "path": path, "hits": hits }),
-        None => json!(path),
-    }
-}
-
-impl Sought {
-    pub(super) fn shown(&self, path: &str, line: Option<u64>, text: &str, held: &[u32]) -> Value {
-        let mut hit = json!({ "path": path, "line": line, "text": self.cut(text) });
-        if text.len() > LINE_BYTES {
-            hit["line_bytes"] = json!(text.len());
-        }
-        if self.named {
-            hit["patterns"] = named(&self.patterns, held);
-        }
-        hit
-    }
-
-    fn cut<'a>(&self, text: &'a str) -> Cow<'a, str> {
-        if text.len() <= LINE_BYTES {
-            return Cow::Borrowed(text);
-        }
-        let seen = match self.fold {
-            Fold::Exact => Cow::Borrowed(text),
-            Fold::Ascii => Cow::Owned(text.to_ascii_lowercase()),
-        };
-        let first = self
-            .patterns
-            .iter()
-            .filter_map(|pattern| match self.fold {
-                Fold::Exact => seen.find(pattern.as_str()),
-                Fold::Ascii => seen.find(&pattern.to_ascii_lowercase()),
-            })
-            .min()
-            .unwrap_or(0);
-        let start = floor(text, first);
-        let end = floor(text, start + LINE_BYTES);
-        let before = if start > 0 { "…" } else { "" };
-        let after = if end < text.len() { "…" } else { "" };
-        Cow::Owned(format!("{before}{}{after}", &text[start..end]))
-    }
-}
-
-fn floor(text: &str, at: usize) -> usize {
-    let mut at = at.min(text.len());
-    while !text.is_char_boundary(at) {
-        at -= 1;
-    }
-    at
 }
 
 pub(crate) struct Grep;

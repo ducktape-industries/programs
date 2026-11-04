@@ -212,6 +212,8 @@ pub enum Op {
     },
     #[tool_op(description = "One-time backfill for changes that ended before forge archived a change's room as it merged or closed: reads the next limit changes after where forge's own walk stopped and archives the room of each merged or closed one that chat still holds open, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may; a room already archived is left as it is. Returns whether the walk goes on.", returns = bool, example = crate::examples::archive_ended_rooms)]
     ArchiveEndedRooms { limit: u64 },
+    #[tool_op(description = "What a forge_* tool sends: its arguments as the tool takes them (a branch, a full ref or a commit id as text), run as the op they make (ChangeOpen; ReviewSubmit with the verdict Comment, pinned to the change's current head; ChangeClose), or for a commit built by forge and pushed as the sender, answered as the JSON text the tool shows (json), with the chat room of a change it opened (room).", returns = crate::tool::ToolSaid, example = crate::examples::tool_op)]
+    Tool(crate::tool::ToolOp),
 }
 
 impl Op {
@@ -237,6 +239,7 @@ impl Op {
             | Op::SetTrain { repo, .. }
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. } => Some(repo),
+            Op::Tool(tool) => Some(tool.repo()),
             Op::Watch { .. }
             | Op::AdoptOwners { .. }
             | Op::Migrate { .. }
@@ -519,6 +522,19 @@ pub enum Query {
     #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
     #[tool_query(description = "A preview of the link to path (its decoded components): a code link's lines from its first, at most lines of them and none past its last; a change's title and state; null where the link names nothing forge holds.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
+    #[reads(
+        ACTIVITY,
+        REPOS,
+        REFS,
+        CHANGES,
+        INVOLVED,
+        REVIEWS,
+        CLOSED_HEADS,
+        INITIAL_REF_TARGETS
+    )]
+    #[ask(Reply::Tool { height: u64, json: String })]
+    #[tool_query(description = "What a forge_* tool answers: its arguments as the tool takes them (a branch, a full ref or a commit id as text, the head branch where it is omitted; paths as text), and its answer as the JSON text the tool shows.", example = crate::examples::tool)]
+    Tool(crate::tool::ToolQuery),
 }
 
 impl Query {
@@ -558,6 +574,7 @@ impl Query {
             | Query::Blob { .. }
             | Query::Compare { .. }
             | Query::Closure { .. }
+            | Query::Tool(_)
             | Query::Archived { .. }
             | Query::History { .. }
             | Query::Shallow { .. }
@@ -596,6 +613,7 @@ impl Query {
             | Query::Blob { .. }
             | Query::Compare { .. }
             | Query::Closure { .. }
+            | Query::Tool(_)
             | Query::Archived { .. }
             | Query::History { .. }
             | Query::Shallow { .. }
@@ -779,6 +797,10 @@ pub enum Reply {
         page: PageResponse<RepoCard>,
     },
     LinkPreview(Option<::program::preview::Preview>),
+    Tool {
+        height: u64,
+        json: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

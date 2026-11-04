@@ -10332,10 +10332,6 @@
                 "Place"
               ],
               [
-                "opener/",
-                "u64"
-              ],
-              [
                 "frame-blob/",
                 "BlobId"
               ],

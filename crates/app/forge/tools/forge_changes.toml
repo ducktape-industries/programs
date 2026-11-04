@@ -1,0 +1,30 @@
+description = "List a repository's changes (proposals to merge one branch into another): number, title, state, author and review counts."
+name = "forge_changes"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[input.state]
+optional = true
+type = "string"
+
+[input.state.schema]
+enum = ["open", "closed", "merged"]
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.changes]
+cursor = "$cursor"
+repo = "$repo"
+state = "$state"

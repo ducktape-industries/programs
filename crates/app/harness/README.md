@@ -32,15 +32,8 @@ a Set changes it with no hand edit (a conversation already open is told the chan
 lines, as its system prompt is kept until its next summary), and a Set that changes no
 declaration leaves the prompt, and its cache, as it was.
 
-`forge_change` retains change metadata and returns a page of reviews with `next`.
-`limit` chooses the review page size on the first call; the continuation keeps it.
-Default review history uses the existing 4096 serialized-JSON-byte text boundary,
-in addition to the unchanged change metadata. A large
-review body continues across calls: `body_offset` and `body_bytes` identify the
-returned UTF-8 byte slice; append it to the preceding partial review. Pass `next`
-as `cursor` with the same repo and number until null. Small review objects keep
-their original author/verdict/body fields without slice metadata. `whole: true`
-explicitly returns the requested review page without this byte boundary. Change metadata is not clipped or refused by the review-history boundary.
+The forge_* tools are forge's: its tool files (`crates/app/forge/tools`, in `/shared/tools`)
+send forge's `Tool` query and op, and forge's README says what they answer.
 
 `chat_post` accepts optional `citations`: entries with `reference` and optional
 `source { title, url }`, paired with `[^reference]` in `text`. The tool carries supplied
@@ -87,7 +80,7 @@ until then `ChannelTallies` answers its tally null.
 it was opened bound to, or none for one opened unbound (an agent's canonical inbox).
 The Releases view reads both for the tokens a release's job spent.
 
-`files_read` and `forge_read` text slices (lines, headings and Rust items) answer
+`files_read` text slices (lines, headings and Rust items, from `crates/lib/text-reads`, which forge's `forge_read` shares) answer
 under 4096 serialized JSON bytes. Small slices keep their exact text. A clipped
 slice reports `slice_bytes` for the requested text, `line_bytes` for its final
 shown line, and `next_offset` as an absolute byte offset for a following
@@ -380,9 +373,10 @@ as the configuration's `single_conversation`.
 channel or thread beside those it has (the agent, its manager, or whom its claimed conversations row's
 policy lists, as for `Close`): what reaches the agent there goes to it, its manual names
 every place it is bound to, and it answers each input where
-it came from. It is refused
-for a conversation bound to no place (the canonical one already hears every place no
-other conversation is bound to) and while the agent has a conversation open there, and takes over the waits of the closed
+it came from. It is refused while the agent has another conversation open there. A
+conversation that hears the place already is left as it is: one bound to no place (the
+canonical one hears every place no other conversation is bound to), or the one
+conversation of a single_conversation agent. It takes over the waits of the closed
 conversation last bound there, as an `OpenThread` there would. `Close` lets every place
 of a conversation go, `Renew` moves every one to its heir, and `Bound` lists a
 conversation once for each place it is bound to. An
@@ -391,12 +385,9 @@ concerning an account the change names as reviewer) opens or reuses that reviewe
 conversation bound to the change's own room. Each change has its own conversation and
 starts its model turn directly, without visiting the canonical conversation or a mirrored
 room. Identity hearing and answer rules still apply before a conversation opens.
-Other input in a forge change's own room (`forge:<repo>:<n>`, `forge::change_of_room`) where
-no conversation of the agent is bound goes to the conversation that opened the change
-with `forge_change_open`, or to that one's heir once it has closed; with neither open,
-to the agent's open conversation bound to the room forge-review-chat mirrors that change into (`forge_review_chat::Query::Room`),
-and to the current thread when there is none, the change is mirrored nowhere or
-forge-review-chat does not answer. Anyone starts a fresh one with `NewThread { agent }`,
+The conversation that opens a change with `forge_change_open` is bound to its room too:
+the tool file's second step sends `Bind` with `$conversation`. Other input in a room where
+no conversation of the agent is bound goes to the current thread. Anyone starts a fresh one with `NewThread { agent }`,
 or one that begins from the current thread's context with `ForkThread { agent }`, which copies the
 current thread's frames (its summary included) and leaves out a last turn whose tool
 calls are not all back; either becomes current. Anyone closes, renews or binds a
@@ -686,19 +677,6 @@ agent with the base, mode and meta it read, followed by the optional write list.
 applying the block makes the same chunks from the same bytes, so they need no delivery or
 custody wait; a refused commit leaves the file as it was. A list refusal leaves the successful
 file write in place. The chunk rule is the existing one, so this changes no consensus rule.
-
-### Unresolved forge merges
-
-`forge_commit` preserves atomic no-push refusal. Its message starts with a
-sentence, followed immediately by one JSON object with a `conflicts` list,
-then one escaped plain line per hunk/nontext conflict. String paths and kinds
-identify text hunks (`both-changed`, `add-add`); `base`, `target`, `change`
-are original-file git unified-diff `{start,count}` ranges, not marker-output
-ranges. Empty sides use the preceding line, including `0,0` before the first
-line. Nontext conflicts have only a path and `reason` (`binary`, `mode`,
-`entry-kind`, `deleted`, `too-large`), without ranges. No hunk text or merge
-objects are stored by the refused operation. A resolution supplied in `files`
-can still edit the transient marked merge; clean resolution behavior is unchanged.
 
 CurrentWork selects only running tool calls before applying its single-current-tool slice.
 Activity and ActivityTools remain paged current-turn projections, including completed outcomes.

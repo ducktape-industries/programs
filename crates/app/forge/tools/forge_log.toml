@@ -1,0 +1,37 @@
+description = "A repository's commit history from a branch or commit, newest first: id, author, time and summary line."
+name = "forge_log"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.limit]
+description = "at most this many commits; as many as forge answers in one page if omitted"
+optional = true
+type = "integer"
+
+[input.limit.schema]
+minimum = 1
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[input.rev]
+description = "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
+optional = true
+type = "string"
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.log]
+cursor = "$cursor"
+limit = "$limit"
+repo = "$repo"
+rev = "$rev"

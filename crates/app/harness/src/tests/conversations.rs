@@ -1277,13 +1277,13 @@ fn a_conversation_bound_to_two_places_hears_both_and_its_renew_and_close_take_bo
 }
 
 #[test]
-fn a_bind_of_the_canonical_conversation_is_refused_and_leaves_it_canonical() {
+fn a_bind_of_the_canonical_conversation_leaves_it_canonical() {
     let world = world();
     let chain = &world.chain;
     let canonical = answered(&world, "m1", "hello");
     room(&world, "j-a");
     for place in [in_room("general"), in_room("j-a")] {
-        let refused = chain
+        chain
             .submit(
                 signed(ADA),
                 PROGRAM,
@@ -1292,12 +1292,7 @@ fn a_bind_of_the_canonical_conversation_is_refused_and_leaves_it_canonical() {
                     place,
                 },
             )
-            .unwrap_err();
-        assert!(
-            refused.message.contains("bound to no place"),
-            "{}",
-            refused.message
-        );
+            .unwrap();
     }
     assert!(bound(chain, world.agent).is_empty());
     assert_eq!(current(chain, world.agent), Some(canonical));

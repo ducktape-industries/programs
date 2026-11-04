@@ -773,9 +773,15 @@ async fn run_now(ctx: &Ctx, id: u64, index: u64, call: &str) -> Result<Settled, 
 }
 
 fn is_read(ctx: &ExecCtx, id: u64, call: &str) -> Result<bool, Error> {
-    let row = CALLS.get(ctx, &(id, call.to_owned()))?;
-    let entry = row.and_then(|row| tools::find(&row.tool));
-    Ok(entry.is_some_and(|entry| matches!(entry.act, tools::Act::Read(_))))
+    let Some(row) = CALLS.get(ctx, &(id, call.to_owned()))? else {
+        return Ok(false);
+    };
+    let agent = thread(ctx, id)?.agent;
+    Ok(match tools::resolve(ctx, agent, &row.tool) {
+        Ok(Some(tools::Resolved::Native(entry))) => matches!(entry.act, tools::Act::Read(_)),
+        Ok(Some(tools::Resolved::File(file))) => file.reads(),
+        Ok(None) | Err(_) => false,
+    })
 }
 
 pub(crate) async fn run_read(
@@ -1098,7 +1104,7 @@ async fn perform(ctx: &Ctx, id: u64, call: &str) -> Result<Performed, Error> {
             Ok(Run::Write(writes)) => (writes, After::Read(Box::new(render)), None),
             Ok(Run::Read { writes, read }) => (writes, After::Read(read), None),
             Ok(Run::Then { writes, then }) => (writes, After::Then(then), None),
-            Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), Some(step)),
+            Ok(Run::Step { step, writes, then }) => (writes, After::Then(then), step),
             Err(error) => return Ok(Performed::Result((refusal(&error), true))),
         };
         if let Err(error) = crate::conversations::in_place(ctx, &owner, &writes) {

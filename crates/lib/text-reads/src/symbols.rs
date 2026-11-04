@@ -4,15 +4,15 @@
 use ::program::{Error, invalid, not_found};
 use ::symbols::{Item, Lookup};
 
-use super::lines::{Picked, range};
+use crate::lines::{Picked, range};
 
-pub(crate) use ::symbols::items;
+pub use ::symbols::items;
 
 fn at_lines(item: &Item) -> String {
     format!("lines {}-{}", item.first, item.last)
 }
 
-pub(crate) fn item(text: &str, name: &str) -> Result<Picked, Error> {
+pub fn item(text: &str, name: &str) -> Result<Picked, Error> {
     let wanted = ::symbols::spelled(name);
     let all = items(text);
     match ::symbols::lookup(&all, name) {

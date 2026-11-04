@@ -52,6 +52,17 @@
       }
     ],
     [
+      "(u64, u64)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -300,6 +311,37 @@
       }
     ],
     [
+      "ChangeArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "whole",
+                "Option<bool>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "ChangeFilter",
       {
         "struct": {
@@ -420,6 +462,29 @@
               [
                 "verdicts",
                 "ReviewCounts"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ChangesArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "state",
+                "Option<String>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
               ]
             ]
           }
@@ -720,6 +785,53 @@
       }
     ],
     [
+      "CommitArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "branch",
+                "Option<String>"
+              ],
+              [
+                "from",
+                "Option<String>"
+              ],
+              [
+                "merge",
+                "Option<String>"
+              ],
+              [
+                "files",
+                "Vec<FileArg>"
+              ],
+              [
+                "remove",
+                "Option<Vec<String>>"
+              ],
+              [
+                "message",
+                "String"
+              ],
+              [
+                "base",
+                "Option<String>"
+              ],
+              [
+                "snapshot",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "CommitInfo",
       {
         "struct": {
@@ -902,6 +1014,29 @@
       }
     ],
     [
+      "CopyArg",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "Option<String>"
+              ],
+              [
+                "rev",
+                "Option<String>"
+              ],
+              [
+                "path",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "DeepWalk",
       {
         "struct": {
@@ -983,6 +1118,41 @@
       }
     ],
     [
+      "EditArg",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "replace",
+                "Option<String>"
+              ],
+              [
+                "with",
+                "Option<String>"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "before",
+                "Option<String>"
+              ],
+              [
+                "insert",
+                "Option<String>"
+              ],
+              [
+                "append",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "EntryKind",
       {
         "enum": {
@@ -1054,6 +1224,45 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "FileArg",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "content",
+                "Option<String>"
+              ],
+              [
+                "source",
+                "Option<String>"
+              ],
+              [
+                "executable",
+                "Option<bool>"
+              ],
+              [
+                "edits",
+                "Option<Vec<EditArg>>"
+              ],
+              [
+                "copy",
+                "Option<CopyArg>"
+              ],
+              [
+                "blob",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1274,6 +1483,37 @@
       }
     ],
     [
+      "FindArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "rev",
+                "Option<String>"
+              ],
+              [
+                "prefix",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Foreign",
       {
         "struct": {
@@ -1313,6 +1553,61 @@
               [
                 "offset_minutes",
                 "i16"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "GrepArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "rev",
+                "Option<String>"
+              ],
+              [
+                "pattern",
+                "Option<String>"
+              ],
+              [
+                "patterns",
+                "Option<Vec<String>>"
+              ],
+              [
+                "ignore_case",
+                "Option<bool>"
+              ],
+              [
+                "prefix",
+                "Option<String>"
+              ],
+              [
+                "glob",
+                "Option<String>"
+              ],
+              [
+                "exclude",
+                "Option<String>"
+              ],
+              [
+                "mode",
+                "Option<Mode>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
               ]
             ]
           }
@@ -1630,6 +1925,33 @@
       }
     ],
     [
+      "LogArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "rev",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mergeability",
       {
         "enum": {
@@ -1707,6 +2029,55 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Mode",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Files",
+              "Mode__Files"
+            ],
+            [
+              1,
+              "Count",
+              "Mode__Count"
+            ],
+            [
+              2,
+              "Lines",
+              "Mode__Lines"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Mode__Count",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mode__Files",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Mode__Lines",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -1921,6 +2292,11 @@
               32,
               "ArchiveEndedRooms",
               "Op__ArchiveEndedRooms"
+            ],
+            [
+              33,
+              "Tool",
+              "Op__Tool"
             ]
           ]
         }
@@ -2657,6 +3033,18 @@
       }
     ],
     [
+      "Op__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolOp"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Watch",
       {
         "struct": {
@@ -2668,6 +3056,26 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Option<(u64, u64)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, u64)"
+            ]
+          ]
         }
       }
     ],
@@ -2746,6 +3154,26 @@
               1,
               "Some",
               "Collection"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<CopyArg>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "CopyArg"
             ]
           ]
         }
@@ -2852,6 +3280,26 @@
       }
     ],
     [
+      "Option<Mode>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Mode"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Preview>",
       {
         "enum": {
@@ -2952,6 +3400,26 @@
       }
     ],
     [
+      "Option<Vec<EditArg>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<EditArg>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<Principal>>",
       {
         "enum": {
@@ -2972,6 +3440,46 @@
       }
     ],
     [
+      "Option<Vec<String>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<String>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u64>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u64>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Vec<u8>>",
       {
         "enum": {
@@ -2986,6 +3494,26 @@
               1,
               "Some",
               "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
             ]
           ]
         }
@@ -3740,6 +4268,11 @@
               37,
               "LinkPreview",
               "Query__LinkPreview"
+            ],
+            [
+              38,
+              "Tool",
+              "Query__Tool"
             ]
           ]
         }
@@ -4345,6 +4878,18 @@
       }
     ],
     [
+      "Query__Tool",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToolQuery"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Tree",
       {
         "struct": {
@@ -4407,6 +4952,61 @@
               [
                 "uninteresting",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ReadArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "id",
+                "Option<String>"
+              ],
+              [
+                "rev",
+                "Option<String>"
+              ],
+              [
+                "path",
+                "Option<String>"
+              ],
+              [
+                "offset",
+                "Option<u64>"
+              ],
+              [
+                "length",
+                "Option<u64>"
+              ],
+              [
+                "lines",
+                "Option<(u64, u64)>"
+              ],
+              [
+                "symbol",
+                "Option<String>"
+              ],
+              [
+                "symbols",
+                "Option<bool>"
+              ],
+              [
+                "heading",
+                "Option<String>"
+              ],
+              [
+                "whole",
+                "Option<bool>"
               ]
             ]
           }
@@ -4601,6 +5201,11 @@
               34,
               "LinkPreview",
               "Reply__LinkPreview"
+            ],
+            [
+              35,
+              "Tool",
+              "Reply__Tool"
             ]
           ]
         }
@@ -5193,6 +5798,25 @@
       }
     ],
     [
+      "Reply__Tool",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "json",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Tree",
       {
         "struct": {
@@ -5301,6 +5925,21 @@
       }
     ],
     [
+      "ReposArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "cursor",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -5349,6 +5988,10 @@
               [
                 "ArchiveEndedRooms",
                 "bool"
+              ],
+              [
+                "Tool",
+                "ToolSaid"
               ]
             ]
           }
@@ -5779,6 +6422,290 @@
       }
     ],
     [
+      "ToolOp",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "ChangeOpen",
+              "ToolOp__ChangeOpen"
+            ],
+            [
+              1,
+              "ChangeComment",
+              "ToolOp__ChangeComment"
+            ],
+            [
+              2,
+              "ChangeClose",
+              "ToolOp__ChangeClose"
+            ],
+            [
+              3,
+              "Commit",
+              "ToolOp__Commit"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolOp__ChangeClose",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "number",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__ChangeComment",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "number",
+                "u64"
+              ],
+              [
+                "body",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__ChangeOpen",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "from",
+                "String"
+              ],
+              [
+                "into",
+                "String"
+              ],
+              [
+                "title",
+                "String"
+              ],
+              [
+                "body",
+                "Option<String>"
+              ],
+              [
+                "reviewers",
+                "Option<Vec<u64>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolOp__Commit",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "CommitArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Repos",
+              "ToolQuery__Repos"
+            ],
+            [
+              1,
+              "Log",
+              "ToolQuery__Log"
+            ],
+            [
+              2,
+              "Tree",
+              "ToolQuery__Tree"
+            ],
+            [
+              3,
+              "Read",
+              "ToolQuery__Read"
+            ],
+            [
+              4,
+              "Find",
+              "ToolQuery__Find"
+            ],
+            [
+              5,
+              "Grep",
+              "ToolQuery__Grep"
+            ],
+            [
+              6,
+              "Changes",
+              "ToolQuery__Changes"
+            ],
+            [
+              7,
+              "Change",
+              "ToolQuery__Change"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "ToolQuery__Change",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ChangeArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Changes",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ChangesArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Find",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "FindArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Grep",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "GrepArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Log",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LogArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Read",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ReadArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Repos",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ReposArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolQuery__Tree",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "TreeArgs"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "ToolSaid",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "json",
+                "String"
+              ],
+              [
+                "room",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Train",
       {
         "struct": {
@@ -5791,6 +6718,33 @@
               [
                 "tip",
                 "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TreeArgs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "rev",
+                "Option<String>"
+              ],
+              [
+                "path",
+                "Option<String>"
+              ],
+              [
+                "cursor",
+                "Option<String>"
               ]
             ]
           }
@@ -5942,6 +6896,32 @@
       {
         "sequence": {
           "elements": "DiffLine",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<EditArg>",
+      {
+        "sequence": {
+          "elements": "EditArg",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<FileArg>",
+      {
+        "sequence": {
+          "elements": "FileArg",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -6189,6 +7169,19 @@
       {
         "sequence": {
           "elements": "Vec<u8>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u64>",
+      {
+        "sequence": {
+          "elements": "u64",
           "length_range": {
             "end": 4294967295,
             "start": 0

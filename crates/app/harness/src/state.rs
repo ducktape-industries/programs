@@ -47,7 +47,6 @@ pub const CURRENT: Map<AccountNumber, u64> = Map::new("current/");
 pub const HEIRS: Map<u64, u64> = Map::new("heir/");
 pub const VACATED: Map<(AccountNumber, String), u64> = Map::new("vacated/");
 pub const ALSO: Map<(u64, String), Place> = Map::new("also/");
-pub const OPENERS: Map<(AccountNumber, String), u64> = Map::new("opener/");
 pub const FRAMES: crate::payloads::Payloads<Frame> =
     crate::payloads::Payloads::new("frame-blob/", "frame/");
 pub const HELD: crate::payloads::Payloads<Body> =
@@ -457,7 +456,6 @@ pub fn written(key: &[u8]) -> Option<Written> {
         OPEN_BY_AGENT.key(&()),
         PLACES.key(&()),
         BOUND.key(&()),
-        OPENERS.key(&()),
         crate::external::EXTERNAL_AGENTS.key(&()),
     ];
     for prefix in agents {
@@ -510,7 +508,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     HEIRS.table(),
     VACATED.table(),
     ALSO.table(),
-    OPENERS.table(),
     FRAMES.blob_ids_table(),
     FRAMES.inline_table(),
     HELD.blob_ids_table(),

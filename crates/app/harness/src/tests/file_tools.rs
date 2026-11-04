@@ -1,12 +1,9 @@
 //! Tool files: a TOML file in /shared/tools or in an agent's own tools folder is a tool on the next
 //! model call, checked against the live schemas; one that does not load says why in the system
 //! prompt, and a step refused mid-run says which.
-use ::program::schema::interface;
-use programs::Programs;
 
 use super::forge_tools::{answered, head, refusal, seeded, turn, world as forged};
 use super::*;
-use crate::schema::tests::{code_with, listed};
 
 const MERGE: &str = r#"name = "forge_merge"
 description = "Squash-merge a forge change only at the caller's exact reviewed source and target heads; refuse if either moved."
@@ -46,16 +43,9 @@ as = "found"
 text = "$channel is called $found.channel.channel.name"
 "#;
 
-// `forge_tools::world` with forge's and chat's schemas listed, as their code carries them
+// `forge_tools::world`, whose forge, chat, files and harness schemas are listed as their code carries them
 fn tooled() -> World {
-    let mut world = forged();
-    world.chain.seat::<Programs>(programs::PROGRAM);
-    let codes = [
-        (forge::PROGRAM, code_with(&interface::<forge::Forge>())),
-        (chat::PROGRAM, code_with(&interface::<chat::Chat>())),
-    ];
-    listed(&world.chain, &codes);
-    world
+    forged()
 }
 
 // the tools and the system prompt of the model call open now

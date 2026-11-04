@@ -3,7 +3,7 @@
 //! hits wait until the longest pattern's span is read past it, so they come in line order.
 use std::collections::VecDeque;
 
-use crate::Fold;
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 pub struct Match<At> {
     pub at: At,
@@ -123,4 +123,9 @@ fn folded(fold: Fold, text: &str) -> Option<String> {
         Fold::Exact => None,
         Fold::Ascii => Some(text.to_ascii_lowercase()),
     }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub enum Fold {
+    Exact,
+    Ascii,
 }

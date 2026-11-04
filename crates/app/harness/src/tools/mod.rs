@@ -3,19 +3,15 @@
 //! arrives, how what it showed or did is taken back, and what its stream says, for one that streams.
 mod blob;
 mod chat;
-mod edits;
 pub(crate) mod file;
 pub(crate) mod files;
-mod forge;
 pub(crate) mod gather;
 mod image;
 pub(crate) mod interface;
-mod lines;
 mod network;
 pub(crate) mod prefix;
 mod schedule;
 mod service;
-mod symbols;
 mod thread;
 mod wait;
 
@@ -79,7 +75,7 @@ pub(crate) enum Run {
         then: Following,
     },
     Step {
-        step: String,
+        step: Option<String>,
         writes: Vec<Write>,
         then: Following,
     },
@@ -247,18 +243,6 @@ pub(crate) const CATALOG: &[Entry] = &[
     entry::<chat::Post>(),
     entry::<gather::Gather>(),
     entry::<chat::React>(),
-    entry::<forge::Repos>(),
-    entry::<forge::Log>(),
-    entry::<forge::Tree>(),
-    read_entry::<forge::Read>(),
-    read_entry::<forge::Find>(),
-    read_entry::<forge::Grep>(),
-    entry::<forge::Changes>(),
-    entry::<forge::Change>(),
-    entry::<forge::Commit>(),
-    entry::<forge::ChangeOpen>(),
-    entry::<forge::ChangeComment>(),
-    entry::<forge::ChangeClose>(),
     entry::<network::Accounts>(),
     entry::<network::Account>(),
     entry::<network::Activity>(),
@@ -419,7 +403,7 @@ pub(crate) fn object(properties: Value, required: &[&str]) -> Value {
 
 pub(crate) use store::LISTED;
 
-pub(crate) const WHOLE_UP_TO: u64 = 4096;
+pub(crate) use text_reads::{WHOLE_UP_TO, lines};
 
 pub(crate) fn ahead(ctx: &ExecCtx, blocks: u64) -> Result<u64, Error> {
     let now = ctx.env().height;

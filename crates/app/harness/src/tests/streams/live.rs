@@ -577,7 +577,7 @@ fn forming(chain: &MockChain, thread: u64) -> Option<String> {
 
 #[test]
 fn a_commits_input_grows_in_the_reply_as_the_model_writes_it_and_the_call_is_placed_once_whole() {
-    let world = world();
+    let world = crate::tests::forge_commit::forged(10_000);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let events = events(FORGE_COMMIT);
@@ -597,7 +597,7 @@ fn a_commits_input_grows_in_the_reply_as_the_model_writes_it_and_the_call_is_pla
 
 #[test]
 fn a_call_cut_off_mid_input_is_refused_with_its_input_as_written_and_the_model_is_asked_again() {
-    let world = world();
+    let world = crate::tests::forge_commit::forged(10_000);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let events = events(CUT_OFF);
@@ -676,7 +676,7 @@ fn a_post_that_ran_is_taken_back_when_the_reply_starts_over_though_its_call_keep
 
 #[test]
 fn a_stream_the_node_starts_again_mid_commit_places_its_call_once() {
-    let world = world();
+    let world = crate::tests::forge_commit::forged(10_000);
     let chain = &world.chain;
     let (thread, request) = asked(&world);
     let events = events(FORGE_COMMIT);

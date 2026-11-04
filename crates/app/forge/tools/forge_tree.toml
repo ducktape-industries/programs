@@ -1,0 +1,34 @@
+description = "List a directory of a repository at a branch or commit: each entry's name, object id and kind. forge_read reads a file by its id."
+name = "forge_tree"
+
+[input.cursor]
+description = "the `next` of the previous page, to read the page after it"
+optional = true
+type = "string"
+
+[input.path]
+description = "a directory inside the repository, like src/; its root if omitted"
+optional = true
+type = "string"
+
+[input.repo]
+description = "a repository name, as forge_repos lists them"
+type = "string"
+
+[input.rev]
+description = "a branch (main), a ref (refs/heads/main) or a commit id; the repository's default branch if omitted"
+optional = true
+type = "string"
+
+[returns]
+json = "$forge.tool.json"
+
+[[step]]
+as = "forge"
+query = "forge"
+
+[step.body.tool.tree]
+cursor = "$cursor"
+path = "$path"
+repo = "$repo"
+rev = "$rev"

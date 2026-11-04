@@ -47,6 +47,9 @@ text = "Merged #$number → $merged.merged.oid"
 ```
 
 - `type` is a JSON Schema type: `string`, `integer`, `number`, `boolean`, `object` or `array`.
+- `schema` (a table, optional) carries more of the field's JSON Schema to the model beside its
+  type and description: `schema = { items = { type = "string" } }`, `schema = { minimum = 1 }`.
+  harness checks a value against `type` alone.
 - `optional = true` makes an input optional. A value that is exactly `"$x"` for an optional input
   the call leaves out drops its key from the object holding it; inside other text or a list, an
   absent `$x` fails the call, naming it.
@@ -55,7 +58,9 @@ text = "Merged #$number → $merged.merged.oid"
 - A step's `as` holds a query's reply as `network_query` reads it, or what an op returns as
   `network_call` reads its `returned` (null when it returns nothing). Nothing is unwrapped: the
   variant is part of the path (`$change.change.source_head`).
-- With no `[returns]`, the result is the top-level steps' `as` bindings as JSON.
+- With no `[returns]`, the result is the top-level steps' `as` bindings as JSON. `[returns] json`
+  instead of `text` names a reference to a text that is JSON (forge's `Reply::Tool.json`), and
+  that JSON is the result itself, unwrapped.
 - `answer = "nil"` (top level; `"result"` when left out) makes the tool a nil tool: each call is
   answered at once with a fixed text, never holds a `sync` turn, and only a failure comes back,
   as an input. A result tool's input also offers `detach: true`, which acknowledges that call at
@@ -143,7 +148,9 @@ as = "read"
 A string that is one reference alone (`"$number"`, `"$change.change.source_head"`) becomes that
 value with its own JSON type, so an integer input stays an integer. A reference inside other text is
 written into it (a string as it is, anything else as JSON). A path walks object keys and array
-indexes (`$found.items.0.name`). `$$` is a dollar sign. There are no expressions, conditions or
+indexes (`$found.items.0.name`). `$conversation` is the number of the conversation that calls
+the tool, so a step can name it (forge_change_open's second step binds the change's room to it);
+no input is called `conversation`. `$$` is a dollar sign. There are no expressions, conditions or
 loops: a tool that needs logic belongs in a program (as an op or a query) or a script in the tools
 repo.
 
@@ -172,8 +179,11 @@ the place of, and those reasons.
 ## Running
 
 A call's input is checked against `[input]` before it runs. The file is read again when the call
-runs, so a file changed in between runs as it is now. A query step answers in place; an op step or
+runs, so a file changed in between runs as it is now. A tool whose every step is a query is a read:
+it runs off the block path, as harness's own read tools do. In any other tool a query step answers
+in place; an op step or
 a service step is sent as the agent and the walk goes on from what it returns. A step the program refuses stops the
-tool, and the result names it: `step 2 (op forge): wrong_state: …`. What earlier op steps did stays.
+tool, and the result names it: `step 2 (op forge): wrong_state: …`; in a tool of one query or op
+step, the program's refusal is answered as it is. What earlier op steps did stays.
 
 The code: `crates/app/harness/src/tools/file.rs`; the schema check is `borsh_json::fits`.

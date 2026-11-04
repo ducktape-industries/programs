@@ -1,0 +1,12 @@
+[package]
+name = "text-reads"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+borsh = { workspace = true }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+store = { path = "../../sdk/store" }
+symbols = { path = "../../sdk/symbols" }

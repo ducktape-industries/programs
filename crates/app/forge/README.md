@@ -601,6 +601,38 @@ verdicts are valid; a comment verdict needs body text or line comments. Clients
 validate positions against the displayed endpoint bytes, stage one draft per
 anchor, and preserve drafts on failed submission.
 
+## The forge_* tools
+
+forge answers the forge_* agent tools itself. Their tool files are `crates/app/forge/tools/*.toml`
+(`forge::tool::FILES`), written to `/shared/tools` with each deploy, and each sends one of:
+
+- `Query::Tool(ToolQuery)`: repos, log, tree, read, find, grep, changes, change, with the tool's
+  own arguments (a branch, a full ref or a commit id as text; the head branch where it is
+  omitted). `Reply::Tool { height, json }` is the JSON text the tool shows. A tool file made of
+  queries alone runs off the block path, as a read.
+- `Op::Tool(ToolOp)`: change_open, change_comment and change_close run as the op they make
+  (`ChangeOpen`; `ReviewSubmit` with the verdict Comment pinned to the change's current head;
+  `ChangeClose`) and are judged by that op's needs; commit builds its commit in forge (sources read
+  from files, span edits, copies, a 3-way merge), creates a missing repository and pushes, needing
+  a write of the repository. Each answers `ToolSaid { json, room }`: the JSON text, and the
+  chat room of a change it opened, which forge_change_open's tool file binds to the calling
+  conversation.
+
+`forge_change` keeps change metadata and returns a page of reviews with `next`. `limit` chooses
+the review page size on the first call; the continuation keeps it. Default review history is
+bounded at 4096 serialized-JSON bytes beside the change metadata. A large review body continues
+across calls: `body_offset` and `body_bytes` name the returned UTF-8 slice; append it to the
+preceding partial review. Pass `next` as `cursor` with the same repo and number until null.
+`whole: true` returns the requested review page without this boundary.
+
+`forge_commit` refuses an unresolved merge atomically, pushing nothing. Its message starts with
+a sentence, then one JSON object with a `conflicts` list, then one escaped plain line per
+hunk or nontext conflict. Text hunks name their path and kind (`both-changed`, `add-add`), with
+`base`, `target`, `change` as original-file git unified-diff `{start,count}` ranges (an empty
+side uses the preceding line, `0,0` before the first). Nontext conflicts have only a path and
+`reason` (`binary`, `mode`, `entry-kind`, `deleted`, `too-large`). A resolution in `files` can
+still edit the transient marked merge.
+
 ## Bounds, refusals, and the current host seam
 
 New bounds are `page_size`, `log_walk`, `tree_walk`, `diff_bytes`, `blob_bytes`,

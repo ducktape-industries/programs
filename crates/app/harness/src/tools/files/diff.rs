@@ -6,7 +6,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{entry, named_snapshot, read_all, stat};
-use crate::tools::{Run, Seat, Tool, WHOLE_UP_TO, blob, lines, object, unexpected};
+use crate::tools::{Run, Seat, Tool, WHOLE_UP_TO, blob, lines, object};
 
 #[derive(Deserialize)]
 pub(crate) struct Args {
@@ -18,13 +18,6 @@ pub(crate) struct Args {
 }
 
 pub(crate) struct Diff;
-
-fn forge_bounds(ctx: &ExecCtx) -> Result<forge::Bounds, Error> {
-    match ctx.query(forge::PROGRAM, &forge::Query::Bounds)? {
-        forge::Reply::Bounds { bounds, .. } => Ok(bounds),
-        other => Err(unexpected(forge::PROGRAM, "Bounds", &other)),
-    }
-}
 
 fn size_of(entry: Option<&EntryInfo>) -> u64 {
     match entry.map(|entry| &entry.node) {
@@ -76,7 +69,7 @@ fn patch(text: &str, pick: Option<(u64, u64)>, whole: bool) -> Result<Value, Err
 
 impl Tool for Diff {
     const NAME: &'static str = "files_diff";
-    const DESCRIPTION: &'static str = "Compare one file at two explicit filesystem snapshots. Returns zero-context unified text hunks and each side's metadata; an absent side is an addition or removal. Directories and a path missing from both snapshots are refused, and missing or pruned data is never replaced with the head. Binary contents are reported without a text patch, and so is a side larger than forge's founded blob_bytes (oversize: too large, neither side read) or an edit past forge's founded merge_cost (oversize: too different). A long patch answers its size and line count: read it by diff-line ranges or with whole: true.";
+    const DESCRIPTION: &'static str = "Compare one file at two explicit filesystem snapshots. Returns zero-context unified text hunks and each side's metadata; an absent side is an addition or removal. Directories and a path missing from both snapshots are refused, and missing or pruned data is never replaced with the head. Binary contents are reported without a text patch, and so is a side larger than files' patch side bound (oversize: too large, neither side read) or an edit past its patch cost bound (oversize: too different). A long patch answers its size and line count: read it by diff-line ranges or with whole: true.";
     type Args = Args;
 
     fn schema() -> Value {
@@ -111,7 +104,6 @@ impl Tool for Diff {
                 args.path
             )));
         }
-        let bounds = forge_bounds(ctx)?;
         let mut value = json!({
             "path": args.path,
             "from": blob(&from),
@@ -121,7 +113,7 @@ impl Tool for Diff {
             "changed": before != after,
         });
         let largest_side = size_of(before.as_ref()).max(size_of(after.as_ref()));
-        let too_large = largest_side > bounds.blob_bytes;
+        let too_large = largest_side > files::client::PATCH_SIDE_BYTES;
         if too_large {
             value["oversize"] = json!("too large");
             return Ok(Run::Done(value));
@@ -136,7 +128,7 @@ impl Tool for Diff {
         if binary {
             return Ok(Run::Done(value));
         }
-        let max_cost = usize::try_from(bounds.merge_cost).unwrap_or(usize::MAX);
+        let max_cost = usize::try_from(files::client::PATCH_COST).unwrap_or(usize::MAX);
         let bytes = match gitcore::diff::unified(&old, &new, 0, max_cost) {
             Err(gitcore::Error::CapReached) => {
                 value["oversize"] = json!("too different");
