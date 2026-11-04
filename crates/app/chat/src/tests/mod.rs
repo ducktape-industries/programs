@@ -5,7 +5,11 @@
 use ::program::{Env, Origin, code};
 use ::program::{ExecCtx, MockHost, Program, QueryCtx};
 
-use crate::{Op, PageRequest, PostPolicy, Principal, Query, ReactedBy, Reply, parse_message};
+use crate::message::Status;
+use crate::{
+    KeyRequestState, KeyRow, Op, PageRequest, PostPolicy, Principal, Query, ReactedBy, Reply,
+    parse_message,
+};
 
 mod answers;
 mod asks;
@@ -20,6 +24,7 @@ mod gate;
 mod in_channel;
 mod involved;
 mod joined;
+mod keys;
 mod leases;
 mod linked;
 mod live;

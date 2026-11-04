@@ -323,7 +323,7 @@ pub(crate) fn presses<V: 'static>(
         move |view: &mut V, tag: &str, window: &mut Window, cx: &mut Context<V>| {
             // a finger's 📎 leaves the keys off the field: the picker's sheet comes up where the
             // keyboard would
-            if tag != "attach" || !window.touch() {
+            if !matches!(tag, "attach" | "secret") || !window.touch() {
                 window.focus(editor.clone());
             }
             handle(view, Event::Action(tag.to_owned()), window, cx);
@@ -496,6 +496,8 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     cancel: Option<Click>,
     editable: bool,
     offers_channel: bool,
+    // the lock that asks for a secret: a room's own composer, outside a sealed room
+    secrets: bool,
     choices: &[MentionChoice],
     pane: Option<Place>,
     rem: f32,
@@ -568,7 +570,27 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         .gap(px(2.));
     if attaches {
         let attach = press(editable, "attach".into(), &editor_id, &handle, cx);
-        toolbar = toolbar.child(attach_control(key, attach, cx.global::<Theme>()));
+        let theme = cx.global::<Theme>();
+        toolbar = toolbar.child(tool_control(
+            key,
+            "attach",
+            "paperclip",
+            words::ATTACH,
+            attach,
+            theme,
+        ));
+    }
+    if secrets {
+        let secret = press(editable, "secret".into(), &editor_id, &handle, cx);
+        let theme = cx.global::<Theme>();
+        toolbar = toolbar.child(tool_control(
+            key,
+            "secret",
+            "lock",
+            words::ASK_SECRET,
+            secret,
+            theme,
+        ));
     }
     let selects = !draft.field.selection().is_empty();
     let formats = (selects & draft.note.is_empty()).then(|| {
@@ -749,20 +771,27 @@ pub(crate) fn dropped<V: 'static>(
     })
 }
 
-// The toolbar's way to the host's picker.
-fn attach_control(key: &str, on_click: Option<Click>, theme: &Theme) -> Stateful<Div> {
+// A toolbar control that hands the view `tag`: the host's picker, the ask for a secret.
+fn tool_control(
+    key: &str,
+    tag: &str,
+    glyph: &str,
+    label: &'static str,
+    on_click: Option<Click>,
+    theme: &Theme,
+) -> Stateful<Div> {
     let theme = *theme;
     let mut control = div()
-        .id(ElementId::Name(format!("{key}/attach").into()))
+        .id(ElementId::Name(format!("{key}/{tag}").into()))
         .role(Role::Button)
-        .aria_label(words::ATTACH)
+        .aria_label(label)
         .aria_disabled(on_click.is_none())
         .flex()
         .items_center()
         .justify_center()
         .size(design::size::CONTROL)
         .text_color(theme.muted)
-        .child(design::icon("paperclip", design::text::BODY));
+        .child(design::icon(glyph, design::text::BODY));
     if let Some(on_click) = on_click {
         control = control
             .hover(move |style| style.bg(theme.surface_raised).text_color(theme.foreground))

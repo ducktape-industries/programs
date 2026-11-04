@@ -68,7 +68,10 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::RenameChannel { channel_id, .. }
         | Op::SetPostPolicy { channel_id, .. }
         | Op::Link { channel_id, .. }
-        | Op::FromPeer { channel_id, .. } => (channel_id, Takes::Never),
+        | Op::FromPeer { channel_id, .. }
+        | Op::RequestKey { channel_id, .. }
+        | Op::AnswerKey { channel_id, .. }
+        | Op::WithdrawKeyRequest { channel_id, .. } => (channel_id, Takes::Never),
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }

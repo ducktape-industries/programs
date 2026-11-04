@@ -103,6 +103,7 @@ pub const WRAPS: Map<(ChannelId, [u8; 32], u64), Wrapping> = Map::new("wrap/");
 pub const WRAPS_BY_EPOCH: Map<(ChannelId, u64, [u8; 32]), AccountNumber> =
     Map::new("wrap-by-epoch/");
 pub const SEALED_BODIES: Map<(ChannelId, Seq), Body> = Map::new("sealed-body/");
+pub const KEYS: Map<(ChannelId, Seq), crate::KeyRow> = Map::new("key-delivery/");
 pub const EMOJIS: Map<String, Owned<Emoji>> = Map::new("emoji/");
 pub const ATTACHED: Map<(String, [u8; 32], ChannelId, Seq), BlobId> = Map::new("attached/");
 pub const ROOM_NAMES: Item<Vec<String>> = Item::new("room-names");
@@ -154,6 +155,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     ROOM_NAMES.table(),
     SAVED_AT.table(),
     ANSWERS.table(),
+    KEYS.table(),
 ];
 
 // A message as chat keeps it: the [`MsgRow`] a read answers, less what a

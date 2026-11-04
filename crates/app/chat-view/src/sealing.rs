@@ -281,7 +281,7 @@ fn said(refusal: Error) -> Option<String> {
     design::failure(&Err(refusal))
 }
 
-async fn random(host: &Host, n: usize) -> Result<Vec<u8>, Error> {
+pub(crate) async fn random(host: &Host, n: usize) -> Result<Vec<u8>, Error> {
     let drawn = host.ask::<HostRandom>(n as u32).await?;
     match drawn.len() == n {
         true => Ok(drawn),

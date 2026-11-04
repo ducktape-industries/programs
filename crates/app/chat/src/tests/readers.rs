@@ -125,6 +125,10 @@ fn reads_of(id: &str) -> Vec<Query> {
             channel_id: room(),
             page: PageRequest::every(),
         },
+        Query::Keys {
+            channel_id: room(),
+            seqs: vec![1],
+        },
         Query::TextSearch {
             text: "plan".into(),
             viewer: vec![],

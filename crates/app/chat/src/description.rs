@@ -156,6 +156,23 @@ pub fn describe(op: &Op) -> Description {
             channel_id,
             vec![seq(at)],
         ),
+        Op::RequestKey {
+            channel_id, label, ..
+        } => (
+            "Ask for a key",
+            channel_id,
+            vec![field("key", Value::text(label))],
+        ),
+        Op::AnswerKey {
+            channel_id,
+            request: at,
+            ..
+        } => ("Answer a key request", channel_id, vec![seq(at)]),
+        Op::WithdrawKeyRequest {
+            channel_id,
+            request: at,
+            ..
+        } => ("Withdraw a key request", channel_id, vec![seq(at)]),
         Op::SetMembership {
             channel_id,
             principal: who,

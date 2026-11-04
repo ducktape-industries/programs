@@ -272,6 +272,23 @@ impl Program for Chat {
                 seq,
                 saved,
             } => crate::saved::save(ctx, ctx.sender_account()?, channel_id, seq, saved),
+            Op::RequestKey {
+                channel_id,
+                message_id,
+                label,
+                recipient,
+            } => crate::keys::request(ctx, &sender, channel_id, message_id, label, recipient),
+            Op::AnswerKey {
+                channel_id,
+                request,
+                message_id,
+                sealed,
+            } => crate::keys::answer(ctx, &sender, channel_id, request, message_id, sealed),
+            Op::WithdrawKeyRequest {
+                channel_id,
+                request,
+                message_id,
+            } => crate::keys::withdraw(ctx, &sender, channel_id, request, message_id),
             Op::CreateForeignDm { counterpart, name } => {
                 open_foreign_dm(ctx, &sender, counterpart, name)
             }
@@ -577,6 +594,11 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
         } => {
             let seqs = crate::saved::saved_in(ctx, reader, account, channel_id, &page)?;
             (Reply::SavedIn(seqs), vec![])
+        }
+        Query::Keys { channel_id, seqs } => {
+            reader.room(ctx, &channel_id)?;
+            let rows = crate::keys::keys(ctx, &channel_id, &seqs)?;
+            (Reply::Keys(rows), vec![])
         }
         Query::MemberCounts { channel_ids } => {
             let mut counts = Vec::new();

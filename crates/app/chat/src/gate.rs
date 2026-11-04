@@ -30,6 +30,11 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
             channel_id, seq, ..
         } => vec![Need::write(message_key(channel_id, *seq))],
         Op::DeleteMessage { channel_id, seq } => vec![Need::delete(message_key(channel_id, *seq))],
+        Op::WithdrawKeyRequest {
+            channel_id,
+            request,
+            ..
+        } => vec![Need::write(message_key(channel_id, *request))],
         Op::CreateChannel { .. }
         | Op::CreateChannelWithMeta { .. }
         | Op::CreateDmChannel { .. }
@@ -72,7 +77,9 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::CreateChannelInviting { .. }
         | Op::JoinEveryone { .. }
         | Op::UnjoinUninvolved { .. }
-        | Op::UnjoinRevoked { .. } => Vec::new(),
+        | Op::UnjoinRevoked { .. }
+        | Op::RequestKey { .. }
+        | Op::AnswerKey { .. } => Vec::new(),
     })
 }
 

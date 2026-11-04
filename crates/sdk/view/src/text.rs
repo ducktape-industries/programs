@@ -123,6 +123,12 @@ impl TextField {
         self.0.borrow().text.clone()
     }
 
+    /// A field that shares nothing with this one, holding its state as it is now: what a memo's
+    /// deps keep of a field the memo draws, since a clone is the same field.
+    pub fn snapshot(&self) -> TextField {
+        Self(Rc::new(RefCell::new(self.0.borrow().clone())))
+    }
+
     pub(crate) fn state(&self) -> Ref<'_, State> {
         self.0.borrow()
     }

@@ -42,6 +42,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 gif = "0.14"
 # sealed DMs: device keys, wraps and bodies (J-389)
 seal = { path = "../../lib/seal" }
+# a secret asked for in a room: the asker's one-time recipient and the age file answered to it
+delivery = { workspace = true }
 # who can edit a room or a message: ownership's answers, in policy-view's words
 ownership = { path = "../../system/ownership" }
 policy-view = { path = "../../sdk/policy-view" }

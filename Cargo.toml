@@ -69,6 +69,9 @@ fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27
 state = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
 node = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
+# ---- age ephemeral delivery (J-840): a one-time X25519 recipient, a value sealed to it as an age
+# v1 file, and the accept that opens it; pinned at core#642's merge until core's other pins move
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "cfac359431d61ee30961191968fa73af2880a454" }
 
 # ---- external
 commonware-codec = { version = "2026.9.0", default-features = false }
