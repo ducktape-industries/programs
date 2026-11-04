@@ -210,6 +210,8 @@ pub enum Op {
         reporter: Principal,
         required: bool,
     },
+    #[tool_op(description = "One-time backfill for changes that ended before forge archived a change's room as it merged or closed: reads the next limit changes after where forge's own walk stopped and archives the room of each merged or closed one that chat still holds open, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may; a room already archived is left as it is. Returns whether the walk goes on.", returns = bool, example = crate::examples::archive_ended_rooms)]
+    ArchiveEndedRooms { limit: u64 },
 }
 
 impl Op {
@@ -235,9 +237,11 @@ impl Op {
             | Op::SetTrain { repo, .. }
             | Op::Archive { repo, .. }
             | Op::Dispatch { repo, .. } => Some(repo),
-            Op::Watch { .. } | Op::AdoptOwners { .. } | Op::Migrate { .. } | Op::Collect { .. } => {
-                None
-            }
+            Op::Watch { .. }
+            | Op::AdoptOwners { .. }
+            | Op::Migrate { .. }
+            | Op::Collect { .. }
+            | Op::ArchiveEndedRooms { .. } => None,
         }
     }
 }

@@ -1,6 +1,6 @@
-//! Every user joined to each room open to every poster and not archived, and each room's owner
-//! to its own, a page a block from where chat's own walk stopped, once; every non-direct room's
-//! seats counted: for a network whose rooms were heard before a seat was a join.
+//! Every user joined to each unarchived room open to every poster and not listed only for the
+//! involved, each unarchived room's owner to its own, every non-direct room's seats counted; a
+//! page a block from where chat's walk stopped, once: for rooms heard before a seat was a join.
 use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
 
 use abi::role::identity::{Kind, Query, Reply};
@@ -32,7 +32,8 @@ pub(crate) fn join_everyone(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         if joins {
             crate::ops::seat(ctx, id, room.owner.clone())?;
         }
-        let joins_everyone = joins && !room.members_only();
+        let open = joins && !room.members_only();
+        let joins_everyone = open && !crate::ops::lists_for_involved(ctx, id)?;
         if joins_everyone {
             for &account in &users {
                 crate::ops::seat(ctx, id, Principal::Account(account))?;

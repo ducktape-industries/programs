@@ -198,6 +198,10 @@ pub(crate) fn migrate() -> Op {
     }
 }
 
+pub(crate) fn archive_ended_rooms() -> Op {
+    Op::ArchiveEndedRooms { limit: 100 }
+}
+
 pub(crate) fn collect() -> Op {
     Op::Collect {
         step: CollectStep::Mark { limit: 2000 },

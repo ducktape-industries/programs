@@ -170,3 +170,54 @@ fn join_everyone_seats_each_user_in_each_open_unarchived_room_walking_on_from_wh
         "a run after the last does nothing"
     );
 }
+
+fn held_by(chat: &Chat, holder: &Principal) {
+    let holder = holder.account().expect("an account holds the name");
+    chat.store.borrow_mut().siblings.insert(
+        ::program::MockHost::role(abi::role::PROGRAMS),
+        Box::new(move |_: ::program::Env, _: &[u8]| {
+            let holder = Some(programs::Holder::Accounts(vec![holder]));
+            Ok(abi::encode(&programs::Reply::Owner { height: 0, holder }))
+        }),
+    );
+}
+
+#[test]
+fn rooms_listed_for_the_involved_stay_theirs_and_unjoin_takes_back_who_never_took_part() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    let listed = Op::SetChannelMeta {
+        channel_id: "general".into(),
+        key: crate::LISTED.into(),
+        value: crate::INVOLVED.into(),
+    };
+    chat.ok(&ADA, listed);
+    chat.ok(&ADA, Op::JoinEveryone { limit: 10 });
+    assert_eq!(
+        seats(&chat, "general"),
+        [ADA],
+        "a room listed for the involved is left as it is"
+    );
+    chat.ok(&BO, join("general", true));
+    chat.post(&CY, "m1", "here", None);
+    chat.post(&ADA, "m2", "<@4> look", Some(1));
+    chat.post(&ADA, "m3", "<@5> asked here", None);
+    held_by(&chat, &ADA);
+    let unjoin = Op::UnjoinUninvolved {
+        since: 0,
+        until: u64::MAX,
+        limit: 10,
+    };
+    assert_eq!(chat.refused(&BO, unjoin.clone()), code::UNAUTHORIZED);
+    chat.ok(&ADA, unjoin.clone());
+    let left = seats(&chat, "general");
+    assert!(!left.contains(&BO), "joined and never took part: {left:?}");
+    for kept in [ADA, CY, Principal::Account(4), Principal::Account(5)] {
+        assert!(left.contains(&kept), "{kept:?} took part: {left:?}");
+    }
+    chat.ok(&BO, join("general", true));
+    chat.ok(&ADA, unjoin);
+    assert!(
+        seats(&chat, "general").contains(&BO),
+        "a run after the last does nothing"
+    );
+}

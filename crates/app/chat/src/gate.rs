@@ -70,7 +70,8 @@ pub(crate) fn needs(ctx: &QueryCtx, op: &Op) -> Result<Vec<Need>, Error> {
         | Op::SaveMessage { .. }
         | Op::Join { .. }
         | Op::CreateChannelInviting { .. }
-        | Op::JoinEveryone { .. } => Vec::new(),
+        | Op::JoinEveryone { .. }
+        | Op::UnjoinUninvolved { .. } => Vec::new(),
     })
 }
 

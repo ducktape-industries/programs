@@ -256,6 +256,11 @@ impl Program for Chat {
                 invited,
             ),
             Op::JoinEveryone { limit } => crate::joined::join_everyone(ctx, limit),
+            Op::UnjoinUninvolved {
+                since,
+                until,
+                limit,
+            } => crate::unjoined::unjoin_uninvolved(ctx, since, until, limit),
             Op::SetRoomNames { patterns } => crate::room_names::set(ctx, patterns),
             Op::SaveMessage {
                 channel_id,

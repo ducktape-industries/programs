@@ -304,6 +304,13 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
+        Op::UnjoinUninvolved { .. } => {
+            return Description {
+                title: "Take back the seats JoinEveryone took in rooms listed for the involved"
+                    .to_owned(),
+                fields: vec![],
+            };
+        }
         Op::FillPostedIn { .. } => {
             return Description {
                 title: "List the rooms accounts wrote in before chat kept that list".to_owned(),

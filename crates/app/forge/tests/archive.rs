@@ -197,3 +197,18 @@ fn a_change_room_opens_under_pr_and_an_old_name_takes_it_at_the_next_notice() {
     assert_eq!(channel(&sandbox, n).unwrap().name, named);
     assert_eq!(pending(&sandbox), (0, 0));
 }
+
+#[test]
+fn an_ended_change_whose_room_stayed_open_has_it_archived_by_the_one_walk() {
+    let (sandbox, _, _) = seeded();
+    let n = opened(&sandbox);
+    act(&sandbox, WRITER, &close(n)).unwrap();
+    rewrite(&sandbox, n, |row| row.archived = false);
+    let walk = Op::ArchiveEndedRooms { limit: 10 };
+    let goes_on: bool = abi::decode(&act(&sandbox, WRITER, &walk).unwrap()).unwrap();
+    assert!(!goes_on, "one page held every change");
+    assert!(archived(&sandbox, n));
+    rewrite(&sandbox, n, |row| row.archived = false);
+    act(&sandbox, WRITER, &walk).unwrap();
+    assert!(!archived(&sandbox, n), "a run after the last does nothing");
+}

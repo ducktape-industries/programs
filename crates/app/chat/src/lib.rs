@@ -48,6 +48,7 @@ mod mentions;
 pub mod message;
 pub mod notice;
 pub mod open_asks;
+mod unjoined;
 pub use open_asks::AskPlace;
 pub mod read;
 pub use read::{ReadCount, ReadPosition, UnreadPlace};
@@ -393,8 +394,10 @@ pub enum Op {
         meta: BTreeMap<String, String>,
         invited: Vec<Principal>,
     },
-    #[tool_op(description = "Join every user account (identity's Kind User; agents join where they post or listen) to each room open to every poster, and each room's owner to its own, leaving archived and direct rooms unjoined, and count every non-direct room's seats for MemberCounts: the next limit rooms after where chat's own walk stopped, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::join_everyone)]
+    #[tool_op(description = "Join every user account (identity's Kind User; agents join where they post or listen) to each room open to every poster, and each room's owner to its own, leaving archived and direct rooms unjoined and seating no one but the owner in a room whose meta says listed = involved, and count every non-direct room's seats for MemberCounts: the next limit rooms after where chat's own walk stopped, walking on by itself, a run a block, until the last, which marks it done: a run after that does nothing. Anyone may. Returns whether the walk goes on.", returns = bool, example = examples::join_everyone)]
     JoinEveryone { limit: u64 },
+    #[tool_op(description = "Take back the seats JoinEveryone took in rooms whose meta says listed = involved, open to every poster and not archived: each seat taken in a block since..=until, of an account that never wrote in the room's timeline or a thread there, was never mentioned in its threads nor in any of its messages posted since since, does not own it and does not listen to it. Its first run is the validators' vote's or chat's name holder's and fixes since and until; it then walks on by itself from chat's own cursor, a run a block, until the last, which marks it done: a run after that does nothing. Returns whether the walk goes on.", returns = bool, example = examples::unjoin_uninvolved)]
+    UnjoinUninvolved { since: u64, until: u64, limit: u64 },
 }
 
 /// A read. `viewer` is the reader's principals: they decide
@@ -1508,6 +1511,7 @@ fn op_variants_only_append() {
             "Join",
             "CreateChannelInviting",
             "JoinEveryone",
+            "UnjoinUninvolved",
         ]
     );
 }

@@ -64,6 +64,16 @@ pub enum JoinWalk {
     Done,
 }
 
+pub const UNJOINED: Item<Unjoin> = Item::new("unjoined-uninvolved");
+
+#[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
+pub struct Unjoin {
+    pub since: u64,
+    pub until: u64,
+    pub after: Option<Vec<u8>>,
+    pub done: bool,
+}
+
 // each principal's first mention in each thread's replies (its root says its own):
 // `(channel, root, principal)` → the seq of the reply that mentioned it
 pub const MENTIONED: Map<(ChannelId, Seq, Principal), Seq> = Map::new("mentioned/");
@@ -121,6 +131,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     POSTED.table(),
     POSTED_IN_FILLED.table(),
     JOINED_EVERYONE.table(),
+    UNJOINED.table(),
     MENTIONED.table(),
     OPEN_ASKS.table(),
     ASK_THREADS.table(),

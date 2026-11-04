@@ -307,6 +307,20 @@ pub fn archive(ctx: &ExecCtx, repo: &str, change: &Change) {
     ARCHIVING.put(ctx, &id.seq, &(repo.to_owned(), change.n));
 }
 
+pub fn archive_if_open(ctx: &ExecCtx, repo: &str, change: &Change) -> Result<(), Error> {
+    let query = Query::Channel {
+        channel_id: change.channel.clone(),
+    };
+    let open = match ctx.query::<Query, Reply>(chat::PROGRAM, &query)? {
+        Reply::Channel(info) => info.is_some_and(|info| !info.channel.archived),
+        other => return Err(unexpected_reply(chat::PROGRAM, "Channel", &other)),
+    };
+    if open {
+        archive(ctx, repo, change);
+    }
+    Ok(())
+}
+
 pub fn replied(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Result<(), Error> {
     if LOGGING.has(ctx, &id.seq) {
         LOGGING.remove(ctx, &id.seq);

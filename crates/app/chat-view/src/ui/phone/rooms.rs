@@ -34,11 +34,6 @@ pub(super) fn screen(
         chat.begin_create();
         cx.notify();
     });
-    let browse = cx.listener(|chat, _: &ClickEvent, window, cx| {
-        chat.begin_browse(cx);
-        window.focus(crate::ui::browse::FIELD);
-        cx.notify();
-    });
     let reader = chat.my_account().and_then(|me| chat.faces.of(me, cx));
     let page = design::page(
         "chat-rooms-page",
@@ -62,14 +57,6 @@ pub(super) fn screen(
         ladder,
         theme,
         create,
-    ))
-    .trailing(design::icon_button(
-        "chat-rooms-browse",
-        design::icon("compass", ladder.icon),
-        words::BROWSE_CHANNELS,
-        ladder,
-        theme,
-        browse,
     ))
     .trailing(crate::folds::gear("chat-rooms-settings", ladder, theme, cx));
     if !chat.session.connected && chat.session_heard {
@@ -167,7 +154,8 @@ fn rooms(chat: &Chat, cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) ->
         .on_mouse_up(MouseButton::Left, land)
         .child(
             design::section_head("chat-rooms-channels-head", words::CHANNELS, ladder, theme)
-                .children(count(list.channels.len())),
+                .children(count(list.channels.len()))
+                .child(browse_channels(cx, theme, ladder)),
         )
         .children(mine)
         .when(loading, |rooms| {
@@ -196,6 +184,22 @@ fn rows(
             Line::Folder(folder) => folder_row(chat, &folder, cx, theme, ladder),
         })
         .collect()
+}
+
+fn browse_channels(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> impl IntoElement {
+    let open = cx.listener(|chat, _: &ClickEvent, window, cx| {
+        chat.begin_browse(cx);
+        window.focus(crate::ui::browse::FIELD);
+        cx.notify();
+    });
+    design::icon_button(
+        "chat-rooms-browse",
+        design::icon("compass", ladder.icon),
+        words::BROWSE_CHANNELS,
+        ladder,
+        theme,
+        open,
+    )
 }
 
 fn new_message(cx: &mut Context<Chat>, theme: &Theme, ladder: &Ladder) -> impl IntoElement {

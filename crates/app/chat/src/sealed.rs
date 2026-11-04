@@ -87,7 +87,8 @@ fn in_room(op: &Op) -> Option<(&str, Takes<'_>)> {
         | Op::FillAnswered { .. }
         | Op::SetRoomNames { .. }
         | Op::CreateChannelInviting { .. }
-        | Op::JoinEveryone { .. } => return None,
+        | Op::JoinEveryone { .. }
+        | Op::UnjoinUninvolved { .. } => return None,
     };
     Some((channel_id.as_str(), takes))
 }

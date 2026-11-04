@@ -278,7 +278,11 @@ fn count_seats(ctx: &ExecCtx, id: &str, change: fn(u64) -> u64) -> Result<(), Er
     Ok(())
 }
 
-fn unseat(ctx: &ExecCtx, channel: &ChannelRow, principal: Principal) -> Result<(), Error> {
+pub(crate) fn unseat(
+    ctx: &ExecCtx,
+    channel: &ChannelRow,
+    principal: Principal,
+) -> Result<(), Error> {
     let key = (channel.id.clone(), principal.clone());
     if MEMBERS.has(ctx, &key) {
         MEMBERS.remove(ctx, &key);
@@ -305,10 +309,14 @@ fn join_by_posting(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
     }
 }
 
-fn seat_involved(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
-    let meta = CHANNEL_META.get(ctx, &row.channel_id)?.unwrap_or_default();
+pub(crate) fn lists_for_involved(ctx: &ExecCtx, id: &str) -> Result<bool, Error> {
+    let meta = CHANNEL_META.get(ctx, &id.to_owned())?.unwrap_or_default();
     let listed = meta.get(crate::LISTED);
-    let involved = listed.is_some_and(|listed| listed == crate::INVOLVED);
+    Ok(listed.is_some_and(|listed| listed == crate::INVOLVED))
+}
+
+fn seat_involved(ctx: &ExecCtx, row: &MsgRow) -> Result<(), Error> {
+    let involved = lists_for_involved(ctx, &row.channel_id)?;
     let open_to_every_poster = !channel(ctx, &row.channel_id)?.members_only();
     let seats_who_takes_part = involved && open_to_every_poster;
     if !seats_who_takes_part {

@@ -36,6 +36,7 @@ mod conflicts;
 mod description;
 mod diffs;
 mod discussion;
+mod ended;
 mod examples;
 mod involved;
 mod links;
@@ -106,6 +107,7 @@ fn op_variants_only_append() {
             "RequireReview",
             "Collect",
             "RequireStatus",
+            "ArchiveEndedRooms",
         ]
     );
 }

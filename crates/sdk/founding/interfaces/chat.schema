@@ -1574,6 +1574,11 @@
               59,
               "JoinEveryone",
               "Op__JoinEveryone"
+            ],
+            [
+              60,
+              "UnjoinUninvolved",
+              "Op__UnjoinUninvolved"
             ]
           ]
         }
@@ -2617,6 +2622,29 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__UnjoinUninvolved",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "until",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -5792,6 +5820,10 @@
               [
                 "JoinEveryone",
                 "bool"
+              ],
+              [
+                "UnjoinUninvolved",
+                "bool"
               ]
             ]
           }
@@ -6307,6 +6339,10 @@
                 "JoinWalk"
               ],
               [
+                "unjoined-uninvolved",
+                "Unjoin"
+              ],
+              [
                 "mentioned/",
                 "u64"
               ],
@@ -6385,6 +6421,33 @@
               [
                 "answers/",
                 "Answered"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Unjoin",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "until",
+                "u64"
+              ],
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "done",
+                "bool"
               ]
             ]
           }

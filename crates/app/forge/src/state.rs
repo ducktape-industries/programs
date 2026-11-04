@@ -33,6 +33,14 @@ pub const NUMBERS: Map<String, u64> = Map::new("n/");
 pub const CHANGES: Map<(String, u64), Change> = Map::new("c/");
 pub type ChangeHeads = (Option<String>, Option<String>);
 pub const CLOSED_HEADS: Map<(String, u64), ChangeHeads> = Map::new("closed-heads/");
+pub const ENDED_ROOMS: Item<EndedRooms> = Item::new("ended-rooms");
+
+#[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq, Eq)]
+pub enum EndedRooms {
+    After(Vec<u8>),
+    Done,
+}
+
 pub const INITIAL_REF_TARGETS: Map<(String, Vec<u8>), Option<Vec<u8>>> =
     Map::new("initial-ref-targets/");
 /// Reviews by repository, change number and review id.

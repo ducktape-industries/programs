@@ -222,6 +222,9 @@ impl Program for Forge {
             } => crate::watchers::dispatch(ctx, actor, &repo, event_type, payload, &at)
                 .map(|()| None),
             Op::Collect { step } => crate::collect::collect(ctx, step).map(|()| None),
+            Op::ArchiveEndedRooms { limit } => {
+                crate::ended::archive_ended_rooms(ctx, limit).map(|()| None)
+            }
         }?;
         if let Some(repo) = &governed {
             crate::state::kept(ctx, repo, changes_settings)?;

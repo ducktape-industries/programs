@@ -15,8 +15,8 @@ NOTIFIER (`notifier.rs`) alone, in place of the view.
   room decides nothing there, and no "N more" row
   holds the rest: a folder (`jobs/`, `pr/`, …) is drawn once, with every
   listed room its name files there. Archived rooms leave both lists. While
-  `Seated` is refused nothing is hidden. Browse channels (the sidebar's compass,
-  the phone's rooms page; `ui/browse.rs`, `joining.rs`) lists every channel open
+  `Seated` is refused nothing is hidden. Browse channels (the compass on the
+  sidebar and on the phone's Channels heading; `ui/browse.rs`, `joining.rs`) lists every channel open
   to every poster that is not archived, found by name, with how many joined it
   (`MemberCounts`) and Join or Joined; its name opens it to read before joining.
   An open room the reader reads without having joined shows Join in its header

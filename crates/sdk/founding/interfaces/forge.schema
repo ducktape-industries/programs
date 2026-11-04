@@ -1916,6 +1916,11 @@
               31,
               "RequireStatus",
               "Op__RequireStatus"
+            ],
+            [
+              32,
+              "ArchiveEndedRooms",
+              "Op__ArchiveEndedRooms"
             ]
           ]
         }
@@ -2103,6 +2108,21 @@
               [
                 "archived",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__ArchiveEndedRooms",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -5164,6 +5184,10 @@
               [
                 "Collect",
                 "Collection"
+              ],
+              [
+                "ArchiveEndedRooms",
+                "bool"
               ]
             ]
           }
