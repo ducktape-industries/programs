@@ -8,7 +8,7 @@ new = { type = "string", description = "the text that takes its place" }
 all = { type = "boolean", description = "replace every occurrence", optional = true }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/v1/edit"
 body = { path = "$path", old = "$old", new = "$new", all = "$all" }
 as = "edited"

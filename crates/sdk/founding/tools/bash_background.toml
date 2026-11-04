@@ -5,7 +5,7 @@ description = "Start a shell command (bash -c) on the computer that runs on in t
 command = { type = "string", description = "the shell text, run with bash -c" }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/v1/bash"
 body = { command = "$command", background = true }
 as = "started"

@@ -1,0 +1,21 @@
+[package]
+name = "model-endpoint"
+version.workspace = true
+edition.workspace = true
+
+# A model service's endpoint wasm: no state, no ops of its own. `program` adds
+# its wasm exports (`program::export_awaiting!`), which only its wasm build
+# turns on.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+program = []
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+model-wire = { path = "../../lib/model-wire" }
+program = { path = "../../sdk/program" }
+serde = { workspace = true }
+serde_json = { workspace = true }

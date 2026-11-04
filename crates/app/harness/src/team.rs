@@ -49,6 +49,8 @@ pub const LOCAL_TOOLS: [(&str, &str); 8] = [
     ),
 ];
 
+pub const LOCAL_SERVICE: &str = "harness-extension-local";
+
 pub const MAX_TOKENS: u32 = 32000;
 
 pub fn path(name: &str) -> String {
@@ -95,5 +97,16 @@ mod tests {
         }
         assert_eq!(path("chief"), "/shared/agents/chief/agent.md");
         assert_eq!(tool_path("tech", "bash"), "/home/tech/tools/bash.toml");
+    }
+
+    #[test]
+    fn each_local_tool_calls_the_local_service() {
+        let calls = format!("service = \"{LOCAL_SERVICE}\"");
+        for (tool, text) in LOCAL_TOOLS {
+            assert!(
+                text.contains(&calls),
+                "{tool} does not call {LOCAL_SERVICE}"
+            );
+        }
     }
 }

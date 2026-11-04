@@ -169,6 +169,16 @@
               5,
               "Process",
               "Capability__Process"
+            ],
+            [
+              6,
+              "Secrets",
+              "Capability__Secrets"
+            ],
+            [
+              7,
+              "Workdir",
+              "Capability__Workdir"
             ]
           ]
         }
@@ -207,6 +217,14 @@
       }
     ],
     [
+      "Capability__Secrets",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Capability__Stream",
       {
         "struct": {
@@ -216,6 +234,14 @@
     ],
     [
       "Capability__Submit",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Capability__Workdir",
       {
         "struct": {
           "fields": "empty"

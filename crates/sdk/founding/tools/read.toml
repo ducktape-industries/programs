@@ -8,7 +8,7 @@ limit = { type = "integer", description = "how many lines to read", optional = t
 pages = { type = "integer", description = "a PDF's page to draw as an image, counted from 1", optional = true }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/v1/read"
 body = { path = "$path", offset = "$offset", limit = "$limit", pages = "$pages" }
 as = "read"

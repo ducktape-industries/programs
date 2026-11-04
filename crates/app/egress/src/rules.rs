@@ -360,6 +360,8 @@ pub(crate) fn bit(capability: &Capability) -> u32 {
         Capability::Chain => 1 << 3,
         Capability::Submit => 1 << 4,
         Capability::Process => 1 << 5,
+        Capability::Secrets => 1 << 6,
+        Capability::Workdir => 1 << 7,
     }
 }
 

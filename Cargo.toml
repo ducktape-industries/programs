@@ -18,6 +18,9 @@
 #                   rules always, the wasm exports behind the `program`
 #                   feature), chat-view and forge-view (which link their
 #                   program crate with the feature off) and the system views
+#   crates/endpoint/ endpoint wasms egress runs on a serving node for a service
+#                   (no state, no ops, not founded): model-endpoint and
+#                   harness-extension-local
 #   crates/lib/     libraries a program links: gitcore (git objects, packs,
 #                   walks, diffs, the wire's server side), borsh-json (a
 #                   program's values as JSON by the borsh schema it carries),
@@ -39,6 +42,7 @@ members = [
     "crates/sdk/*",
     "crates/system/*",
     "crates/app/*",
+    "crates/endpoint/*",
     "crates/lib/*",
 ]
 # Third-party crates taken whole (crates/vendor/<crate>/README.ducktape.md
@@ -56,22 +60,22 @@ gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 
 # ---- the kernel ABI a program and the host share: ducktape's own
 # `crates/kernel/abi`, at the rev the host below is pinned to
-abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
+abi = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
 
 # ---- the blobs contract the blobs program records and the programs that read
 # held blobs ask it by; the host the founding suite runs the boot set on and
 # the key schemes it signs with, and the probe fixture it seats
 # (dev-dependencies only)
-host = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
-blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
-keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
-fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
-state = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
-node = { git = "duck://duckpond-725bcad1/forge/core", rev = "5463ca72c27295d9a1bb1d51d2f689c02a4c3fcd" }
+host = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
+blob = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
+keyscheme = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
+fixture-wasm = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
+state = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
+node = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
 consensus = { git = "duck://duckpond-725bcad1/forge/core", rev = "a5f54dfe2df3ea3fd7c78a933cfd996684474fca" }
 # ---- age ephemeral delivery (J-840): a one-time X25519 recipient, a value sealed to it as an age
-# v1 file, and the accept that opens it; pinned at core#642's merge until core's other pins move
-delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "cfac359431d61ee30961191968fa73af2880a454" }
+# v1 file, and the accept that opens it
+delivery = { git = "duck://duckpond-725bcad1/forge/core", rev = "a101daa499a81caff9441fe32f97e1bf937fb500" }
 
 # ---- external
 commonware-codec = { version = "2026.9.0", default-features = false }

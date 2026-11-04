@@ -6,7 +6,7 @@ use base64::Engine;
 use super::*;
 use crate::schema::tests::code_with;
 
-const LOCAL: &str = "local-harness";
+const LOCAL: &str = "harness-extension-local";
 
 const READ: &str = r#"name = "read"
 description = "Read a file on the computer."
@@ -16,7 +16,7 @@ path = { type = "string", description = "an absolute path" }
 offset = { type = "integer", description = "the first line", optional = true }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/v1/read"
 body = { path = "$path", offset = "$offset" }
 as = "read"
@@ -29,7 +29,7 @@ description = "Run a command on the computer."
 command = { type = "string", description = "the shell text" }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/v1/bash"
 body = { command = "$command" }
 stream = true
@@ -173,17 +173,17 @@ fn a_refusal_reads_in_the_services_words_or_by_its_status_and_media_type() {
         answer(chain, row.id, refused);
     }
     let gone = refusal(chain, thread, "r_gone");
-    let said = "step 1 (service local-harness): local-harness answered 404: no file /nope";
+    let said = "step 1 (service harness-extension-local): harness-extension-local answered 404: no file /nope";
     assert!(
         gone.starts_with(code::NOT_FOUND) && gone.contains(said),
         "{gone}"
     );
     let off = refusal(chain, thread, "r_off");
-    let said = "local-harness answered 530 with a text/html body, not JSON";
+    let said = "harness-extension-local answered 530 with a text/html body, not JSON";
     assert!(off.contains(said) && !off.contains("<html>"), "{off}");
     let empty = refusal(chain, thread, "r_empty");
     assert!(
-        empty.contains("local-harness answered 502 with no body"),
+        empty.contains("harness-extension-local answered 502 with no body"),
         "{empty}"
     );
 }
@@ -227,7 +227,7 @@ fn a_streamed_step_answers_at_once_and_wakes_its_conversation_with_the_streams_e
     event(chain, &row, 2, ended);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (local-harness /v1/bash) ended: "),
+        woke.starts_with("bash call b1 (harness-extension-local /v1/bash) ended: "),
         "{woke}"
     );
     assert!(woke.contains(r#""stdout":"ok""#), "{woke}");
@@ -304,14 +304,17 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
     let chain = &world.chain;
     let early = BASH.replace("name = \"bash\"", "name = \"early\"").replace(
         "stream = true\n",
-        "stream = true\n\n[[step]]\nservice = \"local-harness\"\ntarget = \"/v1/after\"\n",
+        "stream = true\n\n[[step]]\nservice = \"harness-extension-local\"\ntarget = \"/v1/after\"\n",
     );
     let aimless = READ
         .replace("name = \"read\"", "name = \"aimless\"")
         .replace("target = \"/v1/read\"\n", "");
     let reserved = READ
         .replace("name = \"read\"", "name = \"reserved\"")
-        .replace("service = \"local-harness\"", "service = \"http\"");
+        .replace(
+            "service = \"harness-extension-local\"",
+            "service = \"http\"",
+        );
     let verb = READ.replace("name = \"read\"", "name = \"verb\"").replace(
         "target = \"/v1/read\"",
         "method = \"FETCH\"\ntarget = \"/v1/read\"",
@@ -333,7 +336,7 @@ fn a_service_step_that_streams_before_the_end_or_names_no_target_or_service_is_l
         panic!("AgentTools answers AgentTools")
     };
     let said = [
-        "tool streamed: step 1 (service local-harness): keep holds an HTTP answer",
+        "tool streamed: step 1 (service harness-extension-local): keep holds an HTTP answer",
         "tool early: step 1: only the last step streams",
         "tool aimless: step 1: a service step names its target",
         "tool reserved: step 1: http is no egress service's name",
@@ -366,7 +369,7 @@ fn a_refused_stream_wakes_its_conversation_with_the_services_refusal() {
     event(chain, &row, 1, refused);
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
     assert!(
-        woke.starts_with("bash call b1 (local-harness /v1/bash) ended: {\"refused\":"),
+        woke.starts_with("bash call b1 (harness-extension-local /v1/bash) ended: {\"refused\":"),
         "{woke}"
     );
     assert!(woke.contains("no shell") && woke.contains("500"), "{woke}");
@@ -545,7 +548,7 @@ path = { type = "string", description = "the file's path" }
 tag = { type = "string", description = "a query value" }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 method = "GET"
 target = "/v1/files$path?tag=$tag"
 as = "file"
@@ -592,11 +595,10 @@ fn a_lost_service_stream_says_what_it_ran_may_still_be_running_on_that_service()
     };
     chain.submit(signed(&NODE), egress::PROGRAM, &end).unwrap();
     let [woke]: [String; 1] = told(chain, thread).try_into().unwrap();
-    let lost = "bash call b1 (local-harness /v1/bash) lost its stream, which closed with status 200 \
+    let lost = "bash call b1 (harness-extension-local /v1/bash) lost its stream, which closed with status 200 \
                 before its end event";
     assert!(woke.starts_with(lost), "{woke}");
-    let said =
-        "what it ran may still be running on local-harness, so check there before running it again";
+    let said = "what it ran may still be running on harness-extension-local, so check there before running it again";
     assert!(woke.contains(said), "{woke}");
     assert!(
         !woke.contains("build.sh") && !woke.contains("pod"),
@@ -737,7 +739,7 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     event(chain, &row, 0, &note);
     let noted = told(chain, thread);
     assert_eq!(noted.len(), 1, "{noted:?}");
-    let still = "bash call b1 (local-harness /v1/bash) is still running and notes: ";
+    let still = "bash call b1 (harness-extension-local /v1/bash) is still running and notes: ";
     assert!(
         noted[0].starts_with(still) && noted[0].contains(line),
         "{noted:?}"
@@ -746,7 +748,7 @@ fn a_note_on_a_stream_is_told_to_its_conversation_and_the_stream_goes_on_to_its_
     event(chain, &row, 1, "event: ended\ndata: {\"exit_code\": 0}");
     let woke = told(chain, thread);
     assert_eq!(woke.len(), 2, "{woke:?}");
-    let ended = "bash call b1 (local-harness /v1/bash) ended: ";
+    let ended = "bash call b1 (harness-extension-local /v1/bash) ended: ";
     assert!(woke[1].starts_with(ended), "{woke:?}");
     assert_eq!(on_its_line(chain, thread, "b1"), None);
 }
@@ -758,7 +760,7 @@ description = "Ask and keep the answer."
 to = { type = "string", description = "the folder" }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 method = "GET"
 target = "/v1/raw"
 keep = "$to/answer"
@@ -772,7 +774,7 @@ description = "Ask through egress and keep the answer."
 
 [[step]]
 op = "egress"
-body = { request = { request = { http = { service = "local-harness", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
+body = { request = { request = { http = { service = "harness-extension-local", head = { method = "get", target = "/v1/raw", headers = [["accept", "*/*"]] }, body = [] } }, delivery = "whole" } }
 keep = "/home/Scout/kept/asked"
 as = "got"
 "#;
@@ -838,12 +840,12 @@ description = "Compose service calls without exposing intermediate replies."
 each = ["a", "b"]
 as = "item"
 [[step.do]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/first"
 body = { item = "$item" }
 as = "reply"
 [[step.do]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/second"
 body = { item = "$item", token = "$reply.token" }
 [returns]

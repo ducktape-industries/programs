@@ -6,7 +6,7 @@ pattern = { type = "string", description = "the glob, like **/*.rs" }
 path = { type = "string", description = "the folder to search; the working directory when left out", optional = true }
 
 [[step]]
-service = "local-harness"
+service = "harness-extension-local"
 target = "/v1/glob"
 body = { pattern = "$pattern", path = "$path" }
 as = "files"

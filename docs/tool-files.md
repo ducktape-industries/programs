@@ -108,7 +108,7 @@ the agent, through egress, as it sends every write of a tool.
 
 ```toml
 [[step]]
-service = "local-harness"             # a registered egress service, not http or relay
+service = "harness-extension-local"             # a registered egress service, not http or relay
 method = "POST"                       # GET, POST, PUT, PATCH or DELETE; POST when left out
 target = "/v1/read"                   # the path on the service; `$` references are filled in
 body = { path = "$path", offset = "$offset" }   # any JSON, sent as one application/json part
@@ -116,8 +116,8 @@ as = "read"
 ```
 
 - Answered whole: a 2xx answer's JSON (or its text) is what `as` holds. Any other status fails the
-  call in the service's words (`step 1 (service local-harness): local-harness answered 404: no
-  such file`), or, when the body is no JSON, by its status and media type (`local-harness answered
+  call in the service's words (`step 1 (service harness-extension-local): harness-extension-local answered 404: no
+  such file`), or, when the body is no JSON, by its status and media type (`harness-extension-local answered
   530 with a text/html body, not JSON`).
 - An image: a 2xx answer whose `content-type` is png, jpeg, gif or webp is written into files as
   the agent, at `/home/<agent>/seen/<thread>-<call>-<step>.<ext>`, and shown to the model as
