@@ -212,7 +212,7 @@ fn chat_channels_says_each_rooms_owner_and_whose_seat_and_chat_members_lists_the
     assert_eq!(ids(&answer("bo_in").to_string()), [bo_dm]);
     let crew = answer("crew");
     assert_eq!(crew["owner"], ada);
-    assert_eq!(crew["members"], json!([agent]));
+    assert_eq!(crew["members"], json!([ada, agent]));
     let ours = answer("ours")["members"].as_array().unwrap().clone();
     assert!(ours.contains(&ada), "{ours:?}");
     assert!(ours.contains(&agent), "{ours:?}");
