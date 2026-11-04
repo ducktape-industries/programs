@@ -16,17 +16,17 @@ use crate::{
 };
 
 pub async fn roster<F, G>(
-    accounts: impl Fn(ask::Accounts) -> F,
+    accounts: impl Fn(identity::ask::List) -> F,
     foreigners: impl Fn(ask::Foreigners) -> G,
 ) -> Result<Names, Error>
 where
-    F: Future<Output = Result<PageResponse<Profile>, Error>>,
+    F: Future<Output = Result<PageResponse<identity::Account>, Error>>,
     G: Future<Output = Result<PageResponse<ForeignName>, Error>>,
 {
     let mut rows = Vec::new();
     let mut after = None;
     loop {
-        let page = accounts(ask::Accounts {
+        let page = accounts(identity::ask::List {
             page: PageRequest {
                 after,
                 ..PageRequest::every()
@@ -51,7 +51,7 @@ where
         met.extend(page.items);
         after = page.next;
         if after.is_none() {
-            return Ok(Names::from_roster(rows).with_foreigners(met));
+            return Ok(Names::from_accounts(rows).with_foreigners(met));
         }
     }
 }
@@ -88,11 +88,12 @@ pub async fn roots<F: Future<Output = Result<PageResponse<MsgRow>, Error>>>(
     Ok((rows, below.is_some()))
 }
 
-/// The roster as a view reads it: each account's profile by number, and each user of another
-/// network by what crosspond heard.
+/// The roster as a view reads it: each account's profile by number, the accounts identity
+/// revoked, and each user of another network by what crosspond heard.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Names {
     profiles: BTreeMap<u64, Profile>,
+    revoked: BTreeSet<u64>,
     foreign: BTreeMap<Foreign, String>,
 }
 
@@ -100,6 +101,7 @@ impl Names {
     pub const fn empty() -> Self {
         Self {
             profiles: BTreeMap::new(),
+            revoked: BTreeSet::new(),
             foreign: BTreeMap::new(),
         }
     }
@@ -111,9 +113,23 @@ impl Names {
         self
     }
 
+    pub fn from_accounts(accounts: impl IntoIterator<Item = identity::Account>) -> Self {
+        let mut names = Self::empty();
+        for account in accounts {
+            if !identity::view::account_listed(&account) {
+                names.revoked.insert(account.number);
+            }
+            names.profiles.insert(account.number, account.profile());
+        }
+        names
+    }
+
     pub fn from_roster(roster: impl IntoIterator<Item = Profile>) -> Self {
         let mut names = Self::empty();
         for profile in roster {
+            if !identity::view::listed(&profile.kind) {
+                names.revoked.insert(profile.number);
+            }
             names.profiles.insert(profile.number, profile);
         }
         names
@@ -121,9 +137,15 @@ impl Names {
 
     pub fn people(&self) -> impl Iterator<Item = u64> + '_ {
         self.profiles
-            .values()
-            .filter(|profile| identity::view::listed(&profile.kind))
-            .map(|profile| profile.number)
+            .keys()
+            .copied()
+            .filter(|number| !self.revoked.contains(number))
+    }
+
+    pub fn listed(&self, principal: &Principal) -> bool {
+        principal
+            .account()
+            .is_none_or(|number| !self.revoked.contains(&number))
     }
 
     pub fn foreigners(&self) -> impl Iterator<Item = Foreign> + '_ {
@@ -131,7 +153,7 @@ impl Names {
     }
 
     pub fn pickable(&self, principal: &Principal) -> bool {
-        principal.account().is_some()
+        principal.account().is_some() && self.listed(principal)
     }
 
     fn profile(&self, principal: &Principal) -> Option<&Profile> {
@@ -165,9 +187,16 @@ impl Names {
             Some(name) => name.to_owned(),
             None => unnamed(principal),
         };
-        match self.kind(principal).and_then(design::note) {
+        match self.note(principal) {
             Some(note) => format!("{name} ({note})"),
             None => name,
+        }
+    }
+
+    fn note(&self, principal: &Principal) -> Option<&'static str> {
+        match self.kind(principal)? {
+            Kind::User if !self.listed(principal) => Some("revoked"),
+            kind => design::note(kind),
         }
     }
 

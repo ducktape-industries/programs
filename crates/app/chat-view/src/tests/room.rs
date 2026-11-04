@@ -202,7 +202,6 @@ fn a_full_room_renders_inside_the_frame_budget() {
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", ROOM_ROWS as u64)]))
                 }
@@ -528,6 +527,7 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
 fn a_room_lists_every_member_past_the_first_page() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    knowing(&cx, Vec::new());
     let member = |number| chat::MemberRow {
         principal: Principal::Account(number),
         height: 1,
@@ -536,7 +536,6 @@ fn a_room_lists_every_member_past_the_first_page() {
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", 0)]))
                 }

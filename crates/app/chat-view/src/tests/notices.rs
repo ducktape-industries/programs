@@ -71,7 +71,6 @@ fn kept_cursors_bring_the_badge_back_after_a_relaunch() {
     });
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         Ok(match query {
-            Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
             Query::Channels { .. } => Reply::Channels(page(vec![
                 channel("general", "General", 3),
                 channel("dm-7-8", "dm", 1),
@@ -189,7 +188,6 @@ fn a_refused_store_read_does_not_overwrite_kept_positions() {
     });
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         Ok(match query {
-            Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
             Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 3)])),
             Query::Roots { .. } => Reply::Roots(page(Vec::new())),
             Query::Members { .. } => Reply::Members(page(Vec::new())),
@@ -295,10 +293,10 @@ fn eddys_agents(cx: &TestAppContext) {
         agent(11, "scout", chat::Standing::Active),
         agent(12, "retired", chat::Standing::Revoked),
     ];
+    knowing(cx, roster.into_iter().map(account));
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(roster.clone())),
                 Query::ChosenBy {
                     channel_id,
                     accounts,

@@ -63,11 +63,6 @@ fn context(snapshot: &serde_json::Value) -> TestAppContext {
             items: Vec::new(),
             next: None,
         })),
-        chat::Query::Accounts { .. } => Ok(chat::Reply::Accounts(chat::PageResponse {
-            height: 1,
-            items: Vec::new(),
-            next: None,
-        })),
         query => panic!("unexpected query: {query:?}"),
     });
     let entity = cx.open::<Chat>();

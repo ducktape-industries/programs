@@ -98,7 +98,6 @@ impl World {
         let notifier = TestNotifier::new();
         let host = notifier.host();
         self.answer(&host);
-        host.handle::<Ask<Identity>>(|query| panic!("unexpected identity query: {query:?}"));
         let kept = self.kept.clone();
         host.handle::<StoreGet>(move |key| Ok(kept.borrow().get(&key).cloned()));
         let kept = self.kept.clone();
@@ -114,29 +113,36 @@ impl World {
 
     fn answer(&self, host: &FakeHost) {
         let world = self.clone();
+        host.handle::<Ask<Identity>>(move |query| match query {
+            identity::Query::List { .. } if world.refuse_accounts.get() => {
+                Err(view::host::Error::new("refused", "the node is busy"))
+            }
+            identity::Query::List { .. } => {
+                let profile = |number, name: &str, kind| chat::Profile {
+                    number,
+                    name: name.into(),
+                    kind,
+                };
+                let idle = chat::Kind::Program {
+                    script: None,
+                    manager: 7,
+                    category: chat::Category::Agent,
+                    standing: chat::Standing::Suspended,
+                };
+                let roster = [
+                    profile(7, "eddy", chat::Kind::User),
+                    profile(8, "reviewer", chat::Kind::User),
+                    profile(9, "idle", idle),
+                ];
+                Ok(identity::Reply::Accounts(page(
+                    roster.map(crate::tests::account).to_vec(),
+                )))
+            }
+            query => panic!("unexpected identity query: {query:?}"),
+        });
+        let world = self.clone();
         host.handle::<Ask<chat::Chat>>(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => {
-                    if world.refuse_accounts.get() {
-                        return Err(view::host::Error::new("refused", "the node is busy"));
-                    }
-                    let profile = |number, name: &str, kind| chat::Profile {
-                        number,
-                        name: name.into(),
-                        kind,
-                    };
-                    let idle = chat::Kind::Program {
-                        script: None,
-                        manager: 7,
-                        category: chat::Category::Agent,
-                        standing: chat::Standing::Suspended,
-                    };
-                    Reply::Accounts(page(vec![
-                        profile(7, "eddy", chat::Kind::User),
-                        profile(8, "reviewer", chat::Kind::User),
-                        profile(9, "idle", idle),
-                    ]))
-                }
                 Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
                 Query::Asks { .. } => Reply::Asks(page(world.asks.borrow().clone())),
                 Query::Channels { .. } => Reply::Channels(page(world.rooms.borrow().clone())),

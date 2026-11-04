@@ -31,11 +31,23 @@ fn channel(id: &str, name: &str, head_seq: u64) -> ChannelInfo {
     }
 }
 
-fn person(number: u64, name: &str) -> chat::Profile {
-    chat::Profile {
+fn user(number: u64, name: &str) -> identity::Account {
+    identity::Account {
         number,
-        name: name.into(),
-        kind: chat::Kind::User,
+        card: identity::Card {
+            name: name.into(),
+            avatar: None,
+            bio: None,
+            updated_at: 0,
+        },
+        control: identity::Control::User {
+            keys: vec![identity::Key {
+                scheme: abi::Scheme::Ed25519,
+                key: number.to_be_bytes().to_vec(),
+                label: None,
+                added_at: 0,
+            }],
+        },
     }
 }
 
@@ -117,7 +129,9 @@ fn desk_answering(
     cx.host().handle::<Ask<identity::Identity>>(|_| {
         Ok(identity::Reply::Accounts(identity::PageResponse {
             height: 1,
-            items: Vec::new(),
+            items: [(7, "eddy"), (8, "reviewer"), (9, "ada")]
+                .map(|(number, name)| user(number, name))
+                .to_vec(),
             next: None,
         }))
     });
@@ -127,11 +141,6 @@ fn desk_answering(
         Ok(match query {
             Query::Asks { .. } => Reply::Asks(page(places.clone())),
             Query::Channels { .. } => Reply::Channels(page(vec![channel("general", "General", 9)])),
-            Query::Accounts { .. } => Reply::Accounts(page(vec![
-                person(7, "eddy"),
-                person(8, "reviewer"),
-                person(9, "ada"),
-            ])),
             Query::Foreigners { .. } => Reply::Foreigners(page(Vec::new())),
             Query::Sealing { .. } => Reply::Sealing(sealed.clone()),
             Query::Saved { .. } => Reply::Saved(page(saved.clone())),

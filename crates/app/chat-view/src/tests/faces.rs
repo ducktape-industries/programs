@@ -11,16 +11,11 @@ fn blob(byte: u8) -> String {
 }
 
 fn card(number: u64) -> identity::Account {
-    identity::Account {
-        number,
-        card: identity::Card {
-            name: format!("account {number}"),
-            avatar: Some(abi::BlobId::Sha256([number as u8; 32])),
-            bio: None,
-            updated_at: 0,
-        },
-        control: identity::Control::User { keys: Vec::new() },
-    }
+    let mut account = (roster().into_iter())
+        .find(|account| account.number == number)
+        .expect("a roster account");
+    account.card.avatar = Some(abi::BlobId::Sha256([number as u8; 32]));
+    account
 }
 
 fn pictured(touch: bool) -> TestAppContext {

@@ -1765,11 +1765,7 @@ impl Chat {
         };
         members
             .iter()
-            .filter(|row| {
-                names
-                    .kind(&row.principal)
-                    .is_none_or(identity::view::listed)
-            })
+            .filter(|row| names.listed(&row.principal))
             .map(|row| (row.principal.clone(), names.member(&row.principal)))
             .collect()
     }

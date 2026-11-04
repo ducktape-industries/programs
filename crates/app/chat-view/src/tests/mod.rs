@@ -251,23 +251,95 @@ fn quiet_methods(cx: &mut TestAppContext) {
             _ => panic!("unexpected harness question"),
         });
 
-    cx.host().handle::<Ask<Identity>>(|query| match query {
-        identity::Query::List { .. } => Ok(no_cards()),
+    knowing(cx, roster());
+}
+
+fn knowing(cx: &TestAppContext, roster: impl IntoIterator<Item = identity::Account>) {
+    let roster: Vec<identity::Account> = roster.into_iter().collect();
+    cx.host().handle::<Ask<Identity>>(move |query| match query {
+        identity::Query::List { .. } => Ok(accounts(roster.clone())),
         identity::Query::Narrowed { .. } => Ok(none_narrowed()),
         query => panic!("unexpected identity query: {query:?}"),
     });
 }
 
-fn none_narrowed() -> identity::Reply {
-    identity::Reply::Narrowed(identity::PageResponse {
+fn roster() -> Vec<identity::Account> {
+    [
+        person(7, "eddy"),
+        chat::Profile {
+            kind: chat::Kind::Program {
+                script: None,
+                manager: 7,
+                category: chat::Category::Agent,
+                standing: chat::Standing::Active,
+            },
+            ..person(8, "reviewer")
+        },
+        chat::Profile {
+            kind: chat::Kind::System("forge".into()),
+            ..person(9, "forge")
+        },
+        person(10, "ada"),
+    ]
+    .map(account)
+    .to_vec()
+}
+
+fn accounts(roster: Vec<identity::Account>) -> identity::Reply {
+    identity::Reply::Accounts(identity::PageResponse {
         height: 1,
-        items: Vec::new(),
+        items: roster,
         next: None,
     })
 }
 
-fn no_cards() -> identity::Reply {
-    identity::Reply::Accounts(identity::PageResponse {
+pub(crate) fn account(profile: chat::Profile) -> identity::Account {
+    let keys = vec![identity::Key {
+        scheme: program::Scheme::Ed25519,
+        key: profile.number.to_be_bytes().to_vec(),
+        label: None,
+        added_at: 0,
+    }];
+    let control = match profile.kind {
+        chat::Kind::User => identity::Control::User { keys },
+        chat::Kind::Program {
+            manager,
+            category,
+            standing,
+            script,
+        } => identity::Control::Program {
+            manager,
+            category,
+            script,
+            life: match standing {
+                chat::Standing::Active => identity::Life::Active { keys },
+                chat::Standing::Suspended => identity::Life::Suspended { keys },
+                chat::Standing::Revoked => identity::Life::Revoked,
+            },
+        },
+        chat::Kind::System(program) => identity::Control::System { program },
+    };
+    identity::Account {
+        number: profile.number,
+        card: identity::Card {
+            name: profile.name,
+            avatar: None,
+            bio: None,
+            updated_at: 0,
+        },
+        control,
+    }
+}
+
+fn revoked_user(number: u64, name: &str) -> identity::Account {
+    identity::Account {
+        control: identity::Control::User { keys: Vec::new() },
+        ..account(person(number, name))
+    }
+}
+
+fn none_narrowed() -> identity::Reply {
+    identity::Reply::Narrowed(identity::PageResponse {
         height: 1,
         items: Vec::new(),
         next: None,
@@ -356,7 +428,7 @@ fn owned(
                     kind,
                 }))
             }
-            identity::Query::List { .. } => no_cards(),
+            identity::Query::List { .. } => accounts(roster()),
             identity::Query::Narrowed { .. } => none_narrowed(),
             query => panic!("unexpected identity query: {query:?}"),
         })
@@ -430,23 +502,6 @@ fn chat_reply(query: Query) -> Reply {
                     .unwrap_or(0)
             })
         }
-        Query::Accounts { .. } => Reply::Accounts(page(vec![
-            person(7, "eddy"),
-            chat::Profile {
-                kind: chat::Kind::Program {
-                    script: None,
-                    manager: 7,
-                    category: chat::Category::Agent,
-                    standing: chat::Standing::Active,
-                },
-                ..person(8, "reviewer")
-            },
-            chat::Profile {
-                kind: chat::Kind::System("forge".into()),
-                ..person(9, "forge")
-            },
-            person(10, "ada"),
-        ])),
         Query::Channels { .. } => Reply::Channels(page(vec![
             channel("general", "General", 3),
             channel("dm-7-8", "dm", 1),
@@ -524,7 +579,6 @@ fn threaded_shown(
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", head)]))
                 }

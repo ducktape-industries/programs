@@ -1597,15 +1597,10 @@ fn placed(cx: &mut TestAppContext) {
 #[test]
 fn at_lists_every_match_in_the_room_above_the_band() {
     let (mut cx, _) = in_general();
-    cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
-        Ok(match query {
-            Query::Accounts { .. } => {
-                let people = (0..40).map(|n| person(100 + n, &format!("ann{n:02}")));
-                Reply::Accounts(page(people.collect()))
-            }
-            query => chat_reply(query),
-        })
-    }));
+    knowing(
+        &cx,
+        (0..40).map(|n| account(person(100 + n, &format!("ann{n:02}")))),
+    );
     cx.host()
         .stream::<Changes<Identity>>()
         .send(block(9, Vec::new()));

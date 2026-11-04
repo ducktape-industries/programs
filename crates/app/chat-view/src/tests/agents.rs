@@ -24,14 +24,6 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
     configure(&mut cx);
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         Ok(match query {
-            Query::Accounts { .. } => Reply::Accounts(page(vec![
-                person(7, "eddy"),
-                person(10, "ada"),
-                agent(11, "scout", Some("harness")),
-                agent(12, "atlas", Some("harness")),
-                agent(13, "sage", None),
-                person(14, "bo"),
-            ])),
             Query::Channels { .. } => Reply::Channels(page(vec![
                 channel("general", "General", 4),
                 channel("dm-7-11", "dm", 0),
@@ -49,7 +41,18 @@ fn agents() -> (TestAppContext, Entity<Chat>) {
     }));
     cx.host().handle::<Ask<Identity>>(|query| {
         Ok(match query {
-            identity::Query::List { .. } => no_cards(),
+            identity::Query::List { .. } => accounts(
+                [
+                    person(7, "eddy"),
+                    person(10, "ada"),
+                    agent(11, "scout", Some("harness")),
+                    agent(12, "atlas", Some("harness")),
+                    agent(13, "sage", None),
+                    person(14, "bo"),
+                ]
+                .map(account)
+                .to_vec(),
+            ),
             identity::Query::Narrowed { .. } => identity::Reply::Narrowed(identity::PageResponse {
                 height: 1,
                 items: vec![

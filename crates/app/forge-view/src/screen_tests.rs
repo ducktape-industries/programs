@@ -252,7 +252,7 @@ fn screen(state: &str) -> TestAppContext {
             cx.host()
                 .handle::<Query<::chat::Chat>>(|query| Ok(roster_answer(query)));
             cx.host()
-                .handle::<Query<identity::Identity>>(|_| Ok(super::no_accounts()));
+                .handle::<Query<identity::Identity>>(|_| Ok(super::roster_accounts()));
             cx.open::<Forge>();
             cx.run_until_parked();
             cx

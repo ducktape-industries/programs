@@ -52,7 +52,6 @@ fn full_room(newest: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
                 Query::ReadCounts { rooms, .. } => timeline_counts(rooms, |_| newest.get()),
-                Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", newest.get())]))
                 }
@@ -292,7 +291,6 @@ fn long_room(head: Rc<Cell<u64>>) -> (TestAppContext, Entity<Chat>) {
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             let head = head.get();
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", head)]))
                 }
@@ -543,7 +541,6 @@ fn seeded_room(listed: Option<u64>) -> (TestAppContext, Entity<Chat>) {
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(Vec::new())),
                 Query::Channels { .. } => {
                     let Some(head) = listed else {
                         return Err(wire::Error::new("unavailable", "the node is busy"));

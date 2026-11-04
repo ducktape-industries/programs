@@ -772,14 +772,18 @@ fn board(touch: bool, slots: &[&str]) -> (TestAppContext, Entity<Chat>) {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
     serve(&cx, rooms.clone(), held(&[(BOARD, BOARDED)]));
+    knowing(
+        &cx,
+        [
+            person(15, "orthory"),
+            person(17, "chief"),
+            person(21, "tech"),
+        ]
+        .map(account),
+    );
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => Reply::Accounts(page(vec![
-                    person(15, "orthory"),
-                    person(17, "chief"),
-                    person(21, "tech"),
-                ])),
                 Query::Channels { .. } => Reply::Channels(page(rooms.borrow().clone())),
                 query => chat_reply(query),
             })

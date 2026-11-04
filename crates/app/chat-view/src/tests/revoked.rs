@@ -1,14 +1,14 @@
-//! A revoked agent: no picker offers it and no member list seats it, and its direct room stays,
-//! its name marked "(revoked)" (J-381).
+//! Revoked accounts, an agent's and a user's: no picker offers one and no member list seats
+//! one, and a direct room with one stays, its name marked "(revoked)".
 use super::*;
 
 const GONE: u64 = 11;
+const LEFT: u64 = 12;
 
-fn with_gone(query: Query) -> Reply {
-    let Reply::Accounts(mut roster) = chat_reply(query) else {
-        unreachable!("Accounts answers Accounts")
-    };
-    roster.items.push(chat::Profile {
+fn opened_with_gone() -> (TestAppContext, Entity<Chat>) {
+    let mut cx = TestAppContext::new();
+    configure(&mut cx);
+    let gone = account(chat::Profile {
         kind: chat::Kind::Program {
             script: None,
             manager: 7,
@@ -17,23 +17,24 @@ fn with_gone(query: Query) -> Reply {
         },
         ..person(GONE, "gone")
     });
-    Reply::Accounts(roster)
-}
-
-fn opened_with_gone() -> (TestAppContext, Entity<Chat>) {
-    let mut cx = TestAppContext::new();
-    configure(&mut cx);
+    knowing(
+        &cx,
+        roster()
+            .into_iter()
+            .chain([gone, revoked_user(LEFT, "j733-we")]),
+    );
     let direct = chat::dm_channel_id(7, GONE);
+    let left = chat::dm_channel_id(7, LEFT);
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => with_gone(query),
                 Query::Channels { .. } => Reply::Channels(page(vec![
                     channel("general", "General", 3),
                     channel(&direct, "dm", 1),
+                    channel(&left, "dm", 1),
                 ])),
                 Query::Members { .. } => Reply::Members(page(
-                    [7, 8, GONE]
+                    [7, 8, GONE, LEFT]
                         .map(|number| chat::MemberRow {
                             principal: chat::Principal::Account(number),
                             height: 0,
@@ -51,28 +52,33 @@ fn opened_with_gone() -> (TestAppContext, Entity<Chat>) {
 }
 
 #[test]
-fn a_revoked_agents_direct_room_stays_and_says_so() {
+fn a_revoked_accounts_direct_room_stays_and_says_so() {
     let (cx, _) = opened_with_gone();
-    assert!(
-        cx.find(&format!("chat-sidebar-dm-{GONE}")).is_some(),
-        "its past messages stay reachable"
-    );
-    assert!(cx.has_text("gone (revoked)"), "{:?}", cx.texts());
+    for (peer, named) in [(GONE, "gone (revoked)"), (LEFT, "j733-we (revoked)")] {
+        assert!(
+            cx.find(&format!("chat-sidebar-dm-{peer}")).is_some(),
+            "its past messages stay reachable"
+        );
+        assert!(cx.has_text(named), "{:?}", cx.texts());
+    }
 }
 
 #[test]
-fn new_message_offers_no_revoked_agent() {
+fn new_message_offers_no_revoked_account() {
     let (mut cx, _) = opened_with_gone();
     cx.simulate_click("chat-sidebar-new-dm");
     assert!(cx.find("chat-dm-pick-8").is_some(), "the active agent");
-    assert!(
-        cx.find(&format!("chat-dm-pick-{GONE}")).is_none(),
-        "the revoked one"
-    );
+    assert!(cx.find("chat-dm-pick-10").is_some(), "the user who acts");
+    for peer in [GONE, LEFT] {
+        assert!(
+            cx.find(&format!("chat-dm-pick-{peer}")).is_none(),
+            "the revoked {peer}"
+        );
+    }
 }
 
 #[test]
-fn a_rooms_members_and_mentions_leave_a_revoked_agent_out() {
+fn a_rooms_members_and_mentions_leave_a_revoked_account_out() {
     let (mut cx, view) = opened_with_gone();
     cx.update(&view, |room, _, cx| room.choose("general".into(), cx));
     cx.run_until_parked();
@@ -89,5 +95,7 @@ fn a_rooms_members_and_mentions_leave_a_revoked_agent_out() {
             .map(|choice| choice.label)
             .collect();
         assert!(!offered.contains(&"gone".to_owned()), "{offered:?}");
+        assert!(!offered.contains(&"j733-we".to_owned()), "{offered:?}");
+        assert!(offered.contains(&"ada".to_owned()), "{offered:?}");
     });
 }

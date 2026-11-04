@@ -19,7 +19,7 @@ const FILTERS: [&str; 3] = [
     "view::account_listed",
 ];
 
-const LOOKUPS: [(&str, &str); 4] = [
+const LOOKUPS: [(&str, &str); 5] = [
     (
         "app/files-view/src/queries.rs",
         "names the owner a file names",
@@ -33,8 +33,12 @@ const LOOKUPS: [(&str, &str); 4] = [
         "the agent view's groups fold revoked agents (ui/mod.rs)",
     ),
     (
-        "app/desk-view/src/lib.rs",
-        "names the asker and the asked an ask names",
+        "app/pages-view/src/store.rs",
+        "names the account a page's mention names",
+    ),
+    (
+        "app/town-view/src/village_data.rs",
+        "the village folds revoked agents by their standing (village_live.rs)",
     ),
 ];
 

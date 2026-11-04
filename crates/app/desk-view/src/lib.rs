@@ -225,7 +225,7 @@ impl Desk {
         let rooms = chat::ask::Channels {
             page: PageRequest::every(),
         };
-        let names = chat::ask::Accounts {
+        let met = chat::ask::Foreigners {
             page: PageRequest::every(),
         };
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&asks)) {
@@ -234,7 +234,7 @@ impl Desk {
         if change.is_none_or(|change| change.touches::<chat::Chat, _>(&rooms)) {
             self.read_rooms(cx);
         }
-        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&names)) {
+        if change.is_none_or(|change| change.touches::<chat::Chat, _>(&met)) {
             self.read_names(cx);
         }
         let sealing = chat::ask::Sealing {

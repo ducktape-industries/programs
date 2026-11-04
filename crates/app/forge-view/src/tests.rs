@@ -273,44 +273,48 @@ fn no_foreigners() -> chat::PageResponse<chat::ForeignName> {
     }
 }
 
-fn roster_answer(query: chat::Query) -> chat::Reply {
-    match query {
-        chat::Query::Foreigners { .. } => chat::Reply::Foreigners(no_foreigners()),
-        _ => chat::Reply::Accounts(accounts()),
-    }
+fn roster_answer(_: chat::Query) -> chat::Reply {
+    chat::Reply::Foreigners(no_foreigners())
 }
 
-fn accounts() -> chat::PageResponse<chat::Profile> {
-    let row = |number, name: &str| chat::Profile {
+fn accounts() -> Vec<identity::Account> {
+    let row = |number, name: &str, control| identity::Account {
         number,
-        name: name.into(),
-        kind: chat::Kind::User,
-    };
-    let forge = chat::Profile {
-        kind: chat::Kind::System(forge::PROGRAM.into()),
-        ..row(FORGE, forge::PROGRAM)
-    };
-    let gone = chat::Profile {
-        kind: chat::Kind::Program {
-            script: None,
-            manager: 1,
-            category: chat::Category::Agent,
-            standing: chat::Standing::Revoked,
+        card: identity::Card {
+            name: name.into(),
+            avatar: None,
+            bio: None,
+            updated_at: 0,
         },
-        ..row(6, "Gone")
+        control,
     };
-    chat::PageResponse {
-        height: 1,
-        next: None,
-        items: vec![
-            row(1, "Ada"),
-            row(2, "Rae"),
-            row(4, "Tal"),
-            row(9, "Wren"),
-            forge,
-            gone,
-        ],
-    }
+    let user = |number: u64| identity::Control::User {
+        keys: vec![identity::Key {
+            scheme: abi::Scheme::Ed25519,
+            key: number.to_be_bytes().to_vec(),
+            label: None,
+            added_at: 0,
+        }],
+    };
+    let forge = identity::Control::System {
+        program: forge::PROGRAM.into(),
+    };
+    let gone = identity::Control::Program {
+        manager: 1,
+        category: identity::Category::Agent,
+        life: identity::Life::Revoked,
+        script: None,
+    };
+    let left = identity::Control::User { keys: Vec::new() };
+    vec![
+        row(1, "Ada", user(1)),
+        row(2, "Rae", user(2)),
+        row(4, "Tal", user(4)),
+        row(5, "Gonda", left),
+        row(9, "Wren", user(9)),
+        row(FORGE, forge::PROGRAM, forge),
+        row(6, "Gone", gone),
+    ]
 }
 
 fn message(seq: u64, author: forge::Principal, text: &str) -> chat::MsgRow {
@@ -361,7 +365,6 @@ fn job_room() -> Vec<chat::MsgRow> {
 /// Chat's answers: the roster, and each change channel's rows.
 fn chat_answer(query: chat::Query) -> chat::Reply {
     match query {
-        chat::Query::Accounts { .. } => chat::Reply::Accounts(accounts()),
         chat::Query::Foreigners { .. } => chat::Reply::Foreigners(no_foreigners()),
         chat::Query::Roots { channel_id, .. } => chat::Reply::Roots(PageResponse {
             height: 1,
@@ -461,7 +464,7 @@ pub(crate) fn configure(cx: &mut TestAppContext, mode: &'static str) {
     cx.host().handle::<ProgramQuery<Identity>>(|query| {
         Ok(match query {
             identity::Query::Profile { .. } => identity::Reply::Profile(None),
-            _ => no_accounts(),
+            _ => roster_accounts(),
         })
     });
 }
@@ -478,11 +481,10 @@ fn project_writers(key: &[u8]) -> Option<ownership::Policy> {
     })
 }
 
-// identity's accounts with none listed: no picture to draw.
-pub(crate) fn no_accounts() -> identity::Reply {
+pub(crate) fn roster_accounts() -> identity::Reply {
     identity::Reply::Accounts(identity::PageResponse {
         height: 1,
-        items: Vec::new(),
+        items: accounts(),
         next: None,
     })
 }
@@ -994,7 +996,7 @@ fn a_refused_read_keeps_its_reason_and_offers_one_retry() {
     cx.host()
         .handle::<ProgramQuery<::chat::Chat>>(|query| Ok(roster_answer(query)));
     cx.host()
-        .handle::<ProgramQuery<Identity>>(|_| Ok(no_accounts()));
+        .handle::<ProgramQuery<Identity>>(|_| Ok(roster_accounts()));
     cx.open::<Forge>();
     cx.run_until_parked();
     let sentence = "object ffffffffffffffffffffffffffffffffffffffff is not held by this node";
@@ -1716,6 +1718,10 @@ fn settings_shows_only_what_the_contract_exposes_and_grants_by_account() {
     assert!(
         cx.find("forge-grant-pick-6").is_none(),
         "a revoked agent is offered nowhere"
+    );
+    assert!(
+        cx.find("forge-grant-pick-5").is_none(),
+        "nor a revoked user"
     );
     cx.simulate_input("forge-settings-grant-input", "ra");
     cx.run_until_parked();

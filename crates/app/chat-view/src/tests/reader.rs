@@ -142,16 +142,20 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
     let has_gary = known.clone();
     let mut cx = TestAppContext::new();
     quiet_methods(&mut cx);
+    cx.host().handle::<Ask<Identity>>(move |query| match query {
+        identity::Query::List { .. } => {
+            let mut roster = vec![account(person(7, "eddy"))];
+            if has_gary.get() {
+                roster.push(account(person(9, "gary")));
+            }
+            Ok(accounts(roster))
+        }
+        identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+        query => panic!("unexpected identity query: {query:?}"),
+    });
     cx.host()
         .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| {
             Ok(match query {
-                Query::Accounts { .. } => {
-                    let mut accounts = vec![person(7, "eddy")];
-                    if has_gary.get() {
-                        accounts.push(person(9, "gary"));
-                    }
-                    Reply::Accounts(page(accounts))
-                }
                 Query::Channels { .. } => {
                     Reply::Channels(page(vec![channel("general", "General", 2)]))
                 }
@@ -207,20 +211,24 @@ fn a_peers_name_gained_later_replaces_its_numeric_fallback() {
 fn the_roster_is_read_past_its_first_page() {
     let mut cx = TestAppContext::new();
     configure(&mut cx);
+    cx.host().handle::<Ask<Identity>>(|query| match query {
+        identity::Query::List { page } => {
+            let start = page.after.map_or(1, |after| after[0] as u64 * 256 + 1);
+            let end = (start + 255).min(600);
+            let next = (end < 600).then(|| vec![(end / 256) as u8]);
+            Ok(identity::Reply::Accounts(identity::PageResponse {
+                height: 1,
+                items: (start..=end)
+                    .map(|number| account(person(number, &format!("user{number}"))))
+                    .collect(),
+                next,
+            }))
+        }
+        identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+        query => panic!("unexpected identity query: {query:?}"),
+    });
     cx.host().handle::<Ask<::chat::Chat>>(rooms_alone(|query| {
         Ok(match query {
-            Query::Accounts { page } => {
-                let start = page.after.map_or(1, |after| after[0] as u64 * 256 + 1);
-                let end = (start + 255).min(600);
-                let next = (end < 600).then(|| vec![(end / 256) as u8]);
-                Reply::Accounts(::chat::PageResponse {
-                    height: 1,
-                    items: (start..=end)
-                        .map(|number| person(number, &format!("user{number}")))
-                        .collect(),
-                    next,
-                })
-            }
             Query::Channels { .. } => Reply::Channels(page(Vec::new())),
             Query::PostedIn { .. } => Reply::PostedIn(page(Vec::new())),
             Query::Listening { .. } => Reply::Listening(page(Vec::new())),
@@ -244,13 +252,14 @@ fn a_roster_that_would_not_read_says_so_where_names_show_and_reads_again_on_the_
         configure(&mut cx);
         let refused = std::rc::Rc::new(std::cell::Cell::new(true));
         let refusing = refused.clone();
-        cx.host()
-            .handle::<Ask<::chat::Chat>>(rooms_alone(move |query| match query {
-                Query::Accounts { .. } if refusing.get() => {
-                    Err(view::host::Error::new("refused", "the node is busy"))
-                }
-                query => Ok(chat_reply(query)),
-            }));
+        cx.host().handle::<Ask<Identity>>(move |query| match query {
+            identity::Query::List { .. } if refusing.get() => {
+                Err(view::host::Error::new("refused", "the node is busy"))
+            }
+            identity::Query::List { .. } => Ok(accounts(roster())),
+            identity::Query::Narrowed { .. } => Ok(none_narrowed()),
+            query => panic!("unexpected identity query: {query:?}"),
+        });
         let changes = cx.host().stream::<Changes<::chat::Chat>>();
         cx.open::<Chat>();
         if touch {
