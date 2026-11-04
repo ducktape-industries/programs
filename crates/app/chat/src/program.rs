@@ -316,6 +316,10 @@ fn answer(ctx: &QueryCtx, reader: &Reader, query: Query) -> Result<Reply, Error>
             Reply::LinkPreviews(crate::previews::read(ctx, reader, paths, &page)?),
             vec![],
         ),
+        Query::LinkPreview { path, lines } => (
+            Reply::LinkPreview(crate::previews::preview(ctx, reader, &path, lines)?),
+            vec![],
+        ),
         Query::Channels { page } => (Reply::Channels(channels(ctx, &page)?), vec![]),
         Query::Emojis { page } => (
             Reply::Emojis(crate::custom_emoji::page(ctx, &page)?),

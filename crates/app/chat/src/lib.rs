@@ -823,6 +823,10 @@ pub enum Query {
     #[reads(state::SEAT_COUNTS)]
     #[tool_query(description = "How many have joined (sit in) each of channel_ids, in the order asked: what a list of rooms shows beside each. A room chat does not hold counts 0.", example = examples::member_counts)]
     MemberCounts { channel_ids: Vec<String> },
+    #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
+    #[reads(state::MESSAGES, state::CHANNELS, state::MEMBERS)]
+    #[tool_query(description = "A preview of the link to path (its decoded components), read as the current reader: a [channel, message seq] message's room, author and at most lines of its first lines; a [channel] room's name; null for a missing, deleted or unreadable target.", example = examples::link_preview)]
+    LinkPreview { path: Vec<String>, lines: u64 },
 }
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Debug, Clone, PartialEq, Eq)]
@@ -881,6 +885,7 @@ pub enum Reply {
     SavedIn(PageResponse<u64>),
     Answered(PageResponse<Answer>),
     MemberCounts(Vec<u64>),
+    LinkPreview(Option<::program::preview::Preview>),
 }
 
 // One room's count ([`Query::Unread`]): what came after the cursor asked, up to `to`, meant for

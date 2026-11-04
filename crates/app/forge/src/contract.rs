@@ -515,6 +515,10 @@ pub enum Query {
     #[ask(Reply::RepoCards { height: u64, page: PageResponse<RepoCard> })]
     #[tool_query(description = "Every repository but the archived ones, by latest activity, as a listing shows it: its record, how many branches and tags it has, its open changes from a branch, and the commit its head branch points at (oid, summary, author, the statuses the repository requires counted on it, a required one not reported yet as pending, and the first paragraph of the README there, each one line of at most 350 characters), or no commit for an unborn head or one this node cannot read. Limits run 1 to the founded page size.", example = crate::examples::repo_cards)]
     RepoCards { page: PageRequest },
+    #[reads(REFS, CHANGES)]
+    #[ask(Reply::LinkPreview(Option<::program::preview::Preview>))]
+    #[tool_query(description = "A preview of the link to path (its decoded components): a code link's lines from its first, at most lines of them and none past its last; a change's title and state; null where the link names nothing forge holds.", example = crate::examples::link_preview)]
+    LinkPreview { path: Vec<String>, lines: u64 },
 }
 
 impl Query {
@@ -561,6 +565,7 @@ impl Query {
             | Query::Bounds
             | Query::ReviewRequired { .. }
             | Query::Entries { .. }
+            | Query::LinkPreview { .. }
             | Query::Collection { .. } => None,
         }
     }
@@ -598,6 +603,7 @@ impl Query {
             | Query::Bounds
             | Query::ReviewRequired { .. }
             | Query::Entries { .. }
+            | Query::LinkPreview { .. }
             | Query::Collection { .. } => None,
         }
     }
@@ -772,6 +778,7 @@ pub enum Reply {
         height: u64,
         page: PageResponse<RepoCard>,
     },
+    LinkPreview(Option<::program::preview::Preview>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]

@@ -34,7 +34,7 @@ emojis = "0.9"
 identity = { path = "../../system/identity" }
 access = { path = "../../system/access" }
 harness = { path = "../harness" }
-program = { path = "../../sdk/program" }
+program = { path = "../../sdk/program", features = ["serde"] }
 abi.workspace = true
 # a custom emoji's picture, decoded and shrunk before it is put
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }

@@ -2852,6 +2852,26 @@
       }
     ],
     [
+      "Option<Preview>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Preview"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Principal>",
       {
         "enum": {
@@ -3399,6 +3419,106 @@
       }
     ],
     [
+      "Preview",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "title",
+                "String"
+              ],
+              [
+                "caption",
+                "String"
+              ],
+              [
+                "body",
+                "PreviewBody"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PreviewBody",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Nothing",
+              "PreviewBody__Nothing"
+            ],
+            [
+              1,
+              "Words",
+              "PreviewBody__Words"
+            ],
+            [
+              2,
+              "Lines",
+              "PreviewBody__Lines"
+            ],
+            [
+              3,
+              "Page",
+              "PreviewBody__Page"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PreviewBody__Lines",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "first",
+                "u64"
+              ],
+              [
+                "lines",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PreviewBody__Nothing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PreviewBody__Page",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "PreviewBody__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Principal",
       {
         "enum": {
@@ -3615,6 +3735,11 @@
               36,
               "RepoCards",
               "Query__RepoCards"
+            ],
+            [
+              37,
+              "LinkPreview",
+              "Query__LinkPreview"
             ]
           ]
         }
@@ -3947,6 +4072,25 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreview",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "lines",
+                "u64"
               ]
             ]
           }
@@ -4452,6 +4596,11 @@
               33,
               "RepoCards",
               "Reply__RepoCards"
+            ],
+            [
+              34,
+              "LinkPreview",
+              "Reply__LinkPreview"
             ]
           ]
         }
@@ -4766,6 +4915,18 @@
                 "page",
                 "PageResponse<(LineRead, Option<FileLines>)>"
               ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreview",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Preview>"
             ]
           }
         }

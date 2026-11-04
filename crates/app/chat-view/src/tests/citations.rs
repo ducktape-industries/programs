@@ -68,6 +68,7 @@ fn source_block_renders_and_opens_the_recorded_link_in_both_shells() {
         assert!(text.contains("[1] Recorded source"));
         assert_eq!(clickable_ranges.len(), 1);
         cx.simulate_rich_click("chat-message-m3-block-1-source-recorded", 0);
+        super::peek::open_the_preview(&mut cx);
         assert_eq!(
             cx.host()
                 .requests::<view::methods::LinkOpen>()

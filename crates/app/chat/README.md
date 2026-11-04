@@ -625,3 +625,8 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Chat accepts `[channel, seq]` message paths and applies the same reader checks as other message reads. Deleted or unreadable messages have no label.
+
+`LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
+reader shows of one link to this program when it previews it, under the same reader checks. A
+`[channel, seq]` message gives its room, author and at most `lines` of its first lines as
+words; a `[channel]` room its name; null for a missing, deleted or unreadable target.

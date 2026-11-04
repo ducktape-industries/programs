@@ -93,7 +93,8 @@ fn next_cursor(reply: &Reply) -> Option<&Vec<u8>> {
         | Reply::Bounds { .. }
         | Reply::ReviewRequired { .. }
         | Reply::Entries { .. }
-        | Reply::Collection { .. } => None,
+        | Reply::Collection { .. }
+        | Reply::LinkPreview(_) => None,
     }
 }
 

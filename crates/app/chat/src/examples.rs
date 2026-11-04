@@ -812,3 +812,10 @@ pub(crate) fn answered() -> Query {
         page: twenty(),
     }
 }
+
+pub(crate) fn link_preview() -> Query {
+    Query::LinkPreview {
+        path: vec!["general".into(), "42".into()],
+        lines: 3,
+    }
+}

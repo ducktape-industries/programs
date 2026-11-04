@@ -419,6 +419,7 @@ fn rows_in(reply: &mut Reply) -> Vec<&mut MsgRow> {
         | Reply::Sealed(_)
         | Reply::Quoted(_)
         | Reply::LinkPreviews(_)
+        | Reply::LinkPreview(_)
         | Reply::InTimeline(_)
         | Reply::Emojis(_)
         | Reply::Concerned(_)

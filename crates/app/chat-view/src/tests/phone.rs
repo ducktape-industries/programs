@@ -914,7 +914,7 @@ fn a_room_link_is_the_apps_to_open_and_lands_in_this_view() {
     };
     assert_eq!(text, "see #Review web#3");
     cx.simulate_rich_click(key, 0);
-    cx.run_until_parked();
+    super::peek::open_the_preview(&mut cx);
     let link = "duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3";
     let opened = cx.host().requests::<view::methods::LinkOpen>();
     assert_eq!(opened.last().map(String::as_str), Some(link));

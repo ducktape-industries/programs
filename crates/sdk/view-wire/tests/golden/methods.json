@@ -2000,6 +2000,32 @@
     "request": "duck://chat/room"
   },
   {
+    "kind": "link.press",
+    "reply": "Opened",
+    "request": "duck://chat/room"
+  },
+  {
+    "kind": "link.press",
+    "reply": {
+      "Preview": {
+        "at": [
+          12.0,
+          34.0
+        ]
+      }
+    },
+    "request": "duck://chat/room"
+  },
+  {
+    "kind": "link.press",
+    "reply": {
+      "Preview": {
+        "at": null
+      }
+    },
+    "request": "duck://chat/room"
+  },
+  {
     "kind": "host.route",
     "reply": "tx/00ff",
     "request": null

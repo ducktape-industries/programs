@@ -692,3 +692,9 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Forge accepts `[repo, number]` and `[repo, "change", number]` change paths and labels the title and current state.
+
+`LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
+reader shows of one link to this program when it previews it. A code link
+(`[repo, "blob", commit, path…, "L<a>-L<b>"]`) gives its lines from `a`, at most `lines` of
+them and none past `b`; a change path its title and state as `LinkPreviews` labels it; null
+where forge holds nothing the link names.

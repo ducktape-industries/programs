@@ -522,6 +522,10 @@ fn kept(state: &mut State, request: &Request) -> Option<Event> {
             level: crate::wire::WIRE_LEVEL,
             kinds: methods::ALL.iter().map(|kind| (*kind).to_owned()).collect(),
         }))
+    } else if request.kind == methods::LinkPress::KIND {
+        Ok(methods::LinkPress::encode_reply(
+            &methods::Pressed::Preview { at: None },
+        ))
     } else if request.kind == StoreGet::KIND {
         StoreGet::decode_request(payload)
             .map_err(malformed)

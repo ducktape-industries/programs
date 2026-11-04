@@ -1,6 +1,7 @@
 //! Reader-scoped labels for links to chat messages.
 use crate::reader::Reader;
 use crate::{MsgRow, Principal};
+use ::program::preview::{Preview, PreviewBody, first_lines};
 use ::program::{Error, QueryCtx};
 use store::{PageRequest, PageResponse};
 
@@ -46,6 +47,54 @@ fn label(ctx: &QueryCtx, reader: &Reader, path: &[String]) -> Result<Option<Stri
     let first = first_line(&row);
     let author = author_name(ctx, &row.author)?;
     Ok(Some(format!("#{} · {author}: {first}", info.channel.name)))
+}
+
+pub(crate) fn preview(
+    ctx: &QueryCtx,
+    reader: &Reader,
+    path: &[String],
+    lines: u64,
+) -> Result<Option<Preview>, Error> {
+    let (room, seq) = match path {
+        [room] => (room, None),
+        [room, seq] => match seq.parse::<u64>() {
+            Ok(seq) => (room, Some(seq)),
+            Err(_) => return Ok(None),
+        },
+        _ => return Ok(None),
+    };
+    if !reader.may_read(ctx, room)? {
+        return Ok(None);
+    }
+    let Some(info) = crate::queries::channel(ctx, room)? else {
+        return Ok(None);
+    };
+    let Some(seq) = seq else {
+        return Ok(Some(Preview {
+            title: format!("#{}", info.channel.name),
+            caption: "Chat room".into(),
+            body: PreviewBody::Nothing,
+        }));
+    };
+    let Some(row) = crate::state::stored(ctx, &(room.clone(), seq))? else {
+        return Ok(None);
+    };
+    let row = row.row();
+    if row.deleted {
+        return Ok(None);
+    }
+    let author = author_name(ctx, &row.author)?;
+    let blocks: Vec<String> = row
+        .blocks
+        .iter()
+        .map(|block| crate::plain_text(std::slice::from_ref(block)))
+        .collect();
+    let words = first_lines(&blocks.join("\n"), lines).join("\n");
+    Ok(Some(Preview {
+        title: format!("#{} · {author}", info.channel.name),
+        caption: format!("Message {seq}"),
+        body: PreviewBody::Words(words),
+    }))
 }
 
 pub(crate) fn first_line(row: &MsgRow) -> String {

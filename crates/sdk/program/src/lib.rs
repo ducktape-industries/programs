@@ -9,6 +9,7 @@ pub mod live;
 #[cfg(not(target_arch = "wasm32"))]
 mod mock;
 mod origin;
+pub mod preview;
 mod program;
 pub mod refuse;
 mod renames;

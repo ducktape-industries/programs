@@ -115,3 +115,27 @@ fn a_page_stops_before_blob_bytes_of_lines_and_next_resumes() {
     assert_eq!(lines_of(&rest, 0).len(), 5);
     assert_eq!(lines_of(&rest, 1).len(), 1);
 }
+
+#[test]
+fn a_code_links_preview_is_its_lines_from_its_first_at_most_as_many_as_asked() {
+    use program::preview::PreviewBody;
+    let (sandbox, head) = seeded(b"one\ntwo\nthree\nfour\n", 1024);
+    let preview = |file: &str, lines: u64| {
+        let path = ["project", "blob", &head.to_hex(), file, "L2-L4"]
+            .iter()
+            .map(|segment| segment.to_string())
+            .collect();
+        let query = Query::LinkPreview { path, lines };
+        match abi::decode(&ask(&sandbox, &query).unwrap()).unwrap() {
+            Reply::LinkPreview(preview) => preview,
+            other => panic!("{other:?}"),
+        }
+    };
+    let shown = preview("notes", 2).unwrap();
+    assert_eq!(shown.title, "notes · L2-L4");
+    let lines = vec!["two".to_owned(), "three".to_owned()];
+    assert_eq!(shown.body, PreviewBody::Lines { first: 2, lines });
+    let whole = preview("notes", 9).unwrap();
+    assert!(matches!(whole.body, PreviewBody::Lines { ref lines, .. } if lines.len() == 3));
+    assert!(preview("missing", 2).is_none());
+}

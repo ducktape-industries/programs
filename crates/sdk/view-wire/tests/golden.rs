@@ -816,6 +816,17 @@ fn every_method() -> Vec<(Exchange, serde_json::Value)> {
         exchange::<LinkOpen>("duck://chat/room".into(), ()),
         exchange::<LinkWindow>("duck://chat/room".into(), ()),
         exchange::<LinkPane>("duck://chat/room".into(), ()),
+        exchange::<LinkPress>("duck://chat/room".into(), methods::Pressed::Opened),
+        exchange::<LinkPress>(
+            "duck://chat/room".into(),
+            methods::Pressed::Preview {
+                at: Some((12.0, 34.0)),
+            },
+        ),
+        exchange::<LinkPress>(
+            "duck://chat/room".into(),
+            methods::Pressed::Preview { at: None },
+        ),
         exchange::<HostRoute>((), "tx/00ff".into()),
         exchange::<HostId>("msg".into(), "msg-1".into()),
         exchange::<ClockTicks>(1000, ()),

@@ -1,0 +1,79 @@
+//! A pressed link previews in place: nothing opens until Open, the secondary modifier opens a
+//! pane at once through the host, a mention opens its profile, and closing leaves the room.
+use super::*;
+
+pub(super) fn open_the_preview(cx: &mut TestAppContext) {
+    cx.run_until_parked();
+    cx.simulate_click("chat-peek-open");
+    cx.run_until_parked();
+}
+
+fn linked(cx: &mut TestAppContext, view: &Entity<Chat>) -> &'static str {
+    cx.update(view, |chat, _, cx| {
+        let mut linked = parsed_row(3, 7, "read [the docs](https://docs.example/quinn) first");
+        linked.message_id = "linked".into();
+        let room = chat.room.as_mut().unwrap();
+        room.messages.ready_mut().unwrap().push(linked);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    "chat-message-linked-block-0"
+}
+
+#[test]
+fn a_plain_press_previews_the_link_and_only_open_leaves_the_room() {
+    let (mut cx, view) = opened();
+    let key = linked(&mut cx, &view);
+    cx.simulate_rich_click(key, 0);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPress>(),
+        ["https://docs.example/quinn"]
+    );
+    assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+    assert!(cx.has_text("docs.example"), "{:?}", cx.texts());
+    assert!(cx.has_text("Open in new pane"));
+    cx.simulate_click("chat-peek-open");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkOpen>(),
+        ["https://docs.example/quinn"]
+    );
+    assert!(cx.find("chat-peek").is_none(), "opening closes the preview");
+}
+
+#[test]
+fn the_preview_opens_its_link_in_a_new_pane_and_closes_on_back() {
+    let (mut cx, view) = opened();
+    let key = linked(&mut cx, &view);
+    cx.simulate_rich_click(key, 0);
+    cx.run_until_parked();
+    cx.simulate_click("chat-peek-pane");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.host().requests::<view::methods::LinkPane>(),
+        ["https://docs.example/quinn"]
+    );
+    cx.simulate_rich_click(key, 0);
+    cx.run_until_parked();
+    assert!(cx.find("chat-peek").is_some());
+    cx.update(&view, |chat, _, cx| {
+        chat.back();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.find("chat-peek").is_none());
+    assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+}
+
+#[test]
+fn a_press_the_host_opened_in_a_pane_shows_no_preview() {
+    let (mut cx, view) = opened();
+    let key = linked(&mut cx, &view);
+    cx.host()
+        .handle::<view::methods::LinkPress>(|_| Ok(view::methods::Pressed::Opened));
+    cx.simulate_rich_click(key, 0);
+    cx.run_until_parked();
+    assert!(cx.find("chat-peek").is_none());
+    assert!(cx.host().requests::<view::methods::LinkOpen>().is_empty());
+}

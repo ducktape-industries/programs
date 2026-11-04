@@ -58,6 +58,8 @@ pub struct Chat {
     #[serde(skip)]
     pub(crate) folds: crate::folds::Folds,
     #[serde(skip)]
+    pub(crate) peek: crate::peek::Peek,
+    #[serde(skip)]
     pub(crate) code_cards: crate::code_cards::CodeCards,
     #[serde(skip)]
     pub(crate) canvas_cards: crate::canvas_cards::CanvasCards,
@@ -361,6 +363,9 @@ impl Chat {
             return;
         }
         if std::mem::take(&mut self.folds.settings) {
+            return;
+        }
+        if self.close_peek() {
             return;
         }
         if self.menu.take().is_some()

@@ -1477,6 +1477,15 @@ pub struct Signing {
     #[serde(with = "crate::codec::bin")]
     pub message: Vec<u8>,
 }
+/// What `link.press` did with a press on a link in a view's text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
+#[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
+pub enum Pressed {
+    /// The secondary modifier was held: the host opened the link in a pane.
+    Opened,
+    /// Nothing opened: the view previews the link, by the press's place in the window if a pointer made it.
+    Preview { at: Option<(f32, f32)> },
+}
 /// What `link.read` asks: the bytes of a `duck://` link's content from `offset`, at most `limit`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, BorshSerialize, BorshDeserialize)]
 #[cfg_attr(feature = "schema", derive(borsh::BorshSchema))]
@@ -1824,6 +1833,10 @@ methods! {
     /// `link.pane`: a link as [`LinkOpen`] takes it, its `duck://` view in a new pane beside the
     /// asking one and in front (a phone: over it, Back returning to it); `unknown_request` before.
     LinkPane, "link.pane", String, ();
+    /// `link.press`: a press on a link in a view's text. With the secondary modifier held (⌘ on a
+    /// Mac) the host opens it in a pane as a `link.open` would and answers [`Pressed::Opened`];
+    /// otherwise it opens nothing and answers [`Pressed::Preview`]; `unknown_request` before.
+    LinkPress, "link.press", String, Pressed;
 }
 
 // The `<capability>` half of every kind in [`ALL`]: what a view's manifest

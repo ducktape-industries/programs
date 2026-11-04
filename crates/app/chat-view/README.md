@@ -554,6 +554,21 @@ Phone and desktop use the same labels; redraws do not request them, and a destin
 reads them without drawing: the view draws again only when an answer changes a label.
 `program_schema.rs` supplies code-keyed schema reads for previews and widgets.
 
+## A pressed link previews before it opens
+
+A press on a link in a message's text (a paragraph, a markdown block) asks the host
+`link.press` (`peek.rs`). With the secondary modifier held (⌘ on a Mac) the host opens it in
+a pane at once, as before; otherwise it opens nothing and answers where the press was, and the
+view shows a preview there: the kit menu surface at `widths::DETAIL` on the desktop, a sheet on
+the phone. What the preview shows is the destination's answer to its `link_preview { path, lines }`
+query (`program::preview`), read by the program's schema as `link_previews` is: a title and
+caption, then nothing, prose, numbered lines, or the link itself drawn as a page (an artifact
+in place, a third of the pane tall). `lines` is how many rows a third of the pane holds. A
+program without that query, or a web link, shows its label and address. Open (or a press on
+the preview's head) opens the link as `link.open` does; Open in new pane and Copy link are
+beside it; Escape, a press outside and the phone's Back close it. Mentions still open their
+profile, and cards (code, quotes, canvases) keep their own Open.
+
 What a bare link holds is read with `link.read` once while the link is shown (`previews.rs`),
 and only from a host that lists `link.read`: a first read of 4 KiB gives its status, type and
 size and is all a text card reads; a picture past it is read again whole when it is at most the

@@ -300,7 +300,7 @@ pub fn lines(
     })
 }
 
-fn file_lines(ctx: &QueryCtx, bounds: &Bounds, read: &LineRead) -> Option<FileLines> {
+pub(crate) fn file_lines(ctx: &QueryCtx, bounds: &Bounds, read: &LineRead) -> Option<FileLines> {
     let counted_from_one = read.first >= 1 && read.first <= read.last;
     if !counted_from_one {
         return None;

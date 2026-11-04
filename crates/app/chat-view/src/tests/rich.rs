@@ -99,6 +99,7 @@ fn rich_message_keeps_styles_and_dispatches_each_link_by_value() {
     ));
 
     cx.simulate_rich_click(key, 0);
+    super::peek::open_the_preview(&mut cx);
     cx.simulate_rich_click(key, 1);
     let opened = cx.host().requests::<view::methods::LinkOpen>();
     assert_eq!(
@@ -131,7 +132,7 @@ fn a_room_link_names_the_room_and_the_app_opens_it_here() {
     assert_eq!(text, "see #Review web#3 and #general");
     assert_eq!(clickable_ranges.len(), 2);
     cx.simulate_rich_click(key, 0);
-    cx.run_until_parked();
+    super::peek::open_the_preview(&mut cx);
     let link = "duck://testnet-0a1b2c3d/chat/forge%3Aweb%3A3";
     let opened = cx.host().requests::<view::methods::LinkOpen>();
     assert_eq!(opened.last().map(String::as_str), Some(link));
@@ -506,6 +507,7 @@ fn a_notice_draws_as_one_line_naming_whom_it_is_for() {
     assert_eq!(text, "pod builds-1 failed — exit code 1 · for @reviewer");
     assert_eq!(clickable_ranges.len(), 2);
     cx.simulate_rich_click(key, 0);
+    super::peek::open_the_preview(&mut cx);
     cx.simulate_rich_click(key, 1);
     let opened = cx.host().requests::<view::methods::LinkOpen>();
     assert_eq!(
@@ -551,6 +553,7 @@ fn a_notices_path_link_opens_on_the_sessions_own_chain() {
     };
     assert_eq!(clickable_ranges.len(), 2);
     cx.simulate_rich_click(key, 0);
+    super::peek::open_the_preview(&mut cx);
     let opened = cx.host().requests::<view::methods::LinkOpen>();
     assert_eq!(
         opened[opened.len().saturating_sub(1)..],

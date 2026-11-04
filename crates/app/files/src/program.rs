@@ -82,6 +82,9 @@ impl Program for Files {
                 paths.clone(),
                 &page,
             )?)),
+            Query::LinkPreview { path, lines } => Ok(Reply::LinkPreview(crate::previews::preview(
+                ctx, &path, lines,
+            )?)),
             Query::Head => Ok(Reply::Head(queries::head(ctx)?)),
             Query::Snapshot { id } => Ok(Reply::Snapshot(queries::snapshot(ctx, &id)?)),
             Query::History { page } => Ok(Reply::History(queries::history(ctx, &page)?)),

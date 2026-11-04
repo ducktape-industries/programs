@@ -271,6 +271,9 @@ impl Program for Forge {
             Query::LinkPreviews { paths, page } => {
                 Reply::LinkPreviews(crate::previews::read(ctx, paths.clone(), page)?)
             }
+            Query::LinkPreview { path, lines } => {
+                Reply::LinkPreview(crate::previews::preview(ctx, &bounds, path, *lines)?)
+            }
             // `answer` takes git's two queries before `query` sees them
             Query::Advertise { .. } | Query::Upload { .. } => {
                 return Err(::program::invalid(

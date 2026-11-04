@@ -324,6 +324,12 @@ impl Host {
     pub fn open_link_pane(&self, link: &str) {
         self.notify::<methods::LinkPane>(link.to_owned());
     }
+    pub fn press_link(
+        &self,
+        link: &str,
+    ) -> impl Future<Output = Result<methods::Pressed, Error>> + 'static + use<> {
+        self.ask::<methods::LinkPress>(link.to_owned())
+    }
     pub(crate) fn diagnostic(&self, id: u64) -> Option<String> {
         self.0.borrow().diagnostics.get(&id).cloned()
     }

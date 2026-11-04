@@ -475,3 +475,17 @@ pub(crate) fn lines() -> Query {
         page: page(),
     }
 }
+
+pub(crate) fn link_preview() -> Query {
+    Query::LinkPreview {
+        path: vec![
+            "programs".into(),
+            "blob".into(),
+            "26607f522099476177a45a8058a93108fba5a84d".into(),
+            "src".into(),
+            "lib.rs".into(),
+            "L1-L3".into(),
+        ],
+        lines: 3,
+    }
+}

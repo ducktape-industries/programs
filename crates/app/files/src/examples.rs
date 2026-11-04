@@ -207,3 +207,10 @@ pub(crate) fn link_previews() -> Query {
         },
     }
 }
+
+pub(crate) fn link_preview() -> Query {
+    Query::LinkPreview {
+        path: vec!["shared".into(), "design".into(), "chat.html".into()],
+        lines: 3,
+    }
+}

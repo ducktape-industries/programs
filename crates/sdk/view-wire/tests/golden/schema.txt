@@ -45,6 +45,7 @@ invite.create None CreateInvite -> Invite
 key.sign None Signing -> Vec<u8>
 link.open None String -> ()
 link.pane None String -> ()
+link.press None String -> Pressed
 link.read None LinkAsk -> LinkContent
 link.window None String -> ()
 live.publish None LivePublish -> Publishing
@@ -89,6 +90,7 @@ voice.send None VoiceSend -> ()
 () = Primitive(0)
 (String, Option<Vec<u8>>) = Tuple { elements: ["String", "Option<Vec<u8>>"] }
 (String, Vec<u8>) = Tuple { elements: ["String", "Vec<u8>"] }
+(f32, f32) = Tuple { elements: ["f32", "f32"] }
 Addressed = Struct { fields: NamedFields([("account", "u64"), ("kind", "String"), ("payload", "Vec<u8>")]) }
 Answered = Struct { fields: NamedFields([("tag", "String"), ("key", "String"), ("text", "String")]) }
 Ask = Struct { fields: NamedFields([("halo_after", "Option<HaloKey>"), ("halo_limit", "u32"), ("peer_after", "Option<Vec<u8>>"), ("peer_limit", "u32"), ("egress_after", "Option<String>"), ("egress_limit", "u32")]) }
@@ -210,6 +212,7 @@ NoticeKind__Call = Struct { fields: Empty }
 NoticeKind__Notice = Struct { fields: Empty }
 Notification = Struct { fields: NamedFields([("title", "String"), ("body", "String"), ("tag", "String"), ("link", "String"), ("kind", "NoticeKind"), ("until", "u64"), ("end_link", "String"), ("attention", "bool"), ("answers", "Vec<NoticeAnswer>")]) }
 Offered = Struct { fields: NamedFields([("id", "String"), ("title", "String"), ("summary", "String"), ("roles", "Vec<String>"), ("view", "bool"), ("founded", "bool"), ("required", "bool"), ("needs", "Vec<String>"), ("needed_by", "Vec<String>"), ("code", "String"), ("code_len", "u64"), ("params", "Vec<u8>")]) }
+Option<(f32, f32)> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "(f32, f32)")] }
 Option<Block> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Block")] }
 Option<CarriedView> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "CarriedView")] }
 Option<Change> = Enum { tag_width: 1, variants: [(0, "None", "()"), (1, "Some", "Change")] }
@@ -252,6 +255,9 @@ Place__AddDevice = Struct { fields: Empty }
 Place__CameraSettings = Struct { fields: Empty }
 Place__MicrophoneSettings = Struct { fields: Empty }
 Placement = Struct { fields: NamedFields([("floating", "bool"), ("on_top", "bool")]) }
+Pressed = Enum { tag_width: 1, variants: [(0, "Opened", "Pressed__Opened"), (1, "Preview", "Pressed__Preview")] }
+Pressed__Opened = Struct { fields: Empty }
+Pressed__Preview = Struct { fields: NamedFields([("at", "Option<(f32, f32)>")]) }
 PreviewFiles = Struct { fields: NamedFields([("files", "Vec<SaveFile>"), ("selected", "u32")]) }
 ProgramOp = Struct { fields: Empty }
 ProgramQuery = Struct { fields: Empty }
@@ -390,6 +396,7 @@ Watching__Waiting = Struct { fields: Empty }
 WorkspaceEntry = Struct { fields: NamedFields([("name", "String"), ("allocated_bytes", "Option<u64>")]) }
 [u8; 32] = Sequence { length_width: 0, length_range: 32..=32, elements: "u8" }
 bool = Primitive(1)
+f32 = Primitive(4)
 i64 = Primitive(8)
 u128 = Primitive(16)
 u16 = Primitive(2)

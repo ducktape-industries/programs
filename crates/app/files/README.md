@@ -87,3 +87,9 @@ deduplicated; an omitted limit returns one reference, and `next` resumes the sam
 A missing or unsupported target returns no label. Labels are plain text for the current
 reader, not content to copy into a post. Queries are available to anyone.
 Files resolves the current path and labels its name and size or directory entry count, without reading its contents.
+
+`LinkPreview { path, lines }` returns `LinkPreview(Option<program::preview::Preview>)`: what a
+reader shows of one link to this program when it previews it. An `.html` or `.htm` file is a
+page (the reader draws the link itself), another file whose first chunk is text gives at most
+`lines` of its first lines, a folder its entry count, a symlink its target; null where nothing
+is at the path.
