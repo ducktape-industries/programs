@@ -10,7 +10,7 @@ use view::{Deferred, Div, Stateful};
 use super::parts::{self, NoticeKind, face};
 use crate::composer::{
     Click, Draft, Event, Handle, MentionChoice, Presses, Target, chips, dropped, editor, editor_id,
-    format_bar, matching_choices, mention_popup, opening, picks, press, presses, to_channel,
+    matching_choices, mention_popup, opening, picks, press, presses, to_channel,
 };
 use crate::words;
 use crate::{Chat, Pane};
@@ -114,16 +114,6 @@ pub(super) fn band(
         .child(field_row(
             draft, field, tick, attach, send, edits, theme, ladder,
         ))
-        .child(
-            format_bar(draft, &key, editable, &editor_id, &handle, cx, ladder)
-                .id(ElementId::Name(format!("{key}/formats").into()))
-                .role(Role::Toolbar)
-                .aria_label("Format")
-                .justify_around()
-                .border_t_1()
-                .border_color(theme.border)
-                .bg(theme.surface),
-        )
         .children((!draft.note.is_empty()).then(|| {
             let whole = press(true, "note-whole".into(), &editor_id, &handle, cx);
             let dismiss = press(true, "note-dismiss".into(), &editor_id, &handle, cx);

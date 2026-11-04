@@ -278,7 +278,7 @@ pub(crate) fn to_channel<V: 'static>(
     )
 }
 
-pub(crate) fn format_bar<V: 'static>(
+fn format_bar<V: 'static>(
     draft: &Draft,
     key: &str,
     editable: bool,
