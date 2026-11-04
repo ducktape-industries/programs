@@ -12,10 +12,18 @@ view = { path = "../../sdk/view" }
 serde.workspace = true
 town = { path = "../town" }
 town-session-client = { path = "../town-session-client" }
+chat = { path = "../chat" }
+ducklink = { path = "../../sdk/ducklink" }
+futures.workspace = true
+harness = { path = "../harness" }
+identity = { path = "../../system/identity" }
+resources = { path = "../resources" }
+files = { path = "../files" }
+ownership = { path = "../../system/ownership" }
+serde_json.workspace = true
 
 [dev-dependencies]
 abi.workspace = true
-serde_json.workspace = true
 
 [package.metadata.ducktape]
 ships = true

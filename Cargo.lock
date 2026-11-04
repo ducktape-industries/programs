@@ -5762,6 +5762,14 @@ name = "town-view"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "chat",
+ "ducklink",
+ "files",
+ "futures",
+ "harness",
+ "identity",
+ "ownership",
+ "resources",
  "serde",
  "serde_json",
  "town",

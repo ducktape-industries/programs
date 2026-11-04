@@ -1,6 +1,22 @@
+mod navigation;
+mod phaser;
+mod resident;
+mod resident_live;
+mod resident_parent;
+mod resident_seats;
+mod resident_storage;
+mod town_asset_changes;
+mod town_assets;
+mod town_read_budget;
+mod village;
+mod village_data;
+mod village_live;
+mod village_refresh;
+mod village_ui;
+
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, sync::Arc};
-use town::{Facing, Pose, Position, model};
+use std::collections::BTreeMap;
+use town::{Pose, model};
 use town_session_client::{
     controller::{Controller, Send},
     receipts::Token,
@@ -8,75 +24,17 @@ use town_session_client::{
 use view::prelude::*;
 use view::{AnimationFrame, AnimationFrameRequest};
 
-const WORLD_WIDTH: f32 = 1920.;
-const WORLD_HEIGHT: f32 = 1280.;
-const HERO_SIZE: f32 = 96.;
-const FOOT_LINE: f32 = 0.95;
-const WALK_KEYS: [&str; 16] = [
-    "left",
-    "right",
-    "up",
-    "down",
-    "a",
-    "d",
-    "w",
-    "s",
-    "shift-left",
-    "shift-right",
-    "shift-up",
-    "shift-down",
-    "shift-a",
-    "shift-d",
-    "shift-w",
-    "shift-s",
-];
-
-struct Pictures {
-    grass: Arc<Image>,
-    hero: [[Arc<Image>; 4]; 4],
-}
-
-fn picture(bytes: &[u8]) -> Arc<Image> {
-    Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
-}
-
-impl Default for Pictures {
-    fn default() -> Self {
-        Self {
-            grass: picture(include_bytes!("../assets/grass-world.png")),
-            hero: [
-                [
-                    picture(include_bytes!("../assets/hero-down-0.png")),
-                    picture(include_bytes!("../assets/hero-down-1.png")),
-                    picture(include_bytes!("../assets/hero-down-2.png")),
-                    picture(include_bytes!("../assets/hero-down-3.png")),
-                ],
-                [
-                    picture(include_bytes!("../assets/hero-left-0.png")),
-                    picture(include_bytes!("../assets/hero-left-1.png")),
-                    picture(include_bytes!("../assets/hero-left-2.png")),
-                    picture(include_bytes!("../assets/hero-left-3.png")),
-                ],
-                [
-                    picture(include_bytes!("../assets/hero-right-0.png")),
-                    picture(include_bytes!("../assets/hero-right-1.png")),
-                    picture(include_bytes!("../assets/hero-right-2.png")),
-                    picture(include_bytes!("../assets/hero-right-3.png")),
-                ],
-                [
-                    picture(include_bytes!("../assets/hero-up-0.png")),
-                    picture(include_bytes!("../assets/hero-up-1.png")),
-                    picture(include_bytes!("../assets/hero-up-2.png")),
-                    picture(include_bytes!("../assets/hero-up-3.png")),
-                ],
-            ],
-        }
-    }
-}
-
 #[derive(Default)]
 struct Runtime {
-    pictures: Pictures,
+    phaser: phaser::Bridge,
+    residents: Vec<village_ui::Resident>,
+    proximity: village::Proximity,
+    village: village_live::Live,
+    resident_scope: Option<resident_live::Scope>,
+    resident_watch: Option<Task<()>>,
+    resident_epoch: u64,
+    resident_metadata: resident_live::Live,
+    identity_epoch: u64,
     session: Session,
     visible: bool,
     touch: bool,
@@ -94,6 +52,7 @@ struct Runtime {
     frame_epoch: u64,
     frame: Option<(u64, AnimationFrameRequest)>,
 }
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct Town {
     #[serde(skip)]
@@ -104,11 +63,22 @@ impl View for Town {
     const DESCRIPTION: &'static str = "A shared field. Walk with arrows or WASD.";
     const ICON: &'static str = "icons/map.svg";
     const TINT: Tint = Tint::Lime;
-    const CAPABILITIES: &'static [Capability] = &[Capability::Host, Capability::Session];
+    const CAPABILITIES: &'static [Capability] = &[
+        Capability::Host,
+        Capability::Web,
+        Capability::Session,
+        Capability::Link,
+        Capability::Program,
+        Capability::Op,
+        Capability::Blob,
+        Capability::Chain,
+    ];
     const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
     fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.runtime.touch = window.touch();
         self.runtime.status = "Connecting to Town…".into();
+        self.check_phaser_host(cx);
+        self.runtime.village.status = "Village directory not yet loaded".into();
         self.runtime.facts = Some(cx.follow::<HostSession>((), |this, item, cx| match item {
             Ok(session) => this.session_changed(session, cx),
             Err(e) => this.fail(format!("Connection: {e}"), cx),
@@ -139,6 +109,8 @@ impl Town {
     fn fail(&mut self, reason: String, cx: &mut Context<Self>) {
         self.close_watch();
         self.runtime.failed = true;
+        self.clear_residents();
+        self.runtime.proximity.clear();
         self.runtime.status = reason;
         cx.notify();
     }
@@ -148,15 +120,21 @@ impl Town {
             || old.chain_id != session.chain_id
             || old.signer != session.signer;
         if identity_changed {
+            Self::bump(&mut self.runtime.identity_epoch);
+            self.clear_residents();
+            self.clear_village();
             self.close_watch();
             self.runtime.controller = None;
             self.runtime.poses.clear();
+            self.runtime.residents.clear();
+            self.runtime.proximity.clear();
             self.runtime.failed = false;
         }
         self.runtime.session = session;
         if !self.runtime.session.connected {
             if let Some(c) = &mut self.runtime.controller {
                 c.reopening();
+                let _ = c.release_all(self.runtime.last_at);
             }
             self.runtime.sends.clear();
             Self::bump(&mut self.runtime.send_epoch);
@@ -165,12 +143,13 @@ impl Town {
         } else {
             self.open_watch(cx);
         }
+        self.watch_village(cx);
+        self.watch_residents(cx);
         cx.notify();
     }
     fn open_watch(&mut self, cx: &mut Context<Self>) {
         if self.runtime.watch.is_some()
             || self.runtime.failed
-            || self.runtime.touch
             || !self.runtime.visible
             || !self.runtime.session.connected
         {
@@ -209,6 +188,11 @@ impl Town {
             return;
         }
         self.runtime.visible = visible;
+        self.watch_village(cx);
+        self.watch_residents(cx);
+        if !visible {
+            self.runtime.proximity.clear();
+        }
         self.invalidate_frames();
         if !visible {
             let send = self
@@ -250,6 +234,10 @@ impl Town {
         let Some(c) = &mut self.runtime.controller else {
             return;
         };
+        if matches!(item, SessionItem::Reset { .. } | SessionItem::Reopening) {
+            c.reopening();
+            let _ = c.release_all(self.runtime.last_at);
+        }
         let result = c.apply(&item);
         match result {
             Ok(send) => {
@@ -260,6 +248,9 @@ impl Town {
                     self.dispatch(send, cx);
                 }
                 self.refresh(self.runtime.last_at, cx);
+                if matches!(item, SessionItem::Reset { .. } | SessionItem::Reopening) {
+                    self.watch_residents(cx);
+                }
             }
             Err(e) => self.fail(format!("Town paused: {e:?}"), cx),
         }
@@ -314,6 +305,7 @@ impl Town {
             Ok(poses) => {
                 if poses != self.runtime.poses {
                     self.runtime.poses = poses;
+                    self.refresh_proximity();
                     cx.notify();
                 }
             }
@@ -327,7 +319,6 @@ impl Town {
     }
     fn frames(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wanted = self.runtime.visible
-            && !self.runtime.touch
             && self
                 .runtime
                 .controller
@@ -350,7 +341,7 @@ impl Town {
                         return;
                     }
                     this.runtime.frame = None;
-                    if !this.runtime.visible || this.runtime.touch {
+                    if !this.runtime.visible {
                         return;
                     }
                     let at = frame.at.as_micros().min(u64::MAX as u128) as u64;
@@ -361,60 +352,6 @@ impl Town {
             ));
             self.runtime.frame = Some((generation, request));
         }
-    }
-    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.runtime.touch || !self.runtime.visible {
-            return;
-        }
-        let Some(at) = window.event_at() else {
-            return;
-        };
-        let at = at.as_micros().min(u64::MAX as u128) as u64;
-        self.runtime.last_at = self.runtime.last_at.max(at);
-        let m = event.keystroke.modifiers;
-        let shortcut = m.control || m.alt || m.platform;
-        let send = self.runtime.controller.as_mut().map(|c| {
-            if shortcut {
-                c.release_all(at)
-            } else {
-                c.press(&event.keystroke.key, event.is_held, at)
-            }
-        });
-        self.input_result(send, at, window, cx);
-    }
-    fn key_up(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.runtime.touch {
-            return;
-        }
-        let Some(at) = window.event_at() else {
-            return;
-        };
-        let at = at.as_micros().min(u64::MAX as u128) as u64;
-        self.runtime.last_at = self.runtime.last_at.max(at);
-        let send = self
-            .runtime
-            .controller
-            .as_mut()
-            .map(|c| c.release(&event.keystroke.key, at));
-        self.input_result(send, at, window, cx);
-    }
-    fn modifiers_changed(
-        &mut self,
-        event: &ModifiersChangedEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let m = event.modifiers;
-        if !(m.control || m.alt || m.platform) {
-            return;
-        }
-        let Some(at) = window.event_at() else {
-            return;
-        };
-        let at = at.as_micros().min(u64::MAX as u128) as u64;
-        self.runtime.last_at = self.runtime.last_at.max(at);
-        let send = self.runtime.controller.as_mut().map(|c| c.release_all(at));
-        self.input_result(send, at, window, cx);
     }
     fn input_result(
         &mut self,
@@ -438,185 +375,20 @@ impl Town {
         self.close_watch();
         self.runtime.failed = false;
         self.open_watch(cx);
+        self.watch_residents(cx);
         cx.notify();
     }
 }
 fn pixels(units: i64) -> f32 {
     (units as f64 / model::UNITS_PER_PIXEL as f64) as f32
 }
-fn camera(viewport: f32, world: f32, focus: f32) -> f32 {
-    if viewport >= world {
-        (world - viewport) / 2.
-    } else {
-        (focus - viewport / 2.).clamp(0., world - viewport)
-    }
-}
-fn direction(face: Facing) -> usize {
-    match face {
-        Facing::Down => 0,
-        Facing::Left => 1,
-        Facing::Right => 2,
-        Facing::Up => 3,
-    }
-}
 impl Render for Town {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.runtime.touch != window.touch() {
-            self.runtime.touch = window.touch();
-            if self.runtime.touch {
-                self.close_watch();
-            } else {
-                self.runtime.failed = false;
-                self.open_watch(cx);
-            }
-        }
-        if self.runtime.touch {
-            self.cancel_frame(window);
-            let theme = *cx.global::<Theme>();
-            return div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .justify_center()
-                .bg(theme.background)
-                .text_color(theme.foreground)
-                .child(design::empty_state(
-                    "town-desktop-only",
-                    "monitor",
-                    "Desktop only · 데스크톱 전용",
-                    "Town walks with the arrow keys or WASD, so it opens on a computer.",
-                    &design::ladder(true),
-                    &theme,
-                ))
-                .into_any_element();
-        }
-        self.frames(window, cx);
-        let local = self.runtime.session.account;
-        let focus = self
-            .runtime
-            .poses
-            .iter()
-            .find(|(a, _)| Some(*a) == local)
-            .map(|(_, p)| p.position)
-            .unwrap_or(Position::SPAWN);
-        let viewport = window.viewport_size();
-        let x = camera(f32::from(viewport.width), WORLD_WIDTH, pixels(focus.x));
-        let y = camera(f32::from(viewport.height), WORLD_HEIGHT, pixels(focus.y));
-        let mut ground = div()
-            .id("town-world")
-            .absolute()
-            .left(px(-x))
-            .top(px(-y))
-            .w(px(WORLD_WIDTH))
-            .h(px(WORLD_HEIGHT))
-            .overflow_hidden()
-            .child(
-                img(self.runtime.pictures.grass.clone())
-                    .id("town-ground")
-                    .absolute()
-                    .left(px(0.))
-                    .top(px(0.))
-                    .w(px(WORLD_WIDTH))
-                    .h(px(WORLD_HEIGHT)),
-            );
-        // Feet order gives peers consistent overlap. Account is the stable tie.
-        let mut poses = self.runtime.poses.clone();
-        poses.sort_by_key(|(a, p)| (p.position.y, *a));
-        for (player, (account, pose)) in
-            keyed(poses, |(account, _)| format!("town-player-{account}"))
-        {
-            let mine = Some(account) == local;
-            let label = if mine {
-                format!("You · #{account}")
-            } else {
-                format!("#{account}")
-            };
-            let id = if mine {
-                "town-hero".to_string()
-            } else {
-                format!("town-peer-{account}")
-            };
-            ground = ground.child(
-                div()
-                    .id(player)
-                    .absolute()
-                    .left(px((pixels(pose.position.x) - HERO_SIZE / 2.).round()))
-                    .top(px((pixels(pose.position.y) - HERO_SIZE * FOOT_LINE).round()))
-                    .w(px(HERO_SIZE))
-                    .h(px(HERO_SIZE))
-                    .child(
-                        img(self.runtime.pictures.hero[direction(pose.facing)]
-                            [pose.frame as usize]
-                            .clone())
-                        .id(id)
-                        .role(Role::Image)
-                        .aria_label(label.clone())
-                        .size(px(HERO_SIZE)),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(-16.))
-                            .w(px(HERO_SIZE))
-                            .text_center()
-                            .text_size(px(12.))
-                            .text_color(rgb(0xffffff))
-                            .child(label),
-                    ),
-            );
-        }
-        let scene = div()
-            .id("town-scene")
-            .role(Role::Group)
-            .relative()
-            .size_full()
-            .overflow_hidden()
-            .focusable()
-            .tab_stop(true)
-            .aria_label("Town. Arrow keys or WASD walk. Click the field to use the keyboard.")
-            .consumes_keys(WALK_KEYS)
-            .on_key_down(cx.listener(Self::key_down))
-            .on_key_up(cx.listener(Self::key_up))
-            .on_modifiers_changed(cx.listener(Self::modifiers_changed))
-            .on_click(|_, window, _| window.focus("town-scene"))
-            .child(ground);
-        let theme = *cx.global::<Theme>();
-        let ladder = design::ladder(false);
-        let retry = cx.listener(|this: &mut Town, _: &ClickEvent, _, cx| this.retry(cx));
-        let status = div()
-            .id("town-status")
-            .absolute()
-            .top(design::space::MD)
-            .left(design::space::MD)
-            .flex()
-            .items_center()
-            .gap(design::space::SM)
-            .px(design::space::MD)
-            .py(design::space::SM)
-            .bg(theme.surface)
-            .border_1()
-            .border_color(theme.border)
-            .text_color(theme.foreground)
-            .text_type(ladder.caption)
-            .child(self.runtime.status.clone())
-            .when(self.runtime.failed, |status| {
-                status.child(
-                    design::button("town-retry", "Reconnect", &ladder, &theme, retry)
-                        .kind(design::Kind::Outline)
-                        .small(),
-                )
-            });
-        div()
-            .id("town")
-            .relative()
-            .size_full()
-            .overflow_hidden()
-            .bg(rgb(0x1d2a14))
-            .child(scene)
-            .child(status)
-            .into_any_element()
+        self.render_phaser(window, cx)
     }
 }
+
 export_view!(Town);
+
 #[cfg(test)]
 mod tests;
