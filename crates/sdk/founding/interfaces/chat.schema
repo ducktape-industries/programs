@@ -1579,6 +1579,11 @@
               60,
               "UnjoinUninvolved",
               "Op__UnjoinUninvolved"
+            ],
+            [
+              61,
+              "UnjoinRevoked",
+              "Op__UnjoinRevoked"
             ]
           ]
         }
@@ -2622,6 +2627,29 @@
               [
                 "thread",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__UnjoinRevoked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "until",
+                "u64"
+              ],
+              [
+                "limit",
+                "u64"
               ]
             ]
           }
@@ -5824,6 +5852,10 @@
               [
                 "UnjoinUninvolved",
                 "bool"
+              ],
+              [
+                "UnjoinRevoked",
+                "bool"
               ]
             ]
           }
@@ -6340,6 +6372,10 @@
               ],
               [
                 "unjoined-uninvolved",
+                "Unjoin"
+              ],
+              [
+                "unjoined-revoked",
                 "Unjoin"
               ],
               [

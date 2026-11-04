@@ -1,16 +1,18 @@
-//! The seats JoinEveryone took in rooms whose meta lists them only for the involved, taken back:
-//! each seat taken in the blocks the vote or chat's name holder names, of anyone seat_involved
-//! would not have seated since and who owns nothing there and doesn't listen; a page a block.
+//! Seats JoinEveryone took in the blocks the vote or chat's name holder names, taken back a page
+//! of rooms a block: in rooms listed only for the involved, of anyone seat_involved would not have
+//! seated since; in every open room, of user accounts that hold no key.
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use ::program::{Error, ExecCtx, invalid};
+use store::Item;
 
 use crate::attributed::mentioned;
 use crate::state::{
-    CHANNELS, HEADS, LISTENERS, MEMBERS, MENTIONED, PARTICIPANTS, POSTED, Stored, UNJOINED, Unjoin,
-    channel, stored, stored_between,
+    CHANNELS, HEADS, LISTENERS, MEMBERS, MENTIONED, PARTICIPANTS, POSTED, Stored, UNJOINED,
+    UNJOINED_REVOKED, Unjoin, channel, stored, stored_between,
 };
-use crate::{Op, Principal};
+use crate::{AccountNumber, ChannelRow, Op, Principal, is_direct};
 
 pub(crate) fn unjoin_uninvolved(
     ctx: &ExecCtx,
@@ -18,10 +20,71 @@ pub(crate) fn unjoin_uninvolved(
     until: u64,
     limit: u64,
 ) -> Result<(), Error> {
+    let again = |since, until, limit| Op::UnjoinUninvolved {
+        since,
+        until,
+        limit,
+    };
+    walk(
+        ctx,
+        &UNJOINED,
+        (since, until, limit),
+        again,
+        |ctx, id, room, blocks| {
+            let open = !room.archived && !room.members_only();
+            match open && crate::ops::lists_for_involved(ctx, id)? {
+                true => take_back(ctx, id, blocks),
+                false => Ok(()),
+            }
+        },
+    )
+}
+
+pub(crate) fn unjoin_revoked(
+    ctx: &ExecCtx,
+    since: u64,
+    until: u64,
+    limit: u64,
+) -> Result<(), Error> {
+    let again = |since, until, limit| Op::UnjoinRevoked {
+        since,
+        until,
+        limit,
+    };
+    let revoked: BTreeSet<AccountNumber> = crate::joined::people(ctx)?.revoked;
+    walk(
+        ctx,
+        &UNJOINED_REVOKED,
+        (since, until, limit),
+        again,
+        |ctx, id, room, blocks| {
+            let open = !is_direct(id) && !room.archived && !room.members_only();
+            if !open {
+                return Ok(());
+            }
+            for ((_, principal), seat) in MEMBERS.scan(ctx, MEMBERS.prefix_of(&id.to_owned()))? {
+                let holds_no_key = principal.account().is_some_and(|n| revoked.contains(&n));
+                let given = blocks.contains(&seat.height) && principal != room.owner;
+                if given && holds_no_key {
+                    crate::ops::unseat(ctx, room, principal)?;
+                }
+            }
+            Ok(())
+        },
+    )
+}
+
+fn walk(
+    ctx: &ExecCtx,
+    item: &Item<Unjoin>,
+    (since, until, limit): (u64, u64, u64),
+    again: impl Fn(u64, u64, u64) -> Op,
+    mut each: impl FnMut(&ExecCtx, &str, &ChannelRow, RangeInclusive<u64>) -> Result<(), Error>,
+) -> Result<(), Error> {
     if limit == 0 {
         return Err(invalid("limit is how many rooms a run reads: at least 1"));
     }
-    let unjoin = match UNJOINED.get(ctx)? {
+    let unjoin = match item.get(ctx)? {
         Some(unjoin) => unjoin,
         None => {
             ::programs::by_the_vote_or_the_names_holder(
@@ -42,11 +105,7 @@ pub(crate) fn unjoin_uninvolved(
     }
     let page = CHANNELS.batch(ctx, unjoin.after.as_deref(), limit)?;
     for (id, room) in &page.rows {
-        let open = !room.archived && !room.members_only();
-        let walked = open && crate::ops::lists_for_involved(ctx, id)?;
-        if walked {
-            take_back(ctx, id, unjoin.since..=unjoin.until)?;
-        }
+        each(ctx, id, room, unjoin.since..=unjoin.until)?;
     }
     ctx.set_return_data(abi::encode(&page.next.is_some()));
     let next = Unjoin {
@@ -54,16 +113,11 @@ pub(crate) fn unjoin_uninvolved(
         after: page.next,
         ..unjoin
     };
-    UNJOINED.put(ctx, &next);
+    item.put(ctx, &next);
     if next.done {
         return Ok(());
     }
-    let again = Op::UnjoinUninvolved {
-        since: next.since,
-        until: next.until,
-        limit,
-    };
-    ownership::again_next_block(ctx, &again)
+    ownership::again_next_block(ctx, &again(next.since, next.until, limit))
 }
 
 fn take_back(ctx: &ExecCtx, id: &str, blocks: RangeInclusive<u64>) -> Result<(), Error> {

@@ -65,6 +65,7 @@ pub enum JoinWalk {
 }
 
 pub const UNJOINED: Item<Unjoin> = Item::new("unjoined-uninvolved");
+pub const UNJOINED_REVOKED: Item<Unjoin> = Item::new("unjoined-revoked");
 
 #[derive(BorshSerialize, BorshDeserialize, BorshSchema, Clone, Debug, PartialEq, Eq)]
 pub struct Unjoin {
@@ -132,6 +133,7 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     POSTED_IN_FILLED.table(),
     JOINED_EVERYONE.table(),
     UNJOINED.table(),
+    UNJOINED_REVOKED.table(),
     MENTIONED.table(),
     OPEN_ASKS.table(),
     ASK_THREADS.table(),

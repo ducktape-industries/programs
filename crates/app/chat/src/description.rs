@@ -311,6 +311,12 @@ pub fn describe(op: &Op) -> Description {
                 fields: vec![],
             };
         }
+        Op::UnjoinRevoked { .. } => {
+            return Description {
+                title: "Take back the seats JoinEveryone gave accounts that hold no key".to_owned(),
+                fields: vec![],
+            };
+        }
         Op::FillPostedIn { .. } => {
             return Description {
                 title: "List the rooms accounts wrote in before chat kept that list".to_owned(),

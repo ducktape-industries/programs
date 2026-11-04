@@ -33,6 +33,48 @@ fn counts(chat: &Chat, channel_ids: &[&str]) -> Vec<u64> {
     counts
 }
 
+fn keyless(chat: &Chat, revoked: &[u64]) {
+    let identity = ::program::MockHost::role(abi::role::IDENTITY);
+    let before = (chat.store.borrow_mut().siblings)
+        .remove(&identity)
+        .expect("the test's identity");
+    let revoked = revoked.to_vec();
+    let answer: ::program::Sibling = Box::new(move |env, request| {
+        let asked: Result<::identity::Query, _> = abi::decode(request);
+        let Ok(::identity::Query::List { .. }) = asked else {
+            return before(env, request);
+        };
+        let key = |number: u64| ::identity::Key {
+            scheme: ::program::Scheme::Ed25519,
+            key: number.to_be_bytes().to_vec(),
+            label: None,
+            added_at: 0,
+        };
+        let users = (1..=7u64).map(|number| ::identity::Account {
+            number,
+            card: ::identity::Card {
+                name: format!("user{number}"),
+                avatar: None,
+                bio: None,
+                updated_at: 0,
+            },
+            control: ::identity::Control::User {
+                keys: match revoked.contains(&number) {
+                    true => Vec::new(),
+                    false => vec![key(number)],
+                },
+            },
+        });
+        let page = store::PageResponse {
+            height: 0,
+            items: users.collect(),
+            next: None,
+        };
+        Ok(abi::encode(&::identity::Reply::Accounts(page)))
+    });
+    chat.store.borrow_mut().siblings.insert(identity, answer);
+}
+
 fn accounts(numbers: &[u64]) -> Vec<Principal> {
     numbers
         .iter()
@@ -136,13 +178,14 @@ fn join_everyone_seats_each_user_in_each_open_unarchived_room_walking_on_from_wh
     };
     chat.ok(&CY, archive);
     chat.ok(&CY, create("zoo", PostPolicy::Open));
+    keyless(&chat, &[6]);
     let everyone = Op::JoinEveryone { limit: 2 };
     chat.ok(&BO, everyone.clone());
-    let users = accounts(&[1, 2, 3, 4, 5, 6, 7]);
+    let users = accounts(&[1, 2, 3, 4, 5, 7]);
     assert_eq!(
         seats(&chat, "general"),
         users,
-        "each user, and no agent or program's own account"
+        "each user that holds a key, and no agent or program's own account"
     );
     assert_eq!(
         seats(&chat, "old"),
@@ -159,7 +202,7 @@ fn join_everyone_seats_each_user_in_each_open_unarchived_room_walking_on_from_wh
     );
     assert_eq!(
         counts(&chat, &["general", "old", "team", "zoo"]),
-        [7, 1, 1, 7],
+        [6, 1, 1, 6],
         "an archived room is counted too"
     );
     chat.ok(&BO, join("general", false));
@@ -191,6 +234,7 @@ fn rooms_listed_for_the_involved_stay_theirs_and_unjoin_takes_back_who_never_too
         value: crate::INVOLVED.into(),
     };
     chat.ok(&ADA, listed);
+    keyless(&chat, &[]);
     chat.ok(&ADA, Op::JoinEveryone { limit: 10 });
     assert_eq!(
         seats(&chat, "general"),
@@ -215,6 +259,35 @@ fn rooms_listed_for_the_involved_stay_theirs_and_unjoin_takes_back_who_never_too
         assert!(left.contains(&kept), "{kept:?} took part: {left:?}");
     }
     chat.ok(&BO, join("general", true));
+    chat.ok(&ADA, unjoin);
+    assert!(
+        seats(&chat, "general").contains(&BO),
+        "a run after the last does nothing"
+    );
+}
+
+#[test]
+fn unjoin_revoked_takes_back_the_seats_join_everyone_gave_users_that_hold_no_key() {
+    let mut chat = Chat::with_channel(PostPolicy::Open);
+    keyless(&chat, &[]);
+    chat.ok(&ADA, Op::JoinEveryone { limit: 10 });
+    assert_eq!(seats(&chat, "general"), accounts(&[1, 2, 3, 4, 5, 6, 7]));
+    keyless(&chat, &[1, 6]);
+    held_by(&chat, &ADA);
+    let unjoin = Op::UnjoinRevoked {
+        since: 0,
+        until: u64::MAX,
+        limit: 10,
+    };
+    assert_eq!(chat.refused(&BO, unjoin.clone()), code::UNAUTHORIZED);
+    chat.ok(&ADA, unjoin.clone());
+    assert_eq!(
+        seats(&chat, "general"),
+        accounts(&[1, 2, 3, 4, 5, 7]),
+        "the owner keeps its room"
+    );
+    assert_eq!(counts(&chat, &["general"]), [6]);
+    keyless(&chat, &[2]);
     chat.ok(&ADA, unjoin);
     assert!(
         seats(&chat, "general").contains(&BO),

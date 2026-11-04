@@ -1,9 +1,10 @@
-//! Every user joined to each unarchived room open to every poster and not listed only for the
-//! involved, each unarchived room's owner to its own, every non-direct room's seats counted; a
-//! page a block from where chat's walk stopped, once: for rooms heard before a seat was a join.
-use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
+//! Every user that holds a key joined to each unarchived room open to every poster and not listed
+//! only for the involved, each unarchived room's owner to its own, every non-direct room's seats
+//! counted; a page a block from where chat's walk stopped, once: for rooms heard before seats.
+use std::collections::BTreeSet;
 
-use abi::role::identity::{Kind, Query, Reply};
+use ::program::{Error, ExecCtx, QueryCtx, invalid, unexpected_reply};
+use store::PageRequest;
 
 use crate::state::{CHANNELS, JOINED_EVERYONE, JoinWalk, MEMBERS, SEAT_COUNTS};
 use crate::{AccountNumber, Op, Principal, is_direct};
@@ -22,7 +23,7 @@ pub(crate) fn join_everyone(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
         Some(JoinWalk::After(key)) => Some(key),
         None => None,
     };
-    let users = users(ctx)?;
+    let users = people(ctx)?.holding_keys;
     let page = CHANNELS.batch(ctx, after.as_deref(), limit)?;
     for (id, room) in &page.rows {
         if is_direct(id) {
@@ -51,23 +52,41 @@ pub(crate) fn join_everyone(ctx: &ExecCtx, limit: u64) -> Result<(), Error> {
     ownership::again_next_block(ctx, &Op::JoinEveryone { limit })
 }
 
-fn users(ctx: &QueryCtx) -> Result<Vec<AccountNumber>, Error> {
+pub(crate) struct People {
+    pub(crate) holding_keys: Vec<AccountNumber>,
+    pub(crate) revoked: BTreeSet<AccountNumber>,
+}
+
+pub(crate) fn people(ctx: &QueryCtx) -> Result<People, Error> {
+    use ::identity::{Control, Query, Reply};
     let identity = ctx.env().role(abi::role::IDENTITY)?.clone();
-    let mut users = Vec::new();
+    let mut people = People {
+        holding_keys: Vec::new(),
+        revoked: BTreeSet::new(),
+    };
     let mut after = None;
     loop {
-        let asked = Query::Profiles { after, limit: 1000 };
-        let (profiles, next) = match ctx.query::<Query, Reply>(&identity, &asked)? {
-            Reply::Profiles { profiles, next } => (profiles, next),
-            other => return Err(unexpected_reply(&identity, "Profiles", &other)),
+        let page = PageRequest {
+            after,
+            limit: Some(1000),
         };
-        let numbers = profiles
-            .into_iter()
-            .filter(|profile| profile.kind == Kind::User);
-        users.extend(numbers.map(|profile| profile.number));
-        match next {
+        let accounts = match ctx.query::<Query, Reply>(&identity, &Query::List { page })? {
+            Reply::Accounts(accounts) => accounts,
+            other => return Err(unexpected_reply(&identity, "Accounts", &other)),
+        };
+        for account in accounts.items {
+            let Control::User { keys } = &account.control else {
+                continue;
+            };
+            if keys.is_empty() {
+                people.revoked.insert(account.number);
+            } else {
+                people.holding_keys.push(account.number);
+            }
+        }
+        match accounts.next {
             Some(next) => after = Some(next),
-            None => return Ok(users),
+            None => return Ok(people),
         }
     }
 }

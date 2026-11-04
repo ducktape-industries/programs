@@ -147,17 +147,18 @@ fn browsed_row(
         .on_click(open)
         .child(div().truncate().child(name))
         .children(count);
+    let button = design::button(format!("chat-browse-{id}-join"), label, ladder, theme, join)
+        .selected(joined)
+        .enabled(ready);
     div()
         .id(format!("chat-browse-{id}"))
+        .flex_none()
         .flex()
         .items_center()
         .gap_2()
+        .py_1()
         .min_h(design::size::CONTROL)
         .child(named)
-        .child(
-            design::button(format!("chat-browse-{id}-join"), label, ladder, theme, join)
-                .selected(joined)
-                .enabled(ready),
-        )
+        .child(div().flex_none().child(button))
         .into_any_element()
 }

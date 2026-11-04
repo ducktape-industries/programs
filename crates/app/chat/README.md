@@ -76,8 +76,8 @@ open to every poster is read before joining it. There anyone may seat another ac
 owner's. Posting there seats the poster (a notice does not). `CreateChannel` seats its creator,
 and `CreateChannelInviting` also each of `invited`. `Query::MemberCounts { channel_ids }` answers
 how many sit in each, in the order asked. `JoinEveryone { limit }` is the one-time move to this
-rule: it seats every user account (identity's `Kind::User`; agents join where they post or
-listen, so `@agents` still reaches the agents a room has) in each room open to every poster that
+rule: it seats every user account that holds a key (identity's users; agents join where they
+post or listen, so `@agents` still reaches the agents a room has) in each room open to every poster that
 is neither archived nor direct, each room's owner in its own, and counts every non-direct room's
 seats. In a room whose meta says `listed = involved` (forge's change rooms, board's job rooms)
 it seats the owner alone, so it stays listed for whoever takes part in it. Chat keeps where the walk stopped,
@@ -88,6 +88,9 @@ wrote in the room, was never mentioned in its threads nor in a message posted th
 `since` on (the mentions posting seats), doesn't own it and doesn't listen there.
 Its first run is the validators' vote's or chat's name holder's and fixes the blocks; it then
 walks the rooms from chat's own cursor, a run a block, and marks itself done.
+`UnjoinRevoked { since, until, limit }` does the same for what a JoinEveryone that ran before
+it held to keyed users gave user accounts holding no key (identity's revoked users): each such
+seat taken in a block `since..=until` in an open, unarchived room, the owner's left.
 
 ## Room names
 

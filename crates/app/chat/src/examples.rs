@@ -236,6 +236,14 @@ pub(crate) fn unjoin_uninvolved() -> Op {
     }
 }
 
+pub(crate) fn unjoin_revoked() -> Op {
+    Op::UnjoinRevoked {
+        since: 1000,
+        until: 2000,
+        limit: 10,
+    }
+}
+
 pub(crate) fn member_counts() -> Query {
     Query::MemberCounts {
         channel_ids: vec![room()],
