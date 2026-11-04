@@ -78,7 +78,7 @@ fn floating(compose: AnyElement, cx: &mut Context<Chat>) -> impl IntoElement {
     sensor("chat-room-composer", compose)
         .absolute()
         .left_0()
-        .right_0()
+        .right(design::size::SCROLLBAR)
         .bottom_0()
         .on_bounds(placed)
 }

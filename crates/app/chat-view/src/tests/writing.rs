@@ -996,6 +996,7 @@ fn the_room_composer_floats_at_the_timeline_foot_and_its_last_row_scrolls_up_cle
     let band = cx.style("chat-room-composer");
     assert_eq!(band.inset.bottom, Some(px(0.).into()));
     assert_eq!(band.inset.left, Some(px(0.).into()));
+    assert_eq!(band.inset.right, Some(view::design::size::SCROLLBAR.into()));
     assert!(
         cx.interactivity("chat-room-compose")
             .block_mouse_except_scroll
